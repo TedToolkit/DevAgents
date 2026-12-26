@@ -145,3 +145,9 @@ Desktop exposes **5 focused Agent slots** aligned to genuine differences in mode
   - Target-commit baseline cache reuse, failure-log digest extraction, and `Review → Re-Plan` (`TaskWorkflowRevision` rollover + budget exhaustion).
 - `dotnet format whitespace DevAgents.slnx --verify-no-changes` and `dotnet format style DevAgents.slnx --verify-no-changes`.
 - `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1`.
+
+## Architectural Hardening Addendum (AI Hub & Frontend Decoupling)
+
+- Centralized all `Application` AI dispatch into `AgentWorkflow` (`IAgentExecutionGateway`) with three priority pools (`Interactive`, `UserAction`, `Background`), default stall timeouts for non-interactive runs, and automatic one-shot `UsageLimited` fallback.
+- Split `RuntimeService` locking into fast in-memory `_stateLock` + per-profile `_profileInspectGates` and added a 30s per-profile dispatch-freshness TTL in `PrepareRunAsync` to eliminate full-runtime CLI probes and frontend settings/usage lock contention.
+- Split `TaskWorkflowChangedEventArgs` into `StateChanged` (150ms UI-coalesced disk reloads) and `LiveProgress` (300ms throttled in-memory status updates with zero disk I/O), backed by a `Channel` workflow scheduler and startup/open orphan `Running` → `Interrupted` reconciliation.

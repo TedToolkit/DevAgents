@@ -405,19 +405,80 @@ internal sealed partial class WorkspaceBrowserViewModel
         });
     }
 
+    private DispatcherTimer? _workflowReloadTimer;
+
+    private bool _pendingWorkflowProjectReload;
+
+    private bool _pendingWorkflowCatalogRefresh;
+
+    [ObservableProperty]
+    public partial string LiveWorkflowProgressText { get; set; } = "";
+
     private void OnTaskServiceWorkflowChanged(object? sender, TaskWorkflowChangedEventArgs args)
     {
         Dispatcher.UIThread.Post(() =>
         {
+            var matchesSelected = SelectedTask?.Task.Id == args.TaskId
+                && SelectedProject?.Registration.Identity == args.Project;
+
+            if (args.Kind == TaskWorkflowChangeKind.LiveProgress)
+            {
+                if (matchesSelected)
+                {
+                    LiveWorkflowProgressText = args.ProgressMessage?.Trim() ?? "";
+                }
+
+                return;
+            }
+
+            if (matchesSelected)
+            {
+                LiveWorkflowProgressText = "";
+            }
+
             if (SelectedProject?.Registration.Identity == args.Project)
             {
-                _ = LoadTaskDataAsync();
+                _pendingWorkflowProjectReload = true;
+                ScheduleCoalescedWorkflowReload();
             }
             else if (IsAggregateScope)
             {
-                RequestCatalogRefresh();
+                _pendingWorkflowCatalogRefresh = true;
+                ScheduleCoalescedWorkflowReload();
             }
         });
+    }
+
+    private void ScheduleCoalescedWorkflowReload()
+    {
+        if (_workflowReloadTimer is null)
+        {
+            _workflowReloadTimer = new() { Interval = TimeSpan.FromMilliseconds(150), };
+            _workflowReloadTimer.Tick += OnWorkflowReloadTimerTick;
+        }
+
+        _workflowReloadTimer.Stop();
+        _workflowReloadTimer.Start();
+    }
+
+    private void OnWorkflowReloadTimerTick(object? sender, EventArgs args)
+    {
+        _workflowReloadTimer?.Stop();
+        var reloadProject = _pendingWorkflowProjectReload;
+        var refreshCatalog = _pendingWorkflowCatalogRefresh;
+        _pendingWorkflowProjectReload = false;
+        _pendingWorkflowCatalogRefresh = false;
+        if (reloadProject)
+        {
+            _ = LoadTaskDataAsync();
+        }
+
+        if (!refreshCatalog)
+        {
+            return;
+        }
+
+        RequestCatalogRefresh();
     }
 
 #pragma warning disable RCS1231 // RelayCommand requires by-value parameter.

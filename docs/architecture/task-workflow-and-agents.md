@@ -122,3 +122,23 @@ Every AI prompt is assembled in a fixed, cache-friendly prefix order:
 3. **Deterministic Failure-Log Digest Extractor**: Compress `.trx`, `verification.json`, and compiler error output into a 20–50 line high-signal failure digest before feeding back to `Developer`.
 4. **Bounded Read-Only Planning & 0-Token Validation Reuse**: Reuse valid `Validation` proofs at 0 tokens and fold small tasks into 1 slice.
 5. **Throttled Live Progress & Stall Protection**: Stream throttled progress into `TaskWorkflowView` and bottom-bar `Agent Activity`, paired with an inactivity/stall timeout alongside `AgentExecutionTimeoutMinutes`.
+
+## 8. Unified AI Communication Hub & Frontend Decoupling Architecture
+
+To ensure AI communication is governed in a single place and background AI operations never stall or disrupt the Desktop UI's responsiveness:
+
+1. **Single AI Gateway (`AgentWorkflow` / `IAgentExecutionGateway`)**:
+   - Every AI invocation across `Application` (`Chat`, `Issue` analysis, `Task` preparation/validation, and `TaskWorkflow` stages) funnels through `AgentWorkflow.ExecuteAsync(AgentExecutionRequest, ...)` — eliminating unbounded bypass paths.
+   - Three isolated priority pools prevent contention: `Interactive` (capacity 1, Chat), `UserAction` (capacity 2, manual Validation/suggestions/analysis), and `Background` (capacity 2, Workflow stages and queued Preparation).
+   - Non-interactive calls (`UserAction` and `Background`) enforce inactivity stall timeouts (`stallTimeout`) and unified `UsageLimited` recovery: recording account exhaustion and automatically retrying once on a healthy fallback profile when available.
+2. **Non-Blocking `RuntimeService` Lock Splitting & Short-TTL Dispatch Cache**:
+   - Fast in-memory state reads, snapshot updates, and preference persistence (`SetPreferenceAsync`, `AddProfileAsync`, `RemoveProfileAsync`, `RecordUsageLimitAsync`) use a lightweight in-memory `Lock` (`_stateLock`) that is never held across `await`.
+   - CLI inspection and sign-in (`InspectAsync`, `SignInAsync`) acquire per-profile `SemaphoreSlim` gates (`_profileInspectGates`), so probing one runtime never blocks other profiles or frontend preference updates.
+   - `PrepareRunAsync` uses a 30-second per-profile freshness TTL (`_dispatchFreshnessTtl`): fresh connected snapshots dispatch with zero CLI probes, and stale/unknown targets probe **only that single target profile** instead of triggering a full `RefreshAsync` across all profiles.
+3. **Dual-Channel Workflow Events & UI Coalescing**:
+   - `TaskWorkflowChangedEventArgs` carries `TaskWorkflowChangeKind`:
+     - `StateChanged`: emitted only when persisted task/workflow state transitions occur; `WorkspaceBrowserViewModel` coalesces rapid bursts (~150ms) into a single disk reload / catalog refresh.
+     - `LiveProgress`: emitted by a synchronous 300ms-throttled progress sink during AI streaming; `WorkspaceBrowserViewModel` updates only an in-memory `LiveWorkflowProgressText` binding in `TaskWorkflowView` and **never** triggers disk reads or full list reloads.
+4. **Channel-Backed Workflow Scheduler & Orphan Recovery**:
+   - `TaskWorkflowExecutionCoordinator` dispatches `StartOrResumeAsync` work items through a bounded-worker `Channel` queue rather than ad-hoc fire-and-forget loops.
+   - On project read/open, `ReconcileOrphanedRunsAsync` deterministically transitions any stale `Running` attempts (not active in the current process) to `Interrupted` so the user can resume cleanly.

@@ -116,8 +116,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         DefinitionEditMessage = "";
         try
         {
-            var validation = await _taskService.ValidateTaskAsync(
-                key.Root, key.ProjectStateId, key.Project, key.TaskId, cancellationToken)
+            var validation = await Task.Run(() => _taskService.ValidateTaskAsync(
+                key.Root, key.ProjectStateId, key.Project, key.TaskId, cancellationToken), cancellationToken)
                 .ConfigureAwait(true);
             if (IsAggregateScope)
             {

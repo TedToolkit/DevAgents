@@ -1,0 +1,26 @@
+// -----------------------------------------------------------------------
+// <copyright file="AgentExecutionRequest.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+using DevAgents.Application.Authorization;
+using DevAgents.Application.Contracts.Dtos;
+
+namespace DevAgents.Application.Agents;
+
+internal sealed record AgentExecutionRequest(
+    string WorkingDirectory,
+    string Prompt,
+    AgentExecutionPriority Priority,
+    IProgress<AgentRunEvent>? Progress = null,
+    JsonElement? OutputSchema = null,
+    string? CredentialVariable = null,
+    AgentRoleAssignment? RoleAssignment = null,
+    DispatchPermit? Permit = null,
+    string? ResumeSessionId = null,
+    TimeSpan? StallTimeout = null,
+    bool IsInteractive = true);

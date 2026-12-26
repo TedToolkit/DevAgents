@@ -275,6 +275,12 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         ArgumentNullException.ThrowIfNull(project);
         var state = workspace.State;
         var location = ProjectLocation(state, project);
+        if (workflowCoordinator is not null)
+        {
+            await workflowCoordinator.ReconcileOrphanedRunsAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         var current = workspace.State;
         if (current.Root != state.Root || ProjectLocation(current, project) != location)

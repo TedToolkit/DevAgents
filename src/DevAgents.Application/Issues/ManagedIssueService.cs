@@ -588,7 +588,9 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssu
             new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
         using var schemaDocument = JsonDocument.Parse(schema.ToJsonString());
         var result = await agents.AnalyzeAsync(directory, prompt, null, schemaDocument.RootElement.Clone(), null, cancellationToken,
-                usesInteractiveSlot)
+                usesInteractiveSlot, priority: usesInteractiveSlot
+                    ? Agents.AgentExecutionPriority.Interactive
+                    : Agents.AgentExecutionPriority.UserAction)
             .ConfigureAwait(false);
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse)
             || !result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed))

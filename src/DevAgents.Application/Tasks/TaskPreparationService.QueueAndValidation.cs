@@ -12,6 +12,7 @@ using DevAgents.Agents;
 using DevAgents.Agents.Evaluators;
 using DevAgents.Agents.Validation;
 using DevAgents.Application.Activity;
+using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Workspaces;
 
@@ -230,7 +231,8 @@ public sealed partial class TaskPreparationService
                 ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
             result = await agents.AnalyzeAsync(
                 workingDirectory, prompt, null, schemaDocument.RootElement.Clone(), null,
-                cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
+                cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment,
+                priority: AgentExecutionPriority.UserAction).ConfigureAwait(false);
             RequireStructuredResponse(result, requirePassengerInspection: false);
             var parsed = JsonSerializer.Deserialize(result.FinalResponse!, AgentValidationJsonContext.Default.TaskValidationResponse)
                 ?? throw new InvalidDataException("The Validation agent returned no structured validation response.");
@@ -743,7 +745,8 @@ public sealed partial class TaskPreparationService
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
             ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
         var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schema, null,
-            cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
+            cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment,
+            priority: AgentExecutionPriority.UserAction).ConfigureAwait(false);
         RequireStructuredResponse(result, requirePassengerInspection: false);
         var parsed = JsonSerializer.Deserialize(result.FinalResponse!, PlannerJsonContext.Default.TaskFieldSuggestionPayload)
             ?? throw new InvalidDataException("The assistant returned no structured field suggestion.");

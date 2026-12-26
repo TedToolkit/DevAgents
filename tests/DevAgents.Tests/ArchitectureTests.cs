@@ -329,6 +329,28 @@ internal sealed partial class ArchitectureTests
         }
     }
 
+    /// <summary>Verifies that all Application references to IAgentRuntime stay centralized in AgentWorkflow and RuntimeService.</summary>
+    [Test]
+    public async Task ApplicationAiCommunicationIsCentralizedInAgentWorkflowAndRuntimeServiceAsync()
+    {
+        var root = FindRepositoryRoot();
+        var appDir = Path.Combine(root, "src", "DevAgents.Application");
+        string[] allowedFiles =
+        [
+            "AgentWorkflow.cs",
+            "RuntimeService.cs",
+            "IAgentRuntime.cs",
+        ];
+
+        var offenders = Directory.EnumerateFiles(appDir, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !allowedFiles.Contains(Path.GetFileName(file), StringComparer.Ordinal)
+                && File.ReadAllText(file).Contains("IAgentRuntime", StringComparison.Ordinal))
+            .Select(file => Path.GetRelativePath(appDir, file))
+            .ToArray();
+
+        await Assert.That(offenders).IsEmpty();
+    }
+
     private static bool IsInMvvmRole(string ns, string role)
     {
         return ns.Equals($"DevAgents.Desktop.{role}", StringComparison.Ordinal)

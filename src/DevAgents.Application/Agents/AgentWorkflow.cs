@@ -21,13 +21,17 @@ namespace DevAgents.Application.Agents;
 
 [Singleton]
 public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, RuntimeService settings,
-    ILogger<AgentWorkflow> logger) : IAgentService
+    ILogger<AgentWorkflow> logger) : IAgentService, IAgentExecutionGateway
 {
+    private static readonly TimeSpan _defaultNonInteractiveStallTimeout = TimeSpan.FromMinutes(3);
+
     private readonly Dictionary<RuntimeKind, IAgentRuntime> _runtimes = runtimes.ToDictionary(item => item.Kind);
 
-    private readonly Channel<bool> _interactiveSlot = CreateInteractiveSlot();
+    private readonly Channel<bool> _interactiveSlot = CreateSlots(1);
 
-    private readonly Channel<bool> _backgroundSlots = CreateBackgroundSlots(2);
+    private readonly Channel<bool> _userActionSlots = CreateSlots(2);
+
+    private readonly Channel<bool> _backgroundSlots = CreateSlots(2);
 
     public bool InteractiveBusy
     {
@@ -43,48 +47,31 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
         return AnalyzeAsync(workingDirectory, prompt, progress, null, null, cancellationToken);
     }
 
-    internal async Task<AgentRunResult> AnalyzeAsync(
+#pragma warning disable RCS1231 // Delegates directly to async gateway without breaking optional named parameters.
+    internal Task<AgentRunResult> AnalyzeAsync(
         string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress,
         JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken, bool usesInteractiveSlot = true,
-        AgentRoleAssignment? roleAssignment = null)
+        AgentRoleAssignment? roleAssignment = null, AgentExecutionPriority? priority = null)
+#pragma warning restore RCS1231
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
-        ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
-        var fullPath = Path.GetFullPath(workingDirectory);
-        if (!Directory.Exists(fullPath))
-        {
-            LogMissingWorkspace();
-            throw new DirectoryNotFoundException("The selected workspace does not exist.");
-        }
-
-        if (!usesInteractiveSlot)
-        {
-            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, roleAssignment, cancellationToken)
-                .ConfigureAwait(false);
-        }
-
-        try
-        {
-            await _interactiveSlot.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            LogAnalysisCanceled();
-            throw;
-        }
-
-        try
-        {
-            return await RunAsync(fullPath, prompt, progress, outputSchema, credentialVariable, roleAssignment, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            _interactiveSlot.Writer.TryWrite(true);
-        }
+        var effectivePriority = priority ?? (usesInteractiveSlot
+            ? AgentExecutionPriority.Interactive
+            : AgentExecutionPriority.Background);
+        return ExecuteAsync(
+            new AgentExecutionRequest(
+                workingDirectory,
+                prompt,
+                effectivePriority,
+                progress,
+                outputSchema,
+                credentialVariable,
+                roleAssignment,
+                IsInteractive: true),
+            cancellationToken);
     }
 
-    internal async Task<AgentRunResult> ExecuteStageAsync(
+#pragma warning disable RCS1231 // Delegates directly to async gateway without breaking optional named parameters.
+    internal Task<AgentRunResult> ExecuteStageAsync(
         DispatchPermit permit,
         string prompt,
         IProgress<AgentRunEvent>? progress,
@@ -94,110 +81,117 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
         CancellationToken cancellationToken,
         string? resumeSessionId = null,
         TimeSpan? stallTimeout = null)
+#pragma warning restore RCS1231
     {
         ArgumentNullException.ThrowIfNull(permit);
-        ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
-        AgentEffectPolicy.ValidateFrame(permit.GrantedEffects, permit.ReadOnlyFrame);
+        return ExecuteAsync(
+            new AgentExecutionRequest(
+                permit.WorkingDirectory,
+                prompt,
+                AgentExecutionPriority.Background,
+                progress,
+                outputSchema,
+                credentialVariable,
+                roleAssignment,
+                permit,
+                resumeSessionId,
+                stallTimeout,
+                IsInteractive: false),
+            cancellationToken);
+    }
 
-        var fullPath = Path.GetFullPath(permit.WorkingDirectory);
+    internal async Task<AgentRunResult> ExecuteAsync(AgentExecutionRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Prompt);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.WorkingDirectory);
+        if (request.Permit is { } permit)
+        {
+            AgentEffectPolicy.ValidateFrame(permit.GrantedEffects, permit.ReadOnlyFrame);
+        }
+
+        var fullPath = Path.GetFullPath(request.WorkingDirectory);
         if (!Directory.Exists(fullPath))
         {
             LogMissingWorkspace();
-            throw new DirectoryNotFoundException("The isolated Task worktree does not exist.");
+            throw new DirectoryNotFoundException(request.Permit is not null
+                ? "The isolated Task worktree does not exist."
+                : "The selected workspace does not exist.");
         }
 
-        await _backgroundSlots.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        var slotChannel = request.Priority switch
+        {
+            AgentExecutionPriority.Interactive => _interactiveSlot,
+            AgentExecutionPriority.UserAction => _userActionSlots,
+            _ => _backgroundSlots,
+        };
+
         try
         {
-            var prepared = await settings.PrepareRunAsync(
-                fullPath, prompt, outputSchema, credentialVariable, cancellationToken, roleAssignment).ConfigureAwait(false);
-            var request = prepared with
-            {
-                IsInteractive = false,
-                AllowedEffects = permit.GrantedEffects,
-                ResumeSessionId = resumeSessionId,
-                StallTimeout = stallTimeout,
-            };
-            if (!_runtimes.TryGetValue(request.Preference.Runtime, out var runtime))
-            {
-                throw new InvalidOperationException($"Runtime {request.Preference.Runtime} is unavailable.");
-            }
+            await slotChannel.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            LogAnalysisCanceled();
+            throw;
+        }
 
-            using var stallCts = stallTimeout is { } stall && stall > TimeSpan.Zero
-                ? new CancellationTokenSource(stall)
-                : null;
-            using var linkedCts = stallCts is not null
-                ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stallCts.Token)
-                : null;
-            var effectiveToken = linkedCts?.Token ?? cancellationToken;
-            IProgress<AgentRunEvent>? trackedProgress = progress;
-            if (stallCts is not null && stallTimeout is { } activeStall)
-            {
-                trackedProgress = new Progress<AgentRunEvent>(evt =>
-                {
-                    try
-                    {
-                        stallCts.CancelAfter(activeStall);
-                    }
-                    catch (ObjectDisposedException)
-                    {
-                        // Execution already settled.
-                    }
-
-                    progress?.Report(evt);
-                });
-            }
-
-            AgentRunResult result;
-            try
-            {
-                result = permit.AllowsWrite
-                    ? await runtime.RunWritableAsync(request, trackedProgress, effectiveToken).ConfigureAwait(false)
-                    : await runtime.RunReadOnlyAsync(request, trackedProgress, effectiveToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested
-                && stallCts?.IsCancellationRequested == true)
-            {
-                return new AgentRunResult(request.Preference.Runtime, request.Preference.ModelId,
-                    request.Preference.ReasoningEffort, null, null, AgentRunStatus.Interrupted, true, null, [],
-                    "The stage execution stalled without progress and was interrupted.");
-            }
-
-            if (result.Status == AgentRunStatus.UsageLimited)
-            {
-                await settings.RecordUsageLimitAsync(request.Preference.Runtime, request.AccountKey).ConfigureAwait(false);
-            }
-
-            return result;
+        try
+        {
+            return await ExecuteInSlotAsync(fullPath, request, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            _backgroundSlots.Writer.TryWrite(true);
+            slotChannel.Writer.TryWrite(true);
         }
     }
 
-    private async Task<AgentRunResult> RunAsync(string fullPath, string prompt, IProgress<AgentRunEvent>? progress,
-        JsonElement? outputSchema, string? credentialVariable, AgentRoleAssignment? roleAssignment, CancellationToken cancellationToken)
+    private async Task<AgentRunResult> ExecuteInSlotAsync(
+        string fullPath, AgentExecutionRequest request, CancellationToken cancellationToken)
     {
-        var preferredRuntime = roleAssignment?.Runtime ?? settings.State.Preference.Runtime;
-        LogAnalysisStarted(preferredRuntime);
+        var preferredRuntime = request.RoleAssignment?.Runtime ?? settings.State.Preference.Runtime;
+        if (request.Permit is null)
+        {
+            LogAnalysisStarted(preferredRuntime);
+        }
+
         try
         {
-            var request = await settings.PrepareRunAsync(
-                fullPath, prompt, outputSchema, credentialVariable, cancellationToken, roleAssignment).ConfigureAwait(false);
-            if (!_runtimes.TryGetValue(request.Preference.Runtime, out var runtime))
-            {
-                throw new InvalidOperationException($"Runtime {request.Preference.Runtime} is unavailable.");
-            }
+            var prepared = await settings.PrepareRunAsync(
+                fullPath, request.Prompt, request.OutputSchema, request.CredentialVariable,
+                cancellationToken, request.RoleAssignment).ConfigureAwait(false);
+            var effectiveStall = request.StallTimeout ?? (request.Priority == AgentExecutionPriority.Interactive
+                ? null
+                : _defaultNonInteractiveStallTimeout);
+            var runRequest = BuildRuntimeRequest(prepared, request, effectiveStall);
+            var result = await DispatchToRuntimeAsync(runRequest, request, effectiveStall, cancellationToken)
+                .ConfigureAwait(false);
 
-            var result = await runtime.RunReadOnlyAsync(request, progress, cancellationToken).ConfigureAwait(false);
             if (result.Status == AgentRunStatus.UsageLimited)
             {
-                await settings.RecordUsageLimitAsync(request.Preference.Runtime, request.AccountKey).ConfigureAwait(false);
+                await settings.RecordUsageLimitAsync(runRequest.Preference.Runtime, runRequest.AccountKey).ConfigureAwait(false);
+                var fallbackPrepared = await settings.TryPrepareFallbackRunAsync(
+                    fullPath, request.Prompt, request.OutputSchema, request.CredentialVariable,
+                    runRequest.Preference.SelectedProfileId, cancellationToken).ConfigureAwait(false);
+                if (fallbackPrepared is not null)
+                {
+                    var fallbackRequest = BuildRuntimeRequest(fallbackPrepared, request, effectiveStall);
+                    result = await DispatchToRuntimeAsync(fallbackRequest, request, effectiveStall, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (result.Status == AgentRunStatus.UsageLimited)
+                    {
+                        await settings.RecordUsageLimitAsync(
+                            fallbackRequest.Preference.Runtime, fallbackRequest.AccountKey).ConfigureAwait(false);
+                    }
+                }
             }
 
-            LogAnalysisFinished((result.Status is AgentRunStatus.Completed or AgentRunStatus.Canceled) && !result.IsPartial
-                ? LogLevel.Information : LogLevel.Warning, result.Runtime, result.Status, result.IsPartial);
+            if (request.Permit is null)
+            {
+                LogAnalysisFinished((result.Status is AgentRunStatus.Completed or AgentRunStatus.Canceled) && !result.IsPartial
+                    ? LogLevel.Information : LogLevel.Warning, result.Runtime, result.Status, result.IsPartial);
+            }
+
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -207,8 +201,72 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
         }
         catch (Exception exception)
         {
-            LogAnalysisFailed(exception.GetType().Name);
+            if (request.Permit is null)
+            {
+                LogAnalysisFailed(exception.GetType().Name);
+            }
+
             throw;
+        }
+    }
+
+    private static AgentRunRequest BuildRuntimeRequest(
+        AgentRunRequest prepared, AgentExecutionRequest request, TimeSpan? effectiveStall)
+    {
+        return prepared with
+        {
+            IsInteractive = request.IsInteractive,
+            AllowedEffects = request.Permit?.GrantedEffects ?? prepared.AllowedEffects,
+            ResumeSessionId = request.ResumeSessionId,
+            StallTimeout = effectiveStall,
+        };
+    }
+
+    private async Task<AgentRunResult> DispatchToRuntimeAsync(
+        AgentRunRequest runRequest, AgentExecutionRequest request, TimeSpan? stallTimeout, CancellationToken cancellationToken)
+    {
+        if (!_runtimes.TryGetValue(runRequest.Preference.Runtime, out var runtime))
+        {
+            throw new InvalidOperationException($"Runtime {runRequest.Preference.Runtime} is unavailable.");
+        }
+
+        using var stallCts = stallTimeout is { } stall && stall > TimeSpan.Zero
+            ? new CancellationTokenSource(stall)
+            : null;
+        using var linkedCts = stallCts is not null
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stallCts.Token)
+            : null;
+        var effectiveToken = linkedCts?.Token ?? cancellationToken;
+        var trackedProgress = request.Progress;
+        if (stallCts is not null && stallTimeout is { } activeStall)
+        {
+            trackedProgress = new SynchronousProgress<AgentRunEvent>(evt =>
+            {
+                try
+                {
+                    stallCts.CancelAfter(activeStall);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Execution already settled.
+                }
+
+                request.Progress?.Report(evt);
+            });
+        }
+
+        try
+        {
+            return request.Permit?.AllowsWrite == true
+                ? await runtime.RunWritableAsync(runRequest, trackedProgress, effectiveToken).ConfigureAwait(false)
+                : await runtime.RunReadOnlyAsync(runRequest, trackedProgress, effectiveToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested
+            && stallCts?.IsCancellationRequested == true)
+        {
+            return new AgentRunResult(runRequest.Preference.Runtime, runRequest.Preference.ModelId,
+                runRequest.Preference.ReasoningEffort, null, null, AgentRunStatus.Interrupted, true, null, [],
+                "The stage execution stalled without progress and was interrupted.");
         }
     }
 
@@ -229,14 +287,7 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
     [LoggerMessage(Level = LogLevel.Warning, Message = "Read-only analysis could not complete ({ExceptionType}).")]
     private partial void LogAnalysisFailed(string exceptionType);
 
-    private static Channel<bool> CreateInteractiveSlot()
-    {
-        var slot = Channel.CreateBounded<bool>(1);
-        slot.Writer.TryWrite(true);
-        return slot;
-    }
-
-    private static Channel<bool> CreateBackgroundSlots(int capacity)
+    private static Channel<bool> CreateSlots(int capacity)
     {
         var slot = Channel.CreateBounded<bool>(capacity);
         for (var i = 0; i < capacity; i++)
@@ -251,5 +302,16 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
     internal static IAgentService AsContract(AgentWorkflow service)
     {
         return service;
+    }
+
+    [Singleton<IAgentExecutionGateway>]
+    internal static IAgentExecutionGateway AsGateway(AgentWorkflow service)
+    {
+        return service;
+    }
+
+    Task<AgentRunResult> IAgentExecutionGateway.ExecuteAsync(AgentExecutionRequest request, CancellationToken cancellationToken)
+    {
+        return ExecuteAsync(request, cancellationToken);
     }
 }

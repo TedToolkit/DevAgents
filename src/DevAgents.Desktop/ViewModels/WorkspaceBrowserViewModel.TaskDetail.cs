@@ -1000,6 +1000,11 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        if (oldValue?.Task.Id != newValue?.Task.Id)
+        {
+            LiveWorkflowProgressText = "";
+        }
+
         if (newValue is null)
         {
             DefinitionEditor = null;

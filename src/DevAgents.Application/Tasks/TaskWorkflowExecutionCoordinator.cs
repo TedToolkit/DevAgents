@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Schema;
+using System.Threading.Channels;
 
 using DevAgents.Agents;
 using DevAgents.Agents.Planning;
@@ -49,11 +50,26 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
 
     private const int MAX_REVIEW_DIFF_CHARS = 24_000;
 
+    private const int DISPATCH_WORKER_COUNT = 2;
+
     private static readonly TimeSpan _defaultStallTimeout = TimeSpan.FromMinutes(3);
+
+    private static readonly TimeSpan _liveProgressThrottle = TimeSpan.FromMilliseconds(300);
 
     private readonly ConcurrentDictionary<(Guid ProjectStateId, int TaskId), ActiveExecution> _active = [];
 
     private readonly ConcurrentDictionary<(Guid ProjectStateId, int TaskId, int SliceId), IReadOnlyList<string>> _sliceTargetFiles = [];
+
+    private readonly ConcurrentDictionary<(Guid ProjectStateId, string Checkout), byte> _reconciledProjects = [];
+
+    private readonly Channel<WorkflowDispatchItem> _dispatchChannel = Channel.CreateUnbounded<WorkflowDispatchItem>(
+        new UnboundedChannelOptions() { SingleReader = false, SingleWriter = false, });
+
+    private readonly Lock _workerLock = new();
+
+    private Task[]? _workers;
+
+    private bool _disposed;
 
     public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged;
 
@@ -63,9 +79,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
     internal string? LastError { get; private set; }
 
     public void NotifyWorkflowChanged(
-        in Guid projectStateId, RepositoryIdentity project, int taskId, string? stageTitle = null, string? message = null)
+        in Guid projectStateId, RepositoryIdentity project, int taskId, string? stageTitle = null, string? message = null,
+        TaskWorkflowChangeKind kind = TaskWorkflowChangeKind.StateChanged)
     {
-        RaiseWorkflowChanged(projectStateId, project, taskId, stageTitle, message);
+        RaiseWorkflowChanged(projectStateId, project, taskId, stageTitle, message, kind);
     }
 
     public bool IsRunning(in Guid projectStateId, int taskId)
@@ -102,10 +119,79 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
             return Task.CompletedTask;
         }
 
-#pragma warning disable CA2025 // RunTaskLoopAsync owns disposing entry in its finally block.
-        _ = RunTaskLoopAsync(key, root, projectStateId, project, taskId, validateTask, entry, completion);
-#pragma warning restore CA2025
+        lock (_workerLock)
+        {
+            if (_disposed)
+            {
+                _active.TryRemove(key, out _);
+                entry.Dispose();
+                return Task.CompletedTask;
+            }
+
+            EnsureWorkersStartedLocked();
+        }
+
+        if (!_dispatchChannel.Writer.TryWrite(
+            new WorkflowDispatchItem(key, root, projectStateId, project, taskId, validateTask, entry, completion)))
+        {
+            _active.TryRemove(key, out _);
+            entry.Dispose();
+        }
+
         return Task.CompletedTask;
+    }
+
+#pragma warning disable RCS1231 // Async method cannot take an in parameter.
+    public async Task ReconcileOrphanedRunsAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkout);
+        if (!_reconciledProjects.TryAdd((projectStateId, checkout), 0))
+        {
+            return;
+        }
+
+        var snapshot = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        var hasOrphan = snapshot.Tasks.Any(task =>
+            !task.IsArchived
+            && !_active.ContainsKey((projectStateId, task.Id))
+            && HasRunningAttempt(task));
+        if (!hasOrphan)
+        {
+            return;
+        }
+
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        var reconciledTaskIds = new List<int>();
+        var updatedTasks = claim.Data.Tasks.Select(task =>
+        {
+            if (task.IsArchived || _active.ContainsKey((projectStateId, task.Id)) || !HasRunningAttempt(task))
+            {
+                return task;
+            }
+
+            var settled = SettleOrphanedTask(task, now);
+            reconciledTaskIds.Add(task.Id);
+            return settled;
+        }).ToArray();
+
+        if (reconciledTaskIds.Count == 0)
+        {
+            return;
+        }
+
+        await claim.CommitAsync(claim.Data with { Tasks = updatedTasks, }, cancellationToken).ConfigureAwait(false);
+        foreach (var taskId in reconciledTaskIds)
+        {
+            RaiseWorkflowChanged(projectStateId, project, taskId, message: "Recovered interrupted workflow run.");
+        }
     }
 
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
@@ -151,6 +237,17 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
 
     public void Dispose()
     {
+        lock (_workerLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _dispatchChannel.Writer.TryComplete();
+        }
+
         foreach (var entry in _active.Values)
         {
             entry.Cancellation.Cancel();
@@ -158,6 +255,68 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
         }
 
         _active.Clear();
+    }
+
+    private void EnsureWorkersStartedLocked()
+    {
+        if (_workers is not null)
+        {
+            return;
+        }
+
+        _workers = Enumerable.Range(0, DISPATCH_WORKER_COUNT)
+            .Select(_ => Task.Run(ProcessDispatchQueueAsync))
+            .ToArray();
+    }
+
+    private async Task ProcessDispatchQueueAsync()
+    {
+        await foreach (var item in _dispatchChannel.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            await RunTaskLoopAsync(
+                item.Key,
+                item.Root,
+                item.ProjectStateId,
+                item.Project,
+                item.TaskId,
+                item.ValidateTask,
+                item.Entry,
+                item.Completion).ConfigureAwait(false);
+        }
+    }
+
+    private static bool HasRunningAttempt(PreparedTask task)
+    {
+        return task.WorkflowRevisions?.Any(rev =>
+            rev.Stages.Concat(rev.Slices.SelectMany(slice => slice.Stages))
+                .Any(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running)) == true;
+    }
+
+    private static PreparedTask SettleOrphanedTask(PreparedTask task, DateTimeOffset now)
+    {
+        const string summary = "Previous execution was interrupted when DevAgents stopped. Click Start to resume.";
+        var updatedRevisions = task.WorkflowRevisions!
+            .Select(rev => rev with
+            {
+                Stages = rev.Stages.Select(SettleStage).ToArray(),
+                Slices = rev.Slices.Select(slice => slice with { Stages = slice.Stages.Select(SettleStage).ToArray(), }).ToArray(),
+            })
+            .ToArray();
+        return task with { WorkflowRevisions = updatedRevisions, };
+
+        TaskWorkflowStage SettleStage(TaskWorkflowStage stage)
+        {
+            return stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running
+                ? FinishLastAttempt(
+                    stage,
+                    TaskWorkflowAttemptState.Interrupted,
+                    summary,
+                    [],
+                    null,
+                    stage.Attempts[^1].CandidateRevision,
+                    now)
+                : stage;
+        }
     }
 
     private async Task RunTaskLoopAsync(
@@ -625,15 +784,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
             worktreePath, AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode, readOnlyFrame: true,
             time.GetUtcNow());
 
-        var progress = new Progress<AgentRunEvent>(evt =>
-        {
-            if (string.IsNullOrWhiteSpace(evt.Text))
-            {
-                return;
-            }
-
-            RaiseWorkflowChanged(projectStateId, project, task.Id, planningStage.Title, evt.Text);
-        });
+        var progress = CreateThrottledProgress(projectStateId, project, task.Id, planningStage.Title);
 
         var result = await agents.ExecuteStageAsync(
             permit, prompt, progress, schemaDoc.RootElement.Clone(), null, roleAssignment, cancellationToken,
@@ -1188,15 +1339,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
             readOnlyFrame: false,
             time.GetUtcNow());
 
-        var progress = new Progress<AgentRunEvent>(evt =>
-        {
-            if (string.IsNullOrWhiteSpace(evt.Text))
-            {
-                return;
-            }
-
-            RaiseWorkflowChanged(projectStateId, project, task.Id, stage.Title, evt.Text);
-        });
+        var progress = CreateThrottledProgress(projectStateId, project, task.Id, stage.Title);
 
         var result = await agents.ExecuteStageAsync(
             permit, prompt, progress, null, null, roleAssignment, cancellationToken,
@@ -1998,10 +2141,38 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
         return (workspaceId, entry.Registration.ProjectStateId, WorkspacePaths.Resolve(state.Root, entry.Registration.CheckoutPath));
     }
 
-    private void RaiseWorkflowChanged(
-        in Guid projectStateId, RepositoryIdentity project, int taskId, string? stageTitle = null, string? message = null)
+    private SynchronousProgress<AgentRunEvent> CreateThrottledProgress(
+        Guid projectStateId, RepositoryIdentity project, int taskId, string stageTitle)
     {
-        WorkflowChanged?.Invoke(this, new(projectStateId, project, taskId, stageTitle, message));
+        var lastEmitted = DateTimeOffset.MinValue;
+        var gate = new Lock();
+        return new(evt =>
+        {
+            if (string.IsNullOrWhiteSpace(evt.Text))
+            {
+                return;
+            }
+
+            var now = time.GetUtcNow();
+            lock (gate)
+            {
+                if (now - lastEmitted < _liveProgressThrottle)
+                {
+                    return;
+                }
+
+                lastEmitted = now;
+            }
+
+            RaiseWorkflowChanged(projectStateId, project, taskId, stageTitle, evt.Text.Trim(), TaskWorkflowChangeKind.LiveProgress);
+        });
+    }
+
+    private void RaiseWorkflowChanged(
+        in Guid projectStateId, RepositoryIdentity project, int taskId, string? stageTitle = null, string? message = null,
+        TaskWorkflowChangeKind kind = TaskWorkflowChangeKind.StateChanged)
+    {
+        WorkflowChanged?.Invoke(this, new(projectStateId, project, taskId, stageTitle, message, kind));
     }
 
     private async Task PublishActivityAsync(
@@ -2038,6 +2209,16 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
     }
 
     private sealed record ReviewOutcome(ReviewRouteAction Action, string FindingsSummary);
+
+    private sealed record WorkflowDispatchItem(
+        (Guid ProjectStateId, int TaskId) Key,
+        string Root,
+        Guid ProjectStateId,
+        RepositoryIdentity Project,
+        int TaskId,
+        TaskValidationHandler ValidateTask,
+        ActiveExecution Entry,
+        TaskCompletionSource Completion);
 
     private sealed class ActiveExecution(Task completion) : IDisposable
     {

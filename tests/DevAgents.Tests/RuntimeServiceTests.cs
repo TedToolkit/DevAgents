@@ -237,6 +237,45 @@ internal sealed class RuntimeServiceTests
         await Assert.That(initial.Plan).IsEqualTo("prolite");
     }
 
+    [Test]
+    public async Task PrepareRunUsesCachedFreshSnapshotWithoutReinspectingAllProfilesAsync()
+    {
+        var fixture = new RuntimeFixture();
+        var secondaryGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini, secondaryGate);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        using var service = fixture.CreateService(clock, extraRuntimes: [gemini,]);
+
+        var refreshTask = service.RefreshProfileAsync(
+            service.State.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Codex).ProfileId!.Value,
+            CancellationToken.None);
+        var refreshed = await refreshTask.ConfigureAwait(false);
+        await Assert.That(refreshed.CanRunManually).IsTrue();
+        await Assert.That(fixture.InspectCalls).IsEqualTo(1);
+
+        var request = await service.PrepareRunAsync(
+            Environment.CurrentDirectory, "Prompt", null, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(request.Preference.Runtime).IsEqualTo(RuntimeKind.Codex);
+        await Assert.That(fixture.InspectCalls).IsEqualTo(1);
+        secondaryGate.TrySetResult();
+    }
+
+    [Test]
+    public async Task SetPreferenceDoesNotWaitForSlowProfileInspectionAsync()
+    {
+        var fixture = new RuntimeFixture() { InspectionGate = new(TaskCreationOptions.RunContinuationsAsynchronously), };
+        using var service = fixture.CreateService();
+        var refreshTask = service.RefreshAsync(CancellationToken.None);
+
+        var setPreferenceTask = service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Codex, "model-a", "low"), CancellationToken.None);
+        var completed = await setPreferenceTask.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        await Assert.That(completed.Preference.ReasoningEffort).IsEqualTo("low");
+
+        fixture.InspectionGate.TrySetResult();
+        await refreshTask.ConfigureAwait(false);
+    }
+
     private sealed class SecondaryRuntime(RuntimeKind kind, TaskCompletionSource? inspectionGate = null) : IAgentRuntime
     {
         public event EventHandler? CapabilitiesChanged

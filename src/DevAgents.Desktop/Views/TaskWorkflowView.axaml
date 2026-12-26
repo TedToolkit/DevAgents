@@ -29,10 +29,16 @@
         </Style>
     </UserControl.Styles>
     <Grid RowDefinitions="Auto,*" ColumnDefinitions="1.25*,*" ColumnSpacing="12" RowSpacing="10" Margin="0,12,8,4">
-        <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="7">
-            <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="{DynamicResource LinkBrush}" />
-            <TextBlock Text="{DynamicResource Loc.Tasks.ExecutionWorkflow}" Classes="section" />
-        </StackPanel>
+        <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+                <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="{DynamicResource LinkBrush}" />
+                <TextBlock Text="{DynamicResource Loc.Tasks.ExecutionWorkflow}" Classes="section" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="{Binding LiveWorkflowProgressText}" Classes="muted"
+                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"
+                IsVisible="{Binding LiveWorkflowProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                ToolTip.Tip="{Binding LiveWorkflowProgressText}" />
+        </Grid>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="10">
                 <TextBlock Text="{DynamicResource Loc.Tasks.NoExecutionEvidence}" Classes="muted" TextWrapping="Wrap"

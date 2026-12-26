@@ -1670,5 +1670,121 @@ internal sealed class TaskWorkflowExecutionTests
             _started = true;
         }
     }
+
+    [Test]
+    public async Task StreamingProgressEmitsThrottledLiveProgressNotStateChangedAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var registration = fixture.Service.State.Projects.Single().Registration;
+        var project = registration.Identity;
+        var projectStateId = registration.ProjectStateId;
+        var clock = new RuntimeTestClock(new DateTimeOffset(2026, 12, 26, 0, 0, 0, TimeSpan.Zero));
+        var runtimeFixture = new RuntimeFixture();
+        using var runtimeService = runtimeFixture.CreateService(clock);
+        var agents = runtimeFixture.CreateWorkflow(runtimeService);
+        var store = new FileTaskRepository();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), clock);
+        var events = new List<TaskWorkflowChangedEventArgs>();
+        coordinator.WorkflowChanged += (_, args) =>
+        {
+            lock (events)
+            {
+                events.Add(args);
+            }
+        };
+
+        var method = typeof(TaskWorkflowExecutionCoordinator).GetMethod(
+            "CreateThrottledProgress",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var sink = (IProgress<AgentRunEvent>)method.Invoke(
+            coordinator, [projectStateId, project, 1, "Planning",])!;
+
+        sink.Report(new AgentRunEvent("chunk-1", null));
+        sink.Report(new AgentRunEvent("chunk-2-dropped-within-300ms", null));
+        clock.Advance(TimeSpan.FromMilliseconds(350));
+        sink.Report(new AgentRunEvent("chunk-3-after-throttle", null));
+
+        await Assert.That(events.Count).IsEqualTo(2);
+        await Assert.That(events.All(item => item.Kind == TaskWorkflowChangeKind.LiveProgress)).IsTrue();
+        await Assert.That(events[0].ProgressMessage).IsEqualTo("chunk-1");
+        await Assert.That(events[1].ProgressMessage).IsEqualTo("chunk-3-after-throttle");
+    }
+
+    [Test]
+    public async Task OrphanedRunningAttemptIsReconciledToInterruptedOnReadAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var registration = fixture.Service.State.Projects.Single().Registration;
+        var project = registration.Identity;
+        var projectStateId = registration.ProjectStateId;
+        var store = new FileTaskRepository();
+        var runtimeFixture = new RuntimeFixture();
+        using var runtimeService = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtimeService);
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(),
+            new RuntimeTestClock(new DateTimeOffset(2026, 12, 26, 1, 0, 0, TimeSpan.Zero)));
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var created = await tasks.CreateManualTaskAsync(
+            fixture.Root, projectStateId, project,
+            new TaskCreateRequest(
+                "Documentation",
+                "Recover orphan",
+                "Ensure Running settles to Interrupted",
+                "Context",
+                ["docs/guide.md",],
+                [],
+                [new TaskCriterion("c1", "Recovered cleanly", "Interrupted state", TaskCriterionKind.Outcome),],
+                "main",
+                "Deliver"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var runningTask = claim.Data.Tasks.Single(item => item.Id == created.Id) with
+            {
+                WorkflowRevisions =
+                [
+                    new TaskWorkflowRevision(
+                        1,
+                        1,
+                        [
+                            new TaskWorkflowStage(
+                                1,
+                                "Planning",
+                                TaskWorkflowStageKind.Planning,
+                                [
+                                    new TaskWorkflowAttempt(
+                                        1,
+                                        TaskWorkflowAttemptState.Running,
+                                        TaskWorkflowActor.Agent,
+                                        DateTimeOffset.UtcNow.AddMinutes(-5),
+                                        null,
+                                        "main",
+                                        "Planning...",
+                                        []),
+                                ]),
+                        ],
+                        [],
+                        TaskWorkflowProfile.Documentation),
+                ],
+            };
+            await claim.CommitAsync(
+                claim.Data with { Tasks = claim.Data.Tasks.Select(item => item.Id == created.Id ? runningTask : item).ToArray(), },
+                CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var recovered = view.Tasks.Single(item => item.Task.Id == created.Id).Task;
+        var attempt = recovered.WorkflowRevisions!.Single().Stages.Single().Attempts.Single();
+        await Assert.That(attempt.State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
+        await Assert.That(attempt.FinishedAt).IsNotNull();
+    }
 #pragma warning restore RCS1231
 }

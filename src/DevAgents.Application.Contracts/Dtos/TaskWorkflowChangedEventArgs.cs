@@ -12,7 +12,8 @@ public sealed class TaskWorkflowChangedEventArgs(
     RepositoryIdentity project,
     int taskId,
     string? activeStageTitle = null,
-    string? progressMessage = null) : EventArgs
+    string? progressMessage = null,
+    TaskWorkflowChangeKind kind = TaskWorkflowChangeKind.StateChanged) : EventArgs
 {
     public Guid ProjectStateId { get; } = projectStateId;
 
@@ -23,4 +24,6 @@ public sealed class TaskWorkflowChangedEventArgs(
     public string? ActiveStageTitle { get; } = activeStageTitle;
 
     public string? ProgressMessage { get; } = progressMessage;
+
+    public TaskWorkflowChangeKind Kind { get; } = kind;
 }
