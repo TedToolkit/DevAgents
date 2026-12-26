@@ -7,11 +7,12 @@
 
 ## 1. Governing AI Execution Principles
 
-DevAgents governs every Task Workflow execution by three complementary rules:
+DevAgents governs every Task Workflow execution by four complementary rules:
 
 1. **Deterministic software first (0 AI tokens)**: Software handles all predictable operations—pre-execution validation gates, Task classification defaults, isolated Git worktree creation and cleanup, checkpoint commits, squashing, verification script execution, `.trx`/JSON parsing, Markdown/link/secret/Frame checks, PR creation, and 30-second merge polling.
 2. **Coalesce uncertain semantic judgment**: Related semantic decisions within the same boundary (such as Planning's profile + target files + slice design, or Documentation's fact-checking + authoring + self-polish, or Review's full finding batch) run in a single cohesive structured turn instead of fragmented micro-calls, while preserving mandatory isolation boundaries (TDD Red vs. Green and independent `Reviewer`).
 3. **Precise, need-to-know AI context**: Supply every AI stage with *exactly* what its role and stage need—never bloated with unrelated slices, raw build logs, or unrequested file dumps, and never missing required inputs. Every stage prompt builder enforces a deterministic **Pre-Dispatch Completeness Guard** before an AI turn is dispatched.
+4. **Mediate human intent via the front-desk `Chat` Agent**: Users should generally avoid prompting downstream execution Agents directly with raw or informal descriptions. Instead, the interactive `Chat` Agent translates user intent into unambiguous engineering and domain terminology (with clear scope, constraints, and verifiable acceptance criteria) before delegating to downstream Agents.
 
 ## 2. Mandatory Pre-Execution Validation Gate
 
@@ -90,7 +91,7 @@ Desktop exposes **5 focused Agent slots** (`Chat`, `Planner`, `Validation`, `Dev
 
 | Desktop Slot | Underlying Roles Covered | Recommended Model Tier | Notes |
 | --- | --- | --- | --- |
-| **`Chat`** | Interactive Workspace / Project / Issue / Task Chat | Low-latency balanced | Runs in independent interactive concurrency pool. |
+| **`Chat`** | Interactive Workspace / Project / Issue / Task Chat | Low-latency balanced | Front-desk mediator: clarifies user intent into unambiguous domain/engineering terminology before delegating to downstream Agents; runs in an independent interactive concurrency pool. |
 | **`Planner`** *(UI rename of `Prepare`)* | Issue Prepare + Task Workflow `Planning` (+ `IssueAuthor` fallback) | Strongest reasoning | Runs once per Prepare / Planning; backwards-compatible with persisted `AgentRole.Prepare` and optional `AgentRole.Planning`. |
 | **`Validation`** | Task completeness validation & field fix suggestions | Lightweight / fast | Saves primary quota on short structured checks. |
 | **`Developer`** | Execution across all 3 profiles (`Test`, `Implementation`, `Refactoring`, docs, investigation; `TestEngineer` fallback) | Strongest Coding | Harness enforces per-stage least-privilege `AgentEffect` attenuation. |
