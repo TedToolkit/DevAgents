@@ -20,9 +20,8 @@ internal sealed partial class ChatQuestionCardViewModel : ObservableObject
     {
         SourceMessageId = sourceMessageId;
         IsPreparationClarification = isPreparationClarification;
-        var showNumbers = questions.Count > 1;
         Questions = questions
-            .Select((question, index) => new ChatQuestionPromptViewModel(question, index + 1, showNumbers, OnQuestionChanged))
+            .Select((question, index) => new ChatQuestionPromptViewModel(question, index, OnQuestionChanged))
             .ToArray();
         if (Questions.Count == 0)
         {

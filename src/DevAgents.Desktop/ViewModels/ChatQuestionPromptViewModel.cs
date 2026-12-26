@@ -22,17 +22,14 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
 
     public ChatQuestionPromptViewModel(
         ChatQuestion question,
-        int number,
-        bool showNumber,
+        int index,
         Action<ChatQuestionPromptViewModel, bool> onChanged)
     {
-        Index = number - 1;
+        Index = index;
         Id = question.Id;
         Prompt = question.Prompt;
         AllowMultiple = question.AllowMultiple;
         AllowCustomAnswer = question.AllowCustomAnswer;
-        ShowNumber = showNumber;
-        NumberLabel = $"{number}.";
         _onChanged = onChanged;
 
         Choices = question.Options
@@ -41,7 +38,6 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
                 option.Description,
                 option.IsRecommended,
                 question.AllowMultiple,
-                isOther: false,
                 OnChoiceChanged))
             .ToArray();
     }
@@ -55,10 +51,6 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
     public bool AllowMultiple { get; }
 
     public bool AllowCustomAnswer { get; }
-
-    public bool ShowNumber { get; }
-
-    public string NumberLabel { get; }
 
     public IReadOnlyList<ChatQuestionChoiceViewModel> Choices { get; }
 

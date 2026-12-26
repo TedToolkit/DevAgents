@@ -18,14 +18,12 @@ internal sealed partial class ChatQuestionChoiceViewModel : ObservableObject
         string? description,
         bool isRecommended,
         bool allowMultiple,
-        bool isOther,
         Action onChanged)
     {
         Label = label;
         Description = description ?? "";
         IsRecommended = isRecommended;
         AllowMultiple = allowMultiple;
-        IsOther = isOther;
         _onChanged = onChanged;
     }
 
@@ -46,8 +44,6 @@ internal sealed partial class ChatQuestionChoiceViewModel : ObservableObject
     public bool IsRecommended { get; }
 
     public bool AllowMultiple { get; }
-
-    public bool IsOther { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectionIcon))]

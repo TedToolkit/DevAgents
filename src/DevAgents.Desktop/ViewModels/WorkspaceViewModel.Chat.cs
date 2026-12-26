@@ -1051,21 +1051,11 @@ internal sealed partial class WorkspaceViewModel
 
         if (DiscussionScope is { } discussion)
         {
-            if (TryApplyDemoRefresh(ChatConversationKey.FromAggregate(discussion)))
-            {
-                return;
-            }
-
             await RefreshAggregateChatAsync(discussion, cancellationToken).ConfigureAwait(true);
             return;
         }
 
         if ((ChatScope ?? Browser.WorkspaceChatContext) is not { } context)
-        {
-            return;
-        }
-
-        if (TryApplyDemoRefresh(ChatConversationKey.FromProject(context)))
         {
             return;
         }
@@ -1202,12 +1192,6 @@ internal sealed partial class WorkspaceViewModel
         }
 
         HasStoppedChatTurn = false;
-        if (_chatDemoEnabled)
-        {
-            await ContinueDemoChatAsync(key, stopped.PromptText, cancellationToken).ConfigureAwait(true);
-            return;
-        }
-
         if (stopped.RevisionTarget is { } target)
         {
             _revisionTarget = target;
@@ -1288,12 +1272,6 @@ internal sealed partial class WorkspaceViewModel
     {
         if (!CanUseChat || IsChatBusy || string.IsNullOrWhiteSpace(text))
         {
-            return;
-        }
-
-        if (_chatDemoEnabled && CurrentConversationKey.IsValid)
-        {
-            await SendDemoChatAsync(CurrentConversationKey, text, cancellationToken).ConfigureAwait(true);
             return;
         }
 

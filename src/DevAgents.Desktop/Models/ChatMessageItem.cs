@@ -76,14 +76,6 @@ internal sealed record ChatMessageItem(
         }
     }
 
-    public string? RunIdTooltip
-    {
-        get
-        {
-            return HasRunId ? $"Run {Message.RunId}" : null;
-        }
-    }
-
     public bool HasQuestionChin
     {
         get
@@ -113,21 +105,6 @@ internal sealed record ChatMessageItem(
         get
         {
             return StructuredAnswers is { Count: > 0, };
-        }
-    }
-
-    public string MetadataTooltip
-    {
-        get
-        {
-            if (IsOwner)
-            {
-                return TimestampLabel;
-            }
-
-            return HasRunId
-                ? $"{DisplayAuthor} · {TimestampLabel} · Run {Message.RunId}"
-                : $"{DisplayAuthor} · {TimestampLabel}";
         }
     }
 
@@ -162,7 +139,6 @@ internal sealed record ChatMessageItem(
             }
 
             var body = line[2..];
-            var separatorLength = 3;
             var separatorIndex = body.IndexOf("?: ", StringComparison.Ordinal);
             if (separatorIndex < 0)
             {
@@ -172,12 +148,10 @@ internal sealed record ChatMessageItem(
             if (separatorIndex >= 0)
             {
                 separatorIndex++;
-                separatorLength = 2;
             }
             else
             {
                 separatorIndex = body.IndexOf(": ", StringComparison.Ordinal);
-                separatorLength = 2;
             }
 
             if (separatorIndex <= 0)
@@ -186,7 +160,7 @@ internal sealed record ChatMessageItem(
             }
 
             var question = body[..separatorIndex].Trim();
-            var answer = body[(separatorIndex + separatorLength)..].Trim();
+            var answer = body[(separatorIndex + 2)..].Trim();
             if (string.IsNullOrEmpty(question) || string.IsNullOrEmpty(answer))
             {
                 return Array.Empty<ChatQuestionAnswerItem>();

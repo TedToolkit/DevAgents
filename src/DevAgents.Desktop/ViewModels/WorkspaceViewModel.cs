@@ -160,7 +160,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         RefreshEngineeringTools();
         RefreshChatScopeTitle();
         SelectChatScope(null);
-        InitializeChatDemoIfEnabled();
         ApplicationChatAgentRole = new(AgentRole.Chat, SaveApplicationChatAgentRole);
         _ = RefreshApplicationChatAgentRoleAsync();
         InitializeActivityFeed();
