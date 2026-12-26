@@ -44,7 +44,6 @@ internal sealed class TaskDisplayStatusConverter : IValueConverter
             "Icon" => TaskStatusPresentation.Icon(state),
             "Brush" => TaskStatusPresentation.Brush(state),
             "Text" => TaskStatusPresentation.Text(state),
-            "Warning" => value is TaskOverview overview && TaskStatusPresentation.HasReadinessWarning(overview),
             "Tooltip" when value is TaskOverview { Blocker: { Length: > 0, } reason, }
                 => TaskStatusPresentation.Text(state) + Environment.NewLine + reason,
             "Tooltip" when value is AggregateTaskItem && state == TaskDisplayStatus.Queued

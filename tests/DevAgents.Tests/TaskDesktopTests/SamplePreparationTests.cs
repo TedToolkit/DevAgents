@@ -230,7 +230,9 @@ internal sealed class SamplePreparationTests
                     IsSample = false,
                 };
                 await Assert.That(TaskStatusPresentation.Resolve(blockedAuthority)).IsEqualTo(TaskStatusPresentation.Resolve(queued));
-                await Assert.That(TaskStatusPresentation.HasReadinessWarning(blockedAuthority)).IsTrue();
+                var blockedTooltip = new TaskDisplayStatusConverter().Convert(
+                    blockedAuthority, typeof(string), "Tooltip", System.Globalization.CultureInfo.InvariantCulture) as string;
+                await Assert.That(blockedTooltip?.Contains("Target revision changed.", StringComparison.Ordinal) == true).IsTrue();
                 var historicalRunning = staged with
                 {
                     Stages = [staged.Stages[0] with

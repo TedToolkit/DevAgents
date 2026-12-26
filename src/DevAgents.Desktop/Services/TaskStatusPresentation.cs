@@ -38,12 +38,6 @@ internal static class TaskStatusPresentation
         };
     }
 
-    internal static bool HasReadinessWarning(TaskOverview overview)
-    {
-        return !overview.IsSample && !string.IsNullOrEmpty(overview.Blocker)
-            && Resolve(overview) is TaskDisplayStatus.Backlog or TaskDisplayStatus.Queued or TaskDisplayStatus.Paused;
-    }
-
     internal static TaskDisplayStatus Resolve(PreparedTask task, IReadOnlyList<PreparedTask>? projectTasks = null)
     {
         if (task.LastControlAction == TaskControlAction.Cancel)

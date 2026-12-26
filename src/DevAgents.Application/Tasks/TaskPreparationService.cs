@@ -1369,8 +1369,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 throw new InvalidOperationException(snapshotError);
             }
 
-            if (task.Current.IsManual && task.Current.Sources.Count == 0
-                && task.Current.PlanningRevision == "manual-draft")
+            if (task.Current.IsManual && task.Current.Sources.Count == 0)
             {
                 if (task.QueueOrder is null)
                 {
@@ -1499,8 +1498,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
     private static void RequireCurrentTarget(PreparedTask task, TaskBranchContext target)
     {
-        if ((task.Current.IsManual && task.Current.PlanningRevision == "manual-draft")
-            || target.Revision == task.Current.PlanningRevision)
+        if (task.Current.IsManual || target.Revision == task.Current.PlanningRevision)
         {
             return;
         }

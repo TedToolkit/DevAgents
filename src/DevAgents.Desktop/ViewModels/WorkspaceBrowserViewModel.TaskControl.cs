@@ -391,10 +391,17 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         if (!IsAggregateScope
-            && ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key) is { IsSample: false, }
-            && SelectedProject?.Issues.State != IssueSyncState.Fresh)
+            && ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key) is { IsSample: false, } row)
         {
-            return Localization.Disabled.ProjectIssuesNotSynced;
+            if (SelectedProject?.Issues.State != IssueSyncState.Fresh)
+            {
+                return Localization.Disabled.ProjectIssuesNotSynced;
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.Blocker))
+            {
+                return row.Blocker;
+            }
         }
 
         return Localization.Disabled.TaskActionUnavailable;
