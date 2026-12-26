@@ -54,8 +54,7 @@ internal sealed partial class ChatService
                     ChatJsonContext.Default.ChatMessageArray);
                 await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
                 var settingsScope = new WorkspaceSettingsScope(scope.WorkspacePath, NamespacePath: scope.GroupPath);
-                var settings = await workspace.ReadScopeSettingsAsync(settingsScope, cancellationToken).ConfigureAwait(false);
-                var outputLanguage = DevAgents.Agents.OutputLanguageResolver.Resolve(settings.Effective.OutputLanguage, null);
+                var outputLanguage = ResolveChatLanguage();
                 var prompt = ChatPromptBuilder.BuildAggregatePrompt(scope, context, history, outputLanguage);
                 await workspace.CheckAggregateChatTextAsync(prompt, cancellationToken).ConfigureAwait(false);
                 var roleAssignment = workspace.ResolveEffectiveAgentAssignment(settingsScope, AgentRole.Chat);

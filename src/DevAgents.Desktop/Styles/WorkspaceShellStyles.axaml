@@ -1073,6 +1073,17 @@
             <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
         </Style>
+        <Style Selector="Border.questionOtherRow">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+        <Style Selector="Border.questionOtherRow.selected">
+            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
         <Style Selector="Border.chatOwnerBubble">
             <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />

@@ -140,7 +140,7 @@
     "JumpToLatest": "Latest",
     "QuestionRecommended": "Recommended",
     "QuestionOther": "Other",
-    "QuestionOtherPlaceholder": "Type a custom answer…",
+    "QuestionOtherPlaceholder": "Other — type a custom answer…",
     "QuestionSubmit": "Submit",
     "QuestionMultiSelectHint": "Select one or more"
   },

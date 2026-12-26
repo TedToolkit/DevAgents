@@ -196,9 +196,17 @@ internal sealed class DesktopChatExperienceTests
 
             await Assert.That(model.ActiveChatQuestionCard).IsNotNull();
             var card = model.ActiveChatQuestionCard!;
+            await Assert.That(card.Questions[0].Choices.Count).IsEqualTo(2);
+            await Assert.That(card.Questions[0].AllowCustomAnswer).IsTrue();
             await Assert.That(card.CanSubmit).IsFalse();
 
             card.Questions[0].ToggleChoiceCommand.Execute(card.Questions[0].Choices[0]);
+            await Assert.That(card.Questions[0].Choices[0].IsSelected).IsTrue();
+            card.Questions[0].CustomAnswer = "Custom branch";
+            await Assert.That(card.Questions[0].Choices[0].IsSelected).IsFalse();
+            card.Questions[0].ToggleChoiceCommand.Execute(card.Questions[0].Choices[0]);
+            await Assert.That(card.Questions[0].CustomAnswer).IsEqualTo("");
+
             card.Questions[1].ToggleChoiceCommand.Execute(card.Questions[1].Choices[0]);
             card.Questions[1].CustomAnswer = "Native AOT";
             await Assert.That(card.CanSubmit).IsTrue();

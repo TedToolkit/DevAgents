@@ -19,6 +19,7 @@ using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
@@ -159,6 +160,26 @@ internal sealed class ChatServiceTests
         var invalidReview = baseContext with { ReviewId = 0, };
         await Assert.That(() => fixture.Chat.ReadAsync(invalidReview, CancellationToken.None))
             .Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task ChatServiceUsesInterfaceLanguageFromAppearanceServiceAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        using var appearance = new AppearanceFixture().CreateService();
+        await appearance.SetPreferenceAsync(new AppearancePreference(AppearanceLanguage.SimplifiedChinese),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var chat = fixture.CreateChat(appearance: appearance);
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "好的，我先看下。", };
+        await chat.SendAsync(context, "Hello", ChatIntent.Discuss, null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains("zh-CN");
+
+        await chat.SendAggregateAsync(new AggregateChatScope(), "Hello", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains("zh-CN");
     }
 
     [Test]
@@ -1054,11 +1075,11 @@ internal sealed class ChatServiceTests
 
         internal ManagedIssueService ManagedIssues { get; }
 
-        internal ChatService CreateChat(TaskPreviewStore? previews = null)
+        internal ChatService CreateChat(TaskPreviewStore? previews = null, IAppearanceService? appearance = null)
         {
             return new(Workspace.Service, new ChatProjectStore(_chatRoot), TaskStore, Tasks,
                 _agents, new IssueWorkflow(_agents), Publisher, _clock, ManagedIssues,
-                new ProjectObjectResolver(Workspace.Service, Tasks, ManagedIssues), previews);
+                new ProjectObjectResolver(Workspace.Service, Tasks, ManagedIssues), previews, null, appearance);
         }
 
         internal async Task<ChatContext> OpenAsync()

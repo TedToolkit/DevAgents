@@ -28,7 +28,7 @@ namespace DevAgents.Application.Chat;
 internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskRepository taskStore,
     TaskPreparationService tasks, AgentWorkflow agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
     TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null,
-    IAgentActivityService? activity = null)
+    IAgentActivityService? activity = null, IAppearanceService? appearance = null)
     : IChatService
 {
     private readonly ConcurrentDictionary<(string Root, Guid ProjectStateId, RepositoryIdentity Identity),
@@ -358,7 +358,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         var history = RecentHistory(claim, context);
         var references = await ReferenceContextAsync(context, ownerText, cancellationToken).ConfigureAwait(false);
         await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
-        var outputLanguage = workspace.ResolveEffectiveOutputLanguage(context.Project, null);
+        var outputLanguage = ResolveChatLanguage();
         var prompt = ChatPromptBuilder.BuildProjectPrompt(context, evidence.Text, references, history, outputLanguage);
         await workspace.CheckChatTextAsync(context, prompt, cancellationToken).ConfigureAwait(false);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Chat);
@@ -981,6 +981,13 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         var data = await taskStore.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         return await store.ClaimProjectAsync(location.ProjectStateId, project, location.Checkout, cancellationToken,
             LegacyTaskState.LegacyIds(data)).ConfigureAwait(false);
+    }
+
+    private DevAgents.Agents.ResolvedOutputLanguage ResolveChatLanguage()
+    {
+        return DevAgents.Agents.OutputLanguageResolver.Resolve(
+            null,
+            appearance?.State.ResolvedCulture ?? System.Globalization.CultureInfo.CurrentUICulture.Name);
     }
 
     private ChatMessage Message(string author, string text, string? runId = null, IReadOnlyList<ChatQuestion>? questions = null)

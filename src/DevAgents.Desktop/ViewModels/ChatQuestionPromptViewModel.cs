@@ -10,6 +10,8 @@ using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 
+using Material.Icons;
+
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
@@ -21,25 +23,20 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
         Id = question.Id;
         Prompt = question.Prompt;
         AllowMultiple = question.AllowMultiple;
+        AllowCustomAnswer = question.AllowCustomAnswer;
         ShowNumber = showNumber;
         NumberLabel = $"{number}.";
         _onChanged = onChanged;
 
-        var choices = new List<ChatQuestionChoiceViewModel>(question.Options.Count + (question.AllowCustomAnswer ? 1 : 0));
-        foreach (var option in question.Options)
-        {
-            choices.Add(new(option.Label, option.Description, option.IsRecommended, question.AllowMultiple, isOther: false,
-                OnChoiceChanged));
-        }
-
-        if (question.AllowCustomAnswer)
-        {
-            OtherChoice = new(Localization.Chat.QuestionOther, null, isRecommended: false, question.AllowMultiple, isOther: true,
-                OnChoiceChanged);
-            choices.Add(OtherChoice);
-        }
-
-        Choices = choices;
+        Choices = question.Options
+            .Select(option => new ChatQuestionChoiceViewModel(
+                option.Label,
+                option.Description,
+                option.IsRecommended,
+                question.AllowMultiple,
+                isOther: false,
+                OnChoiceChanged))
+            .ToArray();
     }
 
     public string Id { get; }
@@ -48,22 +45,37 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
 
     public bool AllowMultiple { get; }
 
+    public bool AllowCustomAnswer { get; }
+
     public bool ShowNumber { get; }
 
     public string NumberLabel { get; }
 
     public IReadOnlyList<ChatQuestionChoiceViewModel> Choices { get; }
 
-    public ChatQuestionChoiceViewModel? OtherChoice { get; }
-
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCustomAnswer))]
+    [NotifyPropertyChangedFor(nameof(CustomAnswerIcon))]
     public partial string CustomAnswer { get; set; } = "";
 
-    public bool IsOtherSelected
+    public bool HasCustomAnswer
     {
         get
         {
-            return OtherChoice?.IsSelected == true;
+            return AllowCustomAnswer && !string.IsNullOrWhiteSpace(CustomAnswer);
+        }
+    }
+
+    public MaterialIconKind CustomAnswerIcon
+    {
+        get
+        {
+            if (AllowMultiple)
+            {
+                return HasCustomAnswer ? MaterialIconKind.CheckboxMarked : MaterialIconKind.CheckboxBlankOutline;
+            }
+
+            return HasCustomAnswer ? MaterialIconKind.RadioboxMarked : MaterialIconKind.RadioboxBlank;
         }
     }
 
@@ -71,9 +83,7 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
     {
         get
         {
-            var hasPreset = Choices.Any(choice => !choice.IsOther && choice.IsSelected);
-            var hasOther = IsOtherSelected && !string.IsNullOrWhiteSpace(CustomAnswer);
-            return hasPreset || hasOther;
+            return Choices.Any(choice => choice.IsSelected) || HasCustomAnswer;
         }
     }
 
@@ -95,6 +105,13 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
         {
             item.IsSelected = ReferenceEquals(item, choice);
         }
+
+        if (string.IsNullOrEmpty(CustomAnswer))
+        {
+            return;
+        }
+
+        CustomAnswer = "";
     }
 
     internal string BuildAnswerLine(bool includePrompt)
@@ -102,22 +119,15 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
         var parts = new List<string>();
         foreach (var choice in Choices)
         {
-            if (!choice.IsSelected)
-            {
-                continue;
-            }
-
-            if (choice.IsOther)
-            {
-                if (!string.IsNullOrWhiteSpace(CustomAnswer))
-                {
-                    parts.Add(CustomAnswer.Trim());
-                }
-            }
-            else
+            if (choice.IsSelected)
             {
                 parts.Add(choice.Label);
             }
+        }
+
+        if (HasCustomAnswer)
+        {
+            parts.Add(CustomAnswer.Trim());
         }
 
         var value = string.Join(", ", parts);
@@ -126,18 +136,20 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
 
     partial void OnCustomAnswerChanged(string value)
     {
-        if (!string.IsNullOrWhiteSpace(value) && OtherChoice is { IsSelected: false, })
+        if (!AllowMultiple && !string.IsNullOrWhiteSpace(value))
         {
-            ToggleChoice(OtherChoice);
-            return;
+            foreach (var item in Choices)
+            {
+                item.IsSelected = false;
+            }
         }
 
+        OnPropertyChanged(nameof(HasAnswer));
         _onChanged();
     }
 
     private void OnChoiceChanged()
     {
-        OnPropertyChanged(nameof(IsOtherSelected));
         OnPropertyChanged(nameof(HasAnswer));
         _onChanged();
     }
