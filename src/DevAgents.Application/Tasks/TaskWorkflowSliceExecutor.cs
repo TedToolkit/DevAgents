@@ -23,7 +23,6 @@ internal sealed class TaskWorkflowSliceExecutor(
     ITaskVerificationRunner verifier,
     TaskWorkflowStateStore stateStore,
     TimeProvider time,
-    TimeSpan stallTimeout,
     Func<Guid, RepositoryIdentity, int, string, SynchronousProgress<AgentRunEvent>> createProgress,
     Action<Guid, RepositoryIdentity, int, string?, string?> raiseStateChanged)
 {
@@ -88,7 +87,7 @@ internal sealed class TaskWorkflowSliceExecutor(
             var redResult = await agents.ExecuteStageAsync(
                 redPermit, redPrompt, null, null, null,
                 redRole,
-                cancellationToken, stallTimeout: stallTimeout).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false);
             if (redResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
             {
                 throw new OperationCanceledException(cancellationToken);
@@ -199,7 +198,7 @@ internal sealed class TaskWorkflowSliceExecutor(
         var greenResult = await agents.ExecuteStageAsync(
             greenPermit, greenPrompt, null, null, null,
             greenRole,
-            cancellationToken, resumeSessionId: redSessionId, stallTimeout: stallTimeout)
+            cancellationToken, resumeSessionId: redSessionId)
             .ConfigureAwait(false);
         if (greenResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {
@@ -310,7 +309,7 @@ internal sealed class TaskWorkflowSliceExecutor(
         var result = await agents.ExecuteStageAsync(
             permit, prompt, null, null, null,
             roleAssignment,
-            cancellationToken, resumeSessionId: resumeSessionId, stallTimeout: stallTimeout,
+            cancellationToken, resumeSessionId: resumeSessionId,
             archiveSessionAfterCompletion: false).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
@@ -397,7 +396,7 @@ internal sealed class TaskWorkflowSliceExecutor(
 
         var result = await agents.ExecuteStageAsync(
             permit, prompt, progress, null, null, roleAssignment, cancellationToken,
-            resumeSessionId: resumeSessionId, stallTimeout: stallTimeout,
+            resumeSessionId: resumeSessionId,
             archiveSessionAfterCompletion: false).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)

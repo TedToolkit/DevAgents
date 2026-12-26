@@ -20,18 +20,34 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Application.Agents;
 
 [Singleton]
-public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, RuntimeService settings,
-    ILogger<AgentWorkflow> logger) : IAgentService, IAgentExecutionGateway
+public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGateway
 {
-    private static readonly TimeSpan _defaultNonInteractiveStallTimeout = TimeSpan.FromMinutes(3);
+    private readonly Dictionary<RuntimeKind, IAgentRuntime> _runtimes;
 
-    private readonly Dictionary<RuntimeKind, IAgentRuntime> _runtimes = runtimes.ToDictionary(item => item.Kind);
+    private readonly RuntimeService _settings;
+
+    private readonly ILogger<AgentWorkflow> _logger;
 
     private readonly Channel<bool> _interactiveSlot = CreateSlots(1);
 
     private readonly Channel<bool> _userActionSlots = CreateSlots(2);
 
-    private readonly Channel<bool> _backgroundSlots = CreateSlots(2);
+    private readonly Lock _backgroundLock = new();
+
+    private TaskCompletionSource _backgroundSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private int _activeBackgroundCount;
+
+    public AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, RuntimeService settings, ILogger<AgentWorkflow> logger)
+    {
+        ArgumentNullException.ThrowIfNull(runtimes);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(logger);
+        _runtimes = runtimes.ToDictionary(item => item.Kind);
+        _settings = settings;
+        _logger = logger;
+        _settings.Changed += OnSettingsChanged;
+    }
 
     public bool InteractiveBusy
     {
@@ -79,16 +95,32 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
                 : "The selected workspace does not exist.");
         }
 
-        var slotChannel = request.Priority switch
+        if (request.Priority is AgentExecutionPriority.Interactive or AgentExecutionPriority.UserAction)
         {
-            AgentExecutionPriority.Interactive => _interactiveSlot,
-            AgentExecutionPriority.UserAction => _userActionSlots,
-            _ => _backgroundSlots,
-        };
+            var slotChannel = request.Priority == AgentExecutionPriority.Interactive ? _interactiveSlot : _userActionSlots;
+            try
+            {
+                await slotChannel.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                LogAnalysisCanceled();
+                throw;
+            }
+
+            try
+            {
+                return await ExecuteInSlotAsync(fullPath, request, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                slotChannel.Writer.TryWrite(true);
+            }
+        }
 
         try
         {
-            await slotChannel.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            await AcquireBackgroundSlotAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -102,14 +134,14 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
         }
         finally
         {
-            slotChannel.Writer.TryWrite(true);
+            ReleaseBackgroundSlot();
         }
     }
 
     private async Task<AgentRunResult> ExecuteInSlotAsync(
         string fullPath, AgentExecutionRequest request, CancellationToken cancellationToken)
     {
-        var preferredRuntime = request.RoleAssignment?.Runtime ?? settings.State.Preference.Runtime;
+        var preferredRuntime = request.RoleAssignment?.Runtime ?? _settings.State.Preference.Runtime;
         if (request.Permit is null)
         {
             LogAnalysisStarted(preferredRuntime);
@@ -117,9 +149,7 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
 
         try
         {
-            var effectiveStall = request.StallTimeout ?? (request.Priority == AgentExecutionPriority.Interactive
-                ? null
-                : _defaultNonInteractiveStallTimeout);
+            var effectiveStall = request.StallTimeout;
             var totalCandidates = request.RoleAssignment?.ResolveCandidates().Count ?? 1;
             HashSet<int>? attempted = totalCandidates > 1 ? [] : null;
             AgentRunResult? lastUsageLimited = null;
@@ -130,7 +160,7 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
                 int candidateIndex;
                 try
                 {
-                    (prepared, candidateIndex) = await settings.PrepareRunWithCandidateAsync(
+                    (prepared, candidateIndex) = await _settings.PrepareRunWithCandidateAsync(
                         fullPath, request.Prompt, request.OutputSchema, request.CredentialVariable,
                         cancellationToken, request.RoleAssignment, attempted).ConfigureAwait(false);
                 }
@@ -145,7 +175,7 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
 
                 if (result.Status == AgentRunStatus.UsageLimited)
                 {
-                    await settings.RecordUsageLimitAsync(
+                    await _settings.RecordUsageLimitAsync(
                         runRequest.Preference.Runtime, runRequest.AccountKey, runRequest.Preference.SelectedProfileId)
                         .ConfigureAwait(false);
                     if (attempted is not null)
@@ -159,7 +189,7 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
                     }
                     else if (request.RoleAssignment is null)
                     {
-                        var fallbackPrepared = await settings.TryPrepareFallbackRunAsync(
+                        var fallbackPrepared = await _settings.TryPrepareFallbackRunAsync(
                             fullPath, request.Prompt, request.OutputSchema, request.CredentialVariable,
                             runRequest.Preference.SelectedProfileId, cancellationToken).ConfigureAwait(false);
                         if (fallbackPrepared is not null)
@@ -169,7 +199,7 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
                                 .ConfigureAwait(false);
                             if (result.Status == AgentRunStatus.UsageLimited)
                             {
-                                await settings.RecordUsageLimitAsync(
+                                await _settings.RecordUsageLimitAsync(
                                     fallbackRequest.Preference.Runtime,
                                     fallbackRequest.AccountKey,
                                     fallbackRequest.Preference.SelectedProfileId).ConfigureAwait(false);
@@ -262,6 +292,55 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
                 runRequest.Preference.ReasoningEffort, null, null, AgentRunStatus.Interrupted, true, null, [],
                 "The stage execution stalled without progress and was interrupted.");
         }
+    }
+
+    private async Task AcquireBackgroundSlotAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            Task waitTask;
+            lock (_backgroundLock)
+            {
+                var limit = Math.Max(2, _settings.State.Preference.EffectiveMaxConcurrentTasks);
+                if (_activeBackgroundCount < limit)
+                {
+                    _activeBackgroundCount++;
+                    return;
+                }
+
+                waitTask = _backgroundSignal.Task;
+            }
+
+            await waitTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private void ReleaseBackgroundSlot()
+    {
+        lock (_backgroundLock)
+        {
+            if (_activeBackgroundCount > 0)
+            {
+                _activeBackgroundCount--;
+            }
+
+            PulseBackgroundWaitersLocked();
+        }
+    }
+
+    private void OnSettingsChanged(object? sender, RuntimeStateChangedEventArgs args)
+    {
+        lock (_backgroundLock)
+        {
+            PulseBackgroundWaitersLocked();
+        }
+    }
+
+    private void PulseBackgroundWaitersLocked()
+    {
+        var previous = _backgroundSignal;
+        _backgroundSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        previous.TrySetResult();
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Analysis rejected because the workspace does not exist.")]

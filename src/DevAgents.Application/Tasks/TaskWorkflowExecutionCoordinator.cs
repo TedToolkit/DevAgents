@@ -21,6 +21,7 @@ using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Projects;
+using DevAgents.Application.Runtimes;
 using DevAgents.Application.Workspaces;
 
 using Microsoft.Extensions.Logging;
@@ -34,15 +35,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 {
     private const int MAX_SLICE_REWORK_ROUNDS = 2;
 
-    private const int MAX_REPLAN_ROUNDS = 2;
+    private const int MAX_REPLAN_ROUNDS = 3;
 
-    private const int MAX_REVIEW_ROUNDS = 3;
+    private const int MAX_REVIEW_ROUNDS = 6;
 
     private const int MAX_REVIEW_DIFF_CHARS = 24_000;
-
-    private const int DISPATCH_WORKER_COUNT = 2;
-
-    private static readonly TimeSpan _defaultStallTimeout = TimeSpan.FromMinutes(3);
 
     private static readonly TimeSpan _liveProgressThrottle = TimeSpan.FromMilliseconds(300);
 
@@ -70,6 +67,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
     private readonly TaskWorkflowSliceExecutor _sliceExecutor;
 
+    private readonly RuntimeService? _runtime;
+
     private readonly ConcurrentDictionary<(Guid ProjectStateId, int TaskId), ActiveExecution> _active = [];
 
     private readonly ConcurrentDictionary<(Guid ProjectStateId, int TaskId, int SliceId), IReadOnlyList<string>> _sliceTargetFiles = [];
@@ -77,11 +76,15 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
     private readonly ConcurrentDictionary<(Guid ProjectStateId, string Checkout), byte> _reconciledProjects = [];
 
     private readonly Channel<WorkflowDispatchItem> _dispatchChannel = Channel.CreateUnbounded<WorkflowDispatchItem>(
-        new UnboundedChannelOptions() { SingleReader = false, SingleWriter = false, });
+        new UnboundedChannelOptions() { SingleReader = true, SingleWriter = false, });
 
     private readonly Lock _workerLock = new();
 
-    private Task[]? _workers;
+    private TaskCompletionSource _capacitySignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private int _runningTaskCount;
+
+    private Task? _dispatcherTask;
 
     private bool _disposed;
 
@@ -95,7 +98,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         IAppearanceService? appearance = null,
         ILogger<TaskWorkflowExecutionCoordinator>? logger = null,
         IAgentActivityService? activity = null,
-        ITaskDeliveryPublisher? deliveryPublisher = null)
+        ITaskDeliveryPublisher? deliveryPublisher = null,
+        RuntimeService? runtime = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(store);
@@ -112,11 +116,17 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         _appearance = appearance;
         _logger = logger;
         _activity = activity;
+        _runtime = runtime;
+        if (_runtime is not null)
+        {
+            _runtime.Changed += OnRuntimeChanged;
+        }
+
         _stateStore = new(store, time, RaiseStateChanged);
         _deliveryExecutor = new(
             workspace, worktrees, deliveryPublisher, _stateStore, time, logger, RaiseStateChanged, PublishActivityAsync);
         _sliceExecutor = new(
-            workspace, agents, worktrees, verifier, _stateStore, time, _defaultStallTimeout,
+            workspace, agents, worktrees, verifier, _stateStore, time,
             CreateThrottledProgress, RaiseStateChanged);
     }
 
@@ -268,6 +278,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
             _disposed = true;
             _dispatchChannel.Writer.TryComplete();
+            PulseCapacityLocked();
+        }
+
+        if (_runtime is not null)
+        {
+            _runtime.Changed -= OnRuntimeChanged;
         }
 
         foreach (var entry in _active.Values)
@@ -279,50 +295,119 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         _active.Clear();
     }
 
-    private Task[] StartWorkers()
-    {
-        var workers = new Task[DISPATCH_WORKER_COUNT];
-        for (var i = 0; i < workers.Length; i++)
-        {
-            var worker = Task.Run(ProcessDispatchQueueAsync);
-            _ = worker.ContinueWith(
-                t =>
-                {
-                    if (_logger is null || t.Exception is null)
-                    {
-                        return;
-                    }
-
-                    LogWorkflowExecutionFailed(_logger, t.Exception, 0, t.Exception.GetBaseException().Message);
-                },
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted,
-                TaskScheduler.Default);
-            workers[i] = worker;
-        }
-
-        return workers;
-    }
-
     private void EnsureWorkersStartedLocked()
     {
-        _workers ??= StartWorkers();
+        if (_dispatcherTask is not null)
+        {
+            return;
+        }
+
+        var dispatcher = Task.Run(ProcessDispatchQueueAsync);
+        _ = dispatcher.ContinueWith(
+            t =>
+            {
+                if (_logger is null || t.Exception is null)
+                {
+                    return;
+                }
+
+                LogWorkflowExecutionFailed(_logger, t.Exception, 0, t.Exception.GetBaseException().Message);
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
+        _dispatcherTask = dispatcher;
     }
 
     private async Task ProcessDispatchQueueAsync()
     {
         await foreach (var item in _dispatchChannel.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            await RunTaskLoopAsync(
-                item.Key,
-                item.Root,
-                item.ProjectStateId,
-                item.Project,
-                item.TaskId,
-                item.ValidateTask,
-                item.Entry,
-                item.Completion).ConfigureAwait(false);
+            if (!await AcquireTaskSlotAsync().ConfigureAwait(false))
+            {
+                item.Completion.TrySetResult();
+                continue;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await RunTaskLoopAsync(
+                        item.Key,
+                        item.Root,
+                        item.ProjectStateId,
+                        item.Project,
+                        item.TaskId,
+                        item.ValidateTask,
+                        item.Entry,
+                        item.Completion).ConfigureAwait(false);
+                }
+                finally
+                {
+                    ReleaseTaskSlot();
+                }
+            });
         }
+    }
+
+    private int GetMaxConcurrentTasks()
+    {
+        return _runtime?.State.Preference.EffectiveMaxConcurrentTasks
+            ?? RuntimePreference.DEFAULT_MAX_CONCURRENT_TASKS;
+    }
+
+    private async Task<bool> AcquireTaskSlotAsync()
+    {
+        while (true)
+        {
+            Task waitTask;
+            lock (_workerLock)
+            {
+                if (_disposed)
+                {
+                    return false;
+                }
+
+                if (_runningTaskCount < GetMaxConcurrentTasks())
+                {
+                    _runningTaskCount++;
+                    return true;
+                }
+
+                waitTask = _capacitySignal.Task;
+            }
+
+            await waitTask.ConfigureAwait(false);
+        }
+    }
+
+    private void ReleaseTaskSlot()
+    {
+        lock (_workerLock)
+        {
+            if (_runningTaskCount > 0)
+            {
+                _runningTaskCount--;
+            }
+
+            PulseCapacityLocked();
+        }
+    }
+
+    private void OnRuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
+    {
+        lock (_workerLock)
+        {
+            PulseCapacityLocked();
+        }
+    }
+
+    private void PulseCapacityLocked()
+    {
+        var previous = _capacitySignal;
+        _capacitySignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        previous.TrySetResult();
     }
 
     private async Task RunTaskLoopAsync(
@@ -776,8 +861,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         var progress = CreateThrottledProgress(projectStateId, project, task.Id, planningStage.Title);
 
         var result = await _agents.ExecuteStageAsync(
-            permit, prompt, progress, schema, null, roleAssignment, cancellationToken,
-            stallTimeout: _defaultStallTimeout).ConfigureAwait(false);
+            permit, prompt, progress, schema, null, roleAssignment, cancellationToken).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {
@@ -833,19 +917,16 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             var sliceStages = new List<TaskWorkflowStage>();
             if (sliceProfile == TaskWorkflowProfile.CodeTdd)
             {
-                sliceStages.Add(new TaskWorkflowStage(nextStageId++, $"Red · {slicePlan.Title}", TaskWorkflowStageKind.Test, []));
-                sliceStages.Add(new TaskWorkflowStage(
-                    nextStageId++, $"Green · {slicePlan.Title}", TaskWorkflowStageKind.Implementation, []));
+                sliceStages.Add(new TaskWorkflowStage(nextStageId++, "Slice Red test", TaskWorkflowStageKind.Test, []));
+                sliceStages.Add(new TaskWorkflowStage(nextStageId++, "Implement", TaskWorkflowStageKind.Implementation, []));
             }
             else if (sliceProfile == TaskWorkflowProfile.Investigation)
             {
-                sliceStages.Add(new TaskWorkflowStage(
-                    nextStageId++, $"Investigate · {slicePlan.Title}", TaskWorkflowStageKind.Implementation, []));
+                sliceStages.Add(new TaskWorkflowStage(nextStageId++, "Investigate", TaskWorkflowStageKind.Implementation, []));
             }
             else
             {
-                sliceStages.Add(new TaskWorkflowStage(
-                    nextStageId++, $"Author · {slicePlan.Title}", TaskWorkflowStageKind.Implementation, []));
+                sliceStages.Add(new TaskWorkflowStage(nextStageId++, "Author docs", TaskWorkflowStageKind.Implementation, []));
             }
 
             slices.Add(new TaskImplementationSlice(
@@ -995,7 +1076,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             _time.GetUtcNow());
         var result = await _agents.ExecuteStageAsync(
             permit, prompt, null, schema, null, roleAssignment, cancellationToken,
-            resumeSessionId: resumeSessionId, stallTimeout: _defaultStallTimeout,
+            resumeSessionId: resumeSessionId,
             archiveSessionAfterCompletion: false).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
@@ -1031,6 +1112,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         {
             ReviewRouteAction.Approved => TaskWorkflowAttemptState.Passed,
             ReviewRouteAction.Escalate => TaskWorkflowAttemptState.NeedsInput,
+            ReviewRouteAction.SliceRework or ReviewRouteAction.Replan => TaskWorkflowAttemptState.ChangesRequested,
             _ => TaskWorkflowAttemptState.Failed,
         };
 

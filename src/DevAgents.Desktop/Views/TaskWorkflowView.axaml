@@ -99,12 +99,14 @@
                                             <DataTemplate x:DataType="vm:TaskWorkflowStageItem">
                                                 <Button Classes="workflowCard" Classes.selected="{Binding IsSelected}" Width="188"
                                                     Padding="10,8" HorizontalContentAlignment="Stretch"
-                                                    AutomationProperties.Name="{Binding Stage.Title}"
+                                                    AutomationProperties.Name="{Binding DisplayTitle}"
                                                     Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowStageCommand}"
                                                     CommandParameter="{Binding .}">
                                                     <ToolTip.Tip>
                                                         <StackPanel MaxWidth="280" Spacing="4">
-                                                            <TextBlock Text="{Binding Stage.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding SliceContext}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                                                                IsVisible="{Binding HasSliceContext}" />
                                                             <StackPanel Orientation="Horizontal" Spacing="5">
                                                                 <icons:MaterialIcon Kind="{Binding AgentRoleIcon}" Width="13" Height="13" Foreground="{DynamicResource TextMutedBrush}" />
                                                                 <TextBlock Text="{Binding AgentRoleLabel}" Classes="muted" FontSize="11.5" />
@@ -204,6 +206,8 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
+                        <TextBlock Text="{Binding SelectedWorkflowStage.SliceContext}" Classes="muted" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"
+                            IsVisible="{Binding SelectedWorkflowStage.HasSliceContext}" />
                         <TextBlock Text="{Binding SelectedWorkflowStage.StageDescription}" Classes="muted" TextWrapping="Wrap" FontSize="12" />
                         <WrapPanel ItemSpacing="6" LineSpacing="4">
                             <Border Padding="6,2" CornerRadius="999" Background="{DynamicResource SurfaceInsetBrush}">

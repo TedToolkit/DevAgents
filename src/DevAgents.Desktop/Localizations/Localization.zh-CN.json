@@ -277,11 +277,11 @@
     "CreditsOverageOff": "未开启超额",
     "LimitReached": "额度已用尽",
     "CreditsBalanceTooltip": "{{runtime}} · 使用 Credits 中（{{balance}}）",
-    "AgentExecutionTimeout": "Agent 执行超时（分钟）",
-    "AgentExecutionTimeoutDescription": "单次 Agent 运行在超时前允许执行的最大分钟数。",
     "AllowCreditsOverage": "允许超额使用 Credits",
     "AllowCreditsOverageDescription": "当订阅内含额度耗尽时，允许继续使用账户中的可用 Credits 运行。",
-    "UnavailableSelectionWarning": "已保存的选项在当前运行时目录中不可用，请选择可用选项。"
+    "UnavailableSelectionWarning": "已保存的选项在当前运行时目录中不可用，请选择可用选项。",
+    "MaxConcurrentTasks": "最大同时执行 Task 数量",
+    "MaxConcurrentTasksDescription": "允许在隔离工作区中同时执行的 Task 数量上限。"
   },
   "EngineeringTools": {
     "Tab": "工程工具",
@@ -529,13 +529,13 @@
     "FollowInterfaceLanguage": "跟随界面语言",
     "AgentsSection": "Agent 分配",
     "PrepareAgentRole": "规划 Agent",
-    "PrepareAgentRoleDescription": "从 Issue 准备生成 Task 及规划 Workflow 切片时使用的 AI 提供方、模型与思考深度。",
+    "PrepareAgentRoleDescription": "从 Issue 准备生成 Task 及规划 Workflow 切片时使用的 AI。推荐：聪明的强推理模型。",
     "DeveloperAgentRole": "开发 Agent",
-    "DeveloperAgentRoleDescription": "用于在隔离工作区中实现 Task 的 AI 提供方、模型和思考深度。",
+    "DeveloperAgentRoleDescription": "用于在隔离工作区中实现 Task 与编写测试的 AI。推荐：编码能力强且性价比均衡的模型。",
     "ReviewerAgentRole": "审查 Agent",
-    "ReviewerAgentRoleDescription": "用于对 Task 实现进行独立代码与验收审查的 AI 提供方、模型和思考深度。",
+    "ReviewerAgentRoleDescription": "最终质量把关与独立审查，Task 需持续修改直至审查通过。推荐：最聪明、推理能力最强的模型。",
     "ValidationAgentRole": "校验与辅助 Agent",
-    "ValidationAgentRoleDescription": "用于 Task 完整性校验与按段辅助填写的 AI 提供方、模型和思考深度。",
+    "ValidationAgentRoleDescription": "用于 Task 完整性校验与按段辅助填写的 AI。推荐：便宜、快速的轻量模型。",
     "AgentProfileLabel": "提供方 / 账号",
     "AgentModelLabel": "模型",
     "AgentEffortLabel": "思考深度",
@@ -545,7 +545,7 @@
     "AgentCandidateClickDragHint": "单击修改 · 拖拽调整顺序",
     "AgentCandidateInheritedHint": "继承自上级 · 单击查看",
     "AgentEditDisabled": "当前无法修改 Agent 设置。",
-    "ChatAgentRoleDescription": "交互式 Chat 对话所使用的 AI 提供方、模型与推理强度。",
+    "ChatAgentRoleDescription": "交互式 Chat 对话及需求梳理所使用的 AI。推荐：均衡或较聪明的模型。",
     "ChatAgentRole": "Chat 对话 Agent"
   },
   "Setup": {
@@ -871,7 +871,10 @@
     "StageRoleDeveloper": "开发",
     "StageRoleReviewer": "审查",
     "StageRoleHarness": "自动化",
-    "VerificationAndReviewStages": "验证与审查"
+    "VerificationAndReviewStages": "验证与审查",
+    "ChangesRequested": "未通过（需修改）",
+    "StageStatusTooltipChangesRequested": "审查未通过，任务将返工并重新验证，直至审查通过。",
+    "StageOutcomeReviewFeedback": "审查意见"
   },
   "Updates": {
     "AutoCheck": "自动检查更新",

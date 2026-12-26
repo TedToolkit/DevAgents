@@ -69,7 +69,7 @@ internal sealed partial class WorkspaceViewModel
         .ToString(CultureInfo.InvariantCulture);
 
     [ObservableProperty]
-    public partial string AgentExecutionTimeoutText { get; set; } = RuntimePreference.DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES
+    public partial string MaxConcurrentTasksText { get; set; } = RuntimePreference.DEFAULT_MAX_CONCURRENT_TASKS
         .ToString(CultureInfo.InvariantCulture);
 
     [ObservableProperty]
@@ -287,7 +287,7 @@ internal sealed partial class WorkspaceViewModel
         _preferenceSave = SaveUsageRefreshIntervalAsync(parsed);
     }
 
-    partial void OnAgentExecutionTimeoutTextChanged(string value)
+    partial void OnMaxConcurrentTasksTextChanged(string value)
     {
         if (_applyingState)
         {
@@ -300,7 +300,7 @@ internal sealed partial class WorkspaceViewModel
             _applyingState = true;
             try
             {
-                AgentExecutionTimeoutText = _runtime.State.Preference.EffectiveAgentExecutionTimeoutMinutes
+                MaxConcurrentTasksText = _runtime.State.Preference.EffectiveMaxConcurrentTasks
                     .ToString(CultureInfo.InvariantCulture);
             }
             finally
@@ -311,7 +311,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        _preferenceSave = SaveAgentExecutionTimeoutAsync(parsed);
+        _preferenceSave = SaveMaxConcurrentTasksAsync(parsed);
     }
 
     private void RuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
@@ -355,7 +355,7 @@ internal sealed partial class WorkspaceViewModel
             AllowCreditsOverage = state.Preference.AllowCreditsOverage;
             UsageRefreshIntervalText = state.Preference.EffectiveUsageRefreshIntervalSeconds
                 .ToString(CultureInfo.InvariantCulture);
-            AgentExecutionTimeoutText = state.Preference.EffectiveAgentExecutionTimeoutMinutes
+            MaxConcurrentTasksText = state.Preference.EffectiveMaxConcurrentTasks
                 .ToString(CultureInfo.InvariantCulture);
 
             ConnectedAiItems = RuntimeUsagePresenter.BuildConnectedAiItems(
@@ -497,10 +497,10 @@ internal sealed partial class WorkspaceViewModel
         return UpdatePreferenceAsync(current => current with { UsageRefreshIntervalSeconds = storedValue, });
     }
 
-    private Task SaveAgentExecutionTimeoutAsync(int minutes)
+    private Task SaveMaxConcurrentTasksAsync(int count)
     {
-        var storedValue = minutes == RuntimePreference.DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES ? (int?)null : minutes;
-        return UpdatePreferenceAsync(current => current with { AgentExecutionTimeoutMinutes = storedValue, });
+        var storedValue = count == RuntimePreference.DEFAULT_MAX_CONCURRENT_TASKS ? (int?)null : count;
+        return UpdatePreferenceAsync(current => current with { MaxConcurrentTasks = storedValue, });
     }
 
     private async Task UpdatePreferenceAsync(Func<RuntimePreference, RuntimePreference> transform)

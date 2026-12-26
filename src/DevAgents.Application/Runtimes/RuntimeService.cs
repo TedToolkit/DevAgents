@@ -359,10 +359,10 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 published = CreateState(_state.Preference,
                     "Usage refresh interval must be 0 or a positive number of seconds.");
             }
-            else if (preference.AgentExecutionTimeoutMinutes is < 1)
+            else if (preference.MaxConcurrentTasks is < 1)
             {
                 published = CreateState(_state.Preference,
-                    "Agent execution timeout must be at least 1 minute.");
+                    "Maximum concurrent Tasks must be at least 1.");
             }
             else
             {

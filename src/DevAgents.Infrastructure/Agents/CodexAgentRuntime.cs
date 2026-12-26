@@ -7,6 +7,8 @@
 
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -218,33 +220,127 @@ public sealed class CodexAgentRuntime(
         }
     }
 
+    private static readonly TimeSpan[] _reconnectBackoff =
+    [
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(4),
+        TimeSpan.FromSeconds(8),
+        TimeSpan.FromSeconds(15),
+        TimeSpan.FromSeconds(30),
+    ];
+
     private async Task<AgentRunResult> RunCoreAsync(
         AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var executionTimeout = request.Preference.AgentExecutionTimeoutMinutes is { } minutes and > 0
-            ? TimeSpan.FromMinutes(minutes)
-            : _runtimeOptions.ExecutionTimeout;
-        timeout.CancelAfter(executionTimeout);
+        var activeThreadId = request.ResumeSessionId;
+        var attempt = 0;
         try
         {
-            return await ExecuteAsync(request, progress, writable, timeout.Token).ConfigureAwait(false);
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var currentRequest = string.Equals(activeThreadId, request.ResumeSessionId, StringComparison.Ordinal)
+                    ? request
+                    : request with { ResumeSessionId = activeThreadId, };
+                try
+                {
+                    var result = await ExecuteAsync(
+                        currentRequest,
+                        progress,
+                        writable,
+                        threadId => activeThreadId = threadId,
+                        cancellationToken).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(result.SessionId))
+                    {
+                        activeThreadId = result.SessionId;
+                    }
+
+                    if (result.Status != AgentRunStatus.Failed
+                        || !IsTransientDisconnectDiagnostic(result.Diagnostic))
+                    {
+                        return result;
+                    }
+                }
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                    && IsTransientDisconnect(exception))
+                {
+                    // Transient disconnect; reconnect below with backoff.
+                }
+                catch (Exception exception) when (IsConnectionFailure(exception))
+                {
+                    return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, activeThreadId, null,
+                        AgentRunStatus.Failed, true, null, [], "Codex execution failed. Check the runtime and subscription state.");
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, activeThreadId, null,
+                        AgentRunStatus.Interrupted, true, null, [], "The runtime was interrupted.");
+                }
+
+                var delay = _reconnectBackoff[Math.Min(attempt, _reconnectBackoff.Length - 1)];
+                attempt++;
+                progress?.Report(new AgentRunEvent("Connection lost. Reconnecting..."));
+                await Task.Delay(delay, time, cancellationToken).ConfigureAwait(false);
+            }
         }
-        catch (Exception exception) when (IsConnectionFailure(exception))
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, null, null,
-                AgentRunStatus.Failed, true, null, [], "Codex execution failed. Check the runtime and subscription state.");
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, null, null,
-                AgentRunStatus.Interrupted, true, null, [], "The runtime was interrupted or timed out.");
+            throw;
         }
         finally
         {
             CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    internal static bool IsTransientDisconnect(Exception exception)
+    {
+        if (IsMissingExecutable(exception))
+        {
+            return false;
+        }
+
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is CodexAppServerDisconnectedException or IOException or TimeoutException
+                or HttpRequestException or SocketException)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool IsTransientDisconnectDiagnostic(string? diagnostic)
+    {
+        if (string.IsNullOrWhiteSpace(diagnostic))
+        {
+            return false;
+        }
+
+        if (diagnostic.Contains("usage limit", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("usagelimit", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("schema", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("sign in", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("authentication", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return diagnostic.Contains("disconnect", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("connection", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("network", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("econnreset", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("etimedout", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("broken pipe", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("stream closed", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("unexpected eof", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("temporarily unavailable", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("502", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("503", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Contains("504", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<RuntimeSnapshot> ReadSnapshotAsync(
@@ -343,7 +439,11 @@ public sealed class CodexAgentRuntime(
     }
 
     private async Task<AgentRunResult> ExecuteAsync(
-        AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
+        AgentRunRequest request,
+        IProgress<AgentRunEvent>? progress,
+        bool writable,
+        Action<string> onThreadStarted,
+        CancellationToken cancellationToken)
     {
         var includePassenger = (request.AllowedEffects & AgentEffect.InspectSemanticCode) != 0;
         var passenger = includePassenger
@@ -424,6 +524,10 @@ public sealed class CodexAgentRuntime(
             Config = mcpConfig,
             DeveloperInstructions = developerInstructions,
         }, cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(thread.Id))
+        {
+            onThreadStarted(thread.Id);
+        }
 
         if (thread.Thread.ModelProvider is { } actualProvider && actualProvider != PROVIDER)
         {

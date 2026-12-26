@@ -24,10 +24,12 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
     public TaskWorkflowStageItem(
         TaskWorkflowStage stage,
         bool isPendingUpstreamRework = false,
-        TaskWorkflowProfile? profile = null)
+        TaskWorkflowProfile? profile = null,
+        string? sliceContext = null)
     {
         Stage = stage;
         Profile = profile;
+        SliceContext = string.IsNullOrWhiteSpace(sliceContext) ? null : sliceContext.Trim();
         IsPendingUpstreamRework = isPendingUpstreamRework;
         Latest = stage.Attempts.Count > 0 ? stage.Attempts[^1] : null;
         DisplayState = TaskWorkflowStatePresentation.Resolve(Latest?.State, isPendingUpstreamRework);
@@ -52,6 +54,16 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
     public TaskWorkflowStage Stage { get; }
 
     public TaskWorkflowProfile? Profile { get; }
+
+    public string? SliceContext { get; }
+
+    public bool HasSliceContext
+    {
+        get
+        {
+            return !string.IsNullOrEmpty(SliceContext);
+        }
+    }
 
     public TaskWorkflowAttempt? Latest { get; }
 
@@ -161,13 +173,21 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
     {
         get
         {
-            return Stage.Title switch
+            return Stage.Kind switch
             {
-                "Task Completeness Validation" => Localization.Tasks.StageValidation,
-                "Acceptance · Red" => "Acceptance test",
-                "Acceptance · Verify" => "Verify acceptance",
-                "Red · Regression test" => "Regression test",
-                "Green · Code" => "Implement",
+                TaskWorkflowStageKind.Validation => Localization.Tasks.StageValidation,
+                TaskWorkflowStageKind.Planning => Localization.Tasks.WorkflowNodePlanning,
+                TaskWorkflowStageKind.AcceptanceTest => Localization.Tasks.WorkflowNodeAcceptanceTest,
+                TaskWorkflowStageKind.Test => Localization.Tasks.WorkflowNodeSliceTest,
+                TaskWorkflowStageKind.Implementation when Profile == TaskWorkflowProfile.Documentation
+                    => Localization.Tasks.WorkflowNodeDocImplement,
+                TaskWorkflowStageKind.Implementation when Profile == TaskWorkflowProfile.Investigation
+                    => Localization.Tasks.WorkflowNodeInvestigation,
+                TaskWorkflowStageKind.Implementation => Localization.Tasks.WorkflowNodeSliceImplement,
+                TaskWorkflowStageKind.Refactoring => Localization.Tasks.WorkflowNodeSliceRefactor,
+                TaskWorkflowStageKind.Verification => Localization.Tasks.WorkflowNodeVerification,
+                TaskWorkflowStageKind.Review => Localization.Tasks.WorkflowNodeReview,
+                TaskWorkflowStageKind.Delivery => Localization.Tasks.Delivery,
                 _ => Stage.Title,
             };
         }
@@ -221,11 +241,18 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
             {
                 TaskWorkflowStageKind.Validation => Localization.Tasks.StageDescValidation,
                 TaskWorkflowStageKind.Planning => Localization.Tasks.StageDescPlanning,
-                TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => Localization.Tasks.StageDescTest,
+                TaskWorkflowStageKind.AcceptanceTest => Localization.Tasks.WorkflowNodeDescAcceptanceTest,
+                TaskWorkflowStageKind.Test => Localization.Tasks.StageDescTest,
+                TaskWorkflowStageKind.Implementation when Profile == TaskWorkflowProfile.Documentation
+                    => Localization.Tasks.WorkflowNodeDescDocImplement,
+                TaskWorkflowStageKind.Implementation when Profile == TaskWorkflowProfile.Investigation
+                    => Localization.Tasks.WorkflowNodeDescInvestigation,
                 TaskWorkflowStageKind.Implementation => Localization.Tasks.StageDescImplementation,
                 TaskWorkflowStageKind.Refactoring => Localization.Tasks.StageDescRefactoring,
                 TaskWorkflowStageKind.Verification => Localization.Tasks.StageDescVerification,
                 TaskWorkflowStageKind.Review => Localization.Tasks.StageDescReview,
+                TaskWorkflowStageKind.Delivery when Profile == TaskWorkflowProfile.Investigation
+                    => Localization.Tasks.WorkflowNodeDescReportDelivery,
                 TaskWorkflowStageKind.Delivery => Localization.Tasks.StageDescDelivery,
                 _ => Localization.Tasks.StageDescDefault,
             };
@@ -240,6 +267,7 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
             {
                 TaskWorkflowAttemptState.Failed => Localization.Tasks.StageOutcomeFailure,
                 TaskWorkflowAttemptState.NeedsInput => Localization.Tasks.StageOutcomeNeedsInput,
+                TaskWorkflowAttemptState.ChangesRequested => Localization.Tasks.StageOutcomeReviewFeedback,
                 TaskWorkflowAttemptState.Running => Localization.Tasks.StageOutcomeRunning,
                 TaskWorkflowAttemptState.Interrupted => Localization.Tasks.StageOutcomeInterrupted,
                 _ => Localization.Tasks.StageOutcomeSummary,
@@ -278,18 +306,18 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
             return Stage.Kind switch
             {
                 TaskWorkflowStageKind.Validation => MaterialIconKind.ClipboardCheckOutline,
-                TaskWorkflowStageKind.Planning => MaterialIconKind.ClipboardTextOutline,
-                TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => MaterialIconKind.TestTube,
+                TaskWorkflowStageKind.Planning => MaterialIconKind.FormatListChecks,
+                TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => MaterialIconKind.FlaskOutline,
                 TaskWorkflowStageKind.Implementation when Profile == TaskWorkflowProfile.Documentation
                     => MaterialIconKind.FileDocumentEditOutline,
                 TaskWorkflowStageKind.Implementation when Profile == TaskWorkflowProfile.Investigation
                     => MaterialIconKind.Telescope,
                 TaskWorkflowStageKind.Implementation => MaterialIconKind.CodeBraces,
-                TaskWorkflowStageKind.Refactoring => MaterialIconKind.AutoFix,
-                TaskWorkflowStageKind.Verification => MaterialIconKind.CheckDecagramOutline,
-                TaskWorkflowStageKind.Review => MaterialIconKind.EyeOutline,
+                TaskWorkflowStageKind.Refactoring => MaterialIconKind.WrenchOutline,
+                TaskWorkflowStageKind.Verification => MaterialIconKind.ShieldCheckOutline,
+                TaskWorkflowStageKind.Review => MaterialIconKind.EyeCheckOutline,
                 TaskWorkflowStageKind.IssueCoordination => MaterialIconKind.LinkVariant,
-                TaskWorkflowStageKind.Delivery => MaterialIconKind.PackageVariantClosed,
+                TaskWorkflowStageKind.Delivery => MaterialIconKind.SourcePull,
                 _ => MaterialIconKind.CircleOutline,
             };
         }

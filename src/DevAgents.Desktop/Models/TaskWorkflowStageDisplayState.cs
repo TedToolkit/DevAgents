@@ -22,4 +22,6 @@ internal enum TaskWorkflowStageDisplayState
     Interrupted = 5,
 
     PendingRerun = 6,
+
+    ChangesRequested = 7,
 }

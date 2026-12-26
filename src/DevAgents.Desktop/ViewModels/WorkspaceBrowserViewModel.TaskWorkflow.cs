@@ -160,7 +160,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         groups.AddRange(workflow.Slices.Select(slice =>
             new TaskWorkflowGroup(slice.Id, slice.Title, slice.Objective,
-                slice.Stages.Select(stage => new TaskWorkflowStageItem(stage, profile: slice.Profile ?? workflow.Profile)).ToArray())));
+                slice.Stages.Select(stage => new TaskWorkflowStageItem(
+                    stage, profile: slice.Profile ?? workflow.Profile, sliceContext: slice.Title)).ToArray())));
 
         var after = workflow.Stages.Skip(before.Length).ToArray();
         var verifyAndReview = after
@@ -184,7 +185,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                         ? stage.Attempts[^1].FinishedAt ?? stage.Attempts[^1].StartedAt
                         : DateTimeOffset.MinValue;
                     var pendingRework = stage.Attempts.Count > 0
-                        && stage.Attempts[^1].State is TaskWorkflowAttemptState.Failed or TaskWorkflowAttemptState.Interrupted
+                        && stage.Attempts[^1].State is TaskWorkflowAttemptState.Failed
+                            or TaskWorkflowAttemptState.Interrupted
+                            or TaskWorkflowAttemptState.ChangesRequested
                         && (upstreamRunning || latestUpstreamActivity > latestDownstream);
                     return new TaskWorkflowStageItem(stage, pendingRework, workflow.Profile);
                 }).ToArray()));

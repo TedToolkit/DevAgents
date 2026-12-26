@@ -585,12 +585,12 @@
                                 </views:SettingRow.Editor>
                             </views:SettingRow>
 
-                            <views:SettingRow Label="{DynamicResource Loc.Agents.AgentExecutionTimeout}"
-                                              Description="{DynamicResource Loc.Agents.AgentExecutionTimeoutDescription}">
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.MaxConcurrentTasks}"
+                                              Description="{DynamicResource Loc.Agents.MaxConcurrentTasksDescription}">
                                 <views:SettingRow.Editor>
-                                    <TextBox x:Name="AgentExecutionTimeoutInput"
-                                             Text="{Binding AgentExecutionTimeoutText, UpdateSourceTrigger=LostFocus}"
-                                             AutomationProperties.Name="{DynamicResource Loc.Agents.AgentExecutionTimeout}" />
+                                    <TextBox x:Name="MaxConcurrentTasksInput"
+                                             Text="{Binding MaxConcurrentTasksText, UpdateSourceTrigger=LostFocus}"
+                                             AutomationProperties.Name="{DynamicResource Loc.Agents.MaxConcurrentTasks}" />
                                 </views:SettingRow.Editor>
                             </views:SettingRow>
                         </StackPanel>

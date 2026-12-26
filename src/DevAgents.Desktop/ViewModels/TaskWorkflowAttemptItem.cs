@@ -189,7 +189,9 @@ internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
         {
             TaskWorkflowAttemptState.Passed => ChatEventKind.Success,
             TaskWorkflowAttemptState.Failed => ChatEventKind.Failure,
-            TaskWorkflowAttemptState.NeedsInput or TaskWorkflowAttemptState.Interrupted => ChatEventKind.Warning,
+            TaskWorkflowAttemptState.NeedsInput
+                or TaskWorkflowAttemptState.Interrupted
+                or TaskWorkflowAttemptState.ChangesRequested => ChatEventKind.Warning,
             _ => ChatEventKind.Info,
         };
         var baseSummary = string.IsNullOrWhiteSpace(attempt.Summary)

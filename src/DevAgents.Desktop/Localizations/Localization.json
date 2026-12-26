@@ -277,11 +277,11 @@
     "CreditsOverageOff": "Overage off",
     "LimitReached": "Limit reached",
     "CreditsBalanceTooltip": "{{runtime}} · Using Credits ({{balance}})",
-    "AgentExecutionTimeout": "Agent execution timeout (minutes)",
-    "AgentExecutionTimeoutDescription": "Maximum minutes an Agent run may execute before timing out.",
     "AllowCreditsOverage": "Allow Credits overage",
     "AllowCreditsOverageDescription": "Continue running with available account Credits when included subscription usage is exhausted.",
-    "UnavailableSelectionWarning": "Saved selection is unavailable for the current runtime catalog. Choose an available option."
+    "UnavailableSelectionWarning": "Saved selection is unavailable for the current runtime catalog. Choose an available option.",
+    "MaxConcurrentTasks": "Max concurrent Tasks",
+    "MaxConcurrentTasksDescription": "Maximum number of Tasks that can run concurrently across isolated worktrees."
   },
   "EngineeringTools": {
     "Tab": "Engineering tools",
@@ -529,13 +529,13 @@
     "FollowInterfaceLanguage": "Follow interface language",
     "AgentsSection": "Agent assignments",
     "PrepareAgentRole": "Planner Agent",
-    "PrepareAgentRoleDescription": "AI provider, model, and reasoning effort used for Issue-to-Task preparation and Task Workflow slice planning.",
+    "PrepareAgentRoleDescription": "AI used for Issue-to-Task preparation and Workflow slice planning. Recommended: a smart model with strong reasoning.",
     "DeveloperAgentRole": "Developer Agent",
-    "DeveloperAgentRoleDescription": "AI provider, model, and reasoning effort used when implementing Tasks in isolated worktrees.",
+    "DeveloperAgentRoleDescription": "AI used to implement Tasks and tests in isolated worktrees. Recommended: a strong coding model with balanced cost.",
     "ReviewerAgentRole": "Reviewer Agent",
-    "ReviewerAgentRoleDescription": "AI provider, model, and reasoning effort used for independent Task review.",
+    "ReviewerAgentRoleDescription": "Final quality gate for independent Review; Tasks iterate until Review approves. Recommended: your smartest, highest-reasoning model.",
     "ValidationAgentRole": "Validation & Assist Agent",
-    "ValidationAgentRoleDescription": "AI provider, model, and reasoning effort used for Task validation and field suggestions.",
+    "ValidationAgentRoleDescription": "AI used for Task completeness validation and field suggestions. Recommended: a fast, low-cost model.",
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
@@ -545,7 +545,7 @@
     "AgentCandidateClickDragHint": "Click to edit · Drag to reorder",
     "AgentCandidateInheritedHint": "Inherited from parent · Click to view",
     "AgentEditDisabled": "Agent settings are currently unavailable.",
-    "ChatAgentRoleDescription": "AI provider, model, and reasoning effort used for interactive Chat conversations.",
+    "ChatAgentRoleDescription": "AI used for interactive Chat and requirement refinement. Recommended: a balanced or smart model.",
     "ChatAgentRole": "Chat Agent"
   },
   "Setup": {
@@ -871,7 +871,10 @@
     "StageRoleDeveloper": "Developer",
     "StageRoleReviewer": "Reviewer",
     "StageRoleHarness": "Harness",
-    "VerificationAndReviewStages": "Verification & Review"
+    "VerificationAndReviewStages": "Verification & Review",
+    "ChangesRequested": "Changes requested",
+    "StageStatusTooltipChangesRequested": "Review requested changes; Task will rework and re-verify until Review approves.",
+    "StageOutcomeReviewFeedback": "Review feedback"
   },
   "Updates": {
     "AutoCheck": "Check for updates automatically",

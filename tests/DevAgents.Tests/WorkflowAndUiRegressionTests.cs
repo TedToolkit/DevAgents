@@ -25,6 +25,7 @@ using DevAgents.Application.Runtimes;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Tasks;
@@ -646,6 +647,169 @@ internal sealed class WorkflowAndUiRegressionTests
         await Assert.That(reviewPrompts[1].ResumeSessionId).IsEqualTo("rev-sess-1");
         await Assert.That(runtimeFixture.ArchivedSessions).Contains("author-sess-1");
         await Assert.That(runtimeFixture.ArchivedSessions).Contains("rev-sess-1");
+    }
+
+    [Test]
+    public async Task CanonicalStageTitlesMatchWorkflowGuideAndPreserveSliceContextAsync()
+    {
+        var docStage = new TaskWorkflowStage(1, "Freeform Author · Guide", TaskWorkflowStageKind.Implementation, []);
+        var docVm = new TaskWorkflowStageItem(docStage, profile: TaskWorkflowProfile.Documentation, sliceContext: "Slice 1: Guide");
+        await Assert.That(docVm.DisplayTitle).IsEqualTo(DevAgents.Desktop.Localization.Tasks.WorkflowNodeDocImplement);
+        await Assert.That(docVm.Icon).IsEqualTo(MaterialIconKind.FileDocumentEditOutline);
+        await Assert.That(docVm.HasSliceContext).IsTrue();
+        await Assert.That(docVm.SliceContext).IsEqualTo("Slice 1: Guide");
+
+        var reviewStage = new TaskWorkflowStage(2, "Custom Review Name", TaskWorkflowStageKind.Review, []);
+        var reviewVm = new TaskWorkflowStageItem(reviewStage, profile: TaskWorkflowProfile.CodeTdd);
+        await Assert.That(reviewVm.DisplayTitle).IsEqualTo(DevAgents.Desktop.Localization.Tasks.WorkflowNodeReview);
+        await Assert.That(reviewVm.Icon).IsEqualTo(MaterialIconKind.EyeCheckOutline);
+        await Assert.That(reviewVm.HasSliceContext).IsFalse();
+
+        var verifyStage = new TaskWorkflowStage(3, "Custom Verify", TaskWorkflowStageKind.Verification, []);
+        var verifyVm = new TaskWorkflowStageItem(verifyStage, profile: TaskWorkflowProfile.CodeTdd);
+        await Assert.That(verifyVm.DisplayTitle).IsEqualTo(DevAgents.Desktop.Localization.Tasks.WorkflowNodeVerification);
+        await Assert.That(verifyVm.Icon).IsEqualTo(MaterialIconKind.ShieldCheckOutline);
+    }
+
+    [Test]
+    public async Task ReviewChangesRequestedUsesWarningStateAndPendingRerunAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var attempt = new TaskWorkflowAttempt(
+            1, TaskWorkflowAttemptState.ChangesRequested, TaskWorkflowActor.Agent, now, now,
+            "abc1234", "Please clarify pause section.", []);
+        var stage = new TaskWorkflowStage(4, "Review", TaskWorkflowStageKind.Review, [attempt,]);
+
+        var stageVm = new TaskWorkflowStageItem(stage, isPendingUpstreamRework: false, profile: TaskWorkflowProfile.Documentation);
+        await Assert.That(stageVm.DisplayState).IsEqualTo(TaskWorkflowStageDisplayState.ChangesRequested);
+        await Assert.That(stageVm.OutcomeHeader).IsEqualTo(DevAgents.Desktop.Localization.Tasks.StageOutcomeReviewFeedback);
+
+        var pendingVm = new TaskWorkflowStageItem(stage, isPendingUpstreamRework: true, profile: TaskWorkflowProfile.Documentation);
+        await Assert.That(pendingVm.DisplayState).IsEqualTo(TaskWorkflowStageDisplayState.PendingRerun);
+
+        var task = new PreparedTask(
+            1,
+            [
+                new TaskDefinition(
+                    1, "Documentation", "Guide", "Write guide", "Ctx", ["docs/guide.md",], [],
+                    [new TaskCriterion("c1", "Guide exists", "Exists", TaskCriterionKind.Outcome),],
+                    "main", "docs/task-1-guide", [], [], "docs/guide.md", IsManual: true),
+            ],
+            QueueOrder: 1,
+            ControlHistory: [new TaskControlEvent(TaskControlAction.Start, now, 1),],
+            WorkflowRevisions: [new TaskWorkflowRevision(1, 1, [stage,], [], TaskWorkflowProfile.Documentation),]);
+        await Assert.That(TaskStatusPresentation.Resolve(task)).IsEqualTo(TaskDisplayStatus.Queued);
+    }
+
+    [Test]
+    public async Task CoordinatorEnforcesAndDynamicallyUpdatesMaxConcurrentTasksAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        Directory.CreateDirectory(fixture.Checkout);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Checkout, "README.md"), "# Test Repo\n").ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["init", "-b", "main",]).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["config", "user.email", "test@local",]).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["config", "user.name", "Test",]).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["add", "README.md",]).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["commit", "-m", "init",]).ConfigureAwait(false);
+
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var runtimeFixture = new RuntimeFixture() { Preference = new(RuntimeKind.Codex, MaxConcurrentTasks: 1), };
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var concurrentCount = 0;
+        var maxObservedConcurrent = 0;
+
+        runtimeFixture.RunHook = async (req, ct) =>
+        {
+            if (req.Prompt.Contains("Task Completeness Validation", StringComparison.OrdinalIgnoreCase))
+            {
+                return new AgentRunResult(
+                    RuntimeKind.Codex, "model-a", "low", "val-s", "val-r",
+                    AgentRunStatus.Completed, false, "{\"isComplete\":true,\"summary\":\"Ok\",\"issues\":[]}", [], null);
+            }
+
+            var current = Interlocked.Increment(ref concurrentCount);
+            if (current > maxObservedConcurrent)
+            {
+                maxObservedConcurrent = current;
+            }
+
+            if (req.Prompt.Contains("Task One", StringComparison.Ordinal))
+            {
+                firstEntered.TrySetResult();
+                await releaseFirst.Task.WaitAsync(ct).ConfigureAwait(false);
+            }
+            else
+            {
+                secondEntered.TrySetResult();
+            }
+
+            Interlocked.Decrement(ref concurrentCount);
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation", "Plan", ["docs/a.md",],
+                [new TaskWorkflowSlicePlanPayload("Slice", "Write", ["c1",], ["docs/a.md",]),]);
+            return new AgentRunResult(
+                RuntimeKind.Codex, "model-a", "high", "plan-s", "plan-r",
+                AgentRunStatus.Completed, false,
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload), [], null);
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        await runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, new GitTaskWorktreeManager(),
+            new DeterministicTaskVerificationRunner(), TimeProvider.System, runtime: runtime);
+        var tasks = new TaskPreparationService(
+            fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var t1 = await tasks.CreateManualTaskAsync(fixture.Root, projectStateId, project, new TaskCreateRequest(
+            "Documentation", "Task One", "Obj", "Ctx", ["docs/a.md",], [],
+            [new TaskCriterion("c1", "A", "A", TaskCriterionKind.Outcome),], "main", "Deliver"), CancellationToken.None)
+            .ConfigureAwait(false);
+        var t2 = await tasks.CreateManualTaskAsync(fixture.Root, projectStateId, project, new TaskCreateRequest(
+            "Documentation", "Task Two", "Obj", "Ctx", ["docs/b.md",], [],
+            [new TaskCriterion("c1", "B", "B", TaskCriterionKind.Outcome),], "main", "Deliver"), CancellationToken.None)
+            .ConfigureAwait(false);
+        await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, t2.Id, CancellationToken.None).ConfigureAwait(false);
+
+        await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await tasks.ControlAsync(project, t2.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+
+        await Task.Delay(250).ConfigureAwait(false);
+        await Assert.That(secondEntered.Task.IsCompleted).IsFalse();
+        await Assert.That(maxObservedConcurrent).IsEqualTo(1);
+
+        await runtime.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Codex, MaxConcurrentTasks: 2), CancellationToken.None)
+            .ConfigureAwait(false);
+        await secondEntered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        releaseFirst.TrySetResult();
+        await tasks.ControlAsync(project, t1.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+        await tasks.ControlAsync(project, t2.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task RuntimesDistinguishTransientDisconnectsFromPermanentErrorsAsync()
+    {
+        await Assert.That(CodexAgentRuntime.IsTransientDisconnect(new IOException("Connection reset"))).IsTrue();
+        await Assert.That(CodexAgentRuntime.IsTransientDisconnect(new TimeoutException("Timed out"))).IsTrue();
+        await Assert.That(CodexAgentRuntime.IsTransientDisconnect(new FileNotFoundException("codex.exe"))).IsFalse();
+        await Assert.That(CodexAgentRuntime.IsTransientDisconnectDiagnostic("Stream disconnected before completion")).IsTrue();
+        await Assert.That(CodexAgentRuntime.IsTransientDisconnectDiagnostic("Invalid schema for response_format")).IsFalse();
+        await Assert.That(CodexAgentRuntime.IsTransientDisconnectDiagnostic("usageLimitExceeded")).IsFalse();
+
+        await Assert.That(GeminiAgentRuntime.IsTransientDisconnect(new TimeoutException("Timed out"))).IsTrue();
+        await Assert.That(GeminiAgentRuntime.IsTransientDisconnect(new FileNotFoundException("agy"))).IsFalse();
+        await Assert.That(GeminiAgentRuntime.IsTransientDisconnectDiagnostic("503 Service Unavailable", null)).IsTrue();
+        await Assert.That(GeminiAgentRuntime.IsTransientDisconnectDiagnostic("Sign in required", null)).IsFalse();
     }
 
     private static async Task<string> RunGitAsync(string workingDirectory, string[] args)

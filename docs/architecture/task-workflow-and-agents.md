@@ -91,11 +91,11 @@ Desktop exposes **5 focused Agent slots** (`Chat`, `Planner`, `Validation`, `Dev
 
 | Desktop Slot | Underlying Roles Covered | Recommended Model Tier | Notes |
 | --- | --- | --- | --- |
-| **`Chat`** | Interactive Workspace / Project / Issue / Task Chat | Low-latency balanced | Front-desk mediator: clarifies user intent into unambiguous domain/engineering terminology before delegating to downstream Agents; runs in an independent interactive concurrency pool. |
-| **`Planner`** *(UI rename of `Prepare`)* | Issue Prepare + Task Workflow `Planning` (+ `IssueAuthor` fallback) | Strongest reasoning | Runs once per Prepare / Planning; backwards-compatible with persisted `AgentRole.Prepare` and optional `AgentRole.Planning`. |
-| **`Validation`** | Task completeness validation & field fix suggestions | Lightweight / fast | Saves primary quota on short structured checks. |
-| **`Developer`** | Execution across all 3 profiles (`Test`, `Implementation`, `Refactoring`, docs, investigation; `TestEngineer` fallback) | Strongest Coding | Harness enforces per-stage least-privilege `AgentEffect` attenuation. |
-| **`Reviewer`** | Independent read-only final `Review` | Strong reasoning or heterogeneous | Fresh isolated session without noisy development transcript. |
+| **`Chat`** | Interactive Workspace / Project / Issue / Task Chat | Balanced or smart | Front-desk mediator: clarifies user intent into unambiguous domain/engineering terminology before delegating to downstream Agents; runs in an independent interactive concurrency pool. |
+| **`Planner`** *(UI rename of `Prepare`)* | Issue Prepare + Task Workflow `Planning` (+ `IssueAuthor` fallback) | Smart / strong reasoning | Runs once per Prepare / Planning; backwards-compatible with persisted `AgentRole.Prepare` and optional `AgentRole.Planning`. |
+| **`Validation`** | Task completeness validation & field fix suggestions | Fast / low-cost lightweight | Saves primary quota on short structured checks. |
+| **`Developer`** | Execution across all 3 profiles (`Test`, `Implementation`, `Refactoring`, docs, investigation; `TestEngineer` fallback) | Strong coding (balanced cost) | Harness enforces per-stage least-privilege `AgentEffect` attenuation. |
+| **`Reviewer`** | Independent read-only final `Review` | Smartest / highest reasoning | Final quality gate: Task iterates with `ChangesRequested` until Review approves; fresh isolated session without noisy development transcript. |
 
 ## 6. Precise AI Context Control & Per-Stage Contract Matrix
 
@@ -122,7 +122,8 @@ Every AI prompt is assembled in a fixed, cache-friendly prefix order:
 2. **Target-Commit Baseline Verification Cache**: Cache baseline outcomes by `(ProjectStateId, TargetCommitSha, VerificationScriptDigest)` across Tasks sharing the same target commit.
 3. **Deterministic Failure-Log Digest Extractor**: Compress `.trx`, `verification.json`, and compiler error output into a 20–50 line high-signal failure digest before feeding back to `Developer`.
 4. **Bounded Read-Only Planning & 0-Token Validation Reuse**: Reuse valid `Validation` proofs at 0 tokens and fold small tasks into 1 slice.
-5. **Throttled Live Progress & Stall Protection**: Stream throttled progress into `TaskWorkflowView` and bottom-bar `Agent Activity`, paired with an inactivity/stall timeout alongside `AgentExecutionTimeoutMinutes`.
+5. **Throttled Live Progress & Auto-Reconnect**: Stream throttled progress into `TaskWorkflowView` and bottom-bar `Agent Activity`. Agent runs do not impose forced execution or stall timeouts; transient network disconnects automatically reconnect with capped exponential backoff (`2s` to `30s`) while preserving the active session/thread ID.
+6. **Canonical Stage Titles & `ChangesRequested` Review Semantics**: `TaskWorkflowStageItem.DisplayTitle` and `Icon` align 1-to-1 with the Workflow Guide diagram (`SliceContext` shown separately), and `Review` rejections record `ChangesRequested` (never `Failed`) so Tasks continue iterating toward Review approval.
 
 ## 8. Unified AI Communication Hub & Frontend Decoupling Architecture
 

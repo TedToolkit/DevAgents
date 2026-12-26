@@ -7,6 +7,8 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -221,81 +223,163 @@ public sealed partial class GeminiAgentRuntime(
         }
     }
 
+    private static readonly TimeSpan[] _reconnectBackoff =
+    [
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(4),
+        TimeSpan.FromSeconds(8),
+        TimeSpan.FromSeconds(15),
+        TimeSpan.FromSeconds(30),
+    ];
+
     private async Task<AgentRunResult> RunCoreAsync(
         AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var executionTimeout = request.Preference.AgentExecutionTimeoutMinutes is { } minutes and > 0
-            ? TimeSpan.FromMinutes(minutes)
-            : _runtimeOptions.ExecutionTimeout;
-        timeout.CancelAfter(executionTimeout);
-        string? tempSchemaPath = null;
+        var activeSessionId = request.ResumeSessionId;
+        var attempt = 0;
         try
         {
-            var snapshot = await InspectAsync(
-                    request.WorkingDirectory, request.CredentialVariable, request.ProfileDirectory, timeout.Token)
-                .ConfigureAwait(false);
-            var policyError = RuntimeDispatchPolicy.Evaluate(snapshot, request.Preference, request.IsInteractive);
-            if (snapshot.AccountKey != request.AccountKey || policyError is not null)
+            while (true)
             {
-                return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, null, null,
-                    AgentRunStatus.Failed, true, null, [], policyError ?? "The runtime account changed before dispatch.");
-            }
+                cancellationToken.ThrowIfCancellationRequested();
+                string? tempSchemaPath = null;
+                try
+                {
+                    var snapshot = await InspectAsync(
+                            request.WorkingDirectory, request.CredentialVariable, request.ProfileDirectory, cancellationToken)
+                        .ConfigureAwait(false);
+                    var policyError = RuntimeDispatchPolicy.Evaluate(snapshot, request.Preference, request.IsInteractive);
+                    if (snapshot.AccountKey != request.AccountKey || policyError is not null)
+                    {
+                        return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort,
+                            activeSessionId, null, AgentRunStatus.Failed, true, null, [],
+                            policyError ?? "The runtime account changed before dispatch.");
+                    }
 
-            var resolved = GeminiInstallation.ResolveExecutable(options.Executable);
-            var args = BuildRunArguments(resolved.IsAntigravityCli, request, writable, ref tempSchemaPath);
-            if (tempSchemaPath is not null && request.OutputSchema is { } schema)
-            {
-                await File.WriteAllTextAsync(tempSchemaPath, JsonSerializer.Serialize(schema), timeout.Token)
-                    .ConfigureAwait(false);
-            }
+                    var currentRequest = string.Equals(activeSessionId, request.ResumeSessionId, StringComparison.Ordinal)
+                        ? request
+                        : request with { ResumeSessionId = activeSessionId, };
+                    var resolved = GeminiInstallation.ResolveExecutable(options.Executable);
+                    var args = BuildRunArguments(resolved.IsAntigravityCli, currentRequest, writable, ref tempSchemaPath);
+                    if (tempSchemaPath is not null && currentRequest.OutputSchema is { } schema)
+                    {
+                        await File.WriteAllTextAsync(tempSchemaPath, JsonSerializer.Serialize(schema), cancellationToken)
+                            .ConfigureAwait(false);
+                    }
 
-            var processResult = await RunProcessAsync(resolved.Path, args, request.WorkingDirectory,
-                request.CredentialVariable, request.ProfileDirectory, timeout.Token).ConfigureAwait(false);
-            var runResult = GeminiUsageMapping.ParseHeadlessResult(
-                processResult.Stdout, processResult.Stderr, processResult.ExitCode, request.Preference);
-            if (!string.IsNullOrWhiteSpace(runResult.FinalResponse))
-            {
-                progress?.Report(new AgentRunEvent(runResult.FinalResponse));
-            }
+                    var processResult = await RunProcessAsync(resolved.Path, args, currentRequest.WorkingDirectory,
+                        currentRequest.CredentialVariable, currentRequest.ProfileDirectory, cancellationToken)
+                        .ConfigureAwait(false);
+                    var runResult = GeminiUsageMapping.ParseHeadlessResult(
+                        processResult.Stdout, processResult.Stderr, processResult.ExitCode, currentRequest.Preference);
+                    if (!string.IsNullOrWhiteSpace(runResult.SessionId))
+                    {
+                        activeSessionId = runResult.SessionId;
+                    }
 
-            if (request.ArchiveSessionAfterCompletion && resolved.IsAntigravityCli
-                && !string.IsNullOrWhiteSpace(runResult.SessionId))
-            {
-                await TryCleanAgyConversationAsync(
-                    resolved.Path, runResult.SessionId, request.WorkingDirectory,
-                    request.CredentialVariable, request.ProfileDirectory).ConfigureAwait(false);
-            }
+                    if (runResult.Status != AgentRunStatus.Completed
+                        && IsTransientDisconnectDiagnostic(runResult.Diagnostic, processResult.Stderr))
+                    {
+                        var retryDelay = _reconnectBackoff[Math.Min(attempt, _reconnectBackoff.Length - 1)];
+                        attempt++;
+                        progress?.Report(new AgentRunEvent("Connection lost. Reconnecting..."));
+                        await Task.Delay(retryDelay, time, cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
 
-            return runResult;
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, null, null,
-                AgentRunStatus.Interrupted, true, null, [], "The Gemini runtime was interrupted or timed out.");
-        }
-        catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception))
-        {
-            return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, null, null,
-                AgentRunStatus.Failed, true, null, [], "Gemini execution failed. Check the runtime and subscription state.");
+                    if (!string.IsNullOrWhiteSpace(runResult.FinalResponse))
+                    {
+                        progress?.Report(new AgentRunEvent(runResult.FinalResponse));
+                    }
+
+                    if (currentRequest.ArchiveSessionAfterCompletion && resolved.IsAntigravityCli
+                        && !string.IsNullOrWhiteSpace(runResult.SessionId))
+                    {
+                        await TryCleanAgyConversationAsync(
+                            resolved.Path, runResult.SessionId, currentRequest.WorkingDirectory,
+                            currentRequest.CredentialVariable, currentRequest.ProfileDirectory).ConfigureAwait(false);
+                    }
+
+                    return runResult;
+                }
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                    && IsTransientDisconnect(exception))
+                {
+                    var retryDelay = _reconnectBackoff[Math.Min(attempt, _reconnectBackoff.Length - 1)];
+                    attempt++;
+                    progress?.Report(new AgentRunEvent("Connection lost. Reconnecting..."));
+                    await Task.Delay(retryDelay, time, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception))
+                {
+                    return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort,
+                        activeSessionId, null, AgentRunStatus.Failed, true, null, [],
+                        "Gemini execution failed. Check the runtime and subscription state.");
+                }
+                finally
+                {
+                    if (tempSchemaPath is not null && File.Exists(tempSchemaPath))
+                    {
+                        try
+                        {
+                            File.Delete(tempSchemaPath);
+                        }
+                        catch (IOException)
+                        {
+                            // Best-effort temp schema cleanup.
+                        }
+                    }
+                }
+            }
         }
         finally
         {
-            if (tempSchemaPath is not null && File.Exists(tempSchemaPath))
-            {
-                try
-                {
-                    File.Delete(tempSchemaPath);
-                }
-                catch (IOException)
-                {
-                    // Best-effort temp schema cleanup.
-                }
-            }
-
             CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    internal static bool IsTransientDisconnect(Exception exception)
+    {
+        if (IsMissingExecutable(exception))
+        {
+            return false;
+        }
+
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is IOException or TimeoutException or HttpRequestException or SocketException)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool IsTransientDisconnectDiagnostic(string? diagnostic, string? stderr)
+    {
+        var combined = $"{diagnostic}\n{stderr}";
+        if (string.IsNullOrWhiteSpace(combined)
+            || combined.Contains("sign in", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("authentication", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("quota", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("usage limit", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return combined.Contains("disconnect", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("connection", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("network", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("econnreset", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("etimedout", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("fetch failed", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("socket hang up", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("temporarily unavailable", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("502", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("503", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("504", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<RuntimeSnapshot> InspectAntigravityAsync(
