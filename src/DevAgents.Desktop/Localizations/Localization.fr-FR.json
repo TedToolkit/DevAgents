@@ -119,7 +119,39 @@
     "RoleProject": "Project assistant: codebase Q&A, triage, and drafting Issues.",
     "RoleIssue": "Issue assistant: clarify requirements, risks, and prepare follow-up Issues.",
     "RoleTask": "Task assistant: refine fields, apply validation suggestions, or revise this Task.",
-    "RolePreparation": "Preparation assistant: clarify open questions or retry failed preparation."
+    "RolePreparation": "Preparation assistant: clarify open questions or retry failed preparation.",
+    "TasksChatTitle": "Tasks Chat",
+    "ReviewsChatTitle": "Reviews Chat",
+    "ReviewChatTitle": "Review {{number}} Chat",
+    "SettingsChatTitle": "Settings Chat",
+    "SetupChatTitle": "Setup Chat",
+    "RoleTasksTab": "Discuss active tasks, dependencies, priorities, and planning.",
+    "RoleReviewsTab": "Discuss active PR/MR reviews and candidate readiness.",
+    "RoleReview": "Discuss candidate changes, review findings, and publication.",
+    "RoleSettingsTab": "Discuss inherited and overridden settings for this scope.",
+    "RoleSetupTab": "Discuss .devagents/setup.json context rules and verification.",
+    "EmptyHintIssues": "Ask about backlog priorities, issue triage, or draft a new Issue.",
+    "EmptyHintTasks": "Ask about active tasks, blockers, dependencies, or planning.",
+    "EmptyHintReviews": "Ask about review findings, candidate changes, or verdicts.",
+    "EmptyHintSettings": "Ask about inherited vs. overridden settings or agent roles.",
+    "EmptyHintSetup": "Ask about context categories, .gitignore rules, or verification.",
+    "EmptyHintDefault": "Ask a question or start a conversation for this scope.",
+    "Thinking": "Thinking…",
+    "JumpToLatest": "Latest",
+    "QuestionRecommended": "Recommended",
+    "QuestionOtherPlaceholder": "Other — type a custom answer…",
+    "QuestionNext": "Suivant",
+    "QuestionSubmit": "Submit",
+    "QuestionMultiSelectHint": "Select one or more",
+    "QuestionProgress": "{{answered}}/{{total}} answered",
+    "PreviousQuestion": "Previous question",
+    "NextQuestion": "Next question",
+    "ToggleActionDetails": "Toggle details",
+    "StopResponse": "Arrêter la réponse",
+    "ResponseStopped": "Réponse arrêtée",
+    "ContinueResponse": "Continuer",
+    "ContinuePrompt": "Continue là où nous nous sommes arrêtés.",
+    "DismissStopped": "Ignorer"
   },
   "StatusBar": {
     "BacklogTasks": "Tâches en attente",
@@ -155,7 +187,8 @@
     "WorkQueued": "En file",
     "WorkValidating": "Validation",
     "AgentSessionsTooltipWithUnread": "{{running}} en cours · {{unread}} nouvelle(s) réponse(s) · {{chats}} discussion(s) active(s)",
-    "ChatNewReply": "Nouvelle réponse"
+    "ChatNewReply": "Nouvelle réponse",
+    "MarkAllRead": "Mark all read"
   },
   "Settings": {
     "Title": "Paramètres de l'application",
@@ -920,6 +953,9 @@
     "NoAvailableRelatedIssues": "Aucune autre Issue de ce projet n'est disponible pour être liée.",
     "AiSuggestionsRunning": "L'IA génère déjà des suggestions pour ce champ.",
     "EditingTaskDefinition": "Terminez la modification de la définition de la Task avant de consulter l'historique.",
-    "NoCustomShortcuts": "Tous les raccourcis clavier utilisent déjà leurs valeurs par défaut."
+    "NoCustomShortcuts": "Tous les raccourcis clavier utilisent déjà leurs valeurs par défaut.",
+    "ChatQuestionAnswerRequired": "Select or enter an answer for each question first.",
+    "ChatFirstQuestion": "Already on the first question.",
+    "ChatLastQuestion": "Already on the last question."
   }
 }

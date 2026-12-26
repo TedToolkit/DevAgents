@@ -9,5 +9,11 @@ using System.Text.Json.Serialization;
 
 namespace DevAgents.Application.Contracts.Dtos;
 
-public sealed record ChatContext(Guid WorkspaceId, RepositoryIdentity Project, int? TaskId = null, Guid? PreparationId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? IssueId = null);
+public sealed record ChatContext(
+    Guid WorkspaceId,
+    RepositoryIdentity Project,
+    int? TaskId = null,
+    Guid? PreparationId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? IssueId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ReviewId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatTabKind? Tab = null);

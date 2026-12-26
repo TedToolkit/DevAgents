@@ -19,6 +19,7 @@ using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
@@ -92,6 +93,109 @@ internal sealed class ChatServiceTests
         await sampleService.QueueAsync(context.Project, admitted.TaskIds.Single(), CancellationToken.None).ConfigureAwait(false);
         var admittedAfter = await fixture.Tasks.ReadAsync(context.Project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(admittedAfter.Tasks.Single().Task.QueueOrder).IsNotNull();
+    }
+
+    [Test]
+    public async Task StructuredChatReplyAndTabScopedContextsPersistAndIsolateAsync()
+    {
+        using var fixture = new Fixture();
+        var baseContext = await fixture.OpenAsync().ConfigureAwait(false);
+        fixture.Runtime.Result = fixture.Runtime.Result with
+        {
+            FinalResponse = """
+                {
+                  "reply": "Which review scope should we focus on?",
+                  "questions": [
+                    {
+                      "id": "scope",
+                      "prompt": "Choose a review focus",
+                      "allowMultiple": false,
+                      "options": [
+                        { "label": "Latest candidate", "description": "Inspect the newest PR revision.", "isRecommended": true },
+                        { "label": "All open findings", "description": null, "isRecommended": false }
+                      ]
+                    }
+                  ]
+                }
+                """,
+        };
+
+        var tasksTab = baseContext with { Tab = ChatTabKind.Tasks, };
+        var settingsTab = baseContext with { Tab = ChatTabKind.Settings, };
+        var snapshot = await fixture.Chat.SendAsync(tasksTab, "Check current tasks", ChatIntent.Discuss, null, null,
+            CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(snapshot.Messages.Count).IsEqualTo(2);
+        var reply = snapshot.Messages[^1];
+        await Assert.That(reply.Text).IsEqualTo("Which review scope should we focus on?");
+        await Assert.That(reply.Questions).IsNotNull();
+        await Assert.That(reply.Questions!.Count).IsEqualTo(1);
+        await Assert.That(reply.Questions[0].Options[0].IsRecommended).IsTrue();
+        await Assert.That(reply.Questions[0].AllowCustomAnswer).IsTrue();
+
+        var settingsSnapshot = await fixture.Chat.ReadAsync(settingsTab, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(settingsSnapshot.Messages).IsEmpty();
+
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "Plain text fallback reply", };
+        var aggTasks = new AggregateChatScope(Tab: ChatTabKind.Tasks);
+        var aggSnapshot = await fixture.Chat.SendAggregateAsync(aggTasks, "How are tasks looking?", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(aggSnapshot.Messages.Count).IsEqualTo(2);
+        await Assert.That(aggSnapshot.Messages[^1].Text).IsEqualTo("Plain text fallback reply");
+        await Assert.That(aggSnapshot.Messages[^1].Questions).IsNull();
+
+        var aggDefault = await fixture.Chat.ReadAggregateAsync(new AggregateChatScope(), CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(aggDefault.Messages).IsEmpty();
+    }
+
+    [Test]
+    public async Task InvalidTabOrCombinedItemAndTabContextIsRejectedAsync()
+    {
+        using var fixture = new Fixture();
+        var baseContext = await fixture.OpenAsync().ConfigureAwait(false);
+        var combined = baseContext with { IssueId = 1, Tab = ChatTabKind.Tasks, };
+        await Assert.That(() => fixture.Chat.ReadAsync(combined, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        var invalidReview = baseContext with { ReviewId = 0, };
+        await Assert.That(() => fixture.Chat.ReadAsync(invalidReview, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task ChatServiceUsesInterfaceLanguageFromAppearanceServiceAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        using var appearance = new AppearanceFixture().CreateService();
+        await appearance.SetPreferenceAsync(new AppearancePreference(AppearanceLanguage.SimplifiedChinese),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var chat = fixture.CreateChat(appearance: appearance);
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "好的，我先看下。", };
+        await chat.SendAsync(context, "Hello", ChatIntent.Discuss, null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains("zh-CN");
+
+        await chat.SendAggregateAsync(new AggregateChatScope(), "Hello", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains("zh-CN");
+    }
+
+    [Test]
+    public async Task ApprovedIssuePublicationEmitsStructuredActionEventAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var decision = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        var decided = await fixture.Chat.DecideAsync(context, decision.Id, decision.Revision, true,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(decided.Decisions.Single().State).IsEqualTo(ChatDecisionState.Completed);
+        var eventMessage = decided.Messages[^1];
+        await Assert.That(eventMessage.ActionEvent).IsNotNull();
+        await Assert.That(eventMessage.ActionEvent!.Kind).IsEqualTo(ChatEventKind.Success);
+        await Assert.That(eventMessage.ActionEvent.TargetLabel).IsEqualTo("#2");
+        await Assert.That(eventMessage.ActionEvent.TargetUrl).IsNotNull();
     }
 
     [Test]
@@ -987,11 +1091,11 @@ internal sealed class ChatServiceTests
 
         internal ManagedIssueService ManagedIssues { get; }
 
-        internal ChatService CreateChat(TaskPreviewStore? previews = null)
+        internal ChatService CreateChat(TaskPreviewStore? previews = null, IAppearanceService? appearance = null)
         {
             return new(Workspace.Service, new ChatProjectStore(_chatRoot), TaskStore, Tasks,
                 _agents, new IssueWorkflow(_agents), Publisher, _clock, ManagedIssues,
-                new ProjectObjectResolver(Workspace.Service, Tasks, ManagedIssues), previews);
+                new ProjectObjectResolver(Workspace.Service, Tasks, ManagedIssues), previews, null, appearance);
         }
 
         internal async Task<ChatContext> OpenAsync()

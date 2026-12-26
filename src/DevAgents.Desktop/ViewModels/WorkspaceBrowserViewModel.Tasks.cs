@@ -91,8 +91,36 @@ internal sealed partial class WorkspaceBrowserViewModel
             return await NavigateToManagedIssueAsync(issue).ConfigureAwait(true);
         }
 
+        if (context.ReviewId is { } reviewId)
+        {
+            SelectedProjectTab = 2;
+            await LoadReviewDataAsync().ConfigureAwait(true);
+            if (ProjectChatContext?.Project != context.Project)
+            {
+                return false;
+            }
+
+            if (Reviews.FirstOrDefault(item => item.Id == reviewId) is not { } review)
+            {
+                return false;
+            }
+
+            SelectedReview = review;
+            return true;
+        }
+
         if (context.TaskId is null && context.PreparationId is null)
         {
+            CloseIssueDetail();
+            CloseTaskDetail();
+            SelectedProjectTab = context.Tab switch
+            {
+                ChatTabKind.Tasks => 1,
+                ChatTabKind.Reviews => 2,
+                ChatTabKind.Settings => 3,
+                ChatTabKind.Setup => 4,
+                _ => 0,
+            };
             return true;
         }
 
@@ -123,6 +151,73 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         SelectedPreparation = preparation;
         return true;
+    }
+
+    internal async Task<bool> NavigateToAggregateChatScopeAsync(AggregateChatScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        if (string.IsNullOrWhiteSpace(scope.WorkspacePath))
+        {
+            IsAtRoot = true;
+            ResetNavigation(false);
+        }
+        else
+        {
+            if (!SameWorkspacePath(RootDirectory, scope.WorkspacePath))
+            {
+                await OpenFolderAsync(scope.WorkspacePath, selectSingleProject: false).ConfigureAwait(true);
+                if (!SameWorkspacePath(RootDirectory, scope.WorkspacePath))
+                {
+                    return false;
+                }
+            }
+
+            if (scope.GroupPath is { } groupPath)
+            {
+                var group = FindGroup(Groups, groupPath);
+                if (group is null)
+                {
+                    return false;
+                }
+
+                SelectGroupCore(group);
+            }
+            else
+            {
+                IsAtRoot = false;
+                SelectedEntry = null;
+                SelectedGroup = null;
+                SelectedProject = null;
+                SelectedProjectTab = 0;
+            }
+        }
+
+        SelectedProjectTab = scope.Tab switch
+        {
+            ChatTabKind.Tasks => 1,
+            ChatTabKind.Reviews => 2,
+            ChatTabKind.Settings => 3,
+            _ => 0,
+        };
+        return true;
+    }
+
+    private static WorkspaceProjectGroup? FindGroup(IEnumerable<WorkspaceProjectGroup> groups, string namespacePath)
+    {
+        foreach (var group in groups)
+        {
+            if (string.Equals(group.NamespacePath, namespacePath, StringComparison.OrdinalIgnoreCase))
+            {
+                return group;
+            }
+
+            if (FindGroup(group.Children.OfType<WorkspaceProjectGroup>(), namespacePath) is { } child)
+            {
+                return child;
+            }
+        }
+
+        return null;
     }
 
     internal async Task<bool> NavigateToActivityTargetAsync(AgentActivityTarget target)
