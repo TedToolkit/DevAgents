@@ -9,7 +9,7 @@ using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Agents;
 
-internal interface IAgentExecutionGateway
+public interface IAgentExecutionGateway
 {
     bool InteractiveBusy { get; }
 

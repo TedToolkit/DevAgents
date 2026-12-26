@@ -1695,11 +1695,7 @@ internal sealed class TaskWorkflowExecutionTests
             }
         };
 
-        var method = typeof(TaskWorkflowExecutionCoordinator).GetMethod(
-            "CreateThrottledProgress",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-        var sink = (IProgress<AgentRunEvent>)method.Invoke(
-            coordinator, [projectStateId, project, 1, "Planning",])!;
+        var sink = coordinator.CreateThrottledProgress(projectStateId, project, 1, "Planning");
 
         sink.Report(new AgentRunEvent("chunk-1", null));
         sink.Report(new AgentRunEvent("chunk-2-dropped-within-300ms", null));

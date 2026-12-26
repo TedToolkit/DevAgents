@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Schema;
 
 using DevAgents.Agents.Prepare;
+using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Issues;
 

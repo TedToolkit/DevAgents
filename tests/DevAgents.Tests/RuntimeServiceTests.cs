@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Runtimes;
 

@@ -7,7 +7,7 @@
 
 namespace DevAgents.Application.Agents;
 
-internal enum AgentExecutionPriority
+public enum AgentExecutionPriority
 {
     Interactive = 0,
 

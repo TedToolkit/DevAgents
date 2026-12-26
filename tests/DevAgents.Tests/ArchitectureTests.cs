@@ -351,6 +351,32 @@ internal sealed partial class ArchitectureTests
         await Assert.That(offenders).IsEmpty();
     }
 
+    /// <summary>Verifies Application services depend on IAgentExecutionGateway rather than concrete AgentWorkflow.</summary>
+    [Test]
+    public async Task ApplicationServicesDependOnAgentGatewayInsteadOfConcreteAgentWorkflowAsync()
+    {
+        var root = FindRepositoryRoot();
+        var appDir = Path.Combine(root, "src", "DevAgents.Application");
+        string[] allowedFolders =
+        [
+            "Agents",
+            "EntryPoints",
+        ];
+
+        var offenders = Directory.EnumerateFiles(appDir, "*.cs", SearchOption.AllDirectories)
+            .Where(file =>
+            {
+                var rel = Path.GetRelativePath(appDir, file);
+                var topFolder = rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+                return !allowedFolders.Contains(topFolder, StringComparer.Ordinal)
+                    && File.ReadAllText(file).Contains("AgentWorkflow", StringComparison.Ordinal);
+            })
+            .Select(file => Path.GetRelativePath(appDir, file))
+            .ToArray();
+
+        await Assert.That(offenders).IsEmpty();
+    }
+
     private static bool IsInMvvmRole(string ns, string role)
     {
         return ns.Equals($"DevAgents.Desktop.{role}", StringComparison.Ordinal)

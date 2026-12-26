@@ -12,7 +12,7 @@ using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Agents;
 
-internal sealed record AgentExecutionRequest(
+public sealed record AgentExecutionRequest(
     string WorkingDirectory,
     string Prompt,
     AgentExecutionPriority Priority,

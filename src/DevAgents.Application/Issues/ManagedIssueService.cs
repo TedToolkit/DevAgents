@@ -22,7 +22,7 @@ namespace DevAgents.Application.Issues;
 
 [Singleton]
 public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssueRepository store, ITaskRepository tasks,
-    AgentWorkflow agents, TimeProvider time, IAgentActivityService? activity = null) : IManagedIssueService
+    IAgentExecutionGateway agents, TimeProvider time, IAgentActivityService? activity = null) : IManagedIssueService
 {
     [Singleton<IManagedIssueService>]
     internal static IManagedIssueService AsContract(ManagedIssueService service)

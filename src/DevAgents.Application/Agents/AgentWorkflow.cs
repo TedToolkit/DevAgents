@@ -44,63 +44,11 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
     public Task<AgentRunResult> AnalyzeAsync(
         string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
     {
-        return AnalyzeAsync(workingDirectory, prompt, progress, null, null, cancellationToken);
+        return AgentExecutionGatewayExtensions.AnalyzeAsync(
+            this, workingDirectory, prompt, progress, null, null, cancellationToken);
     }
 
-#pragma warning disable RCS1231 // Delegates directly to async gateway without breaking optional named parameters.
-    internal Task<AgentRunResult> AnalyzeAsync(
-        string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress,
-        JsonElement? outputSchema, string? credentialVariable, CancellationToken cancellationToken, bool usesInteractiveSlot = true,
-        AgentRoleAssignment? roleAssignment = null, AgentExecutionPriority? priority = null)
-#pragma warning restore RCS1231
-    {
-        var effectivePriority = priority ?? (usesInteractiveSlot
-            ? AgentExecutionPriority.Interactive
-            : AgentExecutionPriority.Background);
-        return ExecuteAsync(
-            new AgentExecutionRequest(
-                workingDirectory,
-                prompt,
-                effectivePriority,
-                progress,
-                outputSchema,
-                credentialVariable,
-                roleAssignment,
-                IsInteractive: true),
-            cancellationToken);
-    }
-
-#pragma warning disable RCS1231 // Delegates directly to async gateway without breaking optional named parameters.
-    internal Task<AgentRunResult> ExecuteStageAsync(
-        DispatchPermit permit,
-        string prompt,
-        IProgress<AgentRunEvent>? progress,
-        JsonElement? outputSchema,
-        string? credentialVariable,
-        AgentRoleAssignment? roleAssignment,
-        CancellationToken cancellationToken,
-        string? resumeSessionId = null,
-        TimeSpan? stallTimeout = null)
-#pragma warning restore RCS1231
-    {
-        ArgumentNullException.ThrowIfNull(permit);
-        return ExecuteAsync(
-            new AgentExecutionRequest(
-                permit.WorkingDirectory,
-                prompt,
-                AgentExecutionPriority.Background,
-                progress,
-                outputSchema,
-                credentialVariable,
-                roleAssignment,
-                permit,
-                resumeSessionId,
-                stallTimeout,
-                IsInteractive: false),
-            cancellationToken);
-    }
-
-    internal async Task<AgentRunResult> ExecuteAsync(AgentExecutionRequest request, CancellationToken cancellationToken)
+    public async Task<AgentRunResult> ExecuteAsync(AgentExecutionRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Prompt);
@@ -341,10 +289,5 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
     internal static IAgentExecutionGateway AsGateway(AgentWorkflow service)
     {
         return service;
-    }
-
-    Task<AgentRunResult> IAgentExecutionGateway.ExecuteAsync(AgentExecutionRequest request, CancellationToken cancellationToken)
-    {
-        return ExecuteAsync(request, cancellationToken);
     }
 }

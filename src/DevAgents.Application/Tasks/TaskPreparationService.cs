@@ -25,34 +25,34 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Application.Tasks;
 
 [Singleton]
-public sealed partial class TaskPreparationService(WorkspaceService workspace, ITaskRepository store, AgentWorkflow agents,
+public sealed partial class TaskPreparationService(WorkspaceService workspace, ITaskRepository store, IAgentExecutionGateway agents,
     TimeProvider time, ManagedIssueService? managedIssues, IAppearanceService? appearance = null,
     ILogger<TaskPreparationService>? logger = null, IAgentActivityService? activity = null,
-    TaskWorkflowExecutionCoordinator? workflowCoordinator = null) : ITaskService
+    ITaskWorkflowExecutor? workflowCoordinator = null) : ITaskService
 {
     /// <summary>Retains direct B04 fixture construction without the managed Issue analysis service.</summary>
     /// <param name="workspace"></param>
     /// <param name="store"></param>
     /// <param name="agents"></param>
     /// <param name="time"></param>
-    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, AgentWorkflow agents, TimeProvider time)
+    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, IAgentExecutionGateway agents, TimeProvider time)
         : this(workspace, store, agents, time, null, null, null, null)
     {
     }
 
-    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, AgentWorkflow agents, TimeProvider time,
+    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, IAgentExecutionGateway agents, TimeProvider time,
         ManagedIssueService? managedIssues)
         : this(workspace, store, agents, time, managedIssues, null, null, null)
     {
     }
 
-    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, AgentWorkflow agents, TimeProvider time,
+    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, IAgentExecutionGateway agents, TimeProvider time,
         ManagedIssueService? managedIssues, IAppearanceService? appearance)
         : this(workspace, store, agents, time, managedIssues, appearance, null, null)
     {
     }
 
-    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, AgentWorkflow agents, TimeProvider time,
+    internal TaskPreparationService(WorkspaceService workspace, ITaskRepository store, IAgentExecutionGateway agents, TimeProvider time,
         ManagedIssueService? managedIssues, IAgentActivityService? activity)
         : this(workspace, store, agents, time, managedIssues, null, null, activity)
     {

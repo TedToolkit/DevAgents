@@ -17,7 +17,7 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Application.Issues;
 
 [Singleton]
-internal sealed class IssueWorkflow(AgentWorkflow agents)
+internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
 {
     internal async Task<(IssueAuthorProposal Proposal, AgentRunResult Run)> AuthorAsync(ChatProjectContext project,
         string context, string objective, string? prior, CancellationToken cancellationToken)
