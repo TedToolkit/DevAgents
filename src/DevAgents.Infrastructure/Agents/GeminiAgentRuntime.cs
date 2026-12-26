@@ -7,8 +7,6 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Net.Http;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -223,15 +221,6 @@ public sealed partial class GeminiAgentRuntime(
         }
     }
 
-    private static readonly TimeSpan[] _reconnectBackoff =
-    [
-        TimeSpan.FromSeconds(2),
-        TimeSpan.FromSeconds(4),
-        TimeSpan.FromSeconds(8),
-        TimeSpan.FromSeconds(15),
-        TimeSpan.FromSeconds(30),
-    ];
-
     private async Task<AgentRunResult> RunCoreAsync(
         AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
     {
@@ -281,10 +270,8 @@ public sealed partial class GeminiAgentRuntime(
                     if (runResult.Status != AgentRunStatus.Completed
                         && IsTransientDisconnectDiagnostic(runResult.Diagnostic, processResult.Stderr))
                     {
-                        var retryDelay = _reconnectBackoff[Math.Min(attempt, _reconnectBackoff.Length - 1)];
-                        attempt++;
-                        progress?.Report(new AgentRunEvent("Connection lost. Reconnecting..."));
-                        await Task.Delay(retryDelay, time, cancellationToken).ConfigureAwait(false);
+                        await AgentRuntimeReconnectPolicy.WaitBeforeReconnectAsync(attempt++, time, progress, cancellationToken)
+                            .ConfigureAwait(false);
                         continue;
                     }
 
@@ -306,10 +293,8 @@ public sealed partial class GeminiAgentRuntime(
                 catch (Exception exception) when (!cancellationToken.IsCancellationRequested
                     && IsTransientDisconnect(exception))
                 {
-                    var retryDelay = _reconnectBackoff[Math.Min(attempt, _reconnectBackoff.Length - 1)];
-                    attempt++;
-                    progress?.Report(new AgentRunEvent("Connection lost. Reconnecting..."));
-                    await Task.Delay(retryDelay, time, cancellationToken).ConfigureAwait(false);
+                    await AgentRuntimeReconnectPolicy.WaitBeforeReconnectAsync(attempt++, time, progress, cancellationToken)
+                        .ConfigureAwait(false);
                 }
                 catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception))
                 {
@@ -341,45 +326,12 @@ public sealed partial class GeminiAgentRuntime(
 
     internal static bool IsTransientDisconnect(Exception exception)
     {
-        if (IsMissingExecutable(exception))
-        {
-            return false;
-        }
-
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is IOException or TimeoutException or HttpRequestException or SocketException)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return AgentRuntimeReconnectPolicy.IsTransientDisconnect(exception, IsMissingExecutable);
     }
 
     internal static bool IsTransientDisconnectDiagnostic(string? diagnostic, string? stderr)
     {
-        var combined = $"{diagnostic}\n{stderr}";
-        if (string.IsNullOrWhiteSpace(combined)
-            || combined.Contains("sign in", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("authentication", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("quota", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("usage limit", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        return combined.Contains("disconnect", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("connection", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("network", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("econnreset", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("etimedout", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("fetch failed", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("socket hang up", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("temporarily unavailable", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("502", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("503", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("504", StringComparison.OrdinalIgnoreCase);
+        return AgentRuntimeReconnectPolicy.IsTransientDisconnectDiagnostic(diagnostic, stderr);
     }
 
     private async Task<RuntimeSnapshot> InspectAntigravityAsync(

@@ -7,6 +7,7 @@
 
 using DevAgents.Agents.Planning;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Workspaces;
 
 namespace DevAgents.Application.Tasks;
 
@@ -104,6 +105,65 @@ internal sealed class TaskWorkflowStateStore(
         await CommitTaskAsync(claim, ReplaceWorkflowRevision(currentTask, updated), cancellationToken).ConfigureAwait(false);
         return updated;
     }
+
+#pragma warning disable RCS1231
+    public Task<TaskWorkflowRevision> BeginAgentAttemptAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        int taskId,
+        int workflowRevision,
+        TaskWorkflowStage stage,
+        string? candidateRevision,
+        string summary,
+        AgentRoleAssignment? roleAssignment,
+        CancellationToken cancellationToken)
+    {
+        var (runtime, modelId, effort) = WorkspaceService.PreviewExecutor(roleAssignment);
+        return AppendAttemptAsync(
+            projectStateId, project, checkout, taskId, workflowRevision, stage.Id,
+            new TaskWorkflowAttempt(
+                stage.Attempts.Count + 1,
+                TaskWorkflowAttemptState.Running,
+                TaskWorkflowActor.Agent,
+                time.GetUtcNow(),
+                null,
+                candidateRevision,
+                summary,
+                [],
+                runtime,
+                modelId,
+                null,
+                null,
+                effort),
+            cancellationToken);
+    }
+
+    public Task<TaskWorkflowRevision> BeginHarnessAttemptAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        int taskId,
+        int workflowRevision,
+        TaskWorkflowStage stage,
+        string? candidateRevision,
+        string summary,
+        CancellationToken cancellationToken)
+    {
+        return AppendAttemptAsync(
+            projectStateId, project, checkout, taskId, workflowRevision, stage.Id,
+            new TaskWorkflowAttempt(
+                stage.Attempts.Count + 1,
+                TaskWorkflowAttemptState.Running,
+                TaskWorkflowActor.Harness,
+                time.GetUtcNow(),
+                null,
+                candidateRevision,
+                summary,
+                []),
+            cancellationToken);
+    }
+#pragma warning restore RCS1231
 
     public async Task<TaskWorkflowRevision> CompleteAttemptAsync(
         Guid projectStateId,

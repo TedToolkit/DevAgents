@@ -5,8 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Globalization;
-
 using Avalonia.Media;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -37,7 +35,6 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
         RecordedDuration = TaskWorkflowDurationConverter.Total(stage.Attempts.Select(TaskWorkflowDurationConverter.Recorded));
         DurationText = TaskWorkflowDurationConverter.Format(RecordedDuration);
         LatestExecutorText = Latest is null ? "" : TaskWorkflowAttemptItem.FormatExecutor(Latest);
-        LatestTimeRangeText = Latest is null ? "" : TaskWorkflowAttemptItem.FormatTimeRange(Latest);
         LatestRevisionText = Latest is null ? "" : TaskWorkflowAttemptItem.FormatMeaningfulRevision(Latest.CandidateRevision);
         LatestSummaryText = ResolveSummaryText(Latest, Stage.Kind);
         LatestEvidenceItems = BuildEvidenceItems(Latest, LatestSummaryText);
@@ -118,8 +115,6 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
 
     public string LatestExecutorText { get; }
 
-    public string LatestTimeRangeText { get; }
-
     public string LatestRevisionText { get; }
 
     public bool HasLatestRevision
@@ -149,15 +144,6 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
         get
         {
             return Stage.Attempts.Count > 1;
-        }
-    }
-
-    public string AttemptHistoryHeader
-    {
-        get
-        {
-            return Localization.Tasks.StageRunHistory.Replace(
-                "{0}", Stage.Attempts.Count.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal);
         }
     }
 

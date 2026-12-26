@@ -63,25 +63,10 @@ internal sealed class TaskWorkflowSliceExecutor(
             var redStartedAt = time.GetUtcNow();
             var redRole = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.TestEngineer)
                 ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-            var (redRuntime, redModel, redEffort) = WorkspaceService.PreviewExecutor(redRole);
-
-            workflow = await stateStore.AppendAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, redStage.Id,
-                new TaskWorkflowAttempt(
-                    redStage.Attempts.Count + 1,
-                    TaskWorkflowAttemptState.Running,
-                    TaskWorkflowActor.Agent,
-                    redStartedAt,
-                    null,
-                    baseCommitSha,
-                    $"Writing Red tests for {slice.Title}.",
-                    [],
-                    redRuntime,
-                    redModel,
-                    null,
-                    null,
-                    redEffort),
-                cancellationToken).ConfigureAwait(false);
+            workflow = await stateStore.BeginAgentAttemptAsync(
+                projectStateId, project, checkout, task.Id, workflow.Revision, redStage,
+                baseCommitSha, $"Writing Red tests for {slice.Title}.", redRole, cancellationToken)
+                .ConfigureAwait(false);
             raiseStateChanged(projectStateId, project, task.Id, redStage.Title, "Writing failing tests...");
 
             var redResult = await agents.ExecuteStageAsync(
@@ -173,26 +158,12 @@ internal sealed class TaskWorkflowSliceExecutor(
             readOnlyFrame: false,
             time.GetUtcNow());
 
-        var greenRole = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-        var (greenRuntime, greenModel, greenEffort) = WorkspaceService.PreviewExecutor(greenRole);
         var greenStartedAt = time.GetUtcNow();
-        workflow = await stateStore.AppendAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, greenStage.Id,
-            new TaskWorkflowAttempt(
-                greenStage.Attempts.Count + 1,
-                TaskWorkflowAttemptState.Running,
-                TaskWorkflowActor.Agent,
-                greenStartedAt,
-                null,
-                baseCommitSha,
-                $"Implementing Green code for {slice.Title}.",
-                [],
-                greenRuntime,
-                greenModel,
-                null,
-                null,
-                greenEffort),
-            cancellationToken).ConfigureAwait(false);
+        var greenRole = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
+        workflow = await stateStore.BeginAgentAttemptAsync(
+            projectStateId, project, checkout, task.Id, workflow.Revision, greenStage,
+            baseCommitSha, $"Implementing Green code for {slice.Title}.", greenRole, cancellationToken)
+            .ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, greenStage.Title, "Implementing code...");
 
         var greenResult = await agents.ExecuteStageAsync(
@@ -280,24 +251,10 @@ internal sealed class TaskWorkflowSliceExecutor(
         CancellationToken cancellationToken)
     {
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-        var (expectedRuntime, expectedModel, expectedEffort) = WorkspaceService.PreviewExecutor(roleAssignment);
-        workflow = await stateStore.AppendAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, stage.Id,
-            new TaskWorkflowAttempt(
-                stage.Attempts.Count + 1,
-                TaskWorkflowAttemptState.Running,
-                TaskWorkflowActor.Agent,
-                time.GetUtcNow(),
-                null,
-                baseCommitSha,
-                $"Investigating {slice.Title}.",
-                [],
-                expectedRuntime,
-                expectedModel,
-                null,
-                null,
-                expectedEffort),
-            cancellationToken).ConfigureAwait(false);
+        workflow = await stateStore.BeginAgentAttemptAsync(
+            projectStateId, project, checkout, task.Id, workflow.Revision, stage,
+            baseCommitSha, $"Investigating {slice.Title}.", roleAssignment, cancellationToken)
+            .ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, stage.Title, "Investigating...");
 
         var prompt = InvestigationPromptBuilder.Build(task.Current, contextMap, outputLanguage, failureDigest);
@@ -358,26 +315,12 @@ internal sealed class TaskWorkflowSliceExecutor(
         string? resumeSessionId,
         CancellationToken cancellationToken)
     {
-        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-        var (expectedRuntime, expectedModel, expectedEffort) = WorkspaceService.PreviewExecutor(roleAssignment);
         var startedAt = time.GetUtcNow();
-        workflow = await stateStore.AppendAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, stage.Id,
-            new TaskWorkflowAttempt(
-                stage.Attempts.Count + 1,
-                TaskWorkflowAttemptState.Running,
-                TaskWorkflowActor.Agent,
-                startedAt,
-                null,
-                baseCommitSha,
-                $"Executing {slice.Title}.",
-                [],
-                expectedRuntime,
-                expectedModel,
-                null,
-                null,
-                expectedEffort),
-            cancellationToken).ConfigureAwait(false);
+        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
+        workflow = await stateStore.BeginAgentAttemptAsync(
+            projectStateId, project, checkout, task.Id, workflow.Revision, stage,
+            baseCommitSha, $"Executing {slice.Title}.", roleAssignment, cancellationToken)
+            .ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, stage.Title, $"Working on {slice.Title}...");
 
         var prompt = DocumentationSlicePromptBuilder.Build(

@@ -32,11 +32,7 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
 
     private readonly Channel<bool> _userActionSlots = CreateSlots(2);
 
-    private readonly Lock _backgroundLock = new();
-
-    private TaskCompletionSource _backgroundSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-    private int _activeBackgroundCount;
+    private readonly DynamicConcurrencyGate _backgroundGate;
 
     public AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, RuntimeService settings, ILogger<AgentWorkflow> logger)
     {
@@ -46,6 +42,7 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
         _runtimes = runtimes.ToDictionary(item => item.Kind);
         _settings = settings;
         _logger = logger;
+        _backgroundGate = new(() => Math.Max(2, _settings.State.Preference.EffectiveMaxConcurrentTasks));
         _settings.Changed += OnSettingsChanged;
     }
 
@@ -120,7 +117,7 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
 
         try
         {
-            await AcquireBackgroundSlotAsync(cancellationToken).ConfigureAwait(false);
+            await _backgroundGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -134,7 +131,7 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
         }
         finally
         {
-            ReleaseBackgroundSlot();
+            _backgroundGate.Release();
         }
     }
 
@@ -294,53 +291,9 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
         }
     }
 
-    private async Task AcquireBackgroundSlotAsync(CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            Task waitTask;
-            lock (_backgroundLock)
-            {
-                var limit = Math.Max(2, _settings.State.Preference.EffectiveMaxConcurrentTasks);
-                if (_activeBackgroundCount < limit)
-                {
-                    _activeBackgroundCount++;
-                    return;
-                }
-
-                waitTask = _backgroundSignal.Task;
-            }
-
-            await waitTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private void ReleaseBackgroundSlot()
-    {
-        lock (_backgroundLock)
-        {
-            if (_activeBackgroundCount > 0)
-            {
-                _activeBackgroundCount--;
-            }
-
-            PulseBackgroundWaitersLocked();
-        }
-    }
-
     private void OnSettingsChanged(object? sender, RuntimeStateChangedEventArgs args)
     {
-        lock (_backgroundLock)
-        {
-            PulseBackgroundWaitersLocked();
-        }
-    }
-
-    private void PulseBackgroundWaitersLocked()
-    {
-        var previous = _backgroundSignal;
-        _backgroundSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        previous.TrySetResult();
+        _backgroundGate.NotifyLimitChanged();
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Analysis rejected because the workspace does not exist.")]

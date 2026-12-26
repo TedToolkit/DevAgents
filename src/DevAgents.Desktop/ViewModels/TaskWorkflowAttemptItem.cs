@@ -41,20 +41,15 @@ internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
         HasRuntime = attempt.Runtime is not null;
         ShowAttemptNumber = totalAttempts > 1;
         AttemptBadgeText = $"#{attempt.Number}";
-        ExecutorText = FormatExecutor(attempt);
         ModelDisplayText = FormatModelOnly(attempt);
         HasModelDisplay = !string.IsNullOrEmpty(ModelDisplayText);
 
         DurationText = TaskWorkflowDurationConverter.Format(TaskWorkflowDurationConverter.Recorded(attempt));
-        HeaderText = string.IsNullOrEmpty(DurationText)
-            ? $"#{attempt.Number} · {State}"
-            : $"#{attempt.Number} · {State} · {DurationText}";
         TimeRangeText = FormatTimeRange(attempt);
         SummaryText = attempt.Summary?.Trim() ?? "";
         RevisionText = FormatMeaningfulRevision(attempt.CandidateRevision);
         TokenText = FormatCompactTokens(attempt.TokenUsage);
         TokenTooltip = FormatTokenBreakdown(attempt.TokenUsage);
-        MetaLine = BuildMetaLine();
         ActionEventCard = IsHarness
             ? BuildHarnessActionCard(attempt, totalAttempts > 1, TimeRangeText, RevisionText, DurationText)
             : null;
@@ -63,8 +58,6 @@ internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
     public TaskWorkflowAttempt Attempt { get; }
 
     public TaskWorkflowStageDisplayState DisplayState { get; }
-
-    public string HeaderText { get; }
 
     public string State { get; }
 
@@ -97,8 +90,6 @@ internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
     public bool ShowAttemptNumber { get; }
 
     public string AttemptBadgeText { get; }
-
-    public string ExecutorText { get; }
 
     public string ModelDisplayText { get; }
 
@@ -141,8 +132,6 @@ internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
 
     public string TokenTooltip { get; }
 
-    public string MetaLine { get; }
-
     public ChatActionEventViewModel? ActionEventCard { get; }
 
     internal void RefreshLiveDuration()
@@ -153,33 +142,6 @@ internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
         }
 
         DurationText = TaskWorkflowDurationConverter.Format(TaskWorkflowDurationConverter.Recorded(Attempt));
-    }
-
-    private string BuildMetaLine()
-    {
-        var parts = new List<string>(5);
-        if (ShowAttemptNumber)
-        {
-            parts.Add(AttemptBadgeText);
-        }
-
-        parts.Add(ExecutorText);
-        if (!string.IsNullOrEmpty(DurationText))
-        {
-            parts.Add(DurationText);
-        }
-
-        if (!string.IsNullOrEmpty(RevisionText))
-        {
-            parts.Add(RevisionText);
-        }
-
-        if (!string.IsNullOrEmpty(TimeRangeText))
-        {
-            parts.Add(TimeRangeText);
-        }
-
-        return string.Join(" · ", parts);
     }
 
     private static ChatActionEventViewModel BuildHarnessActionCard(

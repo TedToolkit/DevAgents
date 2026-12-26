@@ -7,8 +7,6 @@
 
 using System.Collections.Concurrent;
 using System.ComponentModel;
-using System.Net.Http;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -220,15 +218,6 @@ public sealed class CodexAgentRuntime(
         }
     }
 
-    private static readonly TimeSpan[] _reconnectBackoff =
-    [
-        TimeSpan.FromSeconds(2),
-        TimeSpan.FromSeconds(4),
-        TimeSpan.FromSeconds(8),
-        TimeSpan.FromSeconds(15),
-        TimeSpan.FromSeconds(30),
-    ];
-
     private async Task<AgentRunResult> RunCoreAsync(
         AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
     {
@@ -278,15 +267,9 @@ public sealed class CodexAgentRuntime(
                         AgentRunStatus.Interrupted, true, null, [], "The runtime was interrupted.");
                 }
 
-                var delay = _reconnectBackoff[Math.Min(attempt, _reconnectBackoff.Length - 1)];
-                attempt++;
-                progress?.Report(new AgentRunEvent("Connection lost. Reconnecting..."));
-                await Task.Delay(delay, time, cancellationToken).ConfigureAwait(false);
+                await AgentRuntimeReconnectPolicy.WaitBeforeReconnectAsync(attempt++, time, progress, cancellationToken)
+                    .ConfigureAwait(false);
             }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
         }
         finally
         {
@@ -296,51 +279,13 @@ public sealed class CodexAgentRuntime(
 
     internal static bool IsTransientDisconnect(Exception exception)
     {
-        if (IsMissingExecutable(exception))
-        {
-            return false;
-        }
-
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is CodexAppServerDisconnectedException or IOException or TimeoutException
-                or HttpRequestException or SocketException)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return AgentRuntimeReconnectPolicy.IsTransientDisconnect(
+            exception, IsMissingExecutable, static ex => ex is CodexAppServerDisconnectedException);
     }
 
     internal static bool IsTransientDisconnectDiagnostic(string? diagnostic)
     {
-        if (string.IsNullOrWhiteSpace(diagnostic))
-        {
-            return false;
-        }
-
-        if (diagnostic.Contains("usage limit", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("usagelimit", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("schema", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("sign in", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("authentication", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        return diagnostic.Contains("disconnect", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("connection", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("network", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("econnreset", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("etimedout", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("broken pipe", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("stream closed", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("unexpected eof", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("temporarily unavailable", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("502", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("503", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Contains("504", StringComparison.OrdinalIgnoreCase);
+        return AgentRuntimeReconnectPolicy.IsTransientDisconnectDiagnostic(diagnostic);
     }
 
     private async Task<RuntimeSnapshot> ReadSnapshotAsync(
