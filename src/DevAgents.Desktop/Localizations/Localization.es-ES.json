@@ -142,7 +142,10 @@
     "QuestionOther": "Other",
     "QuestionOtherPlaceholder": "Other — type a custom answer…",
     "QuestionSubmit": "Submit",
-    "QuestionMultiSelectHint": "Select one or more"
+    "QuestionMultiSelectHint": "Select one or more",
+    "QuestionProgress": "{{answered}}/{{total}} answered",
+    "PreviousQuestion": "Previous question",
+    "NextQuestion": "Next question"
   },
   "StatusBar": {
     "BacklogTasks": "Tareas en backlog",
@@ -936,6 +939,8 @@
     "AiSuggestionsRunning": "La IA ya está generando sugerencias para este campo.",
     "EditingTaskDefinition": "Termina de editar la definición de la Task antes de ver revisiones anteriores.",
     "NoCustomShortcuts": "Todos los atajos de teclado ya están en sus valores predeterminados.",
-    "ChatQuestionAnswerRequired": "Select or enter an answer for each question first."
+    "ChatQuestionAnswerRequired": "Select or enter an answer for each question first.",
+    "ChatFirstQuestion": "Already on the first question.",
+    "ChatLastQuestion": "Already on the last question."
   }
 }

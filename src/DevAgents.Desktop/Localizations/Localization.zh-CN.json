@@ -142,7 +142,10 @@
     "QuestionOther": "其他",
     "QuestionOtherPlaceholder": "其他 — 直接输入自定义回答…",
     "QuestionSubmit": "提交",
-    "QuestionMultiSelectHint": "可多选"
+    "QuestionMultiSelectHint": "可多选",
+    "QuestionProgress": "已答 {{answered}}/{{total}}",
+    "PreviousQuestion": "上一个问题",
+    "NextQuestion": "下一个问题"
   },
   "StatusBar": {
     "BacklogTasks": "待办任务",
@@ -936,6 +939,8 @@
     "AiSuggestionsRunning": "AI 正在为此字段生成建议。",
     "EditingTaskDefinition": "请先完成编辑 Task 定义，再查看历史版本。",
     "NoCustomShortcuts": "所有快捷键均已为默认设置。",
-    "ChatQuestionAnswerRequired": "请先为每个问题选择或输入回答。"
+    "ChatQuestionAnswerRequired": "请先为每个问题选择或输入回答。",
+    "ChatFirstQuestion": "已经是第一个问题。",
+    "ChatLastQuestion": "已经是最后一个问题。"
   }
 }

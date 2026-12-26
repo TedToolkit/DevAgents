@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.ComponentModel;
 using System.Globalization;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -16,7 +17,8 @@ internal sealed record ChatMessageItem(
     bool IsOwner,
     bool IsAgent,
     bool IsHarness,
-    bool IsPendingOptimistic = false)
+    bool IsPendingOptimistic = false,
+    INotifyPropertyChanged? QuestionChin = null)
 {
     public string DisplayAuthor
     {
@@ -58,11 +60,22 @@ internal sealed record ChatMessageItem(
         }
     }
 
-    internal static ChatMessageItem FromMessage(ChatMessage message, bool isPendingOptimistic = false)
+    public bool HasQuestionChin
+    {
+        get
+        {
+            return QuestionChin is not null;
+        }
+    }
+
+    internal static ChatMessageItem FromMessage(
+        ChatMessage message,
+        bool isPendingOptimistic = false,
+        INotifyPropertyChanged? questionChin = null)
     {
         var isOwner = string.Equals(message.Author, "Owner", StringComparison.OrdinalIgnoreCase);
         var isHarness = string.Equals(message.Author, "Harness", StringComparison.OrdinalIgnoreCase);
         var isAgent = !isOwner && !isHarness;
-        return new(message, isOwner, isAgent, isHarness, isPendingOptimistic);
+        return new(message, isOwner, isAgent, isHarness, isPendingOptimistic, questionChin);
     }
 }

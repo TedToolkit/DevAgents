@@ -182,6 +182,10 @@ internal sealed class DesktopChatExperienceTests
                     new("Unit tests"),
                     new("Formatting"),
                 ], AllowMultiple: true),
+                new("q3", "Push after checks?", [
+                    new("Yes, push now", IsRecommended: true),
+                    new("Hold locally"),
+                ]),
             };
             chat.Decision = new(Guid.NewGuid(), 1, scope, ChatDecisionKind.PublishIssue, ChatDecisionState.Pending,
                 "Draft", "Body");
@@ -195,7 +199,12 @@ internal sealed class DesktopChatExperienceTests
             Dispatcher.UIThread.RunJobs();
 
             await Assert.That(model.ActiveChatQuestionCard).IsNotNull();
+            await Assert.That(model.VisibleChatMessages[^1].HasQuestionChin).IsTrue();
             var card = model.ActiveChatQuestionCard!;
+            await Assert.That(card.HasMultipleQuestions).IsTrue();
+            await Assert.That(card.PageLabel).IsEqualTo("1 / 3");
+            await Assert.That(card.CanGoPrevious).IsFalse();
+            await Assert.That(card.CanGoNext).IsTrue();
             await Assert.That(card.Questions[0].Choices.Count).IsEqualTo(2);
             await Assert.That(card.Questions[0].AllowCustomAnswer).IsTrue();
             await Assert.That(card.CanSubmit).IsFalse();
@@ -206,19 +215,41 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(card.Questions[0].Choices[0].IsSelected).IsFalse();
             card.Questions[0].ToggleChoiceCommand.Execute(card.Questions[0].Choices[0]);
             await Assert.That(card.Questions[0].CustomAnswer).IsEqualTo("");
+            await Assert.That(card.AnsweredCount).IsEqualTo(1);
+            await Assert.That(card.CanSubmit).IsFalse();
 
+            card.NextQuestionCommand.Execute(null);
+            await Assert.That(card.PageLabel).IsEqualTo("2 / 3");
+            await Assert.That(card.CanGoPrevious).IsTrue();
             card.Questions[1].ToggleChoiceCommand.Execute(card.Questions[1].Choices[0]);
             card.Questions[1].CustomAnswer = "Native AOT";
+            await Assert.That(card.AnsweredCount).IsEqualTo(2);
+            await Assert.That(card.CanSubmit).IsFalse();
+
+            card.SelectQuestionCommand.Execute(card.Questions[2]);
+            await Assert.That(card.PageLabel).IsEqualTo("3 / 3");
+            await Assert.That(card.CanGoNext).IsFalse();
+            card.Questions[2].ToggleChoiceCommand.Execute(card.Questions[2].Choices[0]);
+            await Assert.That(card.AnsweredCount).IsEqualTo(3);
             await Assert.That(card.CanSubmit).IsTrue();
 
             var cardView = new ChatQuestionCard() { DataContext = card, };
             await Assert.That(cardView.FindControl<Button>("SubmitChatQuestionsButton")).IsNotNull();
+            await Assert.That(cardView.FindControl<Button>("PreviousQuestionButton")).IsNotNull();
+            await Assert.That(cardView.FindControl<Button>("NextQuestionButton")).IsNotNull();
 
             var answer = card.BuildAnswerText();
             await Assert.That(answer).Contains("Current branch");
             await Assert.That(answer).Contains("Unit tests, Native AOT");
+            await Assert.That(answer).Contains("Yes, push now");
 
-            await model.SubmitChatQuestionsCommand.ExecuteAsync(null).ConfigureAwait(true);
+            chat.DelayedResult = new();
+            var submitRun = model.SubmitChatQuestionsCommand.ExecuteAsync(null);
+            await chat.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            await Assert.That(model.ActiveChatQuestionCard).IsNull();
+            await Assert.That(model.VisibleChatMessages.All(item => !item.HasQuestionChin)).IsTrue();
+            chat.DelayedResult.SetResult(new(scope, chat.Messages, [chat.Decision,], [chat.Decision,], false));
+            await submitRun.ConfigureAwait(true);
             await Assert.That(chat.SentContext).IsEqualTo(scope);
             await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.Discuss);
             return true;

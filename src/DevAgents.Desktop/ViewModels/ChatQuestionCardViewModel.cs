@@ -5,13 +5,16 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
+
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed class ChatQuestionCardViewModel : ObservableObject
+internal sealed partial class ChatQuestionCardViewModel : ObservableObject
 {
     public ChatQuestionCardViewModel(in Guid sourceMessageId, IReadOnlyList<ChatQuestion> questions, bool isPreparationClarification)
     {
@@ -21,6 +24,12 @@ internal sealed class ChatQuestionCardViewModel : ObservableObject
         Questions = questions
             .Select((question, index) => new ChatQuestionPromptViewModel(question, index + 1, showNumbers, OnQuestionChanged))
             .ToArray();
+        if (Questions.Count == 0)
+        {
+            return;
+        }
+
+        Questions[0].IsCurrent = true;
     }
 
     public Guid SourceMessageId { get; }
@@ -28,6 +37,73 @@ internal sealed class ChatQuestionCardViewModel : ObservableObject
     public bool IsPreparationClarification { get; }
 
     public IReadOnlyList<ChatQuestionPromptViewModel> Questions { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentQuestion))]
+    [NotifyPropertyChangedFor(nameof(CanGoPrevious))]
+    [NotifyPropertyChangedFor(nameof(CanGoNext))]
+    [NotifyPropertyChangedFor(nameof(PageLabel))]
+    public partial int CurrentIndex { get; set; }
+
+    public ChatQuestionPromptViewModel CurrentQuestion
+    {
+        get
+        {
+            return Questions[CurrentIndex];
+        }
+    }
+
+    public bool HasMultipleQuestions
+    {
+        get
+        {
+            return Questions.Count > 1;
+        }
+    }
+
+    public bool CanGoPrevious
+    {
+        get
+        {
+            return CurrentIndex > 0;
+        }
+    }
+
+    public bool CanGoNext
+    {
+        get
+        {
+            return CurrentIndex < Questions.Count - 1;
+        }
+    }
+
+    public string PageLabel
+    {
+        get
+        {
+            var current = (CurrentIndex + 1).ToString(CultureInfo.CurrentCulture);
+            var total = Questions.Count.ToString(CultureInfo.CurrentCulture);
+            return $"{current} / {total}";
+        }
+    }
+
+    public int AnsweredCount
+    {
+        get
+        {
+            return Questions.Count(question => question.HasAnswer);
+        }
+    }
+
+    public string ProgressLabel
+    {
+        get
+        {
+            return Localization.Chat.QuestionProgress(
+                AnsweredCount.ToString(CultureInfo.CurrentCulture),
+                Questions.Count.ToString(CultureInfo.CurrentCulture));
+        }
+    }
 
     public bool CanSubmit
     {
@@ -37,14 +113,57 @@ internal sealed class ChatQuestionCardViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private void PreviousQuestion()
+    {
+        if (!CanGoPrevious)
+        {
+            return;
+        }
+
+        CurrentIndex--;
+    }
+
+    [RelayCommand]
+    private void NextQuestion()
+    {
+        if (!CanGoNext)
+        {
+            return;
+        }
+
+        CurrentIndex++;
+    }
+
+    [RelayCommand]
+    private void SelectQuestion(ChatQuestionPromptViewModel? question)
+    {
+        if (question is null || question.Index < 0 || question.Index >= Questions.Count)
+        {
+            return;
+        }
+
+        CurrentIndex = question.Index;
+    }
+
     public string BuildAnswerText()
     {
         var includePrompt = Questions.Count > 1;
         return string.Join(Environment.NewLine, Questions.Select(question => question.BuildAnswerLine(includePrompt)));
     }
 
+    partial void OnCurrentIndexChanged(int value)
+    {
+        for (var index = 0; index < Questions.Count; index++)
+        {
+            Questions[index].IsCurrent = index == value;
+        }
+    }
+
     private void OnQuestionChanged()
     {
         OnPropertyChanged(nameof(CanSubmit));
+        OnPropertyChanged(nameof(AnsweredCount));
+        OnPropertyChanged(nameof(ProgressLabel));
     }
 }

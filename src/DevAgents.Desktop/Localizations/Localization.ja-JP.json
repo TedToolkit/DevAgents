@@ -142,7 +142,10 @@
     "QuestionOther": "Other",
     "QuestionOtherPlaceholder": "Other — type a custom answer…",
     "QuestionSubmit": "Submit",
-    "QuestionMultiSelectHint": "Select one or more"
+    "QuestionMultiSelectHint": "Select one or more",
+    "QuestionProgress": "{{answered}}/{{total}} answered",
+    "PreviousQuestion": "Previous question",
+    "NextQuestion": "Next question"
   },
   "StatusBar": {
     "BacklogTasks": "バックログタスク",
@@ -936,6 +939,8 @@
     "AiSuggestionsRunning": "AI はすでにこのフィールドの提案を生成しています。",
     "EditingTaskDefinition": "履歴リビジョンを表示する前に Task 定義の編集を完了してください。",
     "NoCustomShortcuts": "すべてのキーボードショートカットはすでにデフォルトに設定されています。",
-    "ChatQuestionAnswerRequired": "Select or enter an answer for each question first."
+    "ChatQuestionAnswerRequired": "Select or enter an answer for each question first.",
+    "ChatFirstQuestion": "Already on the first question.",
+    "ChatLastQuestion": "Already on the last question."
   }
 }

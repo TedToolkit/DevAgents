@@ -1028,11 +1028,21 @@ internal sealed partial class WorkspaceViewModel
 
         if (DiscussionScope is { } discussion)
         {
+            if (TryApplyDemoRefresh(ChatConversationKey.FromAggregate(discussion)))
+            {
+                return;
+            }
+
             await RefreshAggregateChatAsync(discussion, cancellationToken).ConfigureAwait(true);
             return;
         }
 
         if ((ChatScope ?? Browser.WorkspaceChatContext) is not { } context)
+        {
+            return;
+        }
+
+        if (TryApplyDemoRefresh(ChatConversationKey.FromProject(context)))
         {
             return;
         }
@@ -1215,6 +1225,12 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        if (_chatDemoEnabled && CurrentConversationKey.IsValid)
+        {
+            await SendDemoChatAsync(CurrentConversationKey, text, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
         if (DiscussionScope is { } discussion && intent == ChatIntent.Discuss)
         {
             if (Prompt != text)
@@ -1347,15 +1363,31 @@ internal sealed partial class WorkspaceViewModel
 
     private void RefreshConversationPresentation()
     {
-        var items = new List<ChatMessageItem>(ChatMessages.Count + 1);
-        foreach (var message in ChatMessages)
-        {
-            items.Add(ChatMessageItem.FromMessage(message));
-        }
-
         var key = CurrentConversationKey;
         InFlightChatRequest? inFlight = null;
         var waiting = key.IsValid && _inFlightChats.TryGetValue(key, out inFlight);
+
+        ChatQuestionCardViewModel? activeCard = null;
+        if (!waiting && ChatMessages.Count > 0)
+        {
+            var latest = ChatMessages[^1];
+            if (!string.Equals(latest.Author, "Owner", StringComparison.OrdinalIgnoreCase)
+                && latest.Questions is { Count: > 0, } questions)
+            {
+                activeCard = ActiveChatQuestionCard?.SourceMessageId == latest.Id
+                    ? ActiveChatQuestionCard
+                    : new(latest.Id, questions, isPreparationClarification: false);
+            }
+        }
+
+        var items = new List<ChatMessageItem>(ChatMessages.Count + 1);
+        for (var index = 0; index < ChatMessages.Count; index++)
+        {
+            var message = ChatMessages[index];
+            var chin = index == ChatMessages.Count - 1 ? activeCard : null;
+            items.Add(ChatMessageItem.FromMessage(message, questionChin: chin));
+        }
+
         if (waiting && inFlight is not null)
         {
             var last = ChatMessages.Count > 0 ? ChatMessages[^1] : null;
@@ -1368,27 +1400,7 @@ internal sealed partial class WorkspaceViewModel
 
         VisibleChatMessages = items;
         IsCurrentConversationWaiting = waiting;
-
-        if (waiting || ChatMessages.Count == 0)
-        {
-            ActiveChatQuestionCard = null;
-            return;
-        }
-
-        var latest = ChatMessages[^1];
-        if (string.Equals(latest.Author, "Owner", StringComparison.OrdinalIgnoreCase)
-            || latest.Questions is not { Count: > 0, } questions)
-        {
-            ActiveChatQuestionCard = null;
-            return;
-        }
-
-        if (ActiveChatQuestionCard?.SourceMessageId == latest.Id)
-        {
-            return;
-        }
-
-        ActiveChatQuestionCard = new(latest.Id, questions, isPreparationClarification: false);
+        ActiveChatQuestionCard = activeCard;
     }
 
     private static MaterialIconKind IconForContext(ChatContext context)

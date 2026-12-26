@@ -400,8 +400,14 @@
                                                         <TextBlock Text="{Binding DisplayAuthor}" FontWeight="SemiBold" FontSize="12" />
                                                         <TextBlock Grid.Column="1" Text="{Binding TimestampLabel}" Classes="muted" FontSize="11" />
                                                     </Grid>
-                                                    <Border Classes="chatAgentCard">
-                                                        <views:MarkdownDocumentView Markdown="{Binding Text}" />
+                                                    <Border Classes="chatAgentCard" Padding="0" ClipToBounds="True">
+                                                        <StackPanel>
+                                                            <Border Padding="11,8">
+                                                                <views:MarkdownDocumentView Markdown="{Binding Text}" />
+                                                            </Border>
+                                                            <views:ChatQuestionCard DataContext="{Binding QuestionChin}"
+                                                                                    IsVisible="{Binding $parent[StackPanel].((models:ChatMessageItem)DataContext).HasQuestionChin}" />
+                                                        </StackPanel>
                                                     </Border>
                                                 </StackPanel>
                                                 <Border IsVisible="{Binding IsHarness}" Classes="chatHarnessNote" ToolTip.Tip="{Binding TimestampLabel}">
@@ -421,8 +427,6 @@
                                                    VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Border>
-                                <views:ChatQuestionCard DataContext="{Binding ActiveChatQuestionCard}"
-                                                        IsVisible="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).ActiveChatQuestionCard, Converter={x:Static ObjectConverters.IsNotNull}}" />
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>

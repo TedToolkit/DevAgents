@@ -296,6 +296,8 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.QuestionOtherPlaceholder"] = Localization.Chat.QuestionOtherPlaceholder,
             ["Loc.Chat.QuestionSubmit"] = Localization.Chat.QuestionSubmit,
             ["Loc.Chat.QuestionMultiSelectHint"] = Localization.Chat.QuestionMultiSelectHint,
+            ["Loc.Chat.PreviousQuestion"] = Localization.Chat.PreviousQuestion,
+            ["Loc.Chat.NextQuestion"] = Localization.Chat.NextQuestion,
             ["Loc.Chat.SendMessageTip"] = DesktopShortcuts.FormatTooltip(
                 Localization.Chat.SendMessage,
                 DesktopShortcutId.SendChat,
@@ -602,6 +604,8 @@ internal static class DesktopLocalizationResources
             ["Loc.Disabled.ChatGitHubProjectRequired"] = Localization.Disabled.ChatGitHubProjectRequired,
             ["Loc.Disabled.ChatSelectTask"] = Localization.Disabled.ChatSelectTask,
             ["Loc.Disabled.ChatQuestionAnswerRequired"] = Localization.Disabled.ChatQuestionAnswerRequired,
+            ["Loc.Disabled.ChatFirstQuestion"] = Localization.Disabled.ChatFirstQuestion,
+            ["Loc.Disabled.ChatLastQuestion"] = Localization.Disabled.ChatLastQuestion,
             ["Loc.Disabled.PreparationNotWaitingForInput"] = Localization.Disabled.PreparationNotWaitingForInput,
             ["Loc.Disabled.TaskDefinitionReadOnly"] = Localization.Disabled.TaskDefinitionReadOnly,
             ["Loc.Disabled.TaskValidating"] = Localization.Disabled.TaskValidating,

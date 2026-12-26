@@ -20,6 +20,7 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
 
     public ChatQuestionPromptViewModel(ChatQuestion question, int number, bool showNumber, Action onChanged)
     {
+        Index = number - 1;
         Id = question.Id;
         Prompt = question.Prompt;
         AllowMultiple = question.AllowMultiple;
@@ -39,6 +40,8 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
             .ToArray();
     }
 
+    public int Index { get; }
+
     public string Id { get; }
 
     public string Prompt { get; }
@@ -54,8 +57,13 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
     public IReadOnlyList<ChatQuestionChoiceViewModel> Choices { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnsweredNotCurrent))]
+    public partial bool IsCurrent { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasCustomAnswer))]
     [NotifyPropertyChangedFor(nameof(CustomAnswerIcon))]
+    [NotifyPropertyChangedFor(nameof(IsAnsweredNotCurrent))]
     public partial string CustomAnswer { get; set; } = "";
 
     public bool HasCustomAnswer
@@ -84,6 +92,14 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
         get
         {
             return Choices.Any(choice => choice.IsSelected) || HasCustomAnswer;
+        }
+    }
+
+    public bool IsAnsweredNotCurrent
+    {
+        get
+        {
+            return HasAnswer && !IsCurrent;
         }
     }
 
@@ -145,12 +161,14 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasAnswer));
+        OnPropertyChanged(nameof(IsAnsweredNotCurrent));
         _onChanged();
     }
 
     private void OnChoiceChanged()
     {
         OnPropertyChanged(nameof(HasAnswer));
+        OnPropertyChanged(nameof(IsAnsweredNotCurrent));
         _onChanged();
     }
 }
