@@ -107,25 +107,25 @@ If `SHA256SUMS` is present, verify the exact single matching entry for the downl
 - **Windows (PowerShell):**
   ```powershell
   $pattern = '^([0-9A-Fa-f]{64})\s+\*?' + [regex]::Escape($assetName) + '$'
-  $matches = @(Get-Content -LiteralPath $sumsPath | ForEach-Object {
+  $hashes = @(Get-Content -LiteralPath $sumsPath | ForEach-Object {
       if ($_ -match $pattern) { $Matches[1] }
   })
-  if ($matches.Count -ne 1) { throw "Expected exactly one SHA256SUMS entry for $assetName." }
+  if ($hashes.Count -ne 1) { throw "Expected exactly one SHA256SUMS entry for $assetName." }
   $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $assetPath).Hash
-  if (-not [string]::Equals($actual, $matches[0], [StringComparison]::OrdinalIgnoreCase)) {
+  if (-not [string]::Equals($actual, $hashes[0], [StringComparison]::OrdinalIgnoreCase)) {
       throw "SHA-256 mismatch for $assetName."
   }
   ```
 - **macOS:**
   ```sh
-  ENTRY="$(grep -E "^[0-9A-Fa-f]{64}  ${ASSET_NAME}$" SHA256SUMS)"
-  [ "$(printf '%s\n' "$ENTRY" | wc -l | tr -d ' ')" -eq 1 ] && [ -n "$ENTRY" ]
+  ENTRY="$(awk -v f="$ASSET_NAME" 'length($1) == 64 && $1 ~ /^[0-9A-Fa-f]+$/ && ($2 == f || $2 == "*" f) { print }' SHA256SUMS)"
+  [ -n "$ENTRY" ] && [ "$(printf '%s\n' "$ENTRY" | wc -l | tr -d ' ')" -eq 1 ]
   printf '%s\n' "$ENTRY" | shasum -a 256 -c -
   ```
 - **Linux:**
   ```sh
-  ENTRY="$(grep -E "^[0-9A-Fa-f]{64}  ${ASSET_NAME}$" SHA256SUMS)"
-  [ "$(printf '%s\n' "$ENTRY" | wc -l)" -eq 1 ] && [ -n "$ENTRY" ]
+  ENTRY="$(awk -v f="$ASSET_NAME" 'length($1) == 64 && $1 ~ /^[0-9A-Fa-f]+$/ && ($2 == f || $2 == "*" f) { print }' SHA256SUMS)"
+  [ -n "$ENTRY" ] && [ "$(printf '%s\n' "$ENTRY" | wc -l | tr -d ' ')" -eq 1 ]
   printf '%s\n' "$ENTRY" | sha256sum -c -
   ```
 
@@ -162,25 +162,25 @@ If verification fails, delete the temporary files and stop. If the chosen releas
   *(If installing a legacy `DevAgents-<version>-osx-<arch>.tar.gz`, extract `DevAgents.app` into the target Applications folder.)*
 
 - **Linux (`DevAgents-linux-x64.tar.gz`):**
-  Inspect archive entries first to reject any path traversal or files outside `devagents/`, extract into a temporary staging directory, replace `$DATA_DIR/devagents` cleanly so stale files from previous versions do not remain, ensure executable permissions, and link into `~/.local/bin`:
+  Inspect archive entries first to reject empty archives, path traversal, or entries outside `devagents/`, extract into a temporary staging directory, verify `devagents/DevAgents` exists before replacing `$DATA_DIR/devagents`, ensure executable permissions, and link into `~/.local/bin`:
   ```sh
-  if tar -tzf "$ARCHIVE_PATH" | grep -Eq '(^/|(^|/)\.\.(/|$)|^[^d]|^devagents[^/])'; then
+  ENTRIES="$(tar -tzf "$ARCHIVE_PATH")"
+  if [ -z "$ENTRIES" ] || printf '%s\n' "$ENTRIES" | grep -Eq '(^/|(^|/)\.\.(/|$))' || printf '%s\n' "$ENTRIES" | grep -qvE '^devagents(/|$)'; then
     echo "Unexpected archive entry in $ARCHIVE_PATH" >&2
-    exit 1
-  fi
-  # Ensure all entries start with devagents/
-  if tar -tzf "$ARCHIVE_PATH" | grep -qvE '^devagents(/|$)'; then
-    echo "Archive contains entries outside devagents/" >&2
     exit 1
   fi
 
   DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
   STAGE_DIR="$(mktemp -d)"
+  trap 'rm -rf "$STAGE_DIR"' EXIT
   tar -xzf "$ARCHIVE_PATH" -C "$STAGE_DIR"
+  if [ ! -f "$STAGE_DIR/devagents/DevAgents" ]; then
+    echo "Missing devagents/DevAgents in extracted archive" >&2
+    exit 1
+  fi
   mkdir -p "$DATA_DIR" "$HOME/.local/bin"
   rm -rf "$DATA_DIR/devagents"
   mv "$STAGE_DIR/devagents" "$DATA_DIR/devagents"
-  rmdir "$STAGE_DIR"
   chmod 755 "$DATA_DIR/devagents/DevAgents"
   ln -sf "$DATA_DIR/devagents/DevAgents" "$HOME/.local/bin/devagents"
   ```
