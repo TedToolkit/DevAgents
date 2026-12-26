@@ -164,7 +164,9 @@ public sealed partial class WorkspaceService
         foreach (var assignment in assignments)
         {
             if (assignment is null || !Enum.IsDefined(assignment.Role) || !seen.Add(assignment.Role)
-                || (assignment.Runtime is not null && !Enum.IsDefined(assignment.Runtime.Value)))
+                || (assignment.Runtime is not null && !Enum.IsDefined(assignment.Runtime.Value))
+                || (assignment.Fallbacks?.Any(fallback =>
+                    fallback is null || (fallback.Runtime is not null && !Enum.IsDefined(fallback.Runtime.Value))) == true))
             {
                 return false;
             }

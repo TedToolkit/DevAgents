@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record AgentRoleAssignment(
@@ -12,4 +14,14 @@ public sealed record AgentRoleAssignment(
     Guid? ProfileId = null,
     RuntimeKind? Runtime = null,
     string? ModelId = null,
-    string? ReasoningEffort = null);
+    string? ReasoningEffort = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AgentModelSelection>? Fallbacks = null)
+{
+    public IReadOnlyList<AgentModelSelection> ResolveCandidates()
+    {
+        var primary = new AgentModelSelection(ProfileId, Runtime, ModelId, ReasoningEffort);
+        return Fallbacks is { Count: > 0, }
+            ? [primary, .. Fallbacks,]
+            : [primary,];
+    }
+}

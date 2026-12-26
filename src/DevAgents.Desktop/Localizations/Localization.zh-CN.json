@@ -506,6 +506,12 @@
     "AgentProfileLabel": "提供方 / 账号",
     "AgentModelLabel": "模型",
     "AgentEffortLabel": "思考深度",
+    "AddFallbackModel": "添加备选模型",
+    "RemoveFallbackModel": "移除",
+    "AgentCandidateClickHint": "单击修改",
+    "AgentCandidateClickDragHint": "单击修改 · 拖拽调整顺序",
+    "AgentCandidateInheritedHint": "继承自上级 · 单击查看",
+    "AgentEditDisabled": "当前无法修改 Agent 设置。",
     "ChatAgentRoleDescription": "交互式 Chat 对话所使用的 AI 提供方、模型与推理强度。",
     "ChatAgentRole": "Chat 对话 Agent"
   },

@@ -515,7 +515,7 @@
                             <views:SettingRow x:Name="ChatAgentAssignmentRow"
                                               Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
                                               Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"
-                                              EditorWidth="360">
+                                              EditorWidth="NaN">
                                 <views:SettingRow.Editor>
                                     <views:AgentRoleAssignmentEditor DataContext="{Binding ApplicationChatAgentRole}" />
                                 </views:SettingRow.Editor>

@@ -1059,4 +1059,54 @@
             <Setter Property="BorderThickness" Value="0,0,0,1" />
             <Setter Property="Padding" Value="10,5" />
         </Style>
+        <Style Selector="Border.agentCandidatePill">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="MinWidth" Value="66" />
+            <Setter Property="MaxWidth" Value="88" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.agentCandidatePill:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+        </Style>
+        <Style Selector="Border.agentCandidatePill.readonly">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceDisabledBrush}" />
+        </Style>
+        <Style Selector="Border.agentCandidatePill.dragging">
+            <Setter Property="Opacity" Value="0.28" />
+        </Style>
+        <Style Selector="Border.agentDragGhost">
+            <Setter Property="Background" Value="{DynamicResource PopupSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderFocusBrush}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="MinWidth" Value="66" />
+            <Setter Property="MaxWidth" Value="88" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Opacity" Value="0.96" />
+            <Setter Property="BoxShadow" Value="0 6 16 0 #48000000" />
+        </Style>
+        <Style Selector="Button.agentAddPill">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.agentAddPill:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InputSurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
 </Styles>

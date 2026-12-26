@@ -507,7 +507,13 @@
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
     "ChatAgentRoleDescription": "ИИ-провайдер, модель и глубина рассуждений для интерактивных диалогов в чате.",
-    "ChatAgentRole": "Агент чата"
+    "ChatAgentRole": "Агент чата",
+    "AgentEditDisabled": "Настройки агента сейчас недоступны.",
+    "RemoveFallbackModel": "Удалить",
+    "AddFallbackModel": "Добавить резервную модель",
+    "AgentCandidateClickHint": "Нажмите для изменения",
+    "AgentCandidateClickDragHint": "Нажмите для изменения · Перетащите для сортировки",
+    "AgentCandidateInheritedHint": "Унаследовано сверху · Нажмите для просмотра"
   },
   "Setup": {
     "Tab": "Настройка",

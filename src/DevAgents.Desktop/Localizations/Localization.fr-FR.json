@@ -507,7 +507,13 @@
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
     "ChatAgentRoleDescription": "Fournisseur IA, modèle et effort de raisonnement utilisés pour les discussions Chat.",
-    "ChatAgentRole": "Agent de discussion"
+    "ChatAgentRole": "Agent de discussion",
+    "AgentEditDisabled": "Les paramètres de l'agent sont actuellement indisponibles.",
+    "RemoveFallbackModel": "Supprimer",
+    "AddFallbackModel": "Ajouter un modèle de secours",
+    "AgentCandidateClickHint": "Cliquer pour modifier",
+    "AgentCandidateClickDragHint": "Cliquer pour modifier · Glisser pour réorganiser",
+    "AgentCandidateInheritedHint": "Hérité du parent · Cliquer pour afficher"
   },
   "Setup": {
     "Tab": "Configuration",
