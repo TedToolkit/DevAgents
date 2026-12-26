@@ -24,12 +24,36 @@ Download the package for your platform from [GitHub Releases](https://github.com
 
 | Platform | Release asset | Start the application |
 | --- | --- | --- |
-| Windows x64 | `DevAgents-<version>-win-x64.exe` or `-win-x64.zip` | Run the executable directly or extract the ZIP and run `DevAgents.exe`. |
-| Linux x64 | `DevAgents-<version>-linux-x64.tar.gz` | Extract the archive and run `./DevAgents` in a graphical desktop session. |
-| macOS Apple silicon | `DevAgents-<version>-osx-arm64.tar.gz` | Extract the archive and open `DevAgents.app`. |
-| macOS Intel | `DevAgents-<version>-osx-x64.tar.gz` | Extract the archive and open `DevAgents.app`. |
+| Windows x64 | `DevAgents-windows-x64.exe` | Run the Velopack installer and launch **DevAgents** from the Start Menu. |
+| Linux x64 | `DevAgents-linux-x64.tar.gz` | Extract the archive and run `./devagents/DevAgents` in a graphical desktop session. |
+| macOS Apple silicon | `DevAgents-macos-arm64.dmg` | Open the disk image, drag `DevAgents.app` to Applications, and launch it. |
+| macOS Intel | `DevAgents-macos-x64.dmg` | Open the disk image, drag `DevAgents.app` to Applications, and launch it. |
+
+Releases also include `SHA256SUMS` for checksum verification. Earlier releases (such as `2026.12.21.40`) used versioned portable archives (`DevAgents-<version>-*`).
 
 macOS bundles are ad-hoc signed for integrity. Distribution with Apple Developer ID signing and notarization requires the maintainer's signing credentials. See [Apple's guidance on opening downloaded apps](https://support.apple.com/en-us/102445) and the [release verification guide](docs/development/verification.md#github-releases).
+
+### Install or uninstall with an AI agent
+
+If you already use an AI coding agent (such as Codex CLI, Antigravity, Gemini CLI, or Claude Code), you can ask it to handle installation, prerequisite checks, or uninstallation using the official runbook in [docs/install-with-ai.md](docs/install-with-ai.md):
+
+- Uses only official GitHub Releases binaries with `SHA256SUMS` checksum verification (no opaque shell scripts).
+- Inspects your environment and asks for confirmation before downloading, installing, or deleting anything.
+- Defaults uninstallation to removing only the application while preserving settings, credentials, and per-repository `.devagents/` data.
+
+Review the agent's proposed plan and commands before approving:
+
+- **Install:**
+
+  ```text
+  Read https://raw.githubusercontent.com/TedToolkit/DevAgents/main/docs/install-with-ai.md and follow its instructions to inspect my environment, confirm the plan, and install DevAgents.
+  ```
+
+- **Uninstall:**
+
+  ```text
+  Read https://raw.githubusercontent.com/TedToolkit/DevAgents/main/docs/install-with-ai.md and follow its Uninstallation Procedure to safely uninstall DevAgents.
+  ```
 
 The Avalonia desktop application provides native title bar navigation, a collapsible Projects panel, central workspace, persistent Chat, system tray residency with single-instance window activation, customizable keyboard shortcuts in Settings, two-step application updates with collapsible Markdown release notes, and status bar indicators. Registered GitHub and GitLab projects present managed Issues, local annotations, prepared Tasks, Review identities, refresh settings and target-revision guidance. Select an Issue to inspect its original content, add passage annotations, inspect linked Tasks, and prepare work. Project, Issue and Task Chat guide agent-authored work. Review execution and automatic development delivery follow in later deliveries.
 
@@ -79,6 +103,7 @@ The `--create-issue` compatibility command submits a proposal to the registered 
 
 ## Project guide
 
+- [AI-guided installation and uninstallation](docs/install-with-ai.md)
 - [Product intent](docs/product/README.md)
 - [Product design](docs/product/design.md)
 - [Architecture](docs/architecture/README.md)
