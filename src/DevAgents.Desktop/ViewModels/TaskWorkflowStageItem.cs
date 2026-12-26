@@ -12,6 +12,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
 using Material.Icons;
@@ -20,10 +21,12 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskWorkflowStageItem : ObservableObject
 {
-    public TaskWorkflowStageItem(TaskWorkflowStage stage)
+    public TaskWorkflowStageItem(TaskWorkflowStage stage, bool isPendingUpstreamRework = false)
     {
         Stage = stage;
+        IsPendingUpstreamRework = isPendingUpstreamRework;
         Latest = stage.Attempts.Count > 0 ? stage.Attempts[^1] : null;
+        DisplayState = TaskWorkflowStatePresentation.Resolve(Latest?.State, isPendingUpstreamRework);
         RecordedDuration = TaskWorkflowDurationConverter.Total(stage.Attempts.Select(TaskWorkflowDurationConverter.Recorded));
         DurationText = TaskWorkflowDurationConverter.Format(RecordedDuration);
         LatestExecutorText = Latest is null ? "" : TaskWorkflowAttemptItem.FormatExecutor(Latest);
@@ -31,12 +34,22 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
         LatestRevisionText = Latest is null ? "" : TaskWorkflowAttemptItem.FormatMeaningfulRevision(Latest.CandidateRevision);
         LatestSummaryText = ResolveSummaryText(Latest, Stage.Kind);
         LatestEvidenceItems = BuildEvidenceItems(Latest, LatestSummaryText);
-        AttemptHistory = stage.Attempts.Reverse().Select(item => new TaskWorkflowAttemptItem(item)).ToArray();
+
+        // Chronological order (oldest -> newest at bottom), matching the Chat pane.
+        AttemptHistory = stage.Attempts.Select(item => new TaskWorkflowAttemptItem(item)).ToArray();
+
+        var totalUsage = AggregateTokenUsage(stage.Attempts);
+        TokenSummaryText = TaskWorkflowAttemptItem.FormatCompactTokens(totalUsage);
+        TokenBreakdownTooltip = TaskWorkflowAttemptItem.FormatTokenBreakdown(totalUsage);
     }
 
     public TaskWorkflowStage Stage { get; }
 
     public TaskWorkflowAttempt? Latest { get; }
+
+    public bool IsPendingUpstreamRework { get; }
+
+    public TaskWorkflowStageDisplayState DisplayState { get; }
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -44,6 +57,18 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
     public TimeSpan? RecordedDuration { get; private set; }
 
     public string DurationText { get; private set; }
+
+    public string TokenSummaryText { get; }
+
+    public bool HasTokenSummary
+    {
+        get
+        {
+            return !string.IsNullOrEmpty(TokenSummaryText);
+        }
+    }
+
+    public string TokenBreakdownTooltip { get; }
 
     internal bool HasRunningAttempt
     {
@@ -172,7 +197,23 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
     {
         get
         {
-            return TaskWorkflowAttemptItem.FormatState(Latest?.State);
+            return TaskWorkflowStatePresentation.Text(DisplayState);
+        }
+    }
+
+    public MaterialIconKind StatusIcon
+    {
+        get
+        {
+            return TaskWorkflowStatePresentation.Icon(DisplayState);
+        }
+    }
+
+    public string StatusTooltip
+    {
+        get
+        {
+            return TaskWorkflowStatePresentation.Tooltip(DisplayState);
         }
     }
 
@@ -213,8 +254,34 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
     {
         get
         {
-            return TaskWorkflowAttemptItem.FormatStateBrush(Latest?.State);
+            return TaskWorkflowStatePresentation.Brush(DisplayState);
         }
+    }
+
+    private static AgentTokenUsage? AggregateTokenUsage(IReadOnlyList<TaskWorkflowAttempt> attempts)
+    {
+        long input = 0;
+        long output = 0;
+        long thinking = 0;
+        long cached = 0;
+        long total = 0;
+        var hasAny = false;
+        foreach (var attempt in attempts)
+        {
+            if (attempt.TokenUsage is not { } usage)
+            {
+                continue;
+            }
+
+            hasAny = true;
+            input += usage.InputTokens ?? 0;
+            output += usage.OutputTokens ?? 0;
+            thinking += usage.ThinkingTokens ?? 0;
+            cached += usage.CachedInputTokens ?? 0;
+            total += usage.EffectiveTotal ?? 0;
+        }
+
+        return hasAny ? new(input, output, thinking, cached, total) : null;
     }
 
     private static string ResolveSummaryText(TaskWorkflowAttempt? latest, TaskWorkflowStageKind kind)

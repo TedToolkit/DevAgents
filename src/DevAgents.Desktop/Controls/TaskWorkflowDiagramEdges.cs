@@ -20,7 +20,7 @@ internal sealed class TaskWorkflowDiagramEdges : Control
 {
     internal const double CANVAS_WIDTH = 720;
 
-    internal const double CANVAS_HEIGHT = 276;
+    internal const double CANVAS_HEIGHT = 286;
 
     internal const double NODE_WIDTH = 128;
 
@@ -34,15 +34,15 @@ internal sealed class TaskWorkflowDiagramEdges : Control
 
     private static readonly Dictionary<WorkflowGuideNodeId, Point> _codeTddPositions = new()
     {
-        [WorkflowGuideNodeId.Validation] = new(8, 32),
-        [WorkflowGuideNodeId.Planning] = new(152, 32),
-        [WorkflowGuideNodeId.AcceptanceTest] = new(296, 32),
-        [WorkflowGuideNodeId.SliceTest] = new(440, 32),
-        [WorkflowGuideNodeId.SliceImplement] = new(584, 32),
-        [WorkflowGuideNodeId.SliceRefactor] = new(152, 170),
-        [WorkflowGuideNodeId.Verification] = new(296, 170),
-        [WorkflowGuideNodeId.Review] = new(440, 170),
-        [WorkflowGuideNodeId.Delivery] = new(584, 170),
+        [WorkflowGuideNodeId.Validation] = new(8, 36),
+        [WorkflowGuideNodeId.Planning] = new(152, 36),
+        [WorkflowGuideNodeId.AcceptanceTest] = new(296, 36),
+        [WorkflowGuideNodeId.SliceTest] = new(442, 42),
+        [WorkflowGuideNodeId.SliceImplement] = new(578, 42),
+        [WorkflowGuideNodeId.SliceRefactor] = new(578, 118),
+        [WorkflowGuideNodeId.Verification] = new(296, 206),
+        [WorkflowGuideNodeId.Review] = new(440, 206),
+        [WorkflowGuideNodeId.Delivery] = new(584, 206),
     };
 
     private static readonly Dictionary<WorkflowGuideNodeId, Point> _documentationPositions = new()
@@ -131,6 +131,17 @@ internal sealed class TaskWorkflowDiagramEdges : Control
         {
             SetValue(HighlightedNodeProperty, value);
         }
+    }
+
+    internal static Rect SliceGroupBoundsFor(TaskWorkflowProfile profile)
+    {
+        return profile switch
+        {
+            TaskWorkflowProfile.CodeTdd => new(432, 14, 282, 168),
+            TaskWorkflowProfile.Documentation => new(494, 10, 148, 86),
+            TaskWorkflowProfile.Investigation => new(430, 10, 148, 86),
+            _ => throw new ArgumentOutOfRangeException(nameof(profile), profile, "Unsupported workflow profile."),
+        };
     }
 
     internal static IReadOnlyList<WorkflowGuideNodeId> NodesFor(TaskWorkflowProfile profile)
@@ -288,22 +299,22 @@ internal sealed class TaskWorkflowDiagramEdges : Control
     {
         return (from, to) switch
         {
-            (WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning) => [new(136, 59), new(152, 59),],
-            (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.AcceptanceTest) => [new(280, 59), new(296, 59),],
-            (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.SliceTest) => [new(216, 32), new(216, 12), new(504, 12), new(504, 32),],
-            (WorkflowGuideNodeId.AcceptanceTest, WorkflowGuideNodeId.SliceTest) => [new(424, 59), new(440, 59),],
-            (WorkflowGuideNodeId.SliceTest, WorkflowGuideNodeId.SliceImplement) => [new(568, 59), new(584, 59),],
-            (WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.SliceRefactor) =>
-                [new(624, 86), new(624, 106), new(216, 106), new(216, 170),],
+            (WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning) => [new(136, 63), new(152, 63),],
+            (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.AcceptanceTest) => [new(280, 63), new(296, 63),],
+            (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.SliceTest) => [new(216, 36), new(216, 10), new(506, 10), new(506, 42),],
+            (WorkflowGuideNodeId.AcceptanceTest, WorkflowGuideNodeId.SliceTest) => [new(424, 69), new(442, 69),],
+            (WorkflowGuideNodeId.SliceTest, WorkflowGuideNodeId.SliceImplement) => [new(570, 69), new(578, 69),],
+            (WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.SliceRefactor) => [new(642, 96), new(642, 118),],
             (WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.Verification) =>
-                [new(656, 86), new(656, 126), new(360, 126), new(360, 170),],
-            (WorkflowGuideNodeId.SliceRefactor, WorkflowGuideNodeId.Verification) => [new(280, 197), new(296, 197),],
-            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(424, 197), new(440, 197),],
-            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery) => [new(568, 197), new(584, 197),],
+                [new(610, 96), new(610, 108), new(548, 108), new(548, 150), new(360, 150), new(360, 206),],
+            (WorkflowGuideNodeId.SliceRefactor, WorkflowGuideNodeId.Verification) =>
+                [new(578, 145), new(554, 145), new(554, 162), new(384, 162), new(384, 206),],
+            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(424, 233), new(440, 233),],
+            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery) => [new(568, 233), new(584, 233),],
             (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.SliceImplement) =>
-                [new(504, 170), new(504, 146), new(688, 146), new(688, 86),],
+                [new(504, 206), new(504, 192), new(710, 192), new(710, 69), new(706, 69),],
             (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning) =>
-                [new(504, 224), new(504, 250), new(72, 250), new(72, 118), new(192, 118), new(192, 86),],
+                [new(504, 260), new(504, 274), new(216, 274), new(216, 90),],
             _ => throw new ArgumentOutOfRangeException(nameof(from), (from, to), "Unsupported CodeTdd workflow transition."),
         };
     }

@@ -17,7 +17,8 @@ internal sealed record ConnectedAiItem(
     string ConnectionLabel,
     bool IsConnected,
     bool IsChecking,
-    bool CanRefresh)
+    bool CanRefresh,
+    bool AllowCreditsOverage = false)
 {
     public string StatusLabel
     {

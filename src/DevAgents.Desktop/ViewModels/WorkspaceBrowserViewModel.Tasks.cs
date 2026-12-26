@@ -1906,14 +1906,14 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void RestoreTaskSelection(IReadOnlyList<TaskOverview> tasks, IReadOnlyList<TaskPreparationItem> requests)
     {
-        var taskId = SelectedTask?.Task.Id;
+        var taskId = SelectedTask?.Task.Id ?? (IsTaskDetailOpen ? _openTaskId : null);
         var preparationId = SelectedPreparation?.Request.Id;
         IsRestoringTaskSelection = true;
         try
         {
             ProjectTasks = tasks;
             PreparationRequests = requests;
-            SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == taskId);
+            SelectedTask = taskId is { } targetId ? ProjectTasks.FirstOrDefault(item => item.Task.Id == targetId) : null;
             SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparationId);
             RefreshProjectTaskRows();
         }

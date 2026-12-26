@@ -119,6 +119,34 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
     {
         NodeCanvas.Children.Clear();
         _nodes.Clear();
+
+        var groupBounds = TaskWorkflowDiagramEdges.SliceGroupBoundsFor(_selectedProfile);
+        var sliceGroupBox = new Border()
+        {
+            Width = groupBounds.Width,
+            Height = groupBounds.Height,
+            CornerRadius = new(8),
+            BorderThickness = new(1.2),
+            BorderBrush = new SolidColorBrush(ThemeBrushes.StatusInfo.Color, 0.45),
+            Background = new SolidColorBrush(ThemeBrushes.StatusInfo.Color, 0.05),
+            IsHitTestVisible = false,
+        };
+        Canvas.SetLeft(sliceGroupBox, groupBounds.X);
+        Canvas.SetTop(sliceGroupBox, groupBounds.Y);
+        NodeCanvas.Children.Add(sliceGroupBox);
+
+        var sliceLabel = new TextBlock()
+        {
+            Text = Localization.Tasks.WorkflowSliceGroupBadge,
+            FontSize = 10.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ThemeBrushes.StatusInfo,
+            IsHitTestVisible = false,
+        };
+        Canvas.SetLeft(sliceLabel, groupBounds.X + 10);
+        Canvas.SetTop(sliceLabel, groupBounds.Y + 4);
+        NodeCanvas.Children.Add(sliceLabel);
+
         foreach (var node in TaskWorkflowDiagramEdges.NodesFor(_selectedProfile))
         {
             var spec = DescribeNode(_selectedProfile, node);

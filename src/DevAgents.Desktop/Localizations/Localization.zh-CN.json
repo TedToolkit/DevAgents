@@ -856,7 +856,16 @@
     "WorkflowNodeDetailsVerificationInvestigation": "确认工作树零改动、引用路径/符号真实存在、输出结构合法且无敏感信息泄露。",
     "WorkflowNodeDetailsReview": "通过→交付；局部问题→返工对应切片；结构性问题→开启新 TaskWorkflowRevision 重新规划。",
     "WorkflowNodeDetailsDelivery": "压缩检查点、校验树 SHA 一致后推送分支，创建 Draft PR 或直接提交并轮询合并状态。",
-    "WorkflowNodeDetailsReportDelivery": "保存报告后清理只读工作树，并将任务标记为已完成。"
+    "WorkflowNodeDetailsReportDelivery": "保存报告后清理只读工作树，并将任务标记为已完成。",
+    "PendingRerun": "等待重验",
+    "StageStatusTooltipRunning": "该阶段正在执行中。",
+    "StageStatusTooltipPassed": "该阶段已完成并通过检查。",
+    "StageStatusTooltipFailed": "该阶段执行失败，请查看下方详情了解原因。",
+    "StageStatusTooltipNeedsInput": "该阶段需要负责人输入或确认后才能继续。",
+    "StageStatusTooltipInterrupted": "该阶段在完成前已暂停或中断。",
+    "StageStatusTooltipPendingRerun": "上游切片正在返工中，上游完成后将自动重新执行本阶段。",
+    "StageStatusTooltipNotStarted": "该阶段尚未开始。",
+    "WorkflowSliceGroupBadge": "Slice 1..N（按切片循环）"
   },
   "Updates": {
     "AutoCheck": "自动检查更新",

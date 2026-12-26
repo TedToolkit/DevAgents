@@ -77,6 +77,12 @@
                                 <TextBlock Text="{DynamicResource Loc.Settings.AiTab}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="AgentsNavButton" Classes="settingsNav" Click="AgentsNavClicked">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <icons:MaterialIcon Kind="RobotOutline" Width="17" Height="17" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="ConnectionsNavButton" Classes="settingsNav" Click="ConnectionsNavClicked">
                             <StackPanel Orientation="Horizontal" Spacing="9">
                                 <icons:MaterialIcon Kind="LinkVariant" Width="17" Height="17" VerticalAlignment="Center" />
@@ -359,39 +365,52 @@
                                     <ItemsControl ItemsSource="{Binding ConnectedAiItems}" IsVisible="{Binding HasConnectedAiItems}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="models:ConnectedAiItem">
-                                                <views:AccountStatusRow PrimaryText="{Binding DisplayName}"
-                                                                        SecondaryText="{Binding Subtitle}"
-                                                                        IsConnected="{Binding IsConnected}"
-                                                                        IsConnecting="{Binding IsChecking}"
-                                                                        StatusText="{Binding StatusLabel}"
-                                                                        ReconnectCommand="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).ReconnectAiProfileCommand}"
-                                                                        ReconnectCommandParameter="{Binding ProfileId}">
-                                                    <views:AccountStatusRow.LeadingContent>
-                                                        <Border Classes="settingIcon">
-                                                            <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="19" Height="19"
-                                                                                       IconBrush="{DynamicResource AccentTextBrush}" />
-                                                        </Border>
-                                                    </views:AccountStatusRow.LeadingContent>
-                                                    <views:AccountStatusRow.TrailingActions>
-                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                            <Button Classes="breadcrumb" Padding="6"
-                                                                    IsEnabled="{Binding CanRefresh}"
-                                                                    Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RefreshAiProfileCommand}"
-                                                                    CommandParameter="{Binding ProfileId}"
-                                                                    ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
-                                                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}"
-                                                                    AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
-                                                                <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
-                                                            </Button>
-                                                            <Button Classes="breadcrumb danger" Padding="6"
-                                                                    Click="RemoveAiClicked"
-                                                                    ToolTip.Tip="{DynamicResource Loc.Connection.Remove}"
-                                                                    AutomationProperties.Name="{DynamicResource Loc.Connection.Remove}">
-                                                                <icons:MaterialIcon Kind="DeleteOutline" Width="18" Height="18" />
-                                                            </Button>
+                                                <StackPanel Spacing="2" Margin="0,0,0,4">
+                                                    <views:AccountStatusRow PrimaryText="{Binding DisplayName}"
+                                                                            SecondaryText="{Binding Subtitle}"
+                                                                            IsConnected="{Binding IsConnected}"
+                                                                            IsConnecting="{Binding IsChecking}"
+                                                                            StatusText="{Binding StatusLabel}"
+                                                                            ReconnectCommand="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).ReconnectAiProfileCommand}"
+                                                                            ReconnectCommandParameter="{Binding ProfileId}">
+                                                        <views:AccountStatusRow.LeadingContent>
+                                                            <Border Classes="settingIcon">
+                                                                <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="19" Height="19"
+                                                                                           IconBrush="{DynamicResource AccentTextBrush}" />
+                                                            </Border>
+                                                        </views:AccountStatusRow.LeadingContent>
+                                                        <views:AccountStatusRow.TrailingActions>
+                                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                <Button Classes="breadcrumb" Padding="6"
+                                                                        IsEnabled="{Binding CanRefresh}"
+                                                                        Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RefreshAiProfileCommand}"
+                                                                        CommandParameter="{Binding ProfileId}"
+                                                                        ToolTip.Tip="{DynamicResource Loc.Agents.RefreshTooltip}"
+                                                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}"
+                                                                        AutomationProperties.Name="{DynamicResource Loc.Agents.RefreshName}">
+                                                                    <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                                                                </Button>
+                                                                <Button Classes="breadcrumb danger" Padding="6"
+                                                                        Click="RemoveAiClicked"
+                                                                        ToolTip.Tip="{DynamicResource Loc.Connection.Remove}"
+                                                                        AutomationProperties.Name="{DynamicResource Loc.Connection.Remove}">
+                                                                    <icons:MaterialIcon Kind="DeleteOutline" Width="18" Height="18" />
+                                                                </Button>
+                                                            </StackPanel>
+                                                        </views:AccountStatusRow.TrailingActions>
+                                                    </views:AccountStatusRow>
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="52,0,8,4">
+                                                        <StackPanel VerticalAlignment="Center" Spacing="1">
+                                                            <TextBlock Text="{DynamicResource Loc.Agents.AllowCreditsOverage}" FontSize="12" FontWeight="Medium" />
+                                                            <TextBlock Text="{DynamicResource Loc.Agents.AllowCreditsOverageDescription}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                                                         </StackPanel>
-                                                    </views:AccountStatusRow.TrailingActions>
-                                                </views:AccountStatusRow>
+                                                        <ToggleSwitch Grid.Column="1"
+                                                                      IsChecked="{Binding AllowCreditsOverage, Mode=OneWay}"
+                                                                      IsEnabled="{Binding !$parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).IsRuntimeBusy}"
+                                                                      IsCheckedChanged="ProfileCreditsOverageChanged"
+                                                                      AutomationProperties.Name="{DynamicResource Loc.Agents.AllowCreditsOverage}" />
+                                                    </Grid>
+                                                </StackPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -512,7 +531,19 @@
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" Margin="0,4,0,0" />
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.UsageRefreshInterval}"
+                                              Description="{DynamicResource Loc.Agents.UsageRefreshIntervalDescription}">
+                                <views:SettingRow.Editor>
+                                    <TextBox x:Name="UsageRefreshIntervalInput"
+                                             Text="{Binding UsageRefreshIntervalText, UpdateSourceTrigger=LostFocus}"
+                                             AutomationProperties.Name="{DynamicResource Loc.Agents.UsageRefreshInterval}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+                        </StackPanel>
+
+                        <!-- Agents -->
+                        <StackPanel x:Name="AgentsPanel" Spacing="14" IsVisible="False">
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" />
                             <views:SettingRow x:Name="ChatAgentAssignmentRow"
                                               Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
                                               Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"
@@ -551,26 +582,6 @@
                                               EditorWidth="NaN">
                                 <views:SettingRow.Editor>
                                     <views:AgentRoleAssignmentEditor DataContext="{Binding ApplicationReviewerAgentRole}" />
-                                </views:SettingRow.Editor>
-                            </views:SettingRow>
-
-                            <views:SettingRow Label="{DynamicResource Loc.Agents.AllowCreditsOverage}"
-                                              Description="{DynamicResource Loc.Agents.AllowCreditsOverageDescription}"
-                                              EditorWidth="NaN">
-                                <views:SettingRow.Editor>
-                                    <ToggleSwitch x:Name="AllowCreditsOverageSwitch"
-                                                  IsChecked="{Binding AllowCreditsOverage}"
-                                                  IsEnabled="{Binding !IsRuntimeBusy}"
-                                                  AutomationProperties.Name="{DynamicResource Loc.Agents.AllowCreditsOverage}" />
-                                </views:SettingRow.Editor>
-                            </views:SettingRow>
-
-                            <views:SettingRow Label="{DynamicResource Loc.Agents.UsageRefreshInterval}"
-                                              Description="{DynamicResource Loc.Agents.UsageRefreshIntervalDescription}">
-                                <views:SettingRow.Editor>
-                                    <TextBox x:Name="UsageRefreshIntervalInput"
-                                             Text="{Binding UsageRefreshIntervalText, UpdateSourceTrigger=LostFocus}"
-                                             AutomationProperties.Name="{DynamicResource Loc.Agents.UsageRefreshInterval}" />
                                 </views:SettingRow.Editor>
                             </views:SettingRow>
 

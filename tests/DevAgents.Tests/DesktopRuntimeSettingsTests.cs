@@ -67,6 +67,18 @@ internal sealed class DesktopRuntimeSettingsTests
                 await Assert.That(model.CanRefreshRuntime).IsTrue();
                 await Assert.That(model.ApplicationChatAgentRole.ModelOptions.Count).IsEqualTo(1);
                 await Assert.That(model.ApplicationChatAgentRole.ModelOptions[0].ModelId).IsEqualTo("model-a");
+                var profileCreditsToggle = settings.GetVisualDescendants().OfType<ToggleSwitch>()
+                    .FirstOrDefault(toggle => toggle.DataContext is DevAgents.Desktop.Models.ConnectedAiItem);
+                await Assert.That(profileCreditsToggle).IsNotNull();
+                await Assert.That(profileCreditsToggle!.IsChecked).IsFalse();
+                profileCreditsToggle.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                var updatedProfiles = runtime.State.Preference.Profiles;
+                await Assert.That(updatedProfiles).IsNotNull();
+                await Assert.That(updatedProfiles![0].AllowCreditsOverage).IsTrue();
+
+                settings.SelectAgents();
+                Dispatcher.UIThread.RunJobs();
                 var roleEditors = settings.GetVisualDescendants().OfType<AgentRoleAssignmentEditor>().ToArray();
                 await Assert.That(roleEditors.Length).IsEqualTo(5);
                 await Assert.That(roleEditors.Select(editor => editor.DataContext).ToArray())
@@ -78,12 +90,6 @@ internal sealed class DesktopRuntimeSettingsTests
                         model.ApplicationDeveloperAgentRole,
                         model.ApplicationReviewerAgentRole,
                     });
-                var creditsToggle = settings.FindControl<ToggleSwitch>("AllowCreditsOverageSwitch");
-                await Assert.That(creditsToggle).IsNotNull();
-                await Assert.That(model.AllowCreditsOverage).IsFalse();
-                creditsToggle!.IsChecked = true;
-                Dispatcher.UIThread.RunJobs();
-                await Assert.That(runtime.State.Preference.AllowCreditsOverage).IsTrue();
                 await Assert.That(model.PassengerStatus).IsEqualTo("Available");
                 await Assert.That(fixture.InspectCalls).IsEqualTo(1);
 

@@ -165,8 +165,26 @@ internal sealed partial class WorkspaceBrowserViewModel
         var after = workflow.Stages.Skip(before.Length).ToArray();
         if (after.Length > 0)
         {
+            var upstreamStages = before.Concat(workflow.Slices.SelectMany(slice => slice.Stages)).ToArray();
+            var upstreamRunning = upstreamStages.Any(stage =>
+                stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running);
+            var latestUpstreamActivity = upstreamStages
+                .SelectMany(stage => stage.Attempts)
+                .Select(attempt => attempt.FinishedAt ?? attempt.StartedAt)
+                .DefaultIfEmpty(DateTimeOffset.MinValue)
+                .Max();
+
             groups.Add(new(-1, Localization.Tasks.VerificationStages, Localization.Tasks.VerificationStagesDescription,
-                after.Select(stage => new TaskWorkflowStageItem(stage)).ToArray()));
+                after.Select(stage =>
+                {
+                    var latestDownstream = stage.Attempts.Count > 0
+                        ? stage.Attempts[^1].FinishedAt ?? stage.Attempts[^1].StartedAt
+                        : DateTimeOffset.MinValue;
+                    var pendingRework = stage.Attempts.Count > 0
+                        && stage.Attempts[^1].State is TaskWorkflowAttemptState.Failed or TaskWorkflowAttemptState.Interrupted
+                        && (upstreamRunning || latestUpstreamActivity > latestDownstream);
+                    return new TaskWorkflowStageItem(stage, pendingRework);
+                }).ToArray()));
         }
 
         var selectedId = SelectedWorkflowStage?.Stage.Id;

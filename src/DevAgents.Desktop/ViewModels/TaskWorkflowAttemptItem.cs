@@ -5,10 +5,15 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
+
 using Avalonia.Media;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
+
+using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -16,8 +21,17 @@ internal sealed class TaskWorkflowAttemptItem
 {
     public TaskWorkflowAttemptItem(TaskWorkflowAttempt attempt)
     {
-        State = FormatState(attempt.State);
-        Brush = FormatStateBrush(attempt.State);
+        Attempt = attempt;
+        DisplayState = TaskWorkflowStatePresentation.Resolve(attempt.State);
+        State = TaskWorkflowStatePresentation.Text(DisplayState);
+        StatusIcon = TaskWorkflowStatePresentation.Icon(DisplayState);
+        StatusTooltip = TaskWorkflowStatePresentation.Tooltip(DisplayState);
+        Brush = TaskWorkflowStatePresentation.Brush(DisplayState);
+        IsRunning = attempt.State == TaskWorkflowAttemptState.Running;
+        IsHarness = attempt.Actor == TaskWorkflowActor.Harness;
+        IsAgent = !IsHarness && !IsRunning;
+        Runtime = attempt.Runtime ?? RuntimeKind.Codex;
+        HasRuntime = attempt.Runtime is not null;
         ExecutorText = FormatExecutor(attempt);
         DurationText = TaskWorkflowDurationConverter.Format(TaskWorkflowDurationConverter.Recorded(attempt));
         HeaderText = string.IsNullOrEmpty(DurationText)
@@ -26,13 +40,35 @@ internal sealed class TaskWorkflowAttemptItem
         TimeRangeText = FormatTimeRange(attempt);
         SummaryText = attempt.Summary?.Trim() ?? "";
         RevisionText = FormatMeaningfulRevision(attempt.CandidateRevision);
+        TokenText = FormatCompactTokens(attempt.TokenUsage);
+        TokenTooltip = FormatTokenBreakdown(attempt.TokenUsage);
+        MetaLine = BuildMetaLine();
+        ActionEventCard = IsHarness ? BuildHarnessActionCard(attempt, TimeRangeText, RevisionText, DurationText) : null;
     }
+
+    public TaskWorkflowAttempt Attempt { get; }
+
+    public TaskWorkflowStageDisplayState DisplayState { get; }
 
     public string HeaderText { get; }
 
     public string State { get; }
 
+    public MaterialIconKind StatusIcon { get; }
+
+    public string StatusTooltip { get; }
+
     public IBrush Brush { get; }
+
+    public bool IsAgent { get; }
+
+    public bool IsHarness { get; }
+
+    public bool IsRunning { get; }
+
+    public RuntimeKind Runtime { get; }
+
+    public bool HasRuntime { get; }
 
     public string ExecutorText { get; }
 
@@ -60,38 +96,116 @@ internal sealed class TaskWorkflowAttemptItem
         }
     }
 
-    internal static string FormatState(TaskWorkflowAttemptState? state)
+    public string TokenText { get; }
+
+    public bool HasTokens
     {
-        return state switch
+        get
         {
-            TaskWorkflowAttemptState.Running => Localization.Common.Running,
-            TaskWorkflowAttemptState.Passed => Localization.Tasks.Passed,
-            TaskWorkflowAttemptState.Failed => Localization.Tasks.Failed,
-            TaskWorkflowAttemptState.Interrupted => Localization.Tasks.Interrupted,
-            TaskWorkflowAttemptState.NeedsInput => Localization.Tasks.WaitingForHuman,
-            _ => Localization.Tasks.NotStarted,
-        };
+            return !string.IsNullOrEmpty(TokenText);
+        }
     }
 
-    internal static IBrush FormatStateBrush(TaskWorkflowAttemptState? state)
+    public string TokenTooltip { get; }
+
+    public string MetaLine { get; }
+
+    public ChatActionEventViewModel? ActionEventCard { get; }
+
+    private string BuildMetaLine()
     {
-        return state switch
+        var parts = new List<string>(5) { $"#{Attempt.Number}", ExecutorText, };
+        if (!string.IsNullOrEmpty(DurationText))
         {
-            TaskWorkflowAttemptState.Running => ThemeBrushes.StatusInfo,
-            TaskWorkflowAttemptState.Passed => ThemeBrushes.StatusSuccess,
-            TaskWorkflowAttemptState.Failed => ThemeBrushes.StatusDanger,
-            TaskWorkflowAttemptState.NeedsInput => ThemeBrushes.StatusWarning,
-            _ => ThemeBrushes.StatusNeutral,
+            parts.Add(DurationText);
+        }
+
+        if (!string.IsNullOrEmpty(RevisionText))
+        {
+            parts.Add(RevisionText);
+        }
+
+        if (!string.IsNullOrEmpty(TimeRangeText))
+        {
+            parts.Add(TimeRangeText);
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    private static ChatActionEventViewModel BuildHarnessActionCard(
+        TaskWorkflowAttempt attempt, string timeRangeText, string revisionText, string durationText)
+    {
+        var kind = attempt.State switch
+        {
+            TaskWorkflowAttemptState.Passed => ChatEventKind.Success,
+            TaskWorkflowAttemptState.Failed => ChatEventKind.Failure,
+            TaskWorkflowAttemptState.NeedsInput or TaskWorkflowAttemptState.Interrupted => ChatEventKind.Warning,
+            _ => ChatEventKind.Info,
         };
+        var summary = string.IsNullOrWhiteSpace(attempt.Summary)
+            ? $"#{attempt.Number} · {TaskWorkflowStatePresentation.Text(TaskWorkflowStatePresentation.Resolve(attempt.State))}"
+            : FirstLine(attempt.Summary);
+
+        var details = new List<ChatActionEventDetail>();
+        if (!string.IsNullOrWhiteSpace(attempt.Summary) && !string.Equals(attempt.Summary.Trim(), summary, StringComparison.Ordinal))
+        {
+            details.Add(new("Details", attempt.Summary.Trim()));
+        }
+
+        if (!string.IsNullOrEmpty(durationText))
+        {
+            details.Add(new("Duration", durationText));
+        }
+
+        if (!string.IsNullOrEmpty(revisionText))
+        {
+            details.Add(new("Commit", revisionText));
+        }
+
+        foreach (var ev in attempt.Evidence)
+        {
+            var label = ev.Kind.ToString();
+            if (!string.IsNullOrWhiteSpace(ev.Summary))
+            {
+                details.Add(new(label, ev.Summary.Trim()));
+            }
+        }
+
+        var card = new ChatActionEvent(kind, $"#{attempt.Number} · {summary}", Details: details.Count > 0 ? details : null);
+        return new(Guid.NewGuid(), card, timeRangeText);
+    }
+
+    private static string FirstLine(string text)
+    {
+        var trimmed = text.Trim();
+        var idx = trimmed.IndexOfAny(['\r', '\n',]);
+        var line = idx >= 0 ? trimmed[..idx].Trim() : trimmed;
+        return line.Length > 72 ? line[..69].TrimEnd() + "..." : line;
+    }
+
+    internal static string FormatState(TaskWorkflowAttemptState? state, bool isPendingUpstreamRework = false)
+    {
+        return TaskWorkflowStatePresentation.Text(TaskWorkflowStatePresentation.Resolve(state, isPendingUpstreamRework));
+    }
+
+    internal static IBrush FormatStateBrush(TaskWorkflowAttemptState? state, bool isPendingUpstreamRework = false)
+    {
+        return TaskWorkflowStatePresentation.Brush(TaskWorkflowStatePresentation.Resolve(state, isPendingUpstreamRework));
     }
 
     internal static string FormatExecutor(TaskWorkflowAttempt attempt)
     {
         if (attempt.Runtime is { } runtime)
         {
-            return string.IsNullOrWhiteSpace(attempt.ModelId)
-                ? runtime.ToString()
-                : $"{runtime} · {attempt.ModelId}";
+            var model = string.IsNullOrWhiteSpace(attempt.ModelId) ? null : attempt.ModelId.Trim();
+            var effort = string.IsNullOrWhiteSpace(attempt.ReasoningEffort) ? null : attempt.ReasoningEffort.Trim();
+            if (model is null)
+            {
+                return runtime.ToString();
+            }
+
+            return effort is null ? $"{runtime} · {model}" : $"{runtime} · {model} ({effort})";
         }
 
         return attempt.Actor switch
@@ -103,13 +217,13 @@ internal sealed class TaskWorkflowAttemptItem
 
     internal static string FormatTimeRange(TaskWorkflowAttempt attempt)
     {
-        var start = attempt.StartedAt.ToLocalTime().ToString("T", System.Globalization.CultureInfo.CurrentCulture);
+        var start = attempt.StartedAt.ToLocalTime().ToString("T", CultureInfo.CurrentCulture);
         if (attempt.FinishedAt is not { } finished)
         {
             return start;
         }
 
-        var end = finished.ToLocalTime().ToString("T", System.Globalization.CultureInfo.CurrentCulture);
+        var end = finished.ToLocalTime().ToString("T", CultureInfo.CurrentCulture);
         return $"{start} – {end}";
     }
 
@@ -129,5 +243,53 @@ internal sealed class TaskWorkflowAttemptItem
         return trimmed.Length == 40 && trimmed.All(Uri.IsHexDigit)
             ? trimmed[..8]
             : trimmed;
+    }
+
+    internal static string FormatCompactTokens(AgentTokenUsage? usage)
+    {
+        if (usage?.EffectiveTotal is not { } total || total <= 0)
+        {
+            return "";
+        }
+
+        return total >= 1000
+            ? string.Create(CultureInfo.InvariantCulture, $"{total / 1000.0:0.#}k tokens")
+            : string.Create(CultureInfo.InvariantCulture, $"{total} tokens");
+    }
+
+    internal static string FormatTokenBreakdown(AgentTokenUsage? usage)
+    {
+        if (usage is null)
+        {
+            return "";
+        }
+
+        var parts = new List<string>(5);
+        if (usage.InputTokens is { } input)
+        {
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"Input: {input:N0}"));
+        }
+
+        if (usage.CachedInputTokens is { } cached and > 0)
+        {
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"Cached: {cached:N0}"));
+        }
+
+        if (usage.OutputTokens is { } output)
+        {
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"Output: {output:N0}"));
+        }
+
+        if (usage.ThinkingTokens is { } thinking and > 0)
+        {
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"Thinking: {thinking:N0}"));
+        }
+
+        if (usage.EffectiveTotal is { } total)
+        {
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"Total: {total:N0}"));
+        }
+
+        return string.Join(Environment.NewLine, parts);
     }
 }

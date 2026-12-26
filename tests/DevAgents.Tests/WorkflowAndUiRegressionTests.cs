@@ -1,0 +1,492 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkflowAndUiRegressionTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+using Avalonia;
+using Avalonia.Threading;
+
+using DevAgents.Agents;
+using DevAgents.Agents.Planning;
+using DevAgents.Agents.Review;
+using DevAgents.Agents.Validation;
+using DevAgents.Application.Chat;
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Issues;
+using DevAgents.Application.Tasks;
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.ViewModels;
+using DevAgents.Infrastructure.Agents;
+using DevAgents.Infrastructure.Tasks;
+
+namespace DevAgents.Tests;
+
+internal sealed class WorkflowAndUiRegressionTests
+{
+    [Test]
+    public async Task StrictJsonSchemaBuilderSetsAdditionalPropertiesFalseAndAllRequiredAsync()
+    {
+        JsonTypeInfo[] types =
+        [
+            AgentReviewJsonContext.Default.TaskReviewPayload,
+            AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload,
+            AgentValidationJsonContext.Default.TaskValidationResponse,
+            PlannerJsonContext.Default.TaskDefinition,
+            PlannerJsonContext.Default.PlannerProposal,
+            PlannerJsonContext.Default.BatchPlannerProposal,
+            ChatJsonContext.Default.IssueAuthorProposal,
+            IssueDefinitionJsonContext.Default.IssueDefinitionDraft,
+        ];
+
+        foreach (var type in types)
+        {
+            var schema = StrictJsonSchemaBuilder.Build(type);
+            await AssertStrictObjectSchemasAsync(schema).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task AssertStrictObjectSchemasAsync(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                await AssertStrictObjectSchemasAsync(item).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        if (element.TryGetProperty("properties", out var props) && props.ValueKind == JsonValueKind.Object)
+        {
+            await Assert.That(element.TryGetProperty("additionalProperties", out var addProps)).IsTrue();
+            await Assert.That(addProps.ValueKind).IsEqualTo(JsonValueKind.False);
+            await Assert.That(element.TryGetProperty("required", out var req)).IsTrue();
+            await Assert.That(req.ValueKind).IsEqualTo(JsonValueKind.Array);
+
+            var requiredKeys = req.EnumerateArray()
+                .Where(item => item.ValueKind == JsonValueKind.String)
+                .Select(item => item.GetString()!)
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var prop in props.EnumerateObject())
+            {
+                await Assert.That(requiredKeys.Contains(prop.Name)).IsTrue();
+            }
+        }
+
+        foreach (var property in element.EnumerateObject())
+        {
+            await AssertStrictObjectSchemasAsync(property.Value).ConfigureAwait(false);
+        }
+    }
+
+    [Test]
+    public async Task CodexAndGeminiExtractDiagnosticsAndTokenUsageAsync()
+    {
+        const string errorJson =
+            """{"message":"Invalid schema for response_format 'codex_output_schema'.","additionalDetails":"schema.additionalProperties"}""";
+        using var codexErrorDoc = JsonDocument.Parse(errorJson);
+        var codexDiagnostic = CodexAgentRuntime.ExtractErrorDiagnostic(codexErrorDoc.RootElement);
+        await Assert.That(codexDiagnostic).Contains("codex_output_schema");
+        await Assert.That(codexDiagnostic).Contains("additionalProperties");
+
+        const string usageJson = """
+            {
+              "total": {
+                "inputTokens": 8200,
+                "cachedInputTokens": 4100,
+                "outputTokens": 1900,
+                "reasoningOutputTokens": 2300,
+                "totalTokens": 12400
+              }
+            }
+            """;
+        using var codexUsageDoc = JsonDocument.Parse(usageJson);
+        var parsedCodex = CodexAgentRuntime.TryParseTokenUsage(codexUsageDoc.RootElement, out var codexUsage);
+        await Assert.That(parsedCodex).IsTrue();
+        await Assert.That(codexUsage.InputTokens).IsEqualTo(8200L);
+        await Assert.That(codexUsage.CachedInputTokens).IsEqualTo(4100L);
+        await Assert.That(codexUsage.OutputTokens).IsEqualTo(1900L);
+        await Assert.That(codexUsage.ThinkingTokens).IsEqualTo(2300L);
+        await Assert.That(codexUsage.EffectiveTotal).IsEqualTo(12400L);
+
+        const string geminiJson = """
+            {
+              "conversation_id": "conv-1",
+              "model": "gemini-4-neon",
+              "response": "Done.",
+              "usage": {
+                "input_tokens": 1200,
+                "output_tokens": 300,
+                "thinking_tokens": 100,
+                "cache_read_tokens": 400,
+                "total_tokens": 1600
+              }
+            }
+            """;
+        var geminiResult = GeminiUsageMapping.ParseHeadlessResult(
+            geminiJson, "", 0, new RuntimePreference(RuntimeKind.Gemini, "gemini-4-neon"));
+        await Assert.That(geminiResult.TokenUsage).IsNotNull();
+        await Assert.That(geminiResult.TokenUsage!.EffectiveTotal).IsEqualTo(1600L);
+        await Assert.That(geminiResult.TokenUsage.ThinkingTokens).IsEqualTo(100L);
+    }
+
+    [Test]
+    public async Task VerificationRunnerAvoidsSkDashFalsePositivesAndCatchesRealSecretsAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-doc-verify-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            await RunGitAsync(root, ["init",]).ConfigureAwait(false);
+            await RunGitAsync(root, ["config", "user.email", "test@local",]).ConfigureAwait(false);
+            await RunGitAsync(root, ["config", "user.name", "Test",]).ConfigureAwait(false);
+
+            var docsDir = Path.Combine(root, "docs", "development");
+            Directory.CreateDirectory(docsDir);
+            var targetFile = Path.Combine(docsDir, "workflow-quickstart.md");
+            await File.WriteAllTextAsync(targetFile, "# Initial\n").ConfigureAwait(false);
+            await RunGitAsync(root, ["add", "-A",]).ConfigureAwait(false);
+            await RunGitAsync(root, ["commit", "-m", "init",]).ConfigureAwait(false);
+            var baseSha = (await RunGitAsync(root, ["rev-parse", "HEAD",]).ConfigureAwait(false)).Trim();
+
+            await File.WriteAllTextAsync(
+                targetFile,
+                "# Quickstart\n\nUse `docs/task-5-workflow-quickstart`, check `disk-space`, and `ask-user`.\n").ConfigureAwait(false);
+            await RunGitAsync(root, ["add", "-A",]).ConfigureAwait(false);
+            await RunGitAsync(root, ["commit", "-m", "docs",]).ConfigureAwait(false);
+            var safeSha = (await RunGitAsync(root, ["rev-parse", "HEAD",]).ConfigureAwait(false)).Trim();
+
+            var runner = new DeterministicTaskVerificationRunner();
+            var safeOutcome = await runner.VerifyAsync(
+                new TaskVerificationRequest(
+                    Guid.NewGuid(), root, baseSha, safeSha, TaskWorkflowProfile.Documentation,
+                    ["docs/development/workflow-quickstart.md",], null, null, RunScript: false),
+                CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(safeOutcome.Passed).IsTrue();
+
+            var fakeToken = $"ghp_{new string('A', 24)}";
+            await File.WriteAllTextAsync(targetFile, $"# Leak\n\nToken: {fakeToken}\n").ConfigureAwait(false);
+            await RunGitAsync(root, ["add", "-A",]).ConfigureAwait(false);
+            await RunGitAsync(root, ["commit", "-m", "leak",]).ConfigureAwait(false);
+            var leakSha = (await RunGitAsync(root, ["rev-parse", "HEAD",]).ConfigureAwait(false)).Trim();
+
+            var leakOutcome = await runner.VerifyAsync(
+                new TaskVerificationRequest(
+                    Guid.NewGuid(), root, safeSha, leakSha, TaskWorkflowProfile.Documentation,
+                    ["docs/development/workflow-quickstart.md",], null, null, RunScript: false),
+                CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(leakOutcome.Passed).IsFalse();
+        }
+        finally
+        {
+            DeleteDirectoryForce(root);
+        }
+    }
+
+    [Test]
+    public async Task GitCommitFormatterAndWorktreeCommitRecordAgentAuthorAndTrailersAsync()
+    {
+        var runResult = new AgentRunResult(
+            RuntimeKind.Codex, "gpt-6.2-sol", "high", "sess-42", "run-42",
+            AgentRunStatus.Completed, false, "Updated guide.\n\nCOMMIT_MESSAGE: docs(workflow): add quick-start guide",
+            [], null, new AgentTokenUsage(1000, 250, 50, 400, 1300));
+        var identity = TaskGitCommitFormatter.CreateIdentity(AgentRole.Developer, runResult);
+        var (commitMessage, cleanSummary) = TaskGitCommitFormatter.FormatCommit(
+            runResult.FinalResponse, "docs(task-&5): fallback", "Author · Quickstart", 1,
+            AgentRole.Developer, runResult, 12.3);
+
+        await Assert.That(identity.AuthorName).IsEqualTo("DevAgents · Developer (Codex/gpt-6.2-sol)");
+        await Assert.That(identity.AuthorEmail).IsEqualTo("agent.developer.codex@devagents.local");
+        await Assert.That(cleanSummary).IsEqualTo("Updated guide.");
+        await Assert.That(commitMessage).Contains("docs(workflow): add quick-start guide");
+        await Assert.That(commitMessage).Contains("Agent-Role: Developer");
+        await Assert.That(commitMessage).Contains("Agent-Tokens: input=1000 cached=400 output=250 thinking=50 total=1300");
+
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-commit-id-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            await RunGitAsync(root, ["init",]).ConfigureAwait(false);
+            await RunGitAsync(root, ["config", "user.email", "test@local",]).ConfigureAwait(false);
+            await RunGitAsync(root, ["config", "user.name", "Test",]).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(root, "README.md"), "# Repo\n").ConfigureAwait(false);
+            await RunGitAsync(root, ["add", "-A",]).ConfigureAwait(false);
+            await RunGitAsync(root, ["commit", "-m", "init",]).ConfigureAwait(false);
+
+            var manager = new GitTaskWorktreeManager();
+            var emptyResult = await manager.CommitCheckpointAsync(
+                root, "should not commit", null, false, CancellationToken.None, identity).ConfigureAwait(false);
+            await Assert.That(emptyResult.HasChanges).IsFalse();
+
+            var docsDir = Path.Combine(root, "docs");
+            Directory.CreateDirectory(docsDir);
+            await File.WriteAllTextAsync(Path.Combine(docsDir, "guide.md"), "# Guide\n").ConfigureAwait(false);
+            var commitResult = await manager.CommitCheckpointAsync(
+                root, commitMessage, ["docs/guide.md",], true, CancellationToken.None, identity).ConfigureAwait(false);
+            await Assert.That(commitResult.HasChanges).IsTrue();
+            await Assert.That(commitResult.FrameViolation).IsNull();
+
+            var show = await RunGitAsync(
+                root, ["show", "-s", "--format=%an|%ae|%cn|%ce|%B", commitResult.CommitSha,]).ConfigureAwait(false);
+            const string expectedIdent =
+                "DevAgents · Developer (Codex/gpt-6.2-sol)|agent.developer.codex@devagents.local|"
+                + "DevAgents Harness|harness@devagents.local";
+            await Assert.That(show).Contains(expectedIdent);
+            await Assert.That(show).Contains("Agent-Model: gpt-6.2-sol");
+        }
+        finally
+        {
+            DeleteDirectoryForce(root);
+        }
+    }
+
+    [Test]
+    public async Task PerProfileCreditsOveragePersistsIndependentlyAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var service = fixture.CreateService();
+        var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.AllRuntimes.Count >= 1).IsTrue();
+        var firstId = state.AllRuntimes[0].ProfileId!.Value;
+
+        var updated = await service.SetProfileCreditsOverageAsync(firstId, true, CancellationToken.None).ConfigureAwait(false);
+        var persisted = updated.Preference.Profiles?.First(p => p.Id == firstId);
+        await Assert.That(persisted?.AllowCreditsOverage).IsTrue();
+
+        var disabled = await service.SetProfileCreditsOverageAsync(firstId, false, CancellationToken.None).ConfigureAwait(false);
+        var persistedOff = disabled.Preference.Profiles?.First(p => p.Id == firstId);
+        await Assert.That(persistedOff?.AllowCreditsOverage).IsFalse();
+    }
+
+    [Test]
+    public async Task TaskStatusDiagramAllEdgesHaveNoCollinearOverlapAsync()
+    {
+        var positions = Enum.GetValues<TaskDisplayStatus>()
+            .Select(status =>
+            {
+                var pos = TaskStatusDiagramEdges.PositionOf(status);
+                return (Status: status, Left: pos.X, Top: pos.Y,
+                    Right: pos.X + TaskStatusDiagramEdges.NODE_WIDTH,
+                    Bottom: pos.Y + TaskStatusDiagramEdges.NODE_HEIGHT);
+            })
+            .ToArray();
+
+        var segments = new List<(string Edge, Point A, Point B)>();
+        foreach (var (from, to) in TaskStatusDiagramEdges.AllTransitions)
+        {
+            var route = TaskStatusDiagramEdges.Route(from, to);
+            await Assert.That(route.Count >= 2).IsTrue();
+            for (var i = 0; i < route.Count - 1; i++)
+            {
+                var a = route[i];
+                var b = route[i + 1];
+                await Assert.That(a.X >= 0 && a.X <= TaskStatusDiagramEdges.CANVAS_WIDTH).IsTrue();
+                await Assert.That(b.X >= 0 && b.X <= TaskStatusDiagramEdges.CANVAS_WIDTH).IsTrue();
+                await Assert.That(a.Y >= 0 && a.Y <= TaskStatusDiagramEdges.CANVAS_HEIGHT).IsTrue();
+                await Assert.That(b.Y >= 0 && b.Y <= TaskStatusDiagramEdges.CANVAS_HEIGHT).IsTrue();
+                segments.Add(($"{from}->{to}", a, b));
+
+                foreach (var rect in positions)
+                {
+                    if (rect.Status == from || rect.Status == to)
+                    {
+                        continue;
+                    }
+
+                    var minX = Math.Min(a.X, b.X);
+                    var maxX = Math.Max(a.X, b.X);
+                    var minY = Math.Min(a.Y, b.Y);
+                    var maxY = Math.Max(a.Y, b.Y);
+                    if (Math.Abs(a.X - b.X) < 0.01)
+                    {
+                        var insideX = a.X > rect.Left + 0.5 && a.X < rect.Right - 0.5;
+                        var overlapsY = minY < rect.Bottom - 0.5 && maxY > rect.Top + 0.5;
+                        await Assert.That(insideX && overlapsY).IsFalse();
+                    }
+                    else if (Math.Abs(a.Y - b.Y) < 0.01)
+                    {
+                        var insideY = a.Y > rect.Top + 0.5 && a.Y < rect.Bottom - 0.5;
+                        var overlapsX = minX < rect.Right - 0.5 && maxX > rect.Left + 0.5;
+                        await Assert.That(insideY && overlapsX).IsFalse();
+                    }
+                }
+            }
+        }
+
+        for (var i = 0; i < segments.Count; i++)
+        {
+            for (var j = i + 1; j < segments.Count; j++)
+            {
+                if (segments[i].Edge == segments[j].Edge)
+                {
+                    continue;
+                }
+
+                var (a1, b1) = (segments[i].A, segments[i].B);
+                var (a2, b2) = (segments[j].A, segments[j].B);
+                if (Math.Abs(a1.X - b1.X) < 0.01 && Math.Abs(a2.X - b2.X) < 0.01 && Math.Abs(a1.X - a2.X) < 0.5)
+                {
+                    var overlap = Math.Min(Math.Max(a1.Y, b1.Y), Math.Max(a2.Y, b2.Y))
+                        - Math.Max(Math.Min(a1.Y, b1.Y), Math.Min(a2.Y, b2.Y));
+                    await Assert.That(overlap > 0.5).IsFalse();
+                }
+                else if (Math.Abs(a1.Y - b1.Y) < 0.01 && Math.Abs(a2.Y - b2.Y) < 0.01 && Math.Abs(a1.Y - a2.Y) < 0.5)
+                {
+                    var overlap = Math.Min(Math.Max(a1.X, b1.X), Math.Max(a2.X, b2.X))
+                        - Math.Max(Math.Min(a1.X, b1.X), Math.Min(a2.X, b2.X));
+                    await Assert.That(overlap > 0.5).IsFalse();
+                }
+            }
+        }
+    }
+
+    [Test]
+    public async Task TaskWorkflowDiagramSliceGroupEnclosesSliceNodesAsync()
+    {
+        WorkflowGuideNodeId[][] sliceNodesByProfile =
+        [
+            [WorkflowGuideNodeId.SliceTest, WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.SliceRefactor,],
+            [WorkflowGuideNodeId.DocImplementation,],
+            [WorkflowGuideNodeId.Investigation,],
+        ];
+        TaskWorkflowProfile[] profiles =
+        [
+            TaskWorkflowProfile.CodeTdd,
+            TaskWorkflowProfile.Documentation,
+            TaskWorkflowProfile.Investigation,
+        ];
+
+        for (var idx = 0; idx < profiles.Length; idx++)
+        {
+            var profile = profiles[idx];
+            var box = TaskWorkflowDiagramEdges.SliceGroupBoundsFor(profile);
+            foreach (var node in sliceNodesByProfile[idx])
+            {
+                var pos = TaskWorkflowDiagramEdges.PositionOf(profile, node);
+                await Assert.That(pos.X >= box.X && pos.X + TaskWorkflowDiagramEdges.NODE_WIDTH <= box.Right).IsTrue();
+                await Assert.That(pos.Y >= box.Y && pos.Y + TaskWorkflowDiagramEdges.NODE_HEIGHT <= box.Bottom).IsTrue();
+            }
+        }
+    }
+
+    [Test]
+    public async Task WorkflowStageOrdersAttemptsChronologicallyAndMarksPendingRerunAsync()
+    {
+        var t1 = DateTimeOffset.UtcNow.AddMinutes(-3);
+        var t2 = DateTimeOffset.UtcNow.AddMinutes(-2);
+        var t3 = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var attempt1 = new TaskWorkflowAttempt(
+            1, TaskWorkflowAttemptState.Failed, TaskWorkflowActor.Harness, t1, t1, null, "First fail", []);
+        var attempt2 = new TaskWorkflowAttempt(
+            2, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Harness, t2, t3, null, "Passed", []);
+        var stage = new TaskWorkflowStage(10, "Verification", TaskWorkflowStageKind.Verification, [attempt1, attempt2,]);
+        var item = new TaskWorkflowStageItem(stage, isPendingUpstreamRework: false);
+
+        await Assert.That(item.AttemptHistory[0].Attempt.Number).IsEqualTo(1);
+        await Assert.That(item.AttemptHistory[1].Attempt.Number).IsEqualTo(2);
+
+        var failedStage = new TaskWorkflowStage(11, "Verification", TaskWorkflowStageKind.Verification, [attempt1,]);
+        var pendingItem = new TaskWorkflowStageItem(failedStage, isPendingUpstreamRework: true);
+        await Assert.That(pendingItem.DisplayState).IsEqualTo(TaskWorkflowStageDisplayState.PendingRerun);
+    }
+
+    [Test]
+    public async Task ConcurrentTaskControlAndOpenDetailRefreshPreserveStateAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            var taskService = new TaskPreparationService(
+                fixture.Service,
+                new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
+                runtimeFixture.CreateWorkflow(runtime),
+                TimeProvider.System);
+            var browser = new WorkspaceBrowserViewModel(fixture.Service, tasks: taskService);
+            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+
+            var def = new TaskDefinition(
+                1, "Documentation", "Task A", "Objective", "Context", ["docs/a.md",], ["Keep relative links",],
+                [new TaskCriterion("c1", "docs/a.md exists", "file exists", TaskCriterionKind.Outcome),],
+                "development", "manual-draft", [], [], "docs/a.md", IsManual: true);
+            var task1 = new PreparedTask(1, [def,], null);
+            var task2 = new PreparedTask(2, [def with { Title = "Task B", },], null);
+            var row1 = new TaskOverview(task1, PreparedTaskStatus.Backlog, null, true, false, false, false, false);
+            var row2 = new TaskOverview(task2, PreparedTaskStatus.Backlog, null, true, false, false, false, false);
+
+            browser.ProjectTasks = [row1, row2,];
+            browser.OpenTaskDetail(row1);
+            await Assert.That(browser.IsTaskDetailOpen).IsTrue();
+            await Assert.That(browser.SelectedTask?.Task.Id).IsEqualTo(1);
+            await Assert.That(browser.CanValidateRow(row2)).IsTrue();
+
+            // Simulate transient project refresh (IsStartupPreview -> fresh) while Task detail is open.
+            var currentProject = browser.SelectedProject!;
+            browser.SelectedProject = currentProject with { IsStartupPreview = true, };
+            await Assert.That(browser.IsTaskDetailOpen).IsTrue();
+            browser.SelectedProject = currentProject with { IsStartupPreview = false, };
+            await Assert.That(browser.IsTaskDetailOpen).IsTrue();
+            await Assert.That(browser.SelectedTask?.Task.Id).IsEqualTo(1);
+            Dispatcher.UIThread.RunJobs();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static async Task<string> RunGitAsync(string workingDirectory, string[] args)
+    {
+        var info = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in args)
+        {
+            info.ArgumentList.Add(arg);
+        }
+
+        using var process = Process.Start(info)!;
+        var stdout = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
+        var stderr = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
+        await process.WaitForExitAsync().ConfigureAwait(false);
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git {string.Join(' ', args)} failed: {stderr}");
+        }
+
+        return stdout;
+    }
+
+    private static void DeleteDirectoryForce(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            return;
+        }
+
+        foreach (var entry in Directory.EnumerateFileSystemEntries(path, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(entry, FileAttributes.Normal);
+        }
+
+        Directory.Delete(path, true);
+    }
+}

@@ -183,9 +183,9 @@ internal sealed class DesktopAgentActivityTests
 
                     model.ClearActivitySearchCommand.Execute(null);
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(3);
-                    await Assert.That(model.FilteredActivityMessages[0].IsInfoAccent).IsTrue();
+                    await Assert.That(model.FilteredActivityMessages[0].IsWarningAccent).IsTrue();
                     await Assert.That(model.FilteredActivityMessages[1].IsInfoAccent).IsTrue();
-                    await Assert.That(model.FilteredActivityMessages[2].IsWarningAccent).IsTrue();
+                    await Assert.That(model.FilteredActivityMessages[2].IsInfoAccent).IsTrue();
                     await Assert.That(window.FindControl<TextBox>("ActivitySearchBox")).IsNotNull();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
 
@@ -211,7 +211,7 @@ internal sealed class DesktopAgentActivityTests
                     Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
                     await Assert.That(sawReset).IsFalse();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(4);
-                    await Assert.That(model.VisibleActivityMessages[1]).IsSameReferenceAs(existingItem);
+                    await Assert.That(model.VisibleActivityMessages[0]).IsSameReferenceAs(existingItem);
 
                     model.CloseActivityPopup();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
@@ -226,7 +226,7 @@ internal sealed class DesktopAgentActivityTests
                         new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.System),
                         CancellationToken.None).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.FilteredActivityMessages[2].TooltipText).Contains("实现者在 Geometry");
+                    await Assert.That(model.FilteredActivityMessages[1].TooltipText).Contains("实现者在 Geometry");
 
                     await model.ClearCompletedActivityCommand.ExecuteAsync(null).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();

@@ -361,10 +361,10 @@ internal sealed partial class WorkspaceViewModel
             ConnectedAiItems = RuntimeUsagePresenter.BuildConnectedAiItems(
                 snapshots, state.Preference, _checkingProfiles, IsCheckingCodex, IsCheckingGemini, IsRuntimeBusy);
             RuntimeUsageIndicators = RuntimeUsagePresenter.BuildStatusIndicators(
-                snapshots, state.Preference.AllowCreditsOverage);
+                snapshots, state.Preference.AllowCreditsOverage, state.Preference);
             RuntimeUsageIndicatorGroups = RuntimeUsagePresenter.BuildStatusGroups(RuntimeUsageIndicators);
             UsagePopupSections = RuntimeUsagePresenter.BuildPopupSections(
-                snapshots, DateTimeOffset.UtcNow, state.Preference.AllowCreditsOverage);
+                snapshots, DateTimeOffset.UtcNow, state.Preference.AllowCreditsOverage, state.Preference);
         }
         finally
         {
@@ -471,6 +471,24 @@ internal sealed partial class WorkspaceViewModel
     private Task SaveAllowCreditsOverageAsync(bool allowCreditsOverage)
     {
         return UpdatePreferenceAsync(current => current with { AllowCreditsOverage = allowCreditsOverage, });
+    }
+
+    internal async Task SetProfileCreditsOverageAsync(Guid profileId, bool allowCreditsOverage)
+    {
+        IsRuntimeBusy = true;
+        try
+        {
+            ApplyState(await _runtime.SetProfileCreditsOverageAsync(profileId, allowCreditsOverage, CancellationToken.None)
+                .ConfigureAwait(true));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
+        {
+            AccountDiagnostic = exception.Message;
+        }
+        finally
+        {
+            IsRuntimeBusy = false;
+        }
     }
 
     private Task SaveUsageRefreshIntervalAsync(int seconds)

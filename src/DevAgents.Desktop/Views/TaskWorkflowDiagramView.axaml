@@ -39,9 +39,9 @@
             </Border>
             <TextBlock x:Name="ProfileSummaryText" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
         </StackPanel>
-        <Grid Width="720" Height="276">
+        <Grid Width="720" Height="286">
             <controls:TaskWorkflowDiagramEdges x:Name="DiagramEdges" IsHitTestVisible="False" />
-            <Canvas x:Name="NodeCanvas" Width="720" Height="276" />
+            <Canvas x:Name="NodeCanvas" Width="720" Height="286" />
         </Grid>
         <Border Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                 BorderThickness="1" CornerRadius="8" Padding="10,8">

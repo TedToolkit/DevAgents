@@ -48,7 +48,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             && CanControlTask(key, action);
     }
 
-    [RelayCommand(CanExecute = nameof(CanApplyPrimaryTaskAction))]
+    [RelayCommand(CanExecute = nameof(CanApplyPrimaryTaskAction), AllowConcurrentExecutions = true)]
     private async Task ApplyPrimaryTaskActionAsync(object? row, CancellationToken cancellationToken)
     {
         if (TaskStatusPresentation.IsValidationPrimary(row))
@@ -81,6 +81,13 @@ internal sealed partial class WorkspaceBrowserViewModel
             : ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key)?.Task;
     }
 
+    internal bool CanOpenTaskActionsMenu(object? row)
+    {
+        return row is not null && _taskService is not null && IsTaskScopeOperational()
+            && SelectionKey(row) is { } key
+            && !_controllingTasks.Contains(key) && !_validatingTasks.Contains(key);
+    }
+
     internal bool CanValidateRow(object? row)
     {
         return row is not null && _taskService is not null && IsTaskScopeOperational()
@@ -91,7 +98,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             && !task.IsDone;
     }
 
-    [RelayCommand(CanExecute = nameof(CanValidateRow))]
+    [RelayCommand(CanExecute = nameof(CanValidateRow), AllowConcurrentExecutions = true)]
     private async Task ValidateTaskRowAsync(object? row, CancellationToken cancellationToken)
     {
         if (row is null || !CanValidateRow(row) || _taskService is null || SelectionKey(row) is not { } key)
@@ -143,7 +150,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanCancelTask))]
+    [RelayCommand(CanExecute = nameof(CanCancelTask), AllowConcurrentExecutions = true)]
     private async Task CancelTaskAsync(object? row, CancellationToken cancellationToken)
     {
         await ControlTaskAsync(row, TaskControlAction.Cancel, cancellationToken).ConfigureAwait(true);

@@ -25,6 +25,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private Task? _autoSaveTask;
 
+    private int? _openTaskId;
+
     private bool _openingDirectTask;
 
     internal event Func<TaskSelectionKey, string, IReadOnlyList<TaskConfirmationItem>, Task>? TaskFieldSuggestionRequested;
@@ -163,7 +165,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return Localization.Tasks.PrepareUnavailable;
             }
 
-            if (IsValidatingTask)
+            if (SelectedTask is { } selected && SelectionKey(selected) is { } selectedKey
+                && _validatingTasks.Contains(selectedKey))
             {
                 return Localization.Tasks.ValidateTaskValidating;
             }
@@ -493,7 +496,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ValidateTaskAsync(CancellationToken cancellationToken)
     {
         if (!CanValidateTask || _taskService is null || SelectedProject is not { } project || RootDirectory is not { } root
@@ -1061,6 +1064,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ShowTaskDetail(TaskOverview task)
     {
+        _openTaskId = task.Task.Id;
         DefinitionEditor = null;
         DefinitionEditMessage = "";
         SelectedWorkflowStage = null;
@@ -1159,6 +1163,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void ResetTaskDetail()
     {
         StopWorkflowDurationTimer();
+        _openTaskId = null;
         DefinitionEditor = null;
         DefinitionEditMessage = "";
         IsTaskDetailOpen = false;

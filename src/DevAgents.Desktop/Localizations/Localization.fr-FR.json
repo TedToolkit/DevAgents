@@ -856,7 +856,16 @@
     "WorkflowNodeDetailsVerificationInvestigation": "Verifies WorktreeTree.new == WorktreeTree.old, cited paths/symbols exist, schema is valid, and secrets are clean.",
     "WorkflowNodeDetailsReview": "Approved -> Delivery; localized issues -> rework affected Slice; structural gaps -> new TaskWorkflowRevision (Re-plan).",
     "WorkflowNodeDetailsDelivery": "Squashes checkpoints, verifies candidate tree SHA, pushes branch, creates Draft PR or commits, and polls merge.",
-    "WorkflowNodeDetailsReportDelivery": "Cleans up the read-only worktree after saving the report and marks the Task Done."
+    "WorkflowNodeDetailsReportDelivery": "Cleans up the read-only worktree after saving the report and marks the Task Done.",
+    "PendingRerun": "Pending rerun",
+    "StageStatusTooltipRunning": "This stage is currently executing.",
+    "StageStatusTooltipPassed": "This stage completed and passed its checks.",
+    "StageStatusTooltipFailed": "This stage failed; inspect details below to review the cause.",
+    "StageStatusTooltipNeedsInput": "This stage requires owner input or confirmation before continuing.",
+    "StageStatusTooltipInterrupted": "This stage was interrupted or paused before finishing.",
+    "StageStatusTooltipPendingRerun": "Upstream rework is in progress; this stage will rerun after upstream changes land.",
+    "StageStatusTooltipNotStarted": "This stage has not started yet.",
+    "WorkflowSliceGroupBadge": "Slice 1..N (repeat per slice)"
   },
   "Updates": {
     "AutoCheck": "Rechercher les mises à jour automatiquement",
