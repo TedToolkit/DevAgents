@@ -506,6 +506,12 @@
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
+    "AddFallbackModel": "Add fallback model",
+    "RemoveFallbackModel": "Remove",
+    "AgentCandidateClickHint": "Click to edit",
+    "AgentCandidateClickDragHint": "Click to edit · Drag to reorder",
+    "AgentCandidateInheritedHint": "Inherited from parent · Click to view",
+    "AgentEditDisabled": "Agent settings are currently unavailable.",
     "ChatAgentRoleDescription": "AI provider, model, and reasoning effort used for interactive Chat conversations.",
     "ChatAgentRole": "Chat Agent"
   },

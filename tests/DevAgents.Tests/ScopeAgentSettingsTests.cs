@@ -48,6 +48,30 @@ internal sealed class ScopeAgentSettingsTests
         await Assert.That(prepare.Runtime).IsEqualTo(RuntimeKind.Codex);
         await Assert.That(prepare.ModelId).IsEqualTo("gpt-5.4-mini");
         await Assert.That(prepare.ReasoningEffort).IsEqualTo("medium");
+        await Assert.That(prepare.Fallbacks).IsNull();
+
+        var projectScope = new WorkspaceSettingsScope(root, RepositoryPlatform.GitHub, "github.com", "TedToolkit", Guid.NewGuid());
+        await fixture.Service.UpdateScopeSettingsAsync(projectScope,
+            new WorkspaceScopeOverrides(
+                AgentAssignments:
+                [
+                    new(
+                        AgentRole.Developer,
+                        Runtime: RuntimeKind.Codex,
+                        ModelId: "gpt-5.4",
+                        ReasoningEffort: "high",
+                        Fallbacks:
+                        [
+                            new(Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro", ReasoningEffort: "high"),
+                        ]),
+                ]),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var projectResolved = await fixture.Service.ReadScopeSettingsAsync(projectScope, CancellationToken.None).ConfigureAwait(false);
+        var developer = projectResolved.Effective.AgentAssignments!.Single(item => item.Role == AgentRole.Developer);
+        await Assert.That(developer.ResolveCandidates().Count).IsEqualTo(2);
+        await Assert.That(developer.Fallbacks![0].Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(developer.Fallbacks[0].ModelId).IsEqualTo("gemini-2.5-pro");
 
         var resolvedLang = OutputLanguageResolver.Resolve(resolved.Effective.OutputLanguage, "en-US");
         await Assert.That(resolvedLang.CultureTag).IsEqualTo("zh-CN");

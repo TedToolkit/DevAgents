@@ -6,22 +6,26 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
-using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
 {
+    public const int MAX_CANDIDATES = 4;
+
     private readonly Action _onChanged;
 
     private IReadOnlyList<RuntimeSnapshot> _snapshots = [];
 
     private AgentRoleAssignment? _parentEffective;
+
+    private bool _allowCreditsOverage;
 
     private bool _applying;
 
@@ -29,24 +33,56 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
     {
         Role = role;
         _onChanged = onChanged;
+        Candidates.CollectionChanged += CandidatesCollectionChanged;
     }
 
     public AgentRole Role { get; }
 
-    public ObservableCollection<AgentProfileChoice> ProfileOptions { get; } = [];
+    public ObservableCollection<AgentCandidateViewModel> Candidates { get; } = [];
 
-    public ObservableCollection<AgentModelChoice> ModelOptions { get; } = [];
+    public ObservableCollection<AgentProfileChoice> ProfileOptions
+    {
+        get
+        {
+            return Candidates.FirstOrDefault()?.ProfileOptions ?? [];
+        }
+    }
 
-    public ObservableCollection<AgentEffortChoice> EffortOptions { get; } = [];
+    public ObservableCollection<AgentCandidateViewModel.AgentModelChoice> ModelOptions
+    {
+        get
+        {
+            return Candidates.FirstOrDefault()?.ModelOptions ?? [];
+        }
+    }
+
+    public ObservableCollection<AgentCandidateViewModel.AgentEffortChoice> EffortOptions
+    {
+        get
+        {
+            return Candidates.FirstOrDefault()?.EffortOptions ?? [];
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEdit))]
+    [NotifyPropertyChangedFor(nameof(CanAddCandidate))]
+    [NotifyPropertyChangedFor(nameof(CanRemoveCandidate))]
+    [NotifyPropertyChangedFor(nameof(CanReorderCandidates))]
     public partial bool IsInherited { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEdit))]
+    [NotifyPropertyChangedFor(nameof(CanAddCandidate))]
+    [NotifyPropertyChangedFor(nameof(CanRemoveCandidate))]
+    [NotifyPropertyChangedFor(nameof(CanReorderCandidates))]
     public partial bool CanInherit { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEdit))]
+    [NotifyPropertyChangedFor(nameof(CanAddCandidate))]
+    [NotifyPropertyChangedFor(nameof(CanRemoveCandidate))]
+    [NotifyPropertyChangedFor(nameof(CanReorderCandidates))]
     public partial bool IsControlEnabled { get; set; }
 
     public bool CanEdit
@@ -57,17 +93,39 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         }
     }
 
-    [ObservableProperty]
-    public partial int SelectedProfileIndex { get; set; }
+    public bool CanAddCandidate
+    {
+        get
+        {
+            return CanEdit
+                && Candidates.Count < MAX_CANDIDATES
+                && _snapshots.Any(item => item.IsRegistered || item.Connection == RuntimeConnection.Connected);
+        }
+    }
 
-    [ObservableProperty]
-    public partial int SelectedModelIndex { get; set; }
+    public bool CanRemoveCandidate
+    {
+        get
+        {
+            return CanEdit && Candidates.Count > 1;
+        }
+    }
 
-    [ObservableProperty]
-    public partial int SelectedEffortIndex { get; set; }
+    public int SelectedProfileIndex
+    {
+        get
+        {
+            return Candidates.Count > 0 ? Candidates[0].SelectedProfileIndex : -1;
+        }
+    }
 
-    [ObservableProperty]
-    public partial bool HasEffortOptions { get; set; }
+    public bool CanReorderCandidates
+    {
+        get
+        {
+            return CanEdit && Candidates.Count > 1;
+        }
+    }
 
     [ObservableProperty]
     public partial bool HasUnavailableSelection { get; set; }
@@ -88,13 +146,13 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         {
             _snapshots = snapshots;
             _parentEffective = parentEffective;
+            _allowCreditsOverage = allowCreditsOverage;
             CanInherit = canInherit;
             IsControlEnabled = isControlEnabled;
             IsInherited = canInherit && currentOverride is null;
-            RebuildProfiles(allowCreditsOverage);
-            ApplyAssignment(IsInherited ? parentEffective : currentOverride);
+            LoadCandidates(IsInherited ? parentEffective : currentOverride);
             UpdateUnavailableSelectionState();
-            OnPropertyChanged(nameof(CanEdit));
+            NotifyAllStateChanged();
         }
         finally
         {
@@ -109,47 +167,127 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             return null;
         }
 
-        var profile = SelectedOrDefault(ProfileOptions, SelectedProfileIndex);
-        if (profile is null)
+        var selections = Candidates
+            .Select(item => item.ToSelection())
+            .Where(item => item is not null)
+            .Cast<AgentModelSelection>()
+            .ToArray();
+        if (selections.Length == 0)
         {
             return null;
         }
 
-        var model = SelectedOrDefault(ModelOptions, SelectedModelIndex)?.ModelId;
-        var effort = HasEffortOptions ? SelectedOrDefault(EffortOptions, SelectedEffortIndex)?.Effort : null;
+        var primary = selections[0];
+        var fallbacks = selections.Length > 1 ? selections[1..] : null;
+        return new(Role, primary.ProfileId, primary.Runtime, primary.ModelId, primary.ReasoningEffort, fallbacks);
+    }
 
-        return new(Role, profile.ProfileId, profile.Runtime, model, effort);
+    public AgentCandidateViewModel? AddFallbackCandidate()
+    {
+        if (!CanAddCandidate)
+        {
+            return null;
+        }
+
+        var registered = _snapshots
+            .Where(item => item.IsRegistered || item.Connection == RuntimeConnection.Connected)
+            .ToArray();
+        if (registered.Length == 0)
+        {
+            return null;
+        }
+
+        var usedProfileIds = new HashSet<Guid>();
+        var usedRuntimes = new HashSet<RuntimeKind>();
+        foreach (var existing in Candidates)
+        {
+            if (existing.ToSelection() is not { } itemSelection)
+            {
+                continue;
+            }
+
+            if (itemSelection.ProfileId is { } id)
+            {
+                usedProfileIds.Add(id);
+            }
+            else if (itemSelection.Runtime is { } runtime)
+            {
+                usedRuntimes.Add(runtime);
+            }
+        }
+
+        bool IsUnused(RuntimeSnapshot item)
+        {
+            return item.ProfileId is { } id
+                ? !usedProfileIds.Contains(id)
+                : !usedRuntimes.Contains(item.Runtime);
+        }
+
+        var chosen = registered.FirstOrDefault(item => IsUnused(item) && !IsSnapshotExhausted(item))
+            ?? registered.FirstOrDefault(IsUnused)
+            ?? registered.FirstOrDefault(item => !IsSnapshotExhausted(item))
+            ?? registered[0];
+
+        var defaultModel = chosen.Models.FirstOrDefault(item => item.IsDefault)
+            ?? (chosen.Models.Count > 0 ? chosen.Models[0] : null);
+        var defaultEffort = defaultModel?.DefaultReasoningEffort
+            ?? defaultModel?.ReasoningEfforts.FirstOrDefault(item => string.Equals(item, "medium", StringComparison.OrdinalIgnoreCase))
+            ?? (defaultModel?.ReasoningEfforts is { Count: > 0, } efforts ? efforts[0] : null);
+
+        var selection = new AgentModelSelection(chosen.ProfileId, chosen.Runtime, defaultModel?.Id, defaultEffort);
+        var candidate = CreateCandidateViewModel();
+        candidate.Load(
+            _snapshots,
+            selection,
+            _allowCreditsOverage,
+            CanEdit,
+            canRemove: true,
+            showSeparatorBefore: Candidates.Count > 0,
+            canReorder: Candidates.Count > 0);
+        Candidates.Add(candidate);
+        UpdateCandidateContexts();
+        UpdateUnavailableSelectionState();
+        NotifyAllStateChanged();
+        _onChanged();
+        return candidate;
+    }
+
+    public bool RemoveCandidate(AgentCandidateViewModel candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        if (!CanRemoveCandidate || !Candidates.Remove(candidate))
+        {
+            return false;
+        }
+
+        UpdateCandidateContexts();
+        UpdateUnavailableSelectionState();
+        NotifyAllStateChanged();
+        _onChanged();
+        return true;
+    }
+
+    public bool MoveCandidate(int fromIndex, int toIndex)
+    {
+        if (!CanReorderCandidates
+            || fromIndex < 0
+            || fromIndex >= Candidates.Count
+            || toIndex < 0
+            || toIndex >= Candidates.Count
+            || fromIndex == toIndex)
+        {
+            return false;
+        }
+
+        Candidates.Move(fromIndex, toIndex);
+        UpdateCandidateContexts();
+        UpdateUnavailableSelectionState();
+        NotifyAllStateChanged();
+        _onChanged();
+        return true;
     }
 
     partial void OnIsInheritedChanged(bool value)
-    {
-        ApplySelectionChange(() =>
-        {
-            if (value)
-            {
-                ApplyAssignment(_parentEffective);
-            }
-
-            OnPropertyChanged(nameof(CanEdit));
-        });
-    }
-
-    partial void OnSelectedProfileIndexChanged(int value)
-    {
-        ApplySelectionChange(() => RebuildModels(null, null));
-    }
-
-    partial void OnSelectedModelIndexChanged(int value)
-    {
-        ApplySelectionChange(() => RebuildEfforts(null));
-    }
-
-    partial void OnSelectedEffortIndexChanged(int value)
-    {
-        ApplySelectionChange(static () => { });
-    }
-
-    private void ApplySelectionChange(Action update)
     {
         if (_applying)
         {
@@ -159,8 +297,17 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         _applying = true;
         try
         {
-            update();
+            if (value)
+            {
+                LoadCandidates(_parentEffective);
+            }
+            else
+            {
+                UpdateCandidateContexts();
+            }
+
             UpdateUnavailableSelectionState();
+            NotifyAllStateChanged();
         }
         finally
         {
@@ -170,214 +317,102 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         _onChanged();
     }
 
-    private void RebuildProfiles(bool allowCreditsOverage)
+    private void LoadCandidates(AgentRoleAssignment? assignment)
     {
-        ProfileOptions.Clear();
-        foreach (var snapshot in _snapshots.Where(item => item.IsRegistered || item.Connection == RuntimeConnection.Connected))
+        ClearCandidates();
+        var selections = assignment?.ResolveCandidates() ?? [];
+        if (selections.Count > 0)
         {
-            var label = string.IsNullOrWhiteSpace(snapshot.AccountName)
-                ? RuntimeUsagePresenter.FormatRuntimeName(snapshot.Runtime)
-                : $"{RuntimeUsagePresenter.FormatRuntimeName(snapshot.Runtime)} · {snapshot.AccountName}";
-            var isExhausted = snapshot.Usage.OrdinaryUsageAllowed is false
-                && !(allowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, });
-            ProfileOptions.Add(new(snapshot.ProfileId, snapshot.Runtime, label, isExhausted));
+            for (var i = 0; i < Math.Min(selections.Count, MAX_CANDIDATES); i++)
+            {
+                var candidate = CreateCandidateViewModel();
+                candidate.Load(
+                    _snapshots,
+                    selections[i],
+                    _allowCreditsOverage,
+                    CanEdit,
+                    canRemove: CanEdit && selections.Count > 1,
+                    showSeparatorBefore: i > 0,
+                    canReorder: CanEdit && selections.Count > 1);
+                Candidates.Add(candidate);
+            }
         }
+        else if (_snapshots.Any(item => item.IsRegistered || item.Connection == RuntimeConnection.Connected))
+        {
+            var candidate = CreateCandidateViewModel();
+            candidate.Load(
+                _snapshots,
+                null,
+                _allowCreditsOverage,
+                CanEdit,
+                canRemove: false,
+                showSeparatorBefore: false,
+                canReorder: false);
+            Candidates.Add(candidate);
+        }
+
+        UpdateCandidateContexts();
     }
 
-    private void ApplyAssignment(AgentRoleAssignment? assignment)
+    private AgentCandidateViewModel CreateCandidateViewModel()
     {
-        var profileIndex = -1;
-        if (assignment is not null)
-        {
-            profileIndex = FindIndex(ProfileOptions, item =>
-                (assignment.ProfileId is not null && item.ProfileId == assignment.ProfileId)
-                || (assignment.ProfileId is null && assignment.Runtime is not null && item.Runtime == assignment.Runtime));
-
-            if (profileIndex < 0 && (assignment.ProfileId is not null || assignment.Runtime is not null))
-            {
-                var runtimeName = assignment.Runtime is { } runtime
-                    ? RuntimeUsagePresenter.FormatRuntimeName(runtime)
-                    : Localization.Common.Unavailable;
-                ProfileOptions.Add(new(
-                    assignment.ProfileId,
-                    assignment.Runtime ?? RuntimeKind.Codex,
-                    Localization.Agents.OptionUnavailable(runtimeName),
-                    IsExhausted: false,
-                    IsUnavailable: true));
-                profileIndex = ProfileOptions.Count - 1;
-            }
-        }
-
-        if (profileIndex < 0 && ProfileOptions.Count > 0)
-        {
-            var healthy = FindIndex(ProfileOptions, item => !item.IsExhausted);
-            profileIndex = healthy >= 0 ? healthy : 0;
-        }
-
-        SelectedProfileIndex = profileIndex;
-        RebuildModels(assignment?.ModelId, assignment?.ReasoningEffort);
+        return new(OnCandidateChanged);
     }
 
-    private void RebuildModels(string? desiredModelId, string? desiredEffort)
+    private void ClearCandidates()
     {
-        ModelOptions.Clear();
-        var profile = SelectedOrDefault(ProfileOptions, SelectedProfileIndex);
-        var snapshot = profile?.IsUnavailable is true ? null : ResolveSnapshotForChoice(profile);
-        if (snapshot is not null)
-        {
-            foreach (var model in snapshot.Models)
-            {
-                ModelOptions.Add(new(model.Id, model.DisplayName));
-            }
-        }
-
-        var modelIndex = -1;
-        if (!string.IsNullOrWhiteSpace(desiredModelId))
-        {
-            modelIndex = FindIndex(ModelOptions, item => string.Equals(item.ModelId, desiredModelId, StringComparison.Ordinal));
-            if (modelIndex < 0)
-            {
-                ModelOptions.Add(new(desiredModelId, Localization.Agents.OptionUnavailable(desiredModelId), IsUnavailable: true));
-                modelIndex = ModelOptions.Count - 1;
-            }
-        }
-
-        if (modelIndex < 0 && snapshot is not null && ModelOptions.Count > 0)
-        {
-            var defaultModel = snapshot.Models.FirstOrDefault(item => item.IsDefault)?.Id;
-            if (defaultModel is not null)
-            {
-                modelIndex = FindIndex(ModelOptions, item => string.Equals(item.ModelId, defaultModel, StringComparison.Ordinal));
-            }
-
-            if (modelIndex < 0)
-            {
-                modelIndex = 0;
-            }
-        }
-
-        SelectedModelIndex = modelIndex;
-        RebuildEfforts(desiredEffort);
+        Candidates.Clear();
     }
 
-    private void RebuildEfforts(string? desiredEffort)
+    private void OnCandidateChanged()
     {
-        EffortOptions.Clear();
-        var profile = SelectedOrDefault(ProfileOptions, SelectedProfileIndex);
-        var snapshot = profile?.IsUnavailable is true ? null : ResolveSnapshotForChoice(profile);
-        var modelChoice = SelectedOrDefault(ModelOptions, SelectedModelIndex);
-        var model = modelChoice?.IsUnavailable is true ? null : ResolveModelForSnapshot(snapshot, modelChoice?.ModelId);
-
-        if (model is { ReasoningEfforts.Count: > 0, })
+        if (_applying)
         {
-            foreach (var effort in model.ReasoningEfforts)
-            {
-                EffortOptions.Add(new(effort, effort));
-            }
+            return;
         }
 
-        var effortIndex = -1;
-        if (!string.IsNullOrWhiteSpace(desiredEffort))
-        {
-            effortIndex = FindIndex(EffortOptions, item => string.Equals(item.Effort, desiredEffort, StringComparison.Ordinal));
-            if (effortIndex < 0)
-            {
-                EffortOptions.Add(new(desiredEffort, Localization.Agents.OptionUnavailable(desiredEffort), IsUnavailable: true));
-                effortIndex = EffortOptions.Count - 1;
-            }
-        }
+        UpdateUnavailableSelectionState();
+        _onChanged();
+    }
 
-        if (EffortOptions.Count > 0)
-        {
-            HasEffortOptions = true;
-            if (effortIndex < 0)
-            {
-                effortIndex = FindIndex(EffortOptions, item => string.Equals(item.Effort, "medium", StringComparison.OrdinalIgnoreCase));
-            }
+    private void CandidatesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(CanAddCandidate));
+        OnPropertyChanged(nameof(CanRemoveCandidate));
+        OnPropertyChanged(nameof(CanReorderCandidates));
+    }
 
-            if (effortIndex < 0)
-            {
-                effortIndex = 0;
-            }
-
-            SelectedEffortIndex = effortIndex;
-        }
-        else
+    private void UpdateCandidateContexts()
+    {
+        var canEdit = CanEdit;
+        var canRemove = canEdit && Candidates.Count > 1;
+        var canReorder = canEdit && Candidates.Count > 1;
+        for (var i = 0; i < Candidates.Count; i++)
         {
-            HasEffortOptions = false;
-            SelectedEffortIndex = -1;
+            Candidates[i].UpdateContext(canEdit, canRemove, i > 0, canReorder);
         }
     }
 
     private void UpdateUnavailableSelectionState()
     {
-        var profileUnavailable = SelectedOrDefault(ProfileOptions, SelectedProfileIndex)?.IsUnavailable is true;
-        var modelUnavailable = SelectedOrDefault(ModelOptions, SelectedModelIndex)?.IsUnavailable is true;
-        var effortUnavailable = HasEffortOptions && SelectedOrDefault(EffortOptions, SelectedEffortIndex)?.IsUnavailable is true;
-        HasUnavailableSelection = profileUnavailable || modelUnavailable || effortUnavailable;
-        UnavailableSelectionDiagnostic = HasUnavailableSelection
-            ? Localization.Agents.UnavailableSelectionWarning
-            : null;
+        HasUnavailableSelection = Candidates.Any(item => item.HasUnavailableSelection);
+        UnavailableSelectionDiagnostic = Candidates.FirstOrDefault(item => item.HasUnavailableSelection)?.UnavailableSelectionDiagnostic;
     }
 
-    private static T? SelectedOrDefault<T>(ObservableCollection<T> options, int index)
+    private void NotifyAllStateChanged()
     {
-        return index >= 0 && index < options.Count ? options[index] : default;
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanAddCandidate));
+        OnPropertyChanged(nameof(CanRemoveCandidate));
+        OnPropertyChanged(nameof(CanReorderCandidates));
+        OnPropertyChanged(nameof(ProfileOptions));
+        OnPropertyChanged(nameof(ModelOptions));
+        OnPropertyChanged(nameof(EffortOptions));
     }
 
-    private static int FindIndex<T>(ObservableCollection<T> options, Func<T, bool> predicate)
+    private bool IsSnapshotExhausted(RuntimeSnapshot snapshot)
     {
-        for (var i = 0; i < options.Count; i++)
-        {
-            if (predicate(options[i]))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    private RuntimeSnapshot? ResolveSnapshotForChoice(AgentProfileChoice? profile)
-    {
-        if (profile is null)
-        {
-            return null;
-        }
-
-        if (profile.ProfileId is { } id)
-        {
-            return _snapshots.FirstOrDefault(item => item.ProfileId == id);
-        }
-
-        return _snapshots.FirstOrDefault(item => item.Runtime == profile.Runtime);
-    }
-
-    private static RuntimeModel? ResolveModelForSnapshot(RuntimeSnapshot? snapshot, string? modelId)
-    {
-        if (snapshot is null)
-        {
-            return null;
-        }
-
-        return modelId is not null
-            ? snapshot.Models.FirstOrDefault(item => item.Id == modelId)
-            : snapshot.Models.FirstOrDefault(item => item.IsDefault);
-    }
-
-    internal sealed record AgentModelChoice(string? ModelId, string Label, bool IsUnavailable = false)
-    {
-        public override string ToString()
-        {
-            return Label;
-        }
-    }
-
-    internal sealed record AgentEffortChoice(string? Effort, string Label, bool IsUnavailable = false)
-    {
-        public override string ToString()
-        {
-            return Label;
-        }
+        return snapshot.Usage.OrdinaryUsageAllowed is false
+            && !(_allowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, });
     }
 }
