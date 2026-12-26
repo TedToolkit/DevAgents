@@ -1782,5 +1782,88 @@ internal sealed class TaskWorkflowExecutionTests
         await Assert.That(attempt.State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
         await Assert.That(attempt.FinishedAt).IsNotNull();
     }
+
+    [Test]
+    public async Task FailedValidationRecordsStageSpecificErrorAndRuntimeModelAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var runtimeFixture = new RuntimeFixture()
+        {
+            Result = new(RuntimeKind.Codex, "model-a", "low", "session-v", "turn-v",
+                AgentRunStatus.Completed, false, "", [], null),
+        };
+        using var runtime = runtimeFixture.CreateService();
+        await runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var tasks = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var created = await tasks.CreateManualTaskAsync(
+            fixture.Root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Documentation",
+                "Validate empty output",
+                "Ensure validation failure is clear",
+                "Context",
+                ["docs/guide.md",],
+                [],
+                [new TaskCriterion("c1", "Guide exists", "Link check", TaskCriterionKind.Outcome),],
+                "main",
+                "Deliver"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(() => tasks.ValidateTaskAsync(
+            fixture.Root, projectStateId, project, created.Id, CancellationToken.None))
+            .Throws<InvalidDataException>();
+
+        var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var attempt = view.Tasks.Single(item => item.Task.Id == created.Id)
+            .Task.WorkflowRevisions!.Single().Stages.Single().Attempts.Single();
+        await Assert.That(attempt.State).IsEqualTo(TaskWorkflowAttemptState.Failed);
+        await Assert.That(attempt.Runtime).IsEqualTo(RuntimeKind.Codex);
+        await Assert.That(attempt.ModelId).IsEqualTo("model-a");
+        await Assert.That(attempt.Summary!).Contains("Task completeness validation");
+        await Assert.That(attempt.Summary!).DoesNotContain("Planner");
+    }
+
+    [Test]
+    public async Task StageDetailViewDisplaysClearSummaryHidesInternalPlaceholdersAndDeduplicatesEvidenceAsync()
+    {
+        var now = new DateTimeOffset(2026, 12, 26, 4, 14, 7, TimeSpan.Zero);
+        var stage = new TaskWorkflowStage(
+            1,
+            "Task Completeness Validation",
+            TaskWorkflowStageKind.Validation,
+            [
+                new TaskWorkflowAttempt(
+                    1,
+                    TaskWorkflowAttemptState.Failed,
+                    TaskWorkflowActor.Agent,
+                    now,
+                    now.AddSeconds(19),
+                    "manual-draft",
+                    "Validation received an empty response.",
+                    [
+                        new(TaskWorkflowEvidenceKind.Assessed, "Validation received an empty response.",
+                            "validation-r1", "manual-draft"),
+                    ],
+                    RuntimeKind.Gemini,
+                    "gemini-4-neon"),
+            ]);
+
+        var item = new DevAgents.Desktop.ViewModels.TaskWorkflowStageItem(stage);
+        await Assert.That(item.StageDescription).IsEqualTo(DevAgents.Desktop.Localization.Tasks.StageDescValidation);
+        await Assert.That(item.OutcomeHeader).IsEqualTo(DevAgents.Desktop.Localization.Tasks.StageOutcomeFailure);
+        await Assert.That(item.LatestSummaryText).IsEqualTo("Validation received an empty response.");
+        await Assert.That(item.LatestExecutorText).IsEqualTo("Gemini · gemini-4-neon");
+        await Assert.That(item.HasLatestRevision).IsFalse();
+        await Assert.That(item.HasLatestEvidence).IsFalse();
+        await Assert.That(item.HasMultipleAttempts).IsFalse();
+    }
 #pragma warning restore RCS1231
 }

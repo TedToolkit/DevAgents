@@ -550,6 +550,8 @@ internal static class DesktopLocalizationResources
             ["Loc.Tasks.Done"] = Localization.Tasks.Done,
             ["Loc.Tasks.Archived"] = Localization.Tasks.Archived,
             ["Loc.Tasks.StageValidation"] = Localization.Tasks.StageValidation,
+            ["Loc.Tasks.StageKeyOutputs"] = Localization.Tasks.StageKeyOutputs,
+            ["Loc.Tasks.StageNotStartedHint"] = Localization.Tasks.StageNotStartedHint,
             ["Loc.Tasks.StatusFlow"] = Localization.Tasks.StatusFlow,
             ["Loc.Tasks.StatusFlowHint"] = Localization.Tasks.StatusFlowHint,
             ["Loc.ProjectSettings.Assignee"] = Localization.ProjectSettings.Assignee,

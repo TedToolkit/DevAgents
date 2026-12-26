@@ -169,53 +169,75 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
-                <StackPanel IsVisible="{Binding SelectedWorkflowStage, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Top" Spacing="8">
-                    <Grid ColumnDefinitions="20,*" ColumnSpacing="6">
-                        <icons:MaterialIcon Kind="{Binding SelectedWorkflowStage.Icon}" Foreground="{Binding SelectedWorkflowStage.KindBrush}" Width="18" Height="18" />
-                        <TextBlock Grid.Column="1" Text="{Binding SelectedWorkflowStage.Stage.Title}" Classes="section" TextWrapping="Wrap" />
-                    </Grid>
-                    <TextBlock Text="{Binding SelectedWorkflowStage.State}" Foreground="{Binding SelectedWorkflowStage.Brush}" FontWeight="SemiBold" />
-                    <StackPanel Orientation="Horizontal" Spacing="5"
-                        IsVisible="{Binding SelectedWorkflowStage.DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                        <TextBlock Text="{DynamicResource Loc.Tasks.RecordedTime}" Classes="muted" />
-                        <TextBlock Text="{Binding SelectedWorkflowStage.DurationText}" FontWeight="SemiBold" />
+                <StackPanel IsVisible="{Binding SelectedWorkflowStage, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Top" Spacing="10">
+                    <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="20,*" ColumnSpacing="6">
+                            <icons:MaterialIcon Kind="{Binding SelectedWorkflowStage.Icon}" Foreground="{Binding SelectedWorkflowStage.KindBrush}" Width="18" Height="18" />
+                            <TextBlock Grid.Column="1" Text="{Binding SelectedWorkflowStage.DisplayTitle}" Classes="section" TextWrapping="Wrap" />
+                        </Grid>
+                        <TextBlock Text="{Binding SelectedWorkflowStage.StageDescription}" Classes="muted" TextWrapping="Wrap" FontSize="12" />
                     </StackPanel>
-                    <TextBlock Text="{DynamicResource Loc.Tasks.NoExecutionEvidence}" Classes="muted" TextWrapping="Wrap"
-                        IsVisible="{Binding !SelectedWorkflowStage.HasAttempts}" />
-                    <ItemsControl ItemsSource="{Binding SelectedWorkflowStage.Stage.Attempts}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="dto:TaskWorkflowAttempt">
-                                <StackPanel Spacing="6" Margin="0,4">
-                                    <WrapPanel ItemSpacing="8">
-                                        <TextBlock Text="{Binding Actor}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding State}" Classes="muted" />
-                                        <TextBlock Text="{Binding ., Converter={StaticResource WorkflowDuration}}" Classes="muted"
-                                            IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                            ToolTip.Tip="{DynamicResource Loc.Tasks.RecordedTime}" />
-                                    </WrapPanel>
-                                    <TextBlock Text="{Binding StartedAt, StringFormat='{}{0:g}'}" Classes="muted" />
-                                    <TextBlock Text="{Binding FinishedAt, StringFormat='{}{0:g}'}" Classes="muted" />
-                                    <WrapPanel ItemSpacing="7">
-                                        <TextBlock Text="{Binding Runtime}" />
-                                        <TextBlock Text="{Binding ModelId}" Classes="muted" TextWrapping="Wrap" />
-                                    </WrapPanel>
-                                    <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
-                                    <SelectableTextBlock Text="{Binding CandidateRevision}" Classes="muted" TextWrapping="Wrap" />
-                                    <ItemsControl ItemsSource="{Binding Evidence}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="dto:TaskWorkflowEvidence">
-                                                <StackPanel Spacing="4" Margin="0,4">
-                                                    <TextBlock Text="{Binding Kind}" FontWeight="SemiBold" />
-                                                    <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
-                                                    <SelectableTextBlock Text="{Binding ArtifactReference}" Classes="muted" TextWrapping="Wrap" />
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <WrapPanel ItemSpacing="8" LineSpacing="4">
+                        <Border Padding="8,3" CornerRadius="999" Background="{DynamicResource SurfaceMutedBrush}">
+                            <TextBlock Text="{Binding SelectedWorkflowStage.State}" Foreground="{Binding SelectedWorkflowStage.Brush}" FontWeight="SemiBold" FontSize="12" />
+                        </Border>
+                        <TextBlock Text="{Binding SelectedWorkflowStage.DurationText}" Classes="muted" VerticalAlignment="Center" FontSize="12"
+                            IsVisible="{Binding SelectedWorkflowStage.DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                            ToolTip.Tip="{DynamicResource Loc.Tasks.RecordedTime}" />
+                        <TextBlock Text="{Binding SelectedWorkflowStage.LatestExecutorText}" Classes="muted" VerticalAlignment="Center" FontSize="12"
+                            IsVisible="{Binding SelectedWorkflowStage.HasAttempts}" />
+                    </WrapPanel>
+                    <Border Classes="panel" Padding="10" IsVisible="{Binding !SelectedWorkflowStage.HasAttempts}">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.StageNotStartedHint}" Classes="muted" TextWrapping="Wrap" />
+                    </Border>
+                    <Border Classes="panel" Padding="10" IsVisible="{Binding SelectedWorkflowStage.HasAttempts}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding SelectedWorkflowStage.OutcomeHeader}" FontWeight="SemiBold" />
+                            <SelectableTextBlock Text="{Binding SelectedWorkflowStage.LatestSummaryText}" TextWrapping="Wrap" />
+                            <StackPanel Spacing="6" IsVisible="{Binding SelectedWorkflowStage.HasLatestEvidence}">
+                                <TextBlock Text="{DynamicResource Loc.Tasks.StageKeyOutputs}" Classes="muted" FontWeight="SemiBold" FontSize="12" />
+                                <ItemsControl ItemsSource="{Binding SelectedWorkflowStage.LatestEvidenceItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TaskWorkflowEvidenceItem">
+                                            <StackPanel Spacing="2" Margin="0,2">
+                                                <TextBlock Text="{Binding KindLabel}" FontWeight="SemiBold" FontSize="12" />
+                                                <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="12" />
+                                                <SelectableTextBlock Text="{Binding ReferenceText}" Classes="muted" TextWrapping="Wrap" FontSize="11"
+                                                    IsVisible="{Binding HasReference}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <WrapPanel ItemSpacing="10" LineSpacing="2">
+                                <TextBlock Text="{Binding SelectedWorkflowStage.LatestTimeRangeText}" Classes="muted" FontSize="11" />
+                                <SelectableTextBlock Text="{Binding SelectedWorkflowStage.LatestRevisionText}" Classes="muted" FontSize="11"
+                                    IsVisible="{Binding SelectedWorkflowStage.HasLatestRevision}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Expander Header="{Binding SelectedWorkflowStage.AttemptHistoryHeader}"
+                        IsVisible="{Binding SelectedWorkflowStage.HasMultipleAttempts}">
+                        <ItemsControl ItemsSource="{Binding SelectedWorkflowStage.AttemptHistory}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TaskWorkflowAttemptItem">
+                                    <StackPanel Spacing="3" Margin="0,4">
+                                        <WrapPanel ItemSpacing="8">
+                                            <TextBlock Text="{Binding HeaderText}" Foreground="{Binding Brush}" FontWeight="SemiBold" FontSize="12" />
+                                            <TextBlock Text="{Binding ExecutorText}" Classes="muted" FontSize="12" />
+                                        </WrapPanel>
+                                        <SelectableTextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" FontSize="12"
+                                            IsVisible="{Binding HasSummary}" />
+                                        <WrapPanel ItemSpacing="10">
+                                            <TextBlock Text="{Binding TimeRangeText}" Classes="muted" FontSize="11" />
+                                            <SelectableTextBlock Text="{Binding RevisionText}" Classes="muted" FontSize="11"
+                                                IsVisible="{Binding HasRevision}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Expander>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

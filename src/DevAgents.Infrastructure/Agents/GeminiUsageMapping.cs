@@ -353,7 +353,7 @@ internal static class GeminiUsageMapping
         {
             using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
-            var response = ReadFirstString(root, "response", "text") ?? "";
+            var response = ExtractResponsePayload(root);
             var sessionId = ReadFirstString(root, "conversation_id", "session_id", "sessionId");
             var model = ReadString(root, "model") ?? preference.ModelId;
             var envelopeStatus = ReadString(root, "status");
@@ -380,6 +380,13 @@ internal static class GeminiUsageMapping
                         ? $"Gemini CLI exited with code {exitCode}." : stderr.Trim()));
             }
 
+            if (string.IsNullOrWhiteSpace(response))
+            {
+                return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
+                    AgentRunStatus.Failed, true, null, [],
+                    "Gemini completed without returning any output.");
+            }
+
             return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
                 AgentRunStatus.Completed, false, response, [], null);
         }
@@ -398,6 +405,26 @@ internal static class GeminiUsageMapping
                     AgentRunStatus.Failed, true, text, [],
                     string.IsNullOrWhiteSpace(stderr) ? $"Gemini CLI exited with code {exitCode}." : stderr.Trim());
         }
+    }
+
+    private static string ExtractResponsePayload(in JsonElement root)
+    {
+        if (TryProperty(root, "structured_output", out var structuredOutput))
+        {
+            if (structuredOutput.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+            {
+                return structuredOutput.GetRawText();
+            }
+
+            if (structuredOutput.ValueKind == JsonValueKind.String
+                && structuredOutput.GetString() is { } structuredText
+                && !string.IsNullOrWhiteSpace(structuredText))
+            {
+                return structuredText;
+            }
+        }
+
+        return ReadFirstString(root, "response", "text") ?? "";
     }
 
     internal static bool IsUsageLimitText(string? value)

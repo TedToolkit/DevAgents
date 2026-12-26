@@ -1382,16 +1382,37 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         RequireStructuredResponse(result, requirePassengerInspection: result.Runtime != RuntimeKind.Gemini);
     }
 
-    private static void RequireStructuredResponse(AgentRunResult result, bool requirePassengerInspection)
+    private static void RequireStructuredResponse(
+        AgentRunResult result, bool requirePassengerInspection, string stageLabel = "Preparation")
     {
-        if (result.Status == AgentRunStatus.Completed && !result.IsPartial && !string.IsNullOrWhiteSpace(result.FinalResponse)
-            && (!requirePassengerInspection
-                || result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed)))
+        if (result.Status != AgentRunStatus.Completed)
+        {
+            throw new InvalidDataException(!string.IsNullOrWhiteSpace(result.Diagnostic)
+                ? result.Diagnostic
+                : $"{stageLabel} failed ({result.Status}).");
+        }
+
+        if (result.IsPartial)
+        {
+            throw new InvalidDataException(!string.IsNullOrWhiteSpace(result.Diagnostic)
+                ? result.Diagnostic
+                : $"{stageLabel} returned an incomplete response.");
+        }
+
+        if (string.IsNullOrWhiteSpace(result.FinalResponse))
+        {
+            throw new InvalidDataException(
+                $"{stageLabel} received an empty response from {result.Runtime} "
+                + $"({result.ModelId ?? "default"}). Retry or check runtime status.");
+        }
+
+        if (!requirePassengerInspection
+            || result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed))
         {
             return;
         }
 
-        throw new InvalidDataException("Preparation requires a complete structured Planner result with scoped inspection.");
+        throw new InvalidDataException($"{stageLabel} completed without required repository inspection.");
     }
 
     private async Task<TaskOverview> OverviewAsync((Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,

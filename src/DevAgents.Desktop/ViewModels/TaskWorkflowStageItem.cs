@@ -5,35 +5,88 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
+
 using Avalonia.Media;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
 using DevAgents.Application.Contracts.Dtos;
-
 using DevAgents.Desktop.Services;
 
 using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed partial class TaskWorkflowStageItem(TaskWorkflowStage stage) : ObservableObject
+internal sealed partial class TaskWorkflowStageItem : ObservableObject
 {
-    public TaskWorkflowStage Stage { get; } = stage;
+    public TaskWorkflowStageItem(TaskWorkflowStage stage)
+    {
+        Stage = stage;
+        Latest = stage.Attempts.Count > 0 ? stage.Attempts[^1] : null;
+        RecordedDuration = TaskWorkflowDurationConverter.Total(stage.Attempts.Select(TaskWorkflowDurationConverter.Recorded));
+        DurationText = TaskWorkflowDurationConverter.Format(RecordedDuration);
+        LatestExecutorText = Latest is null ? "" : TaskWorkflowAttemptItem.FormatExecutor(Latest);
+        LatestTimeRangeText = Latest is null ? "" : TaskWorkflowAttemptItem.FormatTimeRange(Latest);
+        LatestRevisionText = Latest is null ? "" : TaskWorkflowAttemptItem.FormatMeaningfulRevision(Latest.CandidateRevision);
+        LatestSummaryText = ResolveSummaryText(Latest, Stage.Kind);
+        LatestEvidenceItems = BuildEvidenceItems(Latest, LatestSummaryText);
+        AttemptHistory = stage.Attempts.Reverse().Select(item => new TaskWorkflowAttemptItem(item)).ToArray();
+    }
 
-    public TaskWorkflowAttempt? Latest { get; } = stage.Attempts.Count > 0 ? stage.Attempts[^1] : null;
+    public TaskWorkflowStage Stage { get; }
+
+    public TaskWorkflowAttempt? Latest { get; }
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
-    public TimeSpan? RecordedDuration { get; } =
-        TaskWorkflowDurationConverter.Total(stage.Attempts.Select(TaskWorkflowDurationConverter.Recorded));
+    public TimeSpan? RecordedDuration { get; }
 
-    public string DurationText
+    public string DurationText { get; }
+
+    public string LatestExecutorText { get; }
+
+    public string LatestTimeRangeText { get; }
+
+    public string LatestRevisionText { get; }
+
+    public bool HasLatestRevision
     {
         get
         {
-            return TaskWorkflowDurationConverter.Format(RecordedDuration);
+            return !string.IsNullOrEmpty(LatestRevisionText);
+        }
+    }
+
+    public string LatestSummaryText { get; }
+
+    public IReadOnlyList<TaskWorkflowEvidenceItem> LatestEvidenceItems { get; }
+
+    public bool HasLatestEvidence
+    {
+        get
+        {
+            return LatestEvidenceItems.Count > 0;
+        }
+    }
+
+    public IReadOnlyList<TaskWorkflowAttemptItem> AttemptHistory { get; }
+
+    public bool HasMultipleAttempts
+    {
+        get
+        {
+            return Stage.Attempts.Count > 1;
+        }
+    }
+
+    public string AttemptHistoryHeader
+    {
+        get
+        {
+            return Localization.Tasks.StageRunHistory.Replace(
+                "{0}", Stage.Attempts.Count.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal);
         }
     }
 
@@ -61,19 +114,45 @@ internal sealed partial class TaskWorkflowStageItem(TaskWorkflowStage stage) : O
         }
     }
 
-    public string State
+    public string StageDescription
+    {
+        get
+        {
+            return Stage.Kind switch
+            {
+                TaskWorkflowStageKind.Validation => Localization.Tasks.StageDescValidation,
+                TaskWorkflowStageKind.Planning => Localization.Tasks.StageDescPlanning,
+                TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => Localization.Tasks.StageDescTest,
+                TaskWorkflowStageKind.Implementation => Localization.Tasks.StageDescImplementation,
+                TaskWorkflowStageKind.Refactoring => Localization.Tasks.StageDescRefactoring,
+                TaskWorkflowStageKind.Verification => Localization.Tasks.StageDescVerification,
+                TaskWorkflowStageKind.Review => Localization.Tasks.StageDescReview,
+                TaskWorkflowStageKind.Delivery => Localization.Tasks.StageDescDelivery,
+                _ => Localization.Tasks.StageDescDefault,
+            };
+        }
+    }
+
+    public string OutcomeHeader
     {
         get
         {
             return Latest?.State switch
             {
-                TaskWorkflowAttemptState.Running => Localization.Common.Running,
-                TaskWorkflowAttemptState.Passed => Localization.Tasks.Passed,
-                TaskWorkflowAttemptState.Failed => Localization.Tasks.Failed,
-                TaskWorkflowAttemptState.Interrupted => Localization.Tasks.Interrupted,
-                TaskWorkflowAttemptState.NeedsInput => Localization.Tasks.WaitingForHuman,
-                _ => Localization.Tasks.NotStarted,
+                TaskWorkflowAttemptState.Failed => Localization.Tasks.StageOutcomeFailure,
+                TaskWorkflowAttemptState.NeedsInput => Localization.Tasks.StageOutcomeNeedsInput,
+                TaskWorkflowAttemptState.Running => Localization.Tasks.StageOutcomeRunning,
+                TaskWorkflowAttemptState.Interrupted => Localization.Tasks.StageOutcomeInterrupted,
+                _ => Localization.Tasks.StageOutcomeSummary,
             };
+        }
+    }
+
+    public string State
+    {
+        get
+        {
+            return TaskWorkflowAttemptItem.FormatState(Latest?.State);
         }
     }
 
@@ -114,14 +193,43 @@ internal sealed partial class TaskWorkflowStageItem(TaskWorkflowStage stage) : O
     {
         get
         {
-            return Latest?.State switch
-            {
-                TaskWorkflowAttemptState.Running => ThemeBrushes.StatusInfo,
-                TaskWorkflowAttemptState.Passed => ThemeBrushes.StatusSuccess,
-                TaskWorkflowAttemptState.Failed => ThemeBrushes.StatusDanger,
-                TaskWorkflowAttemptState.NeedsInput => ThemeBrushes.StatusWarning,
-                _ => ThemeBrushes.StatusNeutral,
-            };
+            return TaskWorkflowAttemptItem.FormatStateBrush(Latest?.State);
         }
+    }
+
+    private static string ResolveSummaryText(TaskWorkflowAttempt? latest, TaskWorkflowStageKind kind)
+    {
+        if (latest is null)
+        {
+            return "";
+        }
+
+        if (!string.IsNullOrWhiteSpace(latest.Summary))
+        {
+            return latest.Summary.Trim();
+        }
+
+        return kind switch
+        {
+            TaskWorkflowStageKind.Validation => Localization.Tasks.StageDescValidation,
+            TaskWorkflowStageKind.Planning => Localization.Tasks.StageDescPlanning,
+            TaskWorkflowStageKind.Verification => Localization.Tasks.StageDescVerification,
+            TaskWorkflowStageKind.Review => Localization.Tasks.StageDescReview,
+            TaskWorkflowStageKind.Delivery => Localization.Tasks.StageDescDelivery,
+            _ => Localization.Tasks.StageDescDefault,
+        };
+    }
+
+    private static TaskWorkflowEvidenceItem[] BuildEvidenceItems(TaskWorkflowAttempt? latest, string summaryText)
+    {
+        if (latest is null || latest.Evidence.Count == 0)
+        {
+            return Array.Empty<TaskWorkflowEvidenceItem>();
+        }
+
+        return latest.Evidence
+            .Select(item => new TaskWorkflowEvidenceItem(item))
+            .Where(item => !string.Equals(item.Summary, summaryText, StringComparison.Ordinal) || item.HasReference)
+            .ToArray();
     }
 }

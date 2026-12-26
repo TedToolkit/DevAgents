@@ -217,7 +217,7 @@ public sealed partial class TaskPreparationService
         workflowCoordinator?.NotifyWorkflowChanged(
             location.ProjectStateId, project, id, "Task Completeness Validation", "Validating Task definition...");
 
-        AgentRunResult result;
+        AgentRunResult? result = null;
         TaskValidationResult validation;
         try
         {
@@ -233,7 +233,7 @@ public sealed partial class TaskPreparationService
                 workingDirectory, prompt, null, schemaDocument.RootElement.Clone(), null,
                 cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment,
                 priority: AgentExecutionPriority.UserAction).ConfigureAwait(false);
-            RequireStructuredResponse(result, requirePassengerInspection: false);
+            RequireStructuredResponse(result, requirePassengerInspection: false, stageLabel: "Task completeness validation");
             var parsed = JsonSerializer.Deserialize(result.FinalResponse!, AgentValidationJsonContext.Default.TaskValidationResponse)
                 ?? throw new InvalidDataException("The Validation agent returned no structured validation response.");
 
@@ -257,7 +257,7 @@ public sealed partial class TaskPreparationService
                         new(false, "Validation interrupted.", [], UsedAiReview: true),
                         TaskWorkflowAttemptState.Interrupted,
                         started,
-                        null,
+                        result,
                         CancellationToken.None).ConfigureAwait(false);
                 }
             }
@@ -282,7 +282,7 @@ public sealed partial class TaskPreparationService
                         new TaskValidationResult(false, ex.Message, [], UsedAiReview: true),
                         TaskWorkflowAttemptState.Failed,
                         started,
-                        null,
+                        result,
                         CancellationToken.None).ConfigureAwait(false);
                 }
             }
@@ -747,7 +747,7 @@ public sealed partial class TaskPreparationService
         var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schema, null,
             cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment,
             priority: AgentExecutionPriority.UserAction).ConfigureAwait(false);
-        RequireStructuredResponse(result, requirePassengerInspection: false);
+        RequireStructuredResponse(result, requirePassengerInspection: false, stageLabel: "Field suggestion");
         var parsed = JsonSerializer.Deserialize(result.FinalResponse!, PlannerJsonContext.Default.TaskFieldSuggestionPayload)
             ?? throw new InvalidDataException("The assistant returned no structured field suggestion.");
         var options = (parsed.Options ?? [])

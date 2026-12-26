@@ -230,6 +230,40 @@ internal sealed class GeminiRuntimeTests
         }
     }
 
+    [Test]
+    public async Task ParseHeadlessResultPrefersStructuredOutputOverConcatenatedOrEmptyResponseAsync()
+    {
+        var preference = new RuntimePreference(RuntimeKind.Gemini, "gemini-4-neon", "low");
+        const string concatenated = """
+            {
+              "status": "SUCCESS",
+              "conversation_id": "conv-1",
+              "response": "{\"isComplete\":true}{\"isComplete\":true}\n",
+              "structured_output": {"isComplete":true,"summary":"ok"}
+            }
+            """;
+        var fromConcatenated = GeminiUsageMapping.ParseHeadlessResult(concatenated, "", 0, preference);
+        await Assert.That(fromConcatenated.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(fromConcatenated.FinalResponse).IsEqualTo("""{"isComplete":true,"summary":"ok"}""");
+
+        const string emptyResponseWithStructured = """
+            {
+              "status": "SUCCESS",
+              "conversation_id": "conv-2",
+              "response": "",
+              "structured_output": {"isComplete":false,"summary":"Missing scope"}
+            }
+            """;
+        var fromStructured = GeminiUsageMapping.ParseHeadlessResult(emptyResponseWithStructured, "", 0, preference);
+        await Assert.That(fromStructured.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(fromStructured.FinalResponse).IsEqualTo("""{"isComplete":false,"summary":"Missing scope"}""");
+
+        const string trulyEmpty = """{"status":"SUCCESS","conversation_id":"conv-3","response":""}""";
+        var failed = GeminiUsageMapping.ParseHeadlessResult(trulyEmpty, "", 0, preference);
+        await Assert.That(failed.Status).IsEqualTo(AgentRunStatus.Failed);
+        await Assert.That(failed.Diagnostic).IsNotNull();
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()
