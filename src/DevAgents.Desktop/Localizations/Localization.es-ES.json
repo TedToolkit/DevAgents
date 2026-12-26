@@ -245,7 +245,10 @@
     "LimitReached": "Límite alcanzado",
     "UsingCredits": "Usando créditos",
     "AgentExecutionTimeout": "Tiempo límite de ejecución del agente (minutos)",
-    "AgentExecutionTimeoutDescription": "Minutos máximos que una ejecución de agente puede tardar antes de expirar."
+    "AgentExecutionTimeoutDescription": "Minutos máximos que una ejecución de agente puede tardar antes de expirar.",
+    "AllowCreditsOverage": "Permitir uso adicional con Credits",
+    "AllowCreditsOverageDescription": "Seguir ejecutando con los Credits disponibles de la cuenta cuando se agote el uso incluido de la suscripción.",
+    "UnavailableSelectionWarning": "La selección guardada no está disponible en el catálogo actual del runtime. Elija una opción disponible."
   },
   "EngineeringTools": {
     "Tab": "Herramientas de ingeniería",

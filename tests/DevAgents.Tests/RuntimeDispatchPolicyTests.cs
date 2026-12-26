@@ -16,10 +16,11 @@ internal sealed class RuntimeDispatchPolicyTests
     [Test]
     [Arguments(ObservationState.Current, true, true, true, true)]
     [Arguments(ObservationState.Current, true, true, false, true)]
+    [Arguments(ObservationState.Current, true, false, true, true)]
+    [Arguments(ObservationState.Current, true, false, false, true)]
     [Arguments(ObservationState.Unknown, null, true, true, true)]
     [Arguments(ObservationState.Unknown, null, true, false, false)]
     [Arguments(ObservationState.Stale, true, false, true, false)]
-    [Arguments(ObservationState.Current, true, false, true, false)]
     [Arguments(ObservationState.Current, false, true, true, false)]
     public async Task UsageDeterminesDispatchAsync(
         ObservationState observation, bool? ordinary, bool protectedRoute, bool interactive, bool allowed)
@@ -30,6 +31,34 @@ internal sealed class RuntimeDispatchPolicyTests
             Usage = snapshot.Usage with { State = observation, OrdinaryUsageAllowed = ordinary, PaidFallbackExcluded = protectedRoute, },
         };
         var reason = RuntimeDispatchPolicy.Evaluate(snapshot, new RuntimePreference(), interactive);
+        await Assert.That(reason is null).IsEqualTo(allowed);
+    }
+
+    /// <summary>Credits overage is opt-in when included usage is exhausted and requires usable account credits.</summary>
+    [Test]
+    [Arguments(false, true, true, true, false)]
+    [Arguments(true, true, true, true, true)]
+    [Arguments(true, true, false, true, false)]
+    [Arguments(true, false, true, true, false)]
+    [Arguments(true, true, true, false, true)]
+    public async Task CreditsOverageDeterminesDispatchWhenIncludedQuotaExhaustedAsync(
+        bool allowCreditsOverage, bool hasCredits, bool overageEnabled, bool interactive, bool allowed)
+    {
+        var snapshot = RuntimeFixture.Available();
+        snapshot = snapshot with
+        {
+            Usage = snapshot.Usage with
+            {
+                State = ObservationState.Current,
+                OrdinaryUsageAllowed = false,
+                PaidFallbackExcluded = false,
+                Credits = new(hasCredits, false, hasCredits ? 50m : 0m, overageEnabled),
+            },
+        };
+        var reason = RuntimeDispatchPolicy.Evaluate(
+            snapshot,
+            new RuntimePreference(AllowCreditsOverage: allowCreditsOverage),
+            interactive);
         await Assert.That(reason is null).IsEqualTo(allowed);
     }
 

@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -68,12 +69,19 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasEffortOptions { get; set; }
 
+    [ObservableProperty]
+    public partial bool HasUnavailableSelection { get; set; }
+
+    [ObservableProperty]
+    public partial string? UnavailableSelectionDiagnostic { get; set; }
+
     public void Load(
         IReadOnlyList<RuntimeSnapshot> snapshots,
         AgentRoleAssignment? currentOverride,
         AgentRoleAssignment? parentEffective,
         bool canInherit,
-        bool isControlEnabled)
+        bool isControlEnabled,
+        bool allowCreditsOverage = false)
     {
         _applying = true;
         try
@@ -83,8 +91,9 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             CanInherit = canInherit;
             IsControlEnabled = isControlEnabled;
             IsInherited = canInherit && currentOverride is null;
-            RebuildProfiles();
+            RebuildProfiles(allowCreditsOverage);
             ApplyAssignment(IsInherited ? parentEffective : currentOverride);
+            UpdateUnavailableSelectionState();
             OnPropertyChanged(nameof(CanEdit));
         }
         finally
@@ -100,33 +109,21 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             return null;
         }
 
-        var profile = SelectedProfileIndex >= 0 && SelectedProfileIndex < ProfileOptions.Count
-            ? ProfileOptions[SelectedProfileIndex]
-            : null;
+        var profile = SelectedOrDefault(ProfileOptions, SelectedProfileIndex);
         if (profile is null)
         {
             return null;
         }
 
-        var model = SelectedModelIndex >= 0 && SelectedModelIndex < ModelOptions.Count
-            ? ModelOptions[SelectedModelIndex].ModelId
-            : null;
-        var effort = HasEffortOptions && SelectedEffortIndex >= 0 && SelectedEffortIndex < EffortOptions.Count
-            ? EffortOptions[SelectedEffortIndex].Effort
-            : null;
+        var model = SelectedOrDefault(ModelOptions, SelectedModelIndex)?.ModelId;
+        var effort = HasEffortOptions ? SelectedOrDefault(EffortOptions, SelectedEffortIndex)?.Effort : null;
 
         return new(Role, profile.ProfileId, profile.Runtime, model, effort);
     }
 
     partial void OnIsInheritedChanged(bool value)
     {
-        if (_applying)
-        {
-            return;
-        }
-
-        _applying = true;
-        try
+        ApplySelectionChange(() =>
         {
             if (value)
             {
@@ -134,37 +131,26 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             }
 
             OnPropertyChanged(nameof(CanEdit));
-        }
-        finally
-        {
-            _applying = false;
-        }
-
-        _onChanged();
+        });
     }
 
     partial void OnSelectedProfileIndexChanged(int value)
     {
-        if (_applying)
-        {
-            return;
-        }
-
-        _applying = true;
-        try
-        {
-            RebuildModels(null, null);
-        }
-        finally
-        {
-            _applying = false;
-        }
-
-        _onChanged();
+        ApplySelectionChange(() => RebuildModels(null, null));
     }
 
     partial void OnSelectedModelIndexChanged(int value)
     {
+        ApplySelectionChange(() => RebuildEfforts(null));
+    }
+
+    partial void OnSelectedEffortIndexChanged(int value)
+    {
+        ApplySelectionChange(static () => { });
+    }
+
+    private void ApplySelectionChange(Action update)
+    {
         if (_applying)
         {
             return;
@@ -173,7 +159,8 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         _applying = true;
         try
         {
-            RebuildEfforts(null);
+            update();
+            UpdateUnavailableSelectionState();
         }
         finally
         {
@@ -183,25 +170,17 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         _onChanged();
     }
 
-    partial void OnSelectedEffortIndexChanged(int value)
-    {
-        if (_applying)
-        {
-            return;
-        }
-
-        _onChanged();
-    }
-
-    private void RebuildProfiles()
+    private void RebuildProfiles(bool allowCreditsOverage)
     {
         ProfileOptions.Clear();
         foreach (var snapshot in _snapshots.Where(item => item.IsRegistered || item.Connection == RuntimeConnection.Connected))
         {
             var label = string.IsNullOrWhiteSpace(snapshot.AccountName)
-                ? snapshot.Runtime.ToString()
-                : $"{snapshot.Runtime} · {snapshot.AccountName}";
-            ProfileOptions.Add(new(snapshot.ProfileId, snapshot.Runtime, label, snapshot.Usage.OrdinaryUsageAllowed is false));
+                ? RuntimeUsagePresenter.FormatRuntimeName(snapshot.Runtime)
+                : $"{RuntimeUsagePresenter.FormatRuntimeName(snapshot.Runtime)} · {snapshot.AccountName}";
+            var isExhausted = snapshot.Usage.OrdinaryUsageAllowed is false
+                && !(allowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, });
+            ProfileOptions.Add(new(snapshot.ProfileId, snapshot.Runtime, label, isExhausted));
         }
     }
 
@@ -210,21 +189,28 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         var profileIndex = -1;
         if (assignment is not null)
         {
-            for (var i = 0; i < ProfileOptions.Count; i++)
+            profileIndex = FindIndex(ProfileOptions, item =>
+                (assignment.ProfileId is not null && item.ProfileId == assignment.ProfileId)
+                || (assignment.ProfileId is null && assignment.Runtime is not null && item.Runtime == assignment.Runtime));
+
+            if (profileIndex < 0 && (assignment.ProfileId is not null || assignment.Runtime is not null))
             {
-                var item = ProfileOptions[i];
-                if ((assignment.ProfileId is not null && item.ProfileId == assignment.ProfileId)
-                    || (assignment.ProfileId is null && assignment.Runtime is not null && item.Runtime == assignment.Runtime))
-                {
-                    profileIndex = i;
-                    break;
-                }
+                var runtimeName = assignment.Runtime is { } runtime
+                    ? RuntimeUsagePresenter.FormatRuntimeName(runtime)
+                    : Localization.Common.Unavailable;
+                ProfileOptions.Add(new(
+                    assignment.ProfileId,
+                    assignment.Runtime ?? RuntimeKind.Codex,
+                    Localization.Agents.OptionUnavailable(runtimeName),
+                    IsExhausted: false,
+                    IsUnavailable: true));
+                profileIndex = ProfileOptions.Count - 1;
             }
         }
 
         if (profileIndex < 0 && ProfileOptions.Count > 0)
         {
-            var healthy = ProfileOptions.ToList().FindIndex(item => !item.IsExhausted);
+            var healthy = FindIndex(ProfileOptions, item => !item.IsExhausted);
             profileIndex = healthy >= 0 ? healthy : 0;
         }
 
@@ -235,10 +221,8 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
     private void RebuildModels(string? desiredModelId, string? desiredEffort)
     {
         ModelOptions.Clear();
-        var profile = SelectedProfileIndex >= 0 && SelectedProfileIndex < ProfileOptions.Count
-            ? ProfileOptions[SelectedProfileIndex]
-            : null;
-        var snapshot = ResolveSnapshotForChoice(profile);
+        var profile = SelectedOrDefault(ProfileOptions, SelectedProfileIndex);
+        var snapshot = profile?.IsUnavailable is true ? null : ResolveSnapshotForChoice(profile);
         if (snapshot is not null)
         {
             foreach (var model in snapshot.Models)
@@ -250,13 +234,11 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         var modelIndex = -1;
         if (!string.IsNullOrWhiteSpace(desiredModelId))
         {
-            for (var i = 0; i < ModelOptions.Count; i++)
+            modelIndex = FindIndex(ModelOptions, item => string.Equals(item.ModelId, desiredModelId, StringComparison.Ordinal));
+            if (modelIndex < 0)
             {
-                if (string.Equals(ModelOptions[i].ModelId, desiredModelId, StringComparison.Ordinal))
-                {
-                    modelIndex = i;
-                    break;
-                }
+                ModelOptions.Add(new(desiredModelId, Localization.Agents.OptionUnavailable(desiredModelId), IsUnavailable: true));
+                modelIndex = ModelOptions.Count - 1;
             }
         }
 
@@ -265,14 +247,7 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             var defaultModel = snapshot.Models.FirstOrDefault(item => item.IsDefault)?.Id;
             if (defaultModel is not null)
             {
-                for (var i = 0; i < ModelOptions.Count; i++)
-                {
-                    if (string.Equals(ModelOptions[i].ModelId, defaultModel, StringComparison.Ordinal))
-                    {
-                        modelIndex = i;
-                        break;
-                    }
-                }
+                modelIndex = FindIndex(ModelOptions, item => string.Equals(item.ModelId, defaultModel, StringComparison.Ordinal));
             }
 
             if (modelIndex < 0)
@@ -288,14 +263,10 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
     private void RebuildEfforts(string? desiredEffort)
     {
         EffortOptions.Clear();
-        var profile = SelectedProfileIndex >= 0 && SelectedProfileIndex < ProfileOptions.Count
-            ? ProfileOptions[SelectedProfileIndex]
-            : null;
-        var snapshot = ResolveSnapshotForChoice(profile);
-        var modelId = SelectedModelIndex >= 0 && SelectedModelIndex < ModelOptions.Count
-            ? ModelOptions[SelectedModelIndex].ModelId
-            : null;
-        var model = ResolveModelForSnapshot(snapshot, modelId);
+        var profile = SelectedOrDefault(ProfileOptions, SelectedProfileIndex);
+        var snapshot = profile?.IsUnavailable is true ? null : ResolveSnapshotForChoice(profile);
+        var modelChoice = SelectedOrDefault(ModelOptions, SelectedModelIndex);
+        var model = modelChoice?.IsUnavailable is true ? null : ResolveModelForSnapshot(snapshot, modelChoice?.ModelId);
 
         if (model is { ReasoningEfforts.Count: > 0, })
         {
@@ -303,34 +274,28 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             {
                 EffortOptions.Add(new(effort, effort));
             }
+        }
 
-            HasEffortOptions = true;
-            var effortIndex = -1;
-            if (!string.IsNullOrWhiteSpace(desiredEffort))
+        var effortIndex = -1;
+        if (!string.IsNullOrWhiteSpace(desiredEffort))
+        {
+            effortIndex = FindIndex(EffortOptions, item => string.Equals(item.Effort, desiredEffort, StringComparison.Ordinal));
+            if (effortIndex < 0)
             {
-                for (var i = 0; i < EffortOptions.Count; i++)
-                {
-                    if (string.Equals(EffortOptions[i].Effort, desiredEffort, StringComparison.Ordinal))
-                    {
-                        effortIndex = i;
-                        break;
-                    }
-                }
+                EffortOptions.Add(new(desiredEffort, Localization.Agents.OptionUnavailable(desiredEffort), IsUnavailable: true));
+                effortIndex = EffortOptions.Count - 1;
+            }
+        }
+
+        if (EffortOptions.Count > 0)
+        {
+            HasEffortOptions = true;
+            if (effortIndex < 0)
+            {
+                effortIndex = FindIndex(EffortOptions, item => string.Equals(item.Effort, "medium", StringComparison.OrdinalIgnoreCase));
             }
 
             if (effortIndex < 0)
-            {
-                for (var i = 0; i < EffortOptions.Count; i++)
-                {
-                    if (string.Equals(EffortOptions[i].Effort, "medium", StringComparison.OrdinalIgnoreCase))
-                    {
-                        effortIndex = i;
-                        break;
-                    }
-                }
-            }
-
-            if (effortIndex < 0 && EffortOptions.Count > 0)
             {
                 effortIndex = 0;
             }
@@ -342,6 +307,35 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             HasEffortOptions = false;
             SelectedEffortIndex = -1;
         }
+    }
+
+    private void UpdateUnavailableSelectionState()
+    {
+        var profileUnavailable = SelectedOrDefault(ProfileOptions, SelectedProfileIndex)?.IsUnavailable is true;
+        var modelUnavailable = SelectedOrDefault(ModelOptions, SelectedModelIndex)?.IsUnavailable is true;
+        var effortUnavailable = HasEffortOptions && SelectedOrDefault(EffortOptions, SelectedEffortIndex)?.IsUnavailable is true;
+        HasUnavailableSelection = profileUnavailable || modelUnavailable || effortUnavailable;
+        UnavailableSelectionDiagnostic = HasUnavailableSelection
+            ? Localization.Agents.UnavailableSelectionWarning
+            : null;
+    }
+
+    private static T? SelectedOrDefault<T>(ObservableCollection<T> options, int index)
+    {
+        return index >= 0 && index < options.Count ? options[index] : default;
+    }
+
+    private static int FindIndex<T>(ObservableCollection<T> options, Func<T, bool> predicate)
+    {
+        for (var i = 0; i < options.Count; i++)
+        {
+            if (predicate(options[i]))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private RuntimeSnapshot? ResolveSnapshotForChoice(AgentProfileChoice? profile)
@@ -371,7 +365,7 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
             : snapshot.Models.FirstOrDefault(item => item.IsDefault);
     }
 
-    internal sealed record AgentModelChoice(string? ModelId, string Label)
+    internal sealed record AgentModelChoice(string? ModelId, string Label, bool IsUnavailable = false)
     {
         public override string ToString()
         {
@@ -379,7 +373,7 @@ internal sealed partial class AgentRoleAssignmentViewModel : ObservableObject
         }
     }
 
-    internal sealed record AgentEffortChoice(string? Effort, string Label)
+    internal sealed record AgentEffortChoice(string? Effort, string Label, bool IsUnavailable = false)
     {
         public override string ToString()
         {

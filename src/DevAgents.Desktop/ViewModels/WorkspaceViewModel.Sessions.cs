@@ -373,7 +373,14 @@ internal sealed partial class WorkspaceViewModel
             var settings = await Browser.WorkspaceService.ReadScopeSettingsAsync(new WorkspaceSettingsScope(null), CancellationToken.None)
                 .ConfigureAwait(true);
             var current = settings.Overrides.AgentAssignments?.FirstOrDefault(item => item.Role == AgentRole.Chat);
-            ApplicationChatAgentRole.Load(_runtime.State.AllRuntimes, current, null, canInherit: false, isControlEnabled: true);
+            var runtimeState = _runtime.State;
+            ApplicationChatAgentRole.Load(
+                runtimeState.AllRuntimes,
+                current,
+                null,
+                canInherit: false,
+                isControlEnabled: true,
+                allowCreditsOverage: runtimeState.Preference.AllowCreditsOverage);
         }
         catch (OperationCanceledException)
         {

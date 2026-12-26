@@ -10,6 +10,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -63,7 +64,16 @@ internal sealed class DesktopRuntimeSettingsTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.AccountStatus).IsEqualTo("Connected · test");
                 await Assert.That(model.CanRefreshRuntime).IsTrue();
-                await Assert.That(model.ModelOptions.Count).IsEqualTo(2);
+                await Assert.That(model.ApplicationChatAgentRole.ModelOptions.Count).IsEqualTo(1);
+                await Assert.That(model.ApplicationChatAgentRole.ModelOptions[0].ModelId).IsEqualTo("model-a");
+                var roleEditor = settings.GetVisualDescendants().OfType<AgentRoleAssignmentEditor>().Single();
+                await Assert.That(roleEditor.DataContext).IsEqualTo(model.ApplicationChatAgentRole);
+                var creditsToggle = settings.FindControl<ToggleSwitch>("AllowCreditsOverageSwitch");
+                await Assert.That(creditsToggle).IsNotNull();
+                await Assert.That(model.AllowCreditsOverage).IsFalse();
+                creditsToggle!.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(runtime.State.Preference.AllowCreditsOverage).IsTrue();
                 await Assert.That(model.PassengerStatus).IsEqualTo("Available");
                 await Assert.That(fixture.InspectCalls).IsEqualTo(1);
 
@@ -123,6 +133,58 @@ internal sealed class DesktopRuntimeSettingsTests
                 await monitor.ConfigureAwait(true);
                 window.Close();
             }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task RoleAssignmentPreservesAndReportsUnavailableSelectionsExplicitlyAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var available = RuntimeFixture.Available();
+            var savedAssignment = new AgentRoleAssignment(
+                AgentRole.Chat,
+                available.ProfileId,
+                RuntimeKind.Codex,
+                "removed-model",
+                "xhigh");
+            var vm = new AgentRoleAssignmentViewModel(AgentRole.Chat, () => { });
+
+            vm.Load([available,], savedAssignment, null, canInherit: false, isControlEnabled: true);
+
+            await Assert.That(vm.HasUnavailableSelection).IsTrue();
+            await Assert.That(vm.UnavailableSelectionDiagnostic).IsNotNull();
+            await Assert.That(vm.ModelOptions.Last().IsUnavailable).IsTrue();
+            await Assert.That(vm.ModelOptions.Last().Label).Contains("removed-model");
+            await Assert.That(vm.EffortOptions.Last().IsUnavailable).IsTrue();
+            await Assert.That(vm.EffortOptions.Last().Label).Contains("xhigh");
+
+            var preserved = vm.ToOverride();
+            await Assert.That(preserved).IsNotNull();
+            await Assert.That(preserved!.ModelId).IsEqualTo("removed-model");
+            await Assert.That(preserved.ReasoningEffort).IsEqualTo("xhigh");
+
+            var restored = available with
+            {
+                Models =
+                [
+                    .. available.Models,
+                    new("removed-model", "Restored Model", ["low", "xhigh",], "low", false),
+                ],
+            };
+            vm.Load([restored,], preserved, null, canInherit: false, isControlEnabled: true);
+            await Assert.That(vm.HasUnavailableSelection).IsFalse();
+            await Assert.That(vm.UnavailableSelectionDiagnostic).IsNull();
+
+            var missingProfile = new AgentRoleAssignment(AgentRole.Prepare, Guid.NewGuid(), RuntimeKind.Gemini, "gemini-2.5-pro");
+            vm.Load([available,], missingProfile, null, canInherit: false, isControlEnabled: true);
+            await Assert.That(vm.HasUnavailableSelection).IsTrue();
+            await Assert.That(vm.ProfileOptions.Last().IsUnavailable).IsTrue();
+            var preservedMissingProfile = vm.ToOverride();
+            await Assert.That(preservedMissingProfile?.ProfileId).IsEqualTo(missingProfile.ProfileId);
+            await Assert.That(preservedMissingProfile?.ModelId).IsEqualTo("gemini-2.5-pro");
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);

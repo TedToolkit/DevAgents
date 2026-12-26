@@ -285,26 +285,40 @@ internal sealed class DesktopUsageRingTests
             IsRegistered = false,
         };
 
-        var creditsIndicators = RuntimeUsagePresenter.BuildStatusIndicators([usingCreditsSnapshot,]);
+        var creditsOptedOutIndicators = RuntimeUsagePresenter.BuildStatusIndicators([usingCreditsSnapshot,]);
+        await Assert.That(creditsOptedOutIndicators.Count).IsEqualTo(1);
+        await Assert.That(creditsOptedOutIndicators[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(creditsOptedOutIndicators[0].LogoOpacity).IsEqualTo(0.65);
+
+        var creditsIndicators = RuntimeUsagePresenter.BuildStatusIndicators([usingCreditsSnapshot,], allowCreditsOverage: true);
         await Assert.That(creditsIndicators.Count).IsEqualTo(1);
         await Assert.That(creditsIndicators[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
         await Assert.That(creditsIndicators[0].LogoOpacity).IsEqualTo(1.0);
 
-        var zeroIndicators = RuntimeUsagePresenter.BuildStatusIndicators([zeroCreditsSnapshot,]);
+        var zeroIndicators = RuntimeUsagePresenter.BuildStatusIndicators([zeroCreditsSnapshot,], allowCreditsOverage: true);
         await Assert.That(zeroIndicators.Count).IsEqualTo(1);
         await Assert.That(zeroIndicators[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
         await Assert.That(zeroIndicators[0].LogoOpacity).IsEqualTo(0.65);
 
-        var disabledIndicators = RuntimeUsagePresenter.BuildStatusIndicators([overageDisabledSnapshot,]);
+        var disabledIndicators = RuntimeUsagePresenter.BuildStatusIndicators([overageDisabledSnapshot,], allowCreditsOverage: true);
         await Assert.That(disabledIndicators[0].State).IsEqualTo(UsageIndicatorState.Exhausted);
 
-        var unavailableIndicators = RuntimeUsagePresenter.BuildStatusIndicators([unavailableRegistered, unregisteredDisconnected,]);
+        var unavailableIndicators = RuntimeUsagePresenter.BuildStatusIndicators(
+            [unavailableRegistered, unregisteredDisconnected,], allowCreditsOverage: true);
         await Assert.That(unavailableIndicators.Count).IsEqualTo(1);
         await Assert.That(unavailableIndicators[0].State).IsEqualTo(UsageIndicatorState.Unavailable);
         await Assert.That(unavailableIndicators[0].LogoOpacity).IsEqualTo(0.45);
 
+        var optedOutPopup = RuntimeUsagePresenter.BuildPopupSections([usingCreditsSnapshot,], now);
+        await Assert.That(optedOutPopup.Count).IsEqualTo(1);
+        await Assert.That(optedOutPopup[0].IndicatorState).IsEqualTo(UsageIndicatorState.Exhausted);
+        await Assert.That(optedOutPopup[0].Credits).IsNotNull();
+        await Assert.That(optedOutPopup[0].Credits!.HasStatusLabel).IsTrue();
+
         var popupSections = RuntimeUsagePresenter.BuildPopupSections(
-            [usingCreditsSnapshot, zeroCreditsSnapshot, overageDisabledSnapshot, unavailableRegistered, unregisteredDisconnected,], now);
+            [usingCreditsSnapshot, zeroCreditsSnapshot, overageDisabledSnapshot, unavailableRegistered, unregisteredDisconnected,],
+            now,
+            allowCreditsOverage: true);
         await Assert.That(popupSections.Count).IsEqualTo(4);
         await Assert.That(popupSections[0].IndicatorState).IsEqualTo(UsageIndicatorState.UsingCredits);
         await Assert.That(popupSections[0].Credits).IsNotNull();
@@ -389,14 +403,14 @@ internal sealed class DesktopUsageRingTests
             null,
             AccountName: "user@gmail.com");
 
-        var geminiMultiIndicators = RuntimeUsagePresenter.BuildStatusIndicators([geminiMultiPoolCredits,]);
+        var geminiMultiIndicators = RuntimeUsagePresenter.BuildStatusIndicators([geminiMultiPoolCredits,], allowCreditsOverage: true);
         await Assert.That(geminiMultiIndicators.Count).IsEqualTo(2);
         await Assert.That(geminiMultiIndicators[0].Runtime).IsEqualTo(RuntimeKind.Gemini);
         await Assert.That(geminiMultiIndicators[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
         await Assert.That(geminiMultiIndicators[1].Runtime).IsEqualTo(RuntimeKind.ClaudeCode);
         await Assert.That(geminiMultiIndicators[1].State).IsEqualTo(UsageIndicatorState.Normal);
 
-        var geminiCreditsPopup = RuntimeUsagePresenter.BuildPopupSections([geminiMultiPoolCredits,], now);
+        var geminiCreditsPopup = RuntimeUsagePresenter.BuildPopupSections([geminiMultiPoolCredits,], now, allowCreditsOverage: true);
         await Assert.That(geminiCreditsPopup.Count).IsEqualTo(1);
         await Assert.That(geminiCreditsPopup[0].HasStatusBadge).IsFalse();
         await Assert.That(geminiCreditsPopup[0].Groups.Count).IsEqualTo(2);

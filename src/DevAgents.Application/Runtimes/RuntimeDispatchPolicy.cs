@@ -44,19 +44,37 @@ public static class RuntimeDispatchPolicy
             return selectionError;
         }
 
+        var canUseCredits = preference.AllowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, };
+        var current = snapshot.Usage.State == ObservationState.Current;
         if (snapshot.Usage.OrdinaryUsageAllowed is false)
         {
-            return $"{snapshot.Runtime} included usage is exhausted. Switch runtime in Settings -> Agents or wait for confirmed recovery.";
+            if (canUseCredits)
+            {
+                return !isInteractive && !current
+                    ? "Current subscription usage is required for automatic execution."
+                    : null;
+            }
+
+            return snapshot.Usage.Credits is { CanUseForOverage: true, }
+                ? $"{snapshot.Runtime} included usage is exhausted. "
+                    + "Enable Credits overage in Settings -> AI, switch runtime, or wait for confirmed recovery."
+                : $"{snapshot.Runtime} included usage is exhausted. "
+                    + "Switch runtime in Settings -> AI or wait for confirmed recovery.";
         }
 
-        if (!snapshot.Usage.PaidFallbackExcluded)
+        if (!isInteractive && !(current && snapshot.Usage.OrdinaryUsageAllowed is true))
         {
-            return $"Included-only execution cannot be established. Check the {snapshot.Runtime} account's paid-credit settings.";
+            return "Current subscription usage is required for automatic execution.";
         }
 
-        return !isInteractive && (snapshot.Usage.State != ObservationState.Current || snapshot.Usage.OrdinaryUsageAllowed is not true)
-            ? "Current subscription usage is required for automatic execution."
-            : null;
+        if (snapshot.Usage.OrdinaryUsageAllowed is true && current)
+        {
+            return null;
+        }
+
+        return snapshot.Usage.PaidFallbackExcluded || canUseCredits
+            ? null
+            : $"Included-only execution cannot be established. Check the {snapshot.Runtime} account's paid-credit settings.";
     }
 
     private static string? ValidateSelection(RuntimeSnapshot snapshot, RuntimePreference preference)

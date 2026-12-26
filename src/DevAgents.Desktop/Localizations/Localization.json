@@ -245,7 +245,10 @@
     "LimitReached": "Limit reached",
     "CreditsBalanceTooltip": "{{runtime}} · Using Credits ({{balance}})",
     "AgentExecutionTimeout": "Agent execution timeout (minutes)",
-    "AgentExecutionTimeoutDescription": "Maximum minutes an Agent run may execute before timing out."
+    "AgentExecutionTimeoutDescription": "Maximum minutes an Agent run may execute before timing out.",
+    "AllowCreditsOverage": "Allow Credits overage",
+    "AllowCreditsOverageDescription": "Continue running with available account Credits when included subscription usage is exhausted.",
+    "UnavailableSelectionWarning": "Saved selection is unavailable for the current runtime catalog. Choose an available option."
   },
   "EngineeringTools": {
     "Tab": "Engineering tools",

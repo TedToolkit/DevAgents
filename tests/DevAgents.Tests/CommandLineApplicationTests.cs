@@ -36,7 +36,7 @@ internal sealed class CommandLineApplicationTests
         var fixture = new RuntimeFixture();
         fixture.Snapshot = fixture.Snapshot with
         {
-            Usage = fixture.Snapshot.Usage with { PaidFallbackExcluded = false, },
+            Usage = fixture.Snapshot.Usage with { OrdinaryUsageAllowed = null, PaidFallbackExcluded = false, },
         };
         using var runtime = fixture.CreateService();
         using var workspace = new WorkspaceFixture();
