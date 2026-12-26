@@ -183,6 +183,22 @@ internal sealed class ChatServiceTests
     }
 
     [Test]
+    public async Task ApprovedIssuePublicationEmitsStructuredActionEventAsync()
+    {
+        using var fixture = new Fixture();
+        var context = await fixture.OpenAsync().ConfigureAwait(false);
+        var decision = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        var decided = await fixture.Chat.DecideAsync(context, decision.Id, decision.Revision, true,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(decided.Decisions.Single().State).IsEqualTo(ChatDecisionState.Completed);
+        var eventMessage = decided.Messages[^1];
+        await Assert.That(eventMessage.ActionEvent).IsNotNull();
+        await Assert.That(eventMessage.ActionEvent!.Kind).IsEqualTo(ChatEventKind.Success);
+        await Assert.That(eventMessage.ActionEvent.TargetLabel).IsEqualTo("#2");
+        await Assert.That(eventMessage.ActionEvent.TargetUrl).IsNotNull();
+    }
+
+    [Test]
     public async Task ApplicationChatDoesNotRequireOrReuseAProjectConversationAsync()
     {
         using var fixture = new Fixture();

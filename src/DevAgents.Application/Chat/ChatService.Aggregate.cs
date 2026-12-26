@@ -73,13 +73,15 @@ internal sealed partial class ChatService
             }
             catch (OperationCanceledException)
             {
-                await AppendAggregateAsync(claim, Message("Harness", "The Chat operation was interrupted. Retry the request."),
+                await AppendAggregateAsync(claim, Message("Harness", "The Chat operation was interrupted. Retry the request.",
+                        actionEvent: new(ChatEventKind.Failure, "Chat operation interrupted")),
                     CancellationToken.None).ConfigureAwait(false);
                 throw;
             }
             catch (Exception exception) when (IsExpectedFailure(exception))
             {
-                await AppendAggregateAsync(claim, Message("Harness", "The Chat operation could not complete. Check the runtime."),
+                await AppendAggregateAsync(claim, Message("Harness", "The Chat operation could not complete. Check the runtime.",
+                        actionEvent: new(ChatEventKind.Failure, "Chat operation failed")),
                     CancellationToken.None).ConfigureAwait(false);
                 throw;
             }

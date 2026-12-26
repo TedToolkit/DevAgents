@@ -46,7 +46,8 @@ public sealed record ChatProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             && !Messages.Any(item => item is null || !ValidScope(item.Context)
                 || item.Message is null || item.Message.Id == Guid.Empty || item.Message.At == default
                 || string.IsNullOrWhiteSpace(item.Message.Author) || string.IsNullOrWhiteSpace(item.Message.Text)
-                || !ValidQuestions(item.Message.Questions))
+                || !ValidQuestions(item.Message.Questions)
+                || !ValidActionEvent(item.Message.ActionEvent))
             && Messages.Select(item => item.Message.Id).Distinct().Count() == Messages.Count
             && ValidHistoryBoundaries()
             && !Proposals.Any(item => item is null || item.Decision is null || !ValidScope(item.Decision.Context)
@@ -123,6 +124,20 @@ public sealed record ChatProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 && !string.IsNullOrWhiteSpace(question.Prompt)
                 && question.Options is { Count: > 0, }
                 && question.Options.All(option => !string.IsNullOrWhiteSpace(option?.Label))) ?? true;
+    }
+
+    private bool ValidActionEvent(ChatActionEvent? actionEvent)
+    {
+        if (actionEvent is null)
+        {
+            return true;
+        }
+
+        return Enum.IsDefined(actionEvent.Kind)
+            && !string.IsNullOrWhiteSpace(actionEvent.Summary)
+            && (actionEvent.TargetContext is null || ValidScope(actionEvent.TargetContext))
+            && (actionEvent.Details?.All(detail =>
+                !string.IsNullOrWhiteSpace(detail?.Label) && !string.IsNullOrWhiteSpace(detail.Value)) ?? true);
     }
 
     private bool ValidScope(ChatContext context)

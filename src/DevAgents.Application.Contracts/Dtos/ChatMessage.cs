@@ -15,4 +15,5 @@ public sealed record ChatMessage(
     string Author,
     string Text,
     string? RunId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ChatQuestion>? Questions = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ChatQuestion>? Questions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatActionEvent? ActionEvent = null);

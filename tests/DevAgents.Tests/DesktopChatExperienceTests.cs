@@ -256,6 +256,63 @@ internal sealed class DesktopChatExperienceTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task ActionEventStripIsCollapsedByDefaultAndExpandsDetailsOnDemandAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            var scope = model.ChatScope!;
+
+            var actionEvent = new ChatActionEvent(
+                ChatEventKind.Info,
+                "Updated Settings",
+                "#73",
+                new Uri("https://github.com/TedToolkit/DevAgents/issues/73"),
+                Details:
+                [
+                    new("AgentRole.Chat", "Gemini", "Codex"),
+                ]);
+            chat.Decision = new(Guid.NewGuid(), 1, scope, ChatDecisionKind.PublishIssue, ChatDecisionState.Pending,
+                "Draft", "Body");
+            chat.Messages =
+            [
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Harness", actionEvent.Summary, ActionEvent: actionEvent),
+            ];
+
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+
+            await Assert.That(model.VisibleChatMessages.Count).IsEqualTo(1);
+            await Assert.That(model.VisibleChatMessages[0].IsActionEvent).IsTrue();
+            var card = (ChatActionEventViewModel)model.VisibleChatMessages[0].ActionEventCard!;
+            await Assert.That(card.IsExpanded).IsFalse();
+            await Assert.That(card.HasTarget).IsTrue();
+            await Assert.That(card.HasDetails).IsTrue();
+
+            card.ToggleExpandedCommand.Execute(null);
+            await Assert.That(card.IsExpanded).IsTrue();
+
+            var rowView = new ChatActionEventRow() { DataContext = card, };
+            await Assert.That(rowView.FindControl<Button>("ActionTargetPillButton")).IsNotNull();
+            await Assert.That(rowView.FindControl<Button>("ToggleActionDetailsButton")).IsNotNull();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()

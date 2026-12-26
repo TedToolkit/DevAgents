@@ -93,9 +93,19 @@ internal sealed partial class WorkspaceViewModel
             ? "有 3 个点需要你拍板，定好我就直接继续。"
             : "I need your call on 3 quick points before moving ahead.";
 
+        var settingsEvent = new ChatActionEvent(
+            ChatEventKind.Info,
+            isChinese ? "已更新 Settings 配置" : "Updated Settings",
+            Details:
+            [
+                new("AgentRole.Chat", "Gemini", "Codex"),
+                new("IssueSyncInterval", "120s", "60s"),
+            ]);
+
         ChatMessage[] seeded =
         [
-            new(Guid.NewGuid(), now.AddMinutes(-1), "Owner", ownerPrompt),
+            new(Guid.NewGuid(), now.AddMinutes(-2), "Owner", ownerPrompt),
+            new(Guid.NewGuid(), now.AddMinutes(-1), "Harness", settingsEvent.Summary, ActionEvent: settingsEvent),
             new(Guid.NewGuid(), now, "Agent", agentReply, "demo-run-1", questions),
         ];
 
@@ -227,7 +237,21 @@ internal sealed partial class WorkspaceViewModel
                 reply = new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", replyText, "demo-run-next");
             }
 
-            ChatMessage[] updated = [.. withOwner, reply,];
+            var issueEvent = new ChatActionEvent(
+                ChatEventKind.Success,
+                isChinese ? "已发布 Issue" : "Published Issue",
+                "#73",
+                new Uri("https://github.com/TedToolkit/DevAgents/issues/73"),
+                Details:
+                [
+                    new(isChinese ? "标题" : "Title", "Redesign right-side Chat pane"),
+                ]);
+            var eventMessage = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Harness",
+                issueEvent.Summary, ActionEvent: issueEvent);
+
+            ChatMessage[] updated = wantsQuestions
+                ? [.. withOwner, reply,]
+                : [.. withOwner, eventMessage, reply,];
             _demoConversations[key] = updated;
             ApplyDemoMessages(key, updated);
             if (!ShowChat || CurrentConversationKey != key)

@@ -298,6 +298,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.QuestionMultiSelectHint"] = Localization.Chat.QuestionMultiSelectHint,
             ["Loc.Chat.PreviousQuestion"] = Localization.Chat.PreviousQuestion,
             ["Loc.Chat.NextQuestion"] = Localization.Chat.NextQuestion,
+            ["Loc.Chat.ToggleActionDetails"] = Localization.Chat.ToggleActionDetails,
             ["Loc.Chat.SendMessageTip"] = DesktopShortcuts.FormatTooltip(
                 Localization.Chat.SendMessage,
                 DesktopShortcutId.SendChat,

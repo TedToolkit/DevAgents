@@ -145,7 +145,8 @@
     "QuestionMultiSelectHint": "可多选",
     "QuestionProgress": "已答 {{answered}}/{{total}}",
     "PreviousQuestion": "上一个问题",
-    "NextQuestion": "下一个问题"
+    "NextQuestion": "下一个问题",
+    "ToggleActionDetails": "展开或收起详情"
   },
   "StatusBar": {
     "BacklogTasks": "待办任务",

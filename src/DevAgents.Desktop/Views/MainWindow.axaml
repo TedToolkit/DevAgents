@@ -413,6 +413,8 @@
                                                 <Border IsVisible="{Binding IsHarness}" Classes="chatHarnessNote" ToolTip.Tip="{Binding TimestampLabel}">
                                                     <TextBlock Text="{Binding Text}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                                                 </Border>
+                                                <views:ChatActionEventRow DataContext="{Binding ActionEventCard}"
+                                                                          IsVisible="{Binding $parent[Panel].((models:ChatMessageItem)DataContext).IsActionEvent}" />
                                             </Panel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>

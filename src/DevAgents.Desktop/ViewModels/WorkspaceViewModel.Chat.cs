@@ -33,6 +33,8 @@ internal sealed partial class WorkspaceViewModel
 
     private readonly Dictionary<ChatConversationKey, InFlightChatRequest> _inFlightChats = [];
 
+    private readonly HashSet<Guid> _expandedActionEventIds = [];
+
     private long _chatGeneration;
 
     private long _chatReadGeneration;
@@ -1385,7 +1387,15 @@ internal sealed partial class WorkspaceViewModel
         {
             var message = ChatMessages[index];
             var chin = index == ChatMessages.Count - 1 ? activeCard : null;
-            items.Add(ChatMessageItem.FromMessage(message, questionChin: chin));
+            var actionCard = message.ActionEvent is { } actionEvent
+                ? new ChatActionEventViewModel(
+                    message.Id,
+                    actionEvent,
+                    message.At.ToLocalTime().ToString("t", CultureInfo.CurrentCulture),
+                    _expandedActionEventIds.Contains(message.Id),
+                    OnActionEventExpandedChanged)
+                : null;
+            items.Add(ChatMessageItem.FromMessage(message, questionChin: chin, actionEventCard: actionCard));
         }
 
         if (waiting && inFlight is not null)
@@ -1401,6 +1411,36 @@ internal sealed partial class WorkspaceViewModel
         VisibleChatMessages = items;
         IsCurrentConversationWaiting = waiting;
         ActiveChatQuestionCard = activeCard;
+    }
+
+    private void OnActionEventExpandedChanged(Guid messageId, bool isExpanded)
+    {
+        if (isExpanded)
+        {
+            _expandedActionEventIds.Add(messageId);
+            return;
+        }
+
+        _expandedActionEventIds.Remove(messageId);
+    }
+
+    [RelayCommand]
+    private async Task OpenChatActionTargetAsync(ChatActionEventViewModel? item)
+    {
+        if (item?.Event.TargetContext is not { } targetContext)
+        {
+            return;
+        }
+
+        ClearSecondaryViews();
+        if (!await Browser.NavigateToChatContextAsync(targetContext).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        SelectChatScope(Browser.ProjectChatContext is { } project
+            ? targetContext with { WorkspaceId = project.WorkspaceId, }
+            : targetContext);
     }
 
     private static MaterialIconKind IconForContext(ChatContext context)

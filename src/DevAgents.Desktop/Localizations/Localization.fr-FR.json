@@ -145,7 +145,8 @@
     "QuestionMultiSelectHint": "Select one or more",
     "QuestionProgress": "{{answered}}/{{total}} answered",
     "PreviousQuestion": "Previous question",
-    "NextQuestion": "Next question"
+    "NextQuestion": "Next question",
+    "ToggleActionDetails": "Toggle details"
   },
   "StatusBar": {
     "BacklogTasks": "Tâches en attente",

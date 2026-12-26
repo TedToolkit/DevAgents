@@ -224,14 +224,16 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             }
             catch (OperationCanceledException)
             {
-                await AppendAsync(claim, context, Message("Harness", "The Chat operation was interrupted. Retry the request."),
+                await AppendAsync(claim, context, Message("Harness", "The Chat operation was interrupted. Retry the request.",
+                        actionEvent: new(ChatEventKind.Failure, "Chat operation interrupted")),
                     CancellationToken.None).ConfigureAwait(false);
                 throw;
             }
             catch (Exception exception) when (IsExpectedFailure(exception))
             {
                 await AppendAsync(claim, context,
-                    Message("Harness", "The Chat operation could not complete. Check the current Project and runtime."),
+                    Message("Harness", "The Chat operation could not complete. Check the current Project and runtime.",
+                        actionEvent: new(ChatEventKind.Failure, "Chat operation failed")),
                     CancellationToken.None).ConfigureAwait(false);
                 throw new InvalidOperationException("The Chat operation could not complete. Check the current Project and runtime.");
             }
@@ -404,7 +406,10 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         {
             await AddReuseAsync(claim, context, evidence, objective, id, revision, owner.Id, prior, duplicate, null, cancellationToken)
                 .ConfigureAwait(false);
-            await AppendAsync(claim, context, Message("Harness", "An existing native Issue matches the objective."), cancellationToken)
+            await AppendAsync(claim, context, Message("Harness", "An existing native Issue matches the objective.",
+                    actionEvent: new(ChatEventKind.Info, "Matched existing Issue", $"#{duplicate.Number}", duplicate.Url,
+                        Details: [new("Title", duplicate.Title),])),
+                    cancellationToken)
                 .ConfigureAwait(false);
             return;
         }
@@ -566,6 +571,12 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
                 await tasks.ApplyRevisionAsync(proposal.TaskRevision!, receipt, cancellationToken).ConfigureAwait(false);
                 await UpdateAsync(claim, proposal, ChatDecisionState.Completed, "Task revision admitted.", CancellationToken.None)
                     .ConfigureAwait(false);
+                var taskTarget = decision.Context.TaskId is { } tid ? $"&{tid}" : null;
+                await AppendAsync(claim, decision.Context, Message("Harness", "Updated Task Definition.",
+                        actionEvent: new(ChatEventKind.Success, "Updated Task Definition", taskTarget,
+                            TargetContext: decision.Context,
+                            Details: [new("Title", decision.Title),])),
+                    CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException)
             {
@@ -737,6 +748,10 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
                 .ConfigureAwait(false);
             await UpdateAsync(claim, proposal, ChatDecisionState.Completed, "Published native Issue.", CancellationToken.None, published)
                 .ConfigureAwait(false);
+            await AppendAsync(claim, decision.Context, Message("Harness", $"Published Issue #{published.Number}.",
+                    actionEvent: new(ChatEventKind.Success, "Published Issue", $"#{published.Number}", published.Url,
+                        Details: [new("Title", published.Title),])),
+                CancellationToken.None).ConfigureAwait(false);
             await store.ResolvePublicationAsync(decision.Context.Project, proposal.OperationMarker!, CancellationToken.None)
                 .ConfigureAwait(false);
             return true;
@@ -990,9 +1005,10 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             appearance?.State.ResolvedCulture ?? System.Globalization.CultureInfo.CurrentUICulture.Name);
     }
 
-    private ChatMessage Message(string author, string text, string? runId = null, IReadOnlyList<ChatQuestion>? questions = null)
+    private ChatMessage Message(string author, string text, string? runId = null, IReadOnlyList<ChatQuestion>? questions = null,
+        ChatActionEvent? actionEvent = null)
     {
-        return new(Guid.NewGuid(), time.GetUtcNow(), author, text, runId, questions);
+        return new(Guid.NewGuid(), time.GetUtcNow(), author, text, runId, questions, actionEvent);
     }
 
     private static string RecentHistory(IChatProjectClaim claim, ChatContext scope)
