@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
@@ -29,12 +30,22 @@
         </Style>
     </UserControl.Styles>
     <Grid RowDefinitions="Auto,*" ColumnDefinitions="1.25*,*" ColumnSpacing="12" RowSpacing="10" Margin="0,12,8,4">
-        <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" ColumnSpacing="12">
-            <StackPanel Orientation="Horizontal" Spacing="7">
+        <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                 <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="{DynamicResource LinkBrush}" />
-                <TextBlock Text="{DynamicResource Loc.Tasks.ExecutionWorkflow}" Classes="section" />
+                <TextBlock Text="{DynamicResource Loc.Tasks.ExecutionWorkflow}" Classes="section" VerticalAlignment="Center" />
             </StackPanel>
-            <TextBlock Grid.Column="1" Text="{Binding LiveWorkflowProgressText}" Classes="muted"
+            <Button Grid.Column="1" x:Name="WorkflowGuideButton" Classes="breadcrumb" Padding="5,3" VerticalAlignment="Center"
+                    ToolTip.Tip="{DynamicResource Loc.Tasks.WorkflowGuide}"
+                    AutomationProperties.Name="{DynamicResource Loc.Tasks.WorkflowGuide}">
+                <icons:MaterialIcon Kind="HelpCircleOutline" Width="16" Height="16" />
+                <Button.Flyout>
+                    <controls:WorkspaceFlyout Placement="BottomEdgeAlignedLeft" IsCompact="True">
+                        <views:TaskWorkflowDiagramView CurrentProfile="{Binding ActiveWorkflowProfile}" />
+                    </controls:WorkspaceFlyout>
+                </Button.Flyout>
+            </Button>
+            <TextBlock Grid.Column="2" Text="{Binding LiveWorkflowProgressText}" Classes="muted"
                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"
                 IsVisible="{Binding LiveWorkflowProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                 ToolTip.Tip="{Binding LiveWorkflowProgressText}" />

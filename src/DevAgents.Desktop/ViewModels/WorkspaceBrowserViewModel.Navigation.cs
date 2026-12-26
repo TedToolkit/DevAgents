@@ -312,6 +312,16 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ShowNavigationPreview(WorkspaceRootNode owner, object item)
     {
+        if (IsIssueDetailOpen)
+        {
+            ResetIssueDetail();
+        }
+
+        if (IsTaskDetailOpen && !_openingDirectTask)
+        {
+            ResetTaskDetail();
+        }
+
         WithNavigationSync(() =>
         {
             RootDirectory = owner.Path;

@@ -319,7 +319,7 @@ internal sealed partial class WorkspaceViewModel
         Dispatcher.UIThread.Post(() =>
         {
             ApplyState(_runtime.State);
-            _ = RefreshApplicationChatAgentRoleAsync();
+            _ = RefreshApplicationAgentRolesAsync();
         });
     }
 

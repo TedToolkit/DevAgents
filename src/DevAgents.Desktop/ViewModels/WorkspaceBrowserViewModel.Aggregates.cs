@@ -447,8 +447,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         node.Preview = preview;
         if (synchronize || SameWorkspacePath(RootDirectory, node.Path))
         {
+            var now = DateTimeOffset.UtcNow;
             var fallback = synchronize ? _workspaceOptions.IdleSyncFallbackInterval : _workspaceOptions.PreviewRefreshInterval;
-            node.NextSynchronizationAt = preview.NextSynchronizationAt ?? DateTimeOffset.UtcNow.Add(fallback);
+            var candidate = preview.NextSynchronizationAt ?? now.Add(fallback);
+            if (synchronize && candidate <= now)
+            {
+                candidate = now.Add(_workspaceOptions.PreviewRefreshInterval);
+            }
+
+            node.NextSynchronizationAt = candidate;
         }
 
         RefreshAggregateScope();

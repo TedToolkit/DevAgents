@@ -49,6 +49,7 @@ internal sealed partial class AgentCandidateViewModel : ObservableObject
     public partial bool HasEffortOptions { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowExhaustedBadgeOnly))]
     public partial bool HasUnavailableSelection { get; set; }
 
     [ObservableProperty]
@@ -82,7 +83,16 @@ internal sealed partial class AgentCandidateViewModel : ObservableObject
     public partial string InteractionHintText { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowExhaustedBadgeOnly))]
     public partial bool IsExhausted { get; set; }
+
+    public bool ShowExhaustedBadgeOnly
+    {
+        get
+        {
+            return IsExhausted && !HasUnavailableSelection;
+        }
+    }
 
     [ObservableProperty]
     public partial bool CanEdit { get; set; }

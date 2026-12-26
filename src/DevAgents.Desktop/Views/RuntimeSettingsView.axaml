@@ -512,12 +512,45 @@
                                 </StackPanel>
                             </Border>
 
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" Margin="0,4,0,0" />
                             <views:SettingRow x:Name="ChatAgentAssignmentRow"
                                               Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
                                               Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"
                                               EditorWidth="NaN">
                                 <views:SettingRow.Editor>
                                     <views:AgentRoleAssignmentEditor DataContext="{Binding ApplicationChatAgentRole}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+                            <views:SettingRow x:Name="PrepareAgentAssignmentRow"
+                                              Label="{DynamicResource Loc.ProjectSettings.PrepareAgentRole}"
+                                              Description="{DynamicResource Loc.ProjectSettings.PrepareAgentRoleDescription}"
+                                              EditorWidth="NaN">
+                                <views:SettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ApplicationPrepareAgentRole}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+                            <views:SettingRow x:Name="ValidationAgentAssignmentRow"
+                                              Label="{DynamicResource Loc.ProjectSettings.ValidationAgentRole}"
+                                              Description="{DynamicResource Loc.ProjectSettings.ValidationAgentRoleDescription}"
+                                              EditorWidth="NaN">
+                                <views:SettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ApplicationValidationAgentRole}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+                            <views:SettingRow x:Name="DeveloperAgentAssignmentRow"
+                                              Label="{DynamicResource Loc.ProjectSettings.DeveloperAgentRole}"
+                                              Description="{DynamicResource Loc.ProjectSettings.DeveloperAgentRoleDescription}"
+                                              EditorWidth="NaN">
+                                <views:SettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ApplicationDeveloperAgentRole}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
+                            <views:SettingRow x:Name="ReviewerAgentAssignmentRow"
+                                              Label="{DynamicResource Loc.ProjectSettings.ReviewerAgentRole}"
+                                              Description="{DynamicResource Loc.ProjectSettings.ReviewerAgentRoleDescription}"
+                                              EditorWidth="NaN">
+                                <views:SettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ApplicationReviewerAgentRole}" />
                                 </views:SettingRow.Editor>
                             </views:SettingRow>
 

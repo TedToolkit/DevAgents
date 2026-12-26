@@ -1528,6 +1528,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private void SelectGroupCore(WorkspaceProjectGroup group)
     {
         IsAtRoot = false;
+        if (IsIssueDetailOpen)
+        {
+            ResetIssueDetail();
+        }
+
+        if (IsTaskDetailOpen && !_openingDirectTask)
+        {
+            ResetTaskDetail();
+        }
+
         WithNavigationSync(() =>
         {
             SelectedEntry = null;

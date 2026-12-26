@@ -41,9 +41,29 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
-    public TimeSpan? RecordedDuration { get; }
+    public TimeSpan? RecordedDuration { get; private set; }
 
-    public string DurationText { get; }
+    public string DurationText { get; private set; }
+
+    internal bool HasRunningAttempt
+    {
+        get
+        {
+            return Stage.Attempts.Any(attempt => attempt.State == TaskWorkflowAttemptState.Running && attempt.FinishedAt is null);
+        }
+    }
+
+    internal void RefreshLiveDuration()
+    {
+        if (!HasRunningAttempt)
+        {
+            return;
+        }
+
+        RecordedDuration = TaskWorkflowDurationConverter.Total(Stage.Attempts.Select(TaskWorkflowDurationConverter.Recorded));
+        DurationText = TaskWorkflowDurationConverter.Format(RecordedDuration);
+        OnPropertyChanged(nameof(DurationText));
+    }
 
     public string LatestExecutorText { get; }
 

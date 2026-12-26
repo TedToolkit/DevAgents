@@ -27,7 +27,26 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial IReadOnlyList<TaskWorkflowRevision> WorkflowHistory { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveWorkflowProfile))]
     public partial TaskWorkflowRevision? ViewedWorkflow { get; set; }
+
+    public TaskWorkflowProfile? ActiveWorkflowProfile
+    {
+        get
+        {
+            if (ViewedWorkflow is { } viewed)
+            {
+                return viewed.Profile;
+            }
+
+            return SelectedTask?.Task.Current.Kind switch
+            {
+                "Documentation" => TaskWorkflowProfile.Documentation,
+                "Research" or "Investigation" or "Audit" => TaskWorkflowProfile.Investigation,
+                _ => SelectedTask is not null ? TaskWorkflowProfile.CodeTdd : null,
+            };
+        }
+    }
 
     public bool HasWorkflowHistory
     {
@@ -82,13 +101,15 @@ internal sealed partial class WorkspaceBrowserViewModel
             _workflowDurationTimer = new() { Interval = TimeSpan.FromSeconds(1), };
             _workflowDurationTimer.Tick += (_, _) =>
             {
-                if (ViewedWorkflow is not null)
+                if (!IsTaskDetailOpen || ViewedWorkflow is null)
                 {
-                    BuildWorkflowGroups(ViewedWorkflow);
+                    StopWorkflowDurationTimer();
+                    return;
                 }
-                else
+
+                foreach (var group in WorkflowGroups)
                 {
-                    _workflowDurationTimer?.Stop();
+                    group.RefreshLiveDuration();
                 }
             };
         }
@@ -99,6 +120,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         _workflowDurationTimer.Start();
+    }
+
+    internal void StopWorkflowDurationTimer()
+    {
+        _workflowDurationTimer?.Stop();
     }
 
     [RelayCommand]

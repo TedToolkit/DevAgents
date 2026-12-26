@@ -223,6 +223,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
+        OnPropertyChanged(nameof(ActiveWorkflowProfile));
     }
 
     private void OnDefinitionContentChanged(object? sender, EventArgs args)
@@ -236,6 +237,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(IsEditingTaskDefinition));
         NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
+        OnPropertyChanged(nameof(ActiveWorkflowProfile));
     }
 
     private void ScheduleTaskDefinitionAutoSave(TaskDefinitionEditor editor)
@@ -1031,6 +1033,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
+        OnPropertyChanged(nameof(ActiveWorkflowProfile));
     }
 
     private long _taskNavigationVersion;
@@ -1155,6 +1158,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ResetTaskDetail()
     {
+        StopWorkflowDurationTimer();
         DefinitionEditor = null;
         DefinitionEditMessage = "";
         IsTaskDetailOpen = false;

@@ -67,8 +67,17 @@ internal sealed class DesktopRuntimeSettingsTests
                 await Assert.That(model.CanRefreshRuntime).IsTrue();
                 await Assert.That(model.ApplicationChatAgentRole.ModelOptions.Count).IsEqualTo(1);
                 await Assert.That(model.ApplicationChatAgentRole.ModelOptions[0].ModelId).IsEqualTo("model-a");
-                var roleEditor = settings.GetVisualDescendants().OfType<AgentRoleAssignmentEditor>().Single();
-                await Assert.That(roleEditor.DataContext).IsEqualTo(model.ApplicationChatAgentRole);
+                var roleEditors = settings.GetVisualDescendants().OfType<AgentRoleAssignmentEditor>().ToArray();
+                await Assert.That(roleEditors.Length).IsEqualTo(5);
+                await Assert.That(roleEditors.Select(editor => editor.DataContext).ToArray())
+                    .IsEquivalentTo(new object?[]
+                    {
+                        model.ApplicationChatAgentRole,
+                        model.ApplicationPrepareAgentRole,
+                        model.ApplicationValidationAgentRole,
+                        model.ApplicationDeveloperAgentRole,
+                        model.ApplicationReviewerAgentRole,
+                    });
                 var creditsToggle = settings.FindControl<ToggleSwitch>("AllowCreditsOverageSwitch");
                 await Assert.That(creditsToggle).IsNotNull();
                 await Assert.That(model.AllowCreditsOverage).IsFalse();
@@ -151,16 +160,24 @@ internal sealed class DesktopRuntimeSettingsTests
                 RuntimeKind.Codex,
                 "removed-model",
                 "xhigh");
-            var vm = new AgentRoleAssignmentViewModel(AgentRole.Chat, () => { });
+            var changeCount = 0;
+            var vm = new AgentRoleAssignmentViewModel(AgentRole.Chat, () => changeCount++);
 
             vm.Load([available,], savedAssignment, null, canInherit: false, isControlEnabled: true);
 
+            await Assert.That(changeCount).IsEqualTo(0);
             await Assert.That(vm.HasUnavailableSelection).IsTrue();
             await Assert.That(vm.UnavailableSelectionDiagnostic).IsNotNull();
+            await Assert.That(vm.Candidates[0].HasStatusWarning).IsTrue();
+            await Assert.That(vm.Candidates[0].StatusWarningText).IsNotNull();
+            await Assert.That(vm.Candidates[0].ShowExhaustedBadgeOnly).IsFalse();
             await Assert.That(vm.ModelOptions.Last().IsUnavailable).IsTrue();
             await Assert.That(vm.ModelOptions.Last().Label).Contains("removed-model");
             await Assert.That(vm.EffortOptions.Last().IsUnavailable).IsTrue();
             await Assert.That(vm.EffortOptions.Last().Label).Contains("xhigh");
+
+            var editor = new AgentRoleAssignmentEditor() { DataContext = vm, };
+            await Assert.That(editor.FindControl<TextBlock>("UnavailableSelectionWarningText")).IsNull();
 
             var preserved = vm.ToOverride();
             await Assert.That(preserved).IsNotNull();

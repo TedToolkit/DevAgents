@@ -1865,5 +1865,138 @@ internal sealed class TaskWorkflowExecutionTests
         await Assert.That(item.HasLatestEvidence).IsFalse();
         await Assert.That(item.HasMultipleAttempts).IsFalse();
     }
+
+    [Test]
+    public async Task PreparedTaskDeserializesWhenQueueOrderIsOmittedAsync()
+    {
+        const string json = """
+            {
+              "id": 5,
+              "revisions": [
+                {
+                  "revision": 1,
+                  "kind": "Documentation",
+                  "title": "Quickstart",
+                  "objective": "Write guide",
+                  "context": "Local test",
+                  "scope": ["docs/guide.md"],
+                  "constraints": [],
+                  "acceptanceCriteria": [
+                    { "id": "c1", "outcome": "Exists", "proof": "Test", "kind": "Outcome" }
+                  ],
+                  "targetBranch": "development",
+                  "planningRevision": "manual-draft",
+                  "sources": [],
+                  "prerequisites": [],
+                  "deliverable": "docs/guide.md",
+                  "isManual": true
+                }
+              ]
+            }
+            """;
+
+        var deserialized = System.Text.Json.JsonSerializer.Deserialize(
+            json,
+            DevAgents.Infrastructure.Tasks.TaskProjectJsonContext.Default.PreparedTask);
+        await Assert.That(deserialized).IsNotNull();
+        await Assert.That(deserialized!.Id).IsEqualTo(5);
+        await Assert.That(deserialized.QueueOrder).IsNull();
+    }
+
+    [Test]
+    public async Task WorkflowGuideDiagramCoversAllThreeProfilesAndButtonFlyoutAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            foreach (var profile in Enum.GetValues<TaskWorkflowProfile>())
+            {
+                var nodes = DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.NodesFor(profile);
+                await Assert.That(nodes.Count).IsGreaterThanOrEqualTo(5);
+                foreach (var node in nodes)
+                {
+                    _ = DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.PositionOf(profile, node);
+                    foreach (var target in DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.OutgoingTargets(profile, node))
+                    {
+                        var route = DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.Route(profile, node, target);
+                        await Assert.That(route.Count).IsGreaterThanOrEqualTo(2);
+                    }
+                }
+            }
+
+            var diagram = new DevAgents.Desktop.Views.TaskWorkflowDiagramView();
+            diagram.SelectProfile(TaskWorkflowProfile.Documentation);
+            await Assert.That(diagram.SelectedProfile).IsEqualTo(TaskWorkflowProfile.Documentation);
+            diagram.InspectNode(DevAgents.Desktop.Models.WorkflowGuideNodeId.Review);
+            await Assert.That(diagram.InspectedNode).IsEqualTo(DevAgents.Desktop.Models.WorkflowGuideNodeId.Review);
+
+            var workflowView = new DevAgents.Desktop.Views.TaskWorkflowView();
+            var guideButton = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.Button>(
+                workflowView, "WorkflowGuideButton");
+            await Assert.That(guideButton).IsNotNull();
+            await Assert.That(guideButton!.Flyout is DevAgents.Desktop.Controls.WorkspaceFlyout
+            {
+                Content: DevAgents.Desktop.Views.TaskWorkflowDiagramView,
+            }).IsTrue();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task LiveStageDurationRefreshesInPlaceWithoutRebuildingGroupsAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runningAttempt = new TaskWorkflowAttempt(
+                1,
+                TaskWorkflowAttemptState.Running,
+                TaskWorkflowActor.Agent,
+                DateTimeOffset.UtcNow.AddSeconds(-5),
+                null,
+                "manual-draft",
+                "Running",
+                []);
+            var stage = new TaskWorkflowStage(
+                1,
+                "Planning",
+                TaskWorkflowStageKind.Planning,
+                [runningAttempt,]);
+            var group = new DevAgents.Desktop.ViewModels.TaskWorkflowGroup(
+                0,
+                "Planning",
+                "Desc",
+                [new DevAgents.Desktop.ViewModels.TaskWorkflowStageItem(stage),]);
+
+            var stageRef = group.Stages[0];
+            var initialText = stageRef.DurationText;
+            await Task.Delay(1100).ConfigureAwait(true);
+            group.RefreshLiveDuration();
+
+            await Assert.That(ReferenceEquals(group.Stages[0], stageRef)).IsTrue();
+            await Assert.That(stageRef.DurationText).IsNotEqualTo(initialText);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task SelectingGroupClosesOpenTaskDetailAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var browser = new DevAgents.Desktop.ViewModels.WorkspaceBrowserViewModel(fixture.Service);
+            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            var def = CreateDefinition("Documentation", ["docs/guide.md",]);
+            var task = new PreparedTask(9, [def,], null);
+            browser.OpenTaskDetail(new TaskOverview(task, PreparedTaskStatus.Backlog, null, true, false, false, false, false));
+            await Assert.That(browser.IsTaskDetailOpen).IsTrue();
+
+            var group = browser.Groups[0];
+            browser.SelectGroupCommand.Execute(group);
+            await Assert.That(browser.IsTaskDetailOpen).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
 #pragma warning restore RCS1231
 }
