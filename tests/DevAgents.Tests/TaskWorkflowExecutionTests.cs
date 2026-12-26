@@ -1088,6 +1088,269 @@ internal sealed class TaskWorkflowExecutionTests
                 PreparedTaskStatus.Cancelled, null))).IsEqualTo(4);
     }
 
+    [Test]
+    public async Task TaskStatusPopupHeaderCountsDoNotUsePillBorderAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var card = new DevAgents.Desktop.Controls.StatusPopupCard()
+            {
+                Title = "All active tasks",
+                CountText = "3",
+                IsHeaderInteractive = true,
+            };
+            var window = new Avalonia.Controls.Window() { Content = card, Width = 320, Height = 160, };
+            try
+            {
+                window.Show();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                var interactiveCount = Avalonia.VisualTree.VisualExtensions
+                    .GetVisualDescendants(card)
+                    .OfType<Avalonia.Controls.TextBlock>()
+                    .Single(text => text.Name == "InteractiveCount");
+                await Assert.That(interactiveCount.IsVisible).IsTrue();
+                await Assert.That(interactiveCount.Text).IsEqualTo("3");
+                await Assert.That(interactiveCount.Parent is Avalonia.Controls.Border border
+                    && border.Classes.Contains("usageStatusPill")).IsFalse();
+                return true;
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TaskWorkflowViewOmitsRequestsAndControlHistoryAndWrapsStageTitleAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var taskService = new TaskPreparationService(
+            fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var now = DateTimeOffset.UtcNow;
+        var def = CreateDefinition("Documentation", ["docs/guide.md",]);
+        var stage = new TaskWorkflowStage(
+            1,
+            "Task Completeness Validation",
+            TaskWorkflowStageKind.Validation,
+            [
+                new TaskWorkflowAttempt(
+                    1, TaskWorkflowAttemptState.Failed, TaskWorkflowActor.Agent, now, now, "manual-draft", "Failed", []),
+            ]);
+        var task = new PreparedTask(
+            5,
+            [def,],
+            1,
+            WorkflowRevisions:
+            [
+                new TaskWorkflowRevision(1, 1, [stage,], [], TaskWorkflowProfile.Documentation),
+            ]);
+        var overview = new TaskOverview(
+            task, PreparedTaskStatus.Ready, null, CanQueue: true, CanPause: true, CanCancel: true);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var browser = new DevAgents.Desktop.ViewModels.WorkspaceBrowserViewModel(fixture.Service, tasks: taskService);
+            var view = new DevAgents.Desktop.Views.TaskWorkflowView() { DataContext = browser, };
+            var window = new Avalonia.Controls.Window() { Content = view, Width = 780, Height = 520, };
+            try
+            {
+                window.Show();
+                browser.OpenTaskDetail(overview);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                var expanders = Avalonia.VisualTree.VisualExtensions
+                    .GetVisualDescendants(view)
+                    .OfType<Avalonia.Controls.Expander>()
+                    .Select(exp => exp.Header?.ToString() ?? "")
+                    .ToArray();
+                await Assert.That(expanders.Contains(DevAgents.Desktop.Localization.Tasks.Requests)).IsFalse();
+                await Assert.That(expanders.Contains(DevAgents.Desktop.Localization.Tasks.ControlHistory)).IsFalse();
+
+                var card = Avalonia.VisualTree.VisualExtensions
+                    .GetVisualDescendants(view)
+                    .OfType<Avalonia.Controls.Button>()
+                    .Single(btn => btn.Classes.Contains("workflowCard"));
+                var titleText = Avalonia.VisualTree.VisualExtensions
+                    .GetVisualDescendants(card)
+                    .OfType<Avalonia.Controls.TextBlock>()
+                    .First(tb => tb.FontWeight == Avalonia.Media.FontWeight.SemiBold);
+                await Assert.That(titleText.TextWrapping).IsEqualTo(Avalonia.Media.TextWrapping.Wrap);
+                await Assert.That(titleText.TextTrimming).IsEqualTo(Avalonia.Media.TextTrimming.CharacterEllipsis);
+                await Assert.That(titleText.MaxLines).IsEqualTo(2);
+                return true;
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task FailedValidationDoesNotAppendDuplicateExecutionErrorStageAndAllowsManualRetryAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (req.Prompt.Contains("Task Completeness", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("The saved model is unavailable.");
+            }
+
+            return Task.FromResult(CompletedResult("{}"));
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var created = await tasks.CreateManualTaskAsync(
+            fixture.Root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Write guide",
+                "Documentation",
+                "Create user guide",
+                "Repository documentation update.",
+                ["docs/guide.md",],
+                ["Keep concise",],
+                [new TaskCriterion("c1", "docs/guide.md exists", "Markdown link check", TaskCriterionKind.Outcome),],
+                "main",
+                "Updated docs/guide.md"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+
+        var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var overview = view.Tasks.Single(t => t.Task.Id == created.Id);
+        var rev = overview.Task.WorkflowRevisions![^1];
+        await Assert.That(rev.Stages.Count).IsEqualTo(1);
+        await Assert.That(rev.Stages[0].Kind).IsEqualTo(TaskWorkflowStageKind.Validation);
+        await Assert.That(rev.Stages[0].Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Failed);
+        await Assert.That(overview.CanQueue).IsTrue();
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(overview))
+            .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Failed);
+    }
+
+    [Test]
+    public async Task AggregateRunningStatusAndTaskBreadcrumbsWorkEndToEndAsync()
+    {
+        var def = CreateDefinition("Documentation", ["docs/guide.md",]);
+        var now = DateTimeOffset.UtcNow;
+        var runningTask = new PreparedTask(
+            5,
+            [def,],
+            1,
+            ControlHistory: [new(TaskControlAction.Start, now, 1),]);
+        var selection = new DevAgents.Desktop.Models.TaskSelectionKey(
+            "C:\\repo",
+            Guid.NewGuid(),
+            new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 1),
+            5);
+        var agg = new DevAgents.Desktop.Models.AggregateTaskItem(
+            "repo",
+            "repo",
+            "owner/repo",
+            runningTask,
+            selection,
+            new CommunityToolkit.Mvvm.Input.RelayCommand(() => { }),
+            IsRunning: true);
+
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(agg))
+            .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Running);
+        await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.PrimaryAction(agg))
+            .IsEqualTo(TaskControlAction.Pause);
+
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var store = new FileTaskRepository();
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var taskService = new TaskPreparationService(
+            fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+        var created = await taskService.CreateManualTaskAsync(
+            fixture.Root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Sample manual task",
+                "Documentation",
+                "Objective",
+                "Context",
+                ["docs/guide.md",],
+                [],
+                [new TaskCriterion("c1", "Outcome", "Proof", TaskCriterionKind.Outcome),],
+                "main",
+                "Deliverable"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new DevAgents.Desktop.ViewModels.WorkspaceViewModel(
+                new DesktopChatFixture(),
+                runtime,
+                new DevAgents.Application.EngineeringTools.EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                taskService);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            var rootNode = model.Browser.NavigationRoots
+                .OfType<DevAgents.Desktop.ViewModels.WorkspaceRootNode>()
+                .Single();
+            var entry = rootNode.Groups.SelectMany(g => g.AllProjects).Single();
+            await model.Browser.NavigateBreadcrumbAsync(rootNode, entry, 1, taskId: created.Id).ConfigureAwait(true);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            await Assert.That(model.Browser.IsTaskDetailOpen).IsTrue();
+            await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(created.Id);
+
+            var crumbs = model.HeaderBreadcrumbs;
+            var tasksCrumb = crumbs.First(c => c.Label == DevAgents.Desktop.Localization.Nav.Tasks);
+            var taskCrumb = crumbs.First(c => c.Label == created.DisplayReference);
+            var detailTabCrumb = crumbs[^1];
+
+            await Assert.That(taskCrumb.Siblings is not null).IsTrue();
+            var siblingTasks = await taskCrumb.Siblings!().ConfigureAwait(true);
+            await Assert.That(siblingTasks.Count).IsGreaterThanOrEqualTo(1);
+
+            await Assert.That(detailTabCrumb.Siblings is not null).IsTrue();
+            var tabChoices = await detailTabCrumb.Siblings!().ConfigureAwait(true);
+            var workflowChoice = tabChoices.Single(c => c.Label == DevAgents.Desktop.Localization.Tasks.Workflow);
+            workflowChoice.Navigate!.Execute(null);
+            await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(4);
+
+            tasksCrumb.Navigate!.Execute(null);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.Browser.IsTaskDetailOpen).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private static async Task<PreparedTask> CreateAndValidateManualDocTaskAsync(
         TaskPreparationService tasks, string root, Guid projectStateId, RepositoryIdentity project)
     {
@@ -1218,6 +1481,14 @@ internal sealed class TaskWorkflowExecutionTests
             }
 
             return Task.FromResult(new TaskVerificationOutcome(true, "All checks passed.", "verify-pass"));
+        }
+    }
+
+    private sealed class StubPassenger : DevAgents.Application.EngineeringTools.IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
         }
     }
 }

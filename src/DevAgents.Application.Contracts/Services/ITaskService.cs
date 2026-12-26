@@ -49,6 +49,11 @@ public interface ITaskService
         }
     }
 
+    bool IsTaskRunning(in Guid projectStateId, int taskId)
+    {
+        return false;
+    }
+
     Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken);
 
     Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,

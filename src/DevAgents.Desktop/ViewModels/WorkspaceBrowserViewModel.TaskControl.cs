@@ -221,9 +221,13 @@ internal sealed partial class WorkspaceBrowserViewModel
             if (CurrentSettingsScope() == scope)
             {
                 SetPreparationMessage(Localization.Tasks.ActionsApplied, DiagnosticSeverity.Info);
-                if (action == TaskControlAction.Start && IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
+                if (action == TaskControlAction.Start)
                 {
-                    TaskDetailTab = 4;
+                    MarkTaskStartedLocally(key);
+                    if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
+                    {
+                        TaskDetailTab = 4;
+                    }
                 }
             }
         }
@@ -299,6 +303,88 @@ internal sealed partial class WorkspaceBrowserViewModel
                 RefreshTaskControlAvailability();
             }
         }
+    }
+
+    private void MarkTaskStartedLocally(TaskSelectionKey key)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (IsAggregateScope)
+        {
+            AggregateTasks = AggregateTasks.Select(item =>
+            {
+                if (item.Selection != key)
+                {
+                    return item;
+                }
+
+                var updatedTask = item.Task with
+                {
+                    QueueOrder = item.Task.QueueOrder ?? 1,
+                    ControlHistory =
+                    [
+                        .. item.Task.ControlHistory ?? [],
+                        new(TaskControlAction.Start, now, item.Task.Current.Revision),
+                    ],
+                };
+                return item with { Task = updatedTask, IsRunning = true, };
+            }).ToArray();
+            RefreshAggregateTaskFilter();
+            RefreshTaskStatusSummary();
+            return;
+        }
+
+        var changed = false;
+        var updatedRows = ProjectTasks.Select(item =>
+        {
+            if (SelectionKey(item) != key)
+            {
+                return item;
+            }
+
+            changed = true;
+            var updatedTask = item.Task with
+            {
+                QueueOrder = item.Task.QueueOrder ?? 1,
+                ControlHistory =
+                [
+                    .. item.Task.ControlHistory ?? [],
+                    new(TaskControlAction.Start, now, item.Task.Current.Revision),
+                ],
+            };
+            return item with
+            {
+                Task = updatedTask,
+                Status = PreparedTaskStatus.Ready,
+                Blocker = null,
+                CanQueue = false,
+                CanPause = true,
+                CanCancel = true,
+                IsRunning = true,
+            };
+        }).ToArray();
+        if (!changed)
+        {
+            return;
+        }
+
+        IsRestoringTaskSelection = true;
+        try
+        {
+            ProjectTasks = updatedRows;
+            if (SelectedTask is { } selected && SelectionKey(selected) == key)
+            {
+                SelectedTask = updatedRows.FirstOrDefault(item => SelectionKey(item) == key);
+            }
+
+            RefreshProjectTaskRows();
+        }
+        finally
+        {
+            IsRestoringTaskSelection = false;
+        }
+
+        RefreshTaskStatusSummary();
+        RefreshTaskControlAvailability();
     }
 
     public string TaskDefinitionEditDisabledReason

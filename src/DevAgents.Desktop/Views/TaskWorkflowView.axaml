@@ -2,7 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
-             xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
@@ -84,7 +83,8 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:TaskWorkflowStageItem">
-                                                <Button Classes="workflowCard" Classes.selected="{Binding IsSelected}" Width="158"
+                                                <Button Classes="workflowCard" Classes.selected="{Binding IsSelected}" Width="188"
+                                                    Padding="10,8" HorizontalContentAlignment="Stretch"
                                                     AutomationProperties.Name="{Binding Stage.Title}"
                                                     Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowStageCommand}"
                                                     CommandParameter="{Binding .}">
@@ -95,10 +95,10 @@
                                                             <TextBlock Text="{Binding Latest.Summary}" TextWrapping="Wrap" IsVisible="{Binding HasAttempts}" />
                                                         </StackPanel>
                                                     </ToolTip.Tip>
-                                                    <StackPanel Spacing="2">
+                                                    <StackPanel Spacing="3" Width="168">
                                                         <Grid ColumnDefinitions="17,*" ColumnSpacing="5">
-                                                            <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding KindBrush}" Width="16" Height="16" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                                            <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding KindBrush}" Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" FontWeight="SemiBold" />
                                                         </Grid>
                                                         <WrapPanel ItemSpacing="6" LineSpacing="2">
                                                             <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" FontSize="12" />
@@ -129,76 +129,6 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </StackPanel>
-                </Expander>
-
-                <Expander Header="{DynamicResource Loc.Tasks.Requests}">
-                    <StackPanel Spacing="6">
-                        <ItemsControl ItemsSource="{Binding TaskPreparationHistory}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="models:TaskPreparationItem">
-                                    <Expander Header="{Binding SourceLabel}" IsExpanded="True" Margin="0,4">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock Text="{Binding Request.Status, Converter={StaticResource TaskPresentation}}" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding Request.Rationale}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Request.Diagnostic}" TextWrapping="Wrap" Classes="muted" />
-                                            <ItemsControl ItemsSource="{Binding Request.InputAttempts}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="dto:PreparationInputAttempt">
-                                                        <Expander Header="{Binding CapturedAt, StringFormat='{}{0:g}'}" Margin="0,3">
-                                                            <ItemsControl ItemsSource="{Binding Sources}">
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate x:DataType="dto:PreparationIssueInput">
-                                                                        <StackPanel Spacing="4" Margin="0,4">
-                                                                            <WrapPanel ItemSpacing="6">
-                                                                                <TextBlock Text="{Binding IssueId, StringFormat='#{0}'}" FontWeight="SemiBold" />
-                                                                                <TextBlock Text="{Binding Annotation.Revision, StringFormat='r{0}'}" Classes="muted" IsVisible="{Binding Annotation, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                                                            </WrapPanel>
-                                                                            <SelectableTextBlock Text="{Binding Annotation.DisplayMarkdown}" TextWrapping="Wrap" />
-                                                                        </StackPanel>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </Expander>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                            <ItemsControl ItemsSource="{Binding Request.Attempts}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="dto:PreparationAttempt">
-                                                        <StackPanel Margin="0,3" Spacing="3">
-                                                            <TextBlock Text="{Binding StartedAt, StringFormat='{}{0:g}'}" FontWeight="SemiBold" />
-                                                            <WrapPanel ItemSpacing="7">
-                                                                <TextBlock Text="{Binding Runtime}" />
-                                                                <TextBlock Text="{Binding ModelId}" Classes="muted" />
-                                                                <TextBlock Text="{Binding RunId}" Classes="muted" />
-                                                            </WrapPanel>
-                                                            <TextBlock Text="{Binding Diagnostic}" TextWrapping="Wrap" />
-                                                        </StackPanel>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Expander>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                    </StackPanel>
-                </Expander>
-                <Expander Header="{DynamicResource Loc.Tasks.ControlHistory}">
-                    <StackPanel Spacing="4">
-                        <ItemsControl ItemsSource="{Binding SelectedTask.Task.ControlHistory}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="dto:TaskControlEvent">
-                                    <WrapPanel ItemSpacing="8" Margin="0,4">
-                                        <TextBlock Text="{Binding At, StringFormat='{}{0:g}'}" Classes="muted" />
-                                        <TextBlock Text="{Binding Action}" FontWeight="SemiBold" />
-                                    </WrapPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
                     </StackPanel>
                 </Expander>
             </StackPanel>

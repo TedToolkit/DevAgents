@@ -87,6 +87,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         return service;
     }
 
+    public bool IsTaskRunning(in Guid projectStateId, int taskId)
+    {
+        return workflowCoordinator?.IsRunning(projectStateId, taskId) == true;
+    }
+
     internal async Task<TaskPreparation> ClarifyAsync(ChatContext scope, Guid messageId, string text, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -1430,7 +1435,9 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 return prereqState.HasPendingPrerequisites
                     ? new(task, PreparedTaskStatus.Blocked, "Prerequisite outcomes are outstanding.",
                         CanQueue: false, CanPause: false, CanCancel: true, IsRunning: isRunning)
-                    : new(task, PreparedTaskStatus.Ready, null, false, true, true, IsRunning: isRunning);
+                    : new(task, PreparedTaskStatus.Ready, null,
+                        CanQueue: TaskWorkflowValidation.HasFailedAttempt(task), CanPause: true, CanCancel: true,
+                        IsRunning: isRunning);
             }
 
             TaskWorkspaceContext context;

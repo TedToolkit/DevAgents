@@ -54,6 +54,17 @@ internal static class TaskStatusPresentation
         };
     }
 
+    internal static TaskDisplayStatus Resolve(AggregateTaskItem item)
+    {
+        var resolved = Resolve(item.Task);
+        if (item.IsRunning && resolved is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done or TaskDisplayStatus.Blocked))
+        {
+            return TaskDisplayStatus.Running;
+        }
+
+        return resolved;
+    }
+
     internal static TaskDisplayStatus Resolve(PreparedTask task, IReadOnlyList<PreparedTask>? projectTasks = null)
     {
         if (task.LastControlAction == TaskControlAction.Cancel)
@@ -135,7 +146,7 @@ internal static class TaskStatusPresentation
         var status = row switch
         {
             TaskOverview overview => Resolve(overview),
-            AggregateTaskItem aggregate => Resolve(aggregate.Task),
+            AggregateTaskItem aggregate => Resolve(aggregate),
             PreparedTask task => Resolve(task),
             TaskDisplayStatus display => display,
             _ => (TaskDisplayStatus?)null,
@@ -148,7 +159,7 @@ internal static class TaskStatusPresentation
         var status = row switch
         {
             TaskOverview overview => Resolve(overview),
-            AggregateTaskItem aggregate => Resolve(aggregate.Task),
+            AggregateTaskItem aggregate => Resolve(aggregate),
             PreparedTask task => Resolve(task),
             TaskDisplayStatus display => display,
             _ => (TaskDisplayStatus?)null,

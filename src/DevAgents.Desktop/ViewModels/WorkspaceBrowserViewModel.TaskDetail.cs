@@ -1028,9 +1028,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         RefreshTaskControlAvailability();
     }
 
+    private long _taskNavigationVersion;
+
     [RelayCommand]
     internal void OpenTaskDetail(TaskOverview task)
     {
+        _taskNavigationVersion++;
         FlushTaskDefinitionAutoSaveImmediate();
         if (IsIssueDetailOpen)
         {
@@ -1139,6 +1142,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private void CloseTaskDetail()
     {
+        _taskNavigationVersion++;
         FlushTaskDefinitionAutoSaveImmediate();
         ResetTaskDetail();
         RecordNavigation();

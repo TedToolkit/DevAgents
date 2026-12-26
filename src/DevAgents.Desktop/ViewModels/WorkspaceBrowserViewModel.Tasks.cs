@@ -777,7 +777,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 foreach (var item in AggregateTasks)
                 {
                     var siblings = projectGroups.GetValueOrDefault(item.Selection.ProjectStateId);
-                    var status = TaskStatusPresentation.Resolve(item.Task, siblings);
+                    var status = item.IsRunning
+                        ? TaskStatusPresentation.Resolve(item)
+                        : TaskStatusPresentation.Resolve(item.Task, siblings);
                     counts[status] = counts.GetValueOrDefault(status) + 1;
                     if (TaskStatusPresentation.IsArchived(status))
                     {

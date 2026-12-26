@@ -1778,6 +1778,14 @@ public sealed partial class TaskWorkflowExecutionCoordinator(
                 return;
             }
 
+            var hasRecordedFailure = latest.Stages
+                .Concat(latest.Slices.SelectMany(slice => slice.Stages))
+                .Any(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Failed);
+            if (hasRecordedFailure)
+            {
+                return;
+            }
+
             var nextStageId = latest.Stages.Concat(latest.Slices.SelectMany(slice => slice.Stages))
                 .Select(stage => stage.Id)
                 .DefaultIfEmpty(0)

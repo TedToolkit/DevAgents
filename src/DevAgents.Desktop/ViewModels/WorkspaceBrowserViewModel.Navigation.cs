@@ -141,20 +141,57 @@ internal sealed partial class WorkspaceBrowserViewModel
         Services.WorkspaceNavigationBuilder.Reconcile(NavigationRoots, visible);
     }
 
-    internal Task NavigateBreadcrumbAsync(WorkspaceRootNode owner, object item, int tab, ObservedIssue? issue = null)
+    internal Task NavigateBreadcrumbAsync(
+        WorkspaceRootNode owner, object item, int tab, ObservedIssue? issue = null, int? taskId = null)
     {
         return WithNavigationHistoryAsync(async () =>
         {
+            var navVersion = ++_taskNavigationVersion;
             var expected = (item as WorkspaceProjectEntry)?.Project?.Registration;
-            if (!await ActivateNavigationAsync(item, owner, expected).ConfigureAwait(true))
+            if (!await ActivateNavigationAsync(item, owner, expected).ConfigureAwait(true)
+                || _taskNavigationVersion != navVersion)
             {
                 return;
             }
 
             SelectedProjectTab = tab;
-            if (issue is null || expected is null || !SameWorkspacePath(RootDirectory, owner.Path)
+            if (issue is null && taskId is null)
+            {
+                ResetIssueDetail();
+                ResetTaskDetail();
+                return;
+            }
+
+            if (expected is null || !SameWorkspacePath(RootDirectory, owner.Path)
                 || SelectedProject?.Registration.Identity != expected.Identity
                 || SelectedProject.Registration.ProjectStateId != expected.ProjectStateId)
+            {
+                return;
+            }
+
+            if (taskId is { } targetTaskId)
+            {
+                if (ProjectTasks.All(row => row.Task.Id != targetTaskId))
+                {
+                    await LoadTaskDataAsync(reuse: true).ConfigureAwait(true);
+                    if (_taskNavigationVersion != navVersion
+                        || !SameWorkspacePath(RootDirectory, owner.Path)
+                        || SelectedProject?.Registration.Identity != expected.Identity
+                        || SelectedProject.Registration.ProjectStateId != expected.ProjectStateId)
+                    {
+                        return;
+                    }
+                }
+
+                if (ProjectTasks.FirstOrDefault(row => row.Task.Id == targetTaskId) is { } targetTask)
+                {
+                    OpenTaskDetail(targetTask);
+                }
+
+                return;
+            }
+
+            if (issue is null)
             {
                 return;
             }

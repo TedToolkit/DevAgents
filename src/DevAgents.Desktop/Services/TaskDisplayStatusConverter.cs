@@ -25,7 +25,7 @@ internal sealed class TaskDisplayStatusConverter : IValueConverter
             TaskOverview overview => TaskStatusPresentation.Resolve(overview),
             PreparedTask task => TaskStatusPresentation.Resolve(task),
             TaskDisplayStatus status => status,
-            AggregateTaskItem item => TaskStatusPresentation.Resolve(item.Task),
+            AggregateTaskItem item => TaskStatusPresentation.Resolve(item),
             _ => (TaskDisplayStatus?)null,
         };
         return parameter switch
