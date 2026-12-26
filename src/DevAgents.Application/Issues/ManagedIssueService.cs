@@ -8,6 +8,7 @@
 using System.Text.Json;
 using System.Text.Json.Schema;
 
+using DevAgents.Agents;
 using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Chat;
@@ -584,10 +585,8 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssu
             {ownerGuidance}
             """;
         await workspace.CheckChatTextAsync(scope, prompt, cancellationToken).ConfigureAwait(false);
-        var schema = IssueDefinitionJsonContext.Default.IssueDefinitionDraft.GetJsonSchemaAsNode(
-            new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
-        using var schemaDocument = JsonDocument.Parse(schema.ToJsonString());
-        var result = await agents.AnalyzeAsync(directory, prompt, null, schemaDocument.RootElement.Clone(), null, cancellationToken,
+        var schema = StrictJsonSchemaBuilder.Build(IssueDefinitionJsonContext.Default.IssueDefinitionDraft);
+        var result = await agents.AnalyzeAsync(directory, prompt, null, schema, null, cancellationToken,
                 usesInteractiveSlot, priority: usesInteractiveSlot
                     ? Agents.AgentExecutionPriority.Interactive
                     : Agents.AgentExecutionPriority.UserAction)

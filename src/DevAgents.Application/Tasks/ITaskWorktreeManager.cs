@@ -27,7 +27,7 @@ public interface ITaskWorktreeManager
 
     Task<TaskCheckpointCommitResult> CommitCheckpointAsync(
         string worktreePath, string message, IReadOnlyList<string>? allowedPaths, bool documentationOnly,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, TaskGitCommitIdentity? identity = null);
 
     Task<string> GetDiffStatAsync(
         string worktreePath, string baseCommitSha, CancellationToken cancellationToken);

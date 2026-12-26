@@ -8,6 +8,7 @@
 using System.Text.Json;
 using System.Text.Json.Schema;
 
+using DevAgents.Agents;
 using DevAgents.Agents.Prepare;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
@@ -44,16 +45,14 @@ public sealed partial class TaskPreparationService
             outputLanguage,
             preparation.Granularity,
             JsonSerializer.Serialize(input, PlannerJsonContext.Default.BatchPlannerInput));
-        var schema = PlannerJsonContext.Default.BatchPlannerProposal.GetJsonSchemaAsNode(
-            new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
-        using var schemaDocument = JsonDocument.Parse(schema.ToJsonString());
+        var schema = StrictJsonSchemaBuilder.Build(PlannerJsonContext.Default.BatchPlannerProposal);
         var scope = new ChatContext(context.WorkspaceId, context.Registration.Identity, PreparationId: preparation.Id);
         await workspace.CheckChatTextAsync(scope, prompt, cancellationToken).ConfigureAwait(false);
         var started = time.GetUtcNow();
         var checkout = await workspace.OpenPlanningCheckoutAsync(context, cancellationToken).ConfigureAwait(false);
         await using var lifetime = checkout.ConfigureAwait(false);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Registration.Identity, AgentRole.Prepare);
-        var result = await agents.AnalyzeAsync(checkout.Directory, prompt, null, schemaDocument.RootElement.Clone(), null,
+        var result = await agents.AnalyzeAsync(checkout.Directory, prompt, null, schema, null,
             cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(result.FinalResponse))
         {

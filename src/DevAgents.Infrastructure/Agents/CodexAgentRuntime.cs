@@ -386,18 +386,24 @@ public sealed class CodexAgentRuntime(
 
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var observedCalls = new ConcurrentQueue<(string? Id, AgentToolCall Call)>();
+        var tokenUsageBox = new AtomicTokenUsageBox();
         var turnObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var observer = ObserveNativeChangesAsync(
-            codex, thread.Id, request, observedCalls, turnObserved, execution.Cancel, execution.Token);
+            codex, thread.Id, request, observedCalls, tokenUsageBox, turnObserved, execution.Cancel, execution.Token);
         try
         {
             return await ExecuteTurnAsync(
-                codex, thread, request, progress, observedCalls, turnObserved, execution.Token).ConfigureAwait(false);
+                codex, thread, request, progress, observedCalls, tokenUsageBox, turnObserved, execution.Token)
+                .ConfigureAwait(false);
         }
         finally
         {
             await execution.CancelAsync().ConfigureAwait(false);
             await observer.ConfigureAwait(false);
+            if (request.ArchiveSessionAfterCompletion && !string.IsNullOrWhiteSpace(thread.Id))
+            {
+                await TryArchiveThreadAsync(codex, thread.Id, _runtimeOptions.CleanupTimeout).ConfigureAwait(false);
+            }
         }
     }
 
@@ -406,6 +412,7 @@ public sealed class CodexAgentRuntime(
         string threadId,
         AgentRunRequest request,
         ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
+        AtomicTokenUsageBox tokenUsageBox,
         TaskCompletionSource turnObserved,
         Action cancel,
         CancellationToken cancellationToken)
@@ -448,6 +455,12 @@ public sealed class CodexAgentRuntime(
                 {
                     observedCalls.Enqueue((callId, toolCall));
                 }
+                else if (notification is ThreadTokenUsageUpdatedNotification tokenUsage
+                    && string.Equals(tokenUsage.ThreadId, threadId, StringComparison.Ordinal)
+                    && TryParseTokenUsage(tokenUsage.TokenUsage, out var parsedUsage))
+                {
+                    tokenUsageBox.Update(parsedUsage);
+                }
                 else if (notification is TurnCompletedNotification completedTurn
                     && string.Equals(completedTurn.ThreadId, threadId, StringComparison.Ordinal))
                 {
@@ -475,6 +488,7 @@ public sealed class CodexAgentRuntime(
         AgentRunRequest request,
         IProgress<AgentRunEvent>? progress,
         ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
+        AtomicTokenUsageBox tokenUsageBox,
         TaskCompletionSource turnObserved,
         CancellationToken cancellationToken)
     {
@@ -489,15 +503,17 @@ public sealed class CodexAgentRuntime(
         string? modelId = thread.Thread.Model ?? request.Preference.ModelId;
         var changed = false;
         var usageLimited = false;
+        string? streamErrorMessage = null;
         await foreach (var notification in turn.Events(cancellationToken).ConfigureAwait(false))
         {
             if (notification is AgentMessageDeltaNotification delta)
             {
                 progress?.Report(new AgentRunEvent(delta.Delta));
             }
-            else if (notification is ErrorNotification { WillRetry: false, } failure && IsUsageLimit(failure.Error))
+            else if (notification is ErrorNotification { WillRetry: false, } failure)
             {
-                usageLimited = true;
+                usageLimited |= IsUsageLimit(failure.Error);
+                streamErrorMessage ??= ExtractErrorDiagnostic(failure.Error);
             }
             else if (notification is ModelReroutedNotification rerouted)
             {
@@ -526,7 +542,11 @@ public sealed class CodexAgentRuntime(
 
         usageLimited |= result.Error is { } error && IsUsageLimit(error);
         var status = usageLimited ? AgentRunStatus.UsageLimited : MapStatus(result.Status);
-        var diagnostic = result.Status == "completed" ? null : "The native run did not complete successfully.";
+        var diagnostic = result.Status == "completed"
+            ? null
+            : (result.Error is { } resultError ? ExtractErrorDiagnostic(resultError) : null)
+                ?? streamErrorMessage
+                ?? "The native run did not complete successfully.";
         if (usageLimited)
         {
             diagnostic = "The native runtime reached a usage limit. Wait for confirmed recovery.";
@@ -539,7 +559,7 @@ public sealed class CodexAgentRuntime(
 
         return new AgentRunResult(Kind, modelId, request.Preference.ReasoningEffort ?? thread.Thread.ReasoningEffort?.Value,
             result.ThreadId, result.TurnId, changed ? AgentRunStatus.Failed : status, result.IsPartial || changed,
-            result.FinalResponse, calls, diagnostic);
+            result.FinalResponse, calls, diagnostic, tokenUsageBox.Current);
     }
 
     private static AgentToolCall[] CollectToolCalls(
@@ -600,6 +620,110 @@ public sealed class CodexAgentRuntime(
         return element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    }
+
+    internal static string? ExtractErrorDiagnostic(in JsonElement error)
+    {
+        if (error.ValueKind == JsonValueKind.String)
+        {
+            var text = error.GetString();
+            return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        }
+
+        if (error.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var message = ReadJsonString(error, "message");
+        var details = ReadJsonString(error, "additionalDetails") ?? ReadJsonString(error, "additional_details");
+        if (!string.IsNullOrWhiteSpace(message) && !string.IsNullOrWhiteSpace(details)
+            && !string.Equals(message.Trim(), details.Trim(), StringComparison.Ordinal))
+        {
+            return $"{message.Trim()} ({details.Trim()})";
+        }
+
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            return message.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(details))
+        {
+            return details.Trim();
+        }
+
+        var raw = error.GetRawText();
+        return string.IsNullOrWhiteSpace(raw) ? null : raw;
+    }
+
+    internal static bool TryParseTokenUsage(in JsonElement element, out AgentTokenUsage usage)
+    {
+        usage = default!;
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        var container = element.TryGetProperty("total", out var totalObj) && totalObj.ValueKind == JsonValueKind.Object
+            ? totalObj
+            : element;
+        var input = ReadJsonLong(container, "inputTokens", "input_tokens");
+        var cached = ReadJsonLong(container, "cachedInputTokens", "cached_input_tokens");
+        var output = ReadJsonLong(container, "outputTokens", "output_tokens");
+        var thinking = ReadJsonLong(container, "reasoningOutputTokens", "reasoning_output_tokens", "thinkingTokens", "thinking_tokens");
+        var total = ReadJsonLong(container, "totalTokens", "total_tokens");
+        if (input is null && cached is null && output is null && thinking is null && total is null)
+        {
+            return false;
+        }
+
+        usage = new(input, output, thinking, cached, total);
+        return true;
+    }
+
+    private static long? ReadJsonLong(in JsonElement element, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (element.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var val))
+            {
+                return val;
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task TryArchiveThreadAsync(CodexAppServerClient codex, string threadId, TimeSpan cleanupTimeout)
+    {
+        try
+        {
+            using var cleanup = new CancellationTokenSource(cleanupTimeout);
+            await codex.ArchiveThreadAsync(threadId, cleanup.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsConnectionFailure(exception) || exception is OperationCanceledException)
+        {
+            // Best-effort archival should never fail a completed stage.
+        }
+    }
+
+    private sealed class AtomicTokenUsageBox
+    {
+        private AgentTokenUsage? _current;
+
+        public AgentTokenUsage? Current
+        {
+            get
+            {
+                return Volatile.Read(ref _current);
+            }
+        }
+
+        public void Update(AgentTokenUsage value)
+        {
+            Volatile.Write(ref _current, value);
+        }
     }
 
     private static bool IsUsageLimit(in JsonElement error)

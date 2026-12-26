@@ -364,6 +364,8 @@ internal sealed class TaskWorkflowStateStore(
             ModelId = runResult?.ModelId ?? last.ModelId,
             SessionId = runResult?.SessionId ?? last.SessionId,
             RunId = runResult?.RunId ?? last.RunId,
+            ReasoningEffort = runResult?.ReasoningEffort ?? last.ReasoningEffort,
+            TokenUsage = runResult?.TokenUsage ?? last.TokenUsage,
         };
         return stage with { Attempts = [.. stage.Attempts.Take(stage.Attempts.Count - 1), settled,], };
     }

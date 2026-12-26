@@ -8,6 +8,7 @@
 using System.Text.Json;
 using System.Text.Json.Schema;
 
+using DevAgents.Agents;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
@@ -39,10 +40,8 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
             Existing Issue titles (duplicate assessment only):
             {issues}
             """;
-        var schemaNode = ChatJsonContext.Default.IssueAuthorProposal.GetJsonSchemaAsNode(
-            new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
-        using var schemaDocument = JsonDocument.Parse(schemaNode.ToJsonString());
-        var run = await agents.AnalyzeAsync(project.Directory, prompt, null, schemaDocument.RootElement.Clone(), null, cancellationToken)
+        var schema = StrictJsonSchemaBuilder.Build(ChatJsonContext.Default.IssueAuthorProposal);
+        var run = await agents.AnalyzeAsync(project.Directory, prompt, null, schema, null, cancellationToken)
             .ConfigureAwait(false);
         if (run.Status != AgentRunStatus.Completed || run.IsPartial || string.IsNullOrWhiteSpace(run.FinalResponse)
             || !run.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed))

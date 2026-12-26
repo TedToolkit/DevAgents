@@ -200,6 +200,7 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
             AllowedEffects = request.Permit?.GrantedEffects ?? prepared.AllowedEffects,
             ResumeSessionId = request.ResumeSessionId,
             StallTimeout = effectiveStall,
+            ArchiveSessionAfterCompletion = !request.IsInteractive,
         };
     }
 

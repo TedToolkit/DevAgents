@@ -44,6 +44,7 @@ public static class DocumentationSlicePromptBuilder
             .AppendLine("Frame rule: ONLY modify documentation files within the authorized target paths.")
             .AppendLine("Do NOT modify production code, tests, or `.devagents/`.")
             .AppendLine("Do NOT run git commit, push, or PR commands—the deterministic Harness handles commits and verification.")
+            .AppendLine("End your response with one line: `COMMIT_MESSAGE: docs(<scope>): <concise subject>` summarizing the file change.")
             .AppendLine()
             .AppendLine("Language requirements:")
             .AppendLine(CultureInfo.InvariantCulture,

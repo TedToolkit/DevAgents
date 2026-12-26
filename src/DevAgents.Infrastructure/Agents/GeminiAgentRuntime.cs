@@ -234,6 +234,14 @@ public sealed partial class GeminiAgentRuntime(
                 progress?.Report(new AgentRunEvent(runResult.FinalResponse));
             }
 
+            if (request.ArchiveSessionAfterCompletion && resolved.IsAntigravityCli
+                && !string.IsNullOrWhiteSpace(runResult.SessionId))
+            {
+                await TryCleanAgyConversationAsync(
+                    resolved.Path, runResult.SessionId, request.WorkingDirectory,
+                    request.CredentialVariable, request.ProfileDirectory).ConfigureAwait(false);
+            }
+
             return runResult;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -466,6 +474,24 @@ public sealed partial class GeminiAgentRuntime(
         }
 
         return null;
+    }
+
+    private async Task TryCleanAgyConversationAsync(
+        string executable, string sessionId, string workingDirectory, string? credentialVariable,
+        string? profileDirectory)
+    {
+        try
+        {
+            using var cleanup = new CancellationTokenSource(_runtimeOptions.CleanupTimeout);
+            _ = await RunProcessAsync(
+                executable, [.. options.PrefixArguments, "conversations", "clean", "--yes", sessionId,],
+                workingDirectory, credentialVariable, profileDirectory, cleanup.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception)
+            || exception is OperationCanceledException)
+        {
+            // Best-effort conversation archive/cleanup should never fail a completed stage.
+        }
     }
 
     private static ProcessStartInfo CreateStartInfo(

@@ -224,13 +224,11 @@ public sealed partial class TaskPreparationService
             await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
             var outputLanguage = ResolveProjectOutputLanguage(project);
             var prompt = TaskValidationPromptBuilder.Build(taskSnapshot.Current, outputLanguage);
-            var schema = AgentValidationJsonContext.Default.TaskValidationResponse.GetJsonSchemaAsNode(
-                new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
-            using var schemaDocument = JsonDocument.Parse(schema.ToJsonString());
+            var schema = StrictJsonSchemaBuilder.Build(AgentValidationJsonContext.Default.TaskValidationResponse);
             var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
                 ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
             result = await agents.AnalyzeAsync(
-                workingDirectory, prompt, null, schemaDocument.RootElement.Clone(), null,
+                workingDirectory, prompt, null, schema, null,
                 cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment,
                 priority: AgentExecutionPriority.UserAction).ConfigureAwait(false);
             RequireStructuredResponse(result, requirePassengerInspection: false, stageLabel: "Task completeness validation");
@@ -461,7 +459,9 @@ public sealed partial class TaskPreparationService
             runResult?.Runtime,
             runResult?.ModelId,
             runResult?.SessionId,
-            runResult?.RunId);
+            runResult?.RunId,
+            runResult?.ReasoningEffort,
+            runResult?.TokenUsage);
         stage = stage with { Attempts = [attempt,], };
         revisions.Add(new TaskWorkflowRevision(revisions.Count + 1, task.Current.Revision, [stage,], []));
 
@@ -512,6 +512,8 @@ public sealed partial class TaskPreparationService
                 ModelId = runResult?.ModelId,
                 SessionId = runResult?.SessionId,
                 RunId = runResult?.RunId,
+                ReasoningEffort = runResult?.ReasoningEffort,
+                TokenUsage = runResult?.TokenUsage,
             };
             var updatedStage = existingStage with
             {

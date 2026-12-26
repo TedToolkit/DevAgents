@@ -185,11 +185,9 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             Owner guidance:
             {guidance}
             """;
-        var schemaNode = PlannerJsonContext.Default.TaskDefinition.GetJsonSchemaAsNode(
-            new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
-        using var schemaDocument = JsonDocument.Parse(schemaNode.ToJsonString());
+        var schema = StrictJsonSchemaBuilder.Build(PlannerJsonContext.Default.TaskDefinition);
         await workspace.CheckChatTextAsync(scope, prompt, cancellationToken).ConfigureAwait(false);
-        var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schemaDocument.RootElement.Clone(), null,
+        var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schema, null,
             cancellationToken).ConfigureAwait(false);
         RequireCompletePlannerResult(result);
         await workspace.CheckChatTextAsync(scope, result.FinalResponse!, cancellationToken).ConfigureAwait(false);
@@ -1227,10 +1225,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             Authorized planning input (JSON):
             {JsonSerializer.Serialize(input, PlannerJsonContext.Default.PlannerInput)}
             """;
-        var schemaNode = PlannerJsonContext.Default.PlannerProposal.GetJsonSchemaAsNode(
-            new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
-        using var schemaDocument = JsonDocument.Parse(schemaNode.ToJsonString());
-        var schema = schemaDocument.RootElement.Clone();
+        var schema = StrictJsonSchemaBuilder.Build(PlannerJsonContext.Default.PlannerProposal);
         var scope = new ChatContext(context.WorkspaceId, context.Registration.Identity, PreparationId: preparation.Id);
         await workspace.CheckChatTextAsync(scope, prompt, cancellationToken).ConfigureAwait(false);
         var checkout = await workspace.OpenPlanningCheckoutAsync(context, cancellationToken).ConfigureAwait(false);

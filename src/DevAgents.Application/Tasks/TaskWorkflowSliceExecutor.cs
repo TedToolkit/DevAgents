@@ -61,13 +61,14 @@ internal sealed class TaskWorkflowSliceExecutor(
                 readOnlyFrame: false,
                 time.GetUtcNow());
 
+            var redStartedAt = time.GetUtcNow();
             workflow = await stateStore.AppendAttemptAsync(
                 projectStateId, project, checkout, task.Id, workflow.Revision, redStage.Id,
                 new TaskWorkflowAttempt(
                     redStage.Attempts.Count + 1,
                     TaskWorkflowAttemptState.Running,
                     TaskWorkflowActor.Agent,
-                    time.GetUtcNow(),
+                    redStartedAt,
                     null,
                     baseCommitSha,
                     $"Writing Red tests for {slice.Title}.",
@@ -112,12 +113,19 @@ internal sealed class TaskWorkflowSliceExecutor(
                 return (workflow, false, redVerify.FailureDigest ?? redVerify.Summary);
             }
 
+            var redFallback = string.Create(CultureInfo.InvariantCulture, $"test(task-&{task.Id}): {slice.Title}");
+            var redElapsed = (time.GetUtcNow() - redStartedAt).TotalSeconds;
+            var (redCommitMessage, redCleanSummary) = TaskGitCommitFormatter.FormatCommit(
+                redResult.FinalResponse, redFallback, redStage.Title, redStage.Attempts.Count,
+                AgentRole.TestEngineer, redResult, redElapsed);
+            var redIdentity = TaskGitCommitFormatter.CreateIdentity(AgentRole.TestEngineer, redResult);
             var redCommit = await worktrees.CommitCheckpointAsync(
                 worktreePath,
-                string.Create(CultureInfo.InvariantCulture, $"test(task-&{task.Id}): {slice.Title}"),
+                redCommitMessage,
                 null,
                 documentationOnly: false,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                redIdentity).ConfigureAwait(false);
             if (redCommit.FrameViolation is not null)
             {
                 workflow = await stateStore.CompleteAttemptAsync(
@@ -128,7 +136,7 @@ internal sealed class TaskWorkflowSliceExecutor(
             }
 
             redSessionId = redResult.SessionId;
-            redSummary = redResult.FinalResponse ?? redVerify.Summary;
+            redSummary = string.IsNullOrWhiteSpace(redCleanSummary) ? redVerify.Summary : redCleanSummary;
             workflow = await stateStore.CompleteAttemptAsync(
                 projectStateId, project, checkout, task.Id, workflow.Revision, redStage.Id,
                 TaskWorkflowAttemptState.Passed, redSummary,
@@ -158,13 +166,14 @@ internal sealed class TaskWorkflowSliceExecutor(
             readOnlyFrame: false,
             time.GetUtcNow());
 
+        var greenStartedAt = time.GetUtcNow();
         workflow = await stateStore.AppendAttemptAsync(
             projectStateId, project, checkout, task.Id, workflow.Revision, greenStage.Id,
             new TaskWorkflowAttempt(
                 greenStage.Attempts.Count + 1,
                 TaskWorkflowAttemptState.Running,
                 TaskWorkflowActor.Agent,
-                time.GetUtcNow(),
+                greenStartedAt,
                 null,
                 baseCommitSha,
                 $"Implementing Green code for {slice.Title}.",
@@ -207,12 +216,19 @@ internal sealed class TaskWorkflowSliceExecutor(
             return (workflow, false, greenVerify.FailureDigest ?? greenVerify.Summary);
         }
 
+        var greenFallback = string.Create(CultureInfo.InvariantCulture, $"feat(task-&{task.Id}): {slice.Title}");
+        var greenElapsed = (time.GetUtcNow() - greenStartedAt).TotalSeconds;
+        var (greenCommitMessage, greenCleanSummary) = TaskGitCommitFormatter.FormatCommit(
+            greenResult.FinalResponse, greenFallback, greenStage.Title, greenStage.Attempts.Count,
+            AgentRole.Developer, greenResult, greenElapsed);
+        var greenIdentity = TaskGitCommitFormatter.CreateIdentity(AgentRole.Developer, greenResult);
         var greenCommit = await worktrees.CommitCheckpointAsync(
             worktreePath,
-            string.Create(CultureInfo.InvariantCulture, $"feat(task-&{task.Id}): {slice.Title}"),
+            greenCommitMessage,
             null,
             documentationOnly: false,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            greenIdentity).ConfigureAwait(false);
         if (greenCommit.FrameViolation is not null)
         {
             workflow = await stateStore.CompleteAttemptAsync(
@@ -222,7 +238,7 @@ internal sealed class TaskWorkflowSliceExecutor(
             return (workflow, false, greenCommit.FrameViolation);
         }
 
-        var greenSummary = greenResult.FinalResponse ?? greenVerify.Summary;
+        var greenSummary = string.IsNullOrWhiteSpace(greenCleanSummary) ? greenVerify.Summary : greenCleanSummary;
         workflow = await stateStore.CompleteAttemptAsync(
             projectStateId, project, checkout, task.Id, workflow.Revision, greenStage.Id,
             TaskWorkflowAttemptState.Passed, greenSummary,
@@ -366,12 +382,20 @@ internal sealed class TaskWorkflowSliceExecutor(
             return (workflow, false, failure);
         }
 
+        var docFallback = string.Create(CultureInfo.InvariantCulture, $"docs(task-&{task.Id}): {slice.Title}");
+        var docElapsed = (time.GetUtcNow() - startedAt).TotalSeconds;
+        var docAttemptNumber = stage.Attempts.Count;
+        var (docCommitMessage, docCleanSummary) = TaskGitCommitFormatter.FormatCommit(
+            result.FinalResponse, docFallback, stage.Title, docAttemptNumber,
+            AgentRole.Developer, result, docElapsed);
+        var docIdentity = TaskGitCommitFormatter.CreateIdentity(AgentRole.Developer, result);
         var commit = await worktrees.CommitCheckpointAsync(
             worktreePath,
-            string.Create(CultureInfo.InvariantCulture, $"docs(task-&{task.Id}): {slice.Title}"),
+            docCommitMessage,
             targetFiles,
             documentationOnly: profile == TaskWorkflowProfile.Documentation,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            docIdentity).ConfigureAwait(false);
 
         if (commit.FrameViolation is not null)
         {
@@ -396,9 +420,9 @@ internal sealed class TaskWorkflowSliceExecutor(
             }
         }
 
-        var summary = string.IsNullOrWhiteSpace(result.FinalResponse)
+        var summary = string.IsNullOrWhiteSpace(docCleanSummary)
             ? $"Updated {commit.ChangedFiles.Count} file(s)."
-            : result.FinalResponse.Trim();
+            : docCleanSummary;
         var artifactRef = commit.HasChanges ? commit.CommitSha : (result.RunId ?? $"no-changes-{baseCommitSha}");
         var checkpointSummary =
             $"Checkpoint {TaskWorkflowDeliveryExecutor.ShortSha(commit.CommitSha)} ({commit.ChangedFiles.Count} file(s)).";

@@ -38,6 +38,7 @@ public static class CodeSlicePromptBuilder
             .AppendLine("Write failing unit/integration tests that express the slice's behavioral requirements.")
             .AppendLine("Frame rule: ONLY modify test files (`tests/`). Do NOT modify production source code.")
             .AppendLine("The tests MUST compile cleanly and fail on behavioral assertions (not build/fixture errors).")
+            .AppendLine("End your response with one line: `COMMIT_MESSAGE: test(<scope>): <concise subject>` summarizing the test change.")
             .AppendLine()
             .AppendLine(CultureInfo.InvariantCulture,
                 $"Write summary in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
@@ -72,6 +73,7 @@ public static class CodeSlicePromptBuilder
         sb.AppendLine("You are the Developer agent executing a TDD GREEN stage in an isolated worktree.")
             .AppendLine("Implement clean, minimal production code so the failing Red tests and regression checks pass.")
             .AppendLine("Frame rule: Do NOT weaken or delete existing test assertions to make tests pass.")
+            .AppendLine("End your response with one line: `COMMIT_MESSAGE: feat(<scope>): <concise subject>` summarizing the change.")
             .AppendLine()
             .AppendLine(CultureInfo.InvariantCulture,
                 $"Write summary in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")

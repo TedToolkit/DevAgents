@@ -710,9 +710,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             workflow.Profile ?? TaskWorkflowProfileClassifier.InferDefault(task.Current),
             priorReviewFindings,
             diffStat);
-        var schema = AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload.GetJsonSchemaAsNode(
-            new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
-        using var schemaDoc = JsonDocument.Parse(schema.ToJsonString());
+        var schema = StrictJsonSchemaBuilder.Build(AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload);
 
         var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Planning)
             ?? _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare)
@@ -725,7 +723,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         var progress = CreateThrottledProgress(projectStateId, project, task.Id, planningStage.Title);
 
         var result = await _agents.ExecuteStageAsync(
-            permit, prompt, progress, schemaDoc.RootElement.Clone(), null, roleAssignment, cancellationToken,
+            permit, prompt, progress, schema, null, roleAssignment, cancellationToken,
             stallTimeout: _defaultStallTimeout).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
@@ -925,9 +923,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         var contextMap = BuildContextMap(project, task.Current.TargetBranch, candidateSha, ProjectContextRole.Reviewer);
         var prompt = TaskReviewPromptBuilder.Build(
             task.Current, candidateSha, verificationSummary, diffStat, diffContent, contextMap, outputLanguage);
-        var schema = AgentReviewJsonContext.Default.TaskReviewPayload.GetJsonSchemaAsNode(
-            new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
-        using var schemaDoc = JsonDocument.Parse(schema.ToJsonString());
+        var schema = StrictJsonSchemaBuilder.Build(AgentReviewJsonContext.Default.TaskReviewPayload);
 
         var permit = new DispatchPermit(
             workspaceId, projectStateId, project, task.Id, task.Current.Revision, task.Current.TargetBranch,
@@ -935,7 +931,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             _time.GetUtcNow());
         var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Reviewer);
         var result = await _agents.ExecuteStageAsync(
-            permit, prompt, null, schemaDoc.RootElement.Clone(), null, roleAssignment, cancellationToken,
+            permit, prompt, null, schema, null, roleAssignment, cancellationToken,
             stallTimeout: _defaultStallTimeout).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)

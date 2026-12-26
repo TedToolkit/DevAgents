@@ -177,7 +177,7 @@ public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
 
     public async Task<TaskCheckpointCommitResult> CommitCheckpointAsync(
         string worktreePath, string message, IReadOnlyList<string>? allowedPaths, bool documentationOnly,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, TaskGitCommitIdentity? identity = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
@@ -201,7 +201,7 @@ public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
             throw new InvalidOperationException($"Failed to stage checkpoint changes: {add.Stderr.Trim()}");
         }
 
-        var commit = await RunGitAsync(worktreePath, ["commit", "-m", message, "--no-verify",], cancellationToken)
+        var commit = await RunGitAsync(worktreePath, ["commit", "-m", message, "--no-verify",], cancellationToken, identity)
             .ConfigureAwait(false);
         if (commit.ExitCode != 0)
         {
@@ -390,7 +390,8 @@ public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
     }
 
     private static async Task<(int ExitCode, string Stdout, string Stderr)> RunGitAsync(
-        string workingDirectory, IReadOnlyList<string> args, CancellationToken cancellationToken)
+        string workingDirectory, IReadOnlyList<string> args, CancellationToken cancellationToken,
+        TaskGitCommitIdentity? identity = null)
     {
         var startInfo = new ProcessStartInfo("git")
         {
@@ -408,10 +409,10 @@ public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
         }
 
         startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        startInfo.Environment["GIT_AUTHOR_NAME"] = "DevAgents";
-        startInfo.Environment["GIT_AUTHOR_EMAIL"] = "devagents@local";
-        startInfo.Environment["GIT_COMMITTER_NAME"] = "DevAgents";
-        startInfo.Environment["GIT_COMMITTER_EMAIL"] = "devagents@local";
+        startInfo.Environment["GIT_AUTHOR_NAME"] = identity?.AuthorName ?? "DevAgents";
+        startInfo.Environment["GIT_AUTHOR_EMAIL"] = identity?.AuthorEmail ?? "devagents@local";
+        startInfo.Environment["GIT_COMMITTER_NAME"] = identity?.CommitterName ?? "DevAgents";
+        startInfo.Environment["GIT_COMMITTER_EMAIL"] = identity?.CommitterEmail ?? "devagents@local";
 
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Could not start git process.");

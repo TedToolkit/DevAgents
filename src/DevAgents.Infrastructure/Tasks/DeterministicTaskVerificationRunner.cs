@@ -22,8 +22,6 @@ namespace DevAgents.Infrastructure.Tasks;
 [Singleton<ITaskVerificationRunner>]
 public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificationRunner
 {
-    private static readonly string[] _secretPrefixes = ["ghp_", "gho_", "glpat-", "sk-", "AKIA",];
-
     private static readonly string[] _clearedEnvironmentVariables =
     [
         "GITHUB_TOKEN",
@@ -156,7 +154,7 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
                 continue;
             }
 
-            if (_secretPrefixes.Any(prefix => line.Contains(prefix, StringComparison.Ordinal)))
+            if (SecretPattern().IsMatch(line))
             {
                 errors.Add(string.Create(CultureInfo.InvariantCulture,
                     $"secret pattern detected in `{relativeFile}` line {i + 1}."));
@@ -380,4 +378,9 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
 
     [GeneratedRegex(@"\[[^\]]*\]\(([^)\s]+)(?:\s+""[^""]*"")?\)", RegexOptions.CultureInvariant)]
     private static partial Regex MarkdownLinkPattern();
+
+    [GeneratedRegex(
+        @"(?<![A-Za-z0-9_-])(?:ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})(?![A-Za-z0-9_-])",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex SecretPattern();
 }

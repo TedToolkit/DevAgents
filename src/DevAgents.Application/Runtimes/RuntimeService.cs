@@ -315,6 +315,33 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return Task.FromResult(Publish(published));
     }
 
+    public Task<RuntimeSettingsState> SetProfileCreditsOverageAsync(
+        Guid profileId, bool allowCreditsOverage, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        RuntimeSettingsState published;
+        lock (_stateLock)
+        {
+            var index = _profiles.FindIndex(item => item.Id == profileId);
+            if (index < 0)
+            {
+                return Task.FromResult(State);
+            }
+
+            _profiles[index] = _profiles[index] with { AllowCreditsOverage = allowCreditsOverage, };
+            var isSelected = _state.Preference.SelectedProfileId == profileId;
+            var preference = _state.Preference with
+            {
+                AllowCreditsOverage = isSelected ? allowCreditsOverage : _state.Preference.AllowCreditsOverage,
+                Profiles = _profiles.ToArray(),
+            };
+            var writeError = TryPersistPreference(preference);
+            published = CreateState(writeError is null ? preference : _state.Preference, writeError);
+        }
+
+        return Task.FromResult(Publish(published));
+    }
+
     public Task<RuntimeSettingsState> SetPreferenceAsync(RuntimePreference preference, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(preference);
@@ -528,26 +555,30 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             resolved.Add((i, targetProfile, snapshot, effectivePreference));
         }
 
-        // Pass 2: allow credits overage if enabled and no candidate has included usage available.
-        if (currentState.Preference.AllowCreditsOverage)
+        // Pass 2: allow credits overage per candidate profile when enabled.
+        foreach (var entry in resolved)
         {
-            foreach (var entry in resolved)
+            var allowOverage = entry.Profile.AllowCreditsOverage ?? currentState.Preference.AllowCreditsOverage;
+            if (!allowOverage)
             {
-                var diagnostic = RuntimeDispatchPolicy.Evaluate(entry.Snapshot, entry.Preference, true, currentState.PreferenceError);
-                if (diagnostic is null && entry.Snapshot.AccountKey is not null)
-                {
-                    if (entry.Index > 0)
-                    {
-                        LogRoleFallback(
-                            roleAssignment.Role,
-                            primaryRuntime,
-                            entry.Preference.Runtime,
-                            entry.Preference.ModelId ?? "Default");
-                    }
+                continue;
+            }
 
-                    return (new AgentRunRequest(directory, prompt, entry.Preference, entry.Snapshot.AccountKey,
-                        true, schema, credentialVariable, entry.Profile.ProfileDirectory), entry.Index);
+            var candidatePreference = entry.Preference with { AllowCreditsOverage = true, };
+            var diagnostic = RuntimeDispatchPolicy.Evaluate(entry.Snapshot, candidatePreference, true, currentState.PreferenceError);
+            if (diagnostic is null && entry.Snapshot.AccountKey is not null)
+            {
+                if (entry.Index > 0)
+                {
+                    LogRoleFallback(
+                        roleAssignment.Role,
+                        primaryRuntime,
+                        candidatePreference.Runtime,
+                        candidatePreference.ModelId ?? "Default");
                 }
+
+                return (new AgentRunRequest(directory, prompt, candidatePreference, entry.Snapshot.AccountKey,
+                    true, schema, credentialVariable, entry.Profile.ProfileDirectory), entry.Index);
             }
         }
 
@@ -625,7 +656,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             var preference = new RuntimePreference(
                 candidate.Runtime,
                 SelectedProfileId: profile.Id,
-                AllowCreditsOverage: state.Preference.AllowCreditsOverage);
+                AllowCreditsOverage: profile.AllowCreditsOverage ?? state.Preference.AllowCreditsOverage);
             if (RuntimeDispatchPolicy.Evaluate(candidate, preference, true, state.PreferenceError) is null)
             {
                 return (profile, candidate, preference);
