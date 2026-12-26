@@ -157,42 +157,75 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
 
         try
         {
-            var prepared = await settings.PrepareRunAsync(
-                fullPath, request.Prompt, request.OutputSchema, request.CredentialVariable,
-                cancellationToken, request.RoleAssignment).ConfigureAwait(false);
             var effectiveStall = request.StallTimeout ?? (request.Priority == AgentExecutionPriority.Interactive
                 ? null
                 : _defaultNonInteractiveStallTimeout);
-            var runRequest = BuildRuntimeRequest(prepared, request, effectiveStall);
-            var result = await DispatchToRuntimeAsync(runRequest, request, effectiveStall, cancellationToken)
-                .ConfigureAwait(false);
+            var totalCandidates = request.RoleAssignment?.ResolveCandidates().Count ?? 1;
+            HashSet<int>? attempted = totalCandidates > 1 ? [] : null;
+            AgentRunResult? lastUsageLimited = null;
 
-            if (result.Status == AgentRunStatus.UsageLimited)
+            while (true)
             {
-                await settings.RecordUsageLimitAsync(runRequest.Preference.Runtime, runRequest.AccountKey).ConfigureAwait(false);
-                var fallbackPrepared = await settings.TryPrepareFallbackRunAsync(
-                    fullPath, request.Prompt, request.OutputSchema, request.CredentialVariable,
-                    runRequest.Preference.SelectedProfileId, cancellationToken).ConfigureAwait(false);
-                if (fallbackPrepared is not null)
+                AgentRunRequest prepared;
+                int candidateIndex;
+                try
                 {
-                    var fallbackRequest = BuildRuntimeRequest(fallbackPrepared, request, effectiveStall);
-                    result = await DispatchToRuntimeAsync(fallbackRequest, request, effectiveStall, cancellationToken)
+                    (prepared, candidateIndex) = await settings.PrepareRunWithCandidateAsync(
+                        fullPath, request.Prompt, request.OutputSchema, request.CredentialVariable,
+                        cancellationToken, request.RoleAssignment, attempted).ConfigureAwait(false);
+                }
+                catch (InvalidOperationException) when (lastUsageLimited is not null)
+                {
+                    return lastUsageLimited;
+                }
+
+                var runRequest = BuildRuntimeRequest(prepared, request, effectiveStall);
+                var result = await DispatchToRuntimeAsync(runRequest, request, effectiveStall, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (result.Status == AgentRunStatus.UsageLimited)
+                {
+                    await settings.RecordUsageLimitAsync(
+                        runRequest.Preference.Runtime, runRequest.AccountKey, runRequest.Preference.SelectedProfileId)
                         .ConfigureAwait(false);
-                    if (result.Status == AgentRunStatus.UsageLimited)
+                    if (attempted is not null)
                     {
-                        await settings.RecordUsageLimitAsync(
-                            fallbackRequest.Preference.Runtime, fallbackRequest.AccountKey).ConfigureAwait(false);
+                        attempted.Add(candidateIndex);
+                        if (attempted.Count < totalCandidates)
+                        {
+                            lastUsageLimited = result;
+                            continue;
+                        }
+                    }
+                    else if (request.RoleAssignment is null)
+                    {
+                        var fallbackPrepared = await settings.TryPrepareFallbackRunAsync(
+                            fullPath, request.Prompt, request.OutputSchema, request.CredentialVariable,
+                            runRequest.Preference.SelectedProfileId, cancellationToken).ConfigureAwait(false);
+                        if (fallbackPrepared is not null)
+                        {
+                            var fallbackRequest = BuildRuntimeRequest(fallbackPrepared, request, effectiveStall);
+                            result = await DispatchToRuntimeAsync(fallbackRequest, request, effectiveStall, cancellationToken)
+                                .ConfigureAwait(false);
+                            if (result.Status == AgentRunStatus.UsageLimited)
+                            {
+                                await settings.RecordUsageLimitAsync(
+                                    fallbackRequest.Preference.Runtime,
+                                    fallbackRequest.AccountKey,
+                                    fallbackRequest.Preference.SelectedProfileId).ConfigureAwait(false);
+                            }
+                        }
                     }
                 }
-            }
 
-            if (request.Permit is null)
-            {
-                LogAnalysisFinished((result.Status is AgentRunStatus.Completed or AgentRunStatus.Canceled) && !result.IsPartial
-                    ? LogLevel.Information : LogLevel.Warning, result.Runtime, result.Status, result.IsPartial);
-            }
+                if (request.Permit is null)
+                {
+                    LogAnalysisFinished((result.Status is AgentRunStatus.Completed or AgentRunStatus.Canceled) && !result.IsPartial
+                        ? LogLevel.Information : LogLevel.Warning, result.Runtime, result.Status, result.IsPartial);
+                }
 
-            return result;
+                return result;
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

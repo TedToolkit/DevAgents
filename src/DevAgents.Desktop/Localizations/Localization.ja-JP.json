@@ -119,7 +119,39 @@
     "RoleProject": "Project assistant: codebase Q&A, triage, and drafting Issues.",
     "RoleIssue": "Issue assistant: clarify requirements, risks, and prepare follow-up Issues.",
     "RoleTask": "Task assistant: refine fields, apply validation suggestions, or revise this Task.",
-    "RolePreparation": "Preparation assistant: clarify open questions or retry failed preparation."
+    "RolePreparation": "Preparation assistant: clarify open questions or retry failed preparation.",
+    "TasksChatTitle": "Tasks Chat",
+    "ReviewsChatTitle": "Reviews Chat",
+    "ReviewChatTitle": "Review {{number}} Chat",
+    "SettingsChatTitle": "Settings Chat",
+    "SetupChatTitle": "Setup Chat",
+    "RoleTasksTab": "Discuss active tasks, dependencies, priorities, and planning.",
+    "RoleReviewsTab": "Discuss active PR/MR reviews and candidate readiness.",
+    "RoleReview": "Discuss candidate changes, review findings, and publication.",
+    "RoleSettingsTab": "Discuss inherited and overridden settings for this scope.",
+    "RoleSetupTab": "Discuss .devagents/setup.json context rules and verification.",
+    "EmptyHintIssues": "Ask about backlog priorities, issue triage, or draft a new Issue.",
+    "EmptyHintTasks": "Ask about active tasks, blockers, dependencies, or planning.",
+    "EmptyHintReviews": "Ask about review findings, candidate changes, or verdicts.",
+    "EmptyHintSettings": "Ask about inherited vs. overridden settings or agent roles.",
+    "EmptyHintSetup": "Ask about context categories, .gitignore rules, or verification.",
+    "EmptyHintDefault": "Ask a question or start a conversation for this scope.",
+    "Thinking": "Thinking…",
+    "JumpToLatest": "Latest",
+    "QuestionRecommended": "Recommended",
+    "QuestionOtherPlaceholder": "Other — type a custom answer…",
+    "QuestionNext": "次へ",
+    "QuestionSubmit": "Submit",
+    "QuestionMultiSelectHint": "Select one or more",
+    "QuestionProgress": "{{answered}}/{{total}} answered",
+    "PreviousQuestion": "Previous question",
+    "NextQuestion": "Next question",
+    "ToggleActionDetails": "Toggle details",
+    "StopResponse": "応答を停止",
+    "ResponseStopped": "応答を停止しました",
+    "ContinueResponse": "続ける",
+    "ContinuePrompt": "先ほど停止したところから続けてください。",
+    "DismissStopped": "閉じる"
   },
   "StatusBar": {
     "BacklogTasks": "バックログタスク",
@@ -155,7 +187,8 @@
     "WorkQueued": "待機中",
     "WorkValidating": "検証中",
     "AgentSessionsTooltipWithUnread": "{{running}} 件実行中 · {{unread}} 件の新着返信 · {{chats}} 件のチャット",
-    "ChatNewReply": "新着返信"
+    "ChatNewReply": "新着返信",
+    "MarkAllRead": "Mark all read"
   },
   "Settings": {
     "Title": "アプリケーション設定",
@@ -245,7 +278,10 @@
     "LimitReached": "上限に達しました",
     "UsingCredits": "クレジット使用中",
     "AgentExecutionTimeout": "エージェント実行タイムアウト（分）",
-    "AgentExecutionTimeoutDescription": "エージェント実行がタイムアウトするまでの最大分数。"
+    "AgentExecutionTimeoutDescription": "エージェント実行がタイムアウトするまでの最大分数。",
+    "AllowCreditsOverage": "Credits の超過利用を許可",
+    "AllowCreditsOverageDescription": "サブスクリプションに含まれる利用枠を使い切った場合、アカウントの利用可能な Credits で実行を継続します。",
+    "UnavailableSelectionWarning": "保存された選択内容は現在のランタイム カタログで利用できません。利用可能なオプションを選択してください。"
   },
   "EngineeringTools": {
     "Tab": "エンジニアリングツール",
@@ -504,7 +540,13 @@
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
     "ChatAgentRoleDescription": "対話型チャットで使用する AI プロバイダー、モデル、および推論強度。",
-    "ChatAgentRole": "チャット Agent"
+    "ChatAgentRole": "チャット Agent",
+    "AgentEditDisabled": "現在、エージェント設定を変更できません。",
+    "RemoveFallbackModel": "削除",
+    "AddFallbackModel": "フォールバックモデルを追加",
+    "AgentCandidateClickHint": "クリックして編集",
+    "AgentCandidateClickDragHint": "クリックして編集 · ドラッグで順序変更",
+    "AgentCandidateInheritedHint": "上位から継承 · クリックして表示"
   },
   "Setup": {
     "Tab": "セットアップ",
@@ -918,6 +960,9 @@
     "NoAvailableRelatedIssues": "このプロジェクトにリンクできる他の Issue がありません。",
     "AiSuggestionsRunning": "AI はすでにこのフィールドの提案を生成しています。",
     "EditingTaskDefinition": "履歴リビジョンを表示する前に Task 定義の編集を完了してください。",
-    "NoCustomShortcuts": "すべてのキーボードショートカットはすでにデフォルトに設定されています。"
+    "NoCustomShortcuts": "すべてのキーボードショートカットはすでにデフォルトに設定されています。",
+    "ChatQuestionAnswerRequired": "Select or enter an answer for each question first.",
+    "ChatFirstQuestion": "Already on the first question.",
+    "ChatLastQuestion": "Already on the last question."
   }
 }

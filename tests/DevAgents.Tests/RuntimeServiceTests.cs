@@ -276,6 +276,69 @@ internal sealed class RuntimeServiceTests
         await refreshTask.ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task RoleAssignmentFallsBackWhenPrimaryExhaustedAndPrefersIncludedOverCreditsAsync()
+    {
+        var codex = new RuntimeFixture();
+        codex.Snapshot = codex.Snapshot with
+        {
+            Usage = codex.Snapshot.Usage with
+            {
+                OrdinaryUsageAllowed = false,
+                PaidFallbackExcluded = false,
+                Credits = new(true, false, 50m, true),
+            },
+        };
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini);
+        using var service = codex.CreateService(extraRuntimes: [gemini,]);
+        await service.SetPreferenceAsync(
+            new RuntimePreference(RuntimeKind.Codex, AllowCreditsOverage: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var assignment = new AgentRoleAssignment(
+            AgentRole.Developer,
+            Runtime: RuntimeKind.Codex,
+            ModelId: "model-a",
+            Fallbacks:
+            [
+                new(Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro"),
+            ]);
+
+        var request = await service.PrepareRunAsync(
+            Environment.CurrentDirectory, "Implement feature", null, null, CancellationToken.None, assignment)
+            .ConfigureAwait(false);
+
+        await Assert.That(request.Preference.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(request.Preference.ModelId).IsEqualTo("gemini-2.5-pro");
+    }
+
+    [Test]
+    public async Task WorkflowRetriesNextCandidateWhenPrimaryHitsMidRunUsageLimitAsync()
+    {
+        var codex = new RuntimeFixture();
+        codex.Result = codex.Result with { Status = AgentRunStatus.UsageLimited, IsPartial = true, };
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini);
+        using var service = codex.CreateService(extraRuntimes: [gemini,]);
+        var workflow = codex.CreateWorkflow(service, extraRuntimes: [gemini,]);
+
+        var assignment = new AgentRoleAssignment(
+            AgentRole.Prepare,
+            Runtime: RuntimeKind.Codex,
+            ModelId: "model-a",
+            Fallbacks:
+            [
+                new(Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro"),
+            ]);
+
+        var result = await workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "Plan task", null, null, null, CancellationToken.None, roleAssignment: assignment)
+            .ConfigureAwait(false);
+
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(result.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(result.ModelId).IsEqualTo("gemini-2.5-pro");
+    }
+
     private sealed class SecondaryRuntime(RuntimeKind kind, TaskCompletionSource? inspectionGate = null) : IAgentRuntime
     {
         public event EventHandler? CapabilitiesChanged

@@ -119,7 +119,39 @@
     "RoleProject": "Project assistant: codebase Q&A, triage, and drafting Issues.",
     "RoleIssue": "Issue assistant: clarify requirements, risks, and prepare follow-up Issues.",
     "RoleTask": "Task assistant: refine fields, apply validation suggestions, or revise this Task.",
-    "RolePreparation": "Preparation assistant: clarify open questions or retry failed preparation."
+    "RolePreparation": "Preparation assistant: clarify open questions or retry failed preparation.",
+    "TasksChatTitle": "Tasks Chat",
+    "ReviewsChatTitle": "Reviews Chat",
+    "ReviewChatTitle": "Review {{number}} Chat",
+    "SettingsChatTitle": "Settings Chat",
+    "SetupChatTitle": "Setup Chat",
+    "RoleTasksTab": "Discuss active tasks, dependencies, priorities, and planning.",
+    "RoleReviewsTab": "Discuss active PR/MR reviews and candidate readiness.",
+    "RoleReview": "Discuss candidate changes, review findings, and publication.",
+    "RoleSettingsTab": "Discuss inherited and overridden settings for this scope.",
+    "RoleSetupTab": "Discuss .devagents/setup.json context rules and verification.",
+    "EmptyHintIssues": "Ask about backlog priorities, issue triage, or draft a new Issue.",
+    "EmptyHintTasks": "Ask about active tasks, blockers, dependencies, or planning.",
+    "EmptyHintReviews": "Ask about review findings, candidate changes, or verdicts.",
+    "EmptyHintSettings": "Ask about inherited vs. overridden settings or agent roles.",
+    "EmptyHintSetup": "Ask about context categories, .gitignore rules, or verification.",
+    "EmptyHintDefault": "Ask a question or start a conversation for this scope.",
+    "Thinking": "Thinking…",
+    "JumpToLatest": "Latest",
+    "QuestionRecommended": "Recommended",
+    "QuestionOtherPlaceholder": "Other — type a custom answer…",
+    "QuestionNext": "Next",
+    "QuestionSubmit": "Submit",
+    "QuestionMultiSelectHint": "Select one or more",
+    "QuestionProgress": "{{answered}}/{{total}} answered",
+    "PreviousQuestion": "Previous question",
+    "NextQuestion": "Next question",
+    "ToggleActionDetails": "Toggle details",
+    "StopResponse": "Stop response",
+    "ResponseStopped": "Response stopped",
+    "ContinueResponse": "Continue",
+    "ContinuePrompt": "Continue from where we stopped.",
+    "DismissStopped": "Dismiss"
   },
   "StatusBar": {
     "BacklogTasks": "Backlog tasks",
@@ -155,7 +187,8 @@
     "WorkQueued": "Queued",
     "WorkValidating": "Validating",
     "AgentSessionsTooltipWithUnread": "{{running}} running · {{unread}} new reply · {{chats}} active chat(s)",
-    "ChatNewReply": "New reply"
+    "ChatNewReply": "New reply",
+    "MarkAllRead": "Mark all read"
   },
   "Settings": {
     "Title": "Application settings",
@@ -245,7 +278,10 @@
     "LimitReached": "Limit reached",
     "CreditsBalanceTooltip": "{{runtime}} · Using Credits ({{balance}})",
     "AgentExecutionTimeout": "Agent execution timeout (minutes)",
-    "AgentExecutionTimeoutDescription": "Maximum minutes an Agent run may execute before timing out."
+    "AgentExecutionTimeoutDescription": "Maximum minutes an Agent run may execute before timing out.",
+    "AllowCreditsOverage": "Allow Credits overage",
+    "AllowCreditsOverageDescription": "Continue running with available account Credits when included subscription usage is exhausted.",
+    "UnavailableSelectionWarning": "Saved selection is unavailable for the current runtime catalog. Choose an available option."
   },
   "EngineeringTools": {
     "Tab": "Engineering tools",
@@ -503,6 +539,12 @@
     "AgentProfileLabel": "Provider / Account",
     "AgentModelLabel": "Model",
     "AgentEffortLabel": "Reasoning effort",
+    "AddFallbackModel": "Add fallback model",
+    "RemoveFallbackModel": "Remove",
+    "AgentCandidateClickHint": "Click to edit",
+    "AgentCandidateClickDragHint": "Click to edit · Drag to reorder",
+    "AgentCandidateInheritedHint": "Inherited from parent · Click to view",
+    "AgentEditDisabled": "Agent settings are currently unavailable.",
     "ChatAgentRoleDescription": "AI provider, model, and reasoning effort used for interactive Chat conversations.",
     "ChatAgentRole": "Chat Agent"
   },
@@ -918,6 +960,9 @@
     "NoAvailableRelatedIssues": "No other Issues in this project are available to link.",
     "AiSuggestionsRunning": "AI is already generating suggestions for this field.",
     "EditingTaskDefinition": "Finish editing the Task definition before viewing historical revisions.",
-    "NoCustomShortcuts": "All keyboard shortcuts are already set to their defaults."
+    "NoCustomShortcuts": "All keyboard shortcuts are already set to their defaults.",
+    "ChatQuestionAnswerRequired": "Select or enter an answer for each question first.",
+    "ChatFirstQuestion": "Already on the first question.",
+    "ChatLastQuestion": "Already on the last question."
   }
 }

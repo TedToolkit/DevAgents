@@ -21,7 +21,8 @@ internal sealed record ActiveChatSessionItem(
     MaterialIconKind Icon,
     bool HasPendingDecision,
     bool IsLiveBusy,
-    bool HasUnreadReply)
+    bool HasUnreadReply,
+    AggregateChatScope? AggregateScope = null)
 {
     public bool HasPreview
     {

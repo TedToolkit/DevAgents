@@ -24,10 +24,16 @@ internal sealed class RuntimePreferenceStoreTests
         {
             var store = new RuntimePreferenceStore(new RuntimePreferenceStoreOptions(path));
             await Assert.That(store.Read()).IsEqualTo(new RuntimePreference());
-            var preference = new RuntimePreference(RuntimeKind.Codex, "selected-model", "high");
+            var preference = new RuntimePreference(RuntimeKind.Codex, "selected-model", "high", AllowCreditsOverage: true);
             store.Write(preference);
             await Assert.That(new RuntimePreferenceStore(new RuntimePreferenceStoreOptions(path)).Read()).IsEqualTo(preference);
             await Assert.That(Directory.GetFiles(root).Length).IsEqualTo(1);
+
+            await File.WriteAllTextAsync(path, """{"runtime":0,"modelId":"legacy-model","reasoningEffort":"medium"}""")
+                .ConfigureAwait(false);
+            var legacy = new RuntimePreferenceStore(new RuntimePreferenceStoreOptions(path)).Read();
+            await Assert.That(legacy.ModelId).IsEqualTo("legacy-model");
+            await Assert.That(legacy.AllowCreditsOverage).IsFalse();
         }
         finally
         {

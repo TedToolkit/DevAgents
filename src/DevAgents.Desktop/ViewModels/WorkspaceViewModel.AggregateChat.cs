@@ -6,6 +6,9 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
+
+using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -19,6 +22,7 @@ internal sealed partial class WorkspaceViewModel
         {
             var snapshot = await Task.Run(() => _chat.ReadAggregateAsync(scope, cancellationToken), cancellationToken)
                 .ConfigureAwait(true);
+            _aggregateChatCache[ChatConversationKey.FromAggregate(scope)] = snapshot;
             if (generation != _chatGeneration || readGeneration != _chatReadGeneration)
             {
                 return;
@@ -45,6 +49,7 @@ internal sealed partial class WorkspaceViewModel
     private void ApplyAggregateSnapshot(AggregateChatSnapshot snapshot)
     {
         InteractiveBusy = snapshot.InteractiveBusy;
+        _aggregateChatCache[ChatConversationKey.FromAggregate(snapshot.Scope)] = snapshot;
         if (DiscussionScope != snapshot.Scope)
         {
             return;
@@ -55,12 +60,12 @@ internal sealed partial class WorkspaceViewModel
             ChatMessages = snapshot.Messages;
         }
 
-        if (PendingDecisions.Select(item => item.Decision).SequenceEqual(snapshot.Pending))
+        if (!PendingDecisions.Select(item => item.Decision).SequenceEqual(snapshot.Pending))
         {
-            return;
+            PendingDecisions = snapshot.Pending.Select(ToDecisionItem).ToArray();
         }
 
-        PendingDecisions = snapshot.Pending.Select(ToDecisionItem).ToArray();
+        RefreshConversationPresentation();
     }
 
     private Task<bool> RunAggregateChatActionAsync(AggregateChatScope scope, Func<CancellationToken, Task<AggregateChatSnapshot>> action,
@@ -72,19 +77,84 @@ internal sealed partial class WorkspaceViewModel
 
     private async Task SendAggregateChatAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
+        var key = ChatConversationKey.FromAggregate(scope);
+        if (_inFlightChats.ContainsKey(key))
+        {
+            return;
+        }
+
+        _stoppedChats.Remove(key);
+
         var text = Prompt;
-        IsSendingChat = true;
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", text);
+        var scopeTitle = DescribeAggregateTitle(scope);
+        var label = DescribeAggregateProjectLabel(scope);
+        _inFlightChats[key] = new(cts, optimistic, DateTimeOffset.UtcNow,
+            scopeTitle, label, MaterialIconKind.ForumOutline);
+        Prompt = "";
+        _chatDrafts.Remove(key);
+        SyncCurrentConversationBusyState();
+        RefreshConversationPresentation();
+        RefreshActiveAgentWork();
+        RebuildActiveChatSessionItems();
+
+        var completed = false;
         try
         {
-            if (await RunAggregateChatActionAsync(scope, token => _chat.SendAggregateAsync(scope, text, token), cancellationToken)
-                    .ConfigureAwait(true) && DiscussionScope == scope)
+            var snapshot = await _chat.SendAggregateAsync(scope, text, cts.Token).ConfigureAwait(true);
+            _aggregateChatCache[key] = snapshot;
+            completed = true;
+            if (CurrentConversationKey == key)
             {
-                Prompt = "";
+                ApplyAggregateSnapshot(snapshot);
+                ChatDiagnostic = "";
+                RunStatus = Localization.Common.Idle;
+            }
+
+            if (!ShowChat || CurrentConversationKey != key)
+            {
+                MarkChatKeyUnread(key);
+            }
+        }
+        catch (Exception exception) when (IsChatFailure(exception))
+        {
+            if (cts.IsCancellationRequested)
+            {
+                _stoppedChats[key] = new(text, ChatIntent.Discuss, null, DateTimeOffset.UtcNow);
+                if (CurrentConversationKey == key)
+                {
+                    ChatDiagnostic = "";
+                    RunStatus = Localization.Common.Canceled;
+                }
+            }
+            else
+            {
+                if (CurrentConversationKey == key)
+                {
+                    ChatDiagnostic = exception.Message;
+                    RunStatus = Localization.Common.Failed;
+                }
+
+                RestoreUnsentPromptOnFailure(key, text);
             }
         }
         finally
         {
-            IsSendingChat = false;
+            _inFlightChats.Remove(key);
+            cts.Dispose();
+            if (CurrentConversationKey == key)
+            {
+                SyncCurrentConversationBusyState();
+                RefreshConversationPresentation();
+                if (!completed && !_stopping)
+                {
+                    await RefreshAggregateChatAsync(scope, CancellationToken.None).ConfigureAwait(true);
+                }
+            }
+
+            RefreshActiveAgentWork();
+            RebuildActiveChatSessionItems();
         }
     }
 }

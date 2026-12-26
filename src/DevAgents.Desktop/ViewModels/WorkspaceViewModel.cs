@@ -309,7 +309,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ConstrainPaneWidths();
         if (value)
         {
-            MarkChatScopeRead(ChatScope);
+            MarkChatKeyRead(CurrentConversationKey);
         }
     }
 

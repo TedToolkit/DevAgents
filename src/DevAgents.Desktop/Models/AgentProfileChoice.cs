@@ -9,7 +9,12 @@ using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed record AgentProfileChoice(Guid? ProfileId, RuntimeKind Runtime, string Label, bool IsExhausted = false)
+internal sealed record AgentProfileChoice(
+    Guid? ProfileId,
+    RuntimeKind Runtime,
+    string Label,
+    bool IsExhausted = false,
+    bool IsUnavailable = false)
 {
     public override string ToString()
     {

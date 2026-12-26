@@ -32,16 +32,7 @@ internal sealed partial class WorkspaceViewModel
     private DateTimeOffset _lastPopupRefreshTriggeredAt;
 
     [ObservableProperty]
-    public partial IReadOnlyList<RuntimeOption> ModelOptions { get; set; } = [];
-
-    [ObservableProperty]
-    public partial RuntimeOption? SelectedModel { get; set; }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<RuntimeOption> EffortOptions { get; set; } = [];
-
-    [ObservableProperty]
-    public partial RuntimeOption? SelectedEffort { get; set; }
+    public partial bool AllowCreditsOverage { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
@@ -72,12 +63,6 @@ internal sealed partial class WorkspaceViewModel
             return !IsRuntimeBusy && !IsCheckingRuntime;
         }
     }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<LocalizedOption<RuntimeKind>> SelectableRuntimes { get; set; } = [];
-
-    [ObservableProperty]
-    public partial LocalizedOption<RuntimeKind>? SelectedRuntime { get; set; }
 
     [ObservableProperty]
     public partial string UsageRefreshIntervalText { get; set; } = RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS
@@ -157,12 +142,6 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [ObservableProperty]
-    public partial string DispatchStatus { get; set; } = "";
-
-    [ObservableProperty]
-    public partial bool CanRun { get; set; }
-
-    [ObservableProperty]
     public partial string AccountStatus { get; set; } = Localization.Common.NotChecked;
 
     [ObservableProperty]
@@ -216,7 +195,7 @@ internal sealed partial class WorkspaceViewModel
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
         {
-            DispatchStatus = exception.Message;
+            AccountDiagnostic = exception.Message;
         }
         finally
         {
@@ -273,28 +252,11 @@ internal sealed partial class WorkspaceViewModel
             or OperationCanceledException or EntryPointNotFoundException or DllNotFoundException;
     }
 
-    partial void OnSelectedRuntimeChanged(LocalizedOption<RuntimeKind>? value)
+    partial void OnAllowCreditsOverageChanged(bool value)
     {
-        if (!_applyingState && value is not null)
+        if (!_applyingState)
         {
-            _preferenceSave = SavePreferenceAsync(value.Value, null, null);
-        }
-    }
-
-    partial void OnSelectedModelChanged(RuntimeOption? value)
-    {
-        if (!_applyingState && value is not null)
-        {
-            _preferenceSave = SavePreferenceAsync(SelectedRuntime?.Value ?? RuntimeKind.Codex, value.Id, null);
-        }
-    }
-
-    partial void OnSelectedEffortChanged(RuntimeOption? value)
-    {
-        if (!_applyingState && value is not null)
-        {
-            _preferenceSave = SavePreferenceAsync(
-                SelectedRuntime?.Value ?? RuntimeKind.Codex, SelectedModel?.Id, value.Id);
+            _preferenceSave = SaveAllowCreditsOverageAsync(value);
         }
     }
 
@@ -390,70 +352,24 @@ internal sealed partial class WorkspaceViewModel
                 IsCheckingGemini = false;
             }
 
-            var selectable = new List<LocalizedOption<RuntimeKind>>();
-            foreach (var item in snapshots)
-            {
-                if (selectable.All(existing => existing.Value != item.Runtime))
-                {
-                    selectable.Add(new(item.Runtime, RuntimeUsagePresenter.FormatRuntimeName(item.Runtime)));
-                }
-            }
-
-            if (selectable.All(existing => existing.Value != state.Preference.Runtime))
-            {
-                selectable.Add(new(state.Preference.Runtime, RuntimeUsagePresenter.FormatRuntimeName(state.Preference.Runtime)));
-            }
-
-            SelectableRuntimes = selectable;
-            SelectedRuntime = selectable.FirstOrDefault(item => item.Value == state.Preference.Runtime);
+            AllowCreditsOverage = state.Preference.AllowCreditsOverage;
             UsageRefreshIntervalText = state.Preference.EffectiveUsageRefreshIntervalSeconds
                 .ToString(CultureInfo.InvariantCulture);
             AgentExecutionTimeoutText = state.Preference.EffectiveAgentExecutionTimeoutMinutes
                 .ToString(CultureInfo.InvariantCulture);
 
-            var models = new List<RuntimeOption>() { new(null, Localization.Agents.RuntimeDefault), };
-            models.AddRange(snapshot.Models.Select(model => new RuntimeOption(model.Id, model.DisplayName)));
-            if (state.Preference.ModelId is { } saved && models.All(model => model.Id != saved))
-            {
-                models.Add(new(saved, Localization.Agents.OptionUnavailable(saved)));
-            }
-
-            ModelOptions = models;
-            SelectedModel = models.FirstOrDefault(model => model.Id == state.Preference.ModelId);
-            ApplyEfforts(snapshot, state.Preference);
-
             ConnectedAiItems = RuntimeUsagePresenter.BuildConnectedAiItems(
                 snapshots, state.Preference, _checkingProfiles, IsCheckingCodex, IsCheckingGemini, IsRuntimeBusy);
-            RuntimeUsageIndicators = RuntimeUsagePresenter.BuildStatusIndicators(snapshots);
+            RuntimeUsageIndicators = RuntimeUsagePresenter.BuildStatusIndicators(
+                snapshots, state.Preference.AllowCreditsOverage);
             RuntimeUsageIndicatorGroups = RuntimeUsagePresenter.BuildStatusGroups(RuntimeUsageIndicators);
-            UsagePopupSections = RuntimeUsagePresenter.BuildPopupSections(snapshots, DateTimeOffset.UtcNow);
-            DispatchStatus = state.PreferenceError ?? state.DispatchDiagnostic ?? Localization.Agents.DispatchAvailable;
-            CanRun = state.CanRunManually;
+            UsagePopupSections = RuntimeUsagePresenter.BuildPopupSections(
+                snapshots, DateTimeOffset.UtcNow, state.Preference.AllowCreditsOverage);
         }
         finally
         {
             _applyingState = false;
         }
-    }
-
-    private void ApplyEfforts(RuntimeSnapshot snapshot, RuntimePreference preference)
-    {
-        var model = preference.ModelId is null
-            ? snapshot.Models.FirstOrDefault(item => item.IsDefault)
-            : snapshot.Models.FirstOrDefault(item => item.Id == preference.ModelId);
-        var efforts = new List<RuntimeOption>() { new(null, Localization.Agents.RuntimeDefault), };
-        if (model is not null)
-        {
-            efforts.AddRange(model.ReasoningEfforts.Select(value => new RuntimeOption(value, value)));
-        }
-
-        if (preference.ReasoningEffort is { } saved && efforts.All(effort => effort.Id != saved))
-        {
-            efforts.Add(new(saved, Localization.Agents.OptionUnavailable(saved)));
-        }
-
-        EffortOptions = efforts;
-        SelectedEffort = efforts.FirstOrDefault(effort => effort.Id == preference.ReasoningEffort);
     }
 
     [RelayCommand]
@@ -482,7 +398,7 @@ internal sealed partial class WorkspaceViewModel
         }
         catch (Exception exception) when (IsRuntimeCheckFailure(exception))
         {
-            DispatchStatus = Localization.Agents.CheckFailureDiagnostic;
+            AccountDiagnostic = Localization.Agents.CheckFailureDiagnostic;
         }
         finally
         {
@@ -552,69 +468,34 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    private async Task SavePreferenceAsync(
-        RuntimeKind runtime, string? model, string? effort, Guid? selectedProfileId = null)
+    private Task SaveAllowCreditsOverageAsync(bool allowCreditsOverage)
     {
-        IsRuntimeBusy = true;
-        try
-        {
-            var current = _runtime.State.Preference;
-            var next = current with
-            {
-                Runtime = runtime,
-                ModelId = model,
-                ReasoningEffort = effort,
-                SelectedProfileId = selectedProfileId ?? current.SelectedProfileId,
-            };
-            ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
-        {
-            DispatchStatus = exception.Message;
-        }
-        finally
-        {
-            IsRuntimeBusy = false;
-        }
+        return UpdatePreferenceAsync(current => current with { AllowCreditsOverage = allowCreditsOverage, });
     }
 
-    private async Task SaveUsageRefreshIntervalAsync(int seconds)
+    private Task SaveUsageRefreshIntervalAsync(int seconds)
     {
-        IsRuntimeBusy = true;
-        try
-        {
-            var current = _runtime.State.Preference;
-            var storedValue = seconds == RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS
-                ? (int?)null
-                : seconds;
-            var next = current with { UsageRefreshIntervalSeconds = storedValue, };
-            ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
-        {
-            DispatchStatus = exception.Message;
-        }
-        finally
-        {
-            IsRuntimeBusy = false;
-        }
+        var storedValue = seconds == RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS ? (int?)null : seconds;
+        return UpdatePreferenceAsync(current => current with { UsageRefreshIntervalSeconds = storedValue, });
     }
 
-    private async Task SaveAgentExecutionTimeoutAsync(int minutes)
+    private Task SaveAgentExecutionTimeoutAsync(int minutes)
+    {
+        var storedValue = minutes == RuntimePreference.DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES ? (int?)null : minutes;
+        return UpdatePreferenceAsync(current => current with { AgentExecutionTimeoutMinutes = storedValue, });
+    }
+
+    private async Task UpdatePreferenceAsync(Func<RuntimePreference, RuntimePreference> transform)
     {
         IsRuntimeBusy = true;
         try
         {
-            var current = _runtime.State.Preference;
-            var storedValue = minutes == RuntimePreference.DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES
-                ? (int?)null
-                : minutes;
-            var next = current with { AgentExecutionTimeoutMinutes = storedValue, };
+            var next = transform(_runtime.State.Preference);
             ApplyState(await _runtime.SetPreferenceAsync(next, CancellationToken.None).ConfigureAwait(true));
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
         {
-            DispatchStatus = exception.Message;
+            AccountDiagnostic = exception.Message;
         }
         finally
         {
@@ -669,8 +550,6 @@ internal sealed partial class WorkspaceViewModel
         IsCheckingGemini = false;
         AccountStatus = Localization.Agents.ConnectionFailed;
         AccountDiagnostic = Localization.Agents.CheckFailureDiagnostic;
-        DispatchStatus = AccountDiagnostic;
-        CanRun = false;
     }
 
     [RelayCommand]

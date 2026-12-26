@@ -784,7 +784,7 @@
                             <views:InheritedSettingRow x:Name="ChatAgentInheritanceMode"
                                                        Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
                                                        Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"
-                                                       EditorWidth="360"
+                                                       EditorWidth="NaN"
                                                        CanInherit="{Binding ChatAgentRole.CanInherit}"
                                                        IsInherited="{Binding ChatAgentRole.IsInherited, Mode=TwoWay}"
                                                        IsEnabled="{Binding ChatAgentRole.IsControlEnabled}">
@@ -795,7 +795,7 @@
                             <views:InheritedSettingRow x:Name="PrepareAgentInheritanceMode"
                                                        Label="{DynamicResource Loc.ProjectSettings.PrepareAgentRole}"
                                                        Description="{DynamicResource Loc.ProjectSettings.PrepareAgentRoleDescription}"
-                                                       EditorWidth="360"
+                                                       EditorWidth="NaN"
                                                        CanInherit="{Binding PrepareAgentRole.CanInherit}"
                                                        IsInherited="{Binding PrepareAgentRole.IsInherited, Mode=TwoWay}"
                                                        IsEnabled="{Binding PrepareAgentRole.IsControlEnabled}">
@@ -806,7 +806,7 @@
                             <views:InheritedSettingRow x:Name="ValidationAgentInheritanceMode"
                                                        Label="{DynamicResource Loc.ProjectSettings.ValidationAgentRole}"
                                                        Description="{DynamicResource Loc.ProjectSettings.ValidationAgentRoleDescription}"
-                                                       EditorWidth="360"
+                                                       EditorWidth="NaN"
                                                        CanInherit="{Binding ValidationAgentRole.CanInherit}"
                                                        IsInherited="{Binding ValidationAgentRole.IsInherited, Mode=TwoWay}"
                                                        IsEnabled="{Binding ValidationAgentRole.IsControlEnabled}">
@@ -817,7 +817,7 @@
                             <views:InheritedSettingRow x:Name="DeveloperAgentInheritanceMode"
                                                        Label="{DynamicResource Loc.ProjectSettings.DeveloperAgentRole}"
                                                        Description="{DynamicResource Loc.ProjectSettings.DeveloperAgentRoleDescription}"
-                                                       EditorWidth="360"
+                                                       EditorWidth="NaN"
                                                        CanInherit="{Binding DeveloperAgentRole.CanInherit}"
                                                        IsInherited="{Binding DeveloperAgentRole.IsInherited, Mode=TwoWay}"
                                                        IsEnabled="{Binding DeveloperAgentRole.IsControlEnabled}">
@@ -828,7 +828,7 @@
                             <views:InheritedSettingRow x:Name="ReviewerAgentInheritanceMode"
                                                        Label="{DynamicResource Loc.ProjectSettings.ReviewerAgentRole}"
                                                        Description="{DynamicResource Loc.ProjectSettings.ReviewerAgentRoleDescription}"
-                                                       EditorWidth="360"
+                                                       EditorWidth="NaN"
                                                        CanInherit="{Binding ReviewerAgentRole.CanInherit}"
                                                        IsInherited="{Binding ReviewerAgentRole.IsInherited, Mode=TwoWay}"
                                                        IsEnabled="{Binding ReviewerAgentRole.IsControlEnabled}">

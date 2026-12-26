@@ -73,7 +73,11 @@ internal sealed class CodexProtocolFixture : IDisposable
                         secondary=@{usedPercent=40;windowDurationMins=10080;resetsAt=1798383600};
                         credits=@{hasCredits=$true;unlimited=$false;balance='100'};
                         individualLimit=$null;spendControlReached=$false;rateLimitReachedType=$null}
-                    if ($scenario -in @('safe','account-change','contradictory-cap','contradictory-map','usage-limit','billing-change')) {
+                    if ($scenario -eq 'paid-exhausted') {
+                        $bucket.primary=@{usedPercent=100;windowDurationMins=300;resetsAt=1797778800}
+                        $bucket.rateLimitReachedType='rate_limit_reached'
+                    }
+                    if ($scenario -in @('safe','account-change','contradictory-cap','contradictory-map','usage-limit','billing-change','summary-and-routing-ready','account-auth-downgrade')) {
                         $bucket.individualLimit=@{unit='credit';limit='0';used='0';remainingPercent=0;resetsAt=1798383600}
                         $bucket.spendControlReached=$true
                         if ($scenario -ne 'contradictory-cap') { $bucket.credits=@{hasCredits=$false;unlimited=$false;balance='0'} }
@@ -81,7 +85,8 @@ internal sealed class CodexProtocolFixture : IDisposable
                     $other=@{limitId='other';limitName='Additional bucket';primary=@{usedPercent=3;windowDurationMins=60;resetsAt=1797778800}}
                     $mapped=$bucket.Clone()
                     if ($scenario -eq 'contradictory-map') { $mapped.credits=@{hasCredits=$true;unlimited=$false;balance='100'} }
-                    Reply $id @{accountId='fixture-account';ordinaryUsageAllowed=$true;rateLimits=$bucket;rateLimitsByLimitId=@{codex=$mapped;other=$other}}
+                    $ordinaryAllowed = if ($scenario -eq 'paid-exhausted') { $false } elseif ($scenario -in @('contradictory-cap','contradictory-map')) { $null } else { $true }
+                    Reply $id @{accountId='fixture-account';ordinaryUsageAllowed=$ordinaryAllowed;rateLimits=$bucket;rateLimitsByLimitId=@{codex=$mapped;other=$other}}
                 }
                 'account/login/start' {
                     Reply $id @{type='chatgpt';loginId='fixture-login';authUrl='https://auth.openai.com/devagents-test'}
@@ -115,13 +120,27 @@ internal sealed class CodexProtocolFixture : IDisposable
                         Notify 'account/rateLimits/updated' @{rateLimits=@{limitId='codex';credits=@{hasCredits=$true;unlimited=$false;balance='100'}}}
                         continue
                     }
+                    if ($scenario -eq 'billing-change-healthy') {
+                        Notify 'account/rateLimits/updated' @{rateLimits=@{limitId='codex';primary=@{usedPercent=30;windowDurationMins=300;resetsAt=1797778800};credits=@{hasCredits=$true;unlimited=$false;balance='100'}}}
+                    }
+                    if ($scenario -eq 'account-auth-downgrade') {
+                        Notify 'account/updated' @{authMode='apiKey';planType=$null}
+                        continue
+                    }
+                    if ($scenario -eq 'summary-and-routing-ready') {
+                        Notify 'account/updated' @{authMode='chatgpt';planType='plus';reason='workspaceRoutingReady'}
+                    }
                     Notify 'item/agentMessage/delta' @{threadId='thread-fixture';turnId='turn-fixture';itemId='agent-1';delta='Fixture response'}
                     $tool=@{id='mcp-1';type='mcpToolCall';server='passenger';tool='workspace';status='completed';arguments=@{};
                         result=@{content=@()};error=$null;durationMs=1}
                     $agent=@{id='agent-1';type='agentMessage';text='Fixture response'}
                     Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
                     Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$agent}
-                    Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($tool,$agent);error=$null}}
+                    if ($scenario -eq 'summary-and-routing-ready') {
+                        Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($agent);itemsView='summary';error=$null}}
+                    } else {
+                        Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($tool,$agent);error=$null}}
+                    }
                 }
                 default { Reply $id @{} }
             }

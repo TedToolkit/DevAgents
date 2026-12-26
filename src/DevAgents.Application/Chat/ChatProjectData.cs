@@ -45,7 +45,9 @@ public sealed record ChatProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             && Messages is not null && Proposals is not null
             && !Messages.Any(item => item is null || !ValidScope(item.Context)
                 || item.Message is null || item.Message.Id == Guid.Empty || item.Message.At == default
-                || string.IsNullOrWhiteSpace(item.Message.Author) || string.IsNullOrWhiteSpace(item.Message.Text))
+                || string.IsNullOrWhiteSpace(item.Message.Author) || string.IsNullOrWhiteSpace(item.Message.Text)
+                || !ValidQuestions(item.Message.Questions)
+                || !ValidActionEvent(item.Message.ActionEvent))
             && Messages.Select(item => item.Message.Id).Distinct().Count() == Messages.Count
             && ValidHistoryBoundaries()
             && !Proposals.Any(item => item is null || item.Decision is null || !ValidScope(item.Decision.Context)
@@ -116,12 +118,42 @@ public sealed record ChatProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         throw new InvalidOperationException("Chat history and immutable proposal payloads cannot be rewritten.");
     }
 
+    private static bool ValidQuestions(IReadOnlyList<ChatQuestion>? questions)
+    {
+        return questions?.All(question => !string.IsNullOrWhiteSpace(question?.Id)
+                && !string.IsNullOrWhiteSpace(question.Prompt)
+                && question.Options is { Count: > 0, }
+                && question.Options.All(option => !string.IsNullOrWhiteSpace(option?.Label))) ?? true;
+    }
+
+    private bool ValidActionEvent(ChatActionEvent? actionEvent)
+    {
+        if (actionEvent is null)
+        {
+            return true;
+        }
+
+        return Enum.IsDefined(actionEvent.Kind)
+            && !string.IsNullOrWhiteSpace(actionEvent.Summary)
+            && (actionEvent.TargetContext is null || ValidScope(actionEvent.TargetContext))
+            && (actionEvent.Details?.All(detail =>
+                !string.IsNullOrWhiteSpace(detail?.Label) && !string.IsNullOrWhiteSpace(detail.Value)) ?? true);
+    }
+
     private bool ValidScope(ChatContext context)
     {
-        return context is not null && context.WorkspaceId == WorkspaceId && context.Project == Project
-            && context.TaskId is null or > 0 && context.PreparationId != Guid.Empty
-            && (context.IssueId is null or > 0)
-            && (context.TaskId is null || (context.PreparationId is null && context.IssueId is null))
-            && (context.PreparationId is null || context.IssueId is null);
+        if (context is null || context.WorkspaceId == Guid.Empty || context.Project != Project
+            || context.TaskId is <= 0 || context.PreparationId == Guid.Empty
+            || context.IssueId is <= 0 || context.ReviewId is <= 0
+            || (context.Tab is { } tab && !Enum.IsDefined(tab)))
+        {
+            return false;
+        }
+
+        var itemCount = (context.TaskId is not null ? 1 : 0)
+            + (context.PreparationId is not null ? 1 : 0)
+            + (context.IssueId is not null ? 1 : 0)
+            + (context.ReviewId is not null ? 1 : 0);
+        return itemCount == 0 || (itemCount == 1 && context.Tab is null);
     }
 }

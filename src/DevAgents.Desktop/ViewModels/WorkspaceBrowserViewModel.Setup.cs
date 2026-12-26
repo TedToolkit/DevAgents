@@ -31,6 +31,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private int _setupBranchLoadVersion;
 
+    private long _setupSaveGeneration;
+
     private Task _setupSave = Task.CompletedTask;
 
     private bool _applyingSetup;
@@ -138,7 +140,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         var targetBranch = string.IsNullOrWhiteSpace(SelectedSetupBranch) ? DefaultBranchName : SelectedSetupBranch;
         var config = BuildSetupConfiguration();
         var generation = _workspaceGeneration;
-        _setupSave = SaveSetupAfterAsync(_setupSave, identity, config, targetBranch, generation);
+        var saveGeneration = ++_setupSaveGeneration;
+        _setupSave = SaveSetupAfterAsync(_setupSave, identity, config, targetBranch, generation, saveGeneration);
         return _setupSave;
     }
 
@@ -561,7 +564,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private async Task SaveSetupAfterAsync(Task previous, RepositoryIdentity identity, ProjectSetupConfiguration configuration,
-        string targetBranch, long generation)
+        string targetBranch, long generation, long saveGeneration)
     {
         await previous.ConfigureAwait(true);
         if (generation != _workspaceGeneration)
@@ -573,7 +576,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             var updated = await _workspace.SaveProjectSetupAsync(identity, configuration, CancellationToken.None, targetBranch)
                 .ConfigureAwait(true);
-            if (generation != _workspaceGeneration)
+            if (generation != _workspaceGeneration || saveGeneration != _setupSaveGeneration)
             {
                 return;
             }
@@ -589,7 +592,10 @@ internal sealed partial class WorkspaceBrowserViewModel
         catch (Exception exception)
             when (exception is ArgumentException or InvalidOperationException or IOException or InvalidDataException)
         {
-            SetupStatusMessage = exception.Message;
+            if (generation == _workspaceGeneration && saveGeneration == _setupSaveGeneration)
+            {
+                SetupStatusMessage = exception.Message;
+            }
         }
     }
 
