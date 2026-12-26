@@ -43,6 +43,8 @@ internal sealed partial class ChatQuestionCardViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanGoPrevious))]
     [NotifyPropertyChangedFor(nameof(CanGoNext))]
     [NotifyPropertyChangedFor(nameof(PageLabel))]
+    [NotifyPropertyChangedFor(nameof(ShowNextActionButton))]
+    [NotifyPropertyChangedFor(nameof(ShowSubmitActionButton))]
     public partial int CurrentIndex { get; set; }
 
     public ChatQuestionPromptViewModel CurrentQuestion
@@ -113,6 +115,22 @@ internal sealed partial class ChatQuestionCardViewModel : ObservableObject
         }
     }
 
+    public bool ShowNextActionButton
+    {
+        get
+        {
+            return HasMultipleQuestions && !CanSubmit && CurrentQuestion.HasAnswer;
+        }
+    }
+
+    public bool ShowSubmitActionButton
+    {
+        get
+        {
+            return !ShowNextActionButton;
+        }
+    }
+
     [RelayCommand]
     private void PreviousQuestion()
     {
@@ -133,6 +151,18 @@ internal sealed partial class ChatQuestionCardViewModel : ObservableObject
         }
 
         CurrentIndex++;
+    }
+
+    [RelayCommand]
+    private void NextUnansweredQuestion()
+    {
+        var nextIndex = FindNextUnansweredIndex(CurrentIndex);
+        if (nextIndex < 0)
+        {
+            return;
+        }
+
+        CurrentIndex = nextIndex;
     }
 
     [RelayCommand]
@@ -160,10 +190,32 @@ internal sealed partial class ChatQuestionCardViewModel : ObservableObject
         }
     }
 
-    private void OnQuestionChanged()
+    private int FindNextUnansweredIndex(int fromIndex)
+    {
+        for (var offset = 1; offset < Questions.Count; offset++)
+        {
+            var candidate = (fromIndex + offset) % Questions.Count;
+            if (!Questions[candidate].HasAnswer)
+            {
+                return candidate;
+            }
+        }
+
+        return -1;
+    }
+
+    private void OnQuestionChanged(ChatQuestionPromptViewModel question, bool isSingleSelectChoicePicked)
     {
         OnPropertyChanged(nameof(CanSubmit));
         OnPropertyChanged(nameof(AnsweredCount));
         OnPropertyChanged(nameof(ProgressLabel));
+
+        if (isSingleSelectChoicePicked && HasMultipleQuestions && !CanSubmit && CurrentIndex == question.Index)
+        {
+            NextUnansweredQuestion();
+        }
+
+        OnPropertyChanged(nameof(ShowNextActionButton));
+        OnPropertyChanged(nameof(ShowSubmitActionButton));
     }
 }

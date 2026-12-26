@@ -58,6 +58,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(ShowPrepareIssueAction))]
     [NotifyPropertyChangedFor(nameof(ShowReviseTaskAction))]
     [NotifyPropertyChangedFor(nameof(ShowClarifyPreparationAction))]
+    [NotifyPropertyChangedFor(nameof(ShowRetryPreparationAction))]
     [NotifyPropertyChangedFor(nameof(ChatScopeRoleHint))]
     [NotifyPropertyChangedFor(nameof(PreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasPreparationQuestions))]
@@ -248,6 +249,14 @@ internal sealed partial class WorkspaceViewModel
         get
         {
             return ChatScope?.PreparationId is not null;
+        }
+    }
+
+    public bool ShowRetryPreparationAction
+    {
+        get
+        {
+            return Browser.CanRetryPreparation && ChatScope?.PreparationId is not null;
         }
     }
 
@@ -470,6 +479,11 @@ internal sealed partial class WorkspaceViewModel
 
     private void OnBrowserChatScopeChanged(string? property)
     {
+        if (property == nameof(Browser.CanRetryPreparation))
+        {
+            OnPropertyChanged(nameof(ShowRetryPreparationAction));
+        }
+
         if (property is nameof(Browser.SelectedProject) or nameof(Browser.IsOpen) or nameof(Browser.RootDirectory)
             or nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry) or nameof(Browser.IsAtRoot))
         {

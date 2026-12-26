@@ -141,6 +141,7 @@
     "QuestionRecommended": "推荐",
     "QuestionOther": "其他",
     "QuestionOtherPlaceholder": "其他 — 直接输入自定义回答…",
+    "QuestionNext": "下一题",
     "QuestionSubmit": "提交",
     "QuestionMultiSelectHint": "可多选",
     "QuestionProgress": "已答 {{answered}}/{{total}}",

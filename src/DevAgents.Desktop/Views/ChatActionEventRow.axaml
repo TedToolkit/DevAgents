@@ -6,9 +6,9 @@
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ChatActionEventRow"
              x:DataType="vm:ChatActionEventViewModel">
-    <Border Classes="chatActionStrip" Classes.failure="{Binding IsFailure}">
+    <Border Classes="chatActionStrip" Classes.failure="{Binding IsFailure}" ToolTip.Tip="{Binding TimestampLabel}">
         <StackPanel>
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6" Margin="9,6">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" Margin="8,5">
                 <icons:MaterialIcon Grid.Column="0"
                                     Kind="{Binding KindIcon}"
                                     Width="14" Height="14"
@@ -20,8 +20,8 @@
                                     Classes.info="{Binding IsInfo}" />
                 <TextBlock Grid.Column="1"
                            Text="{Binding Summary}"
-                           FontSize="12"
-                           FontWeight="Medium"
+                           FontSize="11.5"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
                            TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center"
                            services:TrimmedTextTooltip.Enabled="True" />
@@ -45,12 +45,7 @@
                                             VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <TextBlock Grid.Column="3"
-                           Text="{Binding TimestampLabel}"
-                           Classes="muted"
-                           FontSize="10.5"
-                           VerticalAlignment="Center" />
-                <Button Grid.Column="4"
+                <Button Grid.Column="3"
                         x:Name="ToggleActionDetailsButton"
                         Classes="breadcrumb"
                         Padding="2"

@@ -294,6 +294,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.JumpToLatest"] = Localization.Chat.JumpToLatest,
             ["Loc.Chat.QuestionRecommended"] = Localization.Chat.QuestionRecommended,
             ["Loc.Chat.QuestionOtherPlaceholder"] = Localization.Chat.QuestionOtherPlaceholder,
+            ["Loc.Chat.QuestionNext"] = Localization.Chat.QuestionNext,
             ["Loc.Chat.QuestionSubmit"] = Localization.Chat.QuestionSubmit,
             ["Loc.Chat.QuestionMultiSelectHint"] = Localization.Chat.QuestionMultiSelectHint,
             ["Loc.Chat.PreviousQuestion"] = Localization.Chat.PreviousQuestion,

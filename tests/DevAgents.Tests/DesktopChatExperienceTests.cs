@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -205,36 +206,51 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(card.PageLabel).IsEqualTo("1 / 3");
             await Assert.That(card.CanGoPrevious).IsFalse();
             await Assert.That(card.CanGoNext).IsTrue();
+            await Assert.That(model.ShowRetryPreparationAction).IsFalse();
             await Assert.That(card.Questions[0].Choices.Count).IsEqualTo(2);
             await Assert.That(card.Questions[0].AllowCustomAnswer).IsTrue();
             await Assert.That(card.CanSubmit).IsFalse();
+            await Assert.That(card.ShowNextActionButton).IsFalse();
+            await Assert.That(card.ShowSubmitActionButton).IsTrue();
 
             card.Questions[0].ToggleChoiceCommand.Execute(card.Questions[0].Choices[0]);
             await Assert.That(card.Questions[0].Choices[0].IsSelected).IsTrue();
-            card.Questions[0].CustomAnswer = "Custom branch";
-            await Assert.That(card.Questions[0].Choices[0].IsSelected).IsFalse();
-            card.Questions[0].ToggleChoiceCommand.Execute(card.Questions[0].Choices[0]);
-            await Assert.That(card.Questions[0].CustomAnswer).IsEqualTo("");
             await Assert.That(card.AnsweredCount).IsEqualTo(1);
             await Assert.That(card.CanSubmit).IsFalse();
+            await Assert.That(card.PageLabel).IsEqualTo("2 / 3");
 
-            card.NextQuestionCommand.Execute(null);
+            card.PreviousQuestionCommand.Execute(null);
+            await Assert.That(card.PageLabel).IsEqualTo("1 / 3");
+            await Assert.That(card.ShowNextActionButton).IsTrue();
+            await Assert.That(card.ShowSubmitActionButton).IsFalse();
+            card.Questions[0].CustomAnswer = "Custom branch";
+            await Assert.That(card.Questions[0].Choices[0].IsSelected).IsFalse();
+            await Assert.That(card.PageLabel).IsEqualTo("1 / 3");
+            card.Questions[0].ToggleChoiceCommand.Execute(card.Questions[0].Choices[0]);
+            await Assert.That(card.Questions[0].CustomAnswer).IsEqualTo("");
             await Assert.That(card.PageLabel).IsEqualTo("2 / 3");
             await Assert.That(card.CanGoPrevious).IsTrue();
+
             card.Questions[1].ToggleChoiceCommand.Execute(card.Questions[1].Choices[0]);
             card.Questions[1].CustomAnswer = "Native AOT";
+            await Assert.That(card.PageLabel).IsEqualTo("2 / 3");
             await Assert.That(card.AnsweredCount).IsEqualTo(2);
             await Assert.That(card.CanSubmit).IsFalse();
+            await Assert.That(card.ShowNextActionButton).IsTrue();
 
-            card.SelectQuestionCommand.Execute(card.Questions[2]);
+            card.NextUnansweredQuestionCommand.Execute(null);
             await Assert.That(card.PageLabel).IsEqualTo("3 / 3");
             await Assert.That(card.CanGoNext).IsFalse();
             card.Questions[2].ToggleChoiceCommand.Execute(card.Questions[2].Choices[0]);
             await Assert.That(card.AnsweredCount).IsEqualTo(3);
             await Assert.That(card.CanSubmit).IsTrue();
+            await Assert.That(card.PageLabel).IsEqualTo("3 / 3");
+            await Assert.That(card.ShowNextActionButton).IsFalse();
+            await Assert.That(card.ShowSubmitActionButton).IsTrue();
 
             var cardView = new ChatQuestionCard() { DataContext = card, };
             await Assert.That(cardView.FindControl<Button>("SubmitChatQuestionsButton")).IsNotNull();
+            await Assert.That(cardView.FindControl<Button>("NextUnansweredQuestionButton")).IsNotNull();
             await Assert.That(cardView.FindControl<Button>("PreviousQuestionButton")).IsNotNull();
             await Assert.That(cardView.FindControl<Button>("NextQuestionButton")).IsNotNull();
 
@@ -242,6 +258,16 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(answer).Contains("Current branch");
             await Assert.That(answer).Contains("Unit tests, Native AOT");
             await Assert.That(answer).Contains("Yes, push now");
+
+            var ownerReplyItem = ChatMessageItem.FromMessage(new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", answer));
+            await Assert.That(ownerReplyItem.HasStructuredAnswers).IsTrue();
+            await Assert.That(ownerReplyItem.Answers.Count).IsEqualTo(3);
+            await Assert.That(ownerReplyItem.Answers[0].ShowDivider).IsFalse();
+            await Assert.That(ownerReplyItem.Answers[1].ShowDivider).IsTrue();
+            await Assert.That(ownerReplyItem.Answers[2].ShowDivider).IsTrue();
+            await Assert.That(ownerReplyItem.Answers[0].Answer).IsEqualTo("Current branch");
+            await Assert.That(ownerReplyItem.Answers[1].Answer).IsEqualTo("Unit tests, Native AOT");
+            await Assert.That(ownerReplyItem.Answers[2].Answer).IsEqualTo("Yes, push now");
 
             chat.DelayedResult = new();
             var submitRun = model.SubmitChatQuestionsCommand.ExecuteAsync(null);

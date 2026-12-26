@@ -141,6 +141,7 @@
     "QuestionRecommended": "Recommended",
     "QuestionOther": "Other",
     "QuestionOtherPlaceholder": "Other — type a custom answer…",
+    "QuestionNext": "Weiter",
     "QuestionSubmit": "Submit",
     "QuestionMultiSelectHint": "Select one or more",
     "QuestionProgress": "{{answered}}/{{total}} answered",

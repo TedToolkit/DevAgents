@@ -19,7 +19,8 @@ internal sealed record ChatMessageItem(
     bool IsHarness,
     bool IsPendingOptimistic = false,
     INotifyPropertyChanged? QuestionChin = null,
-    INotifyPropertyChanged? ActionEventCard = null)
+    INotifyPropertyChanged? ActionEventCard = null,
+    IReadOnlyList<ChatQuestionAnswerItem>? StructuredAnswers = null)
 {
     public string DisplayAuthor
     {
@@ -77,6 +78,37 @@ internal sealed record ChatMessageItem(
         }
     }
 
+    public IReadOnlyList<ChatQuestionAnswerItem> Answers
+    {
+        get
+        {
+            return StructuredAnswers ?? [];
+        }
+    }
+
+    public bool HasStructuredAnswers
+    {
+        get
+        {
+            return StructuredAnswers is { Count: > 0, };
+        }
+    }
+
+    public string MetadataTooltip
+    {
+        get
+        {
+            if (IsOwner)
+            {
+                return TimestampLabel;
+            }
+
+            return HasRunId
+                ? $"{DisplayAuthor} · {TimestampLabel} · Run {Message.RunId}"
+                : $"{DisplayAuthor} · {TimestampLabel}";
+        }
+    }
+
     internal static ChatMessageItem FromMessage(
         ChatMessage message,
         bool isPendingOptimistic = false,
@@ -86,6 +118,61 @@ internal sealed record ChatMessageItem(
         var isOwner = string.Equals(message.Author, "Owner", StringComparison.OrdinalIgnoreCase);
         var isHarness = string.Equals(message.Author, "Harness", StringComparison.OrdinalIgnoreCase) && actionEventCard is null;
         var isAgent = !isOwner && !isHarness && actionEventCard is null;
-        return new(message, isOwner, isAgent, isHarness, isPendingOptimistic, questionChin, actionEventCard);
+        var structuredAnswers = isOwner ? ParseStructuredAnswers(message.Text) : null;
+        return new(message, isOwner, isAgent, isHarness, isPendingOptimistic, questionChin, actionEventCard, structuredAnswers);
+    }
+
+    private static ChatQuestionAnswerItem[] ParseStructuredAnswers(string text)
+    {
+        var lines = text.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length < 2)
+        {
+            return Array.Empty<ChatQuestionAnswerItem>();
+        }
+
+        var items = new ChatQuestionAnswerItem[lines.Length];
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = lines[index];
+            if (!line.StartsWith("- ", StringComparison.Ordinal))
+            {
+                return Array.Empty<ChatQuestionAnswerItem>();
+            }
+
+            var body = line[2..];
+            var separatorLength = 3;
+            var separatorIndex = body.IndexOf("?: ", StringComparison.Ordinal);
+            if (separatorIndex < 0)
+            {
+                separatorIndex = body.IndexOf("？: ", StringComparison.Ordinal);
+            }
+
+            if (separatorIndex >= 0)
+            {
+                separatorIndex++;
+                separatorLength = 2;
+            }
+            else
+            {
+                separatorIndex = body.IndexOf(": ", StringComparison.Ordinal);
+                separatorLength = 2;
+            }
+
+            if (separatorIndex <= 0)
+            {
+                return Array.Empty<ChatQuestionAnswerItem>();
+            }
+
+            var question = body[..separatorIndex].Trim();
+            var answer = body[(separatorIndex + separatorLength)..].Trim();
+            if (string.IsNullOrEmpty(question) || string.IsNullOrEmpty(answer))
+            {
+                return Array.Empty<ChatQuestionAnswerItem>();
+            }
+
+            items[index] = new(question, answer, index > 0);
+        }
+
+        return items;
     }
 }

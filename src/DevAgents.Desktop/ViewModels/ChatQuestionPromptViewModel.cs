@@ -16,9 +16,15 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
 {
-    private readonly Action _onChanged;
+    private readonly Action<ChatQuestionPromptViewModel, bool> _onChanged;
 
-    public ChatQuestionPromptViewModel(ChatQuestion question, int number, bool showNumber, Action onChanged)
+    private bool _suppressChoiceNotifications;
+
+    public ChatQuestionPromptViewModel(
+        ChatQuestion question,
+        int number,
+        bool showNumber,
+        Action<ChatQuestionPromptViewModel, bool> onChanged)
     {
         Index = number - 1;
         Id = question.Id;
@@ -117,17 +123,27 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
             return;
         }
 
-        foreach (var item in Choices)
+        _suppressChoiceNotifications = true;
+        try
         {
-            item.IsSelected = ReferenceEquals(item, choice);
+            foreach (var item in Choices)
+            {
+                item.IsSelected = ReferenceEquals(item, choice);
+            }
+
+            if (!string.IsNullOrEmpty(CustomAnswer))
+            {
+                CustomAnswer = "";
+            }
+        }
+        finally
+        {
+            _suppressChoiceNotifications = false;
         }
 
-        if (string.IsNullOrEmpty(CustomAnswer))
-        {
-            return;
-        }
-
-        CustomAnswer = "";
+        OnPropertyChanged(nameof(HasAnswer));
+        OnPropertyChanged(nameof(IsAnsweredNotCurrent));
+        _onChanged(this, true);
     }
 
     internal string BuildAnswerLine(bool includePrompt)
@@ -152,23 +168,41 @@ internal sealed partial class ChatQuestionPromptViewModel : ObservableObject
 
     partial void OnCustomAnswerChanged(string value)
     {
+        if (_suppressChoiceNotifications)
+        {
+            return;
+        }
+
         if (!AllowMultiple && !string.IsNullOrWhiteSpace(value))
         {
-            foreach (var item in Choices)
+            _suppressChoiceNotifications = true;
+            try
             {
-                item.IsSelected = false;
+                foreach (var item in Choices)
+                {
+                    item.IsSelected = false;
+                }
+            }
+            finally
+            {
+                _suppressChoiceNotifications = false;
             }
         }
 
         OnPropertyChanged(nameof(HasAnswer));
         OnPropertyChanged(nameof(IsAnsweredNotCurrent));
-        _onChanged();
+        _onChanged(this, false);
     }
 
     private void OnChoiceChanged()
     {
+        if (_suppressChoiceNotifications)
+        {
+            return;
+        }
+
         OnPropertyChanged(nameof(HasAnswer));
         OnPropertyChanged(nameof(IsAnsweredNotCurrent));
-        _onChanged();
+        _onChanged(this, false);
     }
 }

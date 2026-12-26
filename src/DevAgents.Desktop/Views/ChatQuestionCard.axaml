@@ -73,19 +73,34 @@
                         <DataTemplate x:DataType="vm:ChatQuestionChoiceViewModel">
                             <Button Classes="questionChoice"
                                     Classes.selected="{Binding IsSelected}"
+                                    Classes.recommended="{Binding IsRecommended}"
                                     HorizontalAlignment="Stretch"
                                     HorizontalContentAlignment="Stretch"
                                     Margin="0,2"
                                     Command="{Binding $parent[ItemsControl].((vm:ChatQuestionPromptViewModel)DataContext).ToggleChoiceCommand}"
                                     CommandParameter="{Binding .}">
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                     <icons:MaterialIcon Grid.Column="0"
                                                         Kind="{Binding SelectionIcon}"
                                                         Width="16" Height="16"
                                                         Foreground="{DynamicResource AccentTextBrush}"
                                                         VerticalAlignment="Top"
-                                                        Margin="0,1,0,0" />
+                                                        Margin="0,2,0,0" />
                                     <StackPanel Grid.Column="1" Spacing="2">
+                                        <StackPanel Orientation="Horizontal"
+                                                    Spacing="4"
+                                                    IsVisible="{Binding IsRecommended}"
+                                                    Margin="0,0,0,1">
+                                            <icons:MaterialIcon Kind="Creation"
+                                                                Width="11" Height="11"
+                                                                Foreground="{DynamicResource AccentTextBrush}"
+                                                                VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource Loc.Chat.QuestionRecommended}"
+                                                       FontSize="10.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AccentTextBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
                                         <TextBlock Text="{Binding Label}"
                                                    FontWeight="Medium"
                                                    TextWrapping="Wrap"
@@ -96,19 +111,6 @@
                                                    TextWrapping="Wrap"
                                                    IsVisible="{Binding HasDescription}" />
                                     </StackPanel>
-                                    <Border Grid.Column="2"
-                                            IsVisible="{Binding IsRecommended}"
-                                            Background="{DynamicResource SurfaceInsetBrush}"
-                                            BorderBrush="{DynamicResource AccentTextBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="4"
-                                            Padding="5,1"
-                                            VerticalAlignment="Top">
-                                        <TextBlock Text="{DynamicResource Loc.Chat.QuestionRecommended}"
-                                                   FontSize="10.5"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource AccentTextBrush}" />
-                                    </Border>
                                 </Grid>
                             </Button>
                         </DataTemplate>
@@ -124,10 +126,12 @@
                                             Foreground="{DynamicResource AccentTextBrush}"
                                             VerticalAlignment="Center" />
                         <TextBox Grid.Column="1"
+                                 x:Name="CustomAnswerTextBox"
                                  Classes="composerInput"
                                  Text="{Binding CustomAnswer, Mode=TwoWay}"
                                  PlaceholderText="{DynamicResource Loc.Chat.QuestionOtherPlaceholder}"
                                  AcceptsReturn="False"
+                                 KeyDown="CustomAnswerKeyDown"
                                  Padding="4,2" />
                     </Grid>
                 </Border>
@@ -141,14 +145,26 @@
                            FontSize="12"
                            VerticalAlignment="Center"
                            IsVisible="{Binding HasMultipleQuestions}" />
-                <Button Grid.Column="1"
-                        x:Name="SubmitChatQuestionsButton"
-                        Classes="primary"
-                        Content="{DynamicResource Loc.Chat.QuestionSubmit}"
-                        IsEnabled="{Binding CanSubmit}"
-                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatQuestionAnswerRequired}"
-                        Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).SubmitChatQuestionsCommand}"
-                        Padding="12,5" />
+                <Panel Grid.Column="1">
+                    <Button x:Name="NextUnansweredQuestionButton"
+                            Classes="primary"
+                            IsVisible="{Binding ShowNextActionButton}"
+                            Command="{Binding NextUnansweredQuestionCommand}"
+                            Padding="12,5">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource Loc.Chat.QuestionNext}" VerticalAlignment="Center" />
+                            <icons:MaterialIcon Kind="ArrowRight" Width="14" Height="14" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SubmitChatQuestionsButton"
+                            Classes="primary"
+                            Content="{DynamicResource Loc.Chat.QuestionSubmit}"
+                            IsVisible="{Binding ShowSubmitActionButton}"
+                            IsEnabled="{Binding CanSubmit}"
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatQuestionAnswerRequired}"
+                            Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).SubmitChatQuestionsCommand}"
+                            Padding="12,5" />
+                </Panel>
             </Grid>
         </StackPanel>
     </Border>

@@ -6,6 +6,10 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+
+using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
 
@@ -14,5 +18,28 @@ internal sealed partial class ChatQuestionCard : UserControl
     public ChatQuestionCard()
     {
         InitializeComponent();
+    }
+
+    private void CustomAnswerKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None || DataContext is not ChatQuestionCardViewModel card)
+        {
+            return;
+        }
+
+        if (card.ShowNextActionButton)
+        {
+            card.NextUnansweredQuestionCommand.Execute(null);
+            args.Handled = true;
+            return;
+        }
+
+        if (!card.CanSubmit || this.FindAncestorOfType<MainWindow>()?.DataContext is not WorkspaceViewModel workspace)
+        {
+            return;
+        }
+
+        workspace.SubmitChatQuestionsCommand.Execute(null);
+        args.Handled = true;
     }
 }

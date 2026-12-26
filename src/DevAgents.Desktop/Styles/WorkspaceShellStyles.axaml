@@ -1069,6 +1069,9 @@
         <Style Selector="Button.questionChoice:pointerover">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
+        <Style Selector="Button.questionChoice.recommended">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSelectionBrush}" />
+        </Style>
         <Style Selector="Button.questionChoice.selected">
             <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
@@ -1085,11 +1088,26 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
         </Style>
         <Style Selector="Border.chatOwnerBubble">
-            <Setter Property="Background" Value="{DynamicResource BorderSelectionBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="12,12,3,12" />
             <Setter Property="Padding" Value="11,8" />
+        </Style>
+        <Style Selector="Border.chatAvatar">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector="Border.chatAvatar.owner">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSelectionBrush}" />
+        </Style>
+        <Style Selector="Border.chatAvatar.agent">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateInfoSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateInfoBorderBrush}" />
         </Style>
         <Style Selector="Border.chatAgentCard">
             <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
@@ -1137,17 +1155,17 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
         <Style Selector="Border.chatHarnessNote">
-            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceCanvasBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="7" />
-            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="9,6" />
         </Style>
         <Style Selector="Border.chatActionStrip">
-            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceCanvasBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="6" />
             <Setter Property="ClipToBounds" Value="True" />
         </Style>
         <Style Selector="Border.chatActionStrip.failure">
