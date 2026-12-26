@@ -1351,6 +1351,97 @@ internal sealed class TaskWorkflowExecutionTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task StartClickImmediatelyTransitionsTaskToQueuedBeforeBackendCompletesAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var def = CreateDefinition("Documentation", ["docs/guide.md",]);
+        var backlogTask = new PreparedTask(5, [def,], null);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredBackend = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var delayedTasks = new GatedStartTaskService(backlogTask, enteredBackend, gate);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var browser = new DevAgents.Desktop.ViewModels.WorkspaceBrowserViewModel(fixture.Service, tasks: delayedTasks);
+            using var monitorCts = new CancellationTokenSource();
+            var monitor = browser.MonitorAsync(monitorCts.Token);
+            try
+            {
+                await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                for (var attempt = 0; attempt < 50; attempt++)
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    if (browser.ProjectTasks.Count == 1
+                        && browser.ApplyPrimaryTaskActionCommand.CanExecute(browser.ProjectTasks[0]))
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(50).ConfigureAwait(true);
+                }
+
+                var row = browser.ProjectTasks.Single();
+                await Assert.That(browser.ApplyPrimaryTaskActionCommand.CanExecute(row)).IsTrue();
+                browser.OpenTaskDetail(row);
+                await Assert.That(browser.TaskDetailTab).IsEqualTo(0);
+
+                var startTask = browser.ApplyPrimaryTaskActionCommand.ExecuteAsync(row);
+                await enteredBackend.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                // While backend ControlInWorkspaceAsync is still running, UI must ALREADY show Queued and switch to Workflow tab.
+                await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(browser.SelectedTask!))
+                    .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Queued);
+                await Assert.That(browser.TaskDetailTab).IsEqualTo(4);
+
+                gate.TrySetResult();
+                await startTask.ConfigureAwait(true);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(browser.SelectedTask!))
+                    .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Running);
+                return true;
+            }
+            finally
+            {
+                await monitorCts.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task RuntimeDispatchPolicyNormalizesLegacyEffortSuffixedModelIdAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var model = new RuntimeModel("gemini-4-neon", "Gemini 4 Neon", ["low", "medium", "high", "xhigh",], "high", true);
+        var snapshot = new RuntimeSnapshot(
+            RuntimeKind.Gemini,
+            RuntimeConnection.Connected,
+            true,
+            "user@example.com",
+            "Google AI",
+            ObservationState.Current,
+            now,
+            [model,],
+            new RuntimeUsage(ObservationState.Current, now, [], true, true),
+            null);
+        var legacyPref = new RuntimePreference(RuntimeKind.Gemini, "gemini-4-neon-low", null, Guid.NewGuid());
+
+        var normalized = DevAgents.Application.Runtimes.RuntimeDispatchPolicy.NormalizePreference(snapshot, legacyPref);
+        await Assert.That(normalized.ModelId).IsEqualTo("gemini-4-neon");
+        await Assert.That(normalized.ReasoningEffort).IsEqualTo("low");
+
+        var diagnostic = DevAgents.Application.Runtimes.RuntimeDispatchPolicy.Evaluate(snapshot, legacyPref, isInteractive: true);
+        await Assert.That(diagnostic).IsNull();
+    }
+
     private static async Task<PreparedTask> CreateAndValidateManualDocTaskAsync(
         TaskPreparationService tasks, string root, Guid projectStateId, RepositoryIdentity project)
     {
@@ -1491,4 +1582,93 @@ internal sealed class TaskWorkflowExecutionTests
             return "Passenger";
         }
     }
+
+#pragma warning disable RCS1231 // Interface implementation requires matching parameter modifiers.
+    private sealed class GatedStartTaskService(
+        PreparedTask task,
+        TaskCompletionSource enteredBackend,
+        TaskCompletionSource gate) : DevAgents.Application.Contracts.Services.ITaskService
+    {
+        private bool _started;
+
+        public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+        {
+            var currentTask = _started
+                ? task with
+                {
+                    QueueOrder = 1,
+                    ControlHistory = [new(TaskControlAction.Start, DateTimeOffset.UtcNow, 1),],
+                }
+                : task;
+            var overview = new TaskOverview(
+                currentTask,
+                PreparedTaskStatus.Backlog,
+                null,
+                CanQueue: !_started,
+                CanPause: _started,
+                CanCancel: true,
+                IsRunning: _started);
+            return Task.FromResult(new TaskProjectView([overview,], [], [], []));
+        }
+
+        public Task<TaskPreparation> PrepareAsync(
+            RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TaskPreparation> PrepareInWorkspaceAsync(
+            string root, Guid projectStateId, RepositoryIdentity project,
+            IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TaskDefinition> EditDefinitionAsync(
+            string root, Guid projectStateId, RepositoryIdentity project, int id, int expectedRevision,
+            TaskDefinitionEdit edit, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<PreparedTask> CreateManualTaskAsync(
+            string root, Guid projectStateId, RepositoryIdentity project,
+            TaskCreateRequest request, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TaskValidationResult> ValidateTaskAsync(
+            string root, Guid projectStateId, RepositoryIdentity project, int id, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<string> SuggestFieldFixAsync(
+            string root, Guid projectStateId, RepositoryIdentity project, int id,
+            string fieldArea, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public async Task ControlInWorkspaceAsync(
+            string root, Guid projectStateId, RepositoryIdentity project,
+            int id, TaskControlAction action, CancellationToken cancellationToken)
+        {
+            enteredBackend.TrySetResult();
+            await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            _started = true;
+        }
+    }
+#pragma warning restore RCS1231
 }

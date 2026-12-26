@@ -721,6 +721,13 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 updatedTasks = data.Tasks;
                 alreadyQueued = true;
             }
+            else if (task.Current.IsManual && task.Current.Sources.Count == 0)
+            {
+                var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
+                started = AddControlEvent(task, TaskControlAction.Start) with { QueueOrder = order, };
+                updatedTasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray();
+                await claim.CommitAsync(data with { Tasks = updatedTasks, }, cancellationToken).ConfigureAwait(false);
+            }
             else
             {
                 var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
@@ -1029,7 +1036,6 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         try
         {
             await catalog.OpenCatalogAsync(root, cancellationToken).ConfigureAwait(false);
-            await catalog.SynchronizeOpenCatalogAsync(cancellationToken).ConfigureAwait(false);
             var catalogLocation = ProjectLocation(catalog.State, project);
             if (catalogLocation.ProjectStateId != projectStateId)
             {

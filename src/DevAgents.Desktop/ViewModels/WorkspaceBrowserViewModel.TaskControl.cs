@@ -211,6 +211,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         var aggregate = IsAggregateScope;
         var scope = CurrentSettingsScope();
         _controllingTasks.Add(key);
+        if (action == TaskControlAction.Start && CurrentSettingsScope() == scope)
+        {
+            MarkTaskStartedLocally(key, isRunning: false);
+            if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
+            {
+                TaskDetailTab = 4;
+            }
+        }
+
         RefreshTaskControlAvailability();
         try
         {
@@ -223,7 +232,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 SetPreparationMessage(Localization.Tasks.ActionsApplied, DiagnosticSeverity.Info);
                 if (action == TaskControlAction.Start)
                 {
-                    MarkTaskStartedLocally(key);
+                    MarkTaskStartedLocally(key, isRunning: true);
                     if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
                     {
                         TaskDetailTab = 4;
@@ -305,7 +314,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    private void MarkTaskStartedLocally(TaskSelectionKey key)
+    private void MarkTaskStartedLocally(TaskSelectionKey key, bool isRunning)
     {
         var now = DateTimeOffset.UtcNow;
         if (IsAggregateScope)
@@ -326,7 +335,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                         new(TaskControlAction.Start, now, item.Task.Current.Revision),
                     ],
                 };
-                return item with { Task = updatedTask, IsRunning = true, };
+                return item with { Task = updatedTask, IsRunning = isRunning, };
             }).ToArray();
             RefreshAggregateTaskFilter();
             RefreshTaskStatusSummary();
@@ -359,7 +368,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 CanQueue = false,
                 CanPause = true,
                 CanCancel = true,
-                IsRunning = true,
+                IsRunning = isRunning,
             };
         }).ToArray();
         if (!changed)

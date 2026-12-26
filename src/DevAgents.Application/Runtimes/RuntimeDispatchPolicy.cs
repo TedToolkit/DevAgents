@@ -59,8 +59,37 @@ public static class RuntimeDispatchPolicy
             : null;
     }
 
+    public static RuntimePreference NormalizePreference(RuntimeSnapshot snapshot, RuntimePreference preference)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(preference);
+        if (string.IsNullOrWhiteSpace(preference.ModelId) || snapshot.Models.Count == 0
+            || snapshot.Models.Any(item => item.Id == preference.ModelId))
+        {
+            return preference;
+        }
+
+        foreach (var model in snapshot.Models)
+        {
+            foreach (var effort in model.ReasoningEfforts)
+            {
+                if (string.Equals(preference.ModelId, $"{model.Id}-{effort}", StringComparison.OrdinalIgnoreCase))
+                {
+                    return preference with
+                    {
+                        ModelId = model.Id,
+                        ReasoningEffort = preference.ReasoningEffort ?? effort,
+                    };
+                }
+            }
+        }
+
+        return preference;
+    }
+
     private static string? ValidateSelection(RuntimeSnapshot snapshot, RuntimePreference preference)
     {
+        preference = NormalizePreference(snapshot, preference);
         if (preference.ModelId is null && preference.ReasoningEffort is null)
         {
             return null;

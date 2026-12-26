@@ -401,7 +401,8 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             if (state.CanRunManually && state.Snapshot.AccountKey is not null)
             {
                 var activeProfile = ResolveActiveProfile(state.Preference);
-                return new AgentRunRequest(directory, prompt, state.Preference, state.Snapshot.AccountKey,
+                var normalized = RuntimeDispatchPolicy.NormalizePreference(state.Snapshot, state.Preference);
+                return new AgentRunRequest(directory, prompt, normalized, state.Snapshot.AccountKey,
                     true, schema, credentialVariable, activeProfile.ProfileDirectory);
             }
 
@@ -409,7 +410,8 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 && TryFindHealthyFallback(state) is { } fallback)
             {
                 LogRuntimeFallback(state.Snapshot.Runtime, fallback.Snapshot.Runtime);
-                return new AgentRunRequest(directory, prompt, fallback.Preference, fallback.Snapshot.AccountKey!,
+                var normalizedFallback = RuntimeDispatchPolicy.NormalizePreference(fallback.Snapshot, fallback.Preference);
+                return new AgentRunRequest(directory, prompt, normalizedFallback, fallback.Snapshot.AccountKey!,
                     true, schema, credentialVariable, fallback.Profile.ProfileDirectory);
             }
 
@@ -419,13 +421,14 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         var targetProfile = ResolveRoleProfile(roleAssignment, state);
         var snapshot = state.AllRuntimes.FirstOrDefault(item => item.ProfileId == targetProfile.Id)
             ?? state.Snapshot;
-        var effectivePreference = state.Preference with
+        var rawPreference = state.Preference with
         {
             Runtime = roleAssignment.Runtime ?? targetProfile.Runtime,
             ModelId = roleAssignment.ModelId,
             ReasoningEffort = roleAssignment.ReasoningEffort,
             SelectedProfileId = targetProfile.Id,
         };
+        var effectivePreference = RuntimeDispatchPolicy.NormalizePreference(snapshot, rawPreference);
         var diagnostic = RuntimeDispatchPolicy.Evaluate(snapshot, effectivePreference, true, state.PreferenceError);
         if (diagnostic is not null || snapshot.AccountKey is null)
         {
