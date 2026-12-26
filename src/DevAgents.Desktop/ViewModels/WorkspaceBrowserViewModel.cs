@@ -102,6 +102,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
         {
             PreparationQueue = _taskService.PreparationQueue;
             _taskService.PreparationQueueChanged += OnTaskServicePreparationQueueChanged;
+            _taskService.WorkflowChanged += OnTaskServiceWorkflowChanged;
         }
 
         if (_runtime is not null)
@@ -1527,6 +1528,16 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private void SelectGroupCore(WorkspaceProjectGroup group)
     {
         IsAtRoot = false;
+        if (IsIssueDetailOpen)
+        {
+            ResetIssueDetail();
+        }
+
+        if (IsTaskDetailOpen && !_openingDirectTask)
+        {
+            ResetTaskDetail();
+        }
+
         WithNavigationSync(() =>
         {
             SelectedEntry = null;
@@ -1697,8 +1708,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             ApplySettings(value);
         }
 
-        var scopeChanged = _pageChanged || oldValue?.Registration.Identity != value?.Registration.Identity
+        var projectIdentityChanged = oldValue?.Registration.Identity != value?.Registration.Identity
             || oldValue?.Registration.ProjectStateId != value?.Registration.ProjectStateId;
+        var scopeChanged = _pageChanged || projectIdentityChanged;
         _pageChanged = false;
         if (scopeChanged || !ReferenceEquals(oldValue?.Issues.AccountAvatars, value?.Issues.AccountAvatars))
         {
@@ -1740,7 +1752,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
                 ReviewSearch = "";
                 PreparationSelection = [];
-                if (_activeProjectPage?.Tasks.Value is null)
+                if (_activeProjectPage?.Tasks.Value is null && (projectIdentityChanged || !IsTaskDetailOpen))
                 {
                     ClearTaskData();
                 }
@@ -2093,7 +2105,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
                 changed = true;
             }
 
-            if (IsTaskDetailOpen)
+            if (IsTaskDetailOpen && !IsProjectRefreshing && !SelectedProject.IsStartupPreview)
             {
                 ResetTaskDetail();
                 changed = true;

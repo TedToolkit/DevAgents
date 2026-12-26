@@ -25,6 +25,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private Task? _autoSaveTask;
 
+    private int? _openTaskId;
+
     private bool _openingDirectTask;
 
     internal event Func<TaskSelectionKey, string, IReadOnlyList<TaskConfirmationItem>, Task>? TaskFieldSuggestionRequested;
@@ -163,7 +165,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return Localization.Tasks.PrepareUnavailable;
             }
 
-            if (IsValidatingTask)
+            if (SelectedTask is { } selected && SelectionKey(selected) is { } selectedKey
+                && _validatingTasks.Contains(selectedKey))
             {
                 return Localization.Tasks.ValidateTaskValidating;
             }
@@ -223,6 +226,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
+        OnPropertyChanged(nameof(ActiveWorkflowProfile));
     }
 
     private void OnDefinitionContentChanged(object? sender, EventArgs args)
@@ -236,6 +240,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(IsEditingTaskDefinition));
         NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
+        OnPropertyChanged(nameof(ActiveWorkflowProfile));
     }
 
     private void ScheduleTaskDefinitionAutoSave(TaskDefinitionEditor editor)
@@ -491,7 +496,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ValidateTaskAsync(CancellationToken cancellationToken)
     {
         if (!CanValidateTask || _taskService is null || SelectedProject is not { } project || RootDirectory is not { } root
@@ -782,13 +787,42 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public bool HasDeliveryEvidence
     {
         get
         {
-            return false;
+            return SelectedTask?.Task.Delivery is not null;
         }
+    }
+
+    public TaskDeliveryRecord? SelectedTaskDelivery
+    {
+        get
+        {
+            return SelectedTask?.Task.Delivery;
+        }
+    }
+
+    public string DeliveryTotalDurationText
+    {
+        get
+        {
+            return SelectedTask?.Task.Delivery is { TotalDurationSeconds: > 0, } delivery
+                ? TaskWorkflowDurationConverter.Format(TimeSpan.FromSeconds(delivery.TotalDurationSeconds))
+                : "00:00:00";
+        }
+    }
+
+    [RelayCommand]
+    private void OpenDeliveryPullRequest()
+    {
+        if (SelectedTask?.Task.Delivery?.PullRequestUrl is not { } url)
+        {
+            return;
+        }
+
+        using var process = System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true, });
     }
 
     [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
@@ -971,6 +1005,11 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        if (oldValue?.Task.Id != newValue?.Task.Id)
+        {
+            LiveWorkflowProgressText = "";
+        }
+
         if (newValue is null)
         {
             DefinitionEditor = null;
@@ -997,11 +1036,15 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         NotifyRelatedWorkChanged();
         RefreshTaskControlAvailability();
+        OnPropertyChanged(nameof(ActiveWorkflowProfile));
     }
+
+    private long _taskNavigationVersion;
 
     [RelayCommand]
     internal void OpenTaskDetail(TaskOverview task)
     {
+        _taskNavigationVersion++;
         FlushTaskDefinitionAutoSaveImmediate();
         if (IsIssueDetailOpen)
         {
@@ -1021,6 +1064,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ShowTaskDetail(TaskOverview task)
     {
+        _openTaskId = task.Task.Id;
         DefinitionEditor = null;
         DefinitionEditMessage = "";
         SelectedWorkflowStage = null;
@@ -1028,7 +1072,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         WorkflowGroups = [];
         ViewedWorkflow = null;
         ResetIssueDetail();
-        TaskDetailTab = 0;
+        TaskDetailTab = TaskStatusPresentation.DefaultDetailTab(task);
         ViewedTaskDefinition = task.Task.Current;
         LoadAvailableTargetBranches(SelectedProject, task.Task.Current.TargetBranch);
         if (DefinitionEditor is null)
@@ -1110,6 +1154,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private void CloseTaskDetail()
     {
+        _taskNavigationVersion++;
         FlushTaskDefinitionAutoSaveImmediate();
         ResetTaskDetail();
         RecordNavigation();
@@ -1117,6 +1162,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ResetTaskDetail()
     {
+        StopWorkflowDurationTimer();
+        _openTaskId = null;
         DefinitionEditor = null;
         DefinitionEditMessage = "";
         IsTaskDetailOpen = false;

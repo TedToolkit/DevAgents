@@ -14,12 +14,12 @@ public sealed record RuntimePreference(
     Guid? SelectedProfileId = null,
     IReadOnlyList<RuntimeAccountProfile>? Profiles = null,
     int? UsageRefreshIntervalSeconds = null,
-    int? AgentExecutionTimeoutMinutes = null,
+    int? MaxConcurrentTasks = null,
     bool AllowCreditsOverage = false)
 {
     public const int DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS = 60;
 
-    public const int DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES = 10;
+    public const int DEFAULT_MAX_CONCURRENT_TASKS = 2;
 
     public int EffectiveUsageRefreshIntervalSeconds
     {
@@ -29,11 +29,11 @@ public sealed record RuntimePreference(
         }
     }
 
-    public int EffectiveAgentExecutionTimeoutMinutes
+    public int EffectiveMaxConcurrentTasks
     {
         get
         {
-            return AgentExecutionTimeoutMinutes ?? DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES;
+            return Math.Max(1, MaxConcurrentTasks ?? DEFAULT_MAX_CONCURRENT_TASKS);
         }
     }
 }

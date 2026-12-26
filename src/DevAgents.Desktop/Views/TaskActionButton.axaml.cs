@@ -87,6 +87,7 @@ internal sealed partial class TaskActionButton : UserControl
     private void UpdatePrimaryDisabledReason()
     {
         DisabledTooltip.SetReason(PrimaryTaskActionButton, Browser?.PrimaryTaskActionDisabledReason(Row));
+        TaskActionsMenuButton.IsEnabled = Browser?.CanOpenTaskActionsMenu(Row) ?? false;
     }
 
     public WorkspaceBrowserViewModel? Browser

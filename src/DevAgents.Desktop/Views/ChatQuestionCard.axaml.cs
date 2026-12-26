@@ -5,6 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Windows.Input;
+
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -15,9 +18,25 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class ChatQuestionCard : UserControl
 {
+    public static readonly StyledProperty<ICommand?> SubmitCommandProperty =
+        AvaloniaProperty.Register<ChatQuestionCard, ICommand?>(nameof(SubmitCommand));
+
     public ChatQuestionCard()
     {
         InitializeComponent();
+    }
+
+    public ICommand? SubmitCommand
+    {
+        get
+        {
+            return GetValue(SubmitCommandProperty);
+        }
+
+        set
+        {
+            SetValue(SubmitCommandProperty, value);
+        }
     }
 
     private void CustomAnswerKeyDown(object? sender, KeyEventArgs args)
@@ -34,12 +53,19 @@ internal sealed partial class ChatQuestionCard : UserControl
             return;
         }
 
-        if (!card.CanSubmit || this.FindAncestorOfType<MainWindow>()?.DataContext is not WorkspaceViewModel workspace)
+        if (!card.CanSubmit)
         {
             return;
         }
 
-        workspace.SubmitChatQuestionsCommand.Execute(null);
+        var command = SubmitCommand
+            ?? (this.FindAncestorOfType<MainWindow>()?.DataContext as WorkspaceViewModel)?.SubmitChatQuestionsCommand;
+        if (command is null)
+        {
+            return;
+        }
+
+        command.Execute(null);
         args.Handled = true;
     }
 }

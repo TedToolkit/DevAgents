@@ -1,0 +1,762 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskWorkflowExecutionCoordinator.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Collections.Concurrent;
+using System.Threading.Channels;
+
+using DevAgents.Agents;
+using DevAgents.Agents.Planning;
+using DevAgents.Application.Activity;
+using DevAgents.Application.Agents;
+using DevAgents.Application.Authorization;
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Projects;
+using DevAgents.Application.Runtimes;
+using DevAgents.Application.Workspaces;
+
+using Microsoft.Extensions.Logging;
+
+using TedToolkit.DependencyInjection;
+
+namespace DevAgents.Application.Tasks;
+
+[Singleton]
+public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExecutor, IDisposable
+{
+    private const int MAX_SLICE_REWORK_ROUNDS = 2;
+
+    private const int MAX_REPLAN_ROUNDS = 3;
+
+    private const int MAX_REVIEW_ROUNDS = 6;
+
+    private const int MAX_REVIEW_DIFF_CHARS = 24_000;
+
+    private static readonly TimeSpan _liveProgressThrottle = TimeSpan.FromMilliseconds(300);
+
+    private readonly WorkspaceService _workspace;
+
+    private readonly ITaskRepository _store;
+
+    private readonly IAgentExecutionGateway _agents;
+
+    private readonly ITaskWorktreeManager _worktrees;
+
+    private readonly ITaskVerificationRunner _verifier;
+
+    private readonly TimeProvider _time;
+
+    private readonly IAppearanceService? _appearance;
+
+    private readonly ILogger<TaskWorkflowExecutionCoordinator>? _logger;
+
+    private readonly IAgentActivityService? _activity;
+
+    private readonly TaskWorkflowStateStore _stateStore;
+
+    private readonly TaskWorkflowDeliveryExecutor _deliveryExecutor;
+
+    private readonly TaskWorkflowSliceExecutor _sliceExecutor;
+
+    private readonly RuntimeService? _runtime;
+
+    private readonly ConcurrentDictionary<(Guid ProjectStateId, int TaskId), ActiveExecution> _active = [];
+
+    private readonly ConcurrentDictionary<(Guid ProjectStateId, int TaskId, int SliceId), IReadOnlyList<string>> _sliceTargetFiles = [];
+
+    private readonly ConcurrentDictionary<(Guid ProjectStateId, string Checkout), byte> _reconciledProjects = [];
+
+    private readonly Channel<WorkflowDispatchItem> _dispatchChannel = Channel.CreateUnbounded<WorkflowDispatchItem>(
+        new UnboundedChannelOptions() { SingleReader = true, SingleWriter = false, });
+
+    private readonly Lock _workerLock = new();
+
+    private readonly DynamicConcurrencyGate _taskGate;
+
+    private Task? _dispatcherTask;
+
+    private bool _disposed;
+
+    public TaskWorkflowExecutionCoordinator(
+        WorkspaceService workspace,
+        ITaskRepository store,
+        IAgentExecutionGateway agents,
+        ITaskWorktreeManager worktrees,
+        ITaskVerificationRunner verifier,
+        TimeProvider time,
+        IAppearanceService? appearance = null,
+        ILogger<TaskWorkflowExecutionCoordinator>? logger = null,
+        IAgentActivityService? activity = null,
+        ITaskDeliveryPublisher? deliveryPublisher = null,
+        RuntimeService? runtime = null)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(agents);
+        ArgumentNullException.ThrowIfNull(worktrees);
+        ArgumentNullException.ThrowIfNull(verifier);
+        ArgumentNullException.ThrowIfNull(time);
+        _workspace = workspace;
+        _store = store;
+        _agents = agents;
+        _worktrees = worktrees;
+        _verifier = verifier;
+        _time = time;
+        _appearance = appearance;
+        _logger = logger;
+        _activity = activity;
+        _runtime = runtime;
+        _taskGate = new(GetMaxConcurrentTasks);
+        if (_runtime is not null)
+        {
+            _runtime.Changed += OnRuntimeChanged;
+        }
+
+        _stateStore = new(store, time, RaiseStateChanged);
+        _deliveryExecutor = new(
+            workspace, worktrees, deliveryPublisher, _stateStore, time, logger, RaiseStateChanged, PublishActivityAsync);
+        _sliceExecutor = new(
+            workspace, agents, worktrees, verifier, _stateStore, time,
+            CreateThrottledProgress, RaiseStateChanged);
+    }
+
+    public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged;
+
+    internal string? LastError { get; private set; }
+
+    [Singleton<ITaskWorkflowExecutor>]
+    internal static ITaskWorkflowExecutor AsExecutor(TaskWorkflowExecutionCoordinator coordinator)
+    {
+        return coordinator;
+    }
+
+    public void NotifyWorkflowChanged(
+        in Guid projectStateId, RepositoryIdentity project, int taskId, string? stageTitle = null, string? message = null,
+        TaskWorkflowChangeKind kind = TaskWorkflowChangeKind.StateChanged)
+    {
+        RaiseWorkflowChanged(projectStateId, project, taskId, stageTitle, message, kind);
+    }
+
+    public bool IsRunning(in Guid projectStateId, int taskId)
+    {
+        return _active.ContainsKey((projectStateId, taskId));
+    }
+
+#pragma warning disable RCS1231 // Async method cannot take an in parameter.
+    public Task StartOrResumeAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        int taskId,
+        TaskValidationHandler validateTask,
+        CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(validateTask);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var key = (projectStateId, taskId);
+        if (_active.ContainsKey(key))
+        {
+            return Task.CompletedTask;
+        }
+
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entry = new ActiveExecution(completion.Task);
+        if (!_active.TryAdd(key, entry))
+        {
+            entry.Dispose();
+            return Task.CompletedTask;
+        }
+
+        lock (_workerLock)
+        {
+            if (_disposed)
+            {
+                _active.TryRemove(key, out _);
+                entry.Dispose();
+                return Task.CompletedTask;
+            }
+
+            EnsureWorkersStartedLocked();
+        }
+
+        if (!_dispatchChannel.Writer.TryWrite(
+            new WorkflowDispatchItem(key, root, projectStateId, project, taskId, validateTask, entry, completion)))
+        {
+            _active.TryRemove(key, out _);
+            entry.Dispose();
+        }
+
+        return Task.CompletedTask;
+    }
+
+#pragma warning disable RCS1231 // Async method cannot take an in parameter.
+    public async Task ReconcileOrphanedRunsAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkout);
+        if (!_reconciledProjects.TryAdd((projectStateId, checkout), 0))
+        {
+            return;
+        }
+
+        await _stateStore.ReconcileOrphanedProjectRunsAsync(
+            projectStateId,
+            project,
+            checkout,
+            taskId => _active.ContainsKey((projectStateId, taskId)),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+#pragma warning disable RCS1231 // Async method cannot take an in parameter.
+    public async Task PauseAsync(Guid projectStateId, int taskId, CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        var key = (projectStateId, taskId);
+        if (!_active.TryGetValue(key, out var entry))
+        {
+            return;
+        }
+
+        await entry.Cancellation.CancelAsync().ConfigureAwait(false);
+        await entry.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+#pragma warning disable RCS1231 // Async method cannot take an in parameter.
+    public async Task CancelAsync(
+        Guid projectStateId, string checkout, int taskId, string? branchName, CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        var key = (projectStateId, taskId);
+        if (_active.TryGetValue(key, out var entry))
+        {
+            await entry.Cancellation.CancelAsync().ConfigureAwait(false);
+            await entry.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await _worktrees.RemoveWorktreeAsync(checkout, taskId, branchName, cancellationToken).ConfigureAwait(false);
+    }
+
+#pragma warning disable RCS1231 // Async method cannot take an in parameter.
+    public async Task WaitForIdleAsync(Guid projectStateId, int taskId, CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        if (!_active.TryGetValue((projectStateId, taskId), out var entry))
+        {
+            return;
+        }
+
+        await entry.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public void Dispose()
+    {
+        lock (_workerLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _dispatchChannel.Writer.TryComplete();
+            _taskGate.Close();
+        }
+
+        if (_runtime is not null)
+        {
+            _runtime.Changed -= OnRuntimeChanged;
+        }
+
+        foreach (var entry in _active.Values)
+        {
+            entry.Cancellation.Cancel();
+            entry.Dispose();
+        }
+
+        _active.Clear();
+    }
+
+    private void EnsureWorkersStartedLocked()
+    {
+        if (_dispatcherTask is not null)
+        {
+            return;
+        }
+
+        var dispatcher = Task.Run(ProcessDispatchQueueAsync);
+        _ = dispatcher.ContinueWith(
+            t =>
+            {
+                if (_logger is null || t.Exception is null)
+                {
+                    return;
+                }
+
+                LogWorkflowExecutionFailed(_logger, t.Exception, 0, t.Exception.GetBaseException().Message);
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
+        _dispatcherTask = dispatcher;
+    }
+
+    private async Task ProcessDispatchQueueAsync()
+    {
+        await foreach (var item in _dispatchChannel.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            if (!await _taskGate.AcquireAsync().ConfigureAwait(false))
+            {
+                item.Completion.TrySetResult();
+                continue;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await RunTaskLoopAsync(
+                        item.Key,
+                        item.Root,
+                        item.ProjectStateId,
+                        item.Project,
+                        item.TaskId,
+                        item.ValidateTask,
+                        item.Entry,
+                        item.Completion).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _taskGate.Release();
+                }
+            });
+        }
+    }
+
+    private int GetMaxConcurrentTasks()
+    {
+        return _runtime?.State.Preference.EffectiveMaxConcurrentTasks
+            ?? RuntimePreference.DEFAULT_MAX_CONCURRENT_TASKS;
+    }
+
+    private void OnRuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
+    {
+        _taskGate.NotifyLimitChanged();
+    }
+
+    private async Task RunTaskLoopAsync(
+        (Guid ProjectStateId, int TaskId) key,
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        int taskId,
+        TaskValidationHandler validateTask,
+        ActiveExecution entry,
+        TaskCompletionSource completion)
+    {
+        string? worktreePath = null;
+        string? wipPatchPath = null;
+        string? checkout = null;
+        var cts = entry.Cancellation;
+        try
+        {
+            var token = cts.Token;
+            var location = await ResolveProjectLocationAsync(root, projectStateId, project, token).ConfigureAwait(false);
+            if (location is null || location.Value.ProjectStateId != projectStateId)
+            {
+                return;
+            }
+
+            checkout = location.Value.Checkout;
+            wipPatchPath = Path.Combine(checkout, ".devagents", "tasks", "runs", $"task-{taskId}-wip.patch");
+
+            var initialData = await _store.ReadAsync(projectStateId, project, checkout, token).ConfigureAwait(false);
+            var task = initialData.Tasks.SingleOrDefault(item => item.Id == taskId);
+            if (task?.IsArchived != false || task.LastControlAction is TaskControlAction.Pause or TaskControlAction.Cancel)
+            {
+                return;
+            }
+
+            // 1. Mandatory Validation Gate (0-token reuse when current DefinitionRevision is already validated).
+            if (!TaskWorkflowStateStore.HasPassedValidationForCurrentDefinition(task))
+            {
+                var validation = await validateTask(root, projectStateId, project, taskId, token).ConfigureAwait(false);
+                if (!validation.IsComplete)
+                {
+                    RaiseWorkflowChanged(projectStateId, project, taskId, "Validation", validation.Summary);
+                    return;
+                }
+
+                initialData = await _store.ReadAsync(projectStateId, project, checkout, token).ConfigureAwait(false);
+                task = initialData.Tasks.SingleOrDefault(item => item.Id == taskId);
+                if (task?.IsArchived != false || task.LastControlAction is TaskControlAction.Pause or TaskControlAction.Cancel)
+                {
+                    return;
+                }
+            }
+
+            var targetRevision = string.IsNullOrWhiteSpace(task.Current.PlanningRevision)
+                || task.Current.PlanningRevision == "manual-draft"
+                ? task.Current.TargetBranch
+                : task.Current.PlanningRevision;
+            var baseCommitSha = await TaskWorkflowDeliveryExecutor.ResolveHeadShaAsync(checkout, targetRevision, token)
+                .ConfigureAwait(false);
+            var inferredProfile = TaskWorkflowProfileClassifier.InferDefault(task.Current);
+            var contextMap = BuildContextMap(project, task.Current.TargetBranch, baseCommitSha);
+            var outputLanguage = _workspace.ResolveEffectiveOutputLanguage(project, _appearance?.State.ResolvedCulture);
+            var setup = ResolveSetupObservation(project);
+
+            var replanRound = 0;
+            var reviewRound = 0;
+            string? replanReviewFindings = null;
+            string? replanDiffStat = null;
+            string? pendingReviewFindings = null;
+            string? reviewSessionId = null;
+            var trackedSessions = new List<(RuntimeKind Runtime, string SessionId, string WorkingDirectory)>();
+
+            try
+            {
+                while (true)
+                {
+                    token.ThrowIfCancellationRequested();
+
+                    // 2. Ensure active TaskWorkflowRevision matches current DefinitionRevision.
+                    var workflow = await _stateStore.EnsureActiveWorkflowRevisionAsync(
+                        projectStateId, project, checkout, task, inferredProfile, token).ConfigureAwait(false);
+
+                    // 3. Planning Stage BEFORE creating writable worktree.
+                    var planningStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Planning);
+                    if (planningStage is not null && !TaskWorkflowStateStore.IsStagePassed(planningStage))
+                    {
+                        (task, workflow) = await ExecutePlanningStageAsync(
+                            location.Value.WorkspaceId, projectStateId, project, checkout, checkout,
+                            baseCommitSha, task, workflow, planningStage, contextMap, outputLanguage,
+                            replanReviewFindings, replanDiffStat, token).ConfigureAwait(false);
+                        replanReviewFindings = null;
+                        replanDiffStat = null;
+                    }
+
+                    var profile = workflow.Profile ?? inferredProfile;
+                    var branchName = TaskWorkflowDeliveryExecutor.ResolveTaskBranchName(task, profile);
+
+                    // 4. Post-Plan Worktree Allocation using the resolved branch name.
+                    var worktree = await _worktrees.EnsureWorktreeAsync(
+                        checkout, taskId, branchName, task.Current.TargetBranch, targetRevision,
+                        readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
+                    worktreePath = worktree.WorktreePath;
+
+                    // 5. Open Draft PR immediately after Plan when PR delivery & remote token are available.
+                    task = await _deliveryExecutor.EnsureInitialDraftPullRequestAsync(
+                        projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                        worktree.BaseCommitSha, profile, token).ConfigureAwait(false);
+
+                    // 6. Execute Slices + Deterministic Verification (with bounded slice rework on verify failure).
+                    var (afterVerifyTask, afterVerifyWorkflow, verifiedOk, verificationSummary) =
+                        await ExecuteSlicesAndVerificationAsync(
+                            location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
+                            task, workflow, profile, setup, contextMap, outputLanguage, wipPatchPath,
+                            pendingReviewFindings, trackedSessions, token)
+                            .ConfigureAwait(false);
+                    pendingReviewFindings = null;
+                    task = afterVerifyTask;
+                    workflow = afterVerifyWorkflow;
+                    if (!verifiedOk)
+                    {
+                        return;
+                    }
+
+                    // 7. Independent Review Stage (optional/off by default for Investigation).
+                    var reviewStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Review);
+                    if (reviewStage is not null && !TaskWorkflowStateStore.IsStagePassed(reviewStage))
+                    {
+                        reviewRound++;
+                        if (reviewRound > MAX_REVIEW_ROUNDS)
+                        {
+                            await SettleNeedsInputAsync(
+                                projectStateId, project, checkout, taskId, workflow, reviewStage,
+                                "Review loop budget exhausted. Owner confirmation required.", token).ConfigureAwait(false);
+                            return;
+                        }
+
+                        var candidateSha = await TaskWorkflowDeliveryExecutor.ResolveHeadShaAsync(
+                            worktree.WorktreePath, worktree.BaseCommitSha, token).ConfigureAwait(false);
+                        var diffStat = await _worktrees.GetDiffStatAsync(worktree.WorktreePath, worktree.BaseCommitSha, token)
+                            .ConfigureAwait(false);
+                        var diffContent = await _worktrees.GetDiffAsync(
+                            worktree.WorktreePath, worktree.BaseCommitSha, MAX_REVIEW_DIFF_CHARS, token).ConfigureAwait(false);
+
+                        var (afterReviewWorkflow, reviewOutcome, nextReviewSessionId) = await ExecuteReviewStageAsync(
+                            location.Value.WorkspaceId, projectStateId, project, checkout, worktree.WorktreePath,
+                            candidateSha, task, workflow, reviewStage, profile, verificationSummary, diffStat, diffContent,
+                            outputLanguage, reviewSessionId, token).ConfigureAwait(false);
+                        workflow = afterReviewWorkflow;
+                        if (!string.IsNullOrWhiteSpace(nextReviewSessionId))
+                        {
+                            reviewSessionId = nextReviewSessionId;
+                            var revRuntime = reviewStage.Attempts.Count > 0 ? reviewStage.Attempts[^1].Runtime : null;
+                            if (revRuntime is { } r)
+                            {
+                                trackedSessions.Add((r, nextReviewSessionId, worktree.WorktreePath));
+                            }
+                        }
+
+                        if (reviewOutcome.Action == ReviewRouteAction.SliceRework)
+                        {
+                            workflow = await _stateStore.ReopenLastSliceForReworkAsync(
+                                projectStateId, project, checkout, taskId, workflow, reviewOutcome.FindingsSummary, token)
+                                .ConfigureAwait(false);
+                            pendingReviewFindings = reviewOutcome.FindingsSummary;
+                            task = await _stateStore.ReloadTaskAsync(projectStateId, project, checkout, taskId, token)
+                                .ConfigureAwait(false);
+                            continue;
+                        }
+
+                        if (reviewOutcome.Action == ReviewRouteAction.Replan)
+                        {
+                            replanRound++;
+                            if (replanRound > MAX_REPLAN_ROUNDS)
+                            {
+                                await SettleNeedsInputAsync(
+                                    projectStateId, project, checkout, taskId, workflow, reviewStage,
+                                    "Re-plan budget exhausted. Owner confirmation required.", token).ConfigureAwait(false);
+                                return;
+                            }
+
+                            replanReviewFindings = reviewOutcome.FindingsSummary;
+                            replanDiffStat = diffStat;
+                            _ = await _stateStore.OpenNextWorkflowRevisionAsync(
+                                projectStateId, project, checkout, taskId, task.Current.Revision, profile, token)
+                                .ConfigureAwait(false);
+                            task = await _stateStore.ReloadTaskAsync(projectStateId, project, checkout, taskId, token)
+                                .ConfigureAwait(false);
+                            continue;
+                        }
+
+                        if (reviewOutcome.Action != ReviewRouteAction.Approved)
+                        {
+                            return;
+                        }
+                    }
+
+                    // 8. Final Delivery Stage (Harness, 0 AI tokens): created ONLY after Verification/Review passes.
+                    var (withDeliveryWorkflow, deliveryStage) = await _stateStore.EnsureDeliveryStageAsync(
+                        projectStateId, project, checkout, taskId, workflow.Revision, token).ConfigureAwait(false);
+                    workflow = withDeliveryWorkflow;
+                    if (!TaskWorkflowStateStore.IsStagePassed(deliveryStage))
+                    {
+                        await _deliveryExecutor.ExecuteDeliveryStageAsync(
+                            projectStateId, project, checkout, worktree, task, workflow, deliveryStage, branchName, profile, token)
+                            .ConfigureAwait(false);
+                    }
+
+                    return;
+                }
+            }
+            finally
+            {
+                foreach (var (sessionRuntime, sessionId, sessionDir) in trackedSessions.Distinct())
+                {
+                    await _agents.ArchiveSessionAsync(
+                        sessionRuntime, sessionId, sessionDir, null, CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            await SettleInterruptedAsync(projectStateId, project, checkout, taskId, worktreePath, wipPatchPath).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LastError = $"{exception.GetType().Name}: {exception.Message}";
+            if (_logger is not null)
+            {
+                LogWorkflowExecutionFailed(_logger, exception, taskId, exception.Message);
+            }
+
+            await SettleFailedAsync(projectStateId, project, checkout, taskId, exception.Message).ConfigureAwait(false);
+        }
+        finally
+        {
+            _active.TryRemove(key, out _);
+            entry.Dispose();
+            completion.TrySetResult();
+        }
+    }
+
+    private string? ResolveCheckoutForSettle(in Guid projectStateId, RepositoryIdentity project, string? checkout)
+    {
+        if (!string.IsNullOrWhiteSpace(checkout))
+        {
+            return checkout;
+        }
+
+        var location = ResolveProjectLocation(project);
+        return location is not null && location.Value.ProjectStateId == projectStateId
+            ? location.Value.Checkout
+            : null;
+    }
+
+    private static string[] ExtractScopePaths(IReadOnlyList<string> scope)
+    {
+        return scope
+            .Where(item => !string.IsNullOrWhiteSpace(item)
+                && (item.Contains('/', StringComparison.Ordinal) || item.Contains('\\', StringComparison.Ordinal)
+                    || item.Contains('.', StringComparison.Ordinal)))
+            .Select(item => item.Trim().Trim('`'))
+            .ToArray();
+    }
+
+    private ProjectSetupObservation? ResolveSetupObservation(RepositoryIdentity project)
+    {
+        return _workspace.State.Projects
+            .FirstOrDefault(item => item.Registration.Identity == project)?.Setup;
+    }
+
+    private string BuildContextMap(
+        RepositoryIdentity project, string branch, string revision, ProjectContextRole role = ProjectContextRole.Planner)
+    {
+        var setup = ResolveSetupObservation(project);
+        if (setup is not null)
+        {
+            return ProjectContextMapBuilder.BuildPromptContext(setup, role, hasReadTools: true);
+        }
+
+        var shortSha = revision.Length > 10 ? revision[..10] : revision;
+        return $"## Repository Context Map\n\nBranch: `{branch}` (`{shortSha}`) · Verification script: not configured";
+    }
+
+    private async Task<(Guid WorkspaceId, Guid ProjectStateId, string Checkout)?> ResolveProjectLocationAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var active = ResolveProjectLocation(project);
+        if (active is not null && active.Value.ProjectStateId == projectStateId
+            && WorkspacePaths.SamePath(root, _workspace.State.Root))
+        {
+            return active;
+        }
+
+        var preview = await _workspace.ReadCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
+        var registration = preview.Projects
+            .Select(item => item.Project.Registration)
+            .FirstOrDefault(item => item.Identity == project && item.ProjectStateId == projectStateId);
+        if (registration is null)
+        {
+            return null;
+        }
+
+        return (registration.ProjectStateId, registration.ProjectStateId, WorkspacePaths.Resolve(root, registration.CheckoutPath));
+    }
+
+    private (Guid WorkspaceId, Guid ProjectStateId, string Checkout)? ResolveProjectLocation(RepositoryIdentity project)
+    {
+        var state = _workspace.State;
+        if (string.IsNullOrWhiteSpace(state.Root))
+        {
+            return null;
+        }
+
+        var entry = state.Projects.FirstOrDefault(item => item.Registration.Identity == project);
+        if (entry is null)
+        {
+            return null;
+        }
+
+        var workspaceId = state.Manifest?.WorkspaceId ?? entry.Registration.ProjectStateId;
+        return (workspaceId, entry.Registration.ProjectStateId, WorkspacePaths.Resolve(state.Root, entry.Registration.CheckoutPath));
+    }
+
+    internal SynchronousProgress<AgentRunEvent> CreateThrottledProgress(
+        Guid projectStateId, RepositoryIdentity project, int taskId, string stageTitle)
+    {
+        var lastEmitted = DateTimeOffset.MinValue;
+        var gate = new Lock();
+        return new(evt =>
+        {
+            if (string.IsNullOrWhiteSpace(evt.Text))
+            {
+                return;
+            }
+
+            var now = _time.GetUtcNow();
+            lock (gate)
+            {
+                if (now - lastEmitted < _liveProgressThrottle)
+                {
+                    return;
+                }
+
+                lastEmitted = now;
+            }
+
+            RaiseWorkflowChanged(projectStateId, project, taskId, stageTitle, evt.Text.Trim(), TaskWorkflowChangeKind.LiveProgress);
+        });
+    }
+
+    private void RaiseStateChanged(
+        Guid projectStateId, RepositoryIdentity project, int taskId, string? stageTitle, string? message)
+    {
+        RaiseWorkflowChanged(projectStateId, project, taskId, stageTitle, message, TaskWorkflowChangeKind.StateChanged);
+    }
+
+    private void RaiseWorkflowChanged(
+        in Guid projectStateId, RepositoryIdentity project, int taskId, string? stageTitle = null, string? message = null,
+        TaskWorkflowChangeKind kind = TaskWorkflowChangeKind.StateChanged)
+    {
+        WorkflowChanged?.Invoke(this, new(projectStateId, project, taskId, stageTitle, message, kind));
+    }
+
+    private async Task PublishActivityAsync(
+        Guid projectStateId, RepositoryIdentity project, PreparedTask task, AgentActivityRole role,
+        AgentActivityEventKind eventKind, AgentActivityAttention attention, string? detail, CancellationToken cancellationToken)
+    {
+        if (_activity is null)
+        {
+            return;
+        }
+
+        var target = AgentActivityPublisher.CreateTarget(_workspace.State, project, projectStateId, ProjectObjectKind.Task, task.Id);
+        await AgentActivityPublisher.TryPublishAsync(
+            _activity, role, eventKind, attention, target, _time,
+            subjectTitle: task.Current.Title, detail: detail, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private sealed record WorkflowDispatchItem(
+        (Guid ProjectStateId, int TaskId) Key,
+        string Root,
+        Guid ProjectStateId,
+        RepositoryIdentity Project,
+        int TaskId,
+        TaskValidationHandler ValidateTask,
+        ActiveExecution Entry,
+        TaskCompletionSource Completion);
+
+    private sealed class ActiveExecution(Task completion) : IDisposable
+    {
+        public CancellationTokenSource Cancellation { get; } = new();
+
+        public Task Completion { get; } = completion;
+
+        public void Dispose()
+        {
+            Cancellation.Dispose();
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Task &{TaskId} workflow execution failed: {Message}")]
+    private static partial void LogWorkflowExecutionFailed(ILogger logger, Exception exception, int taskId, string message);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to export WIP patch for interrupted Task &{TaskId}.")]
+    private static partial void LogWipExportFailed(ILogger logger, Exception exception, int taskId);
+}

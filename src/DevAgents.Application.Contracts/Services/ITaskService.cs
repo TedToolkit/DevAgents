@@ -22,6 +22,17 @@ public interface ITaskService
         }
     }
 
+    public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged
+    {
+        add
+        {
+        }
+
+        remove
+        {
+        }
+    }
+
     bool IsPreview
     {
         get
@@ -36,6 +47,11 @@ public interface ITaskService
         {
             return PreparationQueueSnapshot.Empty;
         }
+    }
+
+    bool IsTaskRunning(in Guid projectStateId, int taskId)
+    {
+        return false;
     }
 
     Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken);

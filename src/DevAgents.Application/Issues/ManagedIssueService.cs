@@ -8,6 +8,7 @@
 using System.Text.Json;
 using System.Text.Json.Schema;
 
+using DevAgents.Agents;
 using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Chat;
@@ -22,7 +23,7 @@ namespace DevAgents.Application.Issues;
 
 [Singleton]
 public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssueRepository store, ITaskRepository tasks,
-    AgentWorkflow agents, TimeProvider time, IAgentActivityService? activity = null) : IManagedIssueService
+    IAgentExecutionGateway agents, TimeProvider time, IAgentActivityService? activity = null) : IManagedIssueService
 {
     [Singleton<IManagedIssueService>]
     internal static IManagedIssueService AsContract(ManagedIssueService service)
@@ -584,11 +585,11 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssu
             {ownerGuidance}
             """;
         await workspace.CheckChatTextAsync(scope, prompt, cancellationToken).ConfigureAwait(false);
-        var schema = IssueDefinitionJsonContext.Default.IssueDefinitionDraft.GetJsonSchemaAsNode(
-            new JsonSchemaExporterOptions() { TreatNullObliviousAsNonNullable = true, });
-        using var schemaDocument = JsonDocument.Parse(schema.ToJsonString());
-        var result = await agents.AnalyzeAsync(directory, prompt, null, schemaDocument.RootElement.Clone(), null, cancellationToken,
-                usesInteractiveSlot)
+        var schema = StrictJsonSchemaBuilder.Build(IssueDefinitionJsonContext.Default.IssueDefinitionDraft);
+        var result = await agents.AnalyzeAsync(directory, prompt, null, schema, null, cancellationToken,
+                usesInteractiveSlot, priority: usesInteractiveSlot
+                    ? Agents.AgentExecutionPriority.Interactive
+                    : Agents.AgentExecutionPriority.UserAction)
             .ConfigureAwait(false);
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse)
             || !result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed))

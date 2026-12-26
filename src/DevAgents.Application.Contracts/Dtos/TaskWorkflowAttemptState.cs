@@ -18,4 +18,6 @@ public enum TaskWorkflowAttemptState
     Interrupted = 3,
 
     NeedsInput = 4,
+
+    ChangesRequested = 5,
 }

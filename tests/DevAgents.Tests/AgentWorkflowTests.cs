@@ -5,7 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Runtimes;
 
 namespace DevAgents.Tests;
 
@@ -91,7 +93,7 @@ internal sealed class AgentWorkflowTests
             var background = await workflow.AnalyzeAsync(Environment.CurrentDirectory, "Prepare", null, null, null,
                 CancellationToken.None, false).ConfigureAwait(false);
             await Assert.That(background.Status).IsEqualTo(AgentRunStatus.Completed);
-            await Assert.That(runtime.LastRequest?.IsInteractive).IsTrue();
+            await Assert.That(runtime.LastRequest?.IsInteractive).IsFalse();
         }
         finally
         {
@@ -103,5 +105,169 @@ internal sealed class AgentWorkflowTests
         await workflow.AnalyzeAsync(Environment.CurrentDirectory, "Next interactive turn", null, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(runtime.LastRequest?.IsInteractive).IsTrue();
+    }
+
+    [Test]
+    public async Task BackgroundAnalyzeRespectsConcurrencyCapAndDoesNotBlockInteractiveAsync()
+    {
+        var runtime = new RuntimeFixture();
+        var twoEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseBackground = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var activeBackground = 0;
+        runtime.RunHook = async (request, cancellationToken) =>
+        {
+            if (request.Prompt.StartsWith("bg-", StringComparison.Ordinal))
+            {
+                if (Interlocked.Increment(ref activeBackground) == 2)
+                {
+                    twoEntered.TrySetResult();
+                }
+
+                await releaseBackground.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return runtime.Result;
+        };
+
+        using var settings = runtime.CreateService();
+        await settings.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var workflow = runtime.CreateWorkflow(settings);
+
+        var bg1 = workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "bg-1", null, null, null, CancellationToken.None, usesInteractiveSlot: false);
+        var bg2 = workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "bg-2", null, null, null, CancellationToken.None, usesInteractiveSlot: false);
+        await twoEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        using var thirdTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+        var bg3 = workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "bg-3", null, null, null, thirdTimeout.Token, usesInteractiveSlot: false);
+        await Assert.That(() => bg3).Throws<OperationCanceledException>();
+
+        var interactive = await workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "interactive-1", null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(interactive.Status).IsEqualTo(AgentRunStatus.Completed);
+
+        releaseBackground.TrySetResult();
+        await Task.WhenAll(bg1, bg2).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task UserActionPriorityDoesNotBlockInteractiveOrWaitBehindBackgroundAsync()
+    {
+        var runtime = new RuntimeFixture();
+        var twoBackgroundEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseBackground = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bgCount = 0;
+        runtime.RunHook = async (request, cancellationToken) =>
+        {
+            if (request.Prompt.StartsWith("bg-", StringComparison.Ordinal))
+            {
+                if (Interlocked.Increment(ref bgCount) == 2)
+                {
+                    twoBackgroundEntered.TrySetResult();
+                }
+
+                await releaseBackground.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return runtime.Result;
+        };
+
+        using var settings = runtime.CreateService();
+        await settings.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var workflow = runtime.CreateWorkflow(settings);
+
+        var bg1 = workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "bg-1", null, null, null, CancellationToken.None, usesInteractiveSlot: false);
+        var bg2 = workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "bg-2", null, null, null, CancellationToken.None, usesInteractiveSlot: false);
+        await twoBackgroundEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        var userAction = await workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "validate-1", null, null, null, CancellationToken.None,
+            usesInteractiveSlot: false, priority: AgentExecutionPriority.UserAction).ConfigureAwait(false);
+        await Assert.That(userAction.Status).IsEqualTo(AgentRunStatus.Completed);
+
+        releaseBackground.TrySetResult();
+        await Task.WhenAll(bg1, bg2).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task UsageLimitedRunAutomaticallyFallsBackToHealthySecondaryRuntimeAsync()
+    {
+        var primary = new RuntimeFixture();
+        var secondary = new HealthySecondaryRuntime();
+        primary.RunHook = (_, _) => Task.FromResult(primary.Result with
+        {
+            Status = AgentRunStatus.UsageLimited,
+            IsPartial = true,
+        });
+
+        using var settings = primary.CreateService(extraRuntimes: [secondary,]);
+        await settings.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var workflow = primary.CreateWorkflow(settings, extraRuntimes: [secondary,]);
+
+        var result = await workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "Need fallback", null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(result.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(secondary.RunCalls).IsEqualTo(1);
+    }
+
+    private sealed class HealthySecondaryRuntime : IAgentRuntime
+    {
+        public event EventHandler? CapabilitiesChanged
+        {
+            add
+            {
+            }
+
+            remove
+            {
+            }
+        }
+
+        public RuntimeKind Kind
+        {
+            get
+            {
+                return RuntimeKind.Gemini;
+            }
+        }
+
+        public int RunCalls { get; private set; }
+
+        public Task<RuntimeSnapshot> InspectAsync(
+            string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new RuntimeSnapshot(
+                RuntimeKind.Gemini,
+                RuntimeConnection.Connected,
+                true,
+                "gemini-account",
+                "gemini-user",
+                ObservationState.Current,
+                RuntimeFixture.ObservedAt,
+                [new RuntimeModel("gemini-2.5-pro", "Gemini 2.5 Pro", [], null, true),],
+                new RuntimeUsage(ObservationState.Current, RuntimeFixture.ObservedAt,
+                    [new UsageWindow("gemini", "Daily Quota", 20, 1440, RuntimeFixture.ObservedAt.AddHours(12)),],
+                    true, true, RuntimeFixture.ObservedAt),
+                null));
+        }
+
+        public Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+        {
+            return InspectAsync(Environment.CurrentDirectory, null, cancellationToken);
+        }
+
+        public Task<AgentRunResult> RunReadOnlyAsync(
+            AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+        {
+            RunCalls++;
+            return Task.FromResult(new AgentRunResult(
+                RuntimeKind.Gemini, request.Preference.ModelId, null, "gem-session", "gem-turn",
+                AgentRunStatus.Completed, false, "fallback-ok", [], null));
+        }
     }
 }

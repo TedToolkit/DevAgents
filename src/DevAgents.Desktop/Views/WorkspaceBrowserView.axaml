@@ -697,15 +697,10 @@
                                             </MultiBinding>
                                         </Border.BorderThickness>
                                         <Grid ColumnDefinitions="28,*" ColumnSpacing="8">
-                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
                                             <icons:MaterialIcon x:Name="TaskRowStatusIcon" Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
                                                                 Foreground="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
                                                                 ToolTip.Tip="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Tooltip}"
-                                                                Width="18" Height="18" VerticalAlignment="Center" />
-                                            <icons:MaterialIcon Kind="AlertCircleOutline" Width="13" Height="13"
-                                                                IsVisible="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Warning}"
-                                                                Foreground="{DynamicResource StatusWarningBrush}" ToolTip.Tip="{Binding Blocker}" />
-                                            </StackPanel>
+                                                                Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             <views:TaskListRow Grid.Column="1" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}" Task="{Binding Task}"
                                                 OpenCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskDetailCommand}" />
                                         </Grid>

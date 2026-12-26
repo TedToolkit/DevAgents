@@ -50,6 +50,14 @@ internal sealed partial class WorkspaceViewModel
 
     public AgentRoleAssignmentViewModel ApplicationChatAgentRole { get; private set; } = null!;
 
+    public AgentRoleAssignmentViewModel ApplicationPrepareAgentRole { get; private set; } = null!;
+
+    public AgentRoleAssignmentViewModel ApplicationValidationAgentRole { get; private set; } = null!;
+
+    public AgentRoleAssignmentViewModel ApplicationDeveloperAgentRole { get; private set; } = null!;
+
+    public AgentRoleAssignmentViewModel ApplicationReviewerAgentRole { get; private set; } = null!;
+
     public bool HasActiveAgentWork
     {
         get
@@ -494,21 +502,24 @@ internal sealed partial class WorkspaceViewModel
         OnPropertyChanged(nameof(AgentSessionsTooltip));
     }
 
-    private async Task RefreshApplicationChatAgentRoleAsync()
+    private async Task RefreshApplicationAgentRolesAsync()
     {
         try
         {
             var settings = await Browser.WorkspaceService.ReadScopeSettingsAsync(new WorkspaceSettingsScope(null), CancellationToken.None)
                 .ConfigureAwait(true);
-            var current = settings.Overrides.AgentAssignments?.FirstOrDefault(item => item.Role == AgentRole.Chat);
             var runtimeState = _runtime.State;
-            ApplicationChatAgentRole.Load(
-                runtimeState.AllRuntimes,
-                current,
-                null,
-                canInherit: false,
-                isControlEnabled: true,
-                allowCreditsOverage: runtimeState.Preference.AllowCreditsOverage);
+            foreach (var editor in ApplicationAgentRoleEditors())
+            {
+                var current = settings.Overrides.AgentAssignments?.FirstOrDefault(item => item.Role == editor.Role);
+                editor.Load(
+                    runtimeState.AllRuntimes,
+                    current,
+                    null,
+                    canInherit: false,
+                    isControlEnabled: true,
+                    allowCreditsOverage: runtimeState.Preference.AllowCreditsOverage);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -524,26 +535,37 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    private void SaveApplicationChatAgentRole()
+    private void SaveApplicationAgentRoles()
     {
-        _ = SaveApplicationChatAgentRoleAsync();
+        _ = SaveApplicationAgentRolesAsync();
     }
 
-    private async Task SaveApplicationChatAgentRoleAsync()
+    private async Task SaveApplicationAgentRolesAsync()
     {
         try
         {
             var current = await Browser.WorkspaceService.ReadScopeSettingsAsync(new WorkspaceSettingsScope(null), CancellationToken.None)
                 .ConfigureAwait(true);
+            var managedRoles = new HashSet<AgentRole>()
+            {
+                AgentRole.Chat,
+                AgentRole.Prepare,
+                AgentRole.Validation,
+                AgentRole.Developer,
+                AgentRole.Reviewer,
+            };
             var updated = new List<AgentRoleAssignment>();
             if (current.Overrides.AgentAssignments is { Count: > 0, } existing)
             {
-                updated.AddRange(existing.Where(item => item.Role != AgentRole.Chat));
+                updated.AddRange(existing.Where(item => !managedRoles.Contains(item.Role)));
             }
 
-            if (ApplicationChatAgentRole.ToOverride() is { } chatOverride)
+            foreach (var editor in ApplicationAgentRoleEditors())
             {
-                updated.Add(chatOverride);
+                if (editor.ToOverride() is { } roleOverride)
+                {
+                    updated.Add(roleOverride);
+                }
             }
 
             var normalized = updated.Count > 0 ? updated.OrderBy(item => item.Role).ToArray() : null;
@@ -565,6 +587,18 @@ internal sealed partial class WorkspaceViewModel
         catch (InvalidOperationException)
         {
         }
+    }
+
+    private AgentRoleAssignmentViewModel[] ApplicationAgentRoleEditors()
+    {
+        return
+        [
+            ApplicationChatAgentRole,
+            ApplicationPrepareAgentRole,
+            ApplicationValidationAgentRole,
+            ApplicationDeveloperAgentRole,
+            ApplicationReviewerAgentRole,
+        ];
     }
 
     [RelayCommand]

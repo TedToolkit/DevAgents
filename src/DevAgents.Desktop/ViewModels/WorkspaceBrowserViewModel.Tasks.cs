@@ -500,6 +500,82 @@ internal sealed partial class WorkspaceBrowserViewModel
         });
     }
 
+    private DispatcherTimer? _workflowReloadTimer;
+
+    private bool _pendingWorkflowProjectReload;
+
+    private bool _pendingWorkflowCatalogRefresh;
+
+    [ObservableProperty]
+    public partial string LiveWorkflowProgressText { get; set; } = "";
+
+    private void OnTaskServiceWorkflowChanged(object? sender, TaskWorkflowChangedEventArgs args)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            var matchesSelected = SelectedTask?.Task.Id == args.TaskId
+                && SelectedProject?.Registration.Identity == args.Project;
+
+            if (args.Kind == TaskWorkflowChangeKind.LiveProgress)
+            {
+                if (matchesSelected)
+                {
+                    LiveWorkflowProgressText = args.ProgressMessage?.Trim() ?? "";
+                }
+
+                return;
+            }
+
+            if (matchesSelected)
+            {
+                LiveWorkflowProgressText = "";
+            }
+
+            if (SelectedProject?.Registration.Identity == args.Project)
+            {
+                _pendingWorkflowProjectReload = true;
+                ScheduleCoalescedWorkflowReload();
+            }
+            else if (IsAggregateScope)
+            {
+                _pendingWorkflowCatalogRefresh = true;
+                ScheduleCoalescedWorkflowReload();
+            }
+        });
+    }
+
+    private void ScheduleCoalescedWorkflowReload()
+    {
+        if (_workflowReloadTimer is null)
+        {
+            _workflowReloadTimer = new() { Interval = TimeSpan.FromMilliseconds(150), };
+            _workflowReloadTimer.Tick += OnWorkflowReloadTimerTick;
+        }
+
+        _workflowReloadTimer.Stop();
+        _workflowReloadTimer.Start();
+    }
+
+    private void OnWorkflowReloadTimerTick(object? sender, EventArgs args)
+    {
+        _workflowReloadTimer?.Stop();
+        var reloadProject = _pendingWorkflowProjectReload;
+        var refreshCatalog = _pendingWorkflowCatalogRefresh;
+        _pendingWorkflowProjectReload = false;
+        _pendingWorkflowCatalogRefresh = false;
+        if (reloadProject)
+        {
+            _ = LoadTaskDataAsync();
+        }
+
+        if (!refreshCatalog)
+        {
+            return;
+        }
+
+        RequestCatalogRefresh();
+    }
+
 #pragma warning disable RCS1231 // RelayCommand requires by-value parameter.
     [RelayCommand]
     private void CancelQueuedPreparation(Guid requestId)
@@ -857,7 +933,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 foreach (var item in AggregateTasks)
                 {
                     var siblings = projectGroups.GetValueOrDefault(item.Selection.ProjectStateId);
-                    var status = TaskStatusPresentation.Resolve(item.Task, siblings);
+                    var status = item.IsRunning
+                        ? TaskStatusPresentation.Resolve(item)
+                        : TaskStatusPresentation.Resolve(item.Task, siblings);
                     counts[status] = counts.GetValueOrDefault(status) + 1;
                     if (TaskStatusPresentation.IsArchived(status))
                     {
@@ -1212,6 +1290,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(TaskPreparationHistory))]
     [NotifyPropertyChangedFor(nameof(TaskDetailReference))]
     [NotifyPropertyChangedFor(nameof(HasDefinitionHistory), nameof(IsViewingHistoricalDefinition))]
+    [NotifyPropertyChangedFor(nameof(HasDeliveryEvidence), nameof(SelectedTaskDelivery), nameof(DeliveryTotalDurationText))]
     public partial TaskOverview? SelectedTask { get; set; }
 
     [ObservableProperty]
@@ -1827,14 +1906,14 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void RestoreTaskSelection(IReadOnlyList<TaskOverview> tasks, IReadOnlyList<TaskPreparationItem> requests)
     {
-        var taskId = SelectedTask?.Task.Id;
+        var taskId = SelectedTask?.Task.Id ?? (IsTaskDetailOpen ? _openTaskId : null);
         var preparationId = SelectedPreparation?.Request.Id;
         IsRestoringTaskSelection = true;
         try
         {
             ProjectTasks = tasks;
             PreparationRequests = requests;
-            SelectedTask = ProjectTasks.FirstOrDefault(item => item.Task.Id == taskId);
+            SelectedTask = taskId is { } targetId ? ProjectTasks.FirstOrDefault(item => item.Task.Id == targetId) : null;
             SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparationId);
             RefreshProjectTaskRows();
         }

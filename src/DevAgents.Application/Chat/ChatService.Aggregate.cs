@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 
 using DevAgents.Agents.Chat;
+using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Workspaces;
 

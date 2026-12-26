@@ -75,6 +75,7 @@ internal static class RuntimeUsagePresenter
                 || snapshot.Connection == RuntimeConnection.Unknown
                 || (snapshot.Runtime == RuntimeKind.Gemini ? isCheckingGemini : isCheckingCodex);
             var isConnected = snapshot.Connection == RuntimeConnection.Connected;
+            var allowCreditsOverage = profile?.AllowCreditsOverage ?? preference.AllowCreditsOverage;
             items.Add(new(
                 profileId,
                 snapshot.Runtime,
@@ -83,19 +84,21 @@ internal static class RuntimeUsagePresenter
                 FormatConnectionLabel(snapshot),
                 isConnected,
                 isChecking,
-                !isRuntimeBusy && !isChecking));
+                !isRuntimeBusy && !isChecking,
+                allowCreditsOverage));
         }
 
         return items;
     }
 
     public static List<RuntimeStatusItem> BuildStatusIndicators(
-        IReadOnlyList<RuntimeSnapshot> snapshots, bool allowCreditsOverage = false)
+        IReadOnlyList<RuntimeSnapshot> snapshots, bool allowCreditsOverage = false, RuntimePreference? preference = null)
     {
         var items = new List<RuntimeStatusItem>(snapshots.Count);
         foreach (var snapshot in snapshots.Where(item =>
             item.Connection == RuntimeConnection.Connected || item.IsRegistered))
         {
+            var effectiveOverage = ResolveAllowCreditsOverage(snapshot, preference, allowCreditsOverage);
             if (snapshot.Connection == RuntimeConnection.Unknown)
             {
                 items.Add(CreateInactiveStatusItem(snapshot, isLoading: true));
@@ -112,7 +115,7 @@ internal static class RuntimeUsagePresenter
             if (buckets.Length <= 1)
             {
                 items.Add(CreateStatusItem(
-                    snapshot, snapshot.Runtime, snapshot.Usage.Windows, isMultiBucket: false, allowCreditsOverage));
+                    snapshot, snapshot.Runtime, snapshot.Usage.Windows, isMultiBucket: false, effectiveOverage));
                 continue;
             }
 
@@ -120,7 +123,7 @@ internal static class RuntimeUsagePresenter
             {
                 var bucketWindows = bucket.ToArray();
                 var iconRuntime = ResolveBucketBrandRuntime(snapshot.Runtime, bucket.Key, bucketWindows[0].Name);
-                items.Add(CreateStatusItem(snapshot, iconRuntime, bucketWindows, isMultiBucket: true, allowCreditsOverage));
+                items.Add(CreateStatusItem(snapshot, iconRuntime, bucketWindows, isMultiBucket: true, effectiveOverage));
             }
         }
 
@@ -154,13 +157,15 @@ internal static class RuntimeUsagePresenter
     }
 
     public static List<RuntimeUsagePopupSection> BuildPopupSections(
-        IReadOnlyList<RuntimeSnapshot> snapshots, in DateTimeOffset now, bool allowCreditsOverage = false)
+        IReadOnlyList<RuntimeSnapshot> snapshots, in DateTimeOffset now, bool allowCreditsOverage = false,
+        RuntimePreference? preference = null)
     {
         var sections = new List<RuntimeUsagePopupSection>();
         foreach (var snapshot in snapshots.Where(item =>
             item.Connection == RuntimeConnection.Connected
             || (item.IsRegistered && item.Connection != RuntimeConnection.Unknown)))
         {
+            var effectiveOverage = ResolveAllowCreditsOverage(snapshot, preference, allowCreditsOverage);
             var title = FormatRuntimeName(snapshot.Runtime);
             var accountSubtitle = BuildAccountSubtitle(snapshot, title);
             if (snapshot.Connection != RuntimeConnection.Connected)
@@ -181,12 +186,12 @@ internal static class RuntimeUsagePresenter
                 continue;
             }
 
-            var popupCredits = BuildPopupCredits(snapshot.Usage.Credits, allowCreditsOverage);
+            var popupCredits = BuildPopupCredits(snapshot.Usage.Credits, effectiveOverage);
 
             if (snapshot.Usage.Windows.Count == 0)
             {
                 var emptyState = ResolveUsageState(
-                    snapshot.Usage, snapshot.Usage.Windows, isMultiBucket: false, allowCreditsOverage);
+                    snapshot.Usage, snapshot.Usage.Windows, isMultiBucket: false, effectiveOverage);
                 sections.Add(new(
                     snapshot.Runtime,
                     title,
@@ -202,7 +207,7 @@ internal static class RuntimeUsagePresenter
             var buckets = OrderBuckets(snapshot.Usage.Windows);
             var isMultiBucket = buckets.Length > 1;
             var bucketStates = buckets
-                .Select(bucket => ResolveUsageState(snapshot.Usage, bucket.ToArray(), isMultiBucket, allowCreditsOverage))
+                .Select(bucket => ResolveUsageState(snapshot.Usage, bucket.ToArray(), isMultiBucket, effectiveOverage))
                 .ToArray();
             var groups = BuildPopupGroups(snapshot, buckets, bucketStates, title, now);
             var sectionState = isMultiBucket ? UsageIndicatorState.Normal : bucketStates[0];
@@ -220,6 +225,20 @@ internal static class RuntimeUsagePresenter
         }
 
         return sections;
+    }
+
+    private static bool ResolveAllowCreditsOverage(
+        RuntimeSnapshot snapshot, RuntimePreference? preference, bool fallbackAllowCreditsOverage)
+    {
+        if (preference is null)
+        {
+            return fallbackAllowCreditsOverage;
+        }
+
+        var profile = snapshot.ProfileId is { } id
+            ? preference.Profiles?.FirstOrDefault(item => item.Id == id)
+            : null;
+        return profile?.AllowCreditsOverage ?? preference.AllowCreditsOverage;
     }
 
     private static RuntimeStatusItem CreateInactiveStatusItem(RuntimeSnapshot snapshot, bool isLoading)

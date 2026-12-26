@@ -462,10 +462,124 @@ internal sealed class WorkspaceDesktopTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task LiveProgressEventUpdatesProgressTextWithoutReloadingTasksFromDiskAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectEntry = fixture.Service.State.Projects.Single();
+        var task = new PreparedTask(7,
+            [new(1, "development", "Stream progress", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),], null);
+        var tasks = new DesktopTasks(new([new(task, PreparedTaskStatus.Backlog, null),], [], [projectEntry.Issues.Issues.Single(),], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks);
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(projectEntry);
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (model.Browser.ProjectTasks.Count == 0 && DateTimeOffset.UtcNow < deadline)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    await Task.Delay(20).ConfigureAwait(true);
+                }
+
+                model.Browser.SelectedTask = model.Browser.ProjectTasks.Single();
+                var baselineReads = tasks.ReadCalls;
+
+                tasks.RaiseWorkflowChanged(new TaskWorkflowChangedEventArgs(
+                    projectEntry.Registration.ProjectStateId, projectEntry.Registration.Identity, task.Id, "Planning",
+                    "Streaming planner delta...", TaskWorkflowChangeKind.LiveProgress));
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(220).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(model.Browser.LiveWorkflowProgressText).IsEqualTo("Streaming planner delta...");
+                await Assert.That(tasks.ReadCalls).IsEqualTo(baselineReads);
+            }
+            finally
+            {
+                await model.StopAsync().ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task RapidStateChangedEventsCoalesceIntoSingleReloadAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectEntry = fixture.Service.State.Projects.Single();
+        var task = new PreparedTask(8,
+            [new(1, "development", "Coalesce reloads", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),], null);
+        var tasks = new DesktopTasks(new([new(task, PreparedTaskStatus.Backlog, null),], [], [projectEntry.Issues.Issues.Single(),], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks);
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(projectEntry);
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                while (model.Browser.ProjectTasks.Count == 0 && DateTimeOffset.UtcNow < deadline)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    await Task.Delay(20).ConfigureAwait(true);
+                }
+
+                var baselineReads = tasks.ReadCalls;
+
+                for (var i = 0; i < 5; i++)
+                {
+                    tasks.RaiseWorkflowChanged(new TaskWorkflowChangedEventArgs(
+                        projectEntry.Registration.ProjectStateId,
+                        projectEntry.Registration.Identity,
+                        task.Id,
+                        "Planning",
+                        $"Step {i}",
+                        TaskWorkflowChangeKind.StateChanged));
+                }
+
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(250).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(tasks.ReadCalls).IsEqualTo(baselineReads + 1);
+            }
+            finally
+            {
+                await model.StopAsync().ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class DesktopTasks(TaskProjectView view) : ITaskService
     {
+        public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged;
+
+        public int ReadCalls { get; private set; }
+
+        public void RaiseWorkflowChanged(TaskWorkflowChangedEventArgs args)
+        {
+            WorkflowChanged?.Invoke(this, args);
+        }
+
         public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
         {
+            ReadCalls++;
             return Task.FromResult(view);
         }
 

@@ -41,6 +41,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         ExpectedRevision = definition.Revision;
         IsManual = definition.IsManual;
         TargetBranch = definition.TargetBranch;
+        WorktreeBranch = definition.WorktreeBranch ?? "";
         Title = definition.Title;
         Objective = definition.Objective;
         Context = definition.Context;
@@ -86,6 +87,9 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 
     [ObservableProperty]
     public partial string TargetBranch { get; set; }
+
+    [ObservableProperty]
+    public partial string WorktreeBranch { get; set; } = "";
 
     public IReadOnlyList<TaskConfirmationItem> TitleIssues { get; private set; }
 
@@ -580,7 +584,8 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
             clearConfirmationItems, IsManual ? (TargetBranch ?? "").Trim() : null, null,
             clearConfirmationItems ? null : _confirmationItems.ToArray(), !clearConfirmationItems,
             _linksModified ? LinkedSources.Select(item => item.Source).ToArray() : null, _linksModified,
-            _prerequisitesModified ? Prerequisites.ToArray() : null, _prerequisitesModified);
+            _prerequisitesModified ? Prerequisites.ToArray() : null, _prerequisitesModified,
+            string.IsNullOrWhiteSpace(WorktreeBranch) ? null : WorktreeBranch.Trim(), true);
     }
 
     private static string[] Points(IEnumerable<TaskBulletEditor> items)

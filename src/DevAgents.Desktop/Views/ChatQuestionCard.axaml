@@ -5,6 +5,7 @@
              xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ChatQuestionCard"
+             x:Name="QuestionCardRoot"
              x:DataType="vm:ChatQuestionCardViewModel">
     <Border Classes="chatQuestionChin">
         <StackPanel Spacing="9">
@@ -162,7 +163,7 @@
                             IsVisible="{Binding ShowSubmitActionButton}"
                             IsEnabled="{Binding CanSubmit}"
                             services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatQuestionAnswerRequired}"
-                            Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).SubmitChatQuestionsCommand}"
+                            Command="{Binding #QuestionCardRoot.SubmitCommand}"
                             Padding="12,5" />
                 </Panel>
             </Grid>

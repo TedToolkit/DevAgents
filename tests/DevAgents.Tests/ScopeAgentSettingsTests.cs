@@ -159,4 +159,39 @@ internal sealed class ScopeAgentSettingsTests
         await Assert.That(edited.ConfirmationItems).IsNull();
         await Assert.That(TaskCompletenessEvaluator.EvaluateDeterministic(edited).IsComplete).IsTrue();
     }
+
+    [Test]
+    public async Task ApplicationScopeAgentAssignmentsInheritAcrossAllFiveRolesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-app-agent-{Guid.NewGuid():N}");
+        AgentRole[] roles =
+        [
+            AgentRole.Chat,
+            AgentRole.Prepare,
+            AgentRole.Validation,
+            AgentRole.Developer,
+            AgentRole.Reviewer,
+        ];
+        var appAssignments = roles
+            .Select(role => new AgentRoleAssignment(role, null, RuntimeKind.Gemini, $"model-{role}"))
+            .ToArray();
+
+        await fixture.Service.UpdateScopeSettingsAsync(
+            new WorkspaceSettingsScope(null),
+            new WorkspaceScopeOverrides(AgentAssignments: appAssignments),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var workspaceResolved = await fixture.Service.ReadScopeSettingsAsync(
+            new WorkspaceSettingsScope(root), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(workspaceResolved.Overrides.AgentAssignments).IsNull();
+        await Assert.That(workspaceResolved.Parent.AgentAssignments?.Count).IsEqualTo(5);
+        await Assert.That(workspaceResolved.Effective.AgentAssignments?.Count).IsEqualTo(5);
+        foreach (var role in roles)
+        {
+            var effective = workspaceResolved.Effective.AgentAssignments!.Single(item => item.Role == role);
+            await Assert.That(effective.Runtime).IsEqualTo(RuntimeKind.Gemini);
+            await Assert.That(effective.ModelId).IsEqualTo($"model-{role}");
+        }
+    }
 }

@@ -29,6 +29,7 @@ internal static class TaskStatusPresentation
             PreparedTaskStatus.Done => TaskDisplayStatus.Done,
             _ when overview.Task.IsDone => TaskDisplayStatus.Done,
             PreparedTaskStatus.Blocked when overview.Task.Current.Prerequisites.Count > 0 => TaskDisplayStatus.Blocked,
+            _ when overview.IsRunning => TaskDisplayStatus.Running,
             PreparedTaskStatus.NeedsConfirmation => TaskDisplayStatus.NeedsConfirmation,
             PreparedTaskStatus.Paused => TaskDisplayStatus.Paused,
             PreparedTaskStatus.Backlog => TaskDisplayStatus.Backlog,
@@ -38,10 +39,30 @@ internal static class TaskStatusPresentation
         };
     }
 
-    internal static bool HasReadinessWarning(TaskOverview overview)
+    internal static int DefaultDetailTab(TaskOverview overview)
     {
-        return !overview.IsSample && !string.IsNullOrEmpty(overview.Blocker)
-            && Resolve(overview) is TaskDisplayStatus.Backlog or TaskDisplayStatus.Queued or TaskDisplayStatus.Paused;
+        return Resolve(overview) switch
+        {
+            TaskDisplayStatus.Queued
+                or TaskDisplayStatus.Running
+                or TaskDisplayStatus.Paused
+                or TaskDisplayStatus.NeedsInput
+                or TaskDisplayStatus.Failed => 4,
+            TaskDisplayStatus.Done => overview.Task.Delivery is not null ? 5 : 4,
+            TaskDisplayStatus.Cancelled => overview.Task.WorkflowRevisions is { Count: > 0, } ? 4 : 0,
+            _ => 0,
+        };
+    }
+
+    internal static TaskDisplayStatus Resolve(AggregateTaskItem item)
+    {
+        var resolved = Resolve(item.Task);
+        if (item.IsRunning && resolved is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done or TaskDisplayStatus.Blocked))
+        {
+            return TaskDisplayStatus.Running;
+        }
+
+        return resolved;
     }
 
     internal static TaskDisplayStatus Resolve(PreparedTask task, IReadOnlyList<PreparedTask>? projectTasks = null)
@@ -125,7 +146,7 @@ internal static class TaskStatusPresentation
         var status = row switch
         {
             TaskOverview overview => Resolve(overview),
-            AggregateTaskItem aggregate => Resolve(aggregate.Task),
+            AggregateTaskItem aggregate => Resolve(aggregate),
             PreparedTask task => Resolve(task),
             TaskDisplayStatus display => display,
             _ => (TaskDisplayStatus?)null,
@@ -138,7 +159,7 @@ internal static class TaskStatusPresentation
         var status = row switch
         {
             TaskOverview overview => Resolve(overview),
-            AggregateTaskItem aggregate => Resolve(aggregate.Task),
+            AggregateTaskItem aggregate => Resolve(aggregate),
             PreparedTask task => Resolve(task),
             TaskDisplayStatus display => display,
             _ => (TaskDisplayStatus?)null,

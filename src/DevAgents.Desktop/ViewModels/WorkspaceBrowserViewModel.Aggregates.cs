@@ -447,8 +447,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         node.Preview = preview;
         if (synchronize || SameWorkspacePath(RootDirectory, node.Path))
         {
+            var now = DateTimeOffset.UtcNow;
             var fallback = synchronize ? _workspaceOptions.IdleSyncFallbackInterval : _workspaceOptions.PreviewRefreshInterval;
-            node.NextSynchronizationAt = preview.NextSynchronizationAt ?? DateTimeOffset.UtcNow.Add(fallback);
+            var candidate = preview.NextSynchronizationAt ?? now.Add(fallback);
+            if (synchronize && candidate <= now)
+            {
+                candidate = now.Add(_workspaceOptions.PreviewRefreshInterval);
+            }
+
+            node.NextSynchronizationAt = candidate;
         }
 
         RefreshAggregateScope();
@@ -595,7 +602,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         var tasks = projects.SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
             new AggregateTaskItem(project.Path, project.Entry.DisplayName, project.Registration.LastKnownFullName ?? project.Path,
                 task, new(project.Root.Path, project.Registration.ProjectStateId, project.Registration.Identity, task.Id),
-                new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task))))).ToArray();
+                new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task)),
+                IsRunning: _taskService?.IsTaskRunning(project.Registration.ProjectStateId, task.Id) == true))).ToArray();
         var reviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Select(review =>
             new AggregateReviewItem(project.Path, review, new AsyncRelayCommand(() => OpenScopeReviewAsync(project, review.Id)))))
             .ToArray();
@@ -796,6 +804,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return WithNavigationHistoryAsync(async () =>
         {
+            var navVersion = ++_taskNavigationVersion;
             var immediate = CreateImmediateTaskOverview(previewTask);
             _openingDirectTask = true;
             try
@@ -803,7 +812,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 SelectedProjectTab = 1;
                 OpenTaskDetail(immediate);
 
-                if (!await OpenScopeProjectAsync(project).ConfigureAwait(true))
+                if (!await OpenScopeProjectAsync(project).ConfigureAwait(true)
+                    || _taskNavigationVersion != navVersion)
                 {
                     return;
                 }
@@ -818,18 +828,6 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             await LoadTaskDataAsync(reuse: true).ConfigureAwait(true);
-            if (!SameWorkspacePath(RootDirectory, project.Root.Path)
-                || SelectedProject?.Registration.ProjectStateId != project.Registration.ProjectStateId
-                || SelectedProject.Registration.Identity != project.Registration.Identity)
-            {
-                return;
-            }
-
-            if (!IsTaskDetailOpen
-                && ProjectTasks.FirstOrDefault(item => item.Task.Id == previewTask.Id) is { } loaded)
-            {
-                OpenTaskDetail(loaded);
-            }
         });
     }
 

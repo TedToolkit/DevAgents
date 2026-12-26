@@ -555,7 +555,40 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
+        viewModel.VisibleActivityMessages.CollectionChanged -= OnVisibleActivityMessagesChanged;
+        viewModel.VisibleActivityMessages.CollectionChanged += OnVisibleActivityMessagesChanged;
         viewModel.OpenActivityPopup();
+        Dispatcher.UIThread.Post(() => AgentActivityScrollViewer.ScrollToEnd(), DispatcherPriority.Loaded);
+    }
+
+    private void OnVisibleActivityMessagesChanged(
+        object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs notifyArgs)
+    {
+        if (notifyArgs.Action != System.Collections.Specialized.NotifyCollectionChangedAction.Add
+            || notifyArgs.NewStartingIndex != 0)
+        {
+            return;
+        }
+
+        var priorExtent = AgentActivityScrollViewer.Extent.Height;
+        var priorOffset = AgentActivityScrollViewer.Offset.Y;
+        var wasAtBottom = priorOffset >= Math.Max(0, priorExtent - AgentActivityScrollViewer.Viewport.Height - 24);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (wasAtBottom)
+            {
+                AgentActivityScrollViewer.ScrollToEnd();
+                return;
+            }
+
+            var delta = AgentActivityScrollViewer.Extent.Height - priorExtent;
+            if (delta <= 0)
+            {
+                return;
+            }
+
+            AgentActivityScrollViewer.Offset = new(AgentActivityScrollViewer.Offset.X, priorOffset + delta);
+        }, DispatcherPriority.Loaded);
     }
 
     private void AgentSessionsFlyoutOpening(object? sender, EventArgs args)
@@ -599,6 +632,7 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
+        viewModel.VisibleActivityMessages.CollectionChanged -= OnVisibleActivityMessagesChanged;
         viewModel.CloseActivityPopup();
     }
 

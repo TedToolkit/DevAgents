@@ -74,22 +74,22 @@ internal sealed class ConfigurationOptionsTests
     }
 
     [Test]
-    public async Task RuntimePreferenceValidatesAndRoundTripsAgentExecutionTimeoutAsync()
+    public async Task RuntimePreferenceValidatesAndRoundTripsMaxConcurrentTasksAsync()
     {
         var fixture = new RuntimeFixture();
         using var service = fixture.CreateService();
 
         var invalid = await service.SetPreferenceAsync(
-            new RuntimePreference(RuntimeKind.Codex, AgentExecutionTimeoutMinutes: 0),
+            new RuntimePreference(RuntimeKind.Codex, MaxConcurrentTasks: 0),
             CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(invalid.PreferenceError).Contains("at least 1 minute");
+        await Assert.That(invalid.PreferenceError).Contains("at least 1");
 
         var updated = await service.SetPreferenceAsync(
-            new RuntimePreference(RuntimeKind.Codex, AgentExecutionTimeoutMinutes: 25),
+            new RuntimePreference(RuntimeKind.Codex, MaxConcurrentTasks: 4),
             CancellationToken.None).ConfigureAwait(false);
         await Assert.That(updated.PreferenceError).IsNull();
-        await Assert.That(updated.Preference.EffectiveAgentExecutionTimeoutMinutes).IsEqualTo(25);
-        await Assert.That(fixture.Read().EffectiveAgentExecutionTimeoutMinutes).IsEqualTo(25);
+        await Assert.That(updated.Preference.EffectiveMaxConcurrentTasks).IsEqualTo(4);
+        await Assert.That(fixture.Read().EffectiveMaxConcurrentTasks).IsEqualTo(4);
     }
 
     [Test]

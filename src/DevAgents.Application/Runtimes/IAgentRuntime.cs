@@ -33,4 +33,19 @@ public interface IAgentRuntime
 #pragma warning restore RCS1231
 
     Task<AgentRunResult> RunReadOnlyAsync(AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken);
+
+#pragma warning disable RCS1231
+    Task<AgentRunResult> RunWritableAsync(AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested
+            ? Task.FromCanceled<AgentRunResult>(cancellationToken)
+            : Task.FromException<AgentRunResult>(new NotSupportedException($"Runtime {Kind} does not support writable stage execution."));
+    }
+
+    Task ArchiveSessionAsync(
+        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
+#pragma warning restore RCS1231
 }

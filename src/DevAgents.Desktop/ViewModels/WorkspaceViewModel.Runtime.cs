@@ -69,7 +69,7 @@ internal sealed partial class WorkspaceViewModel
         .ToString(CultureInfo.InvariantCulture);
 
     [ObservableProperty]
-    public partial string AgentExecutionTimeoutText { get; set; } = RuntimePreference.DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES
+    public partial string MaxConcurrentTasksText { get; set; } = RuntimePreference.DEFAULT_MAX_CONCURRENT_TASKS
         .ToString(CultureInfo.InvariantCulture);
 
     [ObservableProperty]
@@ -287,7 +287,7 @@ internal sealed partial class WorkspaceViewModel
         _preferenceSave = SaveUsageRefreshIntervalAsync(parsed);
     }
 
-    partial void OnAgentExecutionTimeoutTextChanged(string value)
+    partial void OnMaxConcurrentTasksTextChanged(string value)
     {
         if (_applyingState)
         {
@@ -300,7 +300,7 @@ internal sealed partial class WorkspaceViewModel
             _applyingState = true;
             try
             {
-                AgentExecutionTimeoutText = _runtime.State.Preference.EffectiveAgentExecutionTimeoutMinutes
+                MaxConcurrentTasksText = _runtime.State.Preference.EffectiveMaxConcurrentTasks
                     .ToString(CultureInfo.InvariantCulture);
             }
             finally
@@ -311,7 +311,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        _preferenceSave = SaveAgentExecutionTimeoutAsync(parsed);
+        _preferenceSave = SaveMaxConcurrentTasksAsync(parsed);
     }
 
     private void RuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
@@ -319,7 +319,7 @@ internal sealed partial class WorkspaceViewModel
         Dispatcher.UIThread.Post(() =>
         {
             ApplyState(_runtime.State);
-            _ = RefreshApplicationChatAgentRoleAsync();
+            _ = RefreshApplicationAgentRolesAsync();
         });
     }
 
@@ -355,16 +355,16 @@ internal sealed partial class WorkspaceViewModel
             AllowCreditsOverage = state.Preference.AllowCreditsOverage;
             UsageRefreshIntervalText = state.Preference.EffectiveUsageRefreshIntervalSeconds
                 .ToString(CultureInfo.InvariantCulture);
-            AgentExecutionTimeoutText = state.Preference.EffectiveAgentExecutionTimeoutMinutes
+            MaxConcurrentTasksText = state.Preference.EffectiveMaxConcurrentTasks
                 .ToString(CultureInfo.InvariantCulture);
 
             ConnectedAiItems = RuntimeUsagePresenter.BuildConnectedAiItems(
                 snapshots, state.Preference, _checkingProfiles, IsCheckingCodex, IsCheckingGemini, IsRuntimeBusy);
             RuntimeUsageIndicators = RuntimeUsagePresenter.BuildStatusIndicators(
-                snapshots, state.Preference.AllowCreditsOverage);
+                snapshots, state.Preference.AllowCreditsOverage, state.Preference);
             RuntimeUsageIndicatorGroups = RuntimeUsagePresenter.BuildStatusGroups(RuntimeUsageIndicators);
             UsagePopupSections = RuntimeUsagePresenter.BuildPopupSections(
-                snapshots, DateTimeOffset.UtcNow, state.Preference.AllowCreditsOverage);
+                snapshots, DateTimeOffset.UtcNow, state.Preference.AllowCreditsOverage, state.Preference);
         }
         finally
         {
@@ -473,16 +473,34 @@ internal sealed partial class WorkspaceViewModel
         return UpdatePreferenceAsync(current => current with { AllowCreditsOverage = allowCreditsOverage, });
     }
 
+    internal async Task SetProfileCreditsOverageAsync(Guid profileId, bool allowCreditsOverage)
+    {
+        IsRuntimeBusy = true;
+        try
+        {
+            ApplyState(await _runtime.SetProfileCreditsOverageAsync(profileId, allowCreditsOverage, CancellationToken.None)
+                .ConfigureAwait(true));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
+        {
+            AccountDiagnostic = exception.Message;
+        }
+        finally
+        {
+            IsRuntimeBusy = false;
+        }
+    }
+
     private Task SaveUsageRefreshIntervalAsync(int seconds)
     {
         var storedValue = seconds == RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS ? (int?)null : seconds;
         return UpdatePreferenceAsync(current => current with { UsageRefreshIntervalSeconds = storedValue, });
     }
 
-    private Task SaveAgentExecutionTimeoutAsync(int minutes)
+    private Task SaveMaxConcurrentTasksAsync(int count)
     {
-        var storedValue = minutes == RuntimePreference.DEFAULT_AGENT_EXECUTION_TIMEOUT_MINUTES ? (int?)null : minutes;
-        return UpdatePreferenceAsync(current => current with { AgentExecutionTimeoutMinutes = storedValue, });
+        var storedValue = count == RuntimePreference.DEFAULT_MAX_CONCURRENT_TASKS ? (int?)null : count;
+        return UpdatePreferenceAsync(current => current with { MaxConcurrentTasks = storedValue, });
     }
 
     private async Task UpdatePreferenceAsync(Func<RuntimePreference, RuntimePreference> transform)
