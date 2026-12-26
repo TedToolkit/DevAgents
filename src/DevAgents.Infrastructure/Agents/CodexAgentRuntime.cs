@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
@@ -353,10 +354,14 @@ public sealed class CodexAgentRuntime(
         }
 
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var observer = ObserveNativeChangesAsync(codex, request, execution.Cancel, execution.Token);
+        var observedCalls = new ConcurrentQueue<(string? Id, AgentToolCall Call)>();
+        var turnObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observer = ObserveNativeChangesAsync(
+            codex, thread.Id, request, observedCalls, turnObserved, execution.Cancel, execution.Token);
         try
         {
-            return await ExecuteTurnAsync(codex, thread, request, progress, execution.Token).ConfigureAwait(false);
+            return await ExecuteTurnAsync(
+                codex, thread, request, progress, observedCalls, turnObserved, execution.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -366,7 +371,13 @@ public sealed class CodexAgentRuntime(
     }
 
     private async Task ObserveNativeChangesAsync(
-        CodexAppServerClient codex, AgentRunRequest request, Action cancel, CancellationToken cancellationToken)
+        CodexAppServerClient codex,
+        string threadId,
+        AgentRunRequest request,
+        ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
+        TaskCompletionSource turnObserved,
+        Action cancel,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -400,6 +411,17 @@ public sealed class CodexAgentRuntime(
                         return;
                     }
                 }
+                else if (notification is ItemCompletedNotification completed
+                    && string.Equals(completed.ThreadId, threadId, StringComparison.Ordinal)
+                    && TryReadMcpToolCall(completed, out var callId, out var toolCall))
+                {
+                    observedCalls.Enqueue((callId, toolCall));
+                }
+                else if (notification is TurnCompletedNotification completedTurn
+                    && string.Equals(completedTurn.ThreadId, threadId, StringComparison.Ordinal))
+                {
+                    turnObserved.TrySetResult();
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -410,10 +432,19 @@ public sealed class CodexAgentRuntime(
         {
             cancel();
         }
+        finally
+        {
+            turnObserved.TrySetResult();
+        }
     }
 
     private async Task<AgentRunResult> ExecuteTurnAsync(
-        CodexAppServerClient codex, CodexThread thread, AgentRunRequest request, IProgress<AgentRunEvent>? progress,
+        CodexAppServerClient codex,
+        CodexThread thread,
+        AgentRunRequest request,
+        IProgress<AgentRunEvent>? progress,
+        ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
+        TaskCompletionSource turnObserved,
         CancellationToken cancellationToken)
     {
         var turn = await codex.StartTurnAsync(thread.Id, new TurnStartOptions()
@@ -427,19 +458,11 @@ public sealed class CodexAgentRuntime(
         string? modelId = thread.Thread.Model ?? request.Preference.ModelId;
         var changed = false;
         var usageLimited = false;
-        var observedCallIds = new HashSet<string>(StringComparer.Ordinal);
-        var calls = new List<AgentToolCall>();
         await foreach (var notification in turn.Events(cancellationToken).ConfigureAwait(false))
         {
             if (notification is AgentMessageDeltaNotification delta)
             {
                 progress?.Report(new AgentRunEvent(delta.Delta));
-            }
-            else if (notification is ItemCompletedNotification completed
-                && TryReadMcpToolCall(completed, out var callId, out var toolCall)
-                && (callId is null || observedCallIds.Add(callId)))
-            {
-                calls.Add(toolCall);
             }
             else if (notification is ErrorNotification { WillRetry: false, } failure && IsUsageLimit(failure.Error))
             {
@@ -457,14 +480,18 @@ public sealed class CodexAgentRuntime(
         }
 
         var result = await turn.RunAsync(cancellationToken).ConfigureAwait(false);
-        foreach (var call in result.Items.OfType<CodexThreadItemMcpToolCall>())
+        using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        drain.CancelAfter(TimeSpan.FromSeconds(5));
+        try
         {
-            if (string.IsNullOrEmpty(call.Id) || observedCallIds.Add(call.Id))
-            {
-                calls.Add(new AgentToolCall(call.Server, call.Tool,
-                    call.Status == CodexMcpToolCallStatus.Completed ? AgentRunStatus.Completed : AgentRunStatus.Failed));
-            }
+            await turnObserved.Task.WaitAsync(drain.Token).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Proceed with any tool calls already captured on the result or observer queue.
+        }
+
+        var calls = CollectToolCalls(observedCalls, result.Items);
 
         usageLimited |= result.Error is { } error && IsUsageLimit(error);
         var status = usageLimited ? AgentRunStatus.UsageLimited : MapStatus(result.Status);
@@ -481,7 +508,33 @@ public sealed class CodexAgentRuntime(
 
         return new AgentRunResult(Kind, modelId, request.Preference.ReasoningEffort ?? thread.Thread.ReasoningEffort?.Value,
             result.ThreadId, result.TurnId, changed ? AgentRunStatus.Failed : status, result.IsPartial || changed,
-            result.FinalResponse, calls.ToArray(), diagnostic);
+            result.FinalResponse, calls, diagnostic);
+    }
+
+    private static AgentToolCall[] CollectToolCalls(
+        ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
+        IReadOnlyList<CodexThreadItem> items)
+    {
+        var observedIds = new HashSet<string>(StringComparer.Ordinal);
+        var calls = new List<AgentToolCall>();
+        while (observedCalls.TryDequeue(out var entry))
+        {
+            if (entry.Id is null || observedIds.Add(entry.Id))
+            {
+                calls.Add(entry.Call);
+            }
+        }
+
+        foreach (var call in items.OfType<CodexThreadItemMcpToolCall>())
+        {
+            if (string.IsNullOrEmpty(call.Id) || observedIds.Add(call.Id))
+            {
+                calls.Add(new AgentToolCall(call.Server, call.Tool,
+                    call.Status == CodexMcpToolCallStatus.Completed ? AgentRunStatus.Completed : AgentRunStatus.Failed));
+            }
+        }
+
+        return calls.ToArray();
     }
 
     private static bool TryReadMcpToolCall(
