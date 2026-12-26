@@ -14,4 +14,8 @@ public interface IAgentExecutionGateway
     bool InteractiveBusy { get; }
 
     Task<AgentRunResult> ExecuteAsync(AgentExecutionRequest request, CancellationToken cancellationToken);
+
+    Task ArchiveSessionAsync(
+        RuntimeKind runtime, string sessionId, string workingDirectory, string? profileDirectory,
+        CancellationToken cancellationToken);
 }

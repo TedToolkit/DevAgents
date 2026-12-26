@@ -195,6 +195,32 @@ public sealed partial class GeminiAgentRuntime(
         return RunCoreAsync(request, progress, writable: true, cancellationToken);
     }
 
+    public async Task ArchiveSessionAsync(
+        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return;
+        }
+
+        try
+        {
+            var resolved = GeminiInstallation.ResolveExecutable(options.Executable);
+            if (!resolved.IsAntigravityCli)
+            {
+                return;
+            }
+
+            await TryCleanAgyConversationAsync(resolved.Path, sessionId, workingDirectory, null, profileDirectory)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception)
+            || exception is OperationCanceledException)
+        {
+            // Best-effort archive cleanup.
+        }
+    }
+
     private async Task<AgentRunResult> RunCoreAsync(
         AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
     {
@@ -552,6 +578,11 @@ public sealed partial class GeminiAgentRuntime(
             if (!string.IsNullOrWhiteSpace(request.Preference.ReasoningEffort))
             {
                 args.AddRange(["--effort", request.Preference.ReasoningEffort,]);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.ResumeSessionId))
+            {
+                args.AddRange(["--resume", request.ResumeSessionId,]);
             }
 
             if (request.OutputSchema is not null)

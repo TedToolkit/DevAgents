@@ -62,6 +62,10 @@ internal sealed class TaskWorkflowSliceExecutor(
                 time.GetUtcNow());
 
             var redStartedAt = time.GetUtcNow();
+            var redRole = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.TestEngineer)
+                ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
+            var (redRuntime, redModel, redEffort) = WorkspaceService.PreviewExecutor(redRole);
+
             workflow = await stateStore.AppendAttemptAsync(
                 projectStateId, project, checkout, task.Id, workflow.Revision, redStage.Id,
                 new TaskWorkflowAttempt(
@@ -72,14 +76,18 @@ internal sealed class TaskWorkflowSliceExecutor(
                     null,
                     baseCommitSha,
                     $"Writing Red tests for {slice.Title}.",
-                    []),
+                    [],
+                    redRuntime,
+                    redModel,
+                    null,
+                    null,
+                    redEffort),
                 cancellationToken).ConfigureAwait(false);
             raiseStateChanged(projectStateId, project, task.Id, redStage.Title, "Writing failing tests...");
 
             var redResult = await agents.ExecuteStageAsync(
                 redPermit, redPrompt, null, null, null,
-                workspace.ResolveEffectiveAgentAssignment(project, AgentRole.TestEngineer)
-                    ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer),
+                redRole,
                 cancellationToken, stallTimeout: stallTimeout).ConfigureAwait(false);
             if (redResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
             {
@@ -166,6 +174,8 @@ internal sealed class TaskWorkflowSliceExecutor(
             readOnlyFrame: false,
             time.GetUtcNow());
 
+        var greenRole = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
+        var (greenRuntime, greenModel, greenEffort) = WorkspaceService.PreviewExecutor(greenRole);
         var greenStartedAt = time.GetUtcNow();
         workflow = await stateStore.AppendAttemptAsync(
             projectStateId, project, checkout, task.Id, workflow.Revision, greenStage.Id,
@@ -177,13 +187,18 @@ internal sealed class TaskWorkflowSliceExecutor(
                 null,
                 baseCommitSha,
                 $"Implementing Green code for {slice.Title}.",
-                []),
+                [],
+                greenRuntime,
+                greenModel,
+                null,
+                null,
+                greenEffort),
             cancellationToken).ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, greenStage.Title, "Implementing code...");
 
         var greenResult = await agents.ExecuteStageAsync(
             greenPermit, greenPrompt, null, null, null,
-            workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer),
+            greenRole,
             cancellationToken, resumeSessionId: redSessionId, stallTimeout: stallTimeout)
             .ConfigureAwait(false);
         if (greenResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
@@ -262,8 +277,11 @@ internal sealed class TaskWorkflowSliceExecutor(
         string contextMap,
         ResolvedOutputLanguage outputLanguage,
         string? failureDigest,
+        string? resumeSessionId,
         CancellationToken cancellationToken)
     {
+        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
+        var (expectedRuntime, expectedModel, expectedEffort) = WorkspaceService.PreviewExecutor(roleAssignment);
         workflow = await stateStore.AppendAttemptAsync(
             projectStateId, project, checkout, task.Id, workflow.Revision, stage.Id,
             new TaskWorkflowAttempt(
@@ -274,7 +292,12 @@ internal sealed class TaskWorkflowSliceExecutor(
                 null,
                 baseCommitSha,
                 $"Investigating {slice.Title}.",
-                []),
+                [],
+                expectedRuntime,
+                expectedModel,
+                null,
+                null,
+                expectedEffort),
             cancellationToken).ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, stage.Title, "Investigating...");
 
@@ -286,8 +309,9 @@ internal sealed class TaskWorkflowSliceExecutor(
 
         var result = await agents.ExecuteStageAsync(
             permit, prompt, null, null, null,
-            workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer),
-            cancellationToken, stallTimeout: stallTimeout).ConfigureAwait(false);
+            roleAssignment,
+            cancellationToken, resumeSessionId: resumeSessionId, stallTimeout: stallTimeout,
+            archiveSessionAfterCompletion: false).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {
@@ -332,8 +356,11 @@ internal sealed class TaskWorkflowSliceExecutor(
         string? wipPatchSummary,
         string wipPatchPath,
         TaskWorkflowProfile profile,
+        string? resumeSessionId,
         CancellationToken cancellationToken)
     {
+        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
+        var (expectedRuntime, expectedModel, expectedEffort) = WorkspaceService.PreviewExecutor(roleAssignment);
         var startedAt = time.GetUtcNow();
         workflow = await stateStore.AppendAttemptAsync(
             projectStateId, project, checkout, task.Id, workflow.Revision, stage.Id,
@@ -345,17 +372,24 @@ internal sealed class TaskWorkflowSliceExecutor(
                 null,
                 baseCommitSha,
                 $"Executing {slice.Title}.",
-                []),
+                [],
+                expectedRuntime,
+                expectedModel,
+                null,
+                null,
+                expectedEffort),
             cancellationToken).ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, stage.Title, $"Working on {slice.Title}...");
 
         var prompt = DocumentationSlicePromptBuilder.Build(
             task.Current, slice, targetFiles, contextMap, outputLanguage, passedSummaries, failureDigest, wipPatchSummary);
-        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
+        var docEffects = profile == TaskWorkflowProfile.Documentation
+            ? AgentEffect.ReadRepositoryRevision | AgentEffect.WriteWorktreeCode
+            : AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode | AgentEffect.WriteWorktreeCode;
         var permit = new DispatchPermit(
             workspaceId, projectStateId, project, task.Id, task.Current.Revision, task.Current.TargetBranch,
             worktreePath,
-            AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode | AgentEffect.WriteWorktreeCode,
+            docEffects,
             readOnlyFrame: false,
             time.GetUtcNow());
 
@@ -363,7 +397,8 @@ internal sealed class TaskWorkflowSliceExecutor(
 
         var result = await agents.ExecuteStageAsync(
             permit, prompt, progress, null, null, roleAssignment, cancellationToken,
-            stallTimeout: stallTimeout).ConfigureAwait(false);
+            resumeSessionId: resumeSessionId, stallTimeout: stallTimeout,
+            archiveSessionAfterCompletion: false).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {

@@ -155,15 +155,18 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (before.Length > 0)
         {
             groups.Add(new(0, Localization.Tasks.PlanningStages, Localization.Tasks.PlanningStagesDescription,
-                before.Select(stage => new TaskWorkflowStageItem(stage)).ToArray()));
+                before.Select(stage => new TaskWorkflowStageItem(stage, profile: workflow.Profile)).ToArray()));
         }
 
         groups.AddRange(workflow.Slices.Select(slice =>
             new TaskWorkflowGroup(slice.Id, slice.Title, slice.Objective,
-                slice.Stages.Select(stage => new TaskWorkflowStageItem(stage)).ToArray())));
+                slice.Stages.Select(stage => new TaskWorkflowStageItem(stage, profile: slice.Profile ?? workflow.Profile)).ToArray())));
 
         var after = workflow.Stages.Skip(before.Length).ToArray();
-        if (after.Length > 0)
+        var verifyAndReview = after
+            .Where(stage => stage.Kind is TaskWorkflowStageKind.Verification or TaskWorkflowStageKind.Review)
+            .ToArray();
+        if (verifyAndReview.Length > 0)
         {
             var upstreamStages = before.Concat(workflow.Slices.SelectMany(slice => slice.Stages)).ToArray();
             var upstreamRunning = upstreamStages.Any(stage =>
@@ -174,8 +177,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 .DefaultIfEmpty(DateTimeOffset.MinValue)
                 .Max();
 
-            groups.Add(new(-1, Localization.Tasks.VerificationStages, Localization.Tasks.VerificationStagesDescription,
-                after.Select(stage =>
+            groups.Add(new(-1, Localization.Tasks.VerificationAndReviewStages, Localization.Tasks.VerificationStagesDescription,
+                verifyAndReview.Select(stage =>
                 {
                     var latestDownstream = stage.Attempts.Count > 0
                         ? stage.Attempts[^1].FinishedAt ?? stage.Attempts[^1].StartedAt
@@ -183,8 +186,15 @@ internal sealed partial class WorkspaceBrowserViewModel
                     var pendingRework = stage.Attempts.Count > 0
                         && stage.Attempts[^1].State is TaskWorkflowAttemptState.Failed or TaskWorkflowAttemptState.Interrupted
                         && (upstreamRunning || latestUpstreamActivity > latestDownstream);
-                    return new TaskWorkflowStageItem(stage, pendingRework);
+                    return new TaskWorkflowStageItem(stage, pendingRework, workflow.Profile);
                 }).ToArray()));
+        }
+
+        var delivery = after.Where(stage => stage.Kind == TaskWorkflowStageKind.Delivery).ToArray();
+        if (delivery.Length > 0)
+        {
+            groups.Add(new(-2, Localization.Tasks.Delivery, Localization.Tasks.StageDescDelivery,
+                delivery.Select(stage => new TaskWorkflowStageItem(stage, profile: workflow.Profile)).ToArray()));
         }
 
         var selectedId = SelectedWorkflowStage?.Stage.Id;

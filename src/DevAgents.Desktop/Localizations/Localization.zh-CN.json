@@ -865,7 +865,13 @@
     "StageStatusTooltipInterrupted": "该阶段在完成前已暂停或中断。",
     "StageStatusTooltipPendingRerun": "上游切片正在返工中，上游完成后将自动重新执行本阶段。",
     "StageStatusTooltipNotStarted": "该阶段尚未开始。",
-    "WorkflowSliceGroupBadge": "Slice 1..N（按切片循环）"
+    "WorkflowSliceGroupBadge": "Slice 1..N（按切片循环）",
+    "StageRoleValidation": "校验",
+    "StageRolePlanner": "规划",
+    "StageRoleDeveloper": "开发",
+    "StageRoleReviewer": "审查",
+    "StageRoleHarness": "自动化",
+    "VerificationAndReviewStages": "验证与审查"
   },
   "Updates": {
     "AutoCheck": "自动检查更新",

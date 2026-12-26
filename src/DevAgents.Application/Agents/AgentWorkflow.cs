@@ -41,6 +41,18 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
         }
     }
 
+    public Task ArchiveSessionAsync(
+        RuntimeKind runtime, string sessionId, string workingDirectory, string? profileDirectory,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || !_runtimes.TryGetValue(runtime, out var agentRuntime))
+        {
+            return Task.CompletedTask;
+        }
+
+        return agentRuntime.ArchiveSessionAsync(sessionId, workingDirectory, profileDirectory, cancellationToken);
+    }
+
     public Task<AgentRunResult> AnalyzeAsync(
         string workingDirectory, string prompt, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
     {
@@ -200,7 +212,7 @@ public sealed partial class AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, R
             AllowedEffects = request.Permit?.GrantedEffects ?? prepared.AllowedEffects,
             ResumeSessionId = request.ResumeSessionId,
             StallTimeout = effectiveStall,
-            ArchiveSessionAfterCompletion = !request.IsInteractive,
+            ArchiveSessionAfterCompletion = request.ArchiveSessionAfterCompletion ?? !request.IsInteractive,
         };
     }
 

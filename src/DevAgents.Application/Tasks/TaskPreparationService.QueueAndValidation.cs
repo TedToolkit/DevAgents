@@ -210,7 +210,12 @@ public sealed partial class TaskPreparationService
                 }
             }
 
-            await AppendRunningValidationAttemptAsync(startClaim, task, started, cancellationToken).ConfigureAwait(false);
+            await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
+            var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
+                ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
+            var (expectedRuntime, expectedModel, expectedEffort) = WorkspaceService.PreviewExecutor(roleAssignment);
+            await AppendRunningValidationAttemptAsync(
+                startClaim, task, started, expectedRuntime, expectedModel, expectedEffort, cancellationToken).ConfigureAwait(false);
             taskSnapshot = startClaim.Data.Tasks.Single(item => item.Id == id);
         }
 
@@ -221,7 +226,6 @@ public sealed partial class TaskPreparationService
         TaskValidationResult validation;
         try
         {
-            await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
             var outputLanguage = ResolveProjectOutputLanguage(project);
             var prompt = TaskValidationPromptBuilder.Build(taskSnapshot.Current, outputLanguage);
             var schema = StrictJsonSchemaBuilder.Build(AgentValidationJsonContext.Default.TaskValidationResponse);
@@ -393,6 +397,9 @@ public sealed partial class TaskPreparationService
         ITaskUnitOfWork claim,
         PreparedTask task,
         DateTimeOffset startedAt,
+        RuntimeKind? runtime,
+        string? modelId,
+        string? reasoningEffort,
         CancellationToken cancellationToken)
     {
         var revisions = task.WorkflowRevisions?.ToList() ?? [];
@@ -404,7 +411,12 @@ public sealed partial class TaskPreparationService
             null,
             task.Current.PlanningRevision,
             "Validating Task definition.",
-            []);
+            [],
+            runtime,
+            modelId,
+            null,
+            null,
+            reasoningEffort);
         var stage = new TaskWorkflowStage(1, "Task Completeness Validation", TaskWorkflowStageKind.Validation, [attempt,]);
         revisions.Add(new TaskWorkflowRevision(revisions.Count + 1, task.Current.Revision, [stage,], []));
         var updatedData = claim.Data with

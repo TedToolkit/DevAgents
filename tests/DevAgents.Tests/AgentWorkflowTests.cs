@@ -93,7 +93,7 @@ internal sealed class AgentWorkflowTests
             var background = await workflow.AnalyzeAsync(Environment.CurrentDirectory, "Prepare", null, null, null,
                 CancellationToken.None, false).ConfigureAwait(false);
             await Assert.That(background.Status).IsEqualTo(AgentRunStatus.Completed);
-            await Assert.That(runtime.LastRequest?.IsInteractive).IsTrue();
+            await Assert.That(runtime.LastRequest?.IsInteractive).IsFalse();
         }
         finally
         {

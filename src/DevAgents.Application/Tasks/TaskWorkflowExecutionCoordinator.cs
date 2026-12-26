@@ -391,125 +391,155 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             var reviewRound = 0;
             string? replanReviewFindings = null;
             string? replanDiffStat = null;
+            string? pendingReviewFindings = null;
+            string? reviewSessionId = null;
+            var trackedSessions = new List<(RuntimeKind Runtime, string SessionId, string WorkingDirectory)>();
 
-            while (true)
+            try
             {
-                token.ThrowIfCancellationRequested();
-
-                // 2. Ensure active TaskWorkflowRevision matches current DefinitionRevision.
-                var workflow = await _stateStore.EnsureActiveWorkflowRevisionAsync(
-                    projectStateId, project, checkout, task, inferredProfile, token).ConfigureAwait(false);
-
-                // 3. Planning Stage BEFORE creating writable worktree.
-                var planningStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Planning);
-                if (planningStage is not null && !TaskWorkflowStateStore.IsStagePassed(planningStage))
+                while (true)
                 {
-                    (task, workflow) = await ExecutePlanningStageAsync(
-                        location.Value.WorkspaceId, projectStateId, project, checkout, checkout,
-                        baseCommitSha, task, workflow, planningStage, contextMap, outputLanguage,
-                        replanReviewFindings, replanDiffStat, token).ConfigureAwait(false);
-                    replanReviewFindings = null;
-                    replanDiffStat = null;
-                }
+                    token.ThrowIfCancellationRequested();
 
-                var profile = workflow.Profile ?? inferredProfile;
-                var branchName = TaskWorkflowDeliveryExecutor.ResolveTaskBranchName(task, profile);
+                    // 2. Ensure active TaskWorkflowRevision matches current DefinitionRevision.
+                    var workflow = await _stateStore.EnsureActiveWorkflowRevisionAsync(
+                        projectStateId, project, checkout, task, inferredProfile, token).ConfigureAwait(false);
 
-                // 4. Post-Plan Worktree Allocation using the resolved branch name.
-                var worktree = await _worktrees.EnsureWorktreeAsync(
-                    checkout, taskId, branchName, task.Current.TargetBranch, targetRevision,
-                    readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
-                worktreePath = worktree.WorktreePath;
-
-                // 5. Open Draft PR immediately after Plan when PR delivery & remote token are available.
-                task = await _deliveryExecutor.EnsureInitialDraftPullRequestAsync(
-                    projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
-                    worktree.BaseCommitSha, profile, token).ConfigureAwait(false);
-
-                // 6. Execute Slices + Deterministic Verification (with bounded slice rework on verify failure).
-                var (afterVerifyTask, afterVerifyWorkflow, verifiedOk, verificationSummary) =
-                    await ExecuteSlicesAndVerificationAsync(
-                        location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
-                        task, workflow, profile, setup, contextMap, outputLanguage, wipPatchPath, token)
-                        .ConfigureAwait(false);
-                task = afterVerifyTask;
-                workflow = afterVerifyWorkflow;
-                if (!verifiedOk)
-                {
-                    return;
-                }
-
-                // 7. Independent Review Stage (optional/off by default for Investigation).
-                var reviewStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Review);
-                if (reviewStage is not null && !TaskWorkflowStateStore.IsStagePassed(reviewStage))
-                {
-                    reviewRound++;
-                    if (reviewRound > MAX_REVIEW_ROUNDS)
+                    // 3. Planning Stage BEFORE creating writable worktree.
+                    var planningStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Planning);
+                    if (planningStage is not null && !TaskWorkflowStateStore.IsStagePassed(planningStage))
                     {
-                        await SettleNeedsInputAsync(
-                            projectStateId, project, checkout, taskId, workflow, reviewStage,
-                            "Review loop budget exhausted. Owner confirmation required.", token).ConfigureAwait(false);
+                        (task, workflow) = await ExecutePlanningStageAsync(
+                            location.Value.WorkspaceId, projectStateId, project, checkout, checkout,
+                            baseCommitSha, task, workflow, planningStage, contextMap, outputLanguage,
+                            replanReviewFindings, replanDiffStat, token).ConfigureAwait(false);
+                        replanReviewFindings = null;
+                        replanDiffStat = null;
+                    }
+
+                    var profile = workflow.Profile ?? inferredProfile;
+                    var branchName = TaskWorkflowDeliveryExecutor.ResolveTaskBranchName(task, profile);
+
+                    // 4. Post-Plan Worktree Allocation using the resolved branch name.
+                    var worktree = await _worktrees.EnsureWorktreeAsync(
+                        checkout, taskId, branchName, task.Current.TargetBranch, targetRevision,
+                        readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
+                    worktreePath = worktree.WorktreePath;
+
+                    // 5. Open Draft PR immediately after Plan when PR delivery & remote token are available.
+                    task = await _deliveryExecutor.EnsureInitialDraftPullRequestAsync(
+                        projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                        worktree.BaseCommitSha, profile, token).ConfigureAwait(false);
+
+                    // 6. Execute Slices + Deterministic Verification (with bounded slice rework on verify failure).
+                    var (afterVerifyTask, afterVerifyWorkflow, verifiedOk, verificationSummary) =
+                        await ExecuteSlicesAndVerificationAsync(
+                            location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
+                            task, workflow, profile, setup, contextMap, outputLanguage, wipPatchPath,
+                            pendingReviewFindings, trackedSessions, token)
+                            .ConfigureAwait(false);
+                    pendingReviewFindings = null;
+                    task = afterVerifyTask;
+                    workflow = afterVerifyWorkflow;
+                    if (!verifiedOk)
+                    {
                         return;
                     }
 
-                    var candidateSha = await TaskWorkflowDeliveryExecutor.ResolveHeadShaAsync(
-                        worktree.WorktreePath, worktree.BaseCommitSha, token).ConfigureAwait(false);
-                    var diffStat = await _worktrees.GetDiffStatAsync(worktree.WorktreePath, worktree.BaseCommitSha, token)
-                        .ConfigureAwait(false);
-                    var diffContent = await _worktrees.GetDiffAsync(
-                        worktree.WorktreePath, worktree.BaseCommitSha, MAX_REVIEW_DIFF_CHARS, token).ConfigureAwait(false);
-
-                    var (afterReviewWorkflow, reviewOutcome) = await ExecuteReviewStageAsync(
-                        location.Value.WorkspaceId, projectStateId, project, checkout, worktree.WorktreePath,
-                        candidateSha, task, workflow, reviewStage, verificationSummary, diffStat, diffContent,
-                        outputLanguage, token).ConfigureAwait(false);
-                    workflow = afterReviewWorkflow;
-
-                    if (reviewOutcome.Action == ReviewRouteAction.SliceRework)
+                    // 7. Independent Review Stage (optional/off by default for Investigation).
+                    var reviewStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Review);
+                    if (reviewStage is not null && !TaskWorkflowStateStore.IsStagePassed(reviewStage))
                     {
-                        workflow = await _stateStore.ReopenLastSliceForReworkAsync(
-                            projectStateId, project, checkout, taskId, workflow, reviewOutcome.FindingsSummary, token)
-                            .ConfigureAwait(false);
-                        continue;
-                    }
-
-                    if (reviewOutcome.Action == ReviewRouteAction.Replan)
-                    {
-                        replanRound++;
-                        if (replanRound > MAX_REPLAN_ROUNDS)
+                        reviewRound++;
+                        if (reviewRound > MAX_REVIEW_ROUNDS)
                         {
                             await SettleNeedsInputAsync(
                                 projectStateId, project, checkout, taskId, workflow, reviewStage,
-                                "Re-plan budget exhausted. Owner confirmation required.", token).ConfigureAwait(false);
+                                "Review loop budget exhausted. Owner confirmation required.", token).ConfigureAwait(false);
                             return;
                         }
 
-                        replanReviewFindings = reviewOutcome.FindingsSummary;
-                        replanDiffStat = diffStat;
-                        _ = await _stateStore.OpenNextWorkflowRevisionAsync(
-                            projectStateId, project, checkout, taskId, task.Current.Revision, profile, token)
+                        var candidateSha = await TaskWorkflowDeliveryExecutor.ResolveHeadShaAsync(
+                            worktree.WorktreePath, worktree.BaseCommitSha, token).ConfigureAwait(false);
+                        var diffStat = await _worktrees.GetDiffStatAsync(worktree.WorktreePath, worktree.BaseCommitSha, token)
                             .ConfigureAwait(false);
-                        task = await _stateStore.ReloadTaskAsync(projectStateId, project, checkout, taskId, token)
-                            .ConfigureAwait(false);
-                        continue;
+                        var diffContent = await _worktrees.GetDiffAsync(
+                            worktree.WorktreePath, worktree.BaseCommitSha, MAX_REVIEW_DIFF_CHARS, token).ConfigureAwait(false);
+
+                        var (afterReviewWorkflow, reviewOutcome, nextReviewSessionId) = await ExecuteReviewStageAsync(
+                            location.Value.WorkspaceId, projectStateId, project, checkout, worktree.WorktreePath,
+                            candidateSha, task, workflow, reviewStage, profile, verificationSummary, diffStat, diffContent,
+                            outputLanguage, reviewSessionId, token).ConfigureAwait(false);
+                        workflow = afterReviewWorkflow;
+                        if (!string.IsNullOrWhiteSpace(nextReviewSessionId))
+                        {
+                            reviewSessionId = nextReviewSessionId;
+                            var revRuntime = reviewStage.Attempts.Count > 0 ? reviewStage.Attempts[^1].Runtime : null;
+                            if (revRuntime is { } r)
+                            {
+                                trackedSessions.Add((r, nextReviewSessionId, worktree.WorktreePath));
+                            }
+                        }
+
+                        if (reviewOutcome.Action == ReviewRouteAction.SliceRework)
+                        {
+                            workflow = await _stateStore.ReopenLastSliceForReworkAsync(
+                                projectStateId, project, checkout, taskId, workflow, reviewOutcome.FindingsSummary, token)
+                                .ConfigureAwait(false);
+                            pendingReviewFindings = reviewOutcome.FindingsSummary;
+                            task = await _stateStore.ReloadTaskAsync(projectStateId, project, checkout, taskId, token)
+                                .ConfigureAwait(false);
+                            continue;
+                        }
+
+                        if (reviewOutcome.Action == ReviewRouteAction.Replan)
+                        {
+                            replanRound++;
+                            if (replanRound > MAX_REPLAN_ROUNDS)
+                            {
+                                await SettleNeedsInputAsync(
+                                    projectStateId, project, checkout, taskId, workflow, reviewStage,
+                                    "Re-plan budget exhausted. Owner confirmation required.", token).ConfigureAwait(false);
+                                return;
+                            }
+
+                            replanReviewFindings = reviewOutcome.FindingsSummary;
+                            replanDiffStat = diffStat;
+                            _ = await _stateStore.OpenNextWorkflowRevisionAsync(
+                                projectStateId, project, checkout, taskId, task.Current.Revision, profile, token)
+                                .ConfigureAwait(false);
+                            task = await _stateStore.ReloadTaskAsync(projectStateId, project, checkout, taskId, token)
+                                .ConfigureAwait(false);
+                            continue;
+                        }
+
+                        if (reviewOutcome.Action != ReviewRouteAction.Approved)
+                        {
+                            return;
+                        }
                     }
 
-                    if (reviewOutcome.Action != ReviewRouteAction.Approved)
+                    // 8. Final Delivery Stage (Harness, 0 AI tokens): created ONLY after Verification/Review passes.
+                    var (withDeliveryWorkflow, deliveryStage) = await _stateStore.EnsureDeliveryStageAsync(
+                        projectStateId, project, checkout, taskId, workflow.Revision, token).ConfigureAwait(false);
+                    workflow = withDeliveryWorkflow;
+                    if (!TaskWorkflowStateStore.IsStagePassed(deliveryStage))
                     {
-                        return;
+                        await _deliveryExecutor.ExecuteDeliveryStageAsync(
+                            projectStateId, project, checkout, worktree, task, workflow, deliveryStage, branchName, profile, token)
+                            .ConfigureAwait(false);
                     }
-                }
 
-                // 8. Final Delivery Stage (Harness, 0 AI tokens: timing summary, final push/PR update, mark Done).
-                var deliveryStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Delivery);
-                if (deliveryStage is not null && !TaskWorkflowStateStore.IsStagePassed(deliveryStage))
+                    return;
+                }
+            }
+            finally
+            {
+                foreach (var (sessionRuntime, sessionId, sessionDir) in trackedSessions.Distinct())
                 {
-                    await _deliveryExecutor.ExecuteDeliveryStageAsync(
-                        projectStateId, project, checkout, worktree, task, workflow, deliveryStage, branchName, profile, token)
-                        .ConfigureAwait(false);
+                    await _agents.ArchiveSessionAsync(
+                        sessionRuntime, sessionId, sessionDir, null, CancellationToken.None).ConfigureAwait(false);
                 }
-
-                return;
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -548,10 +578,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             string contextMap,
             ResolvedOutputLanguage outputLanguage,
             string wipPatchPath,
+            string? initialFailureDigest,
+            List<(RuntimeKind Runtime, string SessionId, string WorkingDirectory)> trackedSessions,
             CancellationToken cancellationToken)
     {
         var reworkRound = 0;
-        string? pendingFailureDigest = null;
+        var pendingFailureDigest = initialFailureDigest;
 
         while (true)
         {
@@ -601,18 +633,32 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     continue;
                 }
 
+                var resumeSliceSessionId = implStage.Attempts
+                    .LastOrDefault(a => !string.IsNullOrWhiteSpace(a.SessionId))?.SessionId;
                 var (updatedWorkflow, sliceSucceeded, sliceSummary) = sliceProfile == TaskWorkflowProfile.Investigation
                     ? await _sliceExecutor.ExecuteInvestigationSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
-                        task, workflow, slice, implStage, contextMap, outputLanguage, pendingFailureDigest, cancellationToken)
-                        .ConfigureAwait(false)
+                        task, workflow, slice, implStage, contextMap, outputLanguage, pendingFailureDigest,
+                        resumeSliceSessionId, cancellationToken).ConfigureAwait(false)
                     : await _sliceExecutor.ExecuteDocumentationSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, implStage, targetFiles, contextMap, outputLanguage,
-                        passedSummaries, pendingFailureDigest, wipSummary, wipPatchPath, sliceProfile, cancellationToken)
-                        .ConfigureAwait(false);
+                        passedSummaries, pendingFailureDigest, wipSummary, wipPatchPath, sliceProfile,
+                        resumeSliceSessionId, cancellationToken).ConfigureAwait(false);
                 workflow = updatedWorkflow;
                 pendingFailureDigest = null;
+
+                var updatedImplStage = workflow.Slices.FirstOrDefault(s => s.Id == slice.Id)?.Stages
+                    .FirstOrDefault(s => s.Id == implStage.Id);
+                if (updatedImplStage is { Attempts.Count: > 0, })
+                {
+                    var latestSliceAttempt = updatedImplStage.Attempts[^1];
+                    if (latestSliceAttempt.Runtime is { } sliceRuntime
+                        && !string.IsNullOrWhiteSpace(latestSliceAttempt.SessionId))
+                    {
+                        trackedSessions.Add((sliceRuntime, latestSliceAttempt.SessionId, worktree.WorktreePath));
+                    }
+                }
 
                 if (!sliceSucceeded)
                 {
@@ -628,13 +674,14 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 return (task, workflow, true, "Verification skipped.");
             }
 
-            if (TaskWorkflowStateStore.IsStagePassed(verificationStage))
+            var candidateSha = await TaskWorkflowDeliveryExecutor.ResolveHeadShaAsync(
+                worktree.WorktreePath, worktree.BaseCommitSha, cancellationToken).ConfigureAwait(false);
+            if (TaskWorkflowStateStore.IsStagePassed(verificationStage)
+                && string.Equals(verificationStage.Attempts[^1].CandidateRevision, candidateSha, StringComparison.OrdinalIgnoreCase))
             {
                 return (task, workflow, true, verificationStage.Attempts[^1].Summary ?? "Verification passed.");
             }
 
-            var candidateSha = await TaskWorkflowDeliveryExecutor.ResolveHeadShaAsync(
-                worktree.WorktreePath, worktree.BaseCommitSha, cancellationToken).ConfigureAwait(false);
             var verifyRequest = new TaskVerificationRequest(
                 projectStateId,
                 worktree.WorktreePath,
@@ -688,6 +735,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         string? diffStat,
         CancellationToken cancellationToken)
     {
+        var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Planning)
+            ?? _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare)
+            ?? _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
+        var (expectedRuntime, expectedModel, expectedEffort) = WorkspaceService.PreviewExecutor(roleAssignment);
+
         var startedAt = _time.GetUtcNow();
         workflow = await _stateStore.AppendAttemptAsync(
             projectStateId, project, checkout, task.Id, workflow.Revision, planningStage.Id,
@@ -699,7 +751,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 null,
                 baseCommitSha,
                 "Planning workflow slices.",
-                []),
+                [],
+                expectedRuntime,
+                expectedModel,
+                null,
+                null,
+                expectedEffort),
             cancellationToken).ConfigureAwait(false);
         RaiseWorkflowChanged(projectStateId, project, task.Id, planningStage.Title, "Planning slices...");
 
@@ -711,10 +768,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             priorReviewFindings,
             diffStat);
         var schema = StrictJsonSchemaBuilder.Build(AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload);
-
-        var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Planning)
-            ?? _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare)
-            ?? _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
         var permit = new DispatchPermit(
             workspaceId, projectStateId, project, task.Id, task.Current.Revision, task.Current.TargetBranch,
             worktreePath, AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode, readOnlyFrame: true,
@@ -811,10 +864,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         stagesAfterPlanning.Add(new(nextStageId++, "Verification", TaskWorkflowStageKind.Verification, []));
         if (resolvedProfile != TaskWorkflowProfile.Investigation)
         {
-            stagesAfterPlanning.Add(new(nextStageId++, "Review", TaskWorkflowStageKind.Review, []));
+            stagesAfterPlanning.Add(new(nextStageId, "Review", TaskWorkflowStageKind.Review, []));
         }
-
-        stagesAfterPlanning.Add(new(nextStageId, "Delivery", TaskWorkflowStageKind.Delivery, []));
 
         var planSummary = string.IsNullOrWhiteSpace(plan.Rationale)
             ? $"Planned {slices.Count} slice(s) under {resolvedProfile} profile."
@@ -890,7 +941,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         return (workflow, outcome);
     }
 
-    private async Task<(TaskWorkflowRevision Workflow, ReviewOutcome Outcome)> ExecuteReviewStageAsync(
+    private async Task<(TaskWorkflowRevision Workflow, ReviewOutcome Outcome, string? SessionId)> ExecuteReviewStageAsync(
         Guid workspaceId,
         Guid projectStateId,
         RepositoryIdentity project,
@@ -900,12 +951,17 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         PreparedTask task,
         TaskWorkflowRevision workflow,
         TaskWorkflowStage reviewStage,
+        TaskWorkflowProfile profile,
         string verificationSummary,
         string diffStat,
         string diffContent,
         ResolvedOutputLanguage outputLanguage,
+        string? resumeSessionId,
         CancellationToken cancellationToken)
     {
+        var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Reviewer);
+        var (expectedRuntime, expectedModel, expectedEffort) = WorkspaceService.PreviewExecutor(roleAssignment);
+
         workflow = await _stateStore.AppendAttemptAsync(
             projectStateId, project, checkout, task.Id, workflow.Revision, reviewStage.Id,
             new TaskWorkflowAttempt(
@@ -916,7 +972,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 null,
                 candidateSha,
                 "Running independent review.",
-                []),
+                [],
+                expectedRuntime,
+                expectedModel,
+                null,
+                null,
+                expectedEffort),
             cancellationToken).ConfigureAwait(false);
         RaiseWorkflowChanged(projectStateId, project, task.Id, reviewStage.Title, "Reviewing candidate...");
 
@@ -925,14 +986,17 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             task.Current, candidateSha, verificationSummary, diffStat, diffContent, contextMap, outputLanguage);
         var schema = StrictJsonSchemaBuilder.Build(AgentReviewJsonContext.Default.TaskReviewPayload);
 
+        var effects = profile == TaskWorkflowProfile.Documentation
+            ? AgentEffect.ReadRepositoryRevision
+            : AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode;
         var permit = new DispatchPermit(
             workspaceId, projectStateId, project, task.Id, task.Current.Revision, task.Current.TargetBranch,
-            worktreePath, AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode, readOnlyFrame: true,
+            worktreePath, effects, readOnlyFrame: true,
             _time.GetUtcNow());
-        var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Reviewer);
         var result = await _agents.ExecuteStageAsync(
             permit, prompt, null, schema, null, roleAssignment, cancellationToken,
-            stallTimeout: _defaultStallTimeout).ConfigureAwait(false);
+            resumeSessionId: resumeSessionId, stallTimeout: _defaultStallTimeout,
+            archiveSessionAfterCompletion: false).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {
@@ -945,7 +1009,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             workflow = await _stateStore.CompleteAttemptAsync(
                 projectStateId, project, checkout, task.Id, workflow.Revision, reviewStage.Id,
                 TaskWorkflowAttemptState.Failed, reason, [], result, candidateSha, cancellationToken).ConfigureAwait(false);
-            return (workflow, new(ReviewRouteAction.Failed, reason));
+            return (workflow, new(ReviewRouteAction.Failed, reason), result.SessionId);
         }
 
         var payload = JsonSerializer.Deserialize(result.FinalResponse, AgentReviewJsonContext.Default.TaskReviewPayload)
@@ -976,7 +1040,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             [new(TaskWorkflowEvidenceKind.Assessed, findingsText, result.RunId ?? result.SessionId, candidateSha),],
             result, candidateSha, cancellationToken).ConfigureAwait(false);
         RaiseWorkflowChanged(projectStateId, project, task.Id, reviewStage.Title, payload.Summary);
-        return (workflow, new(action, findingsText));
+        return (workflow, new(action, findingsText), result.SessionId);
     }
 
     private async Task SettleNeedsInputAsync(

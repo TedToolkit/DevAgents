@@ -23,4 +23,5 @@ public sealed record AgentExecutionRequest(
     DispatchPermit? Permit = null,
     string? ResumeSessionId = null,
     TimeSpan? StallTimeout = null,
-    bool IsInteractive = true);
+    bool IsInteractive = true,
+    bool? ArchiveSessionAfterCompletion = null);

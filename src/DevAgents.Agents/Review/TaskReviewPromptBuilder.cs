@@ -32,6 +32,8 @@ public static class TaskReviewPromptBuilder
         var sb = new StringBuilder();
         sb.AppendLine("You are the independent Reviewer agent for DevAgents.")
             .AppendLine("This is a READ-ONLY review stage. Do NOT modify files or run writes.")
+            .AppendLine("The complete candidate diff is provided below. Ground your review primarily in the Task contract,")
+            .AppendLine("verification proof, and candidate diff; avoid broad codebase exploration unless checking a factual claim.")
             .AppendLine("Return ONLY valid JSON matching the requested schema.")
             .AppendLine()
             .AppendLine("Verdict rules:")

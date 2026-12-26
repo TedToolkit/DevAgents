@@ -9,6 +9,8 @@ using System.Globalization;
 
 using Avalonia.Media;
 
+using CommunityToolkit.Mvvm.ComponentModel;
+
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -17,9 +19,9 @@ using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed class TaskWorkflowAttemptItem
+internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
 {
-    public TaskWorkflowAttemptItem(TaskWorkflowAttempt attempt)
+    public TaskWorkflowAttemptItem(TaskWorkflowAttempt attempt, int totalAttempts = 1)
     {
         Attempt = attempt;
         DisplayState = TaskWorkflowStatePresentation.Resolve(attempt.State);
@@ -27,12 +29,22 @@ internal sealed class TaskWorkflowAttemptItem
         StatusIcon = TaskWorkflowStatePresentation.Icon(DisplayState);
         StatusTooltip = TaskWorkflowStatePresentation.Tooltip(DisplayState);
         Brush = TaskWorkflowStatePresentation.Brush(DisplayState);
-        IsRunning = attempt.State == TaskWorkflowAttemptState.Running;
-        IsHarness = attempt.Actor == TaskWorkflowActor.Harness;
-        IsAgent = !IsHarness && !IsRunning;
+
+        var running = attempt.State == TaskWorkflowAttemptState.Running;
+        var harness = attempt.Actor == TaskWorkflowActor.Harness;
+        IsAgentRunning = running && !harness;
+        IsHarnessRunning = running && harness;
+        IsAgent = !running && !harness;
+        IsHarness = !running && harness;
+
         Runtime = attempt.Runtime ?? RuntimeKind.Codex;
         HasRuntime = attempt.Runtime is not null;
+        ShowAttemptNumber = totalAttempts > 1;
+        AttemptBadgeText = $"#{attempt.Number}";
         ExecutorText = FormatExecutor(attempt);
+        ModelDisplayText = FormatModelOnly(attempt);
+        HasModelDisplay = !string.IsNullOrEmpty(ModelDisplayText);
+
         DurationText = TaskWorkflowDurationConverter.Format(TaskWorkflowDurationConverter.Recorded(attempt));
         HeaderText = string.IsNullOrEmpty(DurationText)
             ? $"#{attempt.Number} · {State}"
@@ -43,7 +55,9 @@ internal sealed class TaskWorkflowAttemptItem
         TokenText = FormatCompactTokens(attempt.TokenUsage);
         TokenTooltip = FormatTokenBreakdown(attempt.TokenUsage);
         MetaLine = BuildMetaLine();
-        ActionEventCard = IsHarness ? BuildHarnessActionCard(attempt, TimeRangeText, RevisionText, DurationText) : null;
+        ActionEventCard = IsHarness
+            ? BuildHarnessActionCard(attempt, totalAttempts > 1, TimeRangeText, RevisionText, DurationText)
+            : null;
     }
 
     public TaskWorkflowAttempt Attempt { get; }
@@ -64,15 +78,34 @@ internal sealed class TaskWorkflowAttemptItem
 
     public bool IsHarness { get; }
 
-    public bool IsRunning { get; }
+    public bool IsAgentRunning { get; }
+
+    public bool IsHarnessRunning { get; }
+
+    public bool IsRunning
+    {
+        get
+        {
+            return IsAgentRunning || IsHarnessRunning;
+        }
+    }
 
     public RuntimeKind Runtime { get; }
 
     public bool HasRuntime { get; }
 
+    public bool ShowAttemptNumber { get; }
+
+    public string AttemptBadgeText { get; }
+
     public string ExecutorText { get; }
 
-    public string DurationText { get; }
+    public string ModelDisplayText { get; }
+
+    public bool HasModelDisplay { get; }
+
+    [ObservableProperty]
+    public partial string DurationText { get; set; }
 
     public string TimeRangeText { get; }
 
@@ -112,9 +145,25 @@ internal sealed class TaskWorkflowAttemptItem
 
     public ChatActionEventViewModel? ActionEventCard { get; }
 
+    internal void RefreshLiveDuration()
+    {
+        if (!IsRunning)
+        {
+            return;
+        }
+
+        DurationText = TaskWorkflowDurationConverter.Format(TaskWorkflowDurationConverter.Recorded(Attempt));
+    }
+
     private string BuildMetaLine()
     {
-        var parts = new List<string>(5) { $"#{Attempt.Number}", ExecutorText, };
+        var parts = new List<string>(5);
+        if (ShowAttemptNumber)
+        {
+            parts.Add(AttemptBadgeText);
+        }
+
+        parts.Add(ExecutorText);
         if (!string.IsNullOrEmpty(DurationText))
         {
             parts.Add(DurationText);
@@ -134,7 +183,7 @@ internal sealed class TaskWorkflowAttemptItem
     }
 
     private static ChatActionEventViewModel BuildHarnessActionCard(
-        TaskWorkflowAttempt attempt, string timeRangeText, string revisionText, string durationText)
+        TaskWorkflowAttempt attempt, bool showAttemptPrefix, string timeRangeText, string revisionText, string durationText)
     {
         var kind = attempt.State switch
         {
@@ -143,12 +192,13 @@ internal sealed class TaskWorkflowAttemptItem
             TaskWorkflowAttemptState.NeedsInput or TaskWorkflowAttemptState.Interrupted => ChatEventKind.Warning,
             _ => ChatEventKind.Info,
         };
-        var summary = string.IsNullOrWhiteSpace(attempt.Summary)
-            ? $"#{attempt.Number} · {TaskWorkflowStatePresentation.Text(TaskWorkflowStatePresentation.Resolve(attempt.State))}"
+        var baseSummary = string.IsNullOrWhiteSpace(attempt.Summary)
+            ? TaskWorkflowStatePresentation.Text(TaskWorkflowStatePresentation.Resolve(attempt.State))
             : FirstLine(attempt.Summary);
+        var displaySummary = showAttemptPrefix ? $"#{attempt.Number} · {baseSummary}" : baseSummary;
 
         var details = new List<ChatActionEventDetail>();
-        if (!string.IsNullOrWhiteSpace(attempt.Summary) && !string.Equals(attempt.Summary.Trim(), summary, StringComparison.Ordinal))
+        if (!string.IsNullOrWhiteSpace(attempt.Summary) && !string.Equals(attempt.Summary.Trim(), baseSummary, StringComparison.Ordinal))
         {
             details.Add(new("Details", attempt.Summary.Trim()));
         }
@@ -172,7 +222,7 @@ internal sealed class TaskWorkflowAttemptItem
             }
         }
 
-        var card = new ChatActionEvent(kind, $"#{attempt.Number} · {summary}", Details: details.Count > 0 ? details : null);
+        var card = new ChatActionEvent(kind, displaySummary, Details: details.Count > 0 ? details : null);
         return new(Guid.NewGuid(), card, timeRangeText);
     }
 
@@ -192,6 +242,27 @@ internal sealed class TaskWorkflowAttemptItem
     internal static IBrush FormatStateBrush(TaskWorkflowAttemptState? state, bool isPendingUpstreamRework = false)
     {
         return TaskWorkflowStatePresentation.Brush(TaskWorkflowStatePresentation.Resolve(state, isPendingUpstreamRework));
+    }
+
+    internal static string FormatModelOnly(TaskWorkflowAttempt attempt)
+    {
+        if (attempt.Runtime is null)
+        {
+            return attempt.Actor switch
+            {
+                TaskWorkflowActor.Harness => Localization.Tasks.StageActorHarness,
+                _ => Localization.Tasks.StageActorAgent,
+            };
+        }
+
+        var model = string.IsNullOrWhiteSpace(attempt.ModelId) ? null : attempt.ModelId.Trim();
+        var effort = string.IsNullOrWhiteSpace(attempt.ReasoningEffort) ? null : attempt.ReasoningEffort.Trim();
+        if (model is null)
+        {
+            return attempt.Runtime.Value.ToString();
+        }
+
+        return effort is null ? model : $"{model} · {effort}";
     }
 
     internal static string FormatExecutor(TaskWorkflowAttempt attempt)
@@ -253,8 +324,8 @@ internal sealed class TaskWorkflowAttemptItem
         }
 
         return total >= 1000
-            ? string.Create(CultureInfo.InvariantCulture, $"{total / 1000.0:0.#}k tokens")
-            : string.Create(CultureInfo.InvariantCulture, $"{total} tokens");
+            ? string.Create(CultureInfo.InvariantCulture, $"{total / 1000.0:0.#}k")
+            : string.Create(CultureInfo.InvariantCulture, $"{total}");
     }
 
     internal static string FormatTokenBreakdown(AgentTokenUsage? usage)
@@ -267,12 +338,10 @@ internal sealed class TaskWorkflowAttemptItem
         var parts = new List<string>(5);
         if (usage.InputTokens is { } input)
         {
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"Input: {input:N0}"));
-        }
-
-        if (usage.CachedInputTokens is { } cached and > 0)
-        {
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"Cached: {cached:N0}"));
+            var cachedSuffix = usage.CachedInputTokens is { } cached and > 0
+                ? string.Create(CultureInfo.InvariantCulture, $" ({cached:N0} cached)")
+                : "";
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"Input: {input:N0}{cachedSuffix}"));
         }
 
         if (usage.OutputTokens is { } output)

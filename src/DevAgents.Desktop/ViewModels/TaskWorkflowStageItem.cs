@@ -21,12 +21,17 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskWorkflowStageItem : ObservableObject
 {
-    public TaskWorkflowStageItem(TaskWorkflowStage stage, bool isPendingUpstreamRework = false)
+    public TaskWorkflowStageItem(
+        TaskWorkflowStage stage,
+        bool isPendingUpstreamRework = false,
+        TaskWorkflowProfile? profile = null)
     {
         Stage = stage;
+        Profile = profile;
         IsPendingUpstreamRework = isPendingUpstreamRework;
         Latest = stage.Attempts.Count > 0 ? stage.Attempts[^1] : null;
         DisplayState = TaskWorkflowStatePresentation.Resolve(Latest?.State, isPendingUpstreamRework);
+        IsNotStarted = DisplayState == TaskWorkflowStageDisplayState.NotStarted;
         RecordedDuration = TaskWorkflowDurationConverter.Total(stage.Attempts.Select(TaskWorkflowDurationConverter.Recorded));
         DurationText = TaskWorkflowDurationConverter.Format(RecordedDuration);
         LatestExecutorText = Latest is null ? "" : TaskWorkflowAttemptItem.FormatExecutor(Latest);
@@ -36,7 +41,8 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
         LatestEvidenceItems = BuildEvidenceItems(Latest, LatestSummaryText);
 
         // Chronological order (oldest -> newest at bottom), matching the Chat pane.
-        AttemptHistory = stage.Attempts.Select(item => new TaskWorkflowAttemptItem(item)).ToArray();
+        var total = stage.Attempts.Count;
+        AttemptHistory = stage.Attempts.Select(item => new TaskWorkflowAttemptItem(item, total)).ToArray();
 
         var totalUsage = AggregateTokenUsage(stage.Attempts);
         TokenSummaryText = TaskWorkflowAttemptItem.FormatCompactTokens(totalUsage);
@@ -45,11 +51,15 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
 
     public TaskWorkflowStage Stage { get; }
 
+    public TaskWorkflowProfile? Profile { get; }
+
     public TaskWorkflowAttempt? Latest { get; }
 
     public bool IsPendingUpstreamRework { get; }
 
     public TaskWorkflowStageDisplayState DisplayState { get; }
+
+    public bool IsNotStarted { get; }
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -88,6 +98,10 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
         RecordedDuration = TaskWorkflowDurationConverter.Total(Stage.Attempts.Select(TaskWorkflowDurationConverter.Recorded));
         DurationText = TaskWorkflowDurationConverter.Format(RecordedDuration);
         OnPropertyChanged(nameof(DurationText));
+        foreach (var item in AttemptHistory)
+        {
+            item.RefreshLiveDuration();
+        }
     }
 
     public string LatestExecutorText { get; }
@@ -159,6 +173,46 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
         }
     }
 
+    public string AgentRoleLabel
+    {
+        get
+        {
+            return Stage.Kind switch
+            {
+                TaskWorkflowStageKind.Validation => Localization.Tasks.StageRoleValidation,
+                TaskWorkflowStageKind.Planning => Localization.Tasks.StageRolePlanner,
+                TaskWorkflowStageKind.AcceptanceTest
+                    or TaskWorkflowStageKind.Test
+                    or TaskWorkflowStageKind.Implementation
+                    or TaskWorkflowStageKind.Refactoring => Localization.Tasks.StageRoleDeveloper,
+                TaskWorkflowStageKind.Review => Localization.Tasks.StageRoleReviewer,
+                TaskWorkflowStageKind.Verification
+                    or TaskWorkflowStageKind.Delivery => Localization.Tasks.StageRoleHarness,
+                _ => Localization.Tasks.StageActorAgent,
+            };
+        }
+    }
+
+    public MaterialIconKind AgentRoleIcon
+    {
+        get
+        {
+            return Stage.Kind switch
+            {
+                TaskWorkflowStageKind.Validation => MaterialIconKind.ClipboardCheckOutline,
+                TaskWorkflowStageKind.Planning => MaterialIconKind.FormatListChecks,
+                TaskWorkflowStageKind.AcceptanceTest
+                    or TaskWorkflowStageKind.Test
+                    or TaskWorkflowStageKind.Implementation
+                    or TaskWorkflowStageKind.Refactoring => MaterialIconKind.CodeBraces,
+                TaskWorkflowStageKind.Review => MaterialIconKind.EyeCheckOutline,
+                TaskWorkflowStageKind.Verification
+                    or TaskWorkflowStageKind.Delivery => MaterialIconKind.CogOutline,
+                _ => MaterialIconKind.RobotOutline,
+            };
+        }
+    }
+
     public string StageDescription
     {
         get
@@ -223,8 +277,13 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
         {
             return Stage.Kind switch
             {
+                TaskWorkflowStageKind.Validation => MaterialIconKind.ClipboardCheckOutline,
                 TaskWorkflowStageKind.Planning => MaterialIconKind.ClipboardTextOutline,
                 TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => MaterialIconKind.TestTube,
+                TaskWorkflowStageKind.Implementation when Profile == TaskWorkflowProfile.Documentation
+                    => MaterialIconKind.FileDocumentEditOutline,
+                TaskWorkflowStageKind.Implementation when Profile == TaskWorkflowProfile.Investigation
+                    => MaterialIconKind.Telescope,
                 TaskWorkflowStageKind.Implementation => MaterialIconKind.CodeBraces,
                 TaskWorkflowStageKind.Refactoring => MaterialIconKind.AutoFix,
                 TaskWorkflowStageKind.Verification => MaterialIconKind.CheckDecagramOutline,

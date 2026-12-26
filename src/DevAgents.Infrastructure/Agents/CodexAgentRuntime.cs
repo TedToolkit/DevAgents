@@ -194,6 +194,30 @@ public sealed class CodexAgentRuntime(
         return RunCoreAsync(request, progress, writable: true, cancellationToken);
     }
 
+    public async Task ArchiveSessionAsync(
+        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return;
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(_runtimeOptions.CleanupTimeout);
+            var codex = await StartAsync(workingDirectory, timeout.Token, profileDirectory: profileDirectory)
+                .ConfigureAwait(false);
+            await using var lifetime = codex.ConfigureAwait(false);
+            await TryArchiveThreadAsync(codex, sessionId, _runtimeOptions.CleanupTimeout).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsMissingExecutable(exception) || IsConnectionFailure(exception)
+            || exception is OperationCanceledException)
+        {
+            // Best-effort archive cleanup.
+        }
+    }
+
     private async Task<AgentRunResult> RunCoreAsync(
         AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
     {
@@ -321,8 +345,10 @@ public sealed class CodexAgentRuntime(
     private async Task<AgentRunResult> ExecuteAsync(
         AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
     {
-        var passenger = FindPassenger()
-            ?? throw new InvalidOperationException("Passenger is required.");
+        var includePassenger = (request.AllowedEffects & AgentEffect.InspectSemanticCode) != 0;
+        var passenger = includePassenger
+            ? (FindPassenger() ?? throw new InvalidOperationException("Passenger is required."))
+            : null;
         var codex = await StartAsync(
                 request.WorkingDirectory, cancellationToken, request.CredentialVariable, request.ProfileDirectory)
             .ConfigureAwait(false);
@@ -335,32 +361,68 @@ public sealed class CodexAgentRuntime(
                 AgentRunStatus.Failed, true, null, [], error ?? "The runtime account changed before dispatch.");
         }
 
-        var enabledTools = new List<string>()
+        JsonElement? mcpConfig = null;
+        if (includePassenger && passenger is not null)
         {
-            "workspace", "editor_text", "find_in_files", "find_symbol", "symbol_info", "definition",
-            "usages", "outline", "hierarchy", "diagnostics", "dependencies", "clones",
-        };
-        if (writable && (request.AllowedEffects & (AgentEffect.WriteWorktreeCode | AgentEffect.WriteWorktreeTests)) != 0)
-        {
-            enabledTools.AddRange(["edit", "format", "refactor", "rename", "replace_in_files", "apply_code_action",]);
+            var enabledTools = new List<string>()
+            {
+                "workspace", "editor_text", "find_in_files", "find_symbol", "symbol_info", "definition",
+                "usages", "outline", "hierarchy", "diagnostics", "dependencies", "clones",
+            };
+            if (writable && (request.AllowedEffects & (AgentEffect.WriteWorktreeCode | AgentEffect.WriteWorktreeTests)) != 0)
+            {
+                enabledTools.AddRange(["edit", "format", "refactor", "rename", "replace_in_files", "apply_code_action",]);
+            }
+
+            mcpConfig = new CodexConfigOverridesBuilder().SetMcpServerStdio(
+                name: "passenger", command: passenger,
+                args: ["--mcp", PassengerInstallation.SelectWorkspace(request.WorkingDirectory),],
+                required: true,
+                enabledTools: enabledTools.ToArray()).Build();
         }
 
-        var overrides = new CodexConfigOverridesBuilder().SetMcpServerStdio(
-            name: "passenger", command: passenger,
-            args: ["--mcp", PassengerInstallation.SelectWorkspace(request.WorkingDirectory),],
-            required: true,
-            enabledTools: enabledTools.ToArray());
-        var thread = await codex.StartThreadAsync(new ThreadStartOptions()
+        var developerInstructions = (writable, includePassenger) switch
         {
-            Model = request.Preference.ModelId is { } model ? (CodexModel?)CodexModel.Parse(model) : null,
+            (true, true) => "Work strictly inside the isolated Task worktree. Use Passenger MCP for C# semantic navigation and edits.",
+            (true, false) => "Work strictly inside the isolated Task worktree.",
+            (false, true) => "Use Passenger MCP for read-only repository inspection and C# semantic navigation.",
+            (false, false) => "Read-only repository inspection stage. Do not modify files.",
+        };
+        var threadModel = request.Preference.ModelId is { } model ? (CodexModel?)CodexModel.Parse(model) : null;
+        var sandbox = writable ? CodexSandboxMode.WorkspaceWrite : CodexSandboxMode.ReadOnly;
+
+        CodexThread? resumedThread = null;
+        if (!string.IsNullOrWhiteSpace(request.ResumeSessionId))
+        {
+            try
+            {
+                resumedThread = await codex.ResumeThreadAsync(new ThreadResumeOptions()
+                {
+                    ThreadId = request.ResumeSessionId,
+                    Model = threadModel,
+                    ModelProvider = PROVIDER,
+                    Cwd = request.WorkingDirectory,
+                    ApprovalPolicy = CodexApprovalPolicy.Never,
+                    Sandbox = sandbox,
+                    Config = mcpConfig,
+                    DeveloperInstructions = developerInstructions,
+                }, cancellationToken).ConfigureAwait(false);
+            }
+            catch (CodexAppServerRequestFailedException)
+            {
+                resumedThread = null;
+            }
+        }
+
+        var thread = resumedThread ?? await codex.StartThreadAsync(new ThreadStartOptions()
+        {
+            Model = threadModel,
             ModelProvider = PROVIDER,
             Cwd = request.WorkingDirectory,
             ApprovalPolicy = CodexApprovalPolicy.Never,
-            Sandbox = writable ? CodexSandboxMode.WorkspaceWrite : CodexSandboxMode.ReadOnly,
-            Config = overrides.Build(),
-            DeveloperInstructions = writable
-                ? "Work strictly inside the isolated Task worktree. Use Passenger MCP for C# semantic navigation and edits."
-                : "Use Passenger MCP for read-only repository inspection and C# semantic navigation.",
+            Sandbox = sandbox,
+            Config = mcpConfig,
+            DeveloperInstructions = developerInstructions,
         }, cancellationToken).ConfigureAwait(false);
 
         if (thread.Thread.ModelProvider is { } actualProvider && actualProvider != PROVIDER)

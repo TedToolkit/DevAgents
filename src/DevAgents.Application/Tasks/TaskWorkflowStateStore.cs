@@ -172,6 +172,35 @@ internal sealed class TaskWorkflowStateStore(
         return updatedRev;
     }
 
+    public async Task<(TaskWorkflowRevision Workflow, TaskWorkflowStage DeliveryStage)> EnsureDeliveryStageAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        int taskId,
+        int workflowRevision,
+        CancellationToken cancellationToken)
+    {
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var current = claim.Data.Tasks.Single(item => item.Id == taskId);
+        var rev = current.WorkflowRevisions!.Single(item => item.Revision == workflowRevision);
+        var existing = rev.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Delivery);
+        if (existing is not null)
+        {
+            return (rev, existing);
+        }
+
+        var nextStageId = rev.Stages.Concat(rev.Slices.SelectMany(slice => slice.Stages))
+            .Select(stage => stage.Id)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+        var deliveryStage = new TaskWorkflowStage(nextStageId, "Delivery", TaskWorkflowStageKind.Delivery, []);
+        var updatedRev = rev with { Stages = [.. rev.Stages, deliveryStage,], };
+        await CommitTaskAsync(claim, ReplaceWorkflowRevision(current, updatedRev), cancellationToken).ConfigureAwait(false);
+        raiseStateChanged(projectStateId, project, taskId, deliveryStage.Title, null);
+        return (updatedRev, deliveryStage);
+    }
+
     public async Task<PreparedTask> SaveDeliveryRecordAsync(
         Guid projectStateId,
         RepositoryIdentity project,

@@ -72,6 +72,8 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 
     public int WriteRunCalls { get; private set; }
 
+    public List<string> ArchivedSessions { get; } = [];
+
     public AgentRunResult Result { get; set; } = new(RuntimeKind.Codex, "model-a", "high", "session", "turn",
         AgentRunStatus.Completed, false, "response", [new AgentToolCall("passenger", "workspace", AgentRunStatus.Completed),], null);
 
@@ -145,5 +147,12 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
     public void WriteKnownProfiles(IReadOnlyList<RuntimeAccountProfile> profiles)
     {
         KnownProfiles = profiles;
+    }
+
+    public Task ArchiveSessionAsync(
+        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        ArchivedSessions.Add(sessionId);
+        return Task.CompletedTask;
     }
 }

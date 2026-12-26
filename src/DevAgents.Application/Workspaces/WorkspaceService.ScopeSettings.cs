@@ -136,6 +136,23 @@ public sealed partial class WorkspaceService
         return effective.DefaultDeliveryMode ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
     }
 
+    internal static (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(
+        AgentRoleAssignment? assignment)
+    {
+        if (assignment is null)
+        {
+            return (null, null, null);
+        }
+
+        var candidates = assignment.ResolveCandidates();
+        if (candidates.Count > 0)
+        {
+            return (candidates[0].Runtime, candidates[0].ModelId, candidates[0].ReasoningEffort);
+        }
+
+        return (assignment.Runtime, assignment.ModelId, assignment.ReasoningEffort);
+    }
+
     internal AgentRoleAssignment? ResolveEffectiveAgentAssignment(RepositoryIdentity project, AgentRole role)
     {
         var state = State;

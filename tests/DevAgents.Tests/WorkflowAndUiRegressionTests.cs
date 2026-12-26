@@ -18,13 +18,18 @@ using DevAgents.Agents.Review;
 using DevAgents.Agents.Validation;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
+using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Issues;
+using DevAgents.Application.Runtimes;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Tasks;
+
+using Material.Icons;
 
 namespace DevAgents.Tests;
 
@@ -448,6 +453,201 @@ internal sealed class WorkflowAndUiRegressionTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task AttemptAndStagePresentationEnsureMutualExclusivityAndLiveDurationAsync()
+    {
+        var start = DateTimeOffset.UtcNow.AddSeconds(-15);
+        var runningAgent = new TaskWorkflowAttempt(
+            1, TaskWorkflowAttemptState.Running, TaskWorkflowActor.Agent, start, null,
+            null, "Executing.", [], RuntimeKind.Gemini, "gemini-4-neon", null, null, "low");
+        var agentItem = new TaskWorkflowAttemptItem(runningAgent, totalAttempts: 1);
+
+        await Assert.That(agentItem.IsAgentRunning).IsTrue();
+        await Assert.That(agentItem.IsAgent).IsFalse();
+        await Assert.That(agentItem.IsHarnessRunning).IsFalse();
+        await Assert.That(agentItem.IsHarness).IsFalse();
+        await Assert.That(agentItem.ShowAttemptNumber).IsFalse();
+        await Assert.That(agentItem.DurationText).IsNotEmpty();
+
+        var runningHarness = new TaskWorkflowAttempt(
+            2, TaskWorkflowAttemptState.Running, TaskWorkflowActor.Harness, start, null,
+            null, "Running deterministic verification.", []);
+        var harnessItem = new TaskWorkflowAttemptItem(runningHarness, totalAttempts: 2);
+
+        await Assert.That(harnessItem.IsHarnessRunning).IsTrue();
+        await Assert.That(harnessItem.IsHarness).IsFalse();
+        await Assert.That(harnessItem.IsAgentRunning).IsFalse();
+        await Assert.That(harnessItem.IsAgent).IsFalse();
+        await Assert.That(harnessItem.ShowAttemptNumber).IsTrue();
+
+        agentItem.RefreshLiveDuration();
+        await Assert.That(agentItem.DurationText).IsNotEmpty();
+
+        var validationStage = new TaskWorkflowStage(
+            1, "Completeness check", TaskWorkflowStageKind.Validation, []);
+        var stageVm = new TaskWorkflowStageItem(validationStage, profile: TaskWorkflowProfile.Documentation);
+        await Assert.That(stageVm.IsNotStarted).IsTrue();
+        await Assert.That(stageVm.Icon).IsEqualTo(MaterialIconKind.ClipboardCheckOutline);
+        await Assert.That(stageVm.AgentRoleLabel).IsNotEmpty();
+    }
+
+    [Test]
+    public async Task GeminiBuildRunArgumentsIncludesResumeFlagWhenSessionIdProvidedAsync()
+    {
+        var req = new AgentRunRequest(
+            "C:\\temp",
+            "Continue",
+            new RuntimePreference(RuntimeKind.Gemini, "gemini-4-neon"),
+            "account-a",
+            false,
+            ResumeSessionId: "sess-abc-123");
+        string? tempSchema = null;
+        var geminiRuntime = new GeminiAgentRuntime(
+            new GeminiRuntimeOptions(),
+            new RuntimeTestClock(RuntimeFixture.ObservedAt),
+            new StubPassenger());
+        var args = geminiRuntime.BuildRunArguments(true, req, writable: true, ref tempSchema);
+
+        await Assert.That(args).Contains("--resume");
+        await Assert.That(args).Contains("sess-abc-123");
+    }
+
+    [Test]
+    public async Task ReviewSliceReworkDefersDeliveryAndResumesAuthorAndReviewSessionsAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        Directory.CreateDirectory(fixture.Checkout);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Checkout, "README.md"), "# Test Repo\n").ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["init", "-b", "main",]).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["config", "user.email", "test@local",]).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["config", "user.name", "Test",]).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["add", "README.md",]).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["commit", "-m", "init",]).ConfigureAwait(false);
+
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var runtimeFixture = new RuntimeFixture();
+        var store = new FileTaskRepository();
+        var authorPrompts = new List<AgentRunRequest>();
+        var reviewPrompts = new List<AgentRunRequest>();
+        var authorRound = 0;
+        var reviewRound = 0;
+        var sawDeliveryBeforeApproval = false;
+
+        runtimeFixture.RunHook = async (req, ct) =>
+        {
+            if (req.Prompt.Contains("Task Completeness Validation", StringComparison.OrdinalIgnoreCase))
+            {
+                return new AgentRunResult(
+                    RuntimeKind.Codex, "model-a", "low", "val-sess", "val-run",
+                    AgentRunStatus.Completed, false, "{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}",
+                    [], null);
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                reviewPrompts.Add(req);
+                reviewRound++;
+                if (reviewRound == 1)
+                {
+                    var midSnap = await store.ReadAsync(projectStateId, project, fixture.Checkout, ct).ConfigureAwait(false);
+                    var midStages = midSnap.Tasks.Single().WorkflowRevisions?[^1].Stages ?? [];
+                    sawDeliveryBeforeApproval = midStages.Any(s => s.Kind == TaskWorkflowStageKind.Delivery);
+                }
+
+                var json = reviewRound == 1
+                    ? "{\"verdict\":\"SliceRework\",\"summary\":\"Fix wording\","
+                        + "\"findings\":[{\"severity\":\"Major\",\"filePath\":\"docs/guide.md\",\"summary\":\"Add pause section\"}]}"
+                    : "{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}";
+                return new AgentRunResult(
+                    RuntimeKind.Codex, "model-a", "high", "rev-sess-1", $"rev-run-{reviewRound}",
+                    AgentRunStatus.Completed, false, json, [], null);
+            }
+
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                "Doc plan",
+                ["docs/guide.md",],
+                [new TaskWorkflowSlicePlanPayload("Author guide", "Write docs/guide.md", ["c1",], ["docs/guide.md",]),]);
+            var planJson = JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload);
+            return new AgentRunResult(
+                RuntimeKind.Codex, "model-a", "high", "plan-sess-1", "plan-run-1",
+                AgentRunStatus.Completed, false, planJson, [], null);
+        };
+
+        runtimeFixture.WriteRunHook = async (req, ct) =>
+        {
+            authorPrompts.Add(req);
+            authorRound++;
+            var guidePath = Path.Combine(req.WorkingDirectory, "docs", "guide.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(guidePath)!);
+            var body = authorRound == 1
+                ? "# Guide\n\nInitial draft.\n"
+                : "# Guide\n\nInitial draft.\n\n## Pause and Resume\n\nSupported.\n";
+            await File.WriteAllTextAsync(guidePath, body, ct).ConfigureAwait(false);
+            return new AgentRunResult(
+                RuntimeKind.Codex, "model-a", "high", "author-sess-1", $"author-run-{authorRound}",
+                AgentRunStatus.Completed, false, "Updated guide.", [], null);
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        await runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
+        var tasks = new TaskPreparationService(
+            fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var created = await tasks.CreateManualTaskAsync(
+            fixture.Root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Documentation",
+                "Guide",
+                "Write guide",
+                "Context",
+                ["docs/guide.md",],
+                ["Keep links",],
+                [new TaskCriterion("c1", "docs/guide.md exists", "file exists", TaskCriterionKind.Outcome),],
+                "main",
+                "Deliver"),
+            CancellationToken.None).ConfigureAwait(false);
+        await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
+        PreparedTask? finalTask = null;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            var snap = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+            finalTask = snap.Tasks.Single(t => t.Id == created.Id);
+            var deliveryStage = finalTask.WorkflowRevisions?[^1].Stages
+                .FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Delivery);
+            if (deliveryStage?.Attempts.Any(a => a.State == TaskWorkflowAttemptState.Passed) == true)
+            {
+                break;
+            }
+
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+
+        await Assert.That(finalTask).IsNotNull();
+        var finalDelivery = finalTask!.WorkflowRevisions?[^1].Stages
+            .FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Delivery);
+        await Assert.That(finalDelivery).IsNotNull();
+        await Assert.That(finalDelivery!.Attempts.Any(a => a.State == TaskWorkflowAttemptState.Passed)).IsTrue();
+        await Assert.That(sawDeliveryBeforeApproval).IsFalse();
+        await Assert.That(authorRound).IsEqualTo(2);
+        await Assert.That(reviewRound).IsEqualTo(2);
+        await Assert.That(authorPrompts[1].ResumeSessionId).IsEqualTo("author-sess-1");
+        await Assert.That(authorPrompts[1].Prompt).Contains("Add pause section");
+        await Assert.That(reviewPrompts[1].ResumeSessionId).IsEqualTo("rev-sess-1");
+        await Assert.That(runtimeFixture.ArchivedSessions).Contains("author-sess-1");
+        await Assert.That(runtimeFixture.ArchivedSessions).Contains("rev-sess-1");
+    }
+
     private static async Task<string> RunGitAsync(string workingDirectory, string[] args)
     {
         var info = new ProcessStartInfo("git")
@@ -488,5 +688,13 @@ internal sealed class WorkflowAndUiRegressionTests
         }
 
         Directory.Delete(path, true);
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
     }
 }

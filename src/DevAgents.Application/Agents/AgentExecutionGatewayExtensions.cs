@@ -40,7 +40,7 @@ public static class AgentExecutionGatewayExtensions
                 outputSchema,
                 credentialVariable,
                 roleAssignment,
-                IsInteractive: true),
+                IsInteractive: usesInteractiveSlot),
             cancellationToken);
     }
 
@@ -54,7 +54,8 @@ public static class AgentExecutionGatewayExtensions
         AgentRoleAssignment? roleAssignment,
         CancellationToken cancellationToken,
         string? resumeSessionId = null,
-        TimeSpan? stallTimeout = null)
+        TimeSpan? stallTimeout = null,
+        bool? archiveSessionAfterCompletion = null)
 #pragma warning restore RCS1231
     {
         ArgumentNullException.ThrowIfNull(gateway);
@@ -71,7 +72,8 @@ public static class AgentExecutionGatewayExtensions
                 permit,
                 resumeSessionId,
                 stallTimeout,
-                IsInteractive: false),
+                IsInteractive: false,
+                ArchiveSessionAfterCompletion: archiveSessionAfterCompletion),
             cancellationToken);
     }
 }

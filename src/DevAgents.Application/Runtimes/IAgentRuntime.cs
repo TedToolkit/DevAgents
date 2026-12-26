@@ -41,5 +41,11 @@ public interface IAgentRuntime
             ? Task.FromCanceled<AgentRunResult>(cancellationToken)
             : Task.FromException<AgentRunResult>(new NotSupportedException($"Runtime {Kind} does not support writable stage execution."));
     }
+
+    Task ArchiveSessionAsync(
+        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
 #pragma warning restore RCS1231
 }

@@ -865,7 +865,13 @@
     "StageStatusTooltipInterrupted": "This stage was interrupted or paused before finishing.",
     "StageStatusTooltipPendingRerun": "Upstream rework is in progress; this stage will rerun after upstream changes land.",
     "StageStatusTooltipNotStarted": "This stage has not started yet.",
-    "WorkflowSliceGroupBadge": "Slice 1..N (repeat per slice)"
+    "WorkflowSliceGroupBadge": "Slice 1..N (repeat per slice)",
+    "StageRoleValidation": "Validation",
+    "StageRolePlanner": "Planner",
+    "StageRoleDeveloper": "Developer",
+    "StageRoleReviewer": "Reviewer",
+    "StageRoleHarness": "Harness",
+    "VerificationAndReviewStages": "Verification & Review"
   },
   "Updates": {
     "AutoCheck": "Rechercher les mises à jour automatiquement",
