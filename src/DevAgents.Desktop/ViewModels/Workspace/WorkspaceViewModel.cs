@@ -317,6 +317,16 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private CustomThemePalette? _customTheme;
 
+    private AppearanceSettingsState? _lastAppliedAppearanceState;
+
+    private string? _lastOptionsCulture;
+
+    private AppearancePaletteOption[]? _paletteOptionsCache;
+
+    private bool _customGroupsBuilt;
+
+    private bool _suppressCustomGroupRebuild;
+
     [ObservableProperty]
     public partial bool IsAppearanceBusy { get; set; }
 
@@ -524,11 +534,34 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             IsEditingCustomDark = ResolveIsDark(SelectedTheme?.Value ?? _appearance.State.Preference.Theme);
         }
 
+        var language = SelectedLanguage?.Value ?? _appearance.State.Preference.Language;
+        var theme = SelectedTheme?.Value ?? _appearance.State.Preference.Theme;
+        if (Avalonia.Application.Current is { } app)
+        {
+            DesktopThemePalettes.Apply(app, palette, _customTheme);
+        }
+
+        _applyingAppearance = true;
+        try
+        {
+            SelectedPalette = palette;
+            UpdatePaletteOptionsInPlace(palette, ResolveIsDark(theme), _customTheme);
+            if (palette == AppearancePalette.Custom && !_customGroupsBuilt)
+            {
+                RebuildCustomColorGroups();
+            }
+        }
+        finally
+        {
+            _applyingAppearance = false;
+        }
+
         _appearanceSave = SaveAppearancePreferenceAsync(
-            SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
-            SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
+            language,
+            theme,
             palette,
-            _customTheme);
+            _customTheme,
+            markBusy: false);
     }
 
     [RelayCommand]
@@ -550,11 +583,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _customTheme = IsEditingCustomDark
             ? current with { Dark = null, }
             : current with { Light = null, };
+        _customGroupsBuilt = false;
         _appearanceSave = SaveAppearancePreferenceAsync(
             SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
             SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
             AppearancePalette.Custom,
-            _customTheme);
+            _customTheme,
+            markBusy: false);
     }
 
     public async Task MonitorAsync(CancellationToken cancellationToken)
@@ -671,62 +706,77 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private void ApplyAppearanceState(AppearanceSettingsState state)
     {
+        if (Equals(_lastAppliedAppearanceState, state))
+        {
+            return;
+        }
+
+        _lastAppliedAppearanceState = state;
         var previousCulture = TedToolkit.Localizations.LocalizationSettings.Culture;
         DesktopAppearanceApplier.Apply(Avalonia.Application.Current, state);
         _applyingAppearance = true;
         try
         {
-            var languages = new LocalizedOption<AppearanceLanguage>[]
+            if (LanguageOptions.Count == 0
+                || !string.Equals(_lastOptionsCulture, state.ResolvedCulture, StringComparison.Ordinal))
             {
-                new(AppearanceLanguage.System, Localization.Appearance.LanguageSystem),
-                new(AppearanceLanguage.English, Localization.Appearance.LanguageEnglish),
-                new(AppearanceLanguage.German, Localization.Appearance.LanguageGerman),
-                new(AppearanceLanguage.Spanish, Localization.Appearance.LanguageSpanish),
-                new(AppearanceLanguage.French, Localization.Appearance.LanguageFrench),
-                new(AppearanceLanguage.Italian, Localization.Appearance.LanguageItalian),
-                new(AppearanceLanguage.Japanese, Localization.Appearance.LanguageJapanese),
-                new(AppearanceLanguage.Dutch, Localization.Appearance.LanguageDutch),
-                new(AppearanceLanguage.Portuguese, Localization.Appearance.LanguagePortuguese),
-                new(AppearanceLanguage.Russian, Localization.Appearance.LanguageRussian),
-                new(AppearanceLanguage.SimplifiedChinese, Localization.Appearance.LanguageSimplifiedChinese),
-            };
-            LanguageOptions = languages;
-            SelectedLanguage = languages.FirstOrDefault(item => item.Value == state.Preference.Language);
+                _lastOptionsCulture = state.ResolvedCulture;
+                LanguageOptions = new LocalizedOption<AppearanceLanguage>[]
+                {
+                    new(AppearanceLanguage.System, Localization.Appearance.LanguageSystem),
+                    new(AppearanceLanguage.English, Localization.Appearance.LanguageEnglish),
+                    new(AppearanceLanguage.German, Localization.Appearance.LanguageGerman),
+                    new(AppearanceLanguage.Spanish, Localization.Appearance.LanguageSpanish),
+                    new(AppearanceLanguage.French, Localization.Appearance.LanguageFrench),
+                    new(AppearanceLanguage.Italian, Localization.Appearance.LanguageItalian),
+                    new(AppearanceLanguage.Japanese, Localization.Appearance.LanguageJapanese),
+                    new(AppearanceLanguage.Dutch, Localization.Appearance.LanguageDutch),
+                    new(AppearanceLanguage.Portuguese, Localization.Appearance.LanguagePortuguese),
+                    new(AppearanceLanguage.Russian, Localization.Appearance.LanguageRussian),
+                    new(AppearanceLanguage.SimplifiedChinese, Localization.Appearance.LanguageSimplifiedChinese),
+                };
+                ThemeOptions = new LocalizedOption<AppearanceTheme>[]
+                {
+                    new(AppearanceTheme.System, Localization.Appearance.ThemeSystem),
+                    new(AppearanceTheme.Light, Localization.Appearance.ThemeLight),
+                    new(AppearanceTheme.Dark, Localization.Appearance.ThemeDark),
+                };
+                CustomBasePaletteOptions = new LocalizedOption<AppearancePalette>[]
+                {
+                    new(AppearancePalette.Slate, Localization.Appearance.PaletteSlate),
+                    new(AppearancePalette.Neutral, Localization.Appearance.PaletteNeutral),
+                    new(AppearancePalette.Catppuccin, Localization.Appearance.PaletteCatppuccin),
+                    new(AppearancePalette.Nord, Localization.Appearance.PaletteNord),
+                    new(AppearancePalette.WarmPaper, Localization.Appearance.PaletteWarmPaper),
+                    new(AppearancePalette.TokyoNight, Localization.Appearance.PaletteTokyoNight),
+                };
+                _customGroupsBuilt = false;
+            }
 
-            var themes = new LocalizedOption<AppearanceTheme>[]
-            {
-                new(AppearanceTheme.System, Localization.Appearance.ThemeSystem),
-                new(AppearanceTheme.Light, Localization.Appearance.ThemeLight),
-                new(AppearanceTheme.Dark, Localization.Appearance.ThemeDark),
-            };
-            ThemeOptions = themes;
-            SelectedTheme = themes.FirstOrDefault(item => item.Value == state.Preference.Theme);
+            SelectedLanguage = LanguageOptions.FirstOrDefault(item => item.Value == state.Preference.Language);
+            SelectedTheme = ThemeOptions.FirstOrDefault(item => item.Value == state.Preference.Theme);
 
             _customTheme = state.Preference.CustomTheme;
             var isDark = ResolveIsDark(state.Preference.Theme);
-            PaletteOptions = BuildPaletteOptions(state.Preference.Palette, isDark, _customTheme);
+            UpdatePaletteOptionsInPlace(state.Preference.Palette, isDark, _customTheme);
             SelectedPalette = state.Preference.Palette;
 
-            var basePalettes = new LocalizedOption<AppearancePalette>[]
-            {
-                new(AppearancePalette.Slate, Localization.Appearance.PaletteSlate),
-                new(AppearancePalette.Neutral, Localization.Appearance.PaletteNeutral),
-                new(AppearancePalette.Catppuccin, Localization.Appearance.PaletteCatppuccin),
-                new(AppearancePalette.Nord, Localization.Appearance.PaletteNord),
-                new(AppearancePalette.WarmPaper, Localization.Appearance.PaletteWarmPaper),
-                new(AppearancePalette.TokyoNight, Localization.Appearance.PaletteTokyoNight),
-            };
-            CustomBasePaletteOptions = basePalettes;
             var basePalette = _customTheme?.BasePalette is { } configured && configured != AppearancePalette.Custom
                 ? configured
                 : AppearancePalette.Slate;
-            SelectedCustomBasePalette = basePalettes.FirstOrDefault(item => item.Value == basePalette);
-            RebuildCustomColorGroups();
+            SelectedCustomBasePalette = CustomBasePaletteOptions.FirstOrDefault(item => item.Value == basePalette);
+
+            if (state.Preference.Palette == AppearancePalette.Custom
+                && (!_customGroupsBuilt || !_suppressCustomGroupRebuild))
+            {
+                RebuildCustomColorGroups();
+            }
 
             AppearanceStatus = LocalizeAppearanceError(state.PreferenceError);
         }
         finally
         {
+            _suppressCustomGroupRebuild = false;
             _applyingAppearance = false;
         }
 
@@ -780,6 +830,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         _customTheme = imported;
+        _customGroupsBuilt = false;
         await SaveAppearancePreferenceAsync(
                 SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
                 SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
@@ -802,41 +853,48 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
                 && Avalonia.Application.Current?.ActualThemeVariant == ThemeVariant.Dark);
     }
 
-    private static AppearancePaletteOption[] BuildPaletteOptions(
+    private void UpdatePaletteOptionsInPlace(
         AppearancePalette selected,
         bool isDark,
         CustomThemePalette? customTheme)
     {
-        return new AppearancePaletteOption[]
-        {
-            CreateOption(AppearancePalette.Slate, Localization.Appearance.PaletteSlate),
-            CreateOption(AppearancePalette.Neutral, Localization.Appearance.PaletteNeutral),
-            CreateOption(AppearancePalette.Catppuccin, Localization.Appearance.PaletteCatppuccin),
-            CreateOption(AppearancePalette.Nord, Localization.Appearance.PaletteNord),
-            CreateOption(AppearancePalette.WarmPaper, Localization.Appearance.PaletteWarmPaper),
-            CreateOption(AppearancePalette.TokyoNight, Localization.Appearance.PaletteTokyoNight),
-            CreateOption(AppearancePalette.Custom, Localization.Appearance.PaletteCustom),
-        };
+        (AppearancePalette Palette, string Label)[] entries =
+        [
+            (AppearancePalette.Slate, Localization.Appearance.PaletteSlate),
+            (AppearancePalette.Neutral, Localization.Appearance.PaletteNeutral),
+            (AppearancePalette.Catppuccin, Localization.Appearance.PaletteCatppuccin),
+            (AppearancePalette.Nord, Localization.Appearance.PaletteNord),
+            (AppearancePalette.WarmPaper, Localization.Appearance.PaletteWarmPaper),
+            (AppearancePalette.TokyoNight, Localization.Appearance.PaletteTokyoNight),
+            (AppearancePalette.Custom, Localization.Appearance.PaletteCustom),
+        ];
 
-        AppearancePaletteOption CreateOption(AppearancePalette palette, string label)
+        if (_paletteOptionsCache is null)
         {
+            var created = new AppearancePaletteOption[entries.Length];
+            for (var i = 0; i < entries.Length; i++)
+            {
+                var (palette, label) = entries[i];
+                var preview = DesktopThemePalettes.GetPreview(palette, isDark, customTheme);
+                created[i] = new(palette, label, palette == selected, preview);
+            }
+
+            _paletteOptionsCache = created;
+            PaletteOptions = created;
+            return;
+        }
+
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var (palette, label) = entries[i];
             var preview = DesktopThemePalettes.GetPreview(palette, isDark, customTheme);
-            return new(
-                palette,
-                label,
-                palette == selected,
-                preview.Canvas,
-                preview.Panel,
-                preview.Primary,
-                preview.WorkspaceIcon,
-                preview.ExecutionIcon,
-                preview.AiIcon,
-                preview.GitIcon);
+            _paletteOptionsCache[i].Update(label, palette == selected, preview);
         }
     }
 
     private void RebuildCustomColorGroups()
     {
+        _customGroupsBuilt = true;
         var basePalette = _customTheme?.BasePalette is { } configured && configured != AppearancePalette.Custom
             ? configured
             : AppearancePalette.Slate;
@@ -911,10 +969,21 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
         if (Avalonia.Application.Current is { } app)
         {
-            DesktopThemePalettes.Apply(app, AppearancePalette.Custom, _customTheme);
+            if (persist)
+            {
+                DesktopThemePalettes.Apply(app, AppearancePalette.Custom, _customTheme);
+            }
+            else
+            {
+                var basePalette = _customTheme.BasePalette != AppearancePalette.Custom
+                    ? _customTheme.BasePalette
+                    : AppearancePalette.Slate;
+                var effectiveHex = hex ?? DesktopThemePalettes.ResolveTokens(basePalette, IsEditingCustomDark)[key];
+                DesktopThemePalettes.ApplySingleToken(app, IsEditingCustomDark, key, effectiveHex);
+            }
         }
 
-        PaletteOptions = BuildPaletteOptions(
+        UpdatePaletteOptionsInPlace(
             SelectedPalette,
             ResolveIsDark(SelectedTheme?.Value ?? _appearance.State.Preference.Theme),
             _customTheme);
@@ -924,20 +993,27 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             return;
         }
 
+        _suppressCustomGroupRebuild = true;
         _appearanceSave = SaveAppearancePreferenceAsync(
             SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
             SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
             AppearancePalette.Custom,
-            _customTheme);
+            _customTheme,
+            markBusy: false);
     }
 
     private async Task SaveAppearancePreferenceAsync(
         AppearanceLanguage language,
         AppearanceTheme theme,
         AppearancePalette palette,
-        CustomThemePalette? customTheme)
+        CustomThemePalette? customTheme,
+        bool markBusy = true)
     {
-        IsAppearanceBusy = true;
+        if (markBusy)
+        {
+            IsAppearanceBusy = true;
+        }
+
         try
         {
             var state = await _appearance.SetPreferenceAsync(
@@ -952,7 +1028,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            IsAppearanceBusy = false;
+            if (markBusy)
+            {
+                IsAppearanceBusy = false;
+            }
         }
     }
 

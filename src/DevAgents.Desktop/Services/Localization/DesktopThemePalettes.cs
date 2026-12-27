@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 using Avalonia.Controls;
@@ -22,6 +23,26 @@ namespace DevAgents.Desktop.Services;
 internal static class DesktopThemePalettes
 {
     private const string MARKER_KEY = "__DevAgentsThemePaletteDictionary";
+
+    private static readonly ConditionalWeakTable<Avalonia.Application, LiveThemeHost> _hosts = [];
+
+    private sealed class LiveThemeHost(
+        ResourceDictionary root,
+        Dictionary<string, SolidColorBrush> lightBrushes,
+        Dictionary<string, SolidColorBrush> darkBrushes)
+    {
+        public ResourceDictionary Root { get; } = root;
+
+        public Dictionary<string, SolidColorBrush> LightBrushes { get; } = lightBrushes;
+
+        public Dictionary<string, SolidColorBrush> DarkBrushes { get; } = darkBrushes;
+
+        public string? LastSukiName { get; set; }
+
+        public Color? LastSukiPrimary { get; set; }
+
+        public Color? LastSukiAccent { get; set; }
+    }
 
     private sealed record PaletteDefinition(
         string SukiName,
@@ -1016,7 +1037,8 @@ internal static class DesktopThemePalettes
     public static void Apply(
         Avalonia.Application application,
         AppearancePalette palette,
-        CustomThemePalette? customTheme = null)
+        CustomThemePalette? customTheme = null,
+        bool updateSukiTheme = true)
     {
         ArgumentNullException.ThrowIfNull(application);
         var effectiveBase = palette == AppearancePalette.Custom
@@ -1027,56 +1049,83 @@ internal static class DesktopThemePalettes
         var darkOverrides = palette == AppearancePalette.Custom ? customTheme?.Dark : null;
         var lightTokens = ResolveVariantTokens(definition.Light, lightOverrides);
         var darkTokens = ResolveVariantTokens(definition.Dark, darkOverrides);
-        var dictionary = BuildResourceDictionary(lightTokens, darkTokens);
 
-        var merged = application.Resources.MergedDictionaries;
-        var replaced = false;
-        for (var i = 0; i < merged.Count; i++)
-        {
-            if (merged[i] is ResourceDictionary existing
-                && (existing.ContainsKey(MARKER_KEY)
-                    || existing.TryGetResource("SurfacePanelBrush", ThemeVariant.Light, out _)))
-            {
-                merged[i] = dictionary;
-                replaced = true;
-                break;
-            }
-        }
+        var host = GetOrCreateHost(application, lightTokens, darkTokens);
+        UpdateBrushDictionary(host.LightBrushes, lightTokens);
+        UpdateBrushDictionary(host.DarkBrushes, darkTokens);
 
-        if (!replaced)
+        if (updateSukiTheme && application.Styles.OfType<SukiTheme>().FirstOrDefault() is { } sukiTheme)
         {
-            merged.Add(dictionary);
-        }
-
-        var sukiTheme = application.Styles.OfType<SukiTheme>().FirstOrDefault();
-        if (sukiTheme is not null)
-        {
+            string targetName;
+            Color targetPrimary;
+            Color targetAccent;
             if (palette == AppearancePalette.Custom)
             {
                 var isDark = application.ActualThemeVariant == ThemeVariant.Dark;
                 var activeTokens = isDark ? darkTokens : lightTokens;
-                var primary = Color.Parse(activeTokens["ActionPrimaryBrush"]);
-                var accent = Color.Parse(activeTokens["IconCategoryAiBrush"]);
-                sukiTheme.ChangeColorTheme(new SukiColorTheme("DevAgents.Custom", primary, accent));
+                targetName = "DevAgents.Custom";
+                targetPrimary = Color.Parse(activeTokens["ActionPrimaryBrush"]);
+                targetAccent = Color.Parse(activeTokens["IconCategoryAiBrush"]);
             }
             else
             {
-                var colorTheme = sukiTheme.ColorThemes.FirstOrDefault(
-                    item => string.Equals(item.DisplayName, definition.SukiName, StringComparison.Ordinal));
-                if (colorTheme is null)
+                targetName = definition.SukiName;
+                targetPrimary = Color.Parse(definition.SukiPrimary);
+                targetAccent = Color.Parse(definition.SukiAccent);
+            }
+
+            if (!string.Equals(host.LastSukiName, targetName, StringComparison.Ordinal)
+                || host.LastSukiPrimary != targetPrimary
+                || host.LastSukiAccent != targetAccent)
+            {
+                if (palette == AppearancePalette.Custom)
                 {
-                    colorTheme = new(
-                        definition.SukiName,
-                        Color.Parse(definition.SukiPrimary),
-                        Color.Parse(definition.SukiAccent));
-                    sukiTheme.AddColorTheme(colorTheme);
+                    sukiTheme.ChangeColorTheme(new SukiColorTheme(targetName, targetPrimary, targetAccent));
+                }
+                else
+                {
+                    var colorTheme = sukiTheme.ColorThemes.FirstOrDefault(
+                        item => string.Equals(item.DisplayName, targetName, StringComparison.Ordinal));
+                    if (colorTheme is null)
+                    {
+                        colorTheme = new(targetName, targetPrimary, targetAccent);
+                        sukiTheme.AddColorTheme(colorTheme);
+                    }
+
+                    if (!ReferenceEquals(sukiTheme.ActiveColorTheme, colorTheme))
+                    {
+                        sukiTheme.ChangeColorTheme(colorTheme);
+                    }
                 }
 
-                if (!ReferenceEquals(sukiTheme.ActiveColorTheme, colorTheme))
-                {
-                    sukiTheme.ChangeColorTheme(colorTheme);
-                }
+                host.LastSukiName = targetName;
+                host.LastSukiPrimary = targetPrimary;
+                host.LastSukiAccent = targetAccent;
             }
+        }
+
+        ThemeBrushes.Sync(application);
+    }
+
+    public static void ApplySingleToken(Avalonia.Application application, bool isDark, string key, string hex)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        if (!_hosts.TryGetValue(application, out var host)
+            || !CustomThemePalette.IsValidHexColor(hex))
+        {
+            return;
+        }
+
+        var brushes = isDark ? host.DarkBrushes : host.LightBrushes;
+        if (!brushes.TryGetValue(key, out var brush))
+        {
+            return;
+        }
+
+        var color = Color.Parse(hex);
+        if (brush.Color != color)
+        {
+            brush.Color = color;
         }
 
         ThemeBrushes.Sync(application);
@@ -1230,25 +1279,74 @@ internal static class DesktopThemePalettes
             : _palettes[AppearancePalette.Slate];
     }
 
-    private static ResourceDictionary BuildResourceDictionary(
+    private static LiveThemeHost GetOrCreateHost(
+        Avalonia.Application application,
         Dictionary<string, string> lightTokens,
         Dictionary<string, string> darkTokens)
     {
+        if (_hosts.TryGetValue(application, out var existingHost)
+            && application.Resources.MergedDictionaries.Contains(existingHost.Root))
+        {
+            return existingHost;
+        }
+
+        var lightBrushes = new Dictionary<string, SolidColorBrush>(lightTokens.Count, StringComparer.Ordinal);
+        var darkBrushes = new Dictionary<string, SolidColorBrush>(darkTokens.Count, StringComparer.Ordinal);
         var root = new ResourceDictionary() { [MARKER_KEY] = true, };
-        root.ThemeDictionaries[ThemeVariant.Light] = BuildVariantDictionary(lightTokens);
-        root.ThemeDictionaries[ThemeVariant.Dark] = BuildVariantDictionary(darkTokens);
-        return root;
+        root.ThemeDictionaries[ThemeVariant.Light] = BuildVariantDictionary(lightTokens, lightBrushes);
+        root.ThemeDictionaries[ThemeVariant.Dark] = BuildVariantDictionary(darkTokens, darkBrushes);
+
+        var merged = application.Resources.MergedDictionaries;
+        var replaced = false;
+        for (var i = 0; i < merged.Count; i++)
+        {
+            if (merged[i] is ResourceDictionary existing
+                && (existing.ContainsKey(MARKER_KEY)
+                    || existing.TryGetResource("SurfacePanelBrush", ThemeVariant.Light, out _)))
+            {
+                merged[i] = root;
+                replaced = true;
+                break;
+            }
+        }
+
+        if (!replaced)
+        {
+            merged.Add(root);
+        }
+
+        var host = new LiveThemeHost(root, lightBrushes, darkBrushes);
+        _hosts.AddOrUpdate(application, host);
+        return host;
     }
 
-    private static ResourceDictionary BuildVariantDictionary(Dictionary<string, string> tokens)
+    private static ResourceDictionary BuildVariantDictionary(
+        Dictionary<string, string> tokens,
+        Dictionary<string, SolidColorBrush> brushMap)
     {
         var dictionary = new ResourceDictionary();
         foreach (var pair in tokens)
         {
-            dictionary[pair.Key] = new SolidColorBrush(Color.Parse(pair.Value));
+            var brush = new SolidColorBrush(Color.Parse(pair.Value));
+            dictionary[pair.Key] = brush;
+            brushMap[pair.Key] = brush;
         }
 
         return dictionary;
+    }
+
+    private static void UpdateBrushDictionary(
+        Dictionary<string, SolidColorBrush> brushMap,
+        Dictionary<string, string> tokens)
+    {
+        foreach (var pair in tokens)
+        {
+            var color = Color.Parse(pair.Value);
+            if (brushMap.TryGetValue(pair.Key, out var brush) && brush.Color != color)
+            {
+                brush.Color = color;
+            }
+        }
     }
 
     private static Dictionary<string, string> ResolveVariantTokens(

@@ -104,7 +104,9 @@ internal static class ThemeBrushes
         var theme = app.ActualThemeVariant;
         foreach (var (resourceKey, brush) in _bindings)
         {
-            if (app.TryGetResource(resourceKey, theme, out var value) && value is ISolidColorBrush resolved)
+            if (app.TryGetResource(resourceKey, theme, out var value)
+                && value is ISolidColorBrush resolved
+                && brush.Color != resolved.Color)
             {
                 brush.Color = resolved.Color;
             }

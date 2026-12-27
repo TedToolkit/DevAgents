@@ -19,6 +19,8 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class RuntimeSettingsView : UserControl
 {
+    private CustomThemeColorItem? _activeColorPickerItem;
+
     public event EventHandler? CloseRequested;
 
     public RuntimeSettingsView()
@@ -37,6 +39,11 @@ internal sealed partial class RuntimeSettingsView : UserControl
     public void SelectGeneral()
     {
         SelectSection(RuntimeSettingsSection.General);
+    }
+
+    public void SelectAppearance()
+    {
+        SelectSection(RuntimeSettingsSection.Appearance);
     }
 
     public void SelectShortcuts()
@@ -68,7 +75,8 @@ internal sealed partial class RuntimeSettingsView : UserControl
 
         var (panel, activeNav) = section switch
         {
-            RuntimeSettingsSection.Shortcuts => ((Control)ShortcutsPanel, ShortcutsNavButton),
+            RuntimeSettingsSection.Appearance => ((Control)AppearancePanel, AppearanceNavButton),
+            RuntimeSettingsSection.Shortcuts => (ShortcutsPanel, ShortcutsNavButton),
             RuntimeSettingsSection.Ai => (AiPanel, AiNavButton),
             RuntimeSettingsSection.Agents => (AgentsPanel, AgentsNavButton),
             RuntimeSettingsSection.Connections => (ConnectionsPanel, ConnectionsNavButton),
@@ -122,12 +130,14 @@ internal sealed partial class RuntimeSettingsView : UserControl
     private void ShowSection(Control panel, Button activeNav)
     {
         GeneralPanel.IsVisible = ReferenceEquals(panel, GeneralPanel);
+        AppearancePanel.IsVisible = ReferenceEquals(panel, AppearancePanel);
         ShortcutsPanel.IsVisible = ReferenceEquals(panel, ShortcutsPanel);
         AiPanel.IsVisible = ReferenceEquals(panel, AiPanel);
         AgentsPanel.IsVisible = ReferenceEquals(panel, AgentsPanel);
         ConnectionsPanel.IsVisible = ReferenceEquals(panel, ConnectionsPanel);
 
         GeneralNavButton.Classes.Set("active", ReferenceEquals(activeNav, GeneralNavButton));
+        AppearanceNavButton.Classes.Set("active", ReferenceEquals(activeNav, AppearanceNavButton));
         ShortcutsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ShortcutsNavButton));
         AiNavButton.Classes.Set("active", ReferenceEquals(activeNav, AiNavButton));
         AgentsNavButton.Classes.Set("active", ReferenceEquals(activeNav, AgentsNavButton));
@@ -137,6 +147,11 @@ internal sealed partial class RuntimeSettingsView : UserControl
     private void GeneralNavClicked(object? sender, RoutedEventArgs args)
     {
         SelectGeneral();
+    }
+
+    private void AppearanceNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectAppearance();
     }
 
     private void ShortcutsNavClicked(object? sender, RoutedEventArgs args)
@@ -300,14 +315,25 @@ internal sealed partial class RuntimeSettingsView : UserControl
         args.Handled = true;
     }
 
-    private void CustomColorFlyoutClosed(object? sender, EventArgs args)
+    private void CustomColorSwatchClicked(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Flyout { Target.DataContext: CustomThemeColorItem item, })
+        if (sender is not Button { DataContext: CustomThemeColorItem item, } button
+            || !Resources.TryGetValue("SharedColorPickerFlyout", out var resource)
+            || resource is not Flyout flyout
+            || flyout.Content is not Control content)
         {
             return;
         }
 
-        item.CommitPending();
+        _activeColorPickerItem = item;
+        content.DataContext = item;
+        flyout.ShowAt(button);
+    }
+
+    private void CustomColorFlyoutClosed(object? sender, EventArgs args)
+    {
+        _activeColorPickerItem?.CommitPending();
+        _activeColorPickerItem = null;
     }
 
     private async void ExportCustomThemeClicked(object? sender, RoutedEventArgs args)

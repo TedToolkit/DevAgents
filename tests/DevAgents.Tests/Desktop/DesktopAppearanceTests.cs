@@ -62,7 +62,7 @@ internal sealed class DesktopAppearanceTests
 
                 try
                 {
-                    settings.SelectGeneral();
+                    settings.SelectAppearance();
                     Dispatcher.UIThread.RunJobs();
 
                     var languageSelector = settings.FindControl<ComboBox>("LanguageSelector")!;
@@ -73,8 +73,8 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(paletteSelector.ItemCount).IsEqualTo(7);
                     await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
 
-                    var generalPanel = settings.FindControl<Control>("GeneralPanel")!;
-                    var appearanceTexts = generalPanel.GetVisualDescendants()
+                    var appearancePanel = settings.FindControl<Control>("AppearancePanel")!;
+                    var appearanceTexts = appearancePanel.GetVisualDescendants()
                         .OfType<TextBlock>()
                         .Select(text => text.Text)
                         .ToArray();
@@ -484,6 +484,16 @@ internal sealed class DesktopAppearanceTests
             var seenCanvasColors = new HashSet<Avalonia.Media.Color>();
             try
             {
+                app.RequestedThemeVariant = ThemeVariant.Light;
+                DesktopThemePalettes.Apply(app, AppearancePalette.Slate);
+                app.TryGetResource("SurfaceCanvasBrush", ThemeVariant.Light, out var slateBrush);
+                DesktopThemePalettes.Apply(app, AppearancePalette.WarmPaper);
+                app.TryGetResource("SurfaceCanvasBrush", ThemeVariant.Light, out var warmPaperBrush);
+                if (!ReferenceEquals(slateBrush, warmPaperBrush))
+                {
+                    throw new InvalidOperationException("Expected in-place brush mutation without replacing resource instances.");
+                }
+
                 foreach (var palette in builtInPalettes)
                 {
                     app.RequestedThemeVariant = ThemeVariant.Light;
@@ -566,6 +576,11 @@ internal sealed class DesktopAppearanceTests
 
                 try
                 {
+                    settings.SelectAppearance();
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(settings.FindControl<Control>("AppearancePanel")!.IsVisible).IsTrue();
+                    await Assert.That(settings.FindControl<Control>("GeneralPanel")!.IsVisible).IsFalse();
+
                     model.SelectPaletteCommand.Execute(AppearancePalette.Custom);
                     await Task.Delay(50).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
