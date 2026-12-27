@@ -333,9 +333,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private AppearancePreference? _pendingPreference;
 
-    private bool _customGroupsBuilt;
-
-    private bool _suppressCustomGroupRebuild;
+    private CustomThemeColorGroup[]? _customColorGroupsCache;
 
     [ObservableProperty]
     public partial bool IsAppearanceBusy { get; set; }
@@ -522,11 +520,19 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
         var current = _customTheme ?? new CustomThemePalette();
         _customTheme = current with { BasePalette = value.Value, };
+        if (Avalonia.Application.Current is { } app)
+        {
+            DesktopThemePalettes.Apply(app, AppearancePalette.Custom, _customTheme);
+        }
+
+        UpdateCustomPreviewCard();
+        SyncCustomColorGroupsInPlace();
         _appearanceSave = SaveAppearancePreferenceAsync(
             SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
             SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
             AppearancePalette.Custom,
-            _customTheme);
+            _customTheme,
+            markBusy: false);
     }
 
     [RelayCommand]
@@ -556,9 +562,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         {
             SelectedPalette = palette;
             UpdatePaletteOptionsInPlace(palette, ResolveIsDark(theme), _customTheme);
-            if (palette == AppearancePalette.Custom && !_customGroupsBuilt)
+            if (palette == AppearancePalette.Custom)
             {
-                RebuildCustomColorGroups();
+                var basePalette = ResolveCustomBasePalette();
+                SelectedCustomBasePalette = CustomBasePaletteOptions.FirstOrDefault(item => item.Value == basePalette);
+                SyncCustomColorGroupsInPlace();
             }
         }
         finally
@@ -583,7 +591,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         IsEditingCustomDark = isDark;
-        RebuildCustomColorGroups();
+        SyncCustomColorGroupsInPlace();
     }
 
     [RelayCommand]
@@ -593,7 +601,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _customTheme = IsEditingCustomDark
             ? current with { Dark = null, }
             : current with { Light = null, };
-        _customGroupsBuilt = false;
+        if (Avalonia.Application.Current is { } app)
+        {
+            DesktopThemePalettes.Apply(app, AppearancePalette.Custom, _customTheme);
+        }
+
+        UpdateCustomPreviewCard();
+        SyncCustomColorGroupsInPlace();
         _appearanceSave = SaveAppearancePreferenceAsync(
             SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
             SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
@@ -768,7 +782,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
                     new(AppearancePalette.WarmPaper, Localization.Appearance.PaletteWarmPaper),
                     new(AppearancePalette.TokyoNight, Localization.Appearance.PaletteTokyoNight),
                 };
-                _customGroupsBuilt = false;
             }
 
             SelectedLanguage = LanguageOptions.FirstOrDefault(item => item.Value == state.Preference.Language);
@@ -779,22 +792,18 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             UpdatePaletteOptionsInPlace(state.Preference.Palette, isDark, _customTheme);
             SelectedPalette = state.Preference.Palette;
 
-            var basePalette = _customTheme?.BasePalette is { } configured && configured != AppearancePalette.Custom
-                ? configured
-                : AppearancePalette.Slate;
+            var basePalette = ResolveCustomBasePalette();
             SelectedCustomBasePalette = CustomBasePaletteOptions.FirstOrDefault(item => item.Value == basePalette);
 
-            if (state.Preference.Palette == AppearancePalette.Custom
-                && (!_customGroupsBuilt || !_suppressCustomGroupRebuild))
+            if (state.Preference.Palette == AppearancePalette.Custom)
             {
-                RebuildCustomColorGroups();
+                SyncCustomColorGroupsInPlace();
             }
 
             AppearanceStatus = LocalizeAppearanceError(state.PreferenceError);
         }
         finally
         {
-            _suppressCustomGroupRebuild = false;
             _applyingAppearance = false;
         }
 
@@ -848,7 +857,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         _customTheme = imported;
-        _customGroupsBuilt = false;
         await SaveAppearancePreferenceAsync(
                 SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
                 SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
@@ -934,55 +942,102 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _lastPalettePreviewCustomTheme = customTheme;
     }
 
-    private void RebuildCustomColorGroups()
+    private AppearancePalette ResolveCustomBasePalette()
     {
-        _customGroupsBuilt = true;
-        var basePalette = _customTheme?.BasePalette is { } configured && configured != AppearancePalette.Custom
+        return _customTheme?.BasePalette is { } configured && configured != AppearancePalette.Custom
             ? configured
             : AppearancePalette.Slate;
-        var baseTokens = DesktopThemePalettes.ResolveTokens(basePalette, IsEditingCustomDark);
-        var activeTokens = DesktopThemePalettes.ResolveTokens(AppearancePalette.Custom, IsEditingCustomDark, _customTheme);
+    }
 
-        CustomColorGroups =
+    private void UpdateCustomPreviewCard()
+    {
+        if (_paletteOptionsCache is not { Length: > 0, })
+        {
+            return;
+        }
+
+        var isDark = ResolveIsDark(SelectedTheme?.Value ?? _appearance.State.Preference.Theme);
+        _paletteOptionsCache[^1].UpdatePreview(
+            DesktopThemePalettes.GetPreview(AppearancePalette.Custom, isDark, _customTheme));
+        _lastPalettePreviewCustomTheme = _customTheme;
+    }
+
+    private void SyncCustomColorGroupsInPlace()
+    {
+        var basePalette = ResolveCustomBasePalette();
+        var isDark = IsEditingCustomDark;
+        (string Title, (string Key, string Label)[] Entries)[] schema =
         [
-            new(Localization.Appearance.CustomGroupSurfaces,
+            (Localization.Appearance.CustomGroupSurfaces,
                 [
-                    CreateColorItem("SurfaceCanvasBrush", Localization.Appearance.ColorCanvas),
-                    CreateColorItem("SurfacePanelBrush", Localization.Appearance.ColorPanel),
-                    CreateColorItem("SurfaceRaisedBrush", Localization.Appearance.ColorRaised),
-                    CreateColorItem("BorderOutlineBrush", Localization.Appearance.ColorBorder),
-                    CreateColorItem("TextPrimaryBrush", Localization.Appearance.ColorText),
+                    ("SurfaceCanvasBrush", Localization.Appearance.ColorCanvas),
+                    ("SurfacePanelBrush", Localization.Appearance.ColorPanel),
+                    ("SurfaceRaisedBrush", Localization.Appearance.ColorRaised),
+                    ("BorderOutlineBrush", Localization.Appearance.ColorBorder),
+                    ("TextPrimaryBrush", Localization.Appearance.ColorText),
                 ]),
-            new(Localization.Appearance.CustomGroupAccents,
+            (Localization.Appearance.CustomGroupAccents,
                 [
-                    CreateColorItem("ActionPrimaryBrush", Localization.Appearance.ColorPrimary),
-                    CreateColorItem("LinkBrush", Localization.Appearance.ColorLink),
-                    CreateColorItem("StatusInfoBrush", Localization.Appearance.ColorStatusInfo),
-                    CreateColorItem("StatusSuccessBrush", Localization.Appearance.ColorStatusSuccess),
-                    CreateColorItem("StatusWarningBrush", Localization.Appearance.ColorStatusWarning),
-                    CreateColorItem("StatusDangerBrush", Localization.Appearance.ColorStatusDanger),
+                    ("ActionPrimaryBrush", Localization.Appearance.ColorPrimary),
+                    ("LinkBrush", Localization.Appearance.ColorLink),
+                    ("StatusInfoBrush", Localization.Appearance.ColorStatusInfo),
+                    ("StatusSuccessBrush", Localization.Appearance.ColorStatusSuccess),
+                    ("StatusWarningBrush", Localization.Appearance.ColorStatusWarning),
+                    ("StatusDangerBrush", Localization.Appearance.ColorStatusDanger),
                 ]),
-            new(Localization.Appearance.CustomGroupIcons,
+            (Localization.Appearance.CustomGroupIcons,
                 [
-                    CreateColorItem("IconCategoryWorkspaceBrush", Localization.Appearance.ColorIconWorkspace),
-                    CreateColorItem("IconCategoryCodeBrush", Localization.Appearance.ColorIconCode),
-                    CreateColorItem("IconCategoryExecutionBrush", Localization.Appearance.ColorIconExecution),
-                    CreateColorItem("IconCategoryAiBrush", Localization.Appearance.ColorIconAi),
-                    CreateColorItem("IconCategoryGitBrush", Localization.Appearance.ColorIconGit),
-                    CreateColorItem("IconCategoryDangerBrush", Localization.Appearance.ColorIconDanger),
+                    ("IconCategoryWorkspaceBrush", Localization.Appearance.ColorIconWorkspace),
+                    ("IconCategoryCodeBrush", Localization.Appearance.ColorIconCode),
+                    ("IconCategoryExecutionBrush", Localization.Appearance.ColorIconExecution),
+                    ("IconCategoryAiBrush", Localization.Appearance.ColorIconAi),
+                    ("IconCategoryGitBrush", Localization.Appearance.ColorIconGit),
+                    ("IconCategoryDangerBrush", Localization.Appearance.ColorIconDanger),
                 ]),
-            new(Localization.Appearance.CustomGroupBrands,
+            (Localization.Appearance.CustomGroupBrands,
                 [
-                    CreateColorItem("BrandCodexBrush", Localization.Agents.Codex),
-                    CreateColorItem("BrandClaudeBrush", "Claude"),
-                    CreateColorItem("BrandGeminiBrush", Localization.Agents.Gemini),
-                    CreateColorItem("BrandAcpBrush", Localization.Agents.Acp),
+                    ("BrandCodexBrush", Localization.Agents.Codex),
+                    ("BrandClaudeBrush", "Claude"),
+                    ("BrandGeminiBrush", Localization.Agents.Gemini),
+                    ("BrandAcpBrush", Localization.Agents.Acp),
                 ]),
         ];
 
-        CustomThemeColorItem CreateColorItem(string key, string label)
+        if (_customColorGroupsCache is null)
         {
-            return new(key, label, baseTokens[key], activeTokens[key], ApplyCustomColorOverride);
+            var groups = new CustomThemeColorGroup[schema.Length];
+            for (var g = 0; g < schema.Length; g++)
+            {
+                var (title, entries) = schema[g];
+                var items = new CustomThemeColorItem[entries.Length];
+                for (var i = 0; i < entries.Length; i++)
+                {
+                    var (key, label) = entries[i];
+                    var baseColor = DesktopThemePalettes.GetColor(basePalette, isDark, key);
+                    var currentColor = DesktopThemePalettes.GetColor(AppearancePalette.Custom, isDark, key, _customTheme);
+                    items[i] = new(key, label, in baseColor, in currentColor, ApplyCustomColorOverride);
+                }
+
+                groups[g] = new(title, items);
+            }
+
+            _customColorGroupsCache = groups;
+            CustomColorGroups = groups;
+            return;
+        }
+
+        for (var g = 0; g < schema.Length; g++)
+        {
+            var (title, entries) = schema[g];
+            var group = _customColorGroupsCache[g];
+            group.SetTitle(title);
+            for (var i = 0; i < entries.Length; i++)
+            {
+                var (key, label) = entries[i];
+                var baseColor = DesktopThemePalettes.GetColor(basePalette, isDark, key);
+                var currentColor = DesktopThemePalettes.GetColor(AppearancePalette.Custom, isDark, key, _customTheme);
+                group.Items[i].Sync(label, in baseColor, in currentColor);
+            }
         }
     }
 
@@ -1017,28 +1072,21 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             }
             else
             {
-                var basePalette = _customTheme.BasePalette != AppearancePalette.Custom
-                    ? _customTheme.BasePalette
-                    : AppearancePalette.Slate;
-                var effectiveHex = hex ?? DesktopThemePalettes.ResolveTokens(basePalette, IsEditingCustomDark)[key];
+                var effectiveColor = hex is not null && CustomThemePalette.IsValidHexColor(hex)
+                    ? Avalonia.Media.Color.Parse(hex)
+                    : DesktopThemePalettes.GetColor(ResolveCustomBasePalette(), IsEditingCustomDark, key);
+                var effectiveHex = hex ?? DesktopThemePalettes.FormatHex(in effectiveColor);
                 DesktopThemePalettes.ApplySingleToken(app, IsEditingCustomDark, key, effectiveHex);
             }
         }
 
-        if (_paletteOptionsCache is { Length: > 0, })
-        {
-            var isDark = ResolveIsDark(SelectedTheme?.Value ?? _appearance.State.Preference.Theme);
-            _paletteOptionsCache[^1].UpdatePreview(
-                DesktopThemePalettes.GetPreview(AppearancePalette.Custom, isDark, _customTheme));
-            _lastPalettePreviewCustomTheme = _customTheme;
-        }
+        UpdateCustomPreviewCard();
 
         if (!persist)
         {
             return;
         }
 
-        _suppressCustomGroupRebuild = true;
         _appearanceSave = SaveAppearancePreferenceAsync(
             SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
             SelectedTheme?.Value ?? _appearance.State.Preference.Theme,

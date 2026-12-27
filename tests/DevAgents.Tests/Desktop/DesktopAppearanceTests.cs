@@ -620,6 +620,8 @@ internal sealed class DesktopAppearanceTests
                         .First(item => item.Key == "SurfacePanelBrush");
                     panelItem.HexText = "#112233";
                     panelItem.CommitHexText();
+                    panelItem.PreparePicker();
+                    await Assert.That(panelItem.Hue).IsGreaterThan(0);
                     await Task.Delay(50).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
 
@@ -629,6 +631,10 @@ internal sealed class DesktopAppearanceTests
                         .IsEqualTo(Avalonia.Media.Color.Parse("#112233"));
 
                     model.SetCustomEditingVariantCommand.Execute(true);
+                    var panelItemAfterToggle = model.CustomColorGroups
+                        .SelectMany(group => group.Items)
+                        .First(item => item.Key == "SurfacePanelBrush");
+                    await Assert.That(ReferenceEquals(panelItem, panelItemAfterToggle)).IsTrue();
                     var aiItem = model.CustomColorGroups
                         .SelectMany(group => group.Items)
                         .First(item => item.Key == "IconCategoryAiBrush");
@@ -650,6 +656,10 @@ internal sealed class DesktopAppearanceTests
                     model.ResetCustomThemeCommand.Execute(null);
                     await Task.Delay(50).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
+                    var aiItemAfterReset = model.CustomColorGroups
+                        .SelectMany(group => group.Items)
+                        .First(item => item.Key == "IconCategoryAiBrush");
+                    await Assert.That(ReferenceEquals(aiItem, aiItemAfterReset)).IsTrue();
                     await Assert.That(ThemeBrushes.IconCategoryAi.Color)
                         .IsNotEqualTo(Avalonia.Media.Color.Parse("#AABBCC"));
 

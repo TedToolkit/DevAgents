@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -36,48 +37,38 @@ internal sealed partial class CustomThemeColorItem : ObservableObject
 
     private Color _currentColor;
 
-    private string _lastValidHex;
+    private string _lastValidHex = "";
 
     private bool _syncing;
+
+    private bool _hslDirty = true;
+
+    private bool _hasPendingSliderChange;
 
     public CustomThemeColorItem(
         string key,
         string label,
-        string baseHex,
-        string currentHex,
+        in Color baseColor,
+        in Color currentColor,
         Action<string, string?, bool> onColorChanged)
     {
         Key = key;
         Label = label;
-        BaseHex = NormalizeHex(baseHex);
         _onColorChanged = onColorChanged;
-
-        var normalized = NormalizeHex(currentHex);
-        _currentColor = Color.Parse(normalized);
-        _lastValidHex = normalized;
-        HexText = normalized;
-        SwatchBrush = new(_currentColor);
-        IsOverridden = !string.Equals(BaseHex, normalized, StringComparison.OrdinalIgnoreCase);
-
-        _syncing = true;
-        try
-        {
-            var (h, s, l) = RgbToHsl(_currentColor);
-            Hue = h;
-            Saturation = s;
-            Lightness = l;
-        }
-        finally
-        {
-            _syncing = false;
-        }
+        BaseHex = DesktopThemePalettes.FormatHex(in baseColor);
+        _currentColor = currentColor;
+        _lastValidHex = DesktopThemePalettes.FormatHex(in currentColor);
+        HexText = _lastValidHex;
+        SwatchBrush = new(currentColor);
+        IsOverridden = !string.Equals(BaseHex, _lastValidHex, StringComparison.OrdinalIgnoreCase);
     }
 
     public string Key { get; }
 
-    public string Label { get; }
+    [ObservableProperty]
+    public partial string Label { get; set; }
 
-    public string BaseHex { get; }
+    public string BaseHex { get; private set; }
 
     public static IReadOnlyList<SolidColorBrush> QuickSwatchBrushes
     {
@@ -103,6 +94,66 @@ internal sealed partial class CustomThemeColorItem : ObservableObject
 
     [ObservableProperty]
     public partial double Lightness { get; set; }
+
+    public void Sync(string label, in Color baseColor, in Color currentColor)
+    {
+        if (!string.Equals(Label, label, StringComparison.Ordinal))
+        {
+            Label = label;
+        }
+
+        var baseHex = DesktopThemePalettes.FormatHex(in baseColor);
+        var currentHex = DesktopThemePalettes.FormatHex(in currentColor);
+        if (string.Equals(BaseHex, baseHex, StringComparison.Ordinal)
+            && _currentColor == currentColor
+            && string.Equals(_lastValidHex, currentHex, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _syncing = true;
+        try
+        {
+            BaseHex = baseHex;
+            _currentColor = currentColor;
+            _lastValidHex = currentHex;
+            HexText = currentHex;
+            if (SwatchBrush.Color != currentColor)
+            {
+                SwatchBrush.Color = currentColor;
+            }
+
+            IsOverridden = !string.Equals(baseHex, currentHex, StringComparison.OrdinalIgnoreCase);
+            _hslDirty = true;
+            _hasPendingSliderChange = false;
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    public void PreparePicker()
+    {
+        if (!_hslDirty)
+        {
+            return;
+        }
+
+        _syncing = true;
+        try
+        {
+            var hsl = new HslColor(_currentColor);
+            Hue = Math.Round(hsl.H, 1);
+            Saturation = Math.Round(hsl.S * 100.0, 1);
+            Lightness = Math.Round(hsl.L * 100.0, 1);
+            _hslDirty = false;
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
 
     partial void OnHueChanged(double value)
     {
@@ -133,7 +184,7 @@ internal sealed partial class CustomThemeColorItem : ObservableObject
             return;
         }
 
-        ApplyHexInternal(NormalizeHex(candidate), persist: true);
+        ApplyHexInternal(candidate.ToUpperInvariant(), persist: true);
     }
 
     [RelayCommand]
@@ -144,7 +195,8 @@ internal sealed partial class CustomThemeColorItem : ObservableObject
             return;
         }
 
-        ApplyHexInternal(FormatHex(brush.Color), persist: true);
+        var color = brush.Color;
+        ApplyHexInternal(DesktopThemePalettes.FormatHex(in color), persist: true);
     }
 
     [RelayCommand]
@@ -155,6 +207,12 @@ internal sealed partial class CustomThemeColorItem : ObservableObject
 
     public void CommitPending()
     {
+        if (!_hasPendingSliderChange)
+        {
+            return;
+        }
+
+        _hasPendingSliderChange = false;
         _onColorChanged(Key, IsOverridden ? _lastValidHex : null, true);
     }
 
@@ -165,8 +223,12 @@ internal sealed partial class CustomThemeColorItem : ObservableObject
             return;
         }
 
-        var color = HslToRgb(Hue, Saturation, Lightness, _currentColor.A);
-        var hex = FormatHex(color);
+        var color = HslColor.ToRgb(
+            Math.Clamp(Hue, 0.0, 360.0),
+            Math.Clamp(Saturation, 0.0, 100.0) / 100.0,
+            Math.Clamp(Lightness, 0.0, 100.0) / 100.0,
+            _currentColor.A / 255.0);
+        var hex = DesktopThemePalettes.FormatHex(in color);
         _syncing = true;
         try
         {
@@ -175,6 +237,8 @@ internal sealed partial class CustomThemeColorItem : ObservableObject
             HexText = hex;
             SwatchBrush.Color = color;
             IsOverridden = !string.Equals(BaseHex, hex, StringComparison.OrdinalIgnoreCase);
+            _hslDirty = false;
+            _hasPendingSliderChange = true;
         }
         finally
         {
@@ -193,12 +257,18 @@ internal sealed partial class CustomThemeColorItem : ObservableObject
             _currentColor = color;
             _lastValidHex = normalizedHex;
             HexText = normalizedHex;
-            SwatchBrush.Color = color;
+            if (SwatchBrush.Color != color)
+            {
+                SwatchBrush.Color = color;
+            }
+
             IsOverridden = !string.Equals(BaseHex, normalizedHex, StringComparison.OrdinalIgnoreCase);
-            var (h, s, l) = RgbToHsl(color);
-            Hue = h;
-            Saturation = s;
-            Lightness = l;
+            var hsl = new HslColor(color);
+            Hue = Math.Round(hsl.H, 1);
+            Saturation = Math.Round(hsl.S * 100.0, 1);
+            Lightness = Math.Round(hsl.L * 100.0, 1);
+            _hslDirty = false;
+            _hasPendingSliderChange = false;
         }
         finally
         {
@@ -206,105 +276,5 @@ internal sealed partial class CustomThemeColorItem : ObservableObject
         }
 
         _onColorChanged(Key, IsOverridden ? normalizedHex : null, persist);
-    }
-
-    private static string NormalizeHex(string value)
-    {
-        return value.Trim().ToUpperInvariant();
-    }
-
-    private static string FormatHex(in Color color)
-    {
-        return color.A < 255
-            ? $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}"
-            : $"#{color.R:X2}{color.G:X2}{color.B:X2}";
-    }
-
-    private static (double H, double S, double L) RgbToHsl(in Color color)
-    {
-        var r = color.R / 255.0;
-        var g = color.G / 255.0;
-        var b = color.B / 255.0;
-        var max = Math.Max(r, Math.Max(g, b));
-        var min = Math.Min(r, Math.Min(g, b));
-        var l = (max + min) / 2.0;
-
-        if (Math.Abs(max - min) < 0.0001)
-        {
-            return (0, 0, Math.Round(l * 100.0, 1));
-        }
-
-        var d = max - min;
-        var s = l > 0.5 ? d / (2.0 - max - min) : d / (max + min);
-        double h;
-        if (Math.Abs(max - r) < 0.0001)
-        {
-            h = ((g - b) / d) + (g < b ? 6.0 : 0.0);
-        }
-        else if (Math.Abs(max - g) < 0.0001)
-        {
-            h = ((b - r) / d) + 2.0;
-        }
-        else
-        {
-            h = ((r - g) / d) + 4.0;
-        }
-
-        h /= 6.0;
-        return (Math.Round(h * 360.0, 1), Math.Round(s * 100.0, 1), Math.Round(l * 100.0, 1));
-    }
-
-    private static Color HslToRgb(double hueDegrees, double saturationPercent, double lightnessPercent, byte alpha)
-    {
-        var h = Math.Clamp(hueDegrees, 0.0, 360.0) / 360.0;
-        var s = Math.Clamp(saturationPercent, 0.0, 100.0) / 100.0;
-        var l = Math.Clamp(lightnessPercent, 0.0, 100.0) / 100.0;
-
-        if (s < 0.0001)
-        {
-            var gray = (byte)Math.Round(l * 255.0);
-            return Color.FromArgb(alpha, gray, gray, gray);
-        }
-
-        var q = l < 0.5 ? l * (1.0 + s) : l + s - (l * s);
-        var p = (2.0 * l) - q;
-        var r = HueToChannel(p, q, h + (1.0 / 3.0));
-        var g = HueToChannel(p, q, h);
-        var b = HueToChannel(p, q, h - (1.0 / 3.0));
-        return Color.FromArgb(
-            alpha,
-            (byte)Math.Round(r * 255.0),
-            (byte)Math.Round(g * 255.0),
-            (byte)Math.Round(b * 255.0));
-    }
-
-    private static double HueToChannel(double p, double q, double t)
-    {
-        if (t < 0.0)
-        {
-            t++;
-        }
-
-        if (t > 1.0)
-        {
-            t--;
-        }
-
-        if (t < 1.0 / 6.0)
-        {
-            return p + ((q - p) * 6.0 * t);
-        }
-
-        if (t < 0.5)
-        {
-            return q;
-        }
-
-        if (t < 2.0 / 3.0)
-        {
-            return p + ((q - p) * ((2.0 / 3.0) - t) * 6.0);
-        }
-
-        return p;
     }
 }

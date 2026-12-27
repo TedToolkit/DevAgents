@@ -325,6 +325,7 @@ internal sealed partial class RuntimeSettingsView : UserControl
             return;
         }
 
+        item.PreparePicker();
         _activeColorPickerItem = item;
         content.DataContext = item;
         flyout.ShowAt(button);

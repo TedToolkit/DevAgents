@@ -53,15 +53,23 @@ internal static class DesktopThemePalettes
         public bool IsDirty { get; set; }
     }
 
-    private sealed class CachedPalette(PaletteSeed lightSeed, PaletteSeed darkSeed)
+    private sealed class CachedPalette
     {
-        public Color[] Light { get; } = ExpandSeed(lightSeed, isDark: false);
+        public CachedPalette(PaletteSeed lightSeed, PaletteSeed darkSeed)
+        {
+            Light = ExpandSeed(lightSeed, isDark: false);
+            Dark = ExpandSeed(darkSeed, isDark: true);
+            LightPreview = BuildPreview(Light);
+            DarkPreview = BuildPreview(Dark);
+        }
 
-        public Color[] Dark { get; } = ExpandSeed(darkSeed, isDark: true);
+        public Color[] Light { get; }
 
-        public ThemePalettePreview LightPreview { get; } = BuildPreview(ExpandSeed(lightSeed, isDark: false));
+        public Color[] Dark { get; }
 
-        public ThemePalettePreview DarkPreview { get; } = BuildPreview(ExpandSeed(darkSeed, isDark: true));
+        public ThemePalettePreview LightPreview { get; }
+
+        public ThemePalettePreview DarkPreview { get; }
     }
 
     private sealed record PaletteSeed(
@@ -306,10 +314,7 @@ internal static class DesktopThemePalettes
         CustomThemePalette? customTheme = null)
     {
         ArgumentNullException.ThrowIfNull(application);
-        var effectiveBase = palette == AppearancePalette.Custom
-            ? NormalizeBasePalette(customTheme?.BasePalette)
-            : palette;
-        var cached = Resolve(effectiveBase);
+        var cached = ResolveBase(palette, customTheme);
         var host = GetOrCreateHost(application, cached.Light, cached.Dark);
         if (!host.IsDirty && host.LastPalette == palette && Equals(host.LastCustomTheme, customTheme))
         {
@@ -351,10 +356,7 @@ internal static class DesktopThemePalettes
         bool isDark,
         CustomThemePalette? customTheme = null)
     {
-        var effectiveBase = palette == AppearancePalette.Custom
-            ? NormalizeBasePalette(customTheme?.BasePalette)
-            : palette;
-        var cached = Resolve(effectiveBase);
+        var cached = ResolveBase(palette, customTheme);
         var basePreview = isDark ? cached.DarkPreview : cached.LightPreview;
         if (palette != AppearancePalette.Custom)
         {
@@ -377,15 +379,38 @@ internal static class DesktopThemePalettes
             ResolvePreviewColor(overrides, "IconCategoryGitBrush", basePreview.GitIcon));
     }
 
+    public static Color GetColor(
+        AppearancePalette palette,
+        bool isDark,
+        string key,
+        CustomThemePalette? customTheme = null)
+    {
+        if (!_keyToIndex.TryGetValue(key, out var slot))
+        {
+            return Colors.Transparent;
+        }
+
+        if (palette == AppearancePalette.Custom)
+        {
+            var overrides = isDark ? customTheme?.Dark : customTheme?.Light;
+            if (overrides is not null
+                && overrides.TryGetValue(key, out var hex)
+                && CustomThemePalette.IsValidHexColor(hex))
+            {
+                return Color.Parse(hex);
+            }
+        }
+
+        var cached = ResolveBase(palette, customTheme);
+        return (isDark ? cached.Dark : cached.Light)[slot];
+    }
+
     public static Dictionary<string, string> ResolveTokens(
         AppearancePalette palette,
         bool isDark,
         CustomThemePalette? customTheme = null)
     {
-        var effectiveBase = palette == AppearancePalette.Custom
-            ? NormalizeBasePalette(customTheme?.BasePalette)
-            : palette;
-        var cached = Resolve(effectiveBase);
+        var cached = ResolveBase(palette, customTheme);
         var baseColors = isDark ? cached.Dark : cached.Light;
         IReadOnlyDictionary<string, string>? overrides = null;
         if (palette == AppearancePalette.Custom)
@@ -406,6 +431,14 @@ internal static class DesktopThemePalettes
         var dark = ToHexDictionary(cached.Dark, activePalette == AppearancePalette.Custom ? customTheme?.Dark : null);
         var exported = new CustomThemePalette(effectiveBase, light, dark);
         return JsonSerializer.Serialize(exported, DesktopThemeJsonContext.Default.CustomThemePalette);
+    }
+
+    private static CachedPalette ResolveBase(AppearancePalette palette, CustomThemePalette? customTheme)
+    {
+        var effectiveBase = palette == AppearancePalette.Custom
+            ? NormalizeBasePalette(customTheme?.BasePalette)
+            : palette;
+        return Resolve(effectiveBase);
     }
 
     public static bool TryImportCustomThemeJson(string json, out CustomThemePalette? imported, out string? error)
@@ -745,7 +778,7 @@ internal static class DesktopThemePalettes
         };
     }
 
-    private static string FormatHex(in Color color)
+    internal static string FormatHex(in Color color)
     {
         return color.A < 255
             ? $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}"

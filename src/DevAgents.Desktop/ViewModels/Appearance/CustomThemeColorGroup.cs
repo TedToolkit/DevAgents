@@ -5,6 +5,30 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using CommunityToolkit.Mvvm.ComponentModel;
+
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed record CustomThemeColorGroup(string Title, IReadOnlyList<CustomThemeColorItem> Items);
+internal sealed partial class CustomThemeColorGroup : ObservableObject
+{
+    public CustomThemeColorGroup(string title, IReadOnlyList<CustomThemeColorItem> items)
+    {
+        Title = title;
+        Items = items;
+    }
+
+    [ObservableProperty]
+    public partial string Title { get; set; }
+
+    public IReadOnlyList<CustomThemeColorItem> Items { get; }
+
+    public void SetTitle(string title)
+    {
+        if (string.Equals(Title, title, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        Title = title;
+    }
+}

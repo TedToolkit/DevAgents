@@ -26,11 +26,15 @@
                                FontWeight="SemiBold"
                                VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis" />
-                    <TextBlock Grid.Column="2" Text="{Binding HexText}"
-                               FontSize="11.5"
-                               FontFamily="Cascadia Mono, Consolas, monospace"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               VerticalAlignment="Center" />
+                    <TextBox Grid.Column="2"
+                             Text="{Binding HexText, Mode=TwoWay}"
+                             Width="86"
+                             MinHeight="28"
+                             Padding="6,3"
+                             FontSize="11.5"
+                             FontFamily="Cascadia Mono, Consolas, monospace"
+                             LostFocus="CustomColorHexLostFocus"
+                             KeyDown="CustomColorHexKeyDown" />
                 </Grid>
                 <StackPanel Spacing="4">
                     <Grid ColumnDefinitions="56,*" ColumnSpacing="8">
@@ -489,33 +493,32 @@
                                                             </ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate x:DataType="vm:CustomThemeColorItem">
-                                                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto"
-                                                                          ColumnSpacing="7"
-                                                                          Margin="0,0,10,6">
-                                                                        <Button Width="24" Height="24"
-                                                                                Padding="0"
-                                                                                MinWidth="0" MinHeight="0"
-                                                                                CornerRadius="6"
-                                                                                Background="{Binding SwatchBrush}"
-                                                                                BorderBrush="{DynamicResource BorderOutlineBrush}"
-                                                                                BorderThickness="1"
+                                                                    <Grid ColumnDefinitions="*,Auto"
+                                                                          ColumnSpacing="4"
+                                                                          Margin="0,0,8,5">
+                                                                        <Button Classes="themeColorRow"
                                                                                 Click="CustomColorSwatchClicked"
-                                                                                AutomationProperties.Name="{Binding Label}" />
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   Text="{Binding Label}"
-                                                                                   FontSize="12"
-                                                                                   TextTrimming="CharacterEllipsis"
-                                                                                   VerticalAlignment="Center" />
-                                                                        <TextBox Grid.Column="2"
-                                                                                 Text="{Binding HexText, Mode=TwoWay}"
-                                                                                 Width="84"
-                                                                                 MinHeight="28"
-                                                                                 Padding="6,3"
-                                                                                 FontSize="11.5"
-                                                                                 FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                                 LostFocus="CustomColorHexLostFocus"
-                                                                                 KeyDown="CustomColorHexKeyDown" />
-                                                                        <Button Grid.Column="3"
+                                                                                AutomationProperties.Name="{Binding Label}">
+                                                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                                                                                <Border Width="18" Height="18" CornerRadius="5"
+                                                                                        Background="{Binding SwatchBrush}"
+                                                                                        BorderBrush="{DynamicResource BorderOutlineBrush}"
+                                                                                        BorderThickness="1"
+                                                                                        VerticalAlignment="Center" />
+                                                                                <TextBlock Grid.Column="1"
+                                                                                           Text="{Binding Label}"
+                                                                                           FontSize="12"
+                                                                                           TextTrimming="CharacterEllipsis"
+                                                                                           VerticalAlignment="Center" />
+                                                                                <TextBlock Grid.Column="2"
+                                                                                           Text="{Binding HexText}"
+                                                                                           FontSize="11"
+                                                                                           FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                                                           VerticalAlignment="Center" />
+                                                                            </Grid>
+                                                                        </Button>
+                                                                        <Button Grid.Column="1"
                                                                                 Classes="breadcrumb"
                                                                                 Padding="3"
                                                                                 IsVisible="{Binding IsOverridden}"
