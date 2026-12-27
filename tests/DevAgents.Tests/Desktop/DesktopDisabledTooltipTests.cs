@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
@@ -81,7 +82,8 @@ internal sealed class DesktopDisabledTooltipTests
                 runtime,
                 new EngineeringToolsService(new StubPassenger()),
                 workspace.Service,
-                appearance);
+                appearance,
+                chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();

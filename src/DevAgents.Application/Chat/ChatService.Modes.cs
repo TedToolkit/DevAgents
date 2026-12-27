@@ -97,6 +97,10 @@ internal sealed partial class ChatService
                 await HandleAuditSetupAsync(claim, context, mode, customText, cancellationToken).ConfigureAwait(false);
                 break;
 
+            case ChatModeId.AuditSettings:
+                await HandleProjectAuditSettingsAsync(claim, context, mode, customText, cancellationToken).ConfigureAwait(false);
+                break;
+
             case ChatModeId.DraftIssue:
             case ChatModeId.FollowUpIssue:
                 await PrepareIssueAsync(claim, context, owner, prior, cancellationToken).ConfigureAwait(false);
@@ -129,18 +133,7 @@ internal sealed partial class ChatService
     {
         var digest = await BuildProjectRecentDigestAsync(claim, context, cancellationToken).ConfigureAwait(false);
         await workspace.CheckChatTextAsync(context, digest, cancellationToken).ConfigureAwait(false);
-        var suggestion = customText is null
-            ? FilterProjectModeSwitch(context, mode, new(
-                ChatModeId.Ask,
-                "Ask AI to prioritize or suggest next steps from this digest.",
-                "Based on the recent digest above, what should I focus on next?"))
-            : null;
-        await AppendAsync(claim, context, Message(
-                "Harness",
-                digest,
-                modeId: mode,
-                suggestedModeSwitch: suggestion),
-            cancellationToken).ConfigureAwait(false);
+        await AppendAsync(claim, context, Message("Harness", digest, modeId: mode), cancellationToken).ConfigureAwait(false);
 
         if (customText is null)
         {
@@ -183,18 +176,7 @@ internal sealed partial class ChatService
     {
         var digest = await BuildSetupAuditDigestAsync(context, cancellationToken).ConfigureAwait(false);
         await workspace.CheckChatTextAsync(context, digest, cancellationToken).ConfigureAwait(false);
-        var suggestion = customText is null
-            ? FilterProjectModeSwitch(context, mode, new(
-                ChatModeId.Ask,
-                "Ask AI how to refine any missing setup categories or verification rules.",
-                "Which setup gaps from the audit above should I fix first?"))
-            : null;
-        await AppendAsync(claim, context, Message(
-                "Harness",
-                digest,
-                modeId: mode,
-                suggestedModeSwitch: suggestion),
-            cancellationToken).ConfigureAwait(false);
+        await AppendAsync(claim, context, Message("Harness", digest, modeId: mode), cancellationToken).ConfigureAwait(false);
 
         if (customText is null)
         {
@@ -203,6 +185,23 @@ internal sealed partial class ChatService
 
         await DiscussWithModeAsync(claim, context, customText, mode,
             $"Deterministic Setup audit:\n{digest}", cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task HandleProjectAuditSettingsAsync(IChatProjectClaim claim, ChatContext context, ChatModeId mode,
+        string? customText, CancellationToken cancellationToken)
+    {
+        var settingsScope = new WorkspaceSettingsScope(workspace.State.Root, ProjectStateId: context.WorkspaceId);
+        var digest = await BuildScopeSettingsAuditDigestAsync(settingsScope, cancellationToken).ConfigureAwait(false);
+        await workspace.CheckChatTextAsync(context, digest, cancellationToken).ConfigureAwait(false);
+        await AppendAsync(claim, context, Message("Harness", digest, modeId: mode), cancellationToken).ConfigureAwait(false);
+
+        if (customText is null)
+        {
+            return;
+        }
+
+        await DiscussWithModeAsync(claim, context, customText, mode,
+            $"Deterministic Settings audit:\n{digest}", cancellationToken).ConfigureAwait(false);
     }
 
     private async Task DiscussWithModeAsync(IChatProjectClaim claim, ChatContext context, string ownerText, ChatModeId mode,
@@ -396,6 +395,39 @@ internal sealed partial class ChatService
         return builder.ToString().TrimEnd();
     }
 
+    private async Task<string> BuildScopeSettingsAuditDigestAsync(WorkspaceSettingsScope settingsScope,
+        CancellationToken cancellationToken)
+    {
+        var settings = await workspace.ReadScopeSettingsAsync(settingsScope, cancellationToken).ConfigureAwait(false);
+        var overrides = settings.Overrides;
+        var effective = settings.Effective;
+        var connectionState = "None";
+        if (overrides.ConnectionId is not null)
+        {
+            connectionState = "Overridden";
+        }
+        else if (effective.ConnectionId is not null)
+        {
+            connectionState = "Inherited";
+        }
+
+        var builder = new StringBuilder();
+        builder.AppendLine("### Settings Audit")
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"- **Issue sync interval**: {effective.IssueSyncIntervalSeconds}s ({(overrides.IssueSyncIntervalSeconds is not null ? "Overridden" : "Inherited")})")
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"- **Default issue query**: `{effective.DefaultIssueQuery}` ({(overrides.DefaultIssueQuery is not null ? "Overridden" : "Inherited")})")
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"- **Default delivery mode**: {effective.DefaultDeliveryMode} ({(overrides.DefaultDeliveryMode is not null ? "Overridden" : "Inherited")})")
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"- **Output language**: {effective.OutputLanguage} ({(overrides.OutputLanguage is not null ? "Overridden" : "Inherited")})")
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"- **Connection**: {connectionState}")
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"- **Agent role overrides**: {overrides.AgentAssignments?.Count ?? 0}");
+        return builder.ToString().TrimEnd();
+    }
+
     private static void AppendActivitySection(StringBuilder builder, AgentActivityMessage[] events)
     {
         builder.AppendLine()
@@ -498,7 +530,8 @@ internal sealed partial class ChatService
     private ChatModeSwitchSuggestion? FilterProjectModeSwitch(ChatContext context, ChatModeId currentMode,
         ChatModeSwitchSuggestion? suggestion)
     {
-        if (suggestion is null || suggestion.TargetMode == currentMode || !_modes.IsAllowed(context, suggestion.TargetMode))
+        if (suggestion is null || suggestion.TargetMode == currentMode || suggestion.TargetMode == ChatModeId.Ask
+            || !_modes.IsAllowed(context, suggestion.TargetMode))
         {
             return null;
         }
@@ -509,7 +542,8 @@ internal sealed partial class ChatService
     private ChatModeSwitchSuggestion? FilterAggregateModeSwitch(AggregateChatScope scope, ChatModeId currentMode,
         ChatModeSwitchSuggestion? suggestion)
     {
-        if (suggestion is null || suggestion.TargetMode == currentMode || !_modes.IsAllowed(scope, suggestion.TargetMode))
+        if (suggestion is null || suggestion.TargetMode == currentMode || suggestion.TargetMode == ChatModeId.Ask
+            || !_modes.IsAllowed(scope, suggestion.TargetMode))
         {
             return null;
         }
@@ -527,6 +561,7 @@ internal sealed partial class ChatService
             ChatModeId.ExplainBlockers => "Explain current Task blockers, stage status, and next steps.",
             ChatModeId.SummarizeFindings => "Summarize review status and key findings.",
             ChatModeId.AuditSetup => "Audit `.devagents/setup.json` context categories and verification readiness.",
+            ChatModeId.AuditSettings => "Audit inherited and overridden settings for this scope.",
             _ => "Discuss current scope.",
         };
     }

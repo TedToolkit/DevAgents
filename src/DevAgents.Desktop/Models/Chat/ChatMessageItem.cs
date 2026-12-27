@@ -137,7 +137,8 @@ internal sealed record ChatMessageItem(
         var isOwner = string.Equals(message.Author, "Owner", StringComparison.OrdinalIgnoreCase);
         var isRichHarness = string.Equals(message.Author, "Harness", StringComparison.OrdinalIgnoreCase)
             && (message.Text.Contains('\n', StringComparison.Ordinal)
-                || message.ModeId is ChatModeId.RecentDigest or ChatModeId.ExplainBlockers or ChatModeId.AuditSetup);
+                || message.ModeId is ChatModeId.RecentDigest or ChatModeId.ExplainBlockers
+                    or ChatModeId.AuditSetup or ChatModeId.AuditSettings);
         var isHarness = string.Equals(message.Author, "Harness", StringComparison.OrdinalIgnoreCase)
             && !isRichHarness && actionEventCard is null;
         var isAgent = !isOwner && !isHarness && actionEventCard is null;

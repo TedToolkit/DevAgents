@@ -109,10 +109,12 @@ public static class ChatPromptBuilder
                 "Summarize review candidate status, key findings, and recommended follow-up (read-only).",
             ChatModeId.AuditSetup =>
                 "Audit `.devagents/setup.json` categories, Context Map coverage, and verification script readiness (read-only).",
+            ChatModeId.AuditSettings =>
+                "Explain inherited vs. overridden settings and agent role configuration (read-only).",
             _ => "Answer the owner's question within this scope's read-only boundary.",
         };
         var switchOptions = availableModes
-            ?.Where(candidate => candidate != mode)
+            ?.Where(candidate => candidate != mode && candidate != ChatModeId.Ask)
             .Select(candidate => candidate.ToString())
             .ToArray() ?? Array.Empty<string>();
         var switchInstruction = switchOptions.Length > 0

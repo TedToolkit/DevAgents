@@ -440,7 +440,7 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.ShowChatSessionLauncher).IsTrue();
             await Assert.That(model.IsChatSessionActive).IsFalse();
             await Assert.That(model.AvailableChatModes.Select(item => item.Id).ToArray())
-                .IsEquivalentTo([ChatModeId.RecentDigest, ChatModeId.Ask, ChatModeId.DraftIssue,]);
+                .IsEquivalentTo([ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.Ask, ChatModeId.DraftIssue,]);
             await Assert.That(model.CanSendChat).IsFalse();
 
             await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.RecentDigest).ConfigureAwait(true);

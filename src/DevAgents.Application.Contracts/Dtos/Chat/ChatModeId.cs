@@ -30,4 +30,6 @@ public enum ChatModeId
     SummarizeFindings = 9,
 
     AuditSetup = 10,
+
+    AuditSettings = 11,
 }

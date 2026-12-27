@@ -311,7 +311,6 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.PreviousQuestion"] = Localization.Chat.PreviousQuestion,
             ["Loc.Chat.NextQuestion"] = Localization.Chat.NextQuestion,
             ["Loc.Chat.ToggleActionDetails"] = Localization.Chat.ToggleActionDetails,
-            ["Loc.Chat.ChooseSessionType"] = Localization.Chat.ChooseSessionType,
             ["Loc.Chat.FinishSessionTip"] = Localization.Chat.FinishSessionTip,
             ["Loc.Chat.SendMessageTip"] = DesktopShortcuts.FormatTooltip(
                 Localization.Chat.SendMessage,

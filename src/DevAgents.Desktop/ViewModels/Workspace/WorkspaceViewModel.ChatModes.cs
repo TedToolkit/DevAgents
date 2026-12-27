@@ -124,7 +124,7 @@ internal sealed partial class WorkspaceViewModel
 
     private void RefreshChatModesForCurrentScope()
     {
-        var definitions = ResolveScopeModeDefinitions();
+        var definitions = FilterByLiveState(ResolveScopeModeDefinitions());
         var key = CurrentConversationKey;
         ChatModeId? savedId = key.IsValid && _chatStore.ActiveSessions.TryGetValue(key, out var activeId)
             ? activeId
@@ -144,18 +144,47 @@ internal sealed partial class WorkspaceViewModel
             savedId = inferred;
         }
 
+        if (savedId is null && _chatModes is not null && definitions.Count == 1 && CanUseChat && key.IsValid)
+        {
+            _chatStore.ActiveSessions[key] = definitions[0].Id;
+            savedId = definitions[0].Id;
+        }
+
         var preferredId = savedId is { } id && definitions.Any(item => item.Id == id)
             ? id
             : (definitions.FirstOrDefault(item => item.IsDefault)?.Id ?? definitions[0].Id);
 
+        var prioritizeBlockers = ChatScope?.TaskId is not null
+            && Browser.SelectedTask?.Status is PreparedTaskStatus.Blocked
+                or PreparedTaskStatus.Paused or PreparedTaskStatus.NeedsConfirmation;
         var options = definitions
-            .OrderByDescending(item => item.ShowAsQuickPreset)
+            .OrderByDescending(item => prioritizeBlockers && item.Id == ChatModeId.ExplainBlockers)
+            .ThenByDescending(item => item.ShowAsQuickPreset)
             .ThenByDescending(item => item.IsDefault)
             .Select(def => CreateModeOption(def, def.Id == preferredId))
             .ToArray();
         AvailableChatModes = options;
         SelectedChatMode = options.FirstOrDefault(item => item.IsSelected) ?? options[0];
         NotifyChatLifecycleChanged();
+    }
+
+    private IReadOnlyList<ChatModeDefinition> FilterByLiveState(IReadOnlyList<ChatModeDefinition> definitions)
+    {
+        if (ChatScope?.TaskId is not null && Browser.SelectedTask is { } selectedTask
+            && selectedTask.Status is PreparedTaskStatus.Done or PreparedTaskStatus.Cancelled)
+        {
+            var filtered = definitions.Where(item => item.Id != ChatModeId.ReviseTask).ToArray();
+            return filtered.Length > 0 ? filtered : definitions;
+        }
+
+        if (ChatScope?.PreparationId is not null && Browser.SelectedPreparation is { } selectedPreparation
+            && selectedPreparation.Request.Status != PreparationStatus.NeedsInput)
+        {
+            var filtered = definitions.Where(item => item.Id != ChatModeId.ClarifyPreparation).ToArray();
+            return filtered.Length > 0 ? filtered : definitions;
+        }
+
+        return definitions;
     }
 
     private IReadOnlyList<ChatModeDefinition> ResolveScopeModeDefinitions()
@@ -307,6 +336,7 @@ internal sealed partial class WorkspaceViewModel
             ChatModeId.ClarifyPreparation => Localization.Chat.ModeClarifyPreparation,
             ChatModeId.SummarizeFindings => Localization.Chat.ModeSummarizeFindings,
             ChatModeId.AuditSetup => Localization.Chat.ModeAuditSetup,
+            ChatModeId.AuditSettings => Localization.Chat.ModeAuditSettings,
             _ => Localization.Chat.ModeAsk,
         };
     }
@@ -325,6 +355,7 @@ internal sealed partial class WorkspaceViewModel
             ChatModeId.ClarifyPreparation => Localization.Chat.ModeClarifyPreparationDesc,
             ChatModeId.SummarizeFindings => Localization.Chat.ModeSummarizeFindingsDesc,
             ChatModeId.AuditSetup => Localization.Chat.ModeAuditSetupDesc,
+            ChatModeId.AuditSettings => Localization.Chat.ModeAuditSettingsDesc,
             _ => Localization.Chat.ModeAskDesc,
         };
     }
@@ -343,6 +374,7 @@ internal sealed partial class WorkspaceViewModel
             ChatModeId.ClarifyPreparation => Localization.Chat.ModeClarifyPreparationPlaceholder,
             ChatModeId.SummarizeFindings => Localization.Chat.ModeSummarizeFindingsPlaceholder,
             ChatModeId.AuditSetup => Localization.Chat.ModeAuditSetupPlaceholder,
+            ChatModeId.AuditSettings => Localization.Chat.ModeAuditSettingsPlaceholder,
             _ => Localization.Chat.ModeAskPlaceholder,
         };
     }
@@ -361,6 +393,7 @@ internal sealed partial class WorkspaceViewModel
             ChatModeId.ClarifyPreparation => MaterialIconKind.CommentQuestionOutline,
             ChatModeId.SummarizeFindings => MaterialIconKind.MagnifyScan,
             ChatModeId.AuditSetup => MaterialIconKind.ShieldCheckOutline,
+            ChatModeId.AuditSettings => MaterialIconKind.TuneVariant,
             _ => MaterialIconKind.MessageTextOutline,
         };
     }

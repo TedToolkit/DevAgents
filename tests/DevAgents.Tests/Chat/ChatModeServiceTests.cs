@@ -96,7 +96,7 @@ internal sealed class ChatModeServiceTests
         await Assert.That(digestSnapshot.Messages[1].Author).IsEqualTo("Harness");
         await Assert.That(digestSnapshot.Messages[1].Text).Contains("Recent Activity Digest");
         await Assert.That(digestSnapshot.Messages[1].Text).Contains(createdTask.Current.Title);
-        await Assert.That(digestSnapshot.Messages[1].SuggestedModeSwitch?.TargetMode).IsEqualTo(ChatModeId.Ask);
+        await Assert.That(digestSnapshot.Messages[1].SuggestedModeSwitch).IsNull();
 
         var blockerSnapshot = await chat.SendModeAsync(
             context with { Tab = null, TaskId = createdTask.Id, },
@@ -118,10 +118,22 @@ internal sealed class ChatModeServiceTests
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(0);
         await Assert.That(setupSnapshot.Messages[^1].Text).Contains("Setup Audit");
 
+        var settingsSnapshot = await chat.SendModeAsync(
+            context with { Tab = ChatTabKind.Settings, },
+            ChatModeId.AuditSettings,
+            null,
+            null,
+            null,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(0);
+        await Assert.That(settingsSnapshot.Messages[^1].Text).Contains("Settings Audit");
+        await Assert.That(settingsSnapshot.Messages[^1].SuggestedModeSwitch).IsNull();
+
         var aggregateSnapshot = await chat.SendAggregateModeAsync(new(), ChatModeId.RecentDigest, null, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(0);
         await Assert.That(aggregateSnapshot.Messages[^1].Text).Contains("Recent Activity Digest");
+        await Assert.That(aggregateSnapshot.Messages[^1].SuggestedModeSwitch).IsNull();
     }
 
     [Test]

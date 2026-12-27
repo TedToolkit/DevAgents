@@ -124,6 +124,15 @@ internal sealed class ChatModeRegistry : IChatModeRegistry
                 IconKey: "ShieldCheckOutline",
                 SlashCommand: "/audit",
                 ContextRecipeSummary: "Local audit of .devagents/setup.json categories, Context Map, and verify script"),
+            [ChatModeId.AuditSettings] = new(
+                ChatModeId.AuditSettings,
+                ChatModeInputRequirement.Optional,
+                ChatModeExecutionKind.Deterministic,
+                IsDefault: false,
+                ShowAsQuickPreset: true,
+                IconKey: "TuneVariant",
+                SlashCommand: "/settings",
+                ContextRecipeSummary: "Local audit of inherited vs. overridden settings for this scope"),
         };
 
     public IReadOnlyList<ChatModeDefinition> GetModes(ChatContext context)
@@ -156,12 +165,19 @@ internal sealed class ChatModeRegistry : IChatModeRegistry
                 ChatModeId.ClarifyPreparation);
         }
 
-        if (context.ReviewId is not null || context.Tab == ChatTabKind.Reviews)
+        if (context.ReviewId is not null)
         {
             return BuildList(
                 supportsIssueDraft
                     ? [ChatModeId.Ask, ChatModeId.SummarizeFindings, ChatModeId.FollowUpIssue,]
                     : [ChatModeId.Ask, ChatModeId.SummarizeFindings,],
+                ChatModeId.Ask);
+        }
+
+        if (context.Tab == ChatTabKind.Reviews)
+        {
+            return BuildList(
+                [ChatModeId.Ask, ChatModeId.RecentDigest,],
                 ChatModeId.Ask);
         }
 
@@ -174,32 +190,36 @@ internal sealed class ChatModeRegistry : IChatModeRegistry
 
         if (context.Tab == ChatTabKind.Settings)
         {
-            return BuildList([ChatModeId.Ask,], ChatModeId.Ask);
+            return BuildList(
+                [ChatModeId.Ask, ChatModeId.AuditSettings,],
+                ChatModeId.Ask);
         }
 
         if (context.Tab == ChatTabKind.Tasks)
         {
             return BuildList(
-                supportsIssueDraft
-                    ? [ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.DraftIssue,]
-                    : [ChatModeId.Ask, ChatModeId.RecentDigest,],
+                [ChatModeId.Ask, ChatModeId.RecentDigest,],
                 ChatModeId.Ask);
         }
 
         // Default / Issues tab
         return BuildList(
             supportsIssueDraft
-                ? [ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.DraftIssue,]
-                : [ChatModeId.Ask, ChatModeId.RecentDigest,],
+                ? [ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.DraftIssue,]
+                : [ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage,],
             ChatModeId.Ask);
     }
 
     public IReadOnlyList<ChatModeDefinition> GetAggregateModes(AggregateChatScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return BuildList(
-            [ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage,],
-            ChatModeId.Ask);
+        return scope.Tab switch
+        {
+            ChatTabKind.Tasks => BuildList([ChatModeId.Ask, ChatModeId.RecentDigest,], ChatModeId.Ask),
+            ChatTabKind.Reviews => BuildList([ChatModeId.Ask, ChatModeId.RecentDigest,], ChatModeId.Ask),
+            ChatTabKind.Settings => BuildList([ChatModeId.Ask, ChatModeId.AuditSettings,], ChatModeId.Ask),
+            _ => BuildList([ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage,], ChatModeId.Ask),
+        };
     }
 
     public ChatModeDefinition ResolveDefault(ChatContext context)

@@ -72,22 +72,26 @@ internal sealed partial class ChatService
                 if (mode == ChatModeId.RecentDigest)
                 {
                     var digest = await BuildAggregateRecentDigestAsync(scope, cancellationToken).ConfigureAwait(false);
-                    var suggestion = trimmed is null
-                        ? new ChatModeSwitchSuggestion(
-                            ChatModeId.Ask,
-                            "Ask AI to prioritize or suggest next steps from this digest.",
-                            "Based on the recent digest above, what should I focus on next?")
-                        : null;
-                    await AppendAggregateAsync(claim, Message(
-                            "Harness",
-                            digest,
-                            modeId: mode,
-                            suggestedModeSwitch: suggestion),
-                        cancellationToken).ConfigureAwait(false);
+                    await AppendAggregateAsync(claim, Message("Harness", digest, modeId: mode), cancellationToken)
+                        .ConfigureAwait(false);
                     if (trimmed is not null)
                     {
                         await RunAggregateAiTurnAsync(claim, scope, mode,
                                 $"Recent digest:\n{digest}\n\nOwner request: {trimmed}", cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                }
+                else if (mode == ChatModeId.AuditSettings)
+                {
+                    var settingsScope = new WorkspaceSettingsScope(scope.WorkspacePath,
+                        Server: scope.Server, NamespacePath: scope.GroupPath);
+                    var digest = await BuildScopeSettingsAuditDigestAsync(settingsScope, cancellationToken).ConfigureAwait(false);
+                    await AppendAggregateAsync(claim, Message("Harness", digest, modeId: mode), cancellationToken)
+                        .ConfigureAwait(false);
+                    if (trimmed is not null)
+                    {
+                        await RunAggregateAiTurnAsync(claim, scope, mode,
+                                $"Deterministic Settings audit:\n{digest}\n\nOwner request: {trimmed}", cancellationToken)
                             .ConfigureAwait(false);
                     }
                 }
