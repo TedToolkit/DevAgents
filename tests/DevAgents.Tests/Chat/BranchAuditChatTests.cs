@@ -366,4 +366,140 @@ internal sealed class BranchAuditChatTests
         await Assert.That(parsedConfirm.MaterializeRequested).IsTrue();
         await Assert.That(parsedConfirm.SelectedKeys).IsEquivalentTo(["A1",]);
     }
+
+    [Test]
+    public async Task ClosingAuditBranchSessionArchivesAllCreatedRuntimeSessionsAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var stateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var context = new ChatContext(stateId, project, Tab: ChatTabKind.Issues);
+
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
+        var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
+        var managedIssues = new FileManagedIssueRepository();
+        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        var chat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(Path.Combine(workspace.Root, "chatstate")),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new SimulatedGitHubIssuePublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService),
+            publicationOptions: Options.Create(new ChatPublicationOptions() { SimulateIssuePublication = true, }));
+
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            SessionId = "audit-sess-1",
+            ProfileDirectory = "profile-1",
+            FinalResponse = """
+                {
+                  "action": "present_plan",
+                  "summary": "Found 1 item.",
+                  "candidates": [
+                    {
+                      "key": "A1",
+                      "category": "Architecture",
+                      "severity": "High",
+                      "title": "Fix layering boundary",
+                      "problem": "Layering leak.",
+                      "evidence": ["src/App.cs"],
+                      "proposedScope": "Isolate service.",
+                      "existingIssueNumber": null,
+                      "recommended": true
+                    }
+                  ],
+                  "selectedKeys": [],
+                  "followUpQuestion": "Confirm?"
+                }
+                """,
+        };
+
+        await chat.SendModeAsync(context, ChatModeId.AuditBranch, null, null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            SessionId = "audit-sess-2",
+            ProfileDirectory = "profile-1",
+            FinalResponse = """
+                {
+                  "drafts": [
+                    {
+                      "key": "A1",
+                      "title": "Fix layering boundary",
+                      "body": "## Evidence\nsrc/App.cs\n\n## Acceptance\n- Boundary enforced.",
+                      "existingIssueNumber": null
+                    }
+                  ]
+                }
+                """,
+        };
+
+        var stage2 = await chat.SendModeAsync(
+                context,
+                ChatModeId.AuditBranch,
+                "A1: Fix layering boundary",
+                null,
+                null,
+                CancellationToken.None)
+            .ConfigureAwait(false);
+        await chat.DecideAsync(context, stage2.Decisions[0].Id, stage2.Decisions[0].Revision, approve: false, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await chat.ClearAsync(context, CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(runtimeFixture.ArchivedSessions).Contains("audit-sess-1");
+        await Assert.That(runtimeFixture.ArchivedSessions).Contains("audit-sess-2");
+        await Assert.That(runtimeFixture.ArchivedSessionDetails).Contains(("audit-sess-1", "profile-1"));
+        await Assert.That(runtimeFixture.ArchivedSessionDetails).Contains(("audit-sess-2", "profile-1"));
+    }
+
+    [Test]
+    public async Task AuditBranchArchivesUnpersistedSessionWhenPlanParsingFailsAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var stateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var context = new ChatContext(stateId, project, Tab: ChatTabKind.Issues);
+
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            SessionId = "audit-bad-sess",
+            ProfileDirectory = "profile-1",
+            FinalResponse = "not valid json",
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
+        var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
+        var managedIssues = new FileManagedIssueRepository();
+        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        var chat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(Path.Combine(workspace.Root, "chatstate")),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new SimulatedGitHubIssuePublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            chat.SendModeAsync(context, ChatModeId.AuditBranch, null, null, null, CancellationToken.None));
+
+        await Assert.That(runtimeFixture.ArchivedSessions).Contains("audit-bad-sess");
+    }
 }
