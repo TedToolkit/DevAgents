@@ -24,7 +24,6 @@ namespace DevAgents.Infrastructure.Agents;
 
 [Singleton<IAgentRuntime>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
 public sealed class AcpAgentRuntime(
-    AcpRuntimeOptions options,
     TimeProvider time,
     IEngineeringToolLocator tools,
     IOptions<AgentRuntimeOptions>? runtimeOptions = null) : IAgentRuntime
@@ -558,7 +557,8 @@ public sealed class AcpAgentRuntime(
     private static Process StartProcess(
         RuntimeAccountProfile profile, string workingDirectory, string? credentialVariable)
     {
-        var startInfo = new ProcessStartInfo(profile.Executable!)
+        var resolvedExecutable = ResolveExecutable(profile.Executable!);
+        var startInfo = new ProcessStartInfo(resolvedExecutable)
         {
             WorkingDirectory = Directory.Exists(workingDirectory) ? workingDirectory : Environment.CurrentDirectory,
             UseShellExecute = false,
@@ -638,9 +638,89 @@ public sealed class AcpAgentRuntime(
             diagnostic);
     }
 
+    internal static string ResolveExecutable(string executable, string? pathOverride = null)
+    {
+        var trimmed = executable.Trim();
+        if (Path.IsPathFullyQualified(trimmed))
+        {
+            if (File.Exists(trimmed))
+            {
+                return trimmed;
+            }
+
+            if (OperatingSystem.IsWindows() && !Path.HasExtension(trimmed))
+            {
+                foreach (var ext in new[] { ".exe", ".cmd", ".bat", })
+                {
+                    var candidate = trimmed + ext;
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+
+            throw new FileNotFoundException($"ACP executable '{trimmed}' was not found.", trimmed);
+        }
+
+        string[] names = OperatingSystem.IsWindows() && !Path.HasExtension(trimmed)
+            ? [trimmed, $"{trimmed}.exe", $"{trimmed}.cmd", $"{trimmed}.bat",]
+            : [trimmed,];
+
+        foreach (var directory in GetSearchDirectories(pathOverride))
+        {
+            foreach (var name in names)
+            {
+                var candidate = Path.Combine(directory, name);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return trimmed;
+    }
+
+    private static List<string> GetSearchDirectories(string? pathOverride)
+    {
+        var directories = new List<string>();
+        var path = pathOverride ?? Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            foreach (var entry in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var dir = entry.Trim().Trim('"');
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    directories.Add(dir);
+                }
+            }
+        }
+
+        if (!OperatingSystem.IsWindows() || pathOverride is not null)
+        {
+            return directories;
+        }
+
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        if (!string.IsNullOrWhiteSpace(appData))
+        {
+            directories.Add(Path.Combine(appData, "npm"));
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            directories.Add(Path.Combine(localAppData, "npm"));
+        }
+
+        return directories;
+    }
+
     private string? FindPassenger()
     {
-        return options.PassengerExecutableOverride ?? tools.FindPassenger();
+        return tools.FindPassenger();
     }
 
     private RuntimeSnapshot Unavailable(

@@ -554,7 +554,7 @@
                                                                         Command="{Binding ApplyAcpPresetCommand}"
                                                                         CommandParameter="custom" />
                                                             </StackPanel>
-                                                            <controls:CommandBlock Label="Terminal" Command="npm install -g pi-acp"
+                                                            <controls:CommandBlock Label="Terminal" Command="npm install -g @earendil-works/pi-coding-agent pi-acp"
                                                                                    IsVisible="{Binding IsAcpPiPreset}" />
                                                             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                                                                 <StackPanel Spacing="4">

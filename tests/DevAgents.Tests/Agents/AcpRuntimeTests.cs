@@ -261,7 +261,6 @@ internal sealed class AcpRuntimeTests
                 Arguments: ["-NoProfile", "-NonInteractive", "-File", scriptPath,],
                 UserManagedBillingAcknowledged: true);
             var runtime = new AcpAgentRuntime(
-                new AcpRuntimeOptions(),
                 new RuntimeTestClock(RuntimeFixture.ObservedAt),
                 new StubPassenger());
 
@@ -315,6 +314,29 @@ internal sealed class AcpRuntimeTests
         finally
         {
             Environment.SetEnvironmentVariable("GITHUB_TOKEN", previousToken);
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task ResolveExecutableFindsShimOnSearchPathAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"acp-path-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var shimName = OperatingSystem.IsWindows() ? "pi-acp.cmd" : "pi-acp";
+            var shimPath = Path.Combine(tempDir, shimName);
+            await File.WriteAllTextAsync(shimPath, "@echo off\r\n").ConfigureAwait(false);
+
+            var resolved = AcpAgentRuntime.ResolveExecutable("pi-acp", tempDir);
+            await Assert.That(resolved).IsEqualTo(shimPath);
+        }
+        finally
+        {
             if (Directory.Exists(tempDir))
             {
                 Directory.Delete(tempDir, true);

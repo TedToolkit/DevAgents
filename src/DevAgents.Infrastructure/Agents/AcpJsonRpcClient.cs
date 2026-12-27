@@ -199,22 +199,30 @@ internal sealed class AcpJsonRpcClient : IAsyncDisposable
                 && OnPermissionRequest is { } handler)
             {
                 var outcome = await handler(requestParams).ConfigureAwait(false);
-                var responseJson = JsonSerializer.Serialize(
-                    new AcpProtocolModels.JsonRpcResponse<AcpProtocolModels.PermissionResponse>("2.0", idElement, outcome),
-                    AcpJsonContext.Default.JsonRpcResponsePermissionResponse);
-                await WriteLineAsync(responseJson, CancellationToken.None).ConfigureAwait(false);
+                await WriteResponseAsync(idElement, outcome, result: outcome, error: null,
+                    AcpJsonContext.Default.JsonRpcResponsePermissionResponse).ConfigureAwait(false);
             }
             else
             {
-                var unsupportedJson = JsonSerializer.Serialize(
-                    new AcpProtocolModels.JsonRpcResponse<AcpProtocolModels.EmptyObject>(
-                        "2.0",
-                        idElement,
-                        Error: new AcpProtocolModels.JsonRpcError(-32601, $"Method '{method}' is not enabled in DevAgents client.")),
-                    AcpJsonContext.Default.JsonRpcResponseEmptyObject);
-                await WriteLineAsync(unsupportedJson, CancellationToken.None).ConfigureAwait(false);
+                await WriteResponseAsync(idElement, default(AcpProtocolModels.EmptyObject), result: null,
+                    new AcpProtocolModels.JsonRpcError(-32601, $"Method '{method}' is not enabled in DevAgents client."),
+                    AcpJsonContext.Default.JsonRpcResponseEmptyObject).ConfigureAwait(false);
             }
         }
+    }
+
+    private Task WriteResponseAsync<TResult>(
+        in JsonElement idElement,
+        TResult? dummy,
+        TResult? result,
+        AcpProtocolModels.JsonRpcError? error,
+        JsonTypeInfo<AcpProtocolModels.JsonRpcResponse<TResult>> typeInfo)
+    {
+        _ = dummy;
+        var json = JsonSerializer.Serialize(
+            new AcpProtocolModels.JsonRpcResponse<TResult>("2.0", idElement, result, error),
+            typeInfo);
+        return WriteLineAsync(json, CancellationToken.None);
     }
 
     public async ValueTask DisposeAsync()

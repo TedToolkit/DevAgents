@@ -64,8 +64,7 @@ internal static class DevAgentsComposition
         TimeProvider? time = null,
         AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null,
         GeminiRuntimeOptions? gemini = null, UpdateFeedOptions? updates = null, IConfiguration? configuration = null,
-        bool previewTasks = false, bool enableFileLogging = false, bool validateOnBuild = true,
-        AcpRuntimeOptions? acp = null)
+        bool previewTasks = false, bool enableFileLogging = false, bool validateOnBuild = true)
     {
         var stateRoot = Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!;
         var config = configuration ?? new ConfigurationBuilder().Build();
@@ -86,7 +85,6 @@ internal static class DevAgentsComposition
         services.Configure<FileLockOptions>(config.GetSection(FileLockOptions.SECTION_NAME));
         services.AddSingleton(runtime);
         services.AddSingleton(gemini ?? new());
-        services.AddSingleton(acp ?? new());
         services.AddSingleton(preferences);
         services.AddSingleton(appearanceOptions);
         services.AddSingleton(new DesktopPreferenceStoreOptions(Path.Combine(stateRoot, "desktop.json")));
