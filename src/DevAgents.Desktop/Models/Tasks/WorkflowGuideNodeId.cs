@@ -28,8 +28,4 @@ internal enum WorkflowGuideNodeId
     Verification = 8,
 
     Review = 9,
-
-    Delivery = 10,
-
-    ReportDelivery = 11,
 }

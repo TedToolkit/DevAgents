@@ -624,9 +624,7 @@ internal sealed class WorkflowAndUiRegressionTests
         {
             var snap = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
             finalTask = snap.Tasks.Single(t => t.Id == created.Id);
-            var deliveryStage = finalTask.WorkflowRevisions?[^1].Stages
-                .FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Delivery);
-            if (deliveryStage?.Attempts.Any(a => a.State == TaskWorkflowAttemptState.Passed) == true)
+            if (finalTask.IsDone)
             {
                 break;
             }
@@ -635,10 +633,10 @@ internal sealed class WorkflowAndUiRegressionTests
         }
 
         await Assert.That(finalTask).IsNotNull();
-        var finalDelivery = finalTask!.WorkflowRevisions?[^1].Stages
-            .FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Delivery);
-        await Assert.That(finalDelivery).IsNotNull();
-        await Assert.That(finalDelivery!.Attempts.Any(a => a.State == TaskWorkflowAttemptState.Passed)).IsTrue();
+        await Assert.That(finalTask!.IsDone).IsTrue();
+        await Assert.That(finalTask.Delivery).IsNotNull();
+        await Assert.That(finalTask.WorkflowRevisions?[^1].Stages
+            .Any(s => s.Kind == TaskWorkflowStageKind.Delivery)).IsFalse();
         await Assert.That(sawDeliveryBeforeApproval).IsFalse();
         await Assert.That(authorRound).IsEqualTo(2);
         await Assert.That(reviewRound).IsEqualTo(2);
@@ -647,6 +645,77 @@ internal sealed class WorkflowAndUiRegressionTests
         await Assert.That(reviewPrompts[1].ResumeSessionId).IsEqualTo("rev-sess-1");
         await Assert.That(runtimeFixture.ArchivedSessions).Contains("author-sess-1");
         await Assert.That(runtimeFixture.ArchivedSessions).Contains("rev-sess-1");
+    }
+
+    [Test]
+    public async Task TaskListRowUsesFlatTitleButtonAndReconcilesInPlaceByKeyAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var row = new DevAgents.Desktop.Views.TaskListRow();
+            var button = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.Button>(
+                row, "TaskTitleButton");
+            var title = Avalonia.Controls.NameScopeExtensions.Find<DevAgents.Desktop.Views.MarkdownTitle>(
+                row, "TaskListTitle");
+            await Assert.That(button).IsNotNull();
+            await Assert.That(title).IsNotNull();
+            await Assert.That(button!.Classes.Contains("issueTitle")).IsTrue();
+            await Assert.That(DevAgents.Desktop.Services.TrimmedTextTooltip.GetAutoText(title!)).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+
+        var def1 = new TaskDefinition(
+            1, "Documentation", "First task", "Objective", "Context", [], [], [], "main", "Deliver", [], [], "abc1234");
+        var def2 = new TaskDefinition(
+            1, "Documentation", "Second task", "Objective", "Context", [], [], [], "main", "Deliver", [], [], "abc1234");
+        var row1 = new TaskOverview(new PreparedTask(1, [def1,]), PreparedTaskStatus.Ready, null);
+        var row2 = new TaskOverview(new PreparedTask(2, [def2,]), PreparedTaskStatus.Ready, null);
+        var updatedRow1 = new TaskOverview(new PreparedTask(1, [def1,]), PreparedTaskStatus.Delivering, "Queued");
+
+        var collection = new System.Collections.ObjectModel.ObservableCollection<TaskOverview>() { row1, row2, };
+        DevAgents.Desktop.Services.WorkspaceNavigationBuilder.ReconcileByKey(
+            collection,
+            [updatedRow1, row2,],
+            item => (item.Task.Id, item.Task.PreviewNumber));
+
+        await Assert.That(collection.Count).IsEqualTo(2);
+        await Assert.That(collection[0]).IsSameReferenceAs(updatedRow1);
+        await Assert.That(collection[1]).IsSameReferenceAs(row2);
+    }
+
+    [Test]
+    public async Task WorkflowViewRendersHumanReplyBubbleAndNeedsInputComposerAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var humanAttempt = new TaskWorkflowAttempt(
+            2,
+            TaskWorkflowAttemptState.ChangesRequested,
+            TaskWorkflowActor.Human,
+            now,
+            now,
+            "abc1234",
+            "Prefer this task's behavior",
+            []);
+        var item = new DevAgents.Desktop.ViewModels.TaskWorkflowAttemptItem(humanAttempt, totalAttempts: 2);
+        await Assert.That(item.IsHuman).IsTrue();
+        await Assert.That(item.IsAgent).IsFalse();
+        await Assert.That(item.IsHarness).IsFalse();
+        await Assert.That(item.SummaryText).IsEqualTo("Prefer this task's behavior");
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var view = new DevAgents.Desktop.Views.TaskWorkflowView();
+            var composer = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.Border>(
+                view, "WorkflowNeedsInputComposer");
+            var inputBox = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.TextBox>(
+                view, "WorkflowNeedsInputBox");
+            var sendButton = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.Button>(
+                view, "WorkflowNeedsInputSendButton");
+            await Assert.That(composer).IsNotNull();
+            await Assert.That(inputBox).IsNotNull();
+            await Assert.That(sendButton).IsNotNull();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     [Test]

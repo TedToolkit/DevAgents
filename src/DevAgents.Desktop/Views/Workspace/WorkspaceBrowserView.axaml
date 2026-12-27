@@ -262,7 +262,7 @@
                                                     ToolTip.Tip="{Binding Issue.Title}" services:TrimmedTextTooltip.Enabled="True"
                                                     AutomationProperties.Name="{Binding Issue.Title}">
                                                 <views:MarkdownTitle x:Name="IssueListTitle" Markdown="{Binding Issue.Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="Bold"
-                                                                     MaxWidth="{Binding #IssueTitleButton.Bounds.Width}" />
+                                                                     services:TrimmedTextTooltip.AutoText="False" />
                                             </Button>
                                             <StackPanel Grid.Column="1" x:Name="IssueAnnotationIndicator" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
                                                         IsVisible="{Binding #IssueAnnotationCount.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -767,6 +767,20 @@
                                     <ComboBox x:Name="DefaultDeliveryModeSelector" ItemsSource="{Binding DefaultDeliveryModeOptions}"
                                               SelectedIndex="{Binding DefaultDeliveryModeIndex, Mode=TwoWay}"
                                               IsEnabled="{Binding CanEditDefaultDeliveryMode}" HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeleteRemoteBranchAfterMergeInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMerge}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMergeDescription}"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDeleteRemoteBranchAfterMerge, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <CheckBox x:Name="DeleteRemoteBranchAfterMergeCheckBox"
+                                              IsChecked="{Binding DeleteRemoteBranchAfterMerge, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDeleteRemoteBranchAfterMerge}"
+                                              HorizontalAlignment="Right"
+                                              AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMerge}" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
                             <views:InheritedSettingRow x:Name="OutputLanguageInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.OutputLanguage}"

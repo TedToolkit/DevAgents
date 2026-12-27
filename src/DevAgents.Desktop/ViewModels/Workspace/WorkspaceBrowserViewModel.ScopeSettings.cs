@@ -76,6 +76,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool InheritDeleteRemoteBranchAfterMerge
+    {
+        get
+        {
+            return ScopeSettings.InheritDeleteRemoteBranchAfterMerge;
+        }
+
+        set
+        {
+            ScopeSettings.InheritDeleteRemoteBranchAfterMerge = value;
+        }
+    }
+
     public bool InheritOutputLanguage
     {
         get
@@ -125,6 +138,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         set
         {
             ScopeSettings.DefaultDeliveryMode = value;
+        }
+    }
+
+    public bool DeleteRemoteBranchAfterMerge
+    {
+        get
+        {
+            return ScopeSettings.DeleteRemoteBranchAfterMerge;
+        }
+
+        set
+        {
+            ScopeSettings.DeleteRemoteBranchAfterMerge = value;
         }
     }
 
@@ -255,6 +281,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return ScopeSettings.CanEditDefaultDeliveryMode;
+        }
+    }
+
+    public bool CanEditDeleteRemoteBranchAfterMerge
+    {
+        get
+        {
+            return ScopeSettings.CanEditDeleteRemoteBranchAfterMerge;
         }
     }
 

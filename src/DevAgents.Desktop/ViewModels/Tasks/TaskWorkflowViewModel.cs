@@ -232,13 +232,6 @@ internal sealed partial class TaskWorkflowViewModel : ObservableObject, IDisposa
                 }).ToArray()));
         }
 
-        var delivery = after.Where(stage => stage.Kind == TaskWorkflowStageKind.Delivery).ToArray();
-        if (delivery.Length > 0)
-        {
-            groups.Add(new(-2, Localization.Tasks.Delivery, Localization.Tasks.StageDescDelivery,
-                delivery.Select(stage => new TaskWorkflowStageItem(stage, profile: workflow.Profile)).ToArray()));
-        }
-
         var selectedId = SelectedWorkflowStage?.Stage.Id;
         var selectedGroupId = SelectedWorkflowGroup?.Id;
         var collapsed = WorkflowGroups.Where(item => !item.IsExpanded).Select(item => item.Id).ToHashSet();
@@ -251,7 +244,11 @@ internal sealed partial class TaskWorkflowViewModel : ObservableObject, IDisposa
         SelectedWorkflowGroup = groups.FirstOrDefault(item => item.Id == selectedGroupId);
         var stages = groups.SelectMany(item => item.Stages).ToArray();
         SelectedWorkflowStage = SelectedWorkflowGroup is null
-            ? stages.FirstOrDefault(item => item.Stage.Id == selectedId) ?? stages.FirstOrDefault() : null;
+            ? stages.FirstOrDefault(item => item.Stage.Id == selectedId)
+                ?? stages.FirstOrDefault(item => item.Stage.Attempts.Count > 0
+                    && item.Stage.Attempts[^1].State == TaskWorkflowAttemptState.NeedsInput)
+                ?? stages.FirstOrDefault()
+            : null;
     }
 
     partial void OnSelectedWorkflowStageChanged(TaskWorkflowStageItem? oldValue, TaskWorkflowStageItem? newValue)

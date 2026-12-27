@@ -159,5 +159,22 @@ public interface ITaskService
     {
         return cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
     }
+
+    Task RefreshOpenDeliveriesAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
+    }
+
+    Task RespondToNeedsInputAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        int id,
+        string guidance,
+        CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken)
+            : Task.FromException(new NotSupportedException("Responding to workflow input requests is unavailable."));
+    }
 #pragma warning restore RCS1231
 }

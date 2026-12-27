@@ -450,22 +450,39 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,8,4">
                     <StackPanel Spacing="14">
                         <Border Classes="panel" Padding="14">
-                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="8">
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryBranch}" Classes="muted" />
-                                <SelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedTaskDelivery.BranchName}" FontWeight="SemiBold" />
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryPullRequest}" Classes="muted"
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="8">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryStatus}" Classes="muted"
+                                    VerticalAlignment="Center" />
+                                <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DeliveryPhaseText}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding SelectedTaskDelivery.StatusMessage}" Classes="muted" TextWrapping="Wrap"
+                                            IsVisible="{Binding SelectedTaskDelivery.StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Classes="breadcrumb" Padding="8,4"
+                                        Command="{Binding RefreshDeliveryStatusCommand}"
+                                        IsVisible="{Binding CanRefreshDeliveryStatus}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <icons:MaterialIcon Kind="Refresh" Width="14" Height="14" />
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryRefresh}" FontSize="12" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryBranch}" Classes="muted" />
+                                <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedTaskDelivery.BranchName}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryPullRequest}" Classes="muted"
                                     IsVisible="{Binding SelectedTaskDelivery.PullRequestUrl, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                <Button Grid.Row="1" Grid.Column="1" Classes="breadcrumb" Padding="0" HorizontalAlignment="Left"
+                                <Button Grid.Row="2" Grid.Column="1" Classes="breadcrumb" Padding="0" HorizontalAlignment="Left"
                                     IsVisible="{Binding SelectedTaskDelivery.PullRequestUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
                                     Command="{Binding OpenDeliveryPullRequestCommand}">
                                     <TextBlock Text="{Binding SelectedTaskDelivery.PullRequestUrl}" Foreground="{DynamicResource LinkBrush}" />
                                 </Button>
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryCommit}" Classes="muted"
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryCommit}" Classes="muted"
                                     IsVisible="{Binding SelectedTaskDelivery.LastCommitSha, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedTaskDelivery.LastCommitSha}"
+                                <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedTaskDelivery.LastCommitSha}"
                                     IsVisible="{Binding SelectedTaskDelivery.LastCommitSha, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTotalDuration}" Classes="muted" />
-                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DeliveryTotalDurationText}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTotalDuration}" Classes="muted" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DeliveryTotalDurationText}" FontWeight="SemiBold" />
                             </Grid>
                         </Border>
                         <views:MarkdownDocumentView Markdown="{Binding SelectedTaskDelivery.SummaryMarkdown}"

@@ -221,6 +221,7 @@ internal sealed partial class TaskStatusDiagramView : UserControl
             TaskDisplayStatus.Queued => Localization.Tasks.StatusFlowQueued,
             TaskDisplayStatus.Blocked => Localization.Tasks.StatusFlowBlocked,
             TaskDisplayStatus.Running => Localization.Tasks.StatusFlowRunning,
+            TaskDisplayStatus.Delivering => Localization.Tasks.StatusFlowDelivering,
             TaskDisplayStatus.NeedsInput => Localization.Tasks.StatusFlowNeedsInput,
             TaskDisplayStatus.Paused => Localization.Tasks.StatusFlowPaused,
             TaskDisplayStatus.Failed => Localization.Tasks.StatusFlowFailed,
@@ -249,7 +250,7 @@ internal sealed partial class TaskStatusDiagramView : UserControl
                 $"{Localization.Tasks.Start} → {Localization.Tasks.QueuedStatus}"
                 + $"  ·  {Localization.Tasks.Pause} → {Localization.Tasks.Paused}"
                 + $"  ·  {Localization.Tasks.CancelTask} → {Localization.Tasks.Cancelled}",
-            TaskDisplayStatus.Queued or TaskDisplayStatus.Running or TaskDisplayStatus.NeedsInput =>
+            TaskDisplayStatus.Queued or TaskDisplayStatus.Running or TaskDisplayStatus.Delivering or TaskDisplayStatus.NeedsInput =>
                 $"{Localization.Tasks.Pause} → {Localization.Tasks.Paused}"
                 + $"  ·  {Localization.Tasks.CancelTask} → {Localization.Tasks.Cancelled}",
             _ => "",

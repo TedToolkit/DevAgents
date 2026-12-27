@@ -354,22 +354,6 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
                 Localization.Tasks.WorkflowActorReviewerFull,
                 Localization.Tasks.StageDescReview,
                 Localization.Tasks.WorkflowNodeDetailsReview),
-            WorkflowGuideNodeId.Delivery => new(
-                Localization.Tasks.Delivery,
-                MaterialIconKind.SourcePull,
-                true,
-                Localization.Tasks.WorkflowActorHarness,
-                Localization.Tasks.WorkflowActorHarnessFull,
-                Localization.Tasks.StageDescDelivery,
-                Localization.Tasks.WorkflowNodeDetailsDelivery),
-            WorkflowGuideNodeId.ReportDelivery => new(
-                Localization.Tasks.Delivery,
-                MaterialIconKind.SourcePull,
-                true,
-                Localization.Tasks.WorkflowActorHarness,
-                Localization.Tasks.WorkflowActorHarnessFull,
-                Localization.Tasks.WorkflowNodeDescReportDelivery,
-                Localization.Tasks.WorkflowNodeDetailsReportDelivery),
             _ => throw new ArgumentOutOfRangeException(nameof(node), node, "Unknown workflow guide node."),
         };
     }

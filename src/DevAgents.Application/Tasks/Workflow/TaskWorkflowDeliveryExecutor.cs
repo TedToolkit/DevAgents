@@ -7,7 +7,6 @@
 
 using DevAgents.Agents;
 using DevAgents.Agents.Planning;
-using DevAgents.Application.Activity;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Workspaces;
 
@@ -20,11 +19,9 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
     ITaskWorktreeManager worktrees,
     ITaskDeliveryPublisher? deliveryPublisher,
     TaskWorkflowStateStore stateStore,
+    TargetBranchDeliveryCoordinator gatekeeper,
     TimeProvider time,
-    ILogger? logger,
-    Action<Guid, RepositoryIdentity, int, string?, string?> raiseStateChanged,
-    Func<Guid, RepositoryIdentity, PreparedTask, AgentActivityRole, AgentActivityEventKind,
-        AgentActivityAttention, string?, CancellationToken, Task> publishActivity)
+    ILogger? logger)
 {
     public async Task<PreparedTask> EnsureInitialDraftPullRequestAsync(
         Guid projectStateId,
@@ -40,7 +37,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         var effectiveMode = ResolveDeliveryMode(project, task);
         var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, task.Current.Revision);
 
-        if (profile == TaskWorkflowProfile.Investigation || effectiveMode != TaskDeliveryMode.PullRequest
+        if (profile == TaskWorkflowProfile.Investigation || !IsPullRequestMode(effectiveMode)
             || deliveryPublisher is null)
         {
             var localRecord = task.Delivery ?? new(
@@ -51,7 +48,9 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 State: "InProgress",
                 LastCommitSha: baseCommitSha,
                 TotalDurationSeconds: totalSeconds,
-                UpdatedAt: time.GetUtcNow());
+                UpdatedAt: time.GetUtcNow(),
+                BaseCommitSha: baseCommitSha,
+                DeliveryPhase: TaskDeliveryPhases.IN_PROGRESS);
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, localRecord, cancellationToken).ConfigureAwait(false);
         }
@@ -72,15 +71,29 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 State: "LocalBranch",
                 LastCommitSha: baseCommitSha,
                 TotalDurationSeconds: totalSeconds,
-                UpdatedAt: time.GetUtcNow());
+                UpdatedAt: time.GetUtcNow(),
+                BaseCommitSha: baseCommitSha,
+                DeliveryPhase: TaskDeliveryPhases.LOCAL_BRANCH);
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, offlineRecord, cancellationToken).ConfigureAwait(false);
         }
 
         try
         {
+            var assignedIssueIds = task.Delivery?.AssignedSourceIssueIds;
+            var sourceIssueIds = task.Current.Sources
+                .Select(source => source.Source.IssueId)
+                .Where(id => id > 0)
+                .Distinct()
+                .ToArray();
+            if (sourceIssueIds.Length > 0 && (assignedIssueIds is null || assignedIssueIds.Count == 0))
+            {
+                assignedIssueIds = await deliveryPublisher.AssignSourceIssuesToSelfAsync(
+                    project, sourceIssueIds, token, cancellationToken).ConfigureAwait(false);
+            }
+
             var draftCommitSha = await worktrees.CreateInitialCommitIfNeededAsync(
-                worktreePath, baseCommitSha, $"chore(task-&{task.Id}): initialize workflow branch", cancellationToken)
+                worktreePath, baseCommitSha, $"chore(task-&{task.Id}): initialize workflow branch [skip ci]", cancellationToken)
                 .ConfigureAwait(false);
             await worktrees.PushBranchAsync(worktreePath, branchName, token, project.Provider, cancellationToken)
                 .ConfigureAwait(false);
@@ -95,7 +108,8 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                     task.Current.TargetBranch,
                     task.Current.Title,
                     body,
-                    task.Delivery?.PullRequestNumber),
+                    task.Delivery?.PullRequestNumber,
+                    AssignToSelf: true),
                 token,
                 cancellationToken).ConfigureAwait(false);
 
@@ -110,7 +124,10 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 draftCommitSha,
                 totalSeconds,
                 body,
-                time.GetUtcNow());
+                time.GetUtcNow(),
+                BaseCommitSha: baseCommitSha,
+                DeliveryPhase: TaskDeliveryPhases.DRAFT_CREATED,
+                AssignedSourceIssueIds: assignedIssueIds);
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
         }
@@ -129,127 +146,181 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 State: "LocalBranch",
                 LastCommitSha: baseCommitSha,
                 TotalDurationSeconds: totalSeconds,
-                UpdatedAt: time.GetUtcNow());
+                UpdatedAt: time.GetUtcNow(),
+                BaseCommitSha: baseCommitSha,
+                DeliveryPhase: TaskDeliveryPhases.LOCAL_BRANCH,
+                StatusMessage: $"Draft PR skipped (local branch fallback): {ex.Message}");
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, fallbackRecord, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    public async Task ExecuteDeliveryStageAsync(
+#pragma warning disable RCS1231 // Async method cannot take an in parameter.
+    public Task<TaskIntegrationOutcome> ExecuteDeliveryAsync(
         Guid projectStateId,
         RepositoryIdentity project,
         string checkout,
         TaskWorktreeHandle worktree,
         PreparedTask task,
         TaskWorkflowRevision workflow,
-        TaskWorkflowStage deliveryStage,
         string branchName,
         TaskWorkflowProfile profile,
+        ProjectSetupObservation? setup,
+        IReadOnlyList<string> scopePaths,
+        CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        return gatekeeper.IntegrateAsync(
+            projectStateId, project, checkout, worktree, task, workflow,
+            branchName, profile, setup, scopePaths, cancellationToken);
+    }
+
+    public async Task ReconcileOpenPullRequestsAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        ITaskRepository store,
+        Func<int, bool>? isTaskActive,
         CancellationToken cancellationToken)
     {
-        var candidateSha = await worktrees.ResolveHeadShaAsync(worktree.WorktreePath, worktree.BaseCommitSha, cancellationToken)
-            .ConfigureAwait(false);
-        workflow = await stateStore.AppendAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-            new TaskWorkflowAttempt(
-                deliveryStage.Attempts.Count + 1,
-                TaskWorkflowAttemptState.Running,
-                TaskWorkflowActor.Harness,
-                time.GetUtcNow(),
-                null,
-                candidateSha,
-                "Finalizing delivery and timing summary.",
-                []),
-            cancellationToken).ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, "Finalizing delivery...");
+        if (deliveryPublisher is null)
+        {
+            return;
+        }
 
-        var effectiveMode = ResolveDeliveryMode(project, task);
-        var diffStat = await worktrees.GetDiffStatAsync(worktree.WorktreePath, worktree.BaseCommitSha, cancellationToken)
-            .ConfigureAwait(false);
+        var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        var pending = data.Tasks
+            .Where(t => !t.IsArchived
+                && t.Delivery is { PullRequestNumber: > 0, }
+                && (string.Equals(t.Delivery.DeliveryPhase, TaskDeliveryPhases.READY_FOR_REVIEW, StringComparison.Ordinal)
+                    || (string.Equals(t.Delivery.DeliveryPhase, TaskDeliveryPhases.WAITING_FOR_CHECKS, StringComparison.Ordinal)
+                        && isTaskActive?.Invoke(t.Id) != true)))
+            .ToArray();
+        if (pending.Length == 0)
+        {
+            return;
+        }
 
-        var now = time.GetUtcNow();
-        var latestAttempt = workflow.Stages.Single(s => s.Id == deliveryStage.Id).Attempts[^1];
-        var deliveryElapsed = now > latestAttempt.StartedAt ? (now - latestAttempt.StartedAt).TotalSeconds : 0;
-        var totalSeconds = Math.Round(TaskWorkflowTimingSummary.CalculateTotalSeconds(task, workflow.Revision) + deliveryElapsed, 2);
+        var token = await workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return;
+        }
 
-        task = await stateStore.ReloadTaskAsync(projectStateId, project, checkout, task.Id, cancellationToken).ConfigureAwait(false);
-        var deliveryBody = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diffStat);
-        var prNumber = task.Delivery?.PullRequestNumber;
-        var prUrl = task.Delivery?.PullRequestUrl;
-        var prDraft = task.Delivery?.IsDraft ?? true;
-        var prState = "Delivered";
-        var artifactRef = candidateSha;
+        var deleteRemoteBranch = workspace.ResolveEffectiveDeleteRemoteBranchAfterMerge(project);
+        foreach (var task in pending)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await gatekeeper.ReconcileOpenPullRequestAsync(
+                    projectStateId, project, checkout, task, token, deleteRemoteBranch, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            {
+                if (logger is not null)
+                {
+                    LogDraftPrSkipped(logger, ex, task.Id, ex.Message);
+                }
+            }
+        }
+    }
 
-        if (profile != TaskWorkflowProfile.Investigation && effectiveMode == TaskDeliveryMode.PullRequest
-            && deliveryPublisher is not null)
+    public async Task CleanupCancelledTaskDeliveryAsync(
+        Guid projectStateId,
+        RepositoryIdentity? project,
+        string checkout,
+        int taskId,
+        string? branchName,
+        ITaskRepository store,
+        CancellationToken cancellationToken)
+    {
+        TaskProjectData? data = null;
+        PreparedTask? task = null;
+        if (project is not null && !string.IsNullOrWhiteSpace(checkout))
+        {
+            try
+            {
+                data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+                task = data.Tasks.SingleOrDefault(t => t.Id == taskId);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            {
+                // Best-effort lookup; always proceed with local worktree cleanup.
+            }
+        }
+
+        if (project is not null && task is not null && deliveryPublisher is not null)
         {
             var token = await workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(token))
             {
-                try
+                if (task.Delivery?.PullRequestNumber is { } prNumber and > 0)
                 {
-                    await worktrees.PushBranchAsync(worktree.WorktreePath, branchName, token, project.Provider, cancellationToken)
-                        .ConfigureAwait(false);
-                    var pr = await deliveryPublisher.EnsureDraftPullRequestAsync(
-                        new TaskDraftPullRequestRequest(
-                            project,
-                            branchName,
-                            task.Current.TargetBranch,
-                            task.Current.Title,
-                            deliveryBody,
-                            prNumber),
-                        token,
-                        cancellationToken).ConfigureAwait(false);
-                    prNumber = pr.Number;
-                    prUrl = pr.Url;
-                    prDraft = pr.IsDraft;
-                    prState = pr.State;
-                    artifactRef = pr.Url.ToString();
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
-                {
-                    if (logger is not null)
+                    try
                     {
-                        LogDraftPrSkipped(logger, ex, task.Id, ex.Message);
+                        _ = await deliveryPublisher.CloseUnmergedPullRequestAsync(
+                            project,
+                            prNumber,
+                            $"Closed automatically because Task &{taskId} was cancelled.",
+                            token,
+                            cancellationToken).ConfigureAwait(false);
                     }
+                    catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+                    {
+                        if (logger is not null)
+                        {
+                            LogDraftPrSkipped(logger, ex, taskId, ex.Message);
+                        }
+                    }
+                }
+
+                var cancelledBranch = branchName ?? task.Delivery?.BranchName ?? task.WorktreeBranch ?? task.Current.WorktreeBranch;
+                if (workspace.ResolveEffectiveDeleteRemoteBranchAfterMerge(project)
+                    && !string.IsNullOrWhiteSpace(cancelledBranch)
+                    && (task.Delivery?.PullRequestNumber is > 0 || IsPullRequestMode(ResolveDeliveryMode(project, task))))
+                {
+                    try
+                    {
+                        await deliveryPublisher.DeleteRemoteBranchAsync(
+                            project, cancelledBranch, token, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+                    {
+                        if (logger is not null)
+                        {
+                            LogDraftPrSkipped(logger, ex, taskId, ex.Message);
+                        }
+                    }
+                }
+
+                var assignedIssues = task.Delivery?.AssignedSourceIssueIds;
+                var toUnassign = assignedIssues is { Count: > 0, } && data is not null
+                    ? assignedIssues
+                        .Where(id => !data.Tasks
+                            .Where(other => other.Id != taskId && !other.IsArchived)
+                            .SelectMany(other => other.Current.Sources.Select(s => s.Source.IssueId))
+                            .Contains(id))
+                        .ToArray()
+                    : Array.Empty<long>();
+                if (toUnassign.Length > 0)
+                {
+                    await TryUnassignSourceIssuesAsync(project, taskId, toUnassign, token, cancellationToken)
+                        .ConfigureAwait(false);
                 }
             }
         }
 
-        if (profile == TaskWorkflowProfile.Investigation)
+        var effectiveBranch = branchName ?? task?.Delivery?.BranchName ?? task?.WorktreeBranch ?? task?.Current.WorktreeBranch;
+        await worktrees.RemoveWorktreeAsync(checkout, taskId, effectiveBranch, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(effectiveBranch))
         {
-            await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
-        var record = new TaskDeliveryRecord(
-            branchName,
-            worktree.WorktreePath,
-            effectiveMode,
-            prNumber,
-            prUrl,
-            prDraft,
-            prState,
-            candidateSha,
-            totalSeconds,
-            deliveryBody,
-            time.GetUtcNow());
-        _ = await stateStore.SaveDeliveryRecordAsync(
-            projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
-
-        var summary = prUrl is not null
-            ? $"Delivered Draft PR #{prNumber} ({totalSeconds:0.##}s)."
-            : $"Delivered candidate `{ShortSha(candidateSha)}` on `{branchName}` ({totalSeconds:0.##}s).";
-        _ = await stateStore.CompleteAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-            TaskWorkflowAttemptState.Passed, summary,
-            [new(TaskWorkflowEvidenceKind.Verified, summary, artifactRef, candidateSha),],
-            null, candidateSha, cancellationToken).ConfigureAwait(false);
-
-        raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, summary);
-        await publishActivity(
-            projectStateId, project, task, AgentActivityRole.Coordinator,
-            AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
-            summary, cancellationToken).ConfigureAwait(false);
+        await worktrees.DeleteLocalBranchAsync(
+            checkout, effectiveBranch, task?.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
     }
 
     public static string ResolveTaskBranchName(PreparedTask task, TaskWorkflowProfile profile, string? plannedBranchName = null)
@@ -260,19 +331,73 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         return candidate ?? TaskBranchNamer.Generate(task.Id, profile, task.Current.Title);
     }
 
+    public static string EnsureExclusiveBranchName(
+        string candidateBranch, int taskId, IReadOnlyList<PreparedTask> projectTasks)
+    {
+        var inUse = projectTasks
+            .Where(other => other.Id != taskId && !other.IsArchived)
+            .Select(other => other.Delivery?.BranchName ?? other.WorktreeBranch ?? other.Current.WorktreeBranch)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (!inUse.Contains(candidateBranch))
+        {
+            return candidateBranch;
+        }
+
+        var suffix = "-t" + taskId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var maxBase = Math.Max(1, 60 - suffix.Length);
+        var trimmed = candidateBranch.Length > maxBase ? candidateBranch[..maxBase].TrimEnd('-') : candidateBranch;
+        var disambiguated = trimmed + suffix;
+        var counter = 2;
+        while (inUse.Contains(disambiguated))
+        {
+            var altSuffix = "-t" + taskId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "-" + (counter++).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var altBaseLen = Math.Max(1, 60 - altSuffix.Length);
+            var altBase = candidateBranch.Length > altBaseLen ? candidateBranch[..altBaseLen].TrimEnd('-') : candidateBranch;
+            disambiguated = altBase + altSuffix;
+        }
+
+        return disambiguated;
+    }
+
     public static string ShortSha(string sha)
     {
         return sha.Length > 7 ? sha[..7] : sha;
     }
 
+    private async Task TryUnassignSourceIssuesAsync(
+        RepositoryIdentity project,
+        int taskId,
+        long[] toUnassign,
+        string token,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await deliveryPublisher!.UnassignSourceIssuesFromSelfAsync(
+                project, toUnassign, token, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+        {
+            if (logger is not null)
+            {
+                LogDraftPrSkipped(logger, ex, taskId, ex.Message);
+            }
+        }
+    }
+
+    private static bool IsPullRequestMode(TaskDeliveryMode mode)
+    {
+        return mode is TaskDeliveryMode.PullRequest
+            or TaskDeliveryMode.PullRequestSquashMerge
+            or TaskDeliveryMode.PullRequestMerge;
+    }
+
     private TaskDeliveryMode ResolveDeliveryMode(RepositoryIdentity project, PreparedTask task)
     {
-        if (task.Current.DeliveryMode is { } explicitMode)
-        {
-            return explicitMode;
-        }
-
-        return workspace.ResolveEffectiveDefaultDeliveryMode(project);
+        return task.Current.DeliveryMode ?? workspace.ResolveEffectiveDefaultDeliveryMode(project);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Skipped remote Draft PR sync for Task &{TaskId}: {Message}")]

@@ -164,7 +164,8 @@
                 </Expander>
             </StackPanel>
         </ScrollViewer>
-        <ScrollViewer x:Name="WorkflowStageDetailScrollViewer" Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="8">
+        <ScrollViewer x:Name="WorkflowStageDetailScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="10">
                 <StackPanel IsVisible="{Binding SelectedWorkflowGroup, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="8">
                     <TextBlock Text="{Binding SelectedWorkflowGroup.Title}" Classes="section" TextWrapping="Wrap" />
@@ -347,6 +348,26 @@
                                         <!-- 4. Completed Harness deterministic event row (shared ChatActionEventRow) -->
                                         <views:ChatActionEventRow DataContext="{Binding ActionEventCard}"
                                                                   IsVisible="{Binding $parent[Panel].((vm:TaskWorkflowAttemptItem)DataContext).IsHarness}" />
+
+                                        <!-- 5. Owner Human response bubble (matching Chat owner bubble) -->
+                                        <Grid IsVisible="{Binding IsHuman}" ColumnDefinitions="*,Auto" ColumnSpacing="7"
+                                              HorizontalAlignment="Right" Margin="28,0,0,0">
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <Border Classes="chatOwnerBubble">
+                                                    <SelectableTextBlock Text="{Binding SummaryText}"
+                                                                         TextWrapping="Wrap"
+                                                                         Foreground="{DynamicResource ActionForegroundBrush}" />
+                                                </Border>
+                                                <TextBlock Classes="chatHoverMeta"
+                                                           Text="{Binding TimeRangeText}"
+                                                           HorizontalAlignment="Right"
+                                                           Margin="0,0,4,0" />
+                                            </StackPanel>
+                                            <Border Grid.Column="1" Classes="chatAvatar owner" VerticalAlignment="Top">
+                                                <icons:MaterialIcon Kind="AccountCircleOutline" Width="15" Height="15"
+                                                                    Foreground="{DynamicResource AccentTextBrush}" />
+                                            </Border>
+                                        </Grid>
                                     </Panel>
                                 </Border>
                             </DataTemplate>
@@ -355,5 +376,48 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
+        <Border x:Name="WorkflowNeedsInputComposer" Grid.Row="1" Classes="panel"
+                BorderBrush="{DynamicResource StatusWarningBrush}" Padding="10"
+                IsVisible="{Binding CanRespondToWorkflowNeedsInput}">
+            <StackPanel Spacing="7">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <icons:MaterialIcon Kind="MessageReplyTextOutline" Width="15" Height="15"
+                                        Foreground="{DynamicResource StatusWarningBrush}" />
+                    <TextBlock Text="{DynamicResource Loc.Tasks.NeedsInputPromptTitle}" FontWeight="SemiBold" />
+                </StackPanel>
+                <TextBlock Text="{Binding WorkflowNeedsInputReason}" Classes="muted" FontSize="12"
+                           TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                <ItemsControl ItemsSource="{Binding WorkflowNeedsInputQuickOptions}"
+                              IsVisible="{Binding HasWorkflowNeedsInputQuickOptions}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel ItemSpacing="5" LineSpacing="5" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Classes="breadcrumb" Padding="7,3" Content="{Binding .}"
+                                    Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).ApplyWorkflowNeedsInputOptionCommand}"
+                                    CommandParameter="{Binding .}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBox x:Name="WorkflowNeedsInputBox"
+                             Text="{Binding WorkflowNeedsInputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="96"
+                             PlaceholderText="{DynamicResource Loc.Tasks.NeedsInputPlaceholder}"
+                             KeyDown="OnWorkflowNeedsInputKeyDown" />
+                    <Button x:Name="WorkflowNeedsInputSendButton" Grid.Column="1" Classes="primary"
+                            VerticalAlignment="Bottom" Padding="10,7"
+                            Command="{Binding SubmitWorkflowNeedsInputCommand}"
+                            ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}"
+                            AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
+                        <icons:MaterialIcon Kind="Send" Width="15" Height="15" />
+                    </Button>
+                </Grid>
+            </StackPanel>
+        </Border>
+        </Grid>
     </Grid>
 </UserControl>

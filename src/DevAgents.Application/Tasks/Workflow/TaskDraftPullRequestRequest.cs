@@ -15,4 +15,5 @@ public sealed record TaskDraftPullRequestRequest(
     string TargetBranch,
     string Title,
     string Body,
-    int? ExistingPullRequestNumber = null);
+    int? ExistingPullRequestNumber = null,
+    bool AssignToSelf = true);

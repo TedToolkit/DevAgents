@@ -42,7 +42,6 @@ internal sealed class TaskWorkflowDiagramEdges : Control
         [WorkflowGuideNodeId.SliceRefactor] = new(578, 118),
         [WorkflowGuideNodeId.Verification] = new(296, 206),
         [WorkflowGuideNodeId.Review] = new(440, 206),
-        [WorkflowGuideNodeId.Delivery] = new(584, 206),
     };
 
     private static readonly Dictionary<WorkflowGuideNodeId, Point> _documentationPositions = new()
@@ -50,18 +49,16 @@ internal sealed class TaskWorkflowDiagramEdges : Control
         [WorkflowGuideNodeId.Validation] = new(88, 32),
         [WorkflowGuideNodeId.Planning] = new(296, 32),
         [WorkflowGuideNodeId.DocImplementation] = new(504, 32),
-        [WorkflowGuideNodeId.Verification] = new(88, 170),
-        [WorkflowGuideNodeId.Review] = new(296, 170),
-        [WorkflowGuideNodeId.Delivery] = new(504, 170),
+        [WorkflowGuideNodeId.Verification] = new(192, 170),
+        [WorkflowGuideNodeId.Review] = new(400, 170),
     };
 
     private static readonly Dictionary<WorkflowGuideNodeId, Point> _investigationPositions = new()
     {
         [WorkflowGuideNodeId.Validation] = new(152, 32),
         [WorkflowGuideNodeId.Investigation] = new(440, 32),
-        [WorkflowGuideNodeId.Verification] = new(88, 170),
-        [WorkflowGuideNodeId.Review] = new(296, 170),
-        [WorkflowGuideNodeId.ReportDelivery] = new(504, 170),
+        [WorkflowGuideNodeId.Verification] = new(192, 170),
+        [WorkflowGuideNodeId.Review] = new(400, 170),
     };
 
     private static readonly Transition[] _codeTddTransitions =
@@ -75,7 +72,6 @@ internal sealed class TaskWorkflowDiagramEdges : Control
         new(WorkflowGuideNodeId.SliceImplement, WorkflowGuideNodeId.Verification, EdgeKind.Core),
         new(WorkflowGuideNodeId.SliceRefactor, WorkflowGuideNodeId.Verification, EdgeKind.Core),
         new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review, EdgeKind.Core),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery, EdgeKind.Core),
         new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.SliceImplement, EdgeKind.Loop),
         new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning, EdgeKind.Loop),
     ];
@@ -85,9 +81,7 @@ internal sealed class TaskWorkflowDiagramEdges : Control
         new(WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning, EdgeKind.Core),
         new(WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.DocImplementation, EdgeKind.Core),
         new(WorkflowGuideNodeId.DocImplementation, WorkflowGuideNodeId.Verification, EdgeKind.Core),
-        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review, EdgeKind.Core),
-        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Delivery, EdgeKind.Optional),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery, EdgeKind.Core),
+        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review, EdgeKind.Optional),
         new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.DocImplementation, EdgeKind.Loop),
         new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning, EdgeKind.Loop),
     ];
@@ -96,9 +90,7 @@ internal sealed class TaskWorkflowDiagramEdges : Control
     [
         new(WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Investigation, EdgeKind.Core),
         new(WorkflowGuideNodeId.Investigation, WorkflowGuideNodeId.Verification, EdgeKind.Core),
-        new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.ReportDelivery, EdgeKind.Core),
         new(WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review, EdgeKind.Optional),
-        new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.ReportDelivery, EdgeKind.Core),
         new(WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Investigation, EdgeKind.Loop),
     ];
 
@@ -310,7 +302,6 @@ internal sealed class TaskWorkflowDiagramEdges : Control
             (WorkflowGuideNodeId.SliceRefactor, WorkflowGuideNodeId.Verification) =>
                 [new(578, 145), new(554, 145), new(554, 162), new(384, 162), new(384, 206),],
             (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(424, 233), new(440, 233),],
-            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery) => [new(568, 233), new(584, 233),],
             (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.SliceImplement) =>
                 [new(504, 206), new(504, 192), new(710, 192), new(710, 69), new(706, 69),],
             (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning) =>
@@ -326,14 +317,11 @@ internal sealed class TaskWorkflowDiagramEdges : Control
             (WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Planning) => [new(216, 59), new(296, 59),],
             (WorkflowGuideNodeId.Planning, WorkflowGuideNodeId.DocImplementation) => [new(424, 59), new(504, 59),],
             (WorkflowGuideNodeId.DocImplementation, WorkflowGuideNodeId.Verification) =>
-                [new(544, 86), new(544, 116), new(152, 116), new(152, 170),],
-            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(216, 197), new(296, 197),],
-            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Delivery) =>
-                [new(152, 224), new(152, 252), new(568, 252), new(568, 224),],
-            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Delivery) => [new(424, 197), new(504, 197),],
+                [new(544, 86), new(544, 116), new(256, 116), new(256, 170),],
+            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(320, 197), new(400, 197),],
             (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.DocImplementation) =>
-                [new(384, 170), new(384, 140), new(588, 140), new(588, 86),],
-            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning) => [new(344, 170), new(344, 86),],
+                [new(488, 170), new(488, 140), new(588, 140), new(588, 86),],
+            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Planning) => [new(448, 170), new(448, 128), new(360, 128), new(360, 86),],
             _ => throw new ArgumentOutOfRangeException(nameof(from), (from, to), "Unsupported Documentation workflow transition."),
         };
     }
@@ -344,13 +332,10 @@ internal sealed class TaskWorkflowDiagramEdges : Control
         {
             (WorkflowGuideNodeId.Validation, WorkflowGuideNodeId.Investigation) => [new(280, 59), new(440, 59),],
             (WorkflowGuideNodeId.Investigation, WorkflowGuideNodeId.Verification) =>
-                [new(480, 86), new(480, 118), new(152, 118), new(152, 170),],
-            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(216, 197), new(296, 197),],
-            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.ReportDelivery) =>
-                [new(152, 224), new(152, 252), new(568, 252), new(568, 224),],
-            (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.ReportDelivery) => [new(424, 197), new(504, 197),],
+                [new(480, 86), new(480, 118), new(256, 118), new(256, 170),],
+            (WorkflowGuideNodeId.Verification, WorkflowGuideNodeId.Review) => [new(320, 197), new(400, 197),],
             (WorkflowGuideNodeId.Review, WorkflowGuideNodeId.Investigation) =>
-                [new(360, 170), new(360, 142), new(524, 142), new(524, 86),],
+                [new(464, 170), new(464, 142), new(524, 142), new(524, 86),],
             _ => throw new ArgumentOutOfRangeException(nameof(from), (from, to), "Unsupported Investigation workflow transition."),
         };
     }

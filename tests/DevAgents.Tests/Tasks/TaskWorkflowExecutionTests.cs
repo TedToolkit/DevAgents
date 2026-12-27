@@ -194,8 +194,8 @@ internal sealed class TaskWorkflowExecutionTests
         await Assert.That(latestRev.Profile).IsEqualTo(TaskWorkflowProfile.Documentation);
         await Assert.That(latestRev.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Verification).Attempts[^1].State)
             .IsEqualTo(TaskWorkflowAttemptState.Passed);
-        await Assert.That(latestRev.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Delivery).Attempts[^1].State)
-            .IsEqualTo(TaskWorkflowAttemptState.Passed);
+        await Assert.That(latestRev.Stages.Any(s => s.Kind == TaskWorkflowStageKind.Delivery)).IsFalse();
+        await Assert.That(finalTask.Delivery).IsNotNull();
         await Assert.That(finalTask.IsDone).IsTrue();
         await Assert.That(finalTask.WorktreeBranch).IsEqualTo($"docs/task-{created.Id}-documentation");
         await Assert.That(File.Exists(Path.Combine(fixture.Checkout, "docs", "guide.md"))).IsFalse();
@@ -704,15 +704,28 @@ internal sealed class TaskWorkflowExecutionTests
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
 
-        await Assert.That(publisher.Requests.Count).IsGreaterThanOrEqualTo(2);
+        await Assert.That(publisher.Requests.Count).IsEqualTo(1);
         await Assert.That(publisher.Requests[0].ExistingPullRequestNumber).IsNull();
-        await Assert.That(publisher.Requests[^1].ExistingPullRequestNumber).IsEqualTo(77);
-        await Assert.That(publisher.Requests[^1].Body.Contains("Workflow Timing & Stage Summary", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(publisher.ReadyRequests.Count).IsEqualTo(1);
+        await Assert.That(publisher.ReadyRequests[0].PullRequestNumber).IsEqualTo(77);
+        await Assert.That(publisher.ReadyRequests[0].Body.Contains("Workflow Timing & Stage Summary", StringComparison.Ordinal))
+            .IsTrue();
+
+        var readyData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        var readyTask = readyData.Tasks.Single(t => t.Id == created.Id);
+        await Assert.That(readyTask.Delivery?.BranchName).IsEqualTo("docs/custom-guide-branch");
+        await Assert.That(readyTask.Delivery?.PullRequestNumber).IsEqualTo(77);
+        await Assert.That(readyTask.Delivery?.IsDraft).IsFalse();
+        await Assert.That(readyTask.Delivery?.DeliveryPhase).IsEqualTo("ReadyForReview");
+        await Assert.That(readyTask.IsDone).IsFalse();
+
+        publisher.IsMerged = true;
+        await coordinator.ReconcileOpenPullRequestsAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
 
         var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var finalTask = loaded.Tasks.Single(t => t.Id == created.Id);
-        await Assert.That(finalTask.Delivery?.BranchName).IsEqualTo("docs/custom-guide-branch");
-        await Assert.That(finalTask.Delivery?.PullRequestNumber).IsEqualTo(77);
         await Assert.That(finalTask.IsDone).IsTrue();
     }
 
@@ -884,8 +897,8 @@ internal sealed class TaskWorkflowExecutionTests
         var rev = finalTask.WorkflowRevisions![^1];
         await Assert.That(sawInvestigator).IsTrue();
         await Assert.That(rev.Stages.Any(s => s.Kind == TaskWorkflowStageKind.Review)).IsFalse();
-        await Assert.That(rev.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Delivery).Attempts[^1].State)
-            .IsEqualTo(TaskWorkflowAttemptState.Passed);
+        await Assert.That(rev.Stages.Any(s => s.Kind == TaskWorkflowStageKind.Delivery)).IsFalse();
+        await Assert.That(finalTask.Delivery?.DeliveryPhase).IsEqualTo("CompletedInvestigation");
         await Assert.That(finalTask.IsDone).IsTrue();
     }
 
@@ -1599,6 +1612,10 @@ internal sealed class TaskWorkflowExecutionTests
     {
         public List<TaskDraftPullRequestRequest> Requests { get; } = [];
 
+        public List<TaskPullRequestReadyRequest> ReadyRequests { get; } = [];
+
+        public bool IsMerged { get; set; }
+
         public Task<TaskDraftPullRequestResult> EnsureDraftPullRequestAsync(
             TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
         {
@@ -1608,6 +1625,62 @@ internal sealed class TaskWorkflowExecutionTests
                 new Uri("https://github.com/TedToolkit/DevAgents/pull/77"),
                 true,
                 "open"));
+        }
+
+        public Task<TaskDraftPullRequestResult> MarkPullRequestReadyAsync(
+            TaskPullRequestReadyRequest request, string token, CancellationToken cancellationToken)
+        {
+            ReadyRequests.Add(request);
+            return Task.FromResult(new TaskDraftPullRequestResult(
+                request.PullRequestNumber,
+                new Uri($"https://github.com/TedToolkit/DevAgents/pull/{request.PullRequestNumber}"),
+                false,
+                "open"));
+        }
+
+        public Task<TaskPullRequestStatusResult> GetPullRequestStatusAsync(
+            RepositoryIdentity project, int pullRequestNumber, string token, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new TaskPullRequestStatusResult(
+                pullRequestNumber,
+                new Uri($"https://github.com/TedToolkit/DevAgents/pull/{pullRequestNumber}"),
+                false,
+                IsMerged ? "merged" : "open",
+                IsMerged,
+                "head",
+                TaskPullRequestChecksState.Passed,
+                "Passed"));
+        }
+
+        public Task<TaskPullRequestMergeResult> MergePullRequestAsync(
+            TaskPullRequestMergeRequest request, string token, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new TaskPullRequestMergeResult(true, "merge-sha", "Merged"));
+        }
+
+        public Task<bool> CloseUnmergedPullRequestAsync(
+            RepositoryIdentity project, int pullRequestNumber, string? comment, string token,
+            CancellationToken cancellationToken)
+        {
+            return Task.FromResult(true);
+        }
+
+        public Task DeleteRemoteBranchAsync(
+            RepositoryIdentity project, string branchName, string token, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<long>> AssignSourceIssuesToSelfAsync(
+            RepositoryIdentity project, IReadOnlyList<long> issueNumbers, string token, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(issueNumbers);
+        }
+
+        public Task UnassignSourceIssuesFromSelfAsync(
+            RepositoryIdentity project, IReadOnlyList<long> issueNumbers, string token, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
         }
     }
 
@@ -1968,7 +2041,7 @@ internal sealed class TaskWorkflowExecutionTests
             foreach (var profile in Enum.GetValues<TaskWorkflowProfile>())
             {
                 var nodes = DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.NodesFor(profile);
-                await Assert.That(nodes.Count).IsGreaterThanOrEqualTo(5);
+                await Assert.That(nodes.Count).IsGreaterThanOrEqualTo(4);
                 foreach (var node in nodes)
                 {
                     _ = DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.PositionOf(profile, node);

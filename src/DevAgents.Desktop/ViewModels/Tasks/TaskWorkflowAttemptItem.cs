@@ -32,10 +32,12 @@ internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
 
         var running = attempt.State == TaskWorkflowAttemptState.Running;
         var harness = attempt.Actor == TaskWorkflowActor.Harness;
-        IsAgentRunning = running && !harness;
+        var human = attempt.Actor == TaskWorkflowActor.Human;
+        IsAgentRunning = running && !harness && !human;
         IsHarnessRunning = running && harness;
-        IsAgent = !running && !harness;
+        IsAgent = !running && !harness && !human;
         IsHarness = !running && harness;
+        IsHuman = !running && human;
 
         Runtime = attempt.Runtime ?? RuntimeKind.Codex;
         HasRuntime = attempt.Runtime is not null;
@@ -70,6 +72,8 @@ internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
     public bool IsAgent { get; }
 
     public bool IsHarness { get; }
+
+    public bool IsHuman { get; }
 
     public bool IsAgentRunning { get; }
 
@@ -215,6 +219,7 @@ internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
             return attempt.Actor switch
             {
                 TaskWorkflowActor.Harness => Localization.Tasks.StageActorHarness,
+                TaskWorkflowActor.Human => Localization.Tasks.StageActorHuman,
                 _ => Localization.Tasks.StageActorAgent,
             };
         }
@@ -246,6 +251,7 @@ internal sealed partial class TaskWorkflowAttemptItem : ObservableObject
         return attempt.Actor switch
         {
             TaskWorkflowActor.Harness => Localization.Tasks.StageActorHarness,
+            TaskWorkflowActor.Human => Localization.Tasks.StageActorHuman,
             _ => Localization.Tasks.StageActorAgent,
         };
     }

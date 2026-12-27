@@ -1051,6 +1051,12 @@ internal sealed partial class WorkspaceBrowserViewModel
                 CanQueue: false, CanPause: false, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
         }
 
+        if (task.IsDelivering)
+        {
+            return new(task, PreparedTaskStatus.Delivering, task.Delivery?.StatusMessage,
+                CanQueue: false, CanPause: true, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
+        }
+
         var canRetryFailed = TaskStatusPresentation.Resolve(task, siblings) == TaskDisplayStatus.Failed;
         return new(task, PreparedTaskStatus.Ready, null,
             CanQueue: canRetryFailed, CanPause: true, CanCancel: true, IsSample: isSample, IsRunning: isRunning);

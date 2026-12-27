@@ -1,0 +1,956 @@
+// -----------------------------------------------------------------------
+// <copyright file="TargetBranchDeliveryCoordinator.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Collections.Concurrent;
+
+using DevAgents.Agents.Planning;
+using DevAgents.Application.Activity;
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Workspaces;
+
+using Microsoft.Extensions.Logging;
+
+namespace DevAgents.Application.Tasks;
+
+internal sealed partial class TargetBranchDeliveryCoordinator(
+    WorkspaceService workspace,
+    ITaskWorktreeManager worktrees,
+    ITaskVerificationRunner verifier,
+    ITaskDeliveryPublisher? deliveryPublisher,
+    TaskWorkflowStateStore stateStore,
+    TimeProvider time,
+    ILogger? logger,
+    Action<Guid, RepositoryIdentity, int, string?, string?> raiseStateChanged,
+    Func<Guid, RepositoryIdentity, PreparedTask, AgentActivityRole, AgentActivityEventKind,
+        AgentActivityAttention, string?, CancellationToken, Task> publishActivity,
+    TimeSpan? checkPollInterval = null,
+    TimeSpan? maxCiGateWait = null)
+{
+    private readonly ConcurrentDictionary<TargetBranchKey, SemaphoreSlim> _branchGates = [];
+
+    private readonly ConcurrentDictionary<TargetBranchKey, int> _activeTaskByBranch = [];
+
+    private readonly TimeSpan _checkPollInterval = checkPollInterval ?? TimeSpan.FromSeconds(15);
+
+    private readonly TimeSpan _maxCiGateWait = maxCiGateWait ?? TimeSpan.FromMinutes(15);
+
+    public async Task<TaskIntegrationOutcome> IntegrateAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        TaskWorktreeHandle worktree,
+        PreparedTask task,
+        TaskWorkflowRevision workflow,
+        string branchName,
+        TaskWorkflowProfile profile,
+        ProjectSetupObservation? setup,
+        IReadOnlyList<string> scopePaths,
+        CancellationToken cancellationToken)
+    {
+        if (profile == TaskWorkflowProfile.Investigation)
+        {
+            return await CompleteInvestigationAsync(
+                projectStateId, project, checkout, worktree, task, workflow, branchName, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var key = new TargetBranchKey(project, task.Current.TargetBranch);
+        var gate = _branchGates.GetOrAdd(key, _ => new(1, 1));
+        if (gate.CurrentCount == 0)
+        {
+            var holderId = _activeTaskByBranch.TryGetValue(key, out var activeId) && activeId > 0
+                ? activeId
+                : (int?)null;
+            var queueMessage = holderId is { } id
+                ? $"Queued for `{task.Current.TargetBranch}` (behind &{id})."
+                : $"Queued for `{task.Current.TargetBranch}`...";
+            _ = await SaveDeliveryPhaseAsync(
+                projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                EffectiveDeliveryMode(project, task),
+                task.Delivery?.BaseCommitSha ?? worktree.BaseCommitSha,
+                task.Delivery?.LastCommitSha ?? worktree.BaseCommitSha,
+                TaskDeliveryPhases.QUEUED_FOR_INTEGRATION, queueMessage, cancellationToken).ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", queueMessage);
+        }
+
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        _activeTaskByBranch[key] = task.Id;
+        try
+        {
+            return await IntegrateUnderGateAsync(
+                projectStateId, project, checkout, worktree, task, workflow,
+                branchName, profile, setup, scopePaths, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _activeTaskByBranch.TryRemove(new KeyValuePair<TargetBranchKey, int>(key, task.Id));
+            gate.Release();
+        }
+    }
+
+    private async Task<TaskIntegrationOutcome> IntegrateUnderGateAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        TaskWorktreeHandle worktree,
+        PreparedTask task,
+        TaskWorkflowRevision workflow,
+        string branchName,
+        TaskWorkflowProfile profile,
+        ProjectSetupObservation? setup,
+        IReadOnlyList<string> scopePaths,
+        CancellationToken cancellationToken)
+    {
+        var token = await workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
+        var effectiveMode = EffectiveDeliveryMode(project, task);
+        var deleteRemoteBranch = workspace.ResolveEffectiveDeleteRemoteBranchAfterMerge(project);
+        var baseSha = task.Delivery?.BaseCommitSha ?? worktree.BaseCommitSha;
+
+        var finalized = await worktrees.FinalizeCandidateAsync(
+            worktree.WorktreePath,
+            baseSha,
+            $"feat(task-&{task.Id}): {task.Current.Title}",
+            cancellationToken).ConfigureAwait(false);
+        var candidateSha = finalized.CandidateCommitSha;
+
+        var integratingMsg = $"Integrating into `{task.Current.TargetBranch}`...";
+        task = await SaveDeliveryPhaseAsync(
+            projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+            effectiveMode, baseSha, candidateSha, TaskDeliveryPhases.INTEGRATING, integratingMsg, cancellationToken)
+            .ConfigureAwait(false);
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", integratingMsg);
+
+        var currentTargetSha = await worktrees.FetchTargetBranchHeadAsync(
+            checkout, task.Current.TargetBranch, token, project.Provider, cancellationToken).ConfigureAwait(false);
+
+        if (!string.Equals(currentTargetSha, baseSha, StringComparison.OrdinalIgnoreCase))
+        {
+            var rebaseMsg = $"Rebasing & verifying onto `{task.Current.TargetBranch}`...";
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", rebaseMsg);
+
+            var (rebasedOk, newBaseSha, newCandidateSha, bounceOutcome) = await RebaseAndVerifyOntoTargetAsync(
+                projectStateId, project, checkout, worktree, task, branchName, effectiveMode,
+                baseSha, currentTargetSha, candidateSha, profile, setup, scopePaths, cancellationToken)
+                .ConfigureAwait(false);
+            if (!rebasedOk)
+            {
+                return bounceOutcome!;
+            }
+
+            baseSha = newBaseSha;
+            candidateSha = newCandidateSha;
+        }
+
+        var diffStat = await worktrees.GetDiffStatAsync(worktree.WorktreePath, baseSha, cancellationToken).ConfigureAwait(false);
+        var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, workflow.Revision);
+
+        task = await stateStore.ReloadTaskAsync(projectStateId, project, checkout, task.Id, cancellationToken).ConfigureAwait(false);
+        var deliveryBody = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diffStat);
+
+        if (effectiveMode == TaskDeliveryMode.DirectCommit)
+        {
+            return await ExecuteDirectCommitAsync(
+                projectStateId, project, checkout, worktree, task,
+                branchName, profile, setup, scopePaths, baseSha, candidateSha,
+                totalSeconds, deliveryBody, token, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (deliveryPublisher is null || string.IsNullOrWhiteSpace(token))
+        {
+            return await SaveOfflineLocalDeliveryAsync(
+                projectStateId, project, checkout, worktree, task,
+                branchName, effectiveMode, baseSha, candidateSha, totalSeconds, deliveryBody, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        await worktrees.PushBranchAsync(
+            worktree.WorktreePath, branchName, token, project.Provider, cancellationToken, forceWithLease: true)
+            .ConfigureAwait(false);
+
+        var prNumber = task.Delivery?.PullRequestNumber;
+        var prUrl = task.Delivery?.PullRequestUrl;
+        if (prNumber is not > 0)
+        {
+            var draft = await deliveryPublisher.EnsureDraftPullRequestAsync(
+                new TaskDraftPullRequestRequest(
+                    project, branchName, task.Current.TargetBranch, task.Current.Title, deliveryBody, prNumber, AssignToSelf: true),
+                token,
+                cancellationToken).ConfigureAwait(false);
+            prNumber = draft.Number;
+            prUrl = draft.Url;
+        }
+
+        var ready = await deliveryPublisher.MarkPullRequestReadyAsync(
+            new TaskPullRequestReadyRequest(project, prNumber.Value, task.Current.Title, deliveryBody, AssignToSelf: true),
+            token,
+            cancellationToken).ConfigureAwait(false);
+        prNumber = ready.Number;
+        prUrl = ready.Url;
+
+        if (effectiveMode == TaskDeliveryMode.PullRequest)
+        {
+            var readyMsg = $"PR #{prNumber} · Ready for Review on `{task.Current.TargetBranch}`.";
+            var record = new TaskDeliveryRecord(
+                branchName,
+                worktree.WorktreePath,
+                effectiveMode,
+                prNumber,
+                prUrl,
+                ready.IsDraft,
+                ready.State,
+                candidateSha,
+                totalSeconds,
+                deliveryBody,
+                time.GetUtcNow(),
+                BaseCommitSha: baseSha,
+                DeliveryPhase: TaskDeliveryPhases.READY_FOR_REVIEW,
+                AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
+                IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
+                StatusMessage: readyMsg);
+            _ = await stateStore.SaveDeliveryRecordAsync(
+                projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
+
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", readyMsg);
+            return TaskIntegrationOutcome.Done();
+        }
+
+        return await ExecuteAutoMergePullRequestAsync(
+            projectStateId, project, checkout, worktree, task,
+            branchName, effectiveMode, profile, setup, scopePaths,
+            prNumber.Value, prUrl, baseSha, candidateSha,
+            totalSeconds, deliveryBody, deleteRemoteBranch, token, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<TaskIntegrationOutcome> ExecuteDirectCommitAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        TaskWorktreeHandle worktree,
+        PreparedTask task,
+        string branchName,
+        TaskWorkflowProfile profile,
+        ProjectSetupObservation? setup,
+        IReadOnlyList<string> scopePaths,
+        string baseSha,
+        string candidateSha,
+        double totalSeconds,
+        string deliveryBody,
+        string? token,
+        CancellationToken cancellationToken)
+    {
+        string landedSha;
+        try
+        {
+            landedSha = await worktrees.PushDirectToTargetBranchAsync(
+                worktree.WorktreePath, checkout, task.Current.TargetBranch, token, project.Provider, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            var latestTarget = await worktrees.FetchTargetBranchHeadAsync(
+                checkout, task.Current.TargetBranch, token, project.Provider, cancellationToken)
+                .ConfigureAwait(false);
+            if (string.Equals(latestTarget, baseSha, StringComparison.OrdinalIgnoreCase))
+            {
+                throw;
+            }
+
+            var (rebasedOk, newBaseSha, newCandidateSha, bounceOutcome) = await RebaseAndVerifyOntoTargetAsync(
+                projectStateId, project, checkout, worktree, task, branchName, TaskDeliveryMode.DirectCommit,
+                baseSha, latestTarget, candidateSha, profile, setup, scopePaths, cancellationToken)
+                .ConfigureAwait(false);
+            if (!rebasedOk)
+            {
+                return bounceOutcome!;
+            }
+
+            baseSha = newBaseSha;
+            _ = newCandidateSha;
+            landedSha = await worktrees.PushDirectToTargetBranchAsync(
+                worktree.WorktreePath, checkout, task.Current.TargetBranch, token, project.Provider, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
+        await worktrees.DeleteLocalBranchAsync(checkout, branchName, task.Current.TargetBranch, cancellationToken)
+            .ConfigureAwait(false);
+
+        var summary = $"Committed `{ShortSha(landedSha)}` directly to `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
+        var record = new TaskDeliveryRecord(
+            branchName,
+            worktree.WorktreePath,
+            TaskDeliveryMode.DirectCommit,
+            IsDraft: false,
+            State: "merged",
+            LastCommitSha: landedSha,
+            TotalDurationSeconds: totalSeconds,
+            SummaryMarkdown: deliveryBody,
+            UpdatedAt: time.GetUtcNow(),
+            BaseCommitSha: baseSha,
+            DeliveryPhase: TaskDeliveryPhases.DELIVERED_DIRECT,
+            AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
+            IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
+            StatusMessage: summary);
+        _ = await stateStore.SaveDeliveryRecordAsync(
+            projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
+
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
+        await publishActivity(
+            projectStateId, project, task, AgentActivityRole.Coordinator,
+            AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
+            summary, cancellationToken).ConfigureAwait(false);
+        return TaskIntegrationOutcome.Done();
+    }
+
+    private async Task<TaskIntegrationOutcome> ExecuteAutoMergePullRequestAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        TaskWorktreeHandle worktree,
+        PreparedTask task,
+        string branchName,
+        TaskDeliveryMode mode,
+        TaskWorkflowProfile profile,
+        ProjectSetupObservation? setup,
+        IReadOnlyList<string> scopePaths,
+        int prNumber,
+        Uri prUrl,
+        string baseSha,
+        string candidateSha,
+        double totalSeconds,
+        string deliveryBody,
+        bool deleteRemoteBranch,
+        string token,
+        CancellationToken cancellationToken)
+    {
+        var rebasedRetryDone = false;
+        var waitStartedAt = time.GetUtcNow();
+        var currentPollDelay = _checkPollInterval;
+        var maxPollDelay = TimeSpan.FromTicks(
+            Math.Min(TimeSpan.FromSeconds(60).Ticks, Math.Max(_checkPollInterval.Ticks * 4, _checkPollInterval.Ticks)));
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var status = await deliveryPublisher!.GetPullRequestStatusAsync(project, prNumber, token, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (status.IsMerged)
+            {
+                return await FinalizeMergedPullRequestAsync(
+                    projectStateId, project, checkout, worktree, task,
+                    branchName, mode, prNumber, prUrl, baseSha, candidateSha, totalSeconds, deliveryBody,
+                    deleteRemoteBranch, alreadyDeletedByMerge: false, token, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (string.Equals(status.State, "closed", StringComparison.OrdinalIgnoreCase))
+            {
+                await SaveClosedUnmergedAsync(
+                    projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                    mode, prNumber, prUrl, baseSha, candidateSha, totalSeconds, deliveryBody, cancellationToken)
+                    .ConfigureAwait(false);
+                return TaskIntegrationOutcome.Escalated();
+            }
+
+            if (status.IsDraft)
+            {
+                var draftMsg = $"PR #{prNumber} is still marked as Draft and cannot be auto-merged.";
+                _ = await SaveDeliveryPhaseAsync(
+                    projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                    mode, baseSha, candidateSha, TaskDeliveryPhases.MERGE_BLOCKED, draftMsg, cancellationToken, prNumber, prUrl)
+                    .ConfigureAwait(false);
+                raiseStateChanged(projectStateId, project, task.Id, "Delivery", draftMsg);
+                return TaskIntegrationOutcome.Escalated();
+            }
+
+            if (status.ChecksState == TaskPullRequestChecksState.Failed)
+            {
+                var checkMsg = status.ChecksSummary ?? $"Remote checks failed on PR #{prNumber}.";
+                _ = await SaveDeliveryPhaseAsync(
+                    projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                    mode, baseSha, candidateSha, TaskDeliveryPhases.CONFLICT_REWORK, checkMsg, cancellationToken, prNumber, prUrl)
+                    .ConfigureAwait(false);
+                raiseStateChanged(projectStateId, project, task.Id, "Delivery", checkMsg);
+                return TaskIntegrationOutcome.BounceBack(
+                    IntegrationConflictKind.RemoteChecksFailed,
+                    baseSha,
+                    baseSha,
+                    candidateSha,
+                    [],
+                    checkMsg);
+            }
+
+            if (status.ChecksState == TaskPullRequestChecksState.Pending)
+            {
+                if (time.GetUtcNow() - waitStartedAt >= _maxCiGateWait)
+                {
+                    var yieldMsg = $"PR #{prNumber} · CI still running; yielded branch queue so other tasks can proceed.";
+                    _ = await SaveDeliveryPhaseAsync(
+                        projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                        mode, baseSha, candidateSha, TaskDeliveryPhases.WAITING_FOR_CHECKS, yieldMsg, cancellationToken, prNumber, prUrl)
+                        .ConfigureAwait(false);
+                    raiseStateChanged(projectStateId, project, task.Id, "Delivery", yieldMsg);
+                    return TaskIntegrationOutcome.Deferred();
+                }
+
+                var waitMsg = $"PR #{prNumber} · Waiting for CI checks...";
+                if (!string.Equals(task.Delivery?.DeliveryPhase, TaskDeliveryPhases.WAITING_FOR_CHECKS, StringComparison.Ordinal))
+                {
+                    task = await SaveDeliveryPhaseAsync(
+                        projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                        mode, baseSha, candidateSha, TaskDeliveryPhases.WAITING_FOR_CHECKS, waitMsg, cancellationToken, prNumber, prUrl)
+                        .ConfigureAwait(false);
+                    raiseStateChanged(projectStateId, project, task.Id, "Delivery", waitMsg);
+                }
+
+                await Task.Delay(currentPollDelay, time, cancellationToken).ConfigureAwait(false);
+                var nextTicks = Math.Min(maxPollDelay.Ticks, Math.Max(currentPollDelay.Ticks + 1, currentPollDelay.Ticks * 2));
+                currentPollDelay = TimeSpan.FromTicks(nextTicks);
+                continue;
+            }
+
+            if (status.Mergeable == false && !rebasedRetryDone)
+            {
+                rebasedRetryDone = true;
+                var latestTarget = await worktrees.FetchTargetBranchHeadAsync(
+                    checkout, task.Current.TargetBranch, token, project.Provider, cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(latestTarget, baseSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    var (rebasedOk, newBaseSha, newCandidateSha, bounceOutcome) = await RebaseAndVerifyOntoTargetAsync(
+                        projectStateId, project, checkout, worktree, task, branchName, mode,
+                        baseSha, latestTarget, candidateSha, profile, setup, scopePaths, cancellationToken, prNumber, prUrl)
+                        .ConfigureAwait(false);
+                    if (!rebasedOk)
+                    {
+                        return bounceOutcome!;
+                    }
+
+                    baseSha = newBaseSha;
+                    candidateSha = newCandidateSha;
+                    await worktrees.PushBranchAsync(
+                        worktree.WorktreePath, branchName, token, project.Provider, cancellationToken, forceWithLease: true)
+                        .ConfigureAwait(false);
+                    continue;
+                }
+            }
+
+            var expectedHead = string.IsNullOrWhiteSpace(candidateSha) ? status.HeadSha ?? "" : candidateSha;
+            var merge = await deliveryPublisher.MergePullRequestAsync(
+                new TaskPullRequestMergeRequest(
+                    project,
+                    prNumber,
+                    mode,
+                    expectedHead,
+                    CommitTitle: $"{task.Current.Title} (&{task.Id})",
+                    DeleteRemoteBranch: deleteRemoteBranch),
+                token,
+                cancellationToken).ConfigureAwait(false);
+
+            if (merge.Merged)
+            {
+                return await FinalizeMergedPullRequestAsync(
+                    projectStateId, project, checkout, worktree, task,
+                    branchName, mode, prNumber, prUrl, baseSha, merge.MergeCommitSha ?? candidateSha, totalSeconds, deliveryBody,
+                    deleteRemoteBranch, alreadyDeletedByMerge: true, token, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (!rebasedRetryDone && merge.HeadMismatchOrConflict)
+            {
+                rebasedRetryDone = true;
+                var latestTarget = await worktrees.FetchTargetBranchHeadAsync(
+                    checkout, task.Current.TargetBranch, token, project.Provider, cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(latestTarget, baseSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    var (rebasedOk, newBaseSha, newCandidateSha, bounceOutcome) = await RebaseAndVerifyOntoTargetAsync(
+                        projectStateId, project, checkout, worktree, task, branchName, mode,
+                        baseSha, latestTarget, candidateSha, profile, setup, scopePaths, cancellationToken, prNumber, prUrl)
+                        .ConfigureAwait(false);
+                    if (!rebasedOk)
+                    {
+                        return bounceOutcome!;
+                    }
+
+                    baseSha = newBaseSha;
+                    candidateSha = newCandidateSha;
+                    await worktrees.PushBranchAsync(
+                        worktree.WorktreePath, branchName, token, project.Provider, cancellationToken, forceWithLease: true)
+                        .ConfigureAwait(false);
+                    continue;
+                }
+            }
+
+            var failMsg = merge.Diagnostic ?? $"Could not merge PR #{prNumber}.";
+            _ = await SaveDeliveryPhaseAsync(
+                projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                mode, baseSha, candidateSha, TaskDeliveryPhases.MERGE_BLOCKED, failMsg, cancellationToken, prNumber, prUrl)
+                .ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", failMsg);
+            return TaskIntegrationOutcome.Escalated();
+        }
+    }
+
+#pragma warning disable RCS1231
+    public async Task ReconcileOpenPullRequestAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        PreparedTask task,
+        string token,
+        bool deleteRemoteBranch,
+        CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        if (deliveryPublisher is null || task.Delivery is not { PullRequestNumber: > 0, } delivery)
+        {
+            return;
+        }
+
+        var prNumber = delivery.PullRequestNumber.Value;
+        var status = await deliveryPublisher.GetPullRequestStatusAsync(project, prNumber, token, cancellationToken)
+            .ConfigureAwait(false);
+
+        var worktree = new TaskWorktreeHandle(
+            checkout, delivery.WorktreePath, delivery.BranchName, delivery.BaseCommitSha ?? "", Reused: true);
+        var prUrl = delivery.PullRequestUrl ?? new($"https://example.invalid/pr/{prNumber}");
+        var baseSha = delivery.BaseCommitSha ?? "";
+        var lastSha = status.HeadSha ?? delivery.LastCommitSha ?? "";
+
+        if (status.IsMerged)
+        {
+            _ = await FinalizeMergedPullRequestAsync(
+                projectStateId, project, checkout, worktree, task,
+                delivery.BranchName, delivery.Mode, prNumber, prUrl,
+                baseSha, lastSha, delivery.TotalDurationSeconds, delivery.SummaryMarkdown ?? "",
+                deleteRemoteBranch, alreadyDeletedByMerge: false, token, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (string.Equals(status.State, "closed", StringComparison.OrdinalIgnoreCase))
+        {
+            await SaveClosedUnmergedAsync(
+                projectStateId, project, checkout, task, delivery.BranchName, delivery.WorktreePath,
+                delivery.Mode, prNumber, prUrl, baseSha, delivery.LastCommitSha ?? "",
+                delivery.TotalDurationSeconds, delivery.SummaryMarkdown ?? "", cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (!string.Equals(delivery.DeliveryPhase, TaskDeliveryPhases.WAITING_FOR_CHECKS, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (status.ChecksState == TaskPullRequestChecksState.Pending)
+        {
+            return;
+        }
+
+        if (status.ChecksState == TaskPullRequestChecksState.Failed)
+        {
+            var failedSummary = status.ChecksSummary ?? $"Remote checks failed on PR #{prNumber}.";
+            _ = await stateStore.SaveDeliveryRecordAsync(
+                projectStateId, project, checkout, task.Id,
+                delivery with
+                {
+                    DeliveryPhase = TaskDeliveryPhases.MERGE_BLOCKED,
+                    StatusMessage = failedSummary,
+                    UpdatedAt = time.GetUtcNow(),
+                },
+                cancellationToken).ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", failedSummary);
+            return;
+        }
+
+        var key = new TargetBranchKey(project, task.Current.TargetBranch);
+        var gate = _branchGates.GetOrAdd(key, _ => new(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        _activeTaskByBranch[key] = task.Id;
+        try
+        {
+            var latestStatus = await deliveryPublisher.GetPullRequestStatusAsync(project, prNumber, token, cancellationToken)
+                .ConfigureAwait(false);
+            if (latestStatus.IsMerged)
+            {
+                _ = await FinalizeMergedPullRequestAsync(
+                    projectStateId, project, checkout, worktree, task,
+                    delivery.BranchName, delivery.Mode, prNumber, prUrl,
+                    baseSha, latestStatus.HeadSha ?? delivery.LastCommitSha ?? "",
+                    delivery.TotalDurationSeconds, delivery.SummaryMarkdown ?? "",
+                    deleteRemoteBranch, alreadyDeletedByMerge: false, token, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (latestStatus.ChecksState is TaskPullRequestChecksState.Pending or TaskPullRequestChecksState.Failed)
+            {
+                return;
+            }
+
+            var expectedHead = string.IsNullOrWhiteSpace(delivery.LastCommitSha)
+                ? latestStatus.HeadSha ?? ""
+                : delivery.LastCommitSha;
+            var merge = await deliveryPublisher.MergePullRequestAsync(
+                new TaskPullRequestMergeRequest(
+                    project,
+                    prNumber,
+                    delivery.Mode,
+                    expectedHead,
+                    CommitTitle: $"{task.Current.Title} (&{task.Id})",
+                    DeleteRemoteBranch: deleteRemoteBranch),
+                token,
+                cancellationToken).ConfigureAwait(false);
+
+            if (merge.Merged)
+            {
+                _ = await FinalizeMergedPullRequestAsync(
+                    projectStateId, project, checkout, worktree, task,
+                    delivery.BranchName, delivery.Mode, prNumber, prUrl,
+                    baseSha, merge.MergeCommitSha ?? expectedHead,
+                    delivery.TotalDurationSeconds, delivery.SummaryMarkdown ?? "",
+                    deleteRemoteBranch, alreadyDeletedByMerge: true, token, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            var blockedMsg = merge.Diagnostic ?? $"Could not merge PR #{prNumber} after checks completed.";
+            _ = await stateStore.SaveDeliveryRecordAsync(
+                projectStateId, project, checkout, task.Id,
+                delivery with
+                {
+                    DeliveryPhase = TaskDeliveryPhases.MERGE_BLOCKED,
+                    StatusMessage = blockedMsg,
+                    UpdatedAt = time.GetUtcNow(),
+                },
+                cancellationToken).ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", blockedMsg);
+        }
+        finally
+        {
+            _activeTaskByBranch.TryRemove(new KeyValuePair<TargetBranchKey, int>(key, task.Id));
+            gate.Release();
+        }
+    }
+
+    private async Task SaveClosedUnmergedAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        PreparedTask task,
+        string branchName,
+        string worktreePath,
+        TaskDeliveryMode mode,
+        int prNumber,
+        Uri prUrl,
+        string baseSha,
+        string candidateSha,
+        double totalSeconds,
+        string deliveryBody,
+        CancellationToken cancellationToken)
+    {
+        var closedSummary = $"PR #{prNumber} was closed without merging.";
+        var closedRecord = new TaskDeliveryRecord(
+            branchName, worktreePath, mode, prNumber, prUrl, false, "closed",
+            candidateSha, totalSeconds, deliveryBody, time.GetUtcNow(),
+            BaseCommitSha: baseSha, DeliveryPhase: TaskDeliveryPhases.CLOSED_UNMERGED,
+            AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
+            IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
+            StatusMessage: closedSummary);
+        _ = await stateStore.SaveDeliveryRecordAsync(
+            projectStateId, project, checkout, task.Id, closedRecord, cancellationToken).ConfigureAwait(false);
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", closedSummary);
+    }
+
+#pragma warning disable RCS1231
+    private async Task<(bool Succeeded, string BaseSha, string CandidateSha, TaskIntegrationOutcome? BounceOutcome)>
+        RebaseAndVerifyOntoTargetAsync(
+            Guid projectStateId,
+            RepositoryIdentity project,
+            string checkout,
+            TaskWorktreeHandle worktree,
+            PreparedTask task,
+            string branchName,
+            TaskDeliveryMode effectiveMode,
+            string oldBaseSha,
+            string targetSha,
+            string candidateSha,
+            TaskWorkflowProfile profile,
+            ProjectSetupObservation? setup,
+            IReadOnlyList<string> scopePaths,
+            CancellationToken cancellationToken,
+            int? prNumber = null,
+            Uri? prUrl = null)
+#pragma warning restore RCS1231
+    {
+        var rebase = await worktrees.TryRebaseOntoTargetAsync(
+            worktree.WorktreePath, oldBaseSha, targetSha, cancellationToken).ConfigureAwait(false);
+        if (!rebase.Succeeded)
+        {
+            var summary = $"Rebase conflict onto `{task.Current.TargetBranch}` ({ShortSha(targetSha)}).";
+            _ = await SaveDeliveryPhaseAsync(
+                projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                effectiveMode, oldBaseSha, candidateSha, TaskDeliveryPhases.CONFLICT_REWORK, summary, cancellationToken, prNumber, prUrl)
+                .ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
+
+            return (false, oldBaseSha, candidateSha, TaskIntegrationOutcome.BounceBack(
+                IntegrationConflictKind.GitTextConflict,
+                targetSha,
+                oldBaseSha,
+                candidateSha,
+                rebase.ConflictingFiles,
+                rebase.ErrorMessage,
+                rebase.UpstreamSummary,
+                rebase.UpstreamDiff));
+        }
+
+        var nextCandidateSha = rebase.HeadCommitSha;
+        var reverify = await verifier.VerifyAsync(
+            new TaskVerificationRequest(
+                projectStateId,
+                worktree.WorktreePath,
+                targetSha,
+                nextCandidateSha,
+                profile,
+                scopePaths,
+                setup?.Configuration.VerificationScript,
+                setup?.VerificationScriptBlobSha,
+                RunScript: profile == TaskWorkflowProfile.CodeTdd
+                    || (profile == TaskWorkflowProfile.Documentation
+                        && setup?.VerificationScriptPresent == true
+                        && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript))),
+            cancellationToken).ConfigureAwait(false);
+
+        if (!reverify.Passed)
+        {
+            var digest = reverify.FailureDigest ?? reverify.Summary;
+            var summary = $"Post-rebase verification failed on `{ShortSha(targetSha)}`: {digest}";
+            var originalBase = task.Delivery?.BaseCommitSha ?? worktree.BaseCommitSha;
+            _ = await SaveDeliveryPhaseAsync(
+                projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                effectiveMode, originalBase, nextCandidateSha,
+                TaskDeliveryPhases.CONFLICT_REWORK, summary, cancellationToken, prNumber, prUrl).ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
+
+            return (false, targetSha, nextCandidateSha, TaskIntegrationOutcome.BounceBack(
+                IntegrationConflictKind.PostRebaseVerificationFailed,
+                targetSha,
+                originalBase,
+                nextCandidateSha,
+                [],
+                digest,
+                rebase.UpstreamSummary,
+                rebase.UpstreamDiff));
+        }
+
+        return (true, targetSha, nextCandidateSha, null);
+    }
+
+    private async Task<TaskIntegrationOutcome> FinalizeMergedPullRequestAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        TaskWorktreeHandle worktree,
+        PreparedTask task,
+        string branchName,
+        TaskDeliveryMode mode,
+        int prNumber,
+        Uri prUrl,
+        string baseSha,
+        string finalSha,
+        double totalSeconds,
+        string deliveryBody,
+        bool deleteRemoteBranch,
+        bool alreadyDeletedByMerge,
+        string token,
+        CancellationToken cancellationToken)
+    {
+        var remoteDeleted = false;
+        if (deleteRemoteBranch)
+        {
+            if (!alreadyDeletedByMerge && deliveryPublisher is not null)
+            {
+                try
+                {
+                    await deliveryPublisher.DeleteRemoteBranchAsync(project, branchName, token, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+                {
+                    if (logger is not null)
+                    {
+                        LogRemoteBranchDeleteSkipped(logger, ex, task.Id, branchName, ex.Message);
+                    }
+                }
+            }
+
+            remoteDeleted = true;
+        }
+
+        await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
+        await worktrees.DeleteLocalBranchAsync(checkout, branchName, task.Current.TargetBranch, cancellationToken)
+            .ConfigureAwait(false);
+
+        var summary = $"Merged PR #{prNumber} into `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
+        var record = new TaskDeliveryRecord(
+            branchName,
+            worktree.WorktreePath,
+            mode,
+            prNumber,
+            prUrl,
+            IsDraft: false,
+            State: "merged",
+            LastCommitSha: finalSha,
+            TotalDurationSeconds: totalSeconds,
+            SummaryMarkdown: deliveryBody,
+            UpdatedAt: time.GetUtcNow(),
+            BaseCommitSha: baseSha,
+            DeliveryPhase: TaskDeliveryPhases.MERGED,
+            AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
+            IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
+            RemoteBranchDeleted: remoteDeleted,
+            StatusMessage: summary);
+        _ = await stateStore.SaveDeliveryRecordAsync(
+            projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
+
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
+        await publishActivity(
+            projectStateId, project, task, AgentActivityRole.Coordinator,
+            AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
+            summary, cancellationToken).ConfigureAwait(false);
+        return TaskIntegrationOutcome.Done();
+    }
+
+    private async Task<TaskIntegrationOutcome> CompleteInvestigationAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        TaskWorktreeHandle worktree,
+        PreparedTask task,
+        TaskWorkflowRevision workflow,
+        string branchName,
+        CancellationToken cancellationToken)
+    {
+        var sha = await worktrees.ResolveHeadShaAsync(worktree.WorktreePath, worktree.BaseCommitSha, cancellationToken)
+            .ConfigureAwait(false);
+        var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, workflow.Revision);
+        var body = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow);
+        await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
+
+        var summary = $"Completed investigation `{ShortSha(sha)}` ({totalSeconds:0.##}s).";
+        var record = new TaskDeliveryRecord(
+            branchName, worktree.WorktreePath, EffectiveDeliveryMode(project, task),
+            IsDraft: false, State: "Delivered", LastCommitSha: sha, TotalDurationSeconds: totalSeconds,
+            SummaryMarkdown: body, UpdatedAt: time.GetUtcNow(), BaseCommitSha: worktree.BaseCommitSha,
+            DeliveryPhase: TaskDeliveryPhases.COMPLETED_INVESTIGATION, StatusMessage: summary);
+        _ = await stateStore.SaveDeliveryRecordAsync(
+            projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
+
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
+        await publishActivity(
+            projectStateId, project, task, AgentActivityRole.Coordinator,
+            AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
+            summary, cancellationToken).ConfigureAwait(false);
+        return TaskIntegrationOutcome.Done();
+    }
+
+    private async Task<TaskIntegrationOutcome> SaveOfflineLocalDeliveryAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        TaskWorktreeHandle worktree,
+        PreparedTask task,
+        string branchName,
+        TaskDeliveryMode effectiveMode,
+        string baseSha,
+        string candidateSha,
+        double totalSeconds,
+        string deliveryBody,
+        CancellationToken cancellationToken)
+    {
+        var summary = $"Delivered candidate `{ShortSha(candidateSha)}` on local branch `{branchName}` ({totalSeconds:0.##}s).";
+        var record = new TaskDeliveryRecord(
+            branchName,
+            worktree.WorktreePath,
+            effectiveMode,
+            task.Delivery?.PullRequestNumber,
+            task.Delivery?.PullRequestUrl,
+            IsDraft: true,
+            State: "LocalBranch",
+            LastCommitSha: candidateSha,
+            TotalDurationSeconds: totalSeconds,
+            SummaryMarkdown: deliveryBody,
+            UpdatedAt: time.GetUtcNow(),
+            BaseCommitSha: baseSha,
+            DeliveryPhase: TaskDeliveryPhases.DELIVERED_LOCAL,
+            AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
+            IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
+            StatusMessage: summary);
+        _ = await stateStore.SaveDeliveryRecordAsync(
+            projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
+
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
+        await publishActivity(
+            projectStateId, project, task, AgentActivityRole.Coordinator,
+            AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
+            summary, cancellationToken).ConfigureAwait(false);
+        return TaskIntegrationOutcome.Done();
+    }
+
+#pragma warning disable RCS1231
+    private Task<PreparedTask> SaveDeliveryPhaseAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        PreparedTask task,
+        string branchName,
+        string worktreePath,
+        TaskDeliveryMode mode,
+        string baseSha,
+        string candidateSha,
+        string phase,
+        string statusMessage,
+        CancellationToken cancellationToken,
+        int? prNumber = null,
+        Uri? prUrl = null)
+    {
+        var existing = task.Delivery;
+        var updated = new TaskDeliveryRecord(
+            branchName,
+            worktreePath,
+            mode,
+            prNumber ?? existing?.PullRequestNumber,
+            prUrl ?? existing?.PullRequestUrl,
+            existing?.IsDraft ?? true,
+            existing?.State ?? "InProgress",
+            candidateSha,
+            existing?.TotalDurationSeconds ?? 0,
+            existing?.SummaryMarkdown,
+            time.GetUtcNow(),
+            BaseCommitSha: baseSha,
+            DeliveryPhase: phase,
+            AssignedSourceIssueIds: existing?.AssignedSourceIssueIds,
+            IntegrationReworkCount: existing?.IntegrationReworkCount,
+            RemoteBranchDeleted: existing?.RemoteBranchDeleted,
+            StatusMessage: statusMessage);
+        return stateStore.SaveDeliveryRecordAsync(
+            projectStateId, project, checkout, task.Id, updated, cancellationToken);
+    }
+#pragma warning restore RCS1231
+
+    private TaskDeliveryMode EffectiveDeliveryMode(RepositoryIdentity project, PreparedTask task)
+    {
+        return task.Current.DeliveryMode ?? workspace.ResolveEffectiveDefaultDeliveryMode(project);
+    }
+
+    private static string ShortSha(string sha)
+    {
+        return sha.Length > 7 ? sha[..7] : sha;
+    }
+
+    private readonly record struct TargetBranchKey(RepositoryIdentity Project, string TargetBranch);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to delete remote branch `{BranchName}` for Task &{TaskId}: {Message}")]
+    private static partial void LogRemoteBranchDeleteSkipped(
+        ILogger logger, Exception exception, int taskId, string branchName, string message);
+}

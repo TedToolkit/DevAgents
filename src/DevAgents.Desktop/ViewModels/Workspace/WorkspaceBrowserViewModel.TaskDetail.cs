@@ -815,6 +815,194 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public string DeliveryPhaseText
+    {
+        get
+        {
+            return SelectedTask?.Task.Delivery?.DeliveryPhase switch
+            {
+                TaskDeliveryPhases.QUEUED_FOR_INTEGRATION => Localization.Tasks.DeliveryPhaseQueued,
+                TaskDeliveryPhases.INTEGRATING => Localization.Tasks.DeliveryPhaseIntegrating,
+                TaskDeliveryPhases.WAITING_FOR_CHECKS => Localization.Tasks.DeliveryPhaseWaitingChecks,
+                TaskDeliveryPhases.READY_FOR_REVIEW => Localization.Tasks.DeliveryPhaseReadyForReview,
+                TaskDeliveryPhases.MERGED => Localization.Tasks.DeliveryPhaseMerged,
+                TaskDeliveryPhases.DELIVERED_DIRECT => Localization.Tasks.DeliveryPhaseDeliveredDirect,
+                TaskDeliveryPhases.DELIVERED_LOCAL => Localization.Tasks.DeliveryPhaseDeliveredLocal,
+                TaskDeliveryPhases.COMPLETED_INVESTIGATION => Localization.Tasks.DeliveryPhaseCompletedInvestigation,
+                TaskDeliveryPhases.CONFLICT_REWORK => Localization.Tasks.DeliveryPhaseConflictRework,
+                TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED => Localization.Tasks.DeliveryPhaseFunctionalConflict,
+                TaskDeliveryPhases.CLOSED_UNMERGED => Localization.Tasks.DeliveryPhaseClosedUnmerged,
+                TaskDeliveryPhases.MERGE_BLOCKED => Localization.Tasks.DeliveryPhaseMergeBlocked,
+                _ => SelectedTask?.Task.Delivery?.State ?? "",
+            };
+        }
+    }
+
+    public bool CanRefreshDeliveryStatus
+    {
+        get
+        {
+            return SelectedTask?.Task.IsDelivering == true
+                && SelectedTaskDelivery?.PullRequestNumber is > 0;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshDeliveryStatusAsync()
+    {
+        if (_taskService is null || SelectedTask is null || SelectedProject is not { } project)
+        {
+            return;
+        }
+
+        await _taskService.RefreshOpenDeliveriesAsync(project.Registration.Identity, CancellationToken.None)
+            .ConfigureAwait(true);
+        await LoadTaskDataAsync().ConfigureAwait(true);
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSubmitWorkflowNeedsInput))]
+    [NotifyCanExecuteChangedFor(nameof(SubmitWorkflowNeedsInputCommand))]
+    public partial string WorkflowNeedsInputText { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSubmitWorkflowNeedsInput))]
+    [NotifyCanExecuteChangedFor(nameof(SubmitWorkflowNeedsInputCommand))]
+    public partial bool IsSubmittingWorkflowNeedsInput { get; set; }
+
+    public bool CanRespondToWorkflowNeedsInput
+    {
+        get
+        {
+            return _taskService is not null
+                && IsTaskScopeOperational()
+                && SelectedTask is { IsSample: false, } sel
+                && !sel.Task.IsArchived
+                && TaskStatusPresentation.Resolve(sel) == TaskDisplayStatus.NeedsInput;
+        }
+    }
+
+    public string WorkflowNeedsInputReason
+    {
+        get
+        {
+            if (SelectedTask?.Task is not { } task)
+            {
+                return "";
+            }
+
+            if (task.NeedsDeliveryInput && !string.IsNullOrWhiteSpace(task.Delivery?.StatusMessage))
+            {
+                return task.Delivery.StatusMessage;
+            }
+
+            var latestRev = task.WorkflowRevisions is { Count: > 0, } revs
+                ? revs.LastOrDefault(r => r.DefinitionRevision == task.Current.Revision) ?? revs[^1]
+                : null;
+            var reason = latestRev?.Stages
+                .Concat(latestRev.Slices.SelectMany(s => s.Stages))
+                .Where(s => s.Attempts.Count > 0 && s.Attempts[^1].State == TaskWorkflowAttemptState.NeedsInput)
+                .OrderByDescending(s => s.Attempts[^1].FinishedAt ?? s.Attempts[^1].StartedAt)
+                .Select(s => s.Attempts[^1].Summary)
+                .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
+            return string.IsNullOrWhiteSpace(reason) ? Localization.Tasks.NeedsInputDefaultHint : reason.Trim();
+        }
+    }
+
+    public IReadOnlyList<string> WorkflowNeedsInputQuickOptions
+    {
+        get
+        {
+            if (!CanRespondToWorkflowNeedsInput)
+            {
+                return [];
+            }
+
+            return SelectedTask?.Task.Delivery?.DeliveryPhase switch
+            {
+                TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED =>
+                [
+                    Localization.Tasks.NeedsInputOptionKeepBoth,
+                    Localization.Tasks.NeedsInputOptionPreferTask,
+                    Localization.Tasks.NeedsInputOptionPreferTarget,
+                ],
+                TaskDeliveryPhases.MERGE_BLOCKED or TaskDeliveryPhases.CLOSED_UNMERGED =>
+                [
+                    Localization.Tasks.NeedsInputOptionRetryDelivery,
+                    Localization.Tasks.NeedsInputOptionRebaseAndRetry,
+                ],
+                _ =>
+                [
+                    Localization.Tasks.NeedsInputOptionContinueAsPlanned,
+                    Localization.Tasks.NeedsInputOptionReplanWithFix,
+                ],
+            };
+        }
+    }
+
+    public bool HasWorkflowNeedsInputQuickOptions
+    {
+        get
+        {
+            return WorkflowNeedsInputQuickOptions.Count > 0;
+        }
+    }
+
+    public bool CanSubmitWorkflowNeedsInput
+    {
+        get
+        {
+            return CanRespondToWorkflowNeedsInput
+                && !IsSubmittingWorkflowNeedsInput
+                && !string.IsNullOrWhiteSpace(WorkflowNeedsInputText);
+        }
+    }
+
+    [RelayCommand]
+    private void ApplyWorkflowNeedsInputOption(string option)
+    {
+        if (string.IsNullOrWhiteSpace(option))
+        {
+            return;
+        }
+
+        WorkflowNeedsInputText = option;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSubmitWorkflowNeedsInput))]
+    private async Task SubmitWorkflowNeedsInputAsync()
+    {
+        if (!CanSubmitWorkflowNeedsInput || _taskService is null || SelectedTask is not { } selected
+            || SelectionKey(selected) is not { } key)
+        {
+            return;
+        }
+
+        var guidance = WorkflowNeedsInputText.Trim();
+        IsSubmittingWorkflowNeedsInput = true;
+        try
+        {
+            await Task.Run(() => _taskService.RespondToNeedsInputAsync(
+                key.Root, key.ProjectStateId, key.Project, key.TaskId, guidance, CancellationToken.None))
+                .ConfigureAwait(true);
+            WorkflowNeedsInputText = "";
+            if (IsAggregateScope)
+            {
+                RequestCatalogRefresh();
+            }
+            else
+            {
+                await LoadTaskDataAsync().ConfigureAwait(true);
+            }
+
+            RefreshTaskControlAvailability();
+        }
+        finally
+        {
+            IsSubmittingWorkflowNeedsInput = false;
+        }
+    }
+
     [RelayCommand]
     private void OpenDeliveryPullRequest()
     {

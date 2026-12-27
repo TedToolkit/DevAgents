@@ -1307,6 +1307,24 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         {
             await Task.Run(() => SameWorkspacePath(_workspace.State.Root, root)
                 ? _workspace.RefreshIfDueAsync(identity, CancellationToken.None) : Task.CompletedTask).ConfigureAwait(true);
+            if (_taskService is not null && SameWorkspacePath(_workspace.State.Root, root))
+            {
+                try
+                {
+                    await Task.Run(() => _taskService.RefreshOpenDeliveriesAsync(identity, CancellationToken.None))
+                        .ConfigureAwait(true);
+                    if (ReferenceEquals(_activeProjectPage, page) && page.AuthorityVersion == authorityVersion
+                        && SelectedProject?.Registration.Identity == identity)
+                    {
+                        await LoadTaskDataAsync(reuse: true).ConfigureAwait(true);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException
+                    or UnauthorizedAccessException or HttpRequestException or NotSupportedException)
+                {
+                    // Best-effort delivery sync; ignore transient/offline errors.
+                }
+            }
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or OperationCanceledException
             or UnauthorizedAccessException or HttpRequestException)

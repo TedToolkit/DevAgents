@@ -39,12 +39,45 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
     {
         get
         {
-            return LastControlAction != TaskControlAction.Cancel
-                && WorkflowRevisions?.Any(rev =>
-                    rev.DefinitionRevision == Current.Revision
-                    && rev.Stages.Any(stage =>
-                        stage.Kind == TaskWorkflowStageKind.Delivery
-                        && stage.Attempts.Any(attempt => attempt.State == TaskWorkflowAttemptState.Passed))) == true;
+            if (LastControlAction == TaskControlAction.Cancel)
+            {
+                return false;
+            }
+
+            if (Delivery?.DeliveryPhase is TaskDeliveryPhases.MERGED or TaskDeliveryPhases.DELIVERED_DIRECT
+                or TaskDeliveryPhases.DELIVERED_LOCAL or TaskDeliveryPhases.COMPLETED_INVESTIGATION)
+            {
+                return true;
+            }
+
+            return WorkflowRevisions?.Any(rev =>
+                rev.DefinitionRevision == Current.Revision
+                && rev.Stages.Any(stage =>
+                    stage.Kind == TaskWorkflowStageKind.Delivery
+                    && stage.Attempts.Any(attempt => attempt.State == TaskWorkflowAttemptState.Passed))) == true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool IsDelivering
+    {
+        get
+        {
+            return !IsArchived && Delivery?.DeliveryPhase is
+                TaskDeliveryPhases.QUEUED_FOR_INTEGRATION or TaskDeliveryPhases.INTEGRATING
+                or TaskDeliveryPhases.WAITING_FOR_CHECKS or TaskDeliveryPhases.READY_FOR_REVIEW;
+        }
+    }
+
+    [JsonIgnore]
+    public bool NeedsDeliveryInput
+    {
+        get
+        {
+            return !IsArchived && Delivery?.DeliveryPhase is
+                TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED
+                or TaskDeliveryPhases.CLOSED_UNMERGED
+                or TaskDeliveryPhases.MERGE_BLOCKED;
         }
     }
 

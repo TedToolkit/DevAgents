@@ -18,7 +18,7 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure.Tasks;
 
 [Singleton<ITaskWorktreeManager>]
-public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
+public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
 {
     private static readonly string[] _documentationExtensions = [".md", ".markdown", ".txt", ".rst",];
 
@@ -109,21 +109,20 @@ public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
 
     public async Task PushBranchAsync(
         string worktreePath, string branchName, string? token, RepositoryPlatform platform,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool forceWithLease = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
 
         var args = new List<string>();
-        if (!string.IsNullOrWhiteSpace(token))
+        AddAuthExtraHeader(args, token, platform);
+        args.Add("push");
+        if (forceWithLease)
         {
-            var user = platform == RepositoryPlatform.GitLab ? "oauth2" : "x-access-token";
-            var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{token}"));
-            args.Add("-c");
-            args.Add($"http.extraheader=AUTHORIZATION: basic {encoded}");
+            args.Add("--force-with-lease");
         }
 
-        args.AddRange(["push", "-u", "origin", $"HEAD:refs/heads/{branchName}",]);
+        args.AddRange(["-u", "origin", $"HEAD:refs/heads/{branchName}",]);
         var push = await RunGitAsync(worktreePath, args, cancellationToken).ConfigureAwait(false);
         if (push.ExitCode == 0)
         {
@@ -189,7 +188,8 @@ public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
             return new(false, head.Stdout.Trim(), [], null);
         }
 
-        var violation = ValidateFrame(changedFiles, allowedPaths, documentationOnly);
+        var violation = await ValidateFrameAsync(worktreePath, changedFiles, allowedPaths, documentationOnly, cancellationToken)
+            .ConfigureAwait(false);
         if (violation is not null)
         {
             return new(true, "", changedFiles, violation);
@@ -287,8 +287,12 @@ public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
         _ = await RunGitAsync(fullCheckout, ["worktree", "prune",], cancellationToken).ConfigureAwait(false);
     }
 
-    private static string? ValidateFrame(
-        IReadOnlyList<string> changedFiles, IReadOnlyList<string>? allowedPaths, bool documentationOnly)
+    private static async Task<string?> ValidateFrameAsync(
+        string worktreePath,
+        IReadOnlyList<string> changedFiles,
+        IReadOnlyList<string>? allowedPaths,
+        bool documentationOnly,
+        CancellationToken cancellationToken)
     {
         var normalizedAllowed = allowedPaths
             ?.Where(item => !string.IsNullOrWhiteSpace(item))
@@ -313,9 +317,48 @@ public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
             {
                 return $"Frame violation: file `{path}` is outside the planned target files.";
             }
+
+            var fullPath = Path.Combine(worktreePath, path);
+            if (File.Exists(fullPath) && await ContainsConflictMarkersAsync(fullPath, cancellationToken).ConfigureAwait(false))
+            {
+                return $"Frame violation: unresolved Git conflict markers remain in `{path}`.";
+            }
         }
 
         return null;
+    }
+
+    private static async Task<bool> ContainsConflictMarkersAsync(string filePath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var lines = await File.ReadAllLinesAsync(filePath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            var hasStart = false;
+            var hasMiddle = false;
+            var hasEnd = false;
+            foreach (var line in lines)
+            {
+                if (line.StartsWith("<<<<<<< ", StringComparison.Ordinal))
+                {
+                    hasStart = true;
+                }
+                else if (hasStart && line.Equals("=======", StringComparison.Ordinal))
+                {
+                    hasMiddle = true;
+                }
+                else if (hasStart && hasMiddle && line.StartsWith(">>>>>>> ", StringComparison.Ordinal))
+                {
+                    hasEnd = true;
+                    break;
+                }
+            }
+
+            return hasStart && hasMiddle && hasEnd;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     private static string NormalizeRelativePath(string path)
