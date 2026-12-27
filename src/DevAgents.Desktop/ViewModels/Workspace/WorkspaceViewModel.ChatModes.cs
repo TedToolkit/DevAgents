@@ -37,7 +37,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return ChatDecisions.Any(item => item.CanDecide);
+            return ChatDecisions.Any(item => item.CanDecide || item.CanRetry);
         }
     }
 

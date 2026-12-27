@@ -528,6 +528,20 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.CloseChatSessionDisabledReason)
                 .IsEqualTo(DevAgents.Desktop.Localization.Disabled.ChatPendingDecisions);
 
+            chat.Decision = new(
+                Guid.NewGuid(),
+                1,
+                scope,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Failed,
+                "Failed issue",
+                "Body");
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+
+            await Assert.That(model.HasPendingChatDecisions).IsTrue();
+            await Assert.That(model.IsChatSessionActive).IsTrue();
+            await Assert.That(model.CanCloseChatSession).IsFalse();
+
             var singleModeChat = new DesktopChatFixture();
             var singleModeModel = new WorkspaceViewModel(
                 singleModeChat,

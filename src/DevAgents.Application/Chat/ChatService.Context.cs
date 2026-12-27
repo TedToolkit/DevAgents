@@ -249,7 +249,7 @@ internal sealed partial class ChatService
 
             case ChatTabKind.Settings:
                 var settings = await workspace.ReadScopeSettingsAsync(
-                    new WorkspaceSettingsScope(workspace.State.Root, ProjectIdentity: context.Project),
+                    ResolveProjectSettingsScope(context.Project),
                     cancellationToken).ConfigureAwait(false);
                 return new(null, [],
                     $"Effective settings: {JsonSerializer.Serialize(settings.Effective, ChatJsonContext.Default.WorkspaceScopeOverrides)}\n"

@@ -17,6 +17,7 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
+using DevAgents.Application.Workspaces;
 using DevAgents.Infrastructure.Chat;
 using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Tasks;
@@ -603,6 +604,24 @@ internal sealed class ChatModeServiceTests
             null,
             CancellationToken.None).ConfigureAwait(false);
         await Assert.That(digestSnapshot.Messages[^1].Text).Contains("近期动态摘要");
+        await Assert.That(digestSnapshot.Messages[^1].Text).Contains("共 1 个任务、0 个准备项");
+        await Assert.That(digestSnapshot.Messages[^1].Text).DoesNotContain("Total:");
+
+        var registration = workspace.Service.State.Projects.Single().Registration;
+        var projectSettingsScope = WorkspaceScopeSettingsCoordinator.ProjectScope(workspace.Root, registration);
+        await workspace.Service.UpdateScopeSettingsAsync(
+            projectSettingsScope,
+            new WorkspaceScopeOverrides(IssueSyncIntervalSeconds: 120),
+            CancellationToken.None).ConfigureAwait(false);
+        var settingsSnapshot = await chat.SendModeAsync(
+            new(stateId, project, Tab: ChatTabKind.Settings),
+            ChatModeId.AuditSettings,
+            null,
+            null,
+            null,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(settingsSnapshot.Messages[^1].Text).Contains("120s");
+        await Assert.That(settingsSnapshot.Messages[^1].Text).Contains("已覆盖");
 
         var blockerSnapshot = await chat.SendModeAsync(
             new(stateId, project, TaskId: createdTask.Id),

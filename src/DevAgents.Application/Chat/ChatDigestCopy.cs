@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
+
 namespace DevAgents.Application.Chat;
 
 internal sealed record ChatDigestCopy(
@@ -46,8 +48,14 @@ internal sealed record ChatDigestCopy(
     string ConnectionLabel,
     string AgentRoleOverridesLabel,
     string OverriddenLabel,
-    string InheritedLabel)
+    string InheritedLabel,
+    string TaskTotalsFormat)
 {
+    public string FormatTaskTotals(int taskCount, int preparationCount)
+    {
+        return string.Format(CultureInfo.InvariantCulture, TaskTotalsFormat, taskCount, preparationCount);
+    }
+
     private static readonly ChatDigestCopy _english = new(
         RecentDigestTitle: "### Recent Activity Digest",
         RecentActivityHeading: "**Recent Agent Activity**",
@@ -87,7 +95,8 @@ internal sealed record ChatDigestCopy(
         ConnectionLabel: "Connection",
         AgentRoleOverridesLabel: "Agent role overrides",
         OverriddenLabel: "Overridden",
-        InheritedLabel: "Inherited");
+        InheritedLabel: "Inherited",
+        TaskTotalsFormat: "- Total: {0} Task(s), {1} Preparation(s).");
 
     private static readonly ChatDigestCopy _chinese = new(
         RecentDigestTitle: "### 近期动态摘要",
@@ -128,7 +137,8 @@ internal sealed record ChatDigestCopy(
         ConnectionLabel: "连接",
         AgentRoleOverridesLabel: "Agent 角色覆盖数",
         OverriddenLabel: "已覆盖",
-        InheritedLabel: "继承");
+        InheritedLabel: "继承",
+        TaskTotalsFormat: "- 共 {0} 个任务、{1} 个准备项。");
 
     public static ChatDigestCopy ForCulture(string? culture)
     {

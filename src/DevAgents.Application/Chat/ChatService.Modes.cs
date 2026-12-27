@@ -112,7 +112,7 @@ internal sealed partial class ChatService
                 break;
 
             case ChatModeId.AuditSettings:
-                var settingsScope = new WorkspaceSettingsScope(workspace.State.Root, ProjectStateId: context.WorkspaceId);
+                var settingsScope = ResolveProjectSettingsScope(context.Project);
                 var settingsDigest = await BuildScopeSettingsAuditDigestAsync(settingsScope, cancellationToken)
                     .ConfigureAwait(false);
                 await HandleDeterministicDigestAsync(claim, context, mode, settingsDigest, customText,
@@ -470,8 +470,7 @@ internal sealed partial class ChatService
                 or PreparedTaskStatus.NeedsConfirmation)
             .Take(8)
             .ToArray();
-        builder.AppendLine(CultureInfo.InvariantCulture,
-            $"- Total: {taskList.Count} Task(s), {preparations.Count} Preparation(s).");
+        builder.AppendLine(copy.FormatTaskTotals(taskList.Count, preparations.Count));
         foreach (var item in attention)
         {
             var blocker = string.IsNullOrWhiteSpace(item.Blocker) ? "" : $" — {item.Blocker}";
@@ -510,6 +509,15 @@ internal sealed partial class ChatService
         }
 
         return (null, null, null);
+    }
+
+    private WorkspaceSettingsScope ResolveProjectSettingsScope(RepositoryIdentity project)
+    {
+        var registration = workspace.State.Projects
+            .FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
+        return registration is not null
+            ? WorkspaceScopeSettingsCoordinator.ProjectScope(workspace.State.Root, registration)
+            : new(workspace.State.Root, ProjectIdentity: project);
     }
 
     private bool MatchesActivityScope(AggregateChatScope scope, AgentActivityTarget target)

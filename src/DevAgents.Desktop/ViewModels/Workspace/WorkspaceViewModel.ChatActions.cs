@@ -350,7 +350,9 @@ internal sealed partial class WorkspaceViewModel
     {
         if (_revisionTarget is { } proposal)
         {
-            return SendModeProjectOrAggregateAsync(Prompt, ResolveRevisionMode(proposal), cancellationToken, proposal);
+            return string.IsNullOrWhiteSpace(Prompt)
+                ? Task.CompletedTask
+                : SendModeProjectOrAggregateAsync(Prompt, ResolveRevisionMode(proposal), cancellationToken, proposal);
         }
 
         return SendActiveModeChatAsync(Prompt, cancellationToken);
@@ -414,7 +416,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        _chatStore.ActiveSessions[key] = SelectedChatMode?.Id ?? ChatModeId.Ask;
+        _chatStore.ActiveSessions[key] = mode;
         _chatStore.Stopped.Remove(key);
         var isPreset = string.IsNullOrWhiteSpace(text);
         var displayText = isPreset ? LocalizeChatModeLabel(mode) : text!.Trim();

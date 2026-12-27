@@ -84,8 +84,7 @@ internal sealed partial class ChatService
                 }
                 else if (mode == ChatModeId.AuditSettings)
                 {
-                    var settingsScope = new WorkspaceSettingsScope(scope.WorkspacePath,
-                        Server: scope.Server, NamespacePath: scope.GroupPath);
+                    var settingsScope = ResolveAggregateSettingsScope(scope);
                     var digest = await BuildScopeSettingsAuditDigestAsync(settingsScope, cancellationToken).ConfigureAwait(false);
                     await HandleAggregateDeterministicDigestAsync(claim, scope, mode, digest, trimmed,
                         "Deterministic Settings audit", cancellationToken).ConfigureAwait(false);
@@ -126,7 +125,7 @@ internal sealed partial class ChatService
         var history = JsonSerializer.Serialize(claim.Data.VisibleMessages.TakeLast(20).ToArray(),
             ChatJsonContext.Default.ChatMessageArray);
         await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
-        var settingsScope = new WorkspaceSettingsScope(scope.WorkspacePath, NamespacePath: scope.GroupPath);
+        var settingsScope = ResolveAggregateSettingsScope(scope);
         var outputLanguage = ResolveChatLanguage();
         var availableModes = _modes.GetAggregateModes(scope).Select(item => item.Id).ToArray();
         var prompt = ChatPromptBuilder.BuildAggregatePrompt(scope, context, history, outputLanguage, mode, availableModes);
@@ -155,6 +154,11 @@ internal sealed partial class ChatService
             reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
             profileDirectory: result.ProfileDirectory),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private static WorkspaceSettingsScope ResolveAggregateSettingsScope(AggregateChatScope scope)
+    {
+        return new(scope.WorkspacePath, Provider: scope.Provider, Server: scope.Server, NamespacePath: scope.GroupPath);
     }
 
     private async Task HandleAggregateDeterministicDigestAsync(
