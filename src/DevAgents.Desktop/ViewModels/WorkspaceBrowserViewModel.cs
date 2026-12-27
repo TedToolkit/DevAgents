@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 
@@ -83,8 +84,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     private long _workspaceGeneration;
 
-    private Task _settingsSave = Task.CompletedTask;
-
     public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
         IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null,
         WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null)
@@ -95,11 +94,41 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
         _workspaceOptions = workspaceOptions ?? new();
-        ChatAgentRole = new(AgentRole.Chat, SaveAgentAssignments);
-        PrepareAgentRole = new(AgentRole.Prepare, SaveAgentAssignments);
-        ValidationAgentRole = new(AgentRole.Validation, SaveAgentAssignments);
-        DeveloperAgentRole = new(AgentRole.Developer, SaveAgentAssignments);
-        ReviewerAgentRole = new(AgentRole.Reviewer, SaveAgentAssignments);
+        Setup = new(_workspace, () => SelectedProject, () => SelectedEntry, () => _workspaceGeneration);
+        Setup.PropertyChanged += OnSetupPropertyChanged;
+        ScopeSettings = new(
+            _workspace,
+            _runtime,
+            CurrentSettingsScope,
+            () => IsAtRoot,
+            () => _switching,
+            () => _applying,
+            () => SelectedProject,
+            () => SelectedGroup,
+            () => HeaderConnection,
+            () => ProjectConnections,
+            ChangeProjectConnectionAsync,
+            status => Status = status,
+            scope =>
+            {
+                foreach (var node in WorkspaceNodes.Where(node =>
+                    scope.WorkspacePath is null || SameWorkspacePath(node.Path, scope.WorkspacePath)))
+                {
+                    node.NextSynchronizationAt = null;
+                }
+
+                RequestCatalogRefresh();
+            },
+            mode => DefinitionEditor?.UpdateInheritedDeliveryMode(mode),
+            () =>
+            {
+                OnPropertyChanged(nameof(HeaderConnection));
+                OnPropertyChanged(nameof(HasConnectionScope));
+                OnPropertyChanged(nameof(ProjectConnections));
+                OnPropertyChanged(nameof(FilteredProjectConnections));
+            },
+            () => _windowCancellation);
+        ScopeSettings.PropertyChanged += OnScopeSettingsPropertyChanged;
         if (_taskService is not null)
         {
             PreparationQueue = _taskService.PreparationQueue;
@@ -112,13 +141,36 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             _runtime.Changed += OnRuntimeChanged;
         }
 
-        InitializeSetupCategories();
         RefreshLocalization();
         NavigationActivated += (_, _) => RecordNavigation();
         RecordNavigation();
     }
 
+    public ProjectSetupViewModel Setup { get; }
+
+    public ScopeSettingsViewModel ScopeSettings { get; }
+
     public event EventHandler? ContextChanging;
+
+    private void OnSetupPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (string.IsNullOrEmpty(args.PropertyName))
+        {
+            return;
+        }
+
+        OnPropertyChanged(args.PropertyName);
+    }
+
+    private void OnScopeSettingsPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (string.IsNullOrEmpty(args.PropertyName))
+        {
+            return;
+        }
+
+        OnPropertyChanged(args.PropertyName);
+    }
 
     private void OnRuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
     {
@@ -152,6 +204,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         }
 
         _workspace.StateChanged -= OnWorkspaceChanged;
+        Setup.PropertyChanged -= OnSetupPropertyChanged;
+        ScopeSettings.PropertyChanged -= OnScopeSettingsPropertyChanged;
         if (_workflowReloadTimer is not null)
         {
             _workflowReloadTimer.Stop();
@@ -627,9 +681,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
     {
         get
         {
-            var connectionId = SelectedProject?.Registration.ConnectionId ?? _effectiveOverrides.ConnectionId;
+            var connectionId = SelectedProject?.Registration.ConnectionId ?? ScopeSettings.EffectiveOverrides.ConnectionId;
             var accountId = SelectedProject is { } project
-                ? project.Registration.ConnectionAccountId : _effectiveOverrides.ConnectionAccountId;
+                ? project.Registration.ConnectionAccountId : ScopeSettings.EffectiveOverrides.ConnectionAccountId;
             return ProjectConnections.FirstOrDefault(item => item.Connection.Id == connectionId && item.Connection.AccountId == accountId);
         }
     }
@@ -678,13 +732,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         }
 
         var scope = CurrentSettingsScope();
-        await _settingsSave.ConfigureAwait(true);
+        await ScopeSettings.SettingsSave.ConfigureAwait(true);
         if (CurrentSettingsScope() != scope)
         {
             return;
         }
 
-        var overrides = _currentOverrides with
+        var overrides = ScopeSettings.CurrentOverrides with
         {
             ConnectionId = connection.Connection.Id,
             ConnectionAccountId = connection.Connection.AccountId,
@@ -692,14 +746,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         if (SelectedProject is not { } project)
         {
             QueueScopeSettings(scope, overrides);
-            await _settingsSave.ConfigureAwait(true);
+            await ScopeSettings.SettingsSave.ConfigureAwait(true);
             return;
         }
 
         if (await ChangeProjectConnectionAsync(project, connection, cancellationToken).ConfigureAwait(true))
         {
             QueueScopeSettings(scope, overrides);
-            await _settingsSave.ConfigureAwait(true);
+            await ScopeSettings.SettingsSave.ConfigureAwait(true);
         }
 
         if (!string.IsNullOrEmpty(Status) || !HasConnectedProject || SelectedProjectTab < ProjectTabIndex.SETTINGS)
@@ -908,22 +962,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
     [ObservableProperty]
     public partial string GuidanceStatus { get; set; } = Localization.Setup.NeedsVerification;
 
-    [ObservableProperty]
-    public partial string Interval { get; set; } =
-        ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS.ToString(CultureInfo.InvariantCulture);
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DefaultIssueQueryAssignedToMe))]
-    public partial string DefaultIssueQuery { get; set; } = WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DefaultDeliveryModeIndex))]
-    public partial TaskDeliveryMode DefaultDeliveryMode { get; set; } = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OutputLanguageIndex))]
-    public partial AppearanceLanguage OutputLanguage { get; set; } = WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE;
-
     public void RefreshLocalization()
     {
         var previousApplying = _applying;
@@ -1031,7 +1069,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             CancelCatalogRefresh();
             _backgroundScope.Dispose();
             await _catalogRefreshTask.ConfigureAwait(true);
-            await _settingsSave.ConfigureAwait(true);
+            await ScopeSettings.SettingsSave.ConfigureAwait(true);
             _ = await FlushIssueAnnotationsAsync().ConfigureAwait(true);
             await _workspace.CloseAsync(CancellationToken.None).ConfigureAwait(true);
         }
@@ -1046,12 +1084,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
         var homeNavigationVersion = _homeNavigationVersion;
         _switching = true;
-        OnPropertyChanged(nameof(CanChangeScopeSettings));
+        ScopeSettings.NotifyScopeContextChanged();
         CancelCatalogRefresh();
         ContextChanging?.Invoke(this, EventArgs.Empty);
         try
         {
-            await _settingsSave.ConfigureAwait(true);
+            await ScopeSettings.SettingsSave.ConfigureAwait(true);
             if (!await FlushIssueAnnotationsAsync().ConfigureAwait(true))
             {
                 Status = Localization.Issues.AnnotationSaveFailed;
@@ -1114,6 +1152,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         finally
         {
             _switching = false;
+            ScopeSettings.NotifyScopeContextChanged();
             NotifyActionAvailabilityChanged();
             if (selectSingleProject)
             {
@@ -1132,10 +1171,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         }
 
         _switching = true;
+        ScopeSettings.NotifyScopeContextChanged();
         ContextChanging?.Invoke(this, EventArgs.Empty);
         try
         {
-            await _settingsSave.ConfigureAwait(true);
+            await ScopeSettings.SettingsSave.ConfigureAwait(true);
             if (!await FlushIssueAnnotationsAsync().ConfigureAwait(true))
             {
                 Status = Localization.Issues.AnnotationSaveFailed;
@@ -1150,6 +1190,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         finally
         {
             _switching = false;
+            ScopeSettings.NotifyScopeContextChanged();
             RecordNavigation();
             _ = ProcessTreeNavigationAsync();
         }
@@ -2090,33 +2131,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         FilterIssues();
     }
 
-    partial void OnIntervalChanged(string value)
-    {
-        SaveSettings();
-    }
-
-    partial void OnDefaultIssueQueryChanged(string value)
-    {
-        SaveDefaultIssueQuery(value);
-    }
-
-    partial void OnDefaultDeliveryModeChanged(TaskDeliveryMode value)
-    {
-        DefinitionEditor?.UpdateInheritedDeliveryMode(value);
-        SaveDefaultDeliveryMode(value);
-    }
-
-    partial void OnOutputLanguageChanged(AppearanceLanguage value)
-    {
-        SaveOutputLanguage(value);
-    }
-
     partial void OnConnectionsChanged(IReadOnlyList<ConnectionObservation> oldValue, IReadOnlyList<ConnectionObservation> newValue)
     {
-        if (_settingsSave.IsCompleted && !oldValue.Select(item => (item.Connection.Id, item.Connected))
+        if (ScopeSettings.SettingsSave.IsCompleted && !oldValue.Select(item => (item.Connection.Id, item.Connected))
                 .SequenceEqual(newValue.Select(item => (item.Connection.Id, item.Connected))))
         {
-            _loadedSettingsScope = null;
+            ScopeSettings.InvalidateLoadedScope();
         }
 
         EnsureConnectedProjectTab();
@@ -2725,16 +2745,5 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             IssueSyncState.Fresh when VisibleIssues.Count == 0 => Localization.Issues.NoMatchingIssues,
             _ => "",
         };
-    }
-
-    private void SaveSettings()
-    {
-        if (_switching || _applying || _applyingScopeSettings || !CanEditScopeInterval || !CanChangeScopeSettings
-            || !int.TryParse(Interval, CultureInfo.InvariantCulture, out var interval) || interval <= 0)
-        {
-            return;
-        }
-
-        QueueScopeSettings(_currentOverrides with { IssueSyncIntervalSeconds = interval, });
     }
 }

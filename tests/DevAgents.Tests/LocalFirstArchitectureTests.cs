@@ -474,6 +474,84 @@ internal sealed class LocalFirstArchitectureTests
         }
     }
 
+    [Test]
+    public async Task ProjectSetupViewModelOperatesStandaloneAndPersistsOverridesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single();
+
+        var setupVm = new ProjectSetupViewModel(
+            fixture.Service,
+            () => project,
+            () => null,
+            () => 1L);
+
+        setupVm.SyncFromProject(project);
+        await Assert.That(setupVm.SetupCategories.Count).IsEqualTo(6);
+        await Assert.That(setupVm.DefaultBranchName).IsEqualTo("main");
+        await Assert.That(setupVm.CanInheritSetup).IsFalse();
+
+        setupVm.SelectedSetupBranch = "feature/standalone";
+        await Assert.That(setupVm.CanInheritSetup).IsTrue();
+        await Assert.That(setupVm.IsVerificationInherited).IsTrue();
+
+        setupVm.ToggleVerificationInheritanceCommand.Execute(null);
+        await Assert.That(setupVm.IsVerificationInherited).IsFalse();
+        await Assert.That(setupVm.CanEditVerification).IsTrue();
+
+        setupVm.VerificationScriptPath = "build/verify.ps1";
+        await setupVm.CommitProjectSetupAsync().ConfigureAwait(false);
+        await Assert.That(setupVm.SetupStatusMessage).IsEmpty();
+    }
+
+    [Test]
+    public async Task ScopeSettingsViewModelOperatesStandaloneWithoutBusyGateAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single();
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+
+        var scope = new WorkspaceSettingsScope(
+            fixture.Root,
+            project.Registration.Identity.Provider,
+            RepositoryIdentity.ServerLabel(project.Registration.Identity.Provider, project.Registration.Identity.ApiBaseUri),
+            "owner",
+            project.Registration.ProjectStateId,
+            project.Registration.Identity);
+
+        var scopeVm = new ScopeSettingsViewModel(
+            fixture.Service,
+            runtime,
+            () => scope,
+            () => false,
+            () => false,
+            () => false,
+            () => project,
+            () => null,
+            () => null,
+            () => [],
+            (_, _, _) => Task.FromResult(false),
+            _ => { },
+            _ => { },
+            _ => { },
+            () => { },
+            () => CancellationToken.None);
+
+        await scopeVm.LoadAsync(force: true).ConfigureAwait(false);
+        await Assert.That(scopeVm.IsScopeSettingsReady).IsTrue();
+        await Assert.That(scopeVm.CanChangeScopeSettings).IsTrue();
+
+        scopeVm.InheritInterval = false;
+        scopeVm.Interval = "180";
+        await scopeVm.SettingsSave.ConfigureAwait(false);
+
+        var updated = await fixture.Service.ReadScopeSettingsAsync(scope, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(updated.Overrides.IssueSyncIntervalSeconds).IsEqualTo(180);
+    }
+
     private static async Task RunGitAsync(string workingDirectory, params string[] args)
     {
         var start = new ProcessStartInfo("git")

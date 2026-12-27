@@ -817,7 +817,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return _aggregateIssueQueries.GetValueOrDefault(
             CurrentSettingsScope(),
-            _effectiveOverrides.DefaultIssueQuery ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
+            ScopeSettings.EffectiveOverrides.DefaultIssueQuery ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
     }
 
     private IEnumerable<ScopeProject> GetScopeProjects()

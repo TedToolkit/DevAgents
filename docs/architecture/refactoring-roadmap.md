@@ -28,6 +28,17 @@
 3. **Persistence, Diffing & Incremental Catalog Refresh**:
    - `FileTaskRepository`: added per-file stat caches (`_indexCache`, `_taskCache`, `_preparationCache`), bounded parallel sharded reads, and `ReferenceEquals` O(1) incremental write skipping while preserving disk tamper detection.
    - `WorkspaceBrowserViewModel`: added O(1) `AreTaskOverviewsEquivalent` fast path in `RetainEquivalentRows`, incremental single-project `RefreshCatalogProjectTasksAsync`, and `BackgroundOperationScope` for lifetime-bound background operations.
+4. **Git Subprocess Batching, Shared Stat Cache, Secret Caching & Lifecycle Hygiene (Phase 4)**:
+   - `FileStatCache<T>`: unified stat-validated persistence caching across `FileTaskRepository` and `FileManagedIssueRepository` (with parallel sharded reads and `ReferenceEquals` write skipping).
+   - `GitCheckoutInspector`: replaced per-remote and per-markdown subprocess spawns with single `git remote -v` and `git cat-file --batch` calls.
+   - `WorkspaceService`: cached credential secrets per catalog revision in `CheckHostChatCredentialsAsync`.
+   - `WorkspaceViewModel.Chat` & `WorkspaceBrowserViewModel`: paused idle `MonitorChatAsync` polling when Chat is hidden and no runs are in flight; unsubscribed singleton events and stopped timers in `Dispose()`.
+5. **Authority Deduplication, Tab Constants & Contracts Organization (Phase 5)**:
+   - `WorkspaceService`: extracted `VerifiedRepositoryAuthority` and `WithVerifiedRepositoryAuthorityAsync` to eliminate duplicate authority verification boilerplate.
+   - `ProjectTabIndex` & `TaskDetailTabIndex`: replaced magic integer tab indices across `WorkspaceBrowserViewModel` and `WorkspaceViewModel`.
+   - `DevAgents.Application.Contracts`: grouped 167+ flat `Dtos/` files into 12 domain subfolders (`Activity/`, `Agents/`, `Appearance/`, `Chat/`, `Connections/`, `Desktop/`, `Issues/`, `Projects/`, `Runtimes/`, `Tasks/`, `Updates/`, `Workspaces/`) and moved `AgentActivityStateChangedEventArgs.cs` / `DesktopPreferenceChangedEventArgs.cs` from `Services/` into `Dtos/`.
+6. **Standalone Child ViewModels (Phase 6)**:
+   - Extracted standalone `ProjectSetupViewModel` and `ScopeSettingsViewModel` out of `WorkspaceBrowserViewModel` with explicit callback wiring and thin delegating facades for backward-compatible XAML binding.
 
 ## 3. Prioritized Follow-Up Refactoring Issues
 
@@ -35,7 +46,6 @@ The remaining structural hotspots should be tackled in dedicated follow-up Issue
 
 | Priority | Hotspot | Current Metrics | Recommended Refactoring |
 | --- | --- | --- | --- |
-| **P1** | Desktop Shell God ViewModels (`WorkspaceBrowserViewModel`, `WorkspaceViewModel`) | `WorkspaceBrowserViewModel` (16 partials, ~11,000 LOC), `WorkspaceViewModel` (9 partials, ~5,057 LOC) | Extract standalone child ViewModels per tab/surface (`TaskListViewModel`, `TaskDetailViewModel`, `ProjectSetupViewModel`, `ScopeSettingsViewModel`, `ChatPaneViewModel`) with explicit parent-child messaging instead of 16-file partial classes. |
+| **P1** | Remaining Desktop Shell God ViewModels (`WorkspaceBrowserViewModel`, `WorkspaceViewModel`) | `ProjectSetupViewModel` and `ScopeSettingsViewModel` extracted; remaining surfaces (`Tasks`, `TaskDetail`, `Issues`, `Reviews`, `ChatPane`) still in partial files | Continue extracting standalone child ViewModels (`TaskListViewModel`, `TaskDetailViewModel`, `ChatPaneViewModel`) with explicit parent-child messaging. |
 | **P2** | `WorkspaceService` & `TaskPreparationService` | `WorkspaceService` (4 partials, ~4,500 LOC), `TaskPreparationService` (4 partials, ~3,600 LOC) | Split `WorkspaceService` into `WorkspaceCatalogService`, `WorkspaceScopeSettingsService`, and `WorkspaceSetupService`; split `TaskPreparationService` into `TaskPreparationQueueService`, `TaskValidationService`, and `TaskCrudService`. |
-| **P3** | `Application.Contracts` Organization | 167+ flat files in `Dtos/`, 2 `*EventArgs.cs` placed in `Services/` | Group `Dtos/` into domain subfolders (`Chat/`, `Tasks/`, `Runtimes/`, `Workspaces/`, `Activity/`) without changing namespaces; move `AgentActivityStateChangedEventArgs.cs` and `DesktopPreferenceChangedEventArgs.cs` to `Dtos/`. |
-| **P4** | Remaining Unbound Fire-and-Forget Tasks | Remaining `_ = ...Async(...)` calls outside Task/Catalog hot paths | Expand `BackgroundOperationScope` adoption across remaining Desktop ViewModels and `WorkspaceService`. |
+| **P3** | Remaining Unbound Fire-and-Forget Tasks | Remaining `_ = ...Async(...)` calls outside Task/Catalog hot paths | Expand `BackgroundOperationScope` adoption across remaining Desktop ViewModels and `WorkspaceService`. |
