@@ -286,16 +286,18 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw new InvalidOperationException("The selected Workspace changed.");
         }
 
-        var activeTasks = data.Tasks.Where(task => !task.IsArchived).ToArray();
+        var remoteTasks = data.Tasks
+            .Where(task => !task.IsArchived && (!task.Current.IsManual || task.Current.Sources.Count > 0))
+            .ToArray();
         TaskProjectReadSnapshot? snapshot = null;
         string? snapshotError = null;
         IReadOnlyList<ManagedIssue>? cachedIssues = null;
-        if (activeTasks.Length > 0)
+        if (remoteTasks.Length > 0)
         {
             try
             {
-                var branches = activeTasks.Select(task => task.Current.TargetBranch).Distinct(StringComparer.Ordinal).ToArray();
-                var sources = activeTasks.SelectMany(task => task.Current.Sources.Select(item => item.Source)).Distinct().ToArray();
+                var branches = remoteTasks.Select(task => task.Current.TargetBranch).Distinct(StringComparer.Ordinal).ToArray();
+                var sources = remoteTasks.SelectMany(task => task.Current.Sources.Select(item => item.Source)).Distinct().ToArray();
                 snapshot = await workspace.CaptureTaskReadSnapshotAsync(project, branches, sources, cancellationToken)
                     .ConfigureAwait(false);
                 if (managedIssues is not null)
@@ -323,6 +325,114 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         return new(views.ToArray(), data.Preparations, data.IssueSnapshots, data.Inventories);
+    }
+
+    public Task<TaskProjectView> ReadLocalAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var location = ProjectLocation(workspace.State, project);
+        return ReadLocalAtLocationAsync(location, project, cancellationToken);
+    }
+
+    public async Task<TaskProjectView> ReadLocalInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentNullException.ThrowIfNull(project);
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        return await ReadLocalAtLocationAsync(location, project, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<TaskProjectView> ReadLocalAtLocationAsync((Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
+        RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        if (workflowCoordinator is not null)
+        {
+            await workflowCoordinator.ReconcileOrphanedRunsAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var views = new TaskOverview[data.Tasks.Count];
+        for (var i = 0; i < data.Tasks.Count; i++)
+        {
+            views[i] = LocalOverview(location, data.Tasks[i], data);
+        }
+
+        return new(views, data.Preparations, data.IssueSnapshots, data.Inventories);
+    }
+
+    private async Task<((Guid WorkspaceId, Guid ProjectStateId, string Checkout) Location, ProjectRegistration Registration)>
+        ResolveLocalProjectLocationAsync(string root, Guid projectStateId, RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        var state = workspace.State;
+        if (WorkspacePaths.SamePath(root, state.Root)
+            && state.Projects.FirstOrDefault(item =>
+                item.Registration.Identity == project && item.Registration.ProjectStateId == projectStateId) is { } active)
+        {
+            var workspaceId = state.Manifest?.WorkspaceId ?? active.Registration.ProjectStateId;
+            return ((workspaceId, active.Registration.ProjectStateId,
+                WorkspacePaths.Resolve(state.Root!, active.Registration.CheckoutPath)), active.Registration);
+        }
+
+        var directory = await workspace.ReadCatalogDirectoryAsync(root, cancellationToken).ConfigureAwait(false);
+        var registration = directory.Projects
+            .Select(item => item.Project.Registration)
+            .FirstOrDefault(item => item.Identity == project && item.ProjectStateId == projectStateId)
+            ?? throw new InvalidOperationException("The selected Project is no longer available.");
+        return ((registration.ProjectStateId, registration.ProjectStateId,
+            WorkspacePaths.Resolve(root, registration.CheckoutPath)), registration);
+    }
+
+    private TaskOverview LocalOverview((Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, PreparedTask task,
+        TaskProjectData data)
+    {
+        if (task.LastControlAction == TaskControlAction.Cancel)
+        {
+            return new(task, PreparedTaskStatus.Cancelled, null);
+        }
+
+        if (task.IsDone)
+        {
+            return new(task, PreparedTaskStatus.Done, null);
+        }
+
+        var prereqState = TaskPrerequisiteState.Evaluate(task, data.Tasks);
+        if (prereqState.HasCancelledPrerequisites)
+        {
+            return new(task, PreparedTaskStatus.Blocked, prereqState.FormatCancelledBlocker(),
+                CanQueue: false, CanPause: false, CanCancel: true);
+        }
+
+        if (task.Current.ConfirmationItems is { Count: > 0, } confirmationItems)
+        {
+            var confirmationSummary = confirmationItems.Count == 1
+                ? confirmationItems[0].Question
+                : $"{confirmationItems[0].Question} (+{confirmationItems.Count - 1})";
+            return new(task, PreparedTaskStatus.NeedsConfirmation, confirmationSummary, CanQueue: false, CanPause: false, CanCancel: true);
+        }
+
+        var isRunning = workflowCoordinator?.IsRunning(location.ProjectStateId, task.Id) == true;
+        if (task.QueueOrder is null)
+        {
+            return new(task, PreparedTaskStatus.Backlog, null, CanQueue: true, CanCancel: true, IsRunning: isRunning);
+        }
+
+        if (task.LastControlAction == TaskControlAction.Pause)
+        {
+            return new(task, PreparedTaskStatus.Paused, null, CanQueue: true, CanCancel: true, IsRunning: isRunning);
+        }
+
+        if (prereqState.HasPendingPrerequisites)
+        {
+            return new(task, PreparedTaskStatus.Blocked, "Prerequisite outcomes are outstanding.",
+                CanQueue: false, CanPause: false, CanCancel: true, IsRunning: isRunning);
+        }
+
+        return new(task, PreparedTaskStatus.Ready, null,
+            CanQueue: TaskWorkflowValidation.HasFailedAttempt(task), CanPause: true, CanCancel: true, IsRunning: isRunning);
     }
 
     public async Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
@@ -784,11 +894,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(edit);
-        var location = ProjectLocation(workspace.State, project);
-        if (location.ProjectStateId != projectStateId || !WorkspacePaths.SamePath(root, workspace.State.Root))
-        {
-            throw new InvalidOperationException("The selected Project changed. Reopen the Task before editing.");
-        }
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
 
         var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
@@ -869,6 +976,15 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             await claim.AdmitAsync(VerifiedTaskAdmission.CreateHumanRevision(claim.Data, task, definition, scope,
                 localDigest, time.GetUtcNow(), inPlaceDraft: coalesce), cancellationToken).ConfigureAwait(false);
             return;
+        }
+
+        if (!task.Current.IsManual)
+        {
+            var activeLocation = ProjectLocation(workspace.State, project);
+            if (activeLocation.ProjectStateId != projectStateId || !WorkspacePaths.SamePath(root, workspace.State.Root))
+            {
+                throw new InvalidOperationException("The selected Project changed. Reopen the Task before editing.");
+            }
         }
 
         var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
@@ -1035,6 +1151,22 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             return;
         }
 
+        if (action == TaskControlAction.Start)
+        {
+            var (localLocation, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+                .ConfigureAwait(false);
+            var localData = await store.ReadAsync(projectStateId, project, localLocation.Checkout, cancellationToken)
+                .ConfigureAwait(false);
+            var targetTask = localData.Tasks.SingleOrDefault(item => item.Id == id)
+                ?? throw new InvalidOperationException("The Task is no longer available.");
+            if (targetTask.Current.IsManual && targetTask.Current.Sources.Count == 0)
+            {
+                await QueueLocalManualInWorkspaceAsync(root, projectStateId, project, localLocation.Checkout, id, cancellationToken)
+                    .ConfigureAwait(false);
+                return;
+            }
+        }
+
         string crossCheckout;
         using var catalog = workspace.CreateCatalogWorkspace();
         try
@@ -1063,6 +1195,80 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var reloadedData = await store.ReadAsync(projectStateId, project, crossCheckout, cancellationToken).ConfigureAwait(false);
         var startedTask = reloadedData.Tasks.SingleOrDefault(item => item.Id == id);
         if (startedTask is null || TaskPrerequisiteState.Evaluate(startedTask, reloadedData.Tasks).HasBlockingPrerequisites)
+        {
+            return;
+        }
+
+        await workflowCoordinator.StartOrResumeAsync(
+            root, projectStateId, project, id, ValidateTaskAsync, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task QueueLocalManualInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        string checkout, int id, CancellationToken cancellationToken)
+    {
+        PreparedTask started;
+        IReadOnlyList<PreparedTask> updatedTasks;
+        var alreadyQueued = false;
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var data = claim.Data;
+            var task = data.Tasks.SingleOrDefault(item => item.Id == id)
+                ?? throw new InvalidOperationException("The Task is no longer available.");
+            if (task.LastControlAction == TaskControlAction.Cancel)
+            {
+                throw new InvalidOperationException("A cancelled Task cannot be restarted.");
+            }
+
+            if (task.IsDone)
+            {
+                throw new InvalidOperationException("A completed Task cannot be restarted.");
+            }
+
+            if (task.Current.ConfirmationItems is { Count: > 0, })
+            {
+                throw new InvalidOperationException("Confirm or edit the Task definition before queuing.");
+            }
+
+            var prereqState = TaskPrerequisiteState.Evaluate(task, data.Tasks);
+            if (prereqState.HasCancelledPrerequisites)
+            {
+                throw new InvalidOperationException(prereqState.FormatCancelledBlocker());
+            }
+
+            var completeness = TaskCompletenessEvaluator.EvaluateDeterministic(task.Current);
+            if (!completeness.IsComplete)
+            {
+                await RecordValidationAttemptAsync(claim, task, completeness, time.GetUtcNow(), null, cancellationToken)
+                    .ConfigureAwait(false);
+                throw new InvalidOperationException(
+                    $"Task {task.Reference} is incomplete and cannot enter the workflow: {completeness.Summary}");
+            }
+
+            if (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
+                && !TaskWorkflowValidation.HasFailedAttempt(task))
+            {
+                started = task;
+                updatedTasks = data.Tasks;
+                alreadyQueued = true;
+            }
+            else
+            {
+                var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
+                started = AddControlEvent(task, TaskControlAction.Start) with { QueueOrder = order, };
+                updatedTasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray();
+                await claim.CommitAsync(data with { Tasks = updatedTasks, }, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        if (!alreadyQueued)
+        {
+            await PublishTaskControlActivityAsync(projectStateId, project, started, TaskControlAction.Start,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        if (workflowCoordinator is null || TaskPrerequisiteState.Evaluate(started, updatedTasks).HasBlockingPrerequisites)
         {
             return;
         }

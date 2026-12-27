@@ -266,9 +266,15 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             return IsBusy || _switching || IsInitializing
-                || SelectedProject?.IsStartupPreview == true
-                || (SelectedProject?.Issues.State == IssueSyncState.Pending
-                    && SelectedProject.Issues.Issues.Count == 0);
+                || SelectedProject?.IsStartupPreview == true;
+        }
+    }
+
+    public bool HasLocalProjectContext
+    {
+        get
+        {
+            return RootDirectory is not null && SelectedProject is { Registration: not null, };
         }
     }
 
@@ -1804,7 +1810,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
 
         NotifyActionAvailabilityChanged();
         var becameAuthoritative = oldValue?.IsStartupPreview == true && value?.IsStartupPreview == false;
-        if ((scopeChanged || becameAuthoritative) && value?.IsStartupPreview != true)
+        if (scopeChanged || becameAuthoritative)
         {
             var reuse = !becameAuthoritative && _activeProjectPage?.ContentObservationTime == value?.Issues.FinishedAt;
             if (_activeProjectPage is { } page)
@@ -1813,8 +1819,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             }
 
             _ = LoadTaskDataAsync(reuse);
-            _ = LoadManagedIssueDataAsync(reuse);
-            _ = LoadReviewDataAsync(reuse);
+            if (value?.IsStartupPreview != true)
+            {
+                _ = LoadManagedIssueDataAsync(reuse);
+                _ = LoadReviewDataAsync(reuse);
+            }
         }
         else if (value?.IsStartupPreview != true && !IsProjectRefreshing
             && ((value?.Issues.FinishedAt is { } finishedAt && oldValue?.Issues.FinishedAt != finishedAt)

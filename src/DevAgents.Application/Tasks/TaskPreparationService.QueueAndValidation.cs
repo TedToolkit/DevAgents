@@ -654,22 +654,23 @@ public sealed partial class TaskPreparationService
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(request);
-        var location = ProjectLocation(workspace.State, project);
-        if (location.ProjectStateId != projectStateId || !WorkspacePaths.SamePath(root, workspace.State.Root))
-        {
-            throw new InvalidOperationException("The selected Project changed. Reopen the Project before creating a Task.");
-        }
-
-        var projectObservation = workspace.State.Projects.Single(item => item.Registration.Identity == project);
+        var (location, registration) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
         var targetBranch = string.IsNullOrWhiteSpace(request.TargetBranch)
-            ? projectObservation.Registration.LastKnownDefaultBranch
+            ? registration.LastKnownDefaultBranch
             : request.TargetBranch.Trim();
         var planningRevision = "manual-draft";
         TaskWorkspaceContext? context = null;
         if (request.LinkedIssues is { Count: > 0, } linked)
         {
+            var activeLocation = ProjectLocation(workspace.State, project);
+            if (activeLocation.ProjectStateId != projectStateId || !WorkspacePaths.SamePath(root, workspace.State.Root))
+            {
+                throw new InvalidOperationException("The selected Project changed. Reopen the Project before creating a Task.");
+            }
+
             context = await workspace.CaptureTaskContextAsync(project, linked, cancellationToken, targetBranch).ConfigureAwait(false);
-            if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
+            if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != activeLocation)
             {
                 throw new InvalidOperationException("The selected Workspace changed.");
             }

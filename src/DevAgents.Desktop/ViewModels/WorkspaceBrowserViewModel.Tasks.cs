@@ -1796,7 +1796,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var token = _taskPreloadCancellation.Token;
         var entries = AllEntries
-            .Where(entry => entry.Project is { IsStartupPreview: false, } && entry.Content.Tasks.Value is null)
+            .Where(entry => entry.Project is not null && entry.Content.Tasks.Value is null)
             .ToArray();
         if (entries.Length == 0)
         {
@@ -1811,7 +1811,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private async Task PreloadEntryTasksAsync(WorkspaceProjectEntry entry, CancellationToken cancellationToken)
     {
-        if (cancellationToken.IsCancellationRequested || entry.Project is not { IsStartupPreview: false, } observation)
+        if (cancellationToken.IsCancellationRequested || entry.Project is not { } observation || RootDirectory is not { } root)
         {
             return;
         }
@@ -1820,12 +1820,18 @@ internal sealed partial class WorkspaceBrowserViewModel
         page.ContentObservationTime ??= observation.Issues.FinishedAt;
         var previous = page.Tasks.Value;
         await ReadProjectContentAsync(page, observation.Registration, page.Tasks, nameof(page.Tasks),
-            () => BuildTaskDataAsync(observation.Registration, previous), true, ApplyTaskData, entry).ConfigureAwait(true);
+            () => BuildTaskDataAsync(root, observation.Registration, previous), true, ApplyTaskData, entry).ConfigureAwait(true);
+    }
+
+    internal Task LoadTaskDataForTestsAsync()
+    {
+        return LoadTaskDataAsync();
     }
 
     private Task LoadTaskDataAsync(bool reuse = false)
     {
-        if (_taskService is null || SelectedProject is not { } project || _activeProjectPage is not { } page)
+        if (_taskService is null || RootDirectory is not { } root || SelectedProject is not { } project
+            || _activeProjectPage is not { } page)
         {
             ClearTaskData();
             return Task.CompletedTask;
@@ -1833,13 +1839,14 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var previous = page.Tasks.Value;
         return ReadProjectContentAsync(page, project.Registration, page.Tasks, nameof(page.Tasks),
-            () => BuildTaskDataAsync(project.Registration, previous), reuse, ApplyTaskData);
+            () => BuildTaskDataAsync(root, project.Registration, previous), reuse, ApplyTaskData);
     }
 
-    private async Task<ProjectPageViewModel.TaskData> BuildTaskDataAsync(ProjectRegistration registration,
+    private async Task<ProjectPageViewModel.TaskData> BuildTaskDataAsync(string root, ProjectRegistration registration,
         ProjectPageViewModel.TaskData? previous)
     {
-        var result = await _taskService!.ReadAsync(registration.Identity, CancellationToken.None).ConfigureAwait(false);
+        var result = await _taskService!.ReadLocalInWorkspaceAsync(
+            root, registration.ProjectStateId, registration.Identity, CancellationToken.None).ConfigureAwait(false);
         var snapshots = result.IssueSnapshots.ToDictionary(item => item.Reference);
         var inventories = result.Inventories.ToDictionary(item => item.Source);
         var requests = result.Preparations.Select(request => new TaskPreparationItem(request,

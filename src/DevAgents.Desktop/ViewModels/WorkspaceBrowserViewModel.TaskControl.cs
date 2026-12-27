@@ -34,8 +34,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private bool IsTaskScopeOperational()
     {
-        return !_switching && !IsBusy
-            && (IsAggregateScope || (HasConnectedProject && SelectedProject is { IsStartupPreview: false, }));
+        return !_switching && (IsAggregateScope || HasLocalProjectContext);
     }
 
     internal bool CanControlRow(object? row, TaskControlAction action)
@@ -199,8 +198,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         return action switch
         {
-            TaskControlAction.Start => projectTask.CanQueue
-                && (projectTask.IsSample || SelectedProject?.Issues.State == IssueSyncState.Fresh),
+            TaskControlAction.Start => projectTask.CanQueue,
             TaskControlAction.Pause => projectTask.CanPause,
             TaskControlAction.Cancel => projectTask.CanCancel,
             _ => false,
@@ -497,17 +495,10 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         if (!IsAggregateScope
-            && ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key) is { IsSample: false, } row)
+            && ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key) is { IsSample: false, } row
+            && !string.IsNullOrWhiteSpace(row.Blocker))
         {
-            if (SelectedProject?.Issues.State != IssueSyncState.Fresh)
-            {
-                return Localization.Disabled.ProjectIssuesNotSynced;
-            }
-
-            if (!string.IsNullOrWhiteSpace(row.Blocker))
-            {
-                return row.Blocker;
-            }
+            return row.Blocker;
         }
 
         return Localization.Disabled.TaskActionUnavailable;

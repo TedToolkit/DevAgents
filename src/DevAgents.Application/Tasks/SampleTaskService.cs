@@ -37,9 +37,53 @@ public sealed class SampleTaskService(WorkspaceService workspace, TaskPreparatio
         var checkout = WorkspacePaths.Resolve(root, registration.CheckoutPath);
         var sample = await previews.ReadForDisplayAsync(registration.ProjectStateId, project, checkout,
             admitted.Tasks.Select(item => item.Task.Id).DefaultIfEmpty().Max(), cancellationToken).ConfigureAwait(false);
+        return MergeViews(admitted, sample);
+    }
+
+    public Task<TaskProjectView> ReadLocalAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var (root, observation) = CurrentLocation(project);
+        return ReadLocalInWorkspaceAsync(root, observation.Registration.ProjectStateId, project, cancellationToken);
+    }
+
+    public async Task<TaskProjectView> ReadLocalInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentNullException.ThrowIfNull(project);
+        var admitted = await admittedTasks.ReadLocalInWorkspaceAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var registration = await FindLocalRegistrationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var checkout = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+        var sample = await previews.ReadForDisplayAsync(registration.ProjectStateId, project, checkout,
+            admitted.Tasks.Select(item => item.Task.Id).DefaultIfEmpty().Max(), cancellationToken).ConfigureAwait(false);
+        return MergeViews(admitted, sample);
+    }
+
+    private static TaskProjectView MergeViews(TaskProjectView admitted, TaskProjectView sample)
+    {
         return new([.. admitted.Tasks, .. sample.Tasks,], [.. admitted.Preparations, .. sample.Preparations,],
             admitted.IssueSnapshots.Concat(sample.IssueSnapshots).DistinctBy(item => item.Reference).ToArray(),
             TaskPreviewStore.MergeInventories(admitted.Inventories, sample.Inventories));
+    }
+
+    private async Task<ProjectRegistration> FindLocalRegistrationAsync(string root, Guid projectStateId,
+        RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        var state = workspace.State;
+        if (WorkspacePaths.SamePath(root, state.Root)
+            && state.Projects.FirstOrDefault(item =>
+                item.Registration.Identity == project && item.Registration.ProjectStateId == projectStateId) is { } active)
+        {
+            return active.Registration;
+        }
+
+        var directory = await workspace.ReadCatalogDirectoryAsync(root, cancellationToken).ConfigureAwait(false);
+        return directory.Projects
+            .Select(item => item.Project.Registration)
+            .FirstOrDefault(item => item.Identity == project && item.ProjectStateId == projectStateId)
+            ?? throw new InvalidOperationException("The selected Project is no longer available.");
     }
 
     public async Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,

@@ -51,7 +51,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return IsScopeSettingsReady && !IsProjectLoading && _loadedSettingsScope == CurrentSettingsScope();
+            return IsScopeSettingsReady && !_switching && _loadedSettingsScope == CurrentSettingsScope();
         }
     }
 

@@ -111,7 +111,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !_creatingManualTask && IsProjectReadyForActions && !IsAggregateScope;
+            return _taskService is not null && !_creatingManualTask && !_switching && HasLocalProjectContext && !IsAggregateScope;
         }
     }
 
@@ -124,17 +124,22 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return null;
             }
 
-            if (IsProjectLoading)
+            if (_taskService is null)
             {
-                return Localization.Tasks.NewTaskDisabledHint;
+                return Localization.Tasks.PrepareUnavailable;
             }
 
-            if (TaskBusy)
+            if (_creatingManualTask || TaskBusy)
             {
                 return Localization.Tasks.PrepareBusyAction;
             }
 
-            return Localization.Tasks.PrepareConnectProject;
+            if (_switching)
+            {
+                return Localization.Disabled.WorkspaceBusy;
+            }
+
+            return Localization.Tasks.NewTaskDisabledHint;
         }
     }
 
