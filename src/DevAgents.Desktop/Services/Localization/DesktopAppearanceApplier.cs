@@ -27,11 +27,14 @@ internal static class DesktopAppearanceApplier
         };
     }
 
-    public static void Apply(Avalonia.Application? application, AppearanceSettingsState state)
+    public static void Apply(
+        Avalonia.Application? application,
+        AppearanceSettingsState state,
+        IReadOnlyDictionary<string, string>? shortcutOverrides = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         LocalizationSettings.Culture = state.ResolvedCulture;
-        DesktopLocalizationResources.Apply(application);
+        DesktopLocalizationResources.Apply(application, shortcutOverrides);
         if (application is null)
         {
             return;

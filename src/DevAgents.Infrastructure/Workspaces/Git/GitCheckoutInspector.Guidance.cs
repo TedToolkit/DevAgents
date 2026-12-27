@@ -26,6 +26,9 @@ public sealed partial class GitCheckoutInspector
     private static readonly ConcurrentDictionary<string, UntrackedStorageEntry> _untrackedStorageCache = new(
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
+    private static readonly ConcurrentDictionary<string, Lazy<Task>> _inFlightUntrackedChecks = new(
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
     public async Task<IReadOnlyList<string>> ListBranchesAsync(string checkout, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(checkout) || !Directory.Exists(checkout))
@@ -126,19 +129,36 @@ public sealed partial class GitCheckoutInspector
             return;
         }
 
-        if (!HasGitMarker(path) || await IsLinkedWorktreeAsync(path, cancellationToken).ConfigureAwait(false))
+        var entry = _inFlightUntrackedChecks.GetOrAdd(
+            path,
+            key => new(() => VerifyUntrackedProjectStorageCoreAsync(key, fingerprint), LazyThreadSafetyMode.ExecutionAndPublication));
+        try
+        {
+            await entry.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _inFlightUntrackedChecks.TryRemove(new KeyValuePair<string, Lazy<Task>>(path, entry));
+        }
+    }
+
+    private static async Task VerifyUntrackedProjectStorageCoreAsync(string path, UntrackedStorageEntry? fingerprint)
+    {
+        if (!HasGitMarker(path) || await IsLinkedWorktreeAsync(path, CancellationToken.None).ConfigureAwait(false))
         {
             throw new InvalidOperationException("The project's DevAgents storage requires an independent Git checkout.");
         }
 
-        var top = await RunAsync(path, ["rev-parse", "--show-toplevel",], cancellationToken).ConfigureAwait(false);
+        var topTask = RunAsync(path, ["rev-parse", "--show-toplevel",], CancellationToken.None);
+        var trackedTask = RunAsync(path, ["ls-files", "--", ProjectStoragePaths.DIRECTORY_NAME,], CancellationToken.None);
+        await Task.WhenAll(topTask, trackedTask).ConfigureAwait(false);
+        var top = await topTask.ConfigureAwait(false);
         if (top is null || Path.GetRelativePath(path, WorkspacePaths.Resolve(top.Trim(), ".")) != ".")
         {
             throw new InvalidOperationException("The project's DevAgents storage requires an independent Git checkout.");
         }
 
-        var tracked = await RunAsync(path, ["ls-files", "--", ProjectStoragePaths.DIRECTORY_NAME,], cancellationToken)
-            .ConfigureAwait(false);
+        var tracked = await trackedTask.ConfigureAwait(false);
         if (tracked is "")
         {
             if (fingerprint is { } verified)

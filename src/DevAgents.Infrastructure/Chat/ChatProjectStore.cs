@@ -502,7 +502,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
         }
     }
 
-    private Task<FileStream> AcquireAsync(string path, in CancellationToken cancellationToken)
+    private Task<Stream> AcquireAsync(string path, in CancellationToken cancellationToken)
     {
         return FileLock.AcquireAsync(path, null, _fileLockOptions.ProjectStoreRetryDelay, cancellationToken, CheckFile);
     }
@@ -565,7 +565,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
         throw new InvalidDataException("Chat state and claims must be ordinary files.");
     }
 
-    private sealed class ProjectClaim(string path, FileStream claim, ChatProjectData data, string? checkout,
+    private sealed class ProjectClaim(string path, Stream claim, ChatProjectData data, string? checkout,
         FileStatCache<ChatProjectData> documentCache) : IChatProjectClaim
     {
         public ChatProjectData Data { get; private set; } = data;
