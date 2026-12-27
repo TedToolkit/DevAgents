@@ -406,4 +406,141 @@ internal sealed class RuntimeServiceTests
             Url = value;
         }
     }
+
+    /// <summary>External ACP profiles can be saved, inspected, and removed without phantom defaults, and subscription exhaustion never falls back to user-managed profiles.</summary>
+    [Test]
+    public async Task ExternalAcpProfileSavesAndNeverReceivesSilentSubscriptionFallbackAsync()
+    {
+        var fixture = new RuntimeFixture();
+        fixture.Snapshot = fixture.Snapshot with
+        {
+            Usage = fixture.Snapshot.Usage with { OrdinaryUsageAllowed = false, PaidFallbackExcluded = true, },
+        };
+        var acpAdapter = new FakeAcpRuntime();
+        using var service = fixture.CreateService(extraRuntimes: acpAdapter);
+
+        // No default ACP profile is created automatically.
+        await Assert.That(service.State.AllRuntimes.Any(item => item.Runtime == RuntimeKind.Acp)).IsFalse();
+
+        var saved = await service.SaveExternalProfileAsync(
+            new RuntimeAccountProfile(
+                Guid.Empty,
+                RuntimeKind.Acp,
+                BillingMode: RuntimeBillingMode.UserManaged,
+                DisplayName: "Pi",
+                Executable: "pi-acp",
+                Arguments: ["--stdio",],
+                UserManagedBillingAcknowledged: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(saved.Snapshot.Runtime).IsEqualTo(RuntimeKind.Acp);
+        await Assert.That(saved.Snapshot.Connection).IsEqualTo(RuntimeConnection.Connected);
+        await Assert.That(saved.CanRunManually).IsTrue();
+        await Assert.That(saved.CanRunAutomatically).IsTrue();
+        await Assert.That(acpAdapter.LastInspectedProfile?.Executable).IsEqualTo("pi-acp");
+
+        // Switch active selection back to exhausted Codex; automatic fallback must NOT route to UserManaged ACP.
+        var codexId = saved.AllRuntimes.First(item => item.Runtime == RuntimeKind.Codex).ProfileId!.Value;
+        await service.SetPreferenceAsync(
+            saved.Preference with { Runtime = RuntimeKind.Codex, SelectedProfileId = codexId, },
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() =>
+            service.PrepareRunAsync(Environment.CurrentDirectory, "hello", null, null, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+
+        // Explicit role candidate chain CAN route to UserManaged ACP and forwards Profile.
+        var acpProfileId = saved.Snapshot.ProfileId!.Value;
+        var explicitAssignment = new AgentRoleAssignment(
+            AgentRole.Chat,
+            acpProfileId,
+            RuntimeKind.Acp,
+            null,
+            null,
+            [new AgentModelSelection(acpProfileId, RuntimeKind.Acp, null, null),]);
+        var explicitRun = await service.PrepareRunAsync(
+            Environment.CurrentDirectory, "hello", null, null, CancellationToken.None, explicitAssignment)
+            .ConfigureAwait(false);
+        await Assert.That(explicitRun.Preference.Runtime).IsEqualTo(RuntimeKind.Acp);
+        await Assert.That(explicitRun.Profile?.Executable).IsEqualTo("pi-acp");
+
+        // Removing the ACP profile does not recreate a default ACP profile.
+        var afterRemove = await service.RemoveProfileAsync(acpProfileId, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(afterRemove.AllRuntimes.Any(item => item.Runtime == RuntimeKind.Acp)).IsFalse();
+    }
+
+    private sealed class FakeAcpRuntime : IAgentRuntime
+    {
+        public event EventHandler? CapabilitiesChanged
+        {
+            add
+            {
+            }
+
+            remove
+            {
+            }
+        }
+
+        public RuntimeKind Kind
+        {
+            get
+            {
+                return RuntimeKind.Acp;
+            }
+        }
+
+        public RuntimeAccountProfile? LastInspectedProfile { get; private set; }
+
+        public Task<RuntimeSnapshot> InspectAsync(
+            string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new RuntimeSnapshot(
+                RuntimeKind.Acp,
+                RuntimeConnection.Connected,
+                false,
+                "acp:fake",
+                "ACP",
+                ObservationState.Current,
+                RuntimeFixture.ObservedAt,
+                [],
+                new RuntimeUsage(ObservationState.Unknown, null, [], null, false),
+                null,
+                BillingMode: RuntimeBillingMode.UserManaged,
+                Capabilities: RuntimeCapabilities.ExternalAcpDefault));
+        }
+
+        public Task<RuntimeSnapshot> InspectAsync(
+            RuntimeAccountProfile profile, string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+        {
+            LastInspectedProfile = profile;
+            return Task.FromResult(new RuntimeSnapshot(
+                RuntimeKind.Acp,
+                RuntimeConnection.Connected,
+                false,
+                $"acp:{profile.Id:N}",
+                "pi-acp",
+                ObservationState.Current,
+                RuntimeFixture.ObservedAt,
+                [],
+                new RuntimeUsage(ObservationState.Unknown, null, [], null, false),
+                null,
+                profile.Id,
+                profile.DisplayName,
+                true,
+                RuntimeBillingMode.UserManaged,
+                RuntimeCapabilities.ExternalAcpDefault));
+        }
+
+        public Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+        {
+            return Task.FromException<RuntimeSnapshot>(new NotSupportedException());
+        }
+
+        public Task<AgentRunResult> RunReadOnlyAsync(
+            AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new AgentRunResult(RuntimeKind.Acp, request.Preference.ModelId, null, "acp-1", null,
+                AgentRunStatus.Completed, false, "ok", [], null));
+        }
+    }
 }

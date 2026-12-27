@@ -329,7 +329,22 @@
     "AllowCreditsOverageDescription": "Продолжать выполнение с использованием доступных Credits аккаунта, когда включённая квота подписки исчерпана.",
     "UnavailableSelectionWarning": "Сохранённый выбор недоступен в текущем каталоге среды выполнения. Выберите доступный вариант.",
     "MaxConcurrentTasks": "Max concurrent Tasks",
-    "MaxConcurrentTasksDescription": "Maximum number of Tasks that can run concurrently across isolated worktrees."
+    "MaxConcurrentTasksDescription": "Maximum number of Tasks that can run concurrently across isolated worktrees.",
+    "Acp": "ACP",
+    "ExternalAgent": "External (ACP)",
+    "UserManagedBadge": "User-managed",
+    "UserManagedNoQuota": "Quota managed externally.",
+    "AcpDisplayName": "Display name",
+    "AcpCommand": "Command",
+    "AcpArguments": "Arguments",
+    "AcpPresetPi": "Pi (pi-acp)",
+    "AcpPresetCustom": "Custom ACP",
+    "AcpSetupHint": "Connect any Agent Client Protocol (ACP) compatible agent such as Pi. Authentication and billing are managed externally.",
+    "AcpUserManagedAck": "I understand this external agent manages its own authentication, billing, and provider terms.",
+    "AcpSaveAndConnect": "Save & Connect",
+    "AcpEdit": "Edit external agent",
+    "AcpDocs": "ACP docs",
+    "CheckingAcp": "Checking ACP agent..."
   },
   "EngineeringTools": {
     "Tab": "Инструменты разработки",

@@ -193,10 +193,14 @@ internal sealed partial class AgentCandidateViewModel : ObservableObject
         ProfileOptions.Clear();
         foreach (var snapshot in _snapshots.Where(item => item.IsRegistered || item.Connection == RuntimeConnection.Connected))
         {
-            var label = string.IsNullOrWhiteSpace(snapshot.AccountName)
+            var baseLabel = string.IsNullOrWhiteSpace(snapshot.AccountName)
                 ? RuntimeUsagePresenter.FormatRuntimeName(snapshot.Runtime)
                 : $"{RuntimeUsagePresenter.FormatRuntimeName(snapshot.Runtime)} · {snapshot.AccountName}";
-            var isExhausted = snapshot.Usage.OrdinaryUsageAllowed is false
+            var label = snapshot.BillingMode == RuntimeBillingMode.UserManaged
+                ? $"{baseLabel} ({Localization.Agents.UserManagedBadge})"
+                : baseLabel;
+            var isExhausted = snapshot.EffectiveCapabilities.SupportsQuotaTelemetry
+                && snapshot.Usage.OrdinaryUsageAllowed is false
                 && !(allowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, });
             ProfileOptions.Add(new(snapshot.ProfileId, snapshot.Runtime, label, isExhausted));
         }
