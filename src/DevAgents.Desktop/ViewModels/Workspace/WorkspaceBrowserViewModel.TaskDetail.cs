@@ -251,7 +251,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void ScheduleTaskDefinitionAutoSave(TaskDefinitionEditor editor)
     {
         var version = unchecked(++_autoSaveScheduleVersion);
-        _ = DebounceTaskDefinitionAutoSaveAsync(editor, version);
+        _backgroundScope.Run(_ => DebounceTaskDefinitionAutoSaveAsync(editor, version));
     }
 
     private async Task DebounceTaskDefinitionAutoSaveAsync(TaskDefinitionEditor editor, int version)
@@ -272,7 +272,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        _ = FlushTaskDefinitionAutoSaveAsync(CancellationToken.None);
+        _backgroundScope.Run(FlushTaskDefinitionAutoSaveAsync);
     }
 
     internal async Task FlushTaskDefinitionAutoSaveAsync(CancellationToken cancellationToken)
@@ -1111,7 +1111,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var projectIdentity = project.Registration.Identity;
         var root = RootDirectory;
-        _ = LoadBranchesCoreAsync(projectIdentity, root, currentBranch);
+        _backgroundScope.Run(_ => LoadBranchesCoreAsync(projectIdentity, root, currentBranch));
     }
 
     private async Task LoadBranchesCoreAsync(RepositoryIdentity identity, string? root, string? currentBranch)

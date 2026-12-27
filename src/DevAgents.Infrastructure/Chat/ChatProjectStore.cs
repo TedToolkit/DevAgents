@@ -502,20 +502,9 @@ public sealed partial class ChatProjectStore : IChatProjectStore
         }
     }
 
-    private async Task<FileStream> AcquireAsync(string path, CancellationToken cancellationToken)
+    private Task<FileStream> AcquireAsync(string path, in CancellationToken cancellationToken)
     {
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException)
-            {
-                await Task.Delay(_fileLockOptions.ProjectStoreRetryDelay, cancellationToken).ConfigureAwait(false);
-            }
-        }
+        return FileLock.AcquireAsync(path, null, _fileLockOptions.ProjectStoreRetryDelay, cancellationToken, CheckFile);
     }
 
     private string PathFor(in Guid workspaceId, RepositoryIdentity project)

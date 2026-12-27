@@ -28,7 +28,7 @@ namespace DevAgents.Desktop.ViewModels;
 [Transient]
 [SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes",
     Justification = "Activated by generated dependency injection registration.")]
-internal sealed partial class WorkspaceViewModel : ObservableObject
+internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 {
     private const double MINIMUM_CONTENT_WIDTH = 360;
 
@@ -39,6 +39,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     private readonly IEngineeringToolsService _engineeringTools;
 
     private readonly IAppearanceService _appearance;
+
+    private readonly BackgroundOperationScope _backgroundScope = new();
 
     private readonly ITaskService? _tasks;
 
@@ -127,7 +129,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             if (args.PropertyName is nameof(Browser.RootDirectory) or nameof(Browser.IsOpen))
             {
                 RefreshActiveAgentWork();
-                _ = RefreshActiveChatSessionsAsync();
+                _backgroundScope.Run(RefreshActiveChatSessionsAsync);
             }
 
             if (args.PropertyName == nameof(Browser.IsViewingWorkspace))
@@ -165,7 +167,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ApplicationValidationAgentRole = new(AgentRole.Validation, SaveApplicationAgentRoles);
         ApplicationDeveloperAgentRole = new(AgentRole.Developer, SaveApplicationAgentRoles);
         ApplicationReviewerAgentRole = new(AgentRole.Reviewer, SaveApplicationAgentRoles);
-        _ = RefreshApplicationAgentRolesAsync();
+        _backgroundScope.Run(_ => RefreshApplicationAgentRolesAsync());
         ActivityFeed = new(
             _activity,
             Browser,
@@ -198,7 +200,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
             return;
         }
 
-        _ = ActivityFeed.ReconcilePendingDecisionsAsync();
+        _backgroundScope.Run(_ => ActivityFeed.ReconcilePendingDecisionsAsync());
     }
 
     public bool HasActivePreparations
@@ -529,8 +531,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         }
         finally
         {
-            Browser.Dispose();
+            Dispose();
         }
+    }
+
+    public void Dispose()
+    {
+        _backgroundScope.Dispose();
+        Browser.Dispose();
     }
 
     private void AppearanceChanged(object? sender, AppearanceStateChangedEventArgs args)

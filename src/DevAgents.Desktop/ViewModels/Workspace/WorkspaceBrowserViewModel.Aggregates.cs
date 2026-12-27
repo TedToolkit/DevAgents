@@ -634,7 +634,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             OnPropertyChanged(nameof(CanBrowseScope));
         }
 
-        _ = LoadScopeSettingsAsync();
+        _backgroundScope.Run(_ => LoadScopeSettingsAsync());
         if (!IsAggregateScope || (_pendingNavigationItem is not null && !SameWorkspacePath(RootDirectory, _pendingNavigationRoot)))
         {
             _aggregateInputs = null;

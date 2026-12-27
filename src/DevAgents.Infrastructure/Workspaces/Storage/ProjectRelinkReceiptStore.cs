@@ -8,6 +8,7 @@
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Workspaces;
+using DevAgents.Infrastructure.Persistence;
 
 using Microsoft.Extensions.Options;
 
@@ -34,25 +35,21 @@ public sealed class ProjectRelinkReceiptStore
         _fileLockOptions = fileLockOptions ?? new();
     }
 
-    internal async Task<IAsyncDisposable> ClaimAsync(CancellationToken cancellationToken)
+    internal Task<IAsyncDisposable> ClaimAsync(in CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        return ClaimCoreAsync(cancellationToken);
+    }
+
+    private async Task<IAsyncDisposable> ClaimCoreAsync(CancellationToken cancellationToken)
+    {
         Directory.CreateDirectory(_directory);
         var path = Path.Combine(_directory, "projects.lock");
-        ProjectStoragePaths.RequireOrdinaryFile(path);
-        var deadline = DateTimeOffset.UtcNow.Add(_fileLockOptions.LockTimeout);
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException) when (DateTimeOffset.UtcNow < deadline)
-            {
-                await Task.Delay(_fileLockOptions.ProjectStoreRetryDelay, cancellationToken).ConfigureAwait(false);
-            }
-        }
+        return await FileLock.AcquireAsync(
+            path,
+            _fileLockOptions.LockTimeout,
+            _fileLockOptions.ProjectStoreRetryDelay,
+            cancellationToken,
+            ProjectStoragePaths.RequireOrdinaryFile).ConfigureAwait(false);
     }
 
     internal async Task<RelinkReceipt> BeginAsync(string source, string destination, ProjectRegistration registration,

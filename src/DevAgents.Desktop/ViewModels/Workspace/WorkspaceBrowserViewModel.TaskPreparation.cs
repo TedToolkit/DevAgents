@@ -127,7 +127,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return;
             }
 
-            _ = LoadTaskDataAsync();
+            _backgroundScope.Run(_ => LoadTaskDataAsync());
             if (!IsAggregateScope)
             {
                 return;

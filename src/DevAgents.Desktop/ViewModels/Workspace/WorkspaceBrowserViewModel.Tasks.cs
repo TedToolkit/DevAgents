@@ -1081,7 +1081,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             PreparationSelection = [];
             SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
-            _ = ObserveSinglePreparationAsync(waiter.Task, page, authority, root, project.Registration, selection);
+            _backgroundScope.Run(_ => ObserveSinglePreparationAsync(
+                waiter.Task, page, authority, root, project.Registration, selection));
             return;
         }
 
@@ -1212,7 +1213,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             PreparationSelection = [];
             SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
-            _ = ObserveAggregatePreparationsAsync(waiters, batches.Select(batch => batch.Root).Distinct().ToArray());
+            _backgroundScope.Run(_ => ObserveAggregatePreparationsAsync(
+                waiters, batches.Select(batch => batch.Root).Distinct().ToArray()));
             return;
         }
 

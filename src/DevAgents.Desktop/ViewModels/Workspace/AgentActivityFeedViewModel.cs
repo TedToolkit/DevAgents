@@ -36,6 +36,8 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
 
     private readonly Action<bool> _setShowPendingDecisions;
 
+    private readonly BackgroundOperationScope _backgroundScope = new();
+
     private readonly HashSet<(Guid ProjectStateId, RepositoryIdentity Identity)> _reconciledRestartProjects = [];
 
     private readonly List<AgentActivityMessage> _pendingTickerQueue = [];
@@ -141,6 +143,7 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
     public void Dispose()
     {
         Detach();
+        _backgroundScope.Dispose();
     }
 
     internal void Initialize()
@@ -303,7 +306,7 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
             return;
         }
 
-        _ = ReconcileOpenWorkspaceAfterRestartAsync();
+        _backgroundScope.Run(_ => ReconcileOpenWorkspaceAfterRestartAsync());
     }
 
     private void OnActivityClockTimerTick(object? sender, EventArgs args)

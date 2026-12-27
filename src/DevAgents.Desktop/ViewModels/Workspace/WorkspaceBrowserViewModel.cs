@@ -999,7 +999,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 RecordNavigation();
             }
 
-            _ = ProcessTreeNavigationAsync();
+            _backgroundScope.Run(_ => ProcessTreeNavigationAsync());
         }
     }
 
@@ -1032,7 +1032,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             _switching = false;
             ScopeSettings.NotifyScopeContextChanged();
             RecordNavigation();
-            _ = ProcessTreeNavigationAsync();
+            _backgroundScope.Run(_ => ProcessTreeNavigationAsync());
         }
     }
 
@@ -1218,7 +1218,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             return;
         }
 
-        _ = RequestTreeNavigationAsync(value);
+        _backgroundScope.Run(_ => RequestTreeNavigationAsync(value));
     }
 
     private void SelectGroupCore(WorkspaceProjectGroup group)
@@ -1279,7 +1279,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             return;
         }
 
-        _ = RefreshSelectedIfDueAsync(project.Registration.Identity);
+        _backgroundScope.Run(_ => RefreshSelectedIfDueAsync(project.Registration.Identity));
     }
 
     internal Task WaitForPendingRefreshWorkAsync()

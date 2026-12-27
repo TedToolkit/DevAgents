@@ -289,21 +289,9 @@ public sealed partial class FileTaskRepository : ITaskRepository
         return AcquireExclusiveLockAsync(path, _fileLockOptions.ProjectStoreRetryDelay, cancellationToken);
     }
 
-    private static async Task<FileStream> AcquireExclusiveLockAsync(string path, TimeSpan retryDelay, CancellationToken cancellationToken)
+    private static Task<FileStream> AcquireExclusiveLockAsync(string path, in TimeSpan retryDelay, in CancellationToken cancellationToken)
     {
-        ProjectStoragePaths.RequireOrdinaryFile(path);
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException)
-            {
-                await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
-            }
-        }
+        return FileLock.AcquireAsync(path, null, retryDelay, cancellationToken, ProjectStoragePaths.RequireOrdinaryFile);
     }
 
     private static async Task<Stream> AcquireSharedCommitLockIfExistsAsync(string directory, TimeSpan retryDelay,

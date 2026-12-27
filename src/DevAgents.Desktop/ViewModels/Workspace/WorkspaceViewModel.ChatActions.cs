@@ -546,7 +546,7 @@ internal sealed partial class WorkspaceViewModel
             RebuildActiveChatSessionItems();
             if (!completed)
             {
-                _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
+                _backgroundScope.Run(RefreshActiveChatSessionsAsync);
             }
         }
     }

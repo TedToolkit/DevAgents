@@ -708,7 +708,7 @@ internal sealed partial class WorkspaceViewModel
                 return;
             }
 
-            _ = RefreshChatAsync(CancellationToken.None);
+            _backgroundScope.Run(RefreshChatAsync);
         }, DispatcherPriority.Background);
     }
 

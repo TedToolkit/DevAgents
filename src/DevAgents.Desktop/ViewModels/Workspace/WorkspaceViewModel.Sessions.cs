@@ -198,7 +198,7 @@ internal sealed partial class WorkspaceViewModel
     internal void OpenAgentSessionsPopup()
     {
         RefreshActiveAgentWork();
-        _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
+        _backgroundScope.Run(RefreshActiveChatSessionsAsync);
     }
 
     internal void MarkChatScopeUnread(ChatContext context)
@@ -239,7 +239,7 @@ internal sealed partial class WorkspaceViewModel
             RebuildActiveChatSessionItems();
         }
 
-        _ = RefreshActiveChatSessionsAsync(CancellationToken.None);
+        _backgroundScope.Run(RefreshActiveChatSessionsAsync);
     }
 
     internal void MarkChatKeyRead(in ChatConversationKey key)
@@ -537,7 +537,7 @@ internal sealed partial class WorkspaceViewModel
 
     private void SaveApplicationAgentRoles()
     {
-        _ = SaveApplicationAgentRolesAsync();
+        _backgroundScope.Run(_ => SaveApplicationAgentRolesAsync());
     }
 
     private async Task SaveApplicationAgentRolesAsync()
