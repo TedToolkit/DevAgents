@@ -644,6 +644,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(HasArchivedTasks));
     }
 
+    [RelayCommand]
     internal void OpenTasksByStatus(TaskDisplayStatus status)
     {
         ResetIssueDetail();
@@ -668,6 +669,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         RefreshAggregateTaskFilter();
     }
 
+    [RelayCommand]
     internal void OpenActiveTasks()
     {
         ResetIssueDetail();
@@ -692,6 +694,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         RefreshAggregateTaskFilter();
     }
 
+    [RelayCommand]
     internal void OpenArchivedTasks()
     {
         ResetIssueDetail();

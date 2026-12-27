@@ -55,11 +55,16 @@
    - Extracted `TaskWorkflowViewModel`, `ProjectReviewsViewModel`, `IssueAnnotationsViewModel`, `ProjectIssuesViewModel`, and `AgentActivityFeedViewModel` out of `WorkspaceBrowserViewModel` / `WorkspaceViewModel` with `PropertyChanged` forwarding, `Dispose()` cleanup, and thin delegating facades.
 12. **ChatConversationStore & Final Shell Partial Decomposition (Phase 12)**:
    - Extracted `ChatConversationStore` and split `WorkspaceViewModel.Chat.cs` (`Chat.cs` + `ChatActions.cs`), `WorkspaceBrowserViewModel.Tasks.cs` (`Tasks.cs` + `TaskNavigation.cs` + `TaskPreparation.cs`), and `WorkspaceBrowserViewModel.cs` (`cs` + `Connections.cs` + `IssueList.cs`).
+13. **Infrastructure Deduplication, Source-Gen JSON, Caching & `BackgroundOperationScope` (Phase 13)**:
+   - Unified exclusive file locking into `FileLock.AcquireAsync` across `FileTaskRepository`, `FileManagedIssueRepository`, `ChatProjectStore`, and `ProjectRelinkReceiptStore`.
+   - Added source-generated `RuntimePreferenceJsonContext` for `RuntimePreferenceStore`, O(1) `AreReviewsEquivalent` for `ManagedReview` diffing, and bounded compiled `Regex` caching in `GitIgnoreMatcher`.
+   - Expanded `BackgroundOperationScope` adoption across `WorkspaceViewModel`, `AgentActivityFeedViewModel`, and `WorkspaceBrowserViewModel`.
+14. **Large Service Partial Decomposition (Phase 14)**:
+   - Split `RuntimeService` (`Dispatch.cs` + `Observation.cs` + `cs`), `GitCheckoutInspector` (`Process.cs` + `Guidance.cs` + `Setup.cs` + `cs`), and `ChatService` (`Context.cs` + `Publication.cs` + `Aggregate.cs` + `cs`) into focused partials <= ~705 LOC each.
+15. **MVVM Command Binding, `MainWindow` Split & Shell Styles Modularization (Phase 15)**:
+   - Added `[RelayCommand]` bindings for `OpenTasksByStatus`, `OpenActiveTasks`, `OpenArchivedTasks`, and bound `ActivateUpdateIndicatorCommand` directly in `MainWindow.axaml`.
+   - Split `MainWindow.axaml.cs` into `MainWindow.axaml.cs`, `MainWindow.ChatAndActivity.cs`, `MainWindow.Dialogs.cs`, and `MainWindow.NavigationAndShortcuts.cs`, and modularized `WorkspaceShellStyles.axaml` into `WorkspaceShellStyles.axaml`, `WorkspaceCardAndChatStyles.axaml`, and `WorkspaceNavigationStyles.axaml`.
 
 ## 3. Prioritized Follow-Up Refactoring Issues
 
-All P1–P3 structural hotspots from the initial audit have now been addressed in Issue #82. Future incremental cleanups (optional):
-
-| Priority | Hotspot | Current Status | Optional Next Step |
-| --- | --- | --- | --- |
-| **P4** | Remaining Unbound Fire-and-Forget Tasks | `BackgroundOperationScope` adopted in `WorkspaceBrowserViewModel` and `ProjectSetupViewModel` | Continue adopting `BackgroundOperationScope` in remaining background refresh callers as needed. |
+All P1–P4 structural, performance, and readability hotspots from the audit have now been resolved in Issue #82.

@@ -674,6 +674,75 @@ internal sealed class LocalFirstArchitectureTests
         await Assert.That(chatStore.GetDraft(key)).IsEmpty();
     }
 
+    [Test]
+    public async Task FileLockAcquiresContendsAndReleasesCleanlyAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "devagents-filelock-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var lockPath = Path.Combine(tempDir, "test.lock");
+            var first = await Infrastructure.Persistence.FileLock.AcquireAsync(
+                lockPath, TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(10), CancellationToken.None).ConfigureAwait(false);
+            await using (first.ConfigureAwait(false))
+            {
+                await Assert.That(() => Infrastructure.Persistence.FileLock.AcquireAsync(
+                    lockPath, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(10), CancellationToken.None))
+                    .Throws<IOException>();
+            }
+
+            var second = await Infrastructure.Persistence.FileLock.AcquireAsync(
+                lockPath, TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(10), CancellationToken.None).ConfigureAwait(false);
+            await using (second.ConfigureAwait(false))
+            {
+                await Assert.That(second.CanWrite).IsTrue();
+            }
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task RuntimePreferenceStoreSourceGenRoundTripAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "devagents-rtpref-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var prefPath = Path.Combine(tempDir, "preference.json");
+            var store = new Infrastructure.Agents.RuntimePreferenceStore(new(prefPath));
+            var pref = new RuntimePreference(RuntimeKind.Codex, "gpt-5", "high");
+            store.Write(pref);
+            var readBack = store.Read();
+            await Assert.That(readBack).IsEqualTo(pref);
+
+            var profile = new RuntimeAccountProfile(Guid.NewGuid(), RuntimeKind.Codex, Path.Combine(tempDir, "p1"), AccountName: "Work");
+            store.WriteKnownProfiles([profile,]);
+            var profiles = store.ReadKnownProfiles();
+            await Assert.That(profiles.Count).IsEqualTo(1);
+            await Assert.That(profiles[0].Id).IsEqualTo(profile.Id);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task GitIgnoreMatcherMatchesAndReusesCompiledPatternsAsync()
+    {
+        var first = Application.Projects.GitIgnoreMatcher.Match(
+            ["README.md", "docs/architecture/a.md", "src/bin/debug.dll",],
+            ["docs/architecture/**", "!docs/architecture/a.md",]);
+        var second = Application.Projects.GitIgnoreMatcher.Match(
+            ["README.md", "docs/architecture/b.md",],
+            ["docs/architecture/**",]);
+        await Assert.That(first.MatchedPaths.Count).IsEqualTo(0);
+        await Assert.That(second.MatchedPaths.SequenceEqual(["docs/architecture/b.md",], StringComparer.Ordinal)).IsTrue();
+    }
+
     private static async Task RunGitAsync(string workingDirectory, params string[] args)
     {
         var start = new ProcessStartInfo("git")

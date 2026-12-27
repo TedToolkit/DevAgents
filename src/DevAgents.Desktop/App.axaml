@@ -17,6 +17,8 @@
         <icons:MaterialIconStyles />
         <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml" />
         <StyleInclude Source="avares://DevAgents.Desktop/Styles/WorkspaceShellStyles.axaml" />
+        <StyleInclude Source="avares://DevAgents.Desktop/Styles/WorkspaceCardAndChatStyles.axaml" />
+        <StyleInclude Source="avares://DevAgents.Desktop/Styles/WorkspaceNavigationStyles.axaml" />
         <StyleInclude Source="avares://DevAgents.Desktop/Styles/PopupStyles.axaml" />
         <Style Selector=":is(Button), :is(SplitButton)">
             <Setter Property="ToolTip.ShowOnDisabled" Value="True" />

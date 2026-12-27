@@ -1,0 +1,277 @@
+// -----------------------------------------------------------------------
+// <copyright file="MainWindow.NavigationAndShortcuts.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
+using DevAgents.Desktop.ViewModels;
+
+using SukiUI.Controls;
+using SukiUI.Dialogs;
+
+namespace DevAgents.Desktop.Views;
+
+internal sealed partial class MainWindow
+{
+    internal void ToggleShortcutsOverlay()
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        if (_activeOverlay is RuntimeSettingsView)
+        {
+            viewModel.CancelShortcutRecording();
+            _dialogs.DismissDialog();
+            return;
+        }
+
+        ShowSettings(viewModel, RuntimeSettingsSection.Shortcuts);
+    }
+
+    private void NavigationActionsRequested(object? sender, TappedEventArgs args)
+    {
+        if (sender is not Control anchor)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        ShowNavigationActions(anchor, anchor.DataContext);
+    }
+
+    private void ShowNavigationActions(Control anchor, object? node)
+    {
+        if (DataContext is not WorkspaceViewModel model)
+        {
+            return;
+        }
+
+        switch (node)
+        {
+            case WorkspaceRootNode root:
+                ShowWorkspaceActions(anchor, model.Browser, root.Workspace);
+                break;
+
+            case WorkspaceProjectEntry project:
+                var owner = model.Browser.FindNavigationOwner(project);
+                var directory = owner is null ? null : Path.GetFullPath(project.RelativePath, owner.Path);
+                NavigationPopups.ShowRepositoryActions(anchor, project.Icon, WorkspaceNavigationBuilder.GetRepositoryUrl(project),
+                    directory);
+                break;
+
+            case WorkspaceProjectGroup group:
+                var groupOwner = model.Browser.FindNavigationOwner(group);
+                var groupDirectory = groupOwner is null ? null : WorkspaceNavigationBuilder.GetGroupDirectory(group, groupOwner.Path);
+                NavigationPopups.ShowRepositoryActions(anchor, group.Icon, WorkspaceNavigationBuilder.GetGroupUrl(group), groupDirectory);
+                break;
+        }
+    }
+
+    private void WorkspaceBreadcrumbRightTapped(object? sender, TappedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel model || sender is not Control anchor)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        NavigationPopups.ShowBreadcrumbChoices(anchor, model.WorkspaceBreadcrumbChoices);
+    }
+
+    private void BreadcrumbRightTapped(object? sender, TappedEventArgs args)
+    {
+        if (sender is not Control { DataContext: WorkspaceBreadcrumb { Siblings: { } choices, }, } anchor)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        NavigationPopups.ShowBreadcrumbChoices(anchor, choices);
+    }
+
+    private void NavigationContainerPrepared(object? sender, ContainerPreparedEventArgs args)
+    {
+        if (args.Container is not TreeViewItem { DataContext: WorkspaceRootNode, } item)
+        {
+            return;
+        }
+
+        item.IsExpanded = true;
+    }
+
+    private async void OnWindowKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        if (viewModel.IsRecordingShortcut)
+        {
+            await RuntimeSettingsView.HandleShortcutRecordingKeyDownAsync(args, viewModel).ConfigureAwait(true);
+            return;
+        }
+
+        var isTextInput = DesktopShortcuts.IsTextInput(args.Source);
+        var isChatPromptInput = args.Source is Control sourceControl
+            && (ReferenceEquals(sourceControl, ChatPromptBox)
+                || (sourceControl.FindAncestorOfType<TextBox>() is { } box && ReferenceEquals(box, ChatPromptBox)));
+
+        var actions = new DesktopShortcutActions(
+            NavigateBack: () =>
+            {
+                if (!viewModel.Browser.CanNavigateBack)
+                {
+                    return;
+                }
+
+                viewModel.Browser.NavigateBackCommand.Execute(null);
+            },
+            NavigateForward: () =>
+            {
+                if (!viewModel.Browser.CanNavigateForward)
+                {
+                    return;
+                }
+
+                viewModel.Browser.NavigateForwardCommand.Execute(null);
+            },
+            SearchNavigation: () =>
+            {
+                viewModel.ShowNavigation = true;
+                NavigationSearchBox.Focus();
+                NavigationSearchBox.SelectAll();
+            },
+            RefreshScope: () =>
+            {
+                if (!viewModel.Browser.RefreshCommand.CanExecute(null))
+                {
+                    return;
+                }
+
+                viewModel.Browser.RefreshCommand.Execute(null);
+            },
+            ToggleNavigation: () => viewModel.ToggleNavigationCommand.Execute(null),
+            ToggleChat: () => viewModel.ToggleChatCommand.Execute(null),
+            SendChat: () =>
+            {
+                if (!viewModel.SendChatCommand.CanExecute(null))
+                {
+                    return;
+                }
+
+                viewModel.SendChatCommand.Execute(null);
+            },
+            OpenSettings: () => ShowSettings(viewModel, RuntimeSettingsSection.General),
+            ToggleShortcuts: ToggleShortcutsOverlay,
+            CloseWindow: Close,
+            ExitApplication: RequestExplicitExit,
+            DismissOverlayOrDetail: () =>
+            {
+                if (_activeConfirmation is not null)
+                {
+                    DismissConfirmation(false);
+                    return true;
+                }
+
+                if (_activeOverlay is not null)
+                {
+                    _dialogs.DismissDialog();
+                    return true;
+                }
+
+                if (isTextInput || !viewModel.Browser.IsIssueDetailOpen
+                    || !viewModel.Browser.CloseIssueDetailCommand.CanExecute(null))
+                {
+                    return false;
+                }
+
+                viewModel.Browser.CloseIssueDetailCommand.Execute(null);
+                return true;
+            });
+
+        if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None
+            && _activeConfirmation is null && isTextInput)
+        {
+            if (args.Source is Control textSource
+                && textSource.FindAncestorOfType<MarkdownEditableField>() is { } markdownField)
+            {
+                markdownField.ExitEditing();
+            }
+
+            FocusManager?.Focus(null);
+            args.Handled = true;
+            return;
+        }
+
+        DesktopShortcuts.HandleKeyDown(args, isTextInput, isChatPromptInput, viewModel.ShortcutOverrides, actions);
+    }
+
+    private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        var point = args.GetCurrentPoint(this);
+        if (point.Properties.IsXButton1Pressed && viewModel.Browser.CanNavigateBack)
+        {
+            viewModel.Browser.NavigateBackCommand.Execute(null);
+            args.Handled = true;
+        }
+        else if (point.Properties.IsXButton2Pressed && viewModel.Browser.CanNavigateForward)
+        {
+            viewModel.Browser.NavigateForwardCommand.Execute(null);
+            args.Handled = true;
+        }
+    }
+
+    private void NavigationTreeTapped(object? sender, TappedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || !viewModel.ShowReviews
+            || args.Source is not Control control
+            || control.FindAncestorOfType<ToggleButton>() is not null
+            || control.FindAncestorOfType<TreeViewItem>() is null)
+        {
+            return;
+        }
+
+        viewModel.OpenTasksCommand.Execute(null);
+    }
+
+    private async void StickyNavigationClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel model || sender is not Button { DataContext: StickyNavigationHeader header, })
+        {
+            return;
+        }
+
+        model.OpenTasksCommand.Execute(null);
+        await model.Browser.NavigateTreeItemAsync(header.Node).ConfigureAwait(true);
+    }
+
+    private void StickyNavigationWheelChanged(object? sender, PointerWheelEventArgs args)
+    {
+        _stickyHeaders.Scroll(args.Delta);
+        args.Handled = true;
+    }
+}

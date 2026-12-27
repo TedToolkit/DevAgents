@@ -284,7 +284,7 @@ internal sealed partial class ArchitectureTests
                     continue;
                 }
 
-                var usagePattern = FormattableString.Invariant($@"(?<!xmlns:)\b{Regex.Escape(prefix)}:");
+                var usagePattern = FormattableString.Invariant($@"(?<!xmlns:)\b{Regex.Escape(prefix)}[:|]");
                 await Assert.That(Regex.IsMatch(content, usagePattern, RegexOptions.CultureInvariant)).IsTrue();
             }
 
