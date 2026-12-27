@@ -247,6 +247,172 @@ internal sealed class LocalFirstArchitectureTests
             .Throws<InvalidDataException>();
     }
 
+    [Test]
+    [NotInParallel]
+    public async Task OpeningAggregateTaskImmediatelyEnablesControlsBeforeWorkspaceOpensAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.Issues = [];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        var taskStore = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        using var workspaceService = new Application.Workspaces.WorkspaceService(
+            fixture.Store,
+            fixture,
+            [fixture, fixture.GitLabProvider,],
+            fixture,
+            fixture,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Application.Workspaces.WorkspaceService>.Instance,
+            fixture.CatalogStore,
+            githubDeviceAuth: fixture,
+            catalogTasks: taskStore,
+            setupStore: new RepositoryLocalProjectSetupStore());
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var taskService = new TaskPreparationService(
+            workspaceService,
+            taskStore,
+            runtimeFixture.CreateWorkflow(runtime),
+            TimeProvider.System);
+
+        var created = await taskService.CreateManualTaskAsync(
+            fixture.Root,
+            stateId,
+            project,
+            new TaskCreateRequest(
+                "Development",
+                "Aggregate immediate task",
+                "Start immediately from home",
+                "Local context",
+                ["src/App.cs",],
+                ["Keep clean",],
+                [new("c1", "Works", "Run verify"),],
+                "main",
+                "Done"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(workspaceService, tasks: taskService);
+            var browser = new WorkspaceBrowserView() { DataContext = model, };
+            var window = new Window() { Content = browser, };
+            using var monitorCts = new CancellationTokenSource();
+            var monitorTask = model.MonitorAsync(monitorCts.Token);
+            window.Show();
+            try
+            {
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+                while (model.AggregateTasks.Count == 0 && DateTimeOffset.UtcNow < deadline)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    await Task.Delay(20).ConfigureAwait(true);
+                }
+
+                await Assert.That(model.AggregateTasks.Count).IsEqualTo(1);
+                await Assert.That(workspaceService.State.Root).IsNull();
+
+                var openTask = ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)model.AggregateTasks[0].Open)
+                    .ExecuteAsync(null);
+
+                await Assert.That(model.IsTaskDetailOpen).IsTrue();
+                await Assert.That(model.SelectedTask).IsNotNull();
+                await Assert.That(model.SelectedTask!.Task.Id).IsEqualTo(created.Id);
+                await Assert.That(model.DefinitionEditor).IsNotNull();
+                await Assert.That(model.ApplyPrimaryTaskActionCommand.CanExecute(model.SelectedTask)).IsTrue();
+                await Assert.That(model.CanOpenTaskActionsMenu(model.SelectedTask)).IsTrue();
+                await Assert.That(model.CanEditTaskDefinition).IsTrue();
+                await Assert.That(model.CanValidateTask).IsTrue();
+
+                await model.ApplyPrimaryTaskActionCommand.ExecuteAsync(model.SelectedTask).ConfigureAwait(true);
+                await openTask.ConfigureAwait(true);
+
+                var reloaded = await taskService.ReadLocalInWorkspaceAsync(
+                    fixture.Root, stateId, project, CancellationToken.None).ConfigureAwait(true);
+                await Assert.That(reloaded.Tasks.Single().Task.QueueOrder).IsNotNull();
+                return true;
+            }
+            finally
+            {
+                await monitorCts.CancelAsync().ConfigureAwait(true);
+                await monitorTask.ConfigureAwait(true);
+                window.Close();
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ControlPauseCancelAndValidationWorkLocallyWhenWorkspaceClosedAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var taskService = new TaskPreparationService(
+            fixture.Service,
+            new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
+            runtimeFixture.CreateWorkflow(runtime),
+            TimeProvider.System);
+
+        var created = await taskService.CreateManualTaskAsync(
+            fixture.Root,
+            stateId,
+            project,
+            new TaskCreateRequest(
+                "Development",
+                "Closed workspace control task",
+                "Control locally",
+                "Local context",
+                ["src/App.cs",],
+                ["Keep clean",],
+                [new("c1", "Works", "Run verify"),],
+                "main",
+                "Done"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var incomplete = await taskService.CreateManualTaskAsync(
+            fixture.Root,
+            stateId,
+            project,
+            new TaskCreateRequest(
+                "Development",
+                "Incomplete task",
+                "",
+                "",
+                [],
+                [],
+                [],
+                "main",
+                ""),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        var readsBefore = fixture.Reads;
+        fixture.Failure = new("Offline", false, true);
+        fixture.RepositoryReadFailure = new("Offline", false, true);
+        fixture.RepositoryLookupFailure = new("Offline", false, true);
+
+        await taskService.ControlInWorkspaceAsync(
+            fixture.Root, stateId, project, created.Id, TaskControlAction.Start, CancellationToken.None)
+            .ConfigureAwait(false);
+        await taskService.ControlInWorkspaceAsync(
+            fixture.Root, stateId, project, created.Id, TaskControlAction.Pause, CancellationToken.None)
+            .ConfigureAwait(false);
+        await taskService.ControlInWorkspaceAsync(
+            fixture.Root, stateId, project, created.Id, TaskControlAction.Cancel, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var validation = await taskService.ValidateTaskAsync(
+            fixture.Root, stateId, project, incomplete.Id, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await Assert.That(validation.IsComplete).IsFalse();
+        await Assert.That(validation.UsedAiReview).IsFalse();
+        await Assert.That(fixture.Reads).IsEqualTo(readsBefore);
+    }
+
     private sealed class NullPublisher : IGitHubIssuePublisher
     {
         public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,

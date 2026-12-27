@@ -1448,7 +1448,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
                 ReviewSearch = "";
                 PreparationSelection = [];
-                if (_activeProjectPage?.Tasks.Value is null && (projectIdentityChanged || !IsTaskDetailOpen))
+                if (!_openingDirectTask && _activeProjectPage?.Tasks.Value is null && (projectIdentityChanged || !IsTaskDetailOpen))
                 {
                     ClearTaskData();
                 }

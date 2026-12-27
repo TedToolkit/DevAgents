@@ -467,7 +467,9 @@ public sealed partial class TaskPreparationService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         if (WorkspacePaths.SamePath(root, workspace.State.Root)
-            && ProjectLocation(workspace.State, project).ProjectStateId == projectStateId)
+            && workspace.State.Manifest is not null
+            && workspace.State.Projects.Any(item =>
+                item.Registration.Identity == project && item.Registration.ProjectStateId == projectStateId))
         {
             await ControlAsync(project, id, action, cancellationToken).ConfigureAwait(false);
             return;
@@ -475,12 +477,9 @@ public sealed partial class TaskPreparationService
 
         if (action is TaskControlAction.Pause or TaskControlAction.Cancel)
         {
-            var preview = await workspace.ReadCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
-            var registration = preview.Projects
-                .Select(item => item.Project.Registration)
-                .FirstOrDefault(item => item.Identity == project && item.ProjectStateId == projectStateId)
-                ?? throw new InvalidOperationException("The selected Project changed. Refresh before controlling Tasks.");
-            var checkout = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+            var (localLocation, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+                .ConfigureAwait(false);
+            var checkout = localLocation.Checkout;
             var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken)
                 .ConfigureAwait(false);
             await using var lifetime = claim.ConfigureAwait(false);
@@ -554,7 +553,7 @@ public sealed partial class TaskPreparationService
         using var catalog = workspace.CreateCatalogWorkspace();
         try
         {
-            await catalog.OpenCatalogAsync(root, cancellationToken).ConfigureAwait(false);
+            await catalog.OpenCatalogAsync(root, cancellationToken, honorCachedInterval: true).ConfigureAwait(false);
             var catalogLocation = ProjectLocation(catalog.State, project);
             if (catalogLocation.ProjectStateId != projectStateId)
             {

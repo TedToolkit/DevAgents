@@ -63,34 +63,35 @@ public sealed partial class TaskPreparationService
                 return layer1Result;
             }
 
-            if (task.Current.IsManual && task.Current.Sources.Count == 0)
+            workingDirectory = location.Checkout;
+            if (!task.Current.IsManual && task.Current.Sources.Count > 0
+                && task.Current.Revision == 1
+                && task.Current.ConfirmationItems is not { Count: > 0, }
+                && WorkspacePaths.SamePath(root, workspace.State.Root))
             {
-                workingDirectory = location.Checkout;
-            }
-            else
-            {
-                var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
-                workingDirectory = context.WorkingDirectory;
-
                 var hasPriorValidationFailure = task.WorkflowRevisions?.Any(rev =>
                     rev.DefinitionRevision == task.Current.Revision
                     && rev.Stages.Any(stage => stage.Kind == TaskWorkflowStageKind.Validation
                         && stage.Attempts.Any(attempt =>
                             attempt.State is TaskWorkflowAttemptState.Failed or TaskWorkflowAttemptState.NeedsInput)))
                     == true;
-                if (!task.Current.IsManual && task.Current.Revision == 1 && !hasPriorValidationFailure
-                    && task.Current.ConfirmationItems is not { Count: > 0, }
-                    && branch.Revision == task.Current.PlanningRevision)
+                if (!hasPriorValidationFailure)
                 {
-                    var cached = new TaskValidationResult(true, "Reused validated Prepare completeness proof.", [],
-                        UsedAiReview: false, ReusedCachedProof: true);
-                    await RecordValidationAttemptAsync(
-                        startClaim, location, task, cached, started, null, cancellationToken).ConfigureAwait(false);
-                    await ResolveTaskPreparationAttentionAsync(
-                        location.ProjectStateId, startClaim.Data.Preparations, task.Id, cancellationToken).ConfigureAwait(false);
-                    await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, cached, cancellationToken)
+                    var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken)
                         .ConfigureAwait(false);
-                    return cached;
+                    workingDirectory = context.WorkingDirectory;
+                    if (branch.Revision == task.Current.PlanningRevision)
+                    {
+                        var cached = new TaskValidationResult(true, "Reused validated Prepare completeness proof.", [],
+                            UsedAiReview: false, ReusedCachedProof: true);
+                        await RecordValidationAttemptAsync(
+                            startClaim, location, task, cached, started, null, cancellationToken).ConfigureAwait(false);
+                        await ResolveTaskPreparationAttentionAsync(
+                            location.ProjectStateId, startClaim.Data.Preparations, task.Id, cancellationToken).ConfigureAwait(false);
+                        await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, cached, cancellationToken)
+                            .ConfigureAwait(false);
+                        return cached;
+                    }
                 }
             }
 
@@ -210,24 +211,9 @@ public sealed partial class TaskPreparationService
     private async Task<(Guid WorkspaceId, Guid ProjectStateId, string Checkout)> ResolveValidationLocationAsync(
         string root, Guid projectStateId, RepositoryIdentity project, CancellationToken cancellationToken)
     {
-        var state = workspace.State;
-        if (!string.IsNullOrWhiteSpace(state.Root) && WorkspacePaths.SamePath(root, state.Root))
-        {
-            var entry = state.Projects.FirstOrDefault(item => item.Registration.Identity == project);
-            if (entry is not null && entry.Registration.ProjectStateId == projectStateId)
-            {
-                var workspaceId = state.Manifest?.WorkspaceId ?? entry.Registration.ProjectStateId;
-                return (workspaceId, entry.Registration.ProjectStateId,
-                    WorkspacePaths.Resolve(state.Root, entry.Registration.CheckoutPath));
-            }
-        }
-
-        var preview = await workspace.ReadCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
-        var registration = preview.Projects
-            .Select(item => item.Project.Registration)
-            .FirstOrDefault(item => item.Identity == project && item.ProjectStateId == projectStateId)
-            ?? throw new InvalidOperationException("The selected Project changed. Reopen the Task before validating.");
-        return (registration.ProjectStateId, registration.ProjectStateId, WorkspacePaths.Resolve(root, registration.CheckoutPath));
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        return location;
     }
 
     private ResolvedOutputLanguage ResolveProjectOutputLanguage(RepositoryIdentity project)

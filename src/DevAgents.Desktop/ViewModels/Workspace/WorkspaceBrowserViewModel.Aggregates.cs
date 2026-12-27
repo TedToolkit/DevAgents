@@ -891,44 +891,153 @@ internal sealed partial class WorkspaceBrowserViewModel
         return WithNavigationHistoryAsync(async () =>
         {
             var navVersion = ++_taskNavigationVersion;
-            var immediate = CreateImmediateTaskOverview(previewTask);
+            IReadOnlyList<PreparedTask> siblings;
+            if (project.Preview?.Tasks is { Count: > 0, } previewTasks)
+            {
+                siblings = previewTasks.Any(item => item.Id == previewTask.Id)
+                    ? previewTasks
+                    : [.. previewTasks, previewTask,];
+            }
+            else
+            {
+                siblings = [previewTask,];
+            }
+
+            var seededTasks = siblings
+                .Select(item => CreateImmediateTaskOverview(item, siblings, project.Registration.ProjectStateId))
+                .ToArray();
+            var immediate = seededTasks.FirstOrDefault(item => item.Task.Id == previewTask.Id)
+                ?? CreateImmediateTaskOverview(previewTask, siblings, project.Registration.ProjectStateId);
+            var sameOpenWorkspace = SameWorkspacePath(project.Root.Path, _workspace.State.Root);
+            Task? localLoad = null;
             _openingDirectTask = true;
             try
             {
+                _openTaskId = previewTask.Id;
                 SelectedProjectTab = ProjectTabIndex.TASKS;
-                OpenTaskDetail(immediate);
+                IsTaskDetailOpen = true;
+                if (sameOpenWorkspace && FindNavigationProject(project.Entry, project.Registration) is { } currentEntry)
+                {
+                    SelectEntryCore(currentEntry);
+                }
+                else
+                {
+                    ShowNavigationPreview(project.Root, project.Entry);
+                }
 
-                if (!await OpenScopeProjectAsync(project).ConfigureAwait(true)
-                    || _taskNavigationVersion != navVersion)
+                if (ProjectTasks.All(item => item.Task.Id != previewTask.Id))
+                {
+                    IsRestoringTaskSelection = true;
+                    try
+                    {
+                        ProjectTasks = seededTasks;
+                        RefreshProjectTaskRows();
+                    }
+                    finally
+                    {
+                        IsRestoringTaskSelection = false;
+                    }
+                }
+
+                OpenTaskDetailCore(immediate, bumpNavigationVersion: false);
+                RefreshTaskControlAvailability();
+                localLoad = LoadTaskDataAsync(reuse: false);
+
+                if (!sameOpenWorkspace)
+                {
+                    var opened = await OpenScopeProjectAsync(project).ConfigureAwait(true);
+                    if (!opened || _taskNavigationVersion != navVersion)
+                    {
+                        return;
+                    }
+                }
+
+                if (_taskNavigationVersion != navVersion)
                 {
                     return;
                 }
 
                 SelectedProjectTab = ProjectTabIndex.TASKS;
-                var existing = ProjectTasks.FirstOrDefault(item => item.Task.Id == previewTask.Id);
-                OpenTaskDetail(existing ?? immediate);
+                if (IsTaskDetailOpen && SelectedTask?.Task.Id == previewTask.Id)
+                {
+                    LoadAvailableTargetBranches(SelectedProject, ViewedTaskDefinition?.TargetBranch);
+                    RefreshTaskControlAvailability();
+                }
+                else
+                {
+                    var existing = ProjectTasks.FirstOrDefault(item => item.Task.Id == previewTask.Id);
+                    OpenTaskDetailCore(existing ?? immediate, bumpNavigationVersion: false);
+                }
             }
             finally
             {
                 _openingDirectTask = false;
             }
 
-            await LoadTaskDataAsync(reuse: true).ConfigureAwait(true);
+            if (localLoad is not null)
+            {
+                await localLoad.ConfigureAwait(true);
+            }
+            else
+            {
+                await LoadTaskDataAsync(reuse: true).ConfigureAwait(true);
+            }
         });
     }
 
-    private static TaskOverview CreateImmediateTaskOverview(PreparedTask task)
+    private TaskOverview CreateImmediateTaskOverview(PreparedTask task, IReadOnlyList<PreparedTask> siblings, in Guid projectStateId)
     {
         var isSample = task.Id <= 0;
-        return task.LastControlAction switch
+        if (task.LastControlAction == TaskControlAction.Cancel)
         {
-            TaskControlAction.Cancel => new(task, PreparedTaskStatus.Cancelled, null, IsSample: isSample),
-            TaskControlAction.Pause => new(task, PreparedTaskStatus.Paused, null, CanQueue: true, CanCancel: true, IsSample: isSample),
-            TaskControlAction.Start when task.Current.Prerequisites.Count > 0
-                => new(task, PreparedTaskStatus.Blocked, null, CanCancel: true, IsSample: isSample),
-            TaskControlAction.Start => new(task, PreparedTaskStatus.Ready, null, CanPause: true, CanCancel: true, IsSample: isSample),
-            _ => new(task, PreparedTaskStatus.Backlog, null, CanQueue: true, CanCancel: true, IsSample: isSample),
-        };
+            return new(task, PreparedTaskStatus.Cancelled, null, IsSample: isSample);
+        }
+
+        if (task.IsDone)
+        {
+            return new(task, PreparedTaskStatus.Done, null, IsSample: isSample);
+        }
+
+        var hasCancelledPrerequisite = task.Current.Prerequisites.Any(prereq => prereq.TaskId is { } depId
+            && siblings.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);
+        if (hasCancelledPrerequisite)
+        {
+            return new(task, PreparedTaskStatus.Blocked, null, CanQueue: false, CanPause: false, CanCancel: true, IsSample: isSample);
+        }
+
+        if (task.Current.ConfirmationItems is { Count: > 0, } confirmationItems)
+        {
+            var summary = confirmationItems.Count == 1
+                ? confirmationItems[0].Question
+                : $"{confirmationItems[0].Question} (+{confirmationItems.Count - 1})";
+            return new(task, PreparedTaskStatus.NeedsConfirmation, summary,
+                CanQueue: false, CanPause: false, CanCancel: true, IsSample: isSample);
+        }
+
+        var isRunning = _taskService?.IsTaskRunning(projectStateId, task.Id) == true;
+        if (task.QueueOrder is null)
+        {
+            return new(task, PreparedTaskStatus.Backlog, null, CanQueue: true, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
+        }
+
+        if (task.LastControlAction == TaskControlAction.Pause)
+        {
+            return new(task, PreparedTaskStatus.Paused, null, CanQueue: true, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
+        }
+
+        var hasPendingPrerequisite = task.Current.Prerequisites.Any(prereq =>
+            prereq.TaskId is not { } depId
+            || siblings.FirstOrDefault(item => item.Id == depId) is not { } dep
+            || !dep.IsDone);
+        if (hasPendingPrerequisite)
+        {
+            return new(task, PreparedTaskStatus.Blocked, "Prerequisite outcomes are outstanding.",
+                CanQueue: false, CanPause: false, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
+        }
+
+        var canRetryFailed = TaskStatusPresentation.Resolve(task, siblings) == TaskDisplayStatus.Failed;
+        return new(task, PreparedTaskStatus.Ready, null,
+            CanQueue: canRetryFailed, CanPause: true, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
     }
 
     private Task OpenScopeReviewAsync(ScopeProject project, int id)

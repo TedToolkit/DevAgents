@@ -1344,7 +1344,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var token = _taskPreloadCancellation.Token;
         var entries = AllEntries
-            .Where(entry => entry.Project is not null && entry.Content.Tasks.Value is null)
+            .Where(entry => !ReferenceEquals(entry, SelectedEntry) && entry.Project is not null && entry.Content.Tasks.Value is null)
             .ToArray();
         if (entries.Length == 0)
         {
@@ -1368,7 +1368,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         page.ContentObservationTime ??= observation.Issues.FinishedAt;
         var previous = page.Tasks.Value;
         await ReadProjectContentAsync(page, observation.Registration, page.Tasks, nameof(page.Tasks),
-            () => BuildTaskDataAsync(root, observation.Registration, previous), true, ApplyTaskData, entry).ConfigureAwait(true);
+            () => BuildTaskDataAsync(root, observation.Registration, previous), true, ApplyTaskData, entry,
+            requireOpenWorkspaceState: true, isBackgroundPreload: true).ConfigureAwait(true);
     }
 
     internal Task LoadTaskDataForTestsAsync()
@@ -1387,7 +1388,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var previous = page.Tasks.Value;
         return ReadProjectContentAsync(page, project.Registration, page.Tasks, nameof(page.Tasks),
-            () => BuildTaskDataAsync(root, project.Registration, previous), reuse, ApplyTaskData);
+            () => BuildTaskDataAsync(root, project.Registration, previous), reuse, ApplyTaskData,
+            requireOpenWorkspaceState: false, isBackgroundPreload: false);
     }
 
     private async Task<ProjectPageViewModel.TaskData> BuildTaskDataAsync(string root, ProjectRegistration registration,

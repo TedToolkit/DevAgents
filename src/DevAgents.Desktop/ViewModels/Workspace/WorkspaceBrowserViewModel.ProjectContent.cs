@@ -15,7 +15,7 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private static readonly SemaphoreSlim _projectReadGate = new(6, 6);
+    private static readonly SemaphoreSlim _backgroundPreloadGate = new(2, 2);
 
     private static IReadOnlyList<T> RetainEquivalentRows<T, TKey>(IReadOnlyList<T>? previous, IReadOnlyList<T> current,
         Func<T, TKey> key, JsonTypeInfo<T> type, Func<T, T, bool>? equivalent = null)
@@ -98,7 +98,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private async Task ReadProjectContentAsync<T>(ProjectPageViewModel page, ProjectRegistration registration,
         ProjectPageViewModel.ReadSlot<T> slot, string diagnosticSource, Func<Task<T>> read, bool reuse, Action<T> publish,
-        WorkspaceProjectEntry? targetEntry = null)
+        WorkspaceProjectEntry? targetEntry = null, bool requireOpenWorkspaceState = true, bool isBackgroundPreload = false)
         where T : class
     {
         var root = RootDirectory;
@@ -127,17 +127,32 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             var flight = slot.ReadAsync(async () =>
             {
-                await _projectReadGate.WaitAsync(_windowCancellation).ConfigureAwait(false);
+                if (isBackgroundPreload)
+                {
+                    await _backgroundPreloadGate.WaitAsync(_windowCancellation).ConfigureAwait(false);
+                }
+
                 try
                 {
-                    RequireProjectReadScope(root, registration, workspaceGeneration);
+                    if (requireOpenWorkspaceState)
+                    {
+                        RequireProjectReadScope(root, registration, workspaceGeneration);
+                    }
+
                     var data = await read().ConfigureAwait(false);
-                    RequireProjectReadScope(root, registration, workspaceGeneration);
+                    if (requireOpenWorkspaceState)
+                    {
+                        RequireProjectReadScope(root, registration, workspaceGeneration);
+                    }
+
                     return data;
                 }
                 finally
                 {
-                    _projectReadGate.Release();
+                    if (isBackgroundPreload)
+                    {
+                        _backgroundPreloadGate.Release();
+                    }
                 }
             }, reuse);
             readVersion = slot.Version;
@@ -158,7 +173,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or JsonException or OperationCanceledException)
         {
-            if (readVersion == slot.Version && workspaceGeneration == _workspaceGeneration)
+            if (readVersion == slot.Version && (workspaceGeneration == _workspaceGeneration || !requireOpenWorkspaceState)
+                && IsCurrentPage())
             {
                 RecordReadDiagnostic(exception.Message);
             }

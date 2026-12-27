@@ -111,7 +111,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !_creatingManualTask && !_switching && HasLocalProjectContext && !IsAggregateScope;
+            return _taskService is not null && !_creatingManualTask && HasLocalProjectContext && !IsAggregateScope;
         }
     }
 
@@ -132,11 +132,6 @@ internal sealed partial class WorkspaceBrowserViewModel
             if (_creatingManualTask || TaskBusy)
             {
                 return Localization.Tasks.PrepareBusyAction;
-            }
-
-            if (_switching)
-            {
-                return Localization.Disabled.WorkspaceBusy;
             }
 
             return Localization.Tasks.NewTaskDisabledHint;
@@ -287,7 +282,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             await inFlight.ConfigureAwait(true);
         }
 
-        if (_taskService is null || _switching || TaskBusy || !IsTaskScopeOperational()
+        if (_taskService is null || TaskBusy || !IsTaskScopeOperational()
             || DefinitionEditor is not { IsDirty: true, } editor
             || SelectedTask is not { } selected || SelectionKey(selected) != editor.Key)
         {
@@ -339,7 +334,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                     edit,
                     cancellationToken).ConfigureAwait(true);
 
-                var updatedView = await _taskService.ReadAsync(editor.Key.Project, cancellationToken).ConfigureAwait(true);
+                var updatedView = await Task.Run(() => _taskService.ReadLocalInWorkspaceAsync(
+                    editor.Key.Root, editor.Key.ProjectStateId, editor.Key.Project, cancellationToken), cancellationToken)
+                    .ConfigureAwait(true);
                 var updatedOverview = updatedView.Tasks.FirstOrDefault(item => item.Task.Id == editor.Key.TaskId);
                 if (updatedOverview is not null && ReferenceEquals(DefinitionEditor, editor))
                 {
@@ -558,8 +555,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private async Task SuggestTaskFieldFixAsync(string affectedArea, CancellationToken cancellationToken)
     {
-        if (_taskService is null || _switching || IsSuggestingFieldFix || string.IsNullOrWhiteSpace(affectedArea)
-            || SelectedProject is not { IsStartupPreview: false, } project || RootDirectory is not { } root
+        if (_taskService is null || !IsTaskScopeOperational() || IsSuggestingFieldFix || string.IsNullOrWhiteSpace(affectedArea)
+            || SelectedProject is not { } project || RootDirectory is not { } root
             || SelectedTask is not { Task.Id: > 0, } selected
             || SelectionKey(selected) is not { } key)
         {
@@ -635,10 +632,10 @@ internal sealed partial class WorkspaceBrowserViewModel
     private async Task SaveTaskDefinitionCoreAsync(bool clearConfirmationItems, CancellationToken cancellationToken)
 #pragma warning restore RCS1231
     {
-        if (_taskService is null || _switching || TaskBusy
+        if (_taskService is null || !IsTaskScopeOperational() || TaskBusy
             || DefinitionEditor is not { } editor || (!editor.IsDirty && !clearConfirmationItems)
             || SelectedTask is not { } selected
-            || !HasConnectedProject || SelectedProject is not { IsStartupPreview: false, } || SelectionKey(selected) != editor.Key)
+            || SelectionKey(selected) != editor.Key)
         {
             return;
         }
@@ -1049,7 +1046,16 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     internal void OpenTaskDetail(TaskOverview task)
     {
-        _taskNavigationVersion++;
+        OpenTaskDetailCore(task, bumpNavigationVersion: true);
+    }
+
+    private void OpenTaskDetailCore(TaskOverview task, bool bumpNavigationVersion)
+    {
+        if (bumpNavigationVersion)
+        {
+            _taskNavigationVersion++;
+        }
+
         FlushTaskDefinitionAutoSaveImmediate();
         if (IsIssueDetailOpen)
         {

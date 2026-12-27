@@ -36,7 +36,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private bool IsTaskScopeOperational()
     {
-        return !_switching && (IsAggregateScope || HasLocalProjectContext);
+        return IsAggregateScope || HasLocalProjectContext;
     }
 
     internal bool CanControlRow(object? row, TaskControlAction action)
@@ -44,8 +44,10 @@ internal sealed partial class WorkspaceBrowserViewModel
         return row is not null && _taskService is not null && IsTaskScopeOperational()
             && SelectionKey(row) is { } key
             && !_controllingTasks.Contains(key) && !_validatingTasks.Contains(key)
-            && (IsAggregateScope ? AggregateTasks.Any(item => item.Selection == key)
-                : ProjectTasks.Any(item => SelectionKey(item) == key))
+            && (IsAggregateScope
+                ? AggregateTasks.Any(item => item.Selection == key)
+                : ProjectTasks.Any(item => SelectionKey(item) == key)
+                    || (SelectedTask is { } selected && SelectionKey(selected) == key))
             && CanControlTask(key, action);
     }
 
@@ -70,16 +72,29 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private PreparedTask[] ProjectTasksForSelection(TaskSelectionKey key)
     {
-        return IsAggregateScope
-            ? AggregateTasks.Where(item => item.Selection.ProjectStateId == key.ProjectStateId).Select(item => item.Task).ToArray()
-            : ProjectTasks.Select(item => item.Task).ToArray();
+        if (IsAggregateScope)
+        {
+            return AggregateTasks.Where(item => item.Selection.ProjectStateId == key.ProjectStateId)
+                .Select(item => item.Task)
+                .ToArray();
+        }
+
+        if (ProjectTasks.Count > 0)
+        {
+            return ProjectTasks.Select(item => item.Task).ToArray();
+        }
+
+        return SelectedTask is { } selected && SelectionKey(selected)?.ProjectStateId == key.ProjectStateId
+            ? [selected.Task,]
+            : [];
     }
 
     private PreparedTask? FindTask(TaskSelectionKey key)
     {
         return IsAggregateScope
             ? AggregateTasks.FirstOrDefault(item => item.Selection == key)?.Task
-            : ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key)?.Task;
+            : ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key)?.Task
+                ?? (SelectedTask is { } selected && SelectionKey(selected) == key ? selected.Task : null);
     }
 
     internal bool CanOpenTaskActionsMenu(object? row)
@@ -192,7 +207,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             };
         }
 
-        var projectTask = ProjectTasks.FirstOrDefault(item => SelectionKey(item) == selection);
+        var projectTask = ProjectTasks.FirstOrDefault(item => SelectionKey(item) == selection)
+            ?? (SelectedTask is { } selected && SelectionKey(selected) == selection ? selected : null);
         if (projectTask is null)
         {
             return false;
@@ -310,7 +326,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
                     _backgroundScope.Run(ct => RefreshCatalogProjectTasksAsync(key.Root, key.ProjectStateId, key.Project, ct));
                 }
-                else if (ReferenceEquals(_activeProjectPage, page))
+                else if (ReferenceEquals(_activeProjectPage, page)
+                    || (SelectedProject?.Registration is { } current && SameWorkspacePath(RootDirectory, key.Root)
+                        && current.ProjectStateId == key.ProjectStateId && current.Identity == key.Project))
                 {
                     await LoadTaskDataAsync().ConfigureAwait(true);
                 }
