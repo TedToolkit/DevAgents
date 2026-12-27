@@ -615,31 +615,43 @@ internal sealed class DesktopChatExperienceTests
 
             var project = fixture.Service.State.Projects.Single().Registration;
             var context = new ChatContext(project.ProjectStateId, project.Identity, Tab: ChatTabKind.Issues);
-            var simulatedDecision = new ChatDecision(
+            var publishedDecision = new ChatDecision(
                 Guid.NewGuid(),
                 1,
                 context,
                 ChatDecisionKind.PublishIssue,
                 ChatDecisionState.Completed,
-                "Simulated item",
+                "Published item",
                 "Body",
                 Issue: new NativeIssue(
-                    900001,
-                    900001,
-                    "Simulated item",
+                    42,
+                    42,
+                    "Published item",
                     "Body",
-                    new Uri("https://dry-run.devagents.local/simulated-issues/900001"),
+                    new Uri("https://github.com/owner/repo/issues/42"),
                     "open",
                     null,
                     [],
                     [],
                     null,
                     DateTimeOffset.UtcNow,
-                    new NativeAccount(0, "dry-run")));
-            var item = new DevAgents.Desktop.Models.ChatDecisionItem(simulatedDecision, "owner/repo");
-            await Assert.That(item.IsSimulatedIssue).IsTrue();
-            await Assert.That(item.ShowOpenOnGitHub).IsFalse();
-            await Assert.That(item.ShowIssueUrl).IsFalse();
+                    new NativeAccount(1, "octocat")));
+            var item = new DevAgents.Desktop.Models.ChatDecisionItem(publishedDecision, "owner/repo");
+            await Assert.That(item.HasIssue).IsTrue();
+
+            var pendingSession = new DevAgents.Desktop.Models.ActiveChatSessionItem(
+                context,
+                "Project Chat",
+                "DevAgents",
+                "Pending",
+                "5m ago",
+                "Branch Technical Audit",
+                Material.Icons.MaterialIconKind.FolderOutline,
+                HasPendingDecision: true,
+                IsLiveBusy: false,
+                HasUnreadReply: false);
+            await Assert.That(pendingSession.ShowPendingDot).IsTrue();
+            await Assert.That(pendingSession.ToolTipText).IsEqualTo("Pending · Branch Technical Audit");
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

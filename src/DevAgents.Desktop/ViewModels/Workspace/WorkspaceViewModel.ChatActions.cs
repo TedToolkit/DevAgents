@@ -628,8 +628,7 @@ internal sealed partial class WorkspaceViewModel
             await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
         }
         else if (ChatDecisions.Any(item => item.Decision.Id == decision.Id && item.Decision.Revision == decision.Revision
-            && item.Decision is { State: ChatDecisionState.Completed, Issue: not null, }
-            && !item.IsSimulatedIssue))
+            && item.Decision is { State: ChatDecisionState.Completed, Issue: not null, }))
         {
             await Browser.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
         }

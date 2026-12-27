@@ -14,7 +14,6 @@ using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
@@ -22,7 +21,6 @@ using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
@@ -33,12 +31,10 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     TaskPreparationService tasks, IAgentExecutionGateway agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
     TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null,
     IAgentActivityService? activity = null, IAppearanceService? appearance = null, IChatModeRegistry? modeRegistry = null,
-    ILogger<ChatService>? logger = null, IOptions<ChatPublicationOptions>? publicationOptions = null)
+    ILogger<ChatService>? logger = null)
     : IChatService
 {
     private readonly IChatModeRegistry _modes = modeRegistry ?? new ChatModeRegistry();
-
-    private readonly ChatPublicationOptions _publicationOptions = publicationOptions?.Value ?? new();
 
     private readonly ConcurrentDictionary<(string Root, Guid ProjectStateId, RepositoryIdentity Identity),
         IReadOnlyList<ActiveChatSessionSummary>> _activeSessionCache = [];

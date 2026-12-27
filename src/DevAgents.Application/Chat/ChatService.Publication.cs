@@ -347,23 +347,12 @@ internal sealed partial class ChatService
 
             await workspace.CheckChatTextWhileAuthorityHeldAsync(decision.Context, IssueText(published), CancellationToken.None)
                 .ConfigureAwait(false);
-            var isSimulated = string.Equals(
-                published.Url.Host,
-                ChatPublicationOptions.DRY_RUN_ISSUE_HOST,
-                StringComparison.OrdinalIgnoreCase);
-            await UpdateAsync(claim, proposal, ChatDecisionState.Completed,
-                    isSimulated
-                        ? "Simulated Issue publication (dry-run — not sent to remote)."
-                        : "Published native Issue.",
+            await UpdateAsync(claim, proposal, ChatDecisionState.Completed, "Published native Issue.",
                     CancellationToken.None, published)
                 .ConfigureAwait(false);
-            var actionEvent = isSimulated
-                ? new ChatActionEvent(ChatEventKind.Success, "Simulated Issue (Dry-Run)", $"#{published.Number}",
-                    Details: [new("Title", published.Title), new("Mode", "Dry-run preview — not sent to remote"),])
-                : new ChatActionEvent(ChatEventKind.Success, "Published Issue", $"#{published.Number}", published.Url,
-                    Details: [new("Title", published.Title),]);
-            await AppendAsync(claim, decision.Context, Message("Harness",
-                    isSimulated ? $"Simulated Issue #{published.Number} (dry-run)." : $"Published Issue #{published.Number}.",
+            var actionEvent = new ChatActionEvent(ChatEventKind.Success, "Published Issue", $"#{published.Number}", published.Url,
+                Details: [new("Title", published.Title),]);
+            await AppendAsync(claim, decision.Context, Message("Harness", $"Published Issue #{published.Number}.",
                     actionEvent: actionEvent),
                 CancellationToken.None).ConfigureAwait(false);
             await store.ResolvePublicationAsync(decision.Context.Project, proposal.OperationMarker!, CancellationToken.None)

@@ -32,15 +32,14 @@ Add a dedicated `AuditBranch` Chat Harness mode to Project-level right-side Chat
 - `WithChatProjectAsync` passes the repository full name to `ReadBranchAsync` so missing target revisions are fetched automatically, and falls back to `ResolveLocalBranchRevisionAsync` when a local-only branch is not on the remote.
 - `ChatService.AuditBranch` opens an isolated `PlanningCheckout` for the resolved revision and disposes it when the turn completes.
 
-## Dry-Run Simulation Contract (`Chat:SimulateIssuePublication`)
+## Native Issue Publication Contract
 
-- `ChatPublicationOptions` (`"Chat"` configuration section) provides `SimulateIssuePublication` (default `false`).
-- When enabled (e.g., via `appsettings.Local.json` in a preview build), `SimulatedGitHubIssuePublisher` implements `IGitHubIssuePublisher`, validates `OwnerApprovalReceipt` and `PayloadDigest`, and returns a local simulated `NativeIssue` (`https://dry-run.devagents.local/simulated-issues/<number>`) with zero remote network/GitHub calls.
-- `ChatService.Publication` detects the `dry-run.devagents.local` host and records a `Simulated Issue (Dry-Run)` action event without opening external links or refreshing remote issues.
+- Once the maintainer approves an individual `ChatDecision` card, `ChatService.Publication` validates `OwnerApprovalReceipt`, `PayloadDigest`, and `ContextDigest`, records the operation marker, and publishes the native GitHub Issue via `IGitHubIssuePublisher`.
+- Successful publication records a `Published Issue` action event with the native Issue URL and refreshes the project issue list.
 
 ## Verification Plan
 
 - `ChatModeRegistryTests`: verify `ChatModeId.AuditBranch` availability on Project `Issues` tab for both GitHub and GitLab.
-- `BranchAuditChatTests`: verify `BranchAuditParser` validation/deduplication, two-stage `ChatService` audit/refinement/materialization with `PlanningCheckout`, non-default `TargetBranch` `ContextDigest` approval, and `SimulatedGitHubIssuePublisher` dry-run behavior.
-- `DesktopChatExperienceTests`: verify `AuditBranch` launcher opening, `ShowAuditBranchSelector` + `AvailableAuditBranches`, `targetBranch` forwarding, and `ChatDecisionItem.IsSimulatedIssue`.
+- `BranchAuditChatTests`: verify `BranchAuditParser` validation/deduplication, two-stage `ChatService` audit/refinement/materialization with `PlanningCheckout`, non-default `TargetBranch` `ContextDigest` approval, and native GitHub Issue publication via `IGitHubIssuePublisher`.
+- `DesktopChatExperienceTests`: verify `AuditBranch` launcher opening, `ShowAuditBranchSelector` + `AvailableAuditBranches`, `targetBranch` forwarding, and `ChatDecisionItem.HasIssue`.
 - Run `dotnet format` checks and `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1`.

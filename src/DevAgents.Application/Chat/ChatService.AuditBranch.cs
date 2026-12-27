@@ -229,7 +229,7 @@ internal sealed partial class ChatService
         HashSet<AgentSessionRef> persistedSessions,
         CancellationToken cancellationToken)
     {
-        if (context.Project.Provider != RepositoryPlatform.GitHub && !_publicationOptions.SimulateIssuePublication)
+        if (context.Project.Provider != RepositoryPlatform.GitHub)
         {
             await AppendAsync(
                     claim,

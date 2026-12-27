@@ -10,7 +10,6 @@ using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
@@ -18,9 +17,6 @@ using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Chat;
 using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Tasks;
-using DevAgents.Infrastructure.Workspaces.Providers;
-
-using Microsoft.Extensions.Options;
 
 namespace DevAgents.Tests;
 
@@ -106,7 +102,7 @@ internal sealed class BranchAuditChatTests
         var managedIssues = new FileManagedIssueRepository();
         var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
         var chatRoot = Path.Combine(workspace.Root, "chatstate");
-        var simulatedPublisher = new SimulatedGitHubIssuePublisher();
+        var publisher = new RecordingGitHubIssuePublisher();
         var chat = new ChatService(
             workspace.Service,
             new ChatProjectStore(chatRoot),
@@ -114,11 +110,10 @@ internal sealed class BranchAuditChatTests
             tasks,
             agents,
             new IssueWorkflow(agents),
-            simulatedPublisher,
+            publisher,
             clock,
             issuesService,
-            new ProjectObjectResolver(workspace.Service, tasks, issuesService),
-            publicationOptions: Options.Create(new ChatPublicationOptions() { SimulateIssuePublication = true, }));
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
 
         runtimeFixture.Result = runtimeFixture.Result with
         {
@@ -208,8 +203,9 @@ internal sealed class BranchAuditChatTests
         var approved = afterApprove.Decisions.Single(item => item.Id == first.Id);
         await Assert.That(approved.State).IsEqualTo(ChatDecisionState.Completed);
         await Assert.That(approved.Issue).IsNotNull();
-        await Assert.That(approved.Issue!.Url.Host).IsEqualTo(ChatPublicationOptions.DRY_RUN_ISSUE_HOST);
-        await Assert.That(afterApprove.Messages[^1].ActionEvent?.Summary).IsEqualTo("Simulated Issue (Dry-Run)");
+        await Assert.That(approved.Issue!.Url.Host).IsEqualTo("github.com");
+        await Assert.That(publisher.Count).IsEqualTo(1);
+        await Assert.That(afterApprove.Messages[^1].ActionEvent?.Summary).IsEqualTo("Published Issue");
 
         var afterReject = await chat.DecideAsync(context, second.Id, second.Revision, approve: false, CancellationToken.None)
             .ConfigureAwait(false);
@@ -241,11 +237,10 @@ internal sealed class BranchAuditChatTests
             tasks,
             agents,
             new IssueWorkflow(agents),
-            new SimulatedGitHubIssuePublisher(),
+            new RecordingGitHubIssuePublisher(),
             clock,
             issuesService,
-            new ProjectObjectResolver(workspace.Service, tasks, issuesService),
-            publicationOptions: Options.Create(new ChatPublicationOptions() { SimulateIssuePublication = true, }));
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
 
         runtimeFixture.Result = runtimeFixture.Result with
         {
@@ -391,11 +386,10 @@ internal sealed class BranchAuditChatTests
             tasks,
             agents,
             new IssueWorkflow(agents),
-            new SimulatedGitHubIssuePublisher(),
+            new RecordingGitHubIssuePublisher(),
             clock,
             issuesService,
-            new ProjectObjectResolver(workspace.Service, tasks, issuesService),
-            publicationOptions: Options.Create(new ChatPublicationOptions() { SimulateIssuePublication = true, }));
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
 
         runtimeFixture.Result = runtimeFixture.Result with
         {
@@ -493,7 +487,7 @@ internal sealed class BranchAuditChatTests
             tasks,
             agents,
             new IssueWorkflow(agents),
-            new SimulatedGitHubIssuePublisher(),
+            new RecordingGitHubIssuePublisher(),
             clock,
             issuesService,
             new ProjectObjectResolver(workspace.Service, tasks, issuesService));
@@ -527,7 +521,7 @@ internal sealed class BranchAuditChatTests
             tasks,
             agents,
             new IssueWorkflow(agents),
-            new SimulatedGitHubIssuePublisher(),
+            new RecordingGitHubIssuePublisher(),
             clock,
             issuesService,
             new ProjectObjectResolver(workspace.Service, tasks, issuesService));
@@ -590,11 +584,10 @@ internal sealed class BranchAuditChatTests
             tasks,
             agents,
             new IssueWorkflow(agents),
-            new SimulatedGitHubIssuePublisher(),
+            new RecordingGitHubIssuePublisher(),
             clock,
             issuesService,
-            new ProjectObjectResolver(workspace.Service, tasks, issuesService),
-            publicationOptions: Options.Create(new ChatPublicationOptions() { SimulateIssuePublication = true, }));
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
 
         runtimeFixture.Result = runtimeFixture.Result with
         {
@@ -709,11 +702,10 @@ internal sealed class BranchAuditChatTests
             tasks,
             agents,
             new IssueWorkflow(agents),
-            new SimulatedGitHubIssuePublisher(),
+            new RecordingGitHubIssuePublisher(),
             clock,
             issuesService,
-            new ProjectObjectResolver(workspace.Service, tasks, issuesService),
-            publicationOptions: Options.Create(new ChatPublicationOptions() { SimulateIssuePublication = true, }));
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
 
         runtimeFixture.Result = runtimeFixture.Result with
         {
@@ -791,5 +783,36 @@ internal sealed class BranchAuditChatTests
             .ConfigureAwait(false);
 
         await Assert.That(stage2.Decisions.Count).IsEqualTo(2);
+    }
+
+    private sealed class RecordingGitHubIssuePublisher : IGitHubIssuePublisher
+    {
+        private int _nextNumber = 100;
+
+        internal int Count { get; private set; }
+
+        public Task<NativeIssue> PublishAsync(
+            OwnerApprovalReceipt receipt,
+            string title,
+            string body,
+            string token,
+            CancellationToken cancellationToken)
+        {
+            var number = Interlocked.Increment(ref _nextNumber);
+            Count++;
+            return Task.FromResult(new NativeIssue(
+                number,
+                number,
+                title,
+                body,
+                new Uri($"https://github.com/owner/repo/issues/{number}"),
+                "open",
+                null,
+                [],
+                [],
+                null,
+                DateTimeOffset.UtcNow,
+                new NativeAccount(1, "octocat")));
+        }
     }
 }
