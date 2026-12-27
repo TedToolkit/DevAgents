@@ -406,14 +406,30 @@ internal sealed partial class WorkspaceBrowserViewModel
         try
         {
             var nodes = WorkspaceNodes.Where(item => item.Available).ToArray();
-            var pendingDirectories = nodes.Where(node => node.Preview is null).ToArray();
-            await ReadCatalogStageAsync(pendingDirectories, (path, _, _) => _workspace.ReadCatalogDirectoryAsync(path, cancellation.Token),
-                false, generation, 4, cancellation.Token).ConfigureAwait(true);
+            using var localGate = new SemaphoreSlim(6, 6);
+            await Task.WhenAll(nodes.Select(async node =>
+            {
+                await localGate.WaitAsync(cancellation.Token).ConfigureAwait(true);
+                try
+                {
+                    if (node.Preview is null)
+                    {
+                        await UpdateCatalogNodeAsync(node, (path, _, _) => _workspace.ReadCatalogDirectoryAsync(path, cancellation.Token),
+                            false, generation, cancellation.Token).ConfigureAwait(true);
+                    }
 
-            var contentNodes = nodes.Where(node => node.Preview is not null).ToArray();
-            await ReadCatalogStageAsync(contentNodes,
-                (path, preview, _) => _workspace.ReadCatalogContentAsync(path, preview!, cancellation.Token),
-                false, generation, 6, cancellation.Token).ConfigureAwait(true);
+                    if (node.Preview is not null && generation == _catalogPreviewGeneration && !cancellation.IsCancellationRequested)
+                    {
+                        await UpdateCatalogNodeAsync(node,
+                            (path, preview, _) => _workspace.ReadCatalogContentAsync(path, preview!, cancellation.Token),
+                            false, generation, cancellation.Token).ConfigureAwait(true);
+                    }
+                }
+                finally
+                {
+                    localGate.Release();
+                }
+            })).ConfigureAwait(true);
 
             var staleNodes = nodes.Where(node => !SameWorkspacePath(node.Path, RootDirectory) && (node.NextSynchronizationAt is null
                 || node.NextSynchronizationAt <= DateTimeOffset.UtcNow)).ToArray();

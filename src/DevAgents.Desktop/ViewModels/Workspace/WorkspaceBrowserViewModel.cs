@@ -869,7 +869,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         try
         {
             ApplyState();
-            var recentsTask = ReadRecentsAsync(cancellationToken, refreshCatalog: false);
             var connectionsTask = Task.Run(async () =>
             {
                 try
@@ -883,7 +882,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 }
             }, cancellationToken);
 
-            await Task.WhenAll(recentsTask, connectionsTask).ConfigureAwait(true);
+            await ReadRecentsAsync(cancellationToken, refreshCatalog: true).ConfigureAwait(true);
             if (await connectionsTask.ConfigureAwait(true) is { } connectionError)
             {
                 Status = connectionError;
@@ -892,8 +891,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             {
                 ApplyState();
             }
-
-            RequestCatalogRefresh();
 
             await Task.WhenAll(_workspace.MonitorAsync(cancellationToken), MonitorCatalogAsync(cancellationToken)).ConfigureAwait(true);
         }

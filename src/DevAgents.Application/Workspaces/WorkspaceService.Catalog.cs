@@ -213,20 +213,45 @@ public sealed partial class WorkspaceService
             CancellationToken = cancellationToken,
             MaxDegreeOfParallelism = _workspaceOptions.ResolveParallelism(),
         };
+        var projectData = new (IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<PreparedTask> Tasks,
+            IReadOnlyList<ManagedReview> Reviews, string? Diagnostic)[observations.Length];
         if (!active)
         {
             var authority = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
             var bindings = new CatalogConnection?[observations.Length];
-            await Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
+            var distinctCredentials = new HashSet<Guid>();
+            for (var index = 0; index < observations.Length; index++)
             {
                 var registration = observations[index].Registration;
                 var connection = authority.Connections.FirstOrDefault(item => item.Id == registration.ConnectionId
                     && item.AccountId == registration.ConnectionAccountId && item.Provider == registration.Identity.Provider
                     && item.ApiBaseUri == registration.Identity.ApiBaseUri);
                 bindings[index] = connection;
+                if (connection is not null && InvalidCredentialDiagnostic(connection) is null)
+                {
+                    distinctCredentials.Add(connection.CredentialId);
+                }
+            }
+
+            var credentialStates = new System.Collections.Concurrent.ConcurrentDictionary<Guid, bool>();
+            var credentialReadsTask = Parallel.ForEachAsync(distinctCredentials, options, async (credentialId, token) =>
+                credentialStates[credentialId] = await credentials.ReadAsync(credentialId, token).ConfigureAwait(false) is not null);
+
+            await Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
+            {
+                var registration = observations[index].Registration;
+                projectData[index] = await ReadCatalogProjectDataSafelyAsync(root, registration, token).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+
+            await credentialReadsTask.ConfigureAwait(false);
+
+            await Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
+            {
+                var registration = observations[index].Registration;
+                var connection = bindings[index];
                 var diagnostic = connection is null ? null : InvalidCredentialDiagnostic(connection);
                 var hasCredential = connection is not null && diagnostic is null
-                    && await credentials.ReadAsync(connection.CredentialId, token).ConfigureAwait(false) is not null;
+                    && credentialStates.GetValueOrDefault(connection.CredentialId);
                 var cached = !hasCredential ? null
                     : await ReadCacheSafeAsync(root, registration, connection!.CredentialId, token, true).ConfigureAwait(false);
                 var issues = cached?.Issues ?? Empty(IssueSyncState.Disconnected, diagnostic);
@@ -249,46 +274,52 @@ public sealed partial class WorkspaceService
                 }
             }
         }
+        else
+        {
+            await Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
+                projectData[index] = await ReadCatalogProjectDataSafelyAsync(root, observations[index].Registration, token)
+                    .ConfigureAwait(false)).ConfigureAwait(false);
+        }
 
         var projects = new WorkspaceProjectPreview[observations.Length];
-        await Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
-            projects[index] = await ReadCatalogProjectSafelyAsync(root, observations[index], token).ConfigureAwait(false))
-            .ConfigureAwait(false);
+        for (var index = 0; index < observations.Length; index++)
+        {
+            var data = projectData[index];
+            var observation = data.Diagnostic is not null
+                ? observations[index] with { Diagnostic = data.Diagnostic, }
+                : observations[index];
+            projects[index] = new(observation, data.ManagedIssues, data.Tasks, data.Reviews);
+        }
+
         return new(checkouts, projects);
     }
 
-    private async Task<WorkspaceProjectPreview> ReadCatalogProjectSafelyAsync(string root, ProjectObservation observation,
-        CancellationToken cancellationToken)
+    private async Task<(IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<PreparedTask> Tasks,
+        IReadOnlyList<ManagedReview> Reviews, string? Diagnostic)> ReadCatalogProjectDataSafelyAsync(
+        string root, ProjectRegistration project, CancellationToken cancellationToken)
     {
         try
         {
-            return await ReadCatalogProjectAsync(root, observation, cancellationToken).ConfigureAwait(false);
+            if (project.ProjectStateId == Guid.Empty)
+            {
+                return ([], [], [], null);
+            }
+
+            var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
+            var tasksTask = ReadCatalogTasksAsync(project, checkout, cancellationToken);
+            var managedTask = ReadCatalogManagedAsync(project, checkout, cancellationToken);
+            await Task.WhenAll(tasksTask, managedTask).ConfigureAwait(false);
+            var visibleTasks = await tasksTask.ConfigureAwait(false);
+            var managed = await managedTask.ConfigureAwait(false);
+            return managed is null
+                ? ([], visibleTasks, [], null)
+                : (managed.Issues, visibleTasks, managed.Reviews, null);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
             or ArgumentException or System.Text.Json.JsonException)
         {
-            return new(observation with { Diagnostic = exception.Message, }, [], [], []);
+            return ([], [], [], exception.Message);
         }
-    }
-
-    private async Task<WorkspaceProjectPreview> ReadCatalogProjectAsync(string root, ProjectObservation observation,
-        CancellationToken cancellationToken)
-    {
-        var project = observation.Registration;
-        if (project.ProjectStateId == Guid.Empty)
-        {
-            return new(observation, [], [], []);
-        }
-
-        var checkout = WorkspacePaths.Resolve(root, project.CheckoutPath);
-        var tasksTask = ReadCatalogTasksAsync(project, checkout, cancellationToken);
-        var managedTask = ReadCatalogManagedAsync(project, checkout, cancellationToken);
-        await Task.WhenAll(tasksTask, managedTask).ConfigureAwait(false);
-        var visibleTasks = await tasksTask.ConfigureAwait(false);
-        var managed = await managedTask.ConfigureAwait(false);
-        return managed is null
-            ? new(observation, [], visibleTasks, [])
-            : new(observation, managed.Issues, visibleTasks, managed.Reviews);
     }
 
     private async Task<ManagedProjectData?> ReadCatalogManagedAsync(ProjectRegistration project, string checkout,

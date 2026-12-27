@@ -31,6 +31,8 @@ public sealed class HostCredentialStore : IHostCredentialStore
 
     private readonly ConcurrentDictionary<Guid, HostCredential> _persistentCache = [];
 
+    private readonly ConcurrentDictionary<Guid, Lazy<Task<HostCredential?>>> _inFlightReads = [];
+
     private static string Marker(in Guid id)
     {
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "connections",
@@ -47,44 +49,69 @@ public sealed class HostCredentialStore : IHostCredentialStore
 
     public Task<HostCredential?> ReadAsync(Guid id, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_session.TryGetValue(id, out var session))
+        {
+            if (MatchesSession(id, session))
+            {
+                return Task.FromResult(DecodeCredential(session.Token, true));
+            }
+
+            _session.TryRemove(id, out _);
+        }
+
+        if (_persistentCache.TryGetValue(id, out var cached))
+        {
+            if (!File.Exists(Marker(id)))
+            {
+                return Task.FromResult<HostCredential?>(cached);
+            }
+
+            _persistentCache.TryRemove(id, out _);
+            return Task.FromResult<HostCredential?>(null);
+        }
+
+        var read = _inFlightReads.GetOrAdd(id, key => new(() => ReadColdAsync(key)));
+        return read.Value.WaitAsync(cancellationToken);
+    }
+
+    private Task<HostCredential?> ReadColdAsync(Guid id)
+    {
         return Task.Run<HostCredential?>(() =>
         {
-            if (_session.TryGetValue(id, out var session))
-            {
-                if (MatchesSession(id, session))
-                {
-                    return DecodeCredential(session.Token, true);
-                }
-
-                _session.TryRemove(id, out _);
-            }
-
-            if (File.Exists(Marker(id)))
-            {
-                _persistentCache.TryRemove(id, out _);
-                return null;
-            }
-
-            if (_persistentCache.TryGetValue(id, out var cached))
-            {
-                return cached;
-            }
-
             try
             {
-                var credential = DecodeCredential(Keyring.GetPassword(NAMESPACE, SERVICE, id.ToString("D")), false);
-                if (credential is not null)
+                if (File.Exists(Marker(id)))
                 {
-                    _persistentCache[id] = credential;
+                    _persistentCache.TryRemove(id, out _);
+                    return null;
                 }
 
-                return credential;
+                if (_persistentCache.TryGetValue(id, out var cached))
+                {
+                    return cached;
+                }
+
+                try
+                {
+                    var credential = DecodeCredential(Keyring.GetPassword(NAMESPACE, SERVICE, id.ToString("D")), false);
+                    if (credential is not null)
+                    {
+                        _persistentCache[id] = credential;
+                    }
+
+                    return credential;
+                }
+                catch (Exception exception) when (IsVaultUnavailable(exception))
+                {
+                    return null;
+                }
             }
-            catch (Exception exception) when (IsVaultUnavailable(exception))
+            finally
             {
-                return null;
+                _inFlightReads.TryRemove(id, out _);
             }
-        }, cancellationToken);
+        });
     }
 
     public Task<HostCredential?> ReadLegacyGitHubAsync(Guid id, CancellationToken cancellationToken)
@@ -151,6 +178,7 @@ public sealed class HostCredentialStore : IHostCredentialStore
                 }
 
                 _session.TryRemove(id, out _);
+                _inFlightReads.TryRemove(id, out _);
                 _persistentCache[id] = credential.WithSessionOnly(false);
                 return false;
             }
@@ -167,6 +195,7 @@ public sealed class HostCredentialStore : IHostCredentialStore
                 var generation = Guid.NewGuid().ToString("N");
                 File.WriteAllText(marker, generation);
                 _persistentCache.TryRemove(id, out _);
+                _inFlightReads.TryRemove(id, out _);
                 _session[id] = new(token, generation);
                 return true;
             }
@@ -205,6 +234,7 @@ public sealed class HostCredentialStore : IHostCredentialStore
         {
             _session.TryRemove(id, out _);
             _persistentCache.TryRemove(id, out _);
+            _inFlightReads.TryRemove(id, out _);
             try
             {
                 var account = id.ToString("D");

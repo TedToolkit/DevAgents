@@ -413,6 +413,96 @@ internal sealed class LocalFirstArchitectureTests
         await Assert.That(fixture.Reads).IsEqualTo(readsBefore);
     }
 
+    [Test]
+    public async Task ReadCatalogContentDeduplicatesCredentialReadsAcrossSiblingProjectsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var secondCheckout = Path.Combine(fixture.Root, "repo-two");
+        Directory.CreateDirectory(secondCheckout);
+        await fixture.Service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var connectionId = fixture.Service.State.Connections.Single().Connection.Id;
+        var firstProject = await fixture.Service.RegisterAsync(
+            fixture.Checkout, "origin", connectionId, false, CancellationToken.None).ConfigureAwait(false);
+
+        fixture.Repository = new(43, 7, "owner/repo-two", "main", false);
+        await fixture.InspectAsync(fixture.Root, secondCheckout, CancellationToken.None).ConfigureAwait(false);
+        var secondProject = await fixture.Service.RegisterAsync(
+            secondCheckout, "origin", connectionId, false, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        var countingStore = new CountingCredentialStore(fixture);
+        using var catalogService = new Application.Workspaces.WorkspaceService(
+            fixture.Store,
+            countingStore,
+            [fixture, fixture.GitLabProvider,],
+            fixture,
+            fixture,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Application.Workspaces.WorkspaceService>.Instance,
+            fixture.CatalogStore,
+            githubDeviceAuth: fixture,
+            fileLockOptions: Microsoft.Extensions.Options.Options.Create(WorkspaceFixture.FastFileLockOptions),
+            setupStore: new RepositoryLocalProjectSetupStore());
+
+        var directory = await catalogService.ReadCatalogDirectoryAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(directory.Projects.Count).IsEqualTo(2);
+
+        var content = await catalogService.ReadCatalogContentAsync(fixture.Root, directory, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(content.Projects.Count).IsEqualTo(2);
+        await Assert.That(content.Projects.Select(item => item.Project.Registration.Identity))
+            .Contains(firstProject);
+        await Assert.That(content.Projects.Select(item => item.Project.Registration.Identity))
+            .Contains(secondProject);
+        await Assert.That(countingStore.ReadCount).IsEqualTo(1);
+    }
+
+    private sealed class CountingCredentialStore(Application.Connections.IHostCredentialStore inner)
+        : Application.Connections.IHostCredentialStore
+    {
+        private int _readCount;
+
+        public int ReadCount
+        {
+            get
+            {
+                return Volatile.Read(ref _readCount);
+            }
+        }
+
+        public Task<IAsyncDisposable> ClaimAsync(Guid id, CancellationToken cancellationToken)
+        {
+            return inner.ClaimAsync(id, cancellationToken);
+        }
+
+        public Task<Application.Connections.HostCredential?> ReadAsync(Guid id, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _readCount);
+            return inner.ReadAsync(id, cancellationToken);
+        }
+
+        public Task<Application.Connections.HostCredential?> ReadLegacyGitHubAsync(Guid id, CancellationToken cancellationToken)
+        {
+            return inner.ReadLegacyGitHubAsync(id, cancellationToken);
+        }
+
+        public Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken)
+        {
+            return inner.SaveAsync(id, token, allowSessionOnly, cancellationToken);
+        }
+
+        public Task<bool> SaveAsync(Guid id, Application.Connections.HostCredential credential, bool allowSessionOnly,
+            CancellationToken cancellationToken)
+        {
+            return inner.SaveAsync(id, credential, allowSessionOnly, cancellationToken);
+        }
+
+        public Task DeleteAsync(Guid id, CancellationToken cancellationToken)
+        {
+            return inner.DeleteAsync(id, cancellationToken);
+        }
+    }
+
     private sealed class NullPublisher : IGitHubIssuePublisher
     {
         public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
