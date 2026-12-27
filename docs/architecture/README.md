@@ -8,7 +8,7 @@ The existing foundation provides authenticated read-only Codex, Claude Code, and
 
 ## Dependency boundaries
 
-The maintainer approved the intended dependency layout in [ADR-001](../adr/ADR-001-application-contracts-and-composition.md). The runtime-boundary delivery implements this layout; its real model-turn acceptance remains subject to verified included-only account authority. Behavioral constraints, effect attenuation, proof-carrying permits/evidence, and Trusted Computing Base boundaries are governed by [ADR-002](../adr/ADR-002-agent-behavior-constraints.md).
+The maintainer approved the intended dependency layout in [ADR-001](../adr/ADR-001-application-contracts-and-composition.md). The runtime-boundary delivery implements this layout; its real model-turn acceptance remains subject to verified included-only account authority. Behavioral constraints, effect attenuation, proof-carrying permits/evidence, and Trusted Computing Base boundaries are governed by [ADR-002](../adr/ADR-002-agent-behavior-constraints.md), and the subscription-first, open-engine runtime strategy (including the ACP external runtime adapter behind `IAgentRuntime`) is governed by [ADR-005](../adr/ADR-005-open-runtime-architecture.md).
 
 | Module | Responsibility | Direct DevAgents dependencies |
 | --- | --- | --- |
