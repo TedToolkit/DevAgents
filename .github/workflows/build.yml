@@ -27,7 +27,7 @@ jobs:
             format('devagents-build-{0}', github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref) ||
             format('devagents-build-run-{0}', github.run_id) }}
       cancel-in-progress: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/development') && github.run_attempt == 1 }}
-    uses: TedToolkit/TedToolkit/.github/workflows/build.yml@e73471178a5bd95059474dc39a264d83b81465a0
+    uses: TedToolkit/TedToolkit/.github/workflows/build.yml@c1e3cd37f4d3f9fadf7067b9070eafe743bfc83b
     with:
       solution: DevAgents.slnx
       test-projects: tests/DevAgents.Tests/DevAgents.Tests.csproj
@@ -51,8 +51,14 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/global.json', '**/NuGet.Config', '**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
       - name: Restore solution
-        run: dotnet restore DevAgents.slnx
+        run: dotnet restore DevAgents.slnx -m:1
       - name: Verify whitespace formatting
         run: dotnet format whitespace DevAgents.slnx --verify-no-changes --no-restore
       - name: Verify code style formatting
@@ -134,6 +140,12 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/global.json', '**/NuGet.Config', '**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
       - name: Full verification
         shell: pwsh
         run: pwsh -NoProfile -NonInteractive -File ./build/verify.ps1 -OutputDirectory artifacts/verification/full
