@@ -185,9 +185,19 @@ internal sealed partial class MainWindow
         return true;
     }
 
+    private void OnDialogDismissed(object? sender, SukiDialogManagerEventArgs args)
+    {
+        ClearActiveOverlay(args.Dialog.Content as Control ?? _activeOverlay);
+    }
+
     private void OnOverlayDetached(object? sender, VisualTreeAttachmentEventArgs args)
     {
-        if (sender is not Control control)
+        ClearActiveOverlay(sender as Control);
+    }
+
+    private void ClearActiveOverlay(Control? control)
+    {
+        if (control is null)
         {
             return;
         }

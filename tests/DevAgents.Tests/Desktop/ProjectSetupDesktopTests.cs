@@ -321,4 +321,76 @@ internal sealed class ProjectSetupDesktopTests
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task InFlightNonDefaultBranchRefreshDoesNotOverwriteNewerInheritanceToggleAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.SetupBranches = ["main", "release",];
+        fixture.SetupTreePathsByBranch = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            ["main"] = ["README.md", "build/verify.ps1",],
+            ["release"] = ["README.md", "docs/release.md", "build/verify.ps1",],
+        };
+        await fixture.RegisterAsync().ConfigureAwait(false);
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            var browser = new WorkspaceBrowserView() { DataContext = model, };
+            var window = new Window() { Content = browser, };
+            window.Show();
+            using var cancellation = new CancellationTokenSource();
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                var project = fixture.Service.State.Projects.Single();
+                model.SelectProjectCommand.Execute(project);
+                model.SelectedProjectTab = 4;
+                Dispatcher.UIThread.RunJobs();
+
+                await model.SwitchSetupBranchAsync("release").ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                fixture.SetupBranchInspectGate = gate;
+                await fixture.Service.RefreshAsync(project.Registration.Identity, CancellationToken.None).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await fixture.SetupBranchInspectStarted.Task.ConfigureAwait(true);
+
+                model.SetupCategories[0].ToggleInheritanceCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.SetupCategories[0].IsInherited).IsFalse();
+
+                gate.TrySetResult();
+                await Task.Yield();
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(model.SetupCategories[0].IsInherited).IsFalse();
+                await Assert.That(model.SetupCategories[0].CanEdit).IsTrue();
+
+                await model.CommitProjectSetupAsync().ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(model.SetupCategories[0].IsInherited).IsFalse();
+
+                var store = new RepositoryLocalProjectSetupStore();
+                var persisted = await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(true);
+                await Assert.That(persisted!.BranchOverrides).IsNotNull();
+                await Assert.That(persisted.BranchOverrides!["release"].Categories).IsNotNull();
+                await Assert.That(persisted.BranchOverrides["release"].Categories!.ContainsKey(ProjectContextCategory.Product))
+                    .IsTrue();
+            }
+            finally
+            {
+                gate.TrySetResult();
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
 }

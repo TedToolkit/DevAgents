@@ -62,6 +62,7 @@ internal sealed partial class MainWindow : SukiWindow
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
         NavigationTreeInput.Attach(NavigationTree, ShowNavigationActions);
         DialogHost.Manager = _dialogs;
+        _dialogs.OnDialogDismissed += OnDialogDismissed;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) => AttachDeferredSurfaceHooks();
