@@ -167,6 +167,10 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? SetupTreePathsByBranch { get; set; }
 
+    public TaskCompletionSource? SetupBranchInspectGate { get; set; }
+
+    public TaskCompletionSource SetupBranchInspectStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public bool FetchRevisionSucceeds { get; set; }
 
     public string? FetchedRevision { get; private set; }
@@ -611,13 +615,22 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             : null);
     }
 
-    public Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
+    public async Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
         ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken,
         string? defaultBranch = null, string? remoteName = null)
     {
         if (GuidanceFailure is { } failure)
         {
             throw failure;
+        }
+
+        if (SetupBranchInspectGate is { } gate
+            && !string.IsNullOrWhiteSpace(defaultBranch)
+            && !string.Equals(branch, defaultBranch, StringComparison.Ordinal))
+        {
+            SetupBranchInspectGate = null;
+            SetupBranchInspectStarted.TrySetResult();
+            await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         var effectiveDefaultBranch = string.IsNullOrWhiteSpace(defaultBranch) ? branch : defaultBranch;
@@ -664,9 +677,9 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
                 effectiveConfig.VerificationScript, false, emptyCategories, effectiveConfig.VerificationPrompt);
             var unavailableDigest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, effectiveConfig,
                 effectiveConfig.VerificationScript, null, emptyCategories);
-            return Task.FromResult(new ProjectSetupObservation(branch, revision, false, hasSaved, baseConfig,
+            return new ProjectSetupObservation(branch, revision, false, hasSaved, baseConfig,
                 effectiveConfig.VerificationScript, false, null, emptyCategories, unavailableMap, unavailableDigest,
-                effectiveDefaultBranch, availableBranches));
+                effectiveDefaultBranch, availableBranches);
         }
 
         var scriptPath = string.IsNullOrWhiteSpace(effectiveConfig.VerificationScript) ? null : effectiveConfig.VerificationScript.Trim();
@@ -703,9 +716,9 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         var contextMap = ProjectContextMapBuilder.BuildContextMap(branch, revision, true,
             scriptPath, scriptPresent, categories, effectiveConfig.VerificationPrompt);
         var digest = ProjectContextMapBuilder.ComputeContextDigest(branch, revision, effectiveConfig, scriptPath, scriptSha, categories);
-        return Task.FromResult(new ProjectSetupObservation(branch, revision, true, hasSaved, baseConfig,
+        return new ProjectSetupObservation(branch, revision, true, hasSaved, baseConfig,
             scriptPath, scriptPresent, scriptSha, categories, contextMap, digest,
-            effectiveDefaultBranch, availableBranches));
+            effectiveDefaultBranch, availableBranches);
     }
 
     /// <inheritdoc/>
