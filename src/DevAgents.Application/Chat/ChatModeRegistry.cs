@@ -16,80 +16,80 @@ namespace DevAgents.Application.Chat;
 internal sealed class ChatModeRegistry : IChatModeRegistry
 {
     private static readonly Dictionary<ChatModeId, ChatModeDefinition> _definitions = new()
-        {
-            [ChatModeId.Ask] = new(
+    {
+        [ChatModeId.Ask] = new(
                 ChatModeId.Ask,
                 ChatModeInputRequirement.Required,
                 ChatModeExecutionKind.AiConversational,
                 IsDefault: true,
                 ShowAsQuickPreset: false),
-            [ChatModeId.RecentDigest] = new(
+        [ChatModeId.RecentDigest] = new(
                 ChatModeId.RecentDigest,
                 ChatModeInputRequirement.Immediate,
                 ChatModeExecutionKind.Deterministic,
                 IsDefault: false,
                 ShowAsQuickPreset: true),
-            [ChatModeId.BacklogTriage] = new(
+        [ChatModeId.BacklogTriage] = new(
                 ChatModeId.BacklogTriage,
                 ChatModeInputRequirement.Optional,
                 ChatModeExecutionKind.AiConversational,
                 IsDefault: false,
                 ShowAsQuickPreset: true),
-            [ChatModeId.DraftIssue] = new(
+        [ChatModeId.DraftIssue] = new(
                 ChatModeId.DraftIssue,
                 ChatModeInputRequirement.Required,
                 ChatModeExecutionKind.AiProposal,
                 IsDefault: false,
                 ShowAsQuickPreset: false),
-            [ChatModeId.AnalyzeIssueDefinition] = new(
+        [ChatModeId.AnalyzeIssueDefinition] = new(
                 ChatModeId.AnalyzeIssueDefinition,
                 ChatModeInputRequirement.Optional,
                 ChatModeExecutionKind.AiProposal,
                 IsDefault: false,
                 ShowAsQuickPreset: true),
-            [ChatModeId.FollowUpIssue] = new(
+        [ChatModeId.FollowUpIssue] = new(
                 ChatModeId.FollowUpIssue,
                 ChatModeInputRequirement.Required,
                 ChatModeExecutionKind.AiProposal,
                 IsDefault: false,
                 ShowAsQuickPreset: false),
-            [ChatModeId.ExplainBlockers] = new(
+        [ChatModeId.ExplainBlockers] = new(
                 ChatModeId.ExplainBlockers,
                 ChatModeInputRequirement.Optional,
                 ChatModeExecutionKind.Deterministic,
                 IsDefault: false,
                 ShowAsQuickPreset: true),
-            [ChatModeId.ReviseTask] = new(
+        [ChatModeId.ReviseTask] = new(
                 ChatModeId.ReviseTask,
                 ChatModeInputRequirement.Required,
                 ChatModeExecutionKind.AiProposal,
                 IsDefault: false,
                 ShowAsQuickPreset: false),
-            [ChatModeId.ClarifyPreparation] = new(
+        [ChatModeId.ClarifyPreparation] = new(
                 ChatModeId.ClarifyPreparation,
                 ChatModeInputRequirement.Required,
                 ChatModeExecutionKind.AiProposal,
                 IsDefault: true,
                 ShowAsQuickPreset: false),
-            [ChatModeId.SummarizeFindings] = new(
+        [ChatModeId.SummarizeFindings] = new(
                 ChatModeId.SummarizeFindings,
                 ChatModeInputRequirement.Optional,
                 ChatModeExecutionKind.AiConversational,
                 IsDefault: false,
                 ShowAsQuickPreset: true),
-            [ChatModeId.AuditSetup] = new(
+        [ChatModeId.AuditSetup] = new(
                 ChatModeId.AuditSetup,
                 ChatModeInputRequirement.Optional,
                 ChatModeExecutionKind.Deterministic,
                 IsDefault: false,
                 ShowAsQuickPreset: true),
-            [ChatModeId.AuditSettings] = new(
+        [ChatModeId.AuditSettings] = new(
                 ChatModeId.AuditSettings,
                 ChatModeInputRequirement.Optional,
                 ChatModeExecutionKind.Deterministic,
                 IsDefault: false,
                 ShowAsQuickPreset: true),
-        };
+    };
 
     public IReadOnlyList<ChatModeDefinition> GetModes(ChatContext context)
     {
