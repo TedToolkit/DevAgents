@@ -377,6 +377,25 @@ internal sealed partial class ArchitectureTests
         await Assert.That(offenders).IsEmpty();
     }
 
+    /// <summary>Verifies that Application services delegate process execution to Infrastructure rather than calling Process.Start directly.</summary>
+    [Test]
+    public async Task ApplicationLayerDoesNotSpawnProcessesDirectlyAsync()
+    {
+        var root = FindRepositoryRoot();
+        var appDir = Path.Combine(root, "src", "DevAgents.Application");
+        var offenders = Directory.EnumerateFiles(appDir, "*.cs", SearchOption.AllDirectories)
+            .Where(file =>
+            {
+                var content = File.ReadAllText(file);
+                return content.Contains("Process.Start", StringComparison.Ordinal)
+                    || content.Contains("ProcessStartInfo", StringComparison.Ordinal);
+            })
+            .Select(file => Path.GetRelativePath(appDir, file))
+            .ToArray();
+
+        await Assert.That(offenders).IsEmpty();
+    }
+
     private static bool IsInMvvmRole(string ns, string role)
     {
         return ns.Equals($"DevAgents.Desktop.{role}", StringComparison.Ordinal)

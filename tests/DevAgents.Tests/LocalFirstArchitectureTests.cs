@@ -481,7 +481,7 @@ internal sealed class LocalFirstArchitectureTests
         await fixture.RegisterAsync().ConfigureAwait(false);
         var project = fixture.Service.State.Projects.Single();
 
-        var setupVm = new ProjectSetupViewModel(
+        using var setupVm = new ProjectSetupViewModel(
             fixture.Service,
             () => project,
             () => null,
@@ -550,6 +550,44 @@ internal sealed class LocalFirstArchitectureTests
 
         var updated = await fixture.Service.ReadScopeSettingsAsync(scope, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(updated.Overrides.IssueSyncIntervalSeconds).IsEqualTo(180);
+    }
+
+    [Test]
+    public async Task ChatProjectStoreCachesUnmodifiedDocumentsAndDetectsTamperAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single().Registration.Identity;
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var store = new Infrastructure.Chat.ChatProjectStore(Path.Combine(fixture.Root, "chat-cache"));
+        var claim = await store.ClaimProjectAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var next = claim.Data with
+            {
+                Messages =
+                [
+                    .. claim.Data.Messages,
+                    new ScopedChatMessage(
+                        new ChatContext(stateId, project),
+                        new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "user", "hello")),
+                ],
+            };
+            await claim.WriteAsync(next, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var firstRead = await store.ReadProjectAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        var secondRead = await store.ReadProjectAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(ReferenceEquals(firstRead, secondRead)).IsTrue();
+
+        var chatPath = Path.Combine(fixture.Checkout, ".devagents", "conversations", "state.json");
+        await File.WriteAllTextAsync(chatPath, "{ invalid json", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => store.ReadProjectAsync(stateId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<System.Text.Json.JsonException>();
     }
 
     private static async Task RunGitAsync(string workingDirectory, params string[] args)

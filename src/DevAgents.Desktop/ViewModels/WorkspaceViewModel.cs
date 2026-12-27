@@ -493,6 +493,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         {
             // All command tasks are settled by WhenAll.
         }
+        finally
+        {
+            Browser.Dispose();
+        }
     }
 
     private void AppearanceChanged(object? sender, AppearanceStateChangedEventArgs args)

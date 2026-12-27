@@ -11,11 +11,16 @@ using System.Text.Json.Serialization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Workspaces;
+using DevAgents.Infrastructure.Persistence;
 
 namespace DevAgents.Infrastructure.Workspaces;
 
 internal static class RepositoryLocalProjectStore
 {
+    private static readonly FileStatCache<ProjectConfiguration> _configurationCache = new();
+
+    private static readonly FileStatCache<RepositorySnapshot> _snapshotCache = new();
+
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -44,9 +49,21 @@ internal static class RepositoryLocalProjectStore
             return null;
         }
 
-        var snapshot = await ReadAsync<RepositorySnapshot>(SnapshotPath(checkout), cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidDataException("The repository's DevAgents metadata snapshot is missing.");
-        if (snapshot.Identity != configuration.Identity || snapshot.OwnerId <= 0 || string.IsNullOrWhiteSpace(snapshot.FullName)
+        var snapshotPath = SnapshotPath(checkout);
+        ProjectStoragePaths.RequireOrdinaryFile(snapshotPath);
+        if (!_snapshotCache.TryGet(snapshotPath, out var snapshot))
+        {
+            snapshot = await ReadAsync<RepositorySnapshot>(snapshotPath, cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidDataException("The repository's DevAgents metadata snapshot is missing.");
+            if (snapshot.Identity != configuration.Identity || snapshot.OwnerId <= 0 || string.IsNullOrWhiteSpace(snapshot.FullName)
+                || string.IsNullOrWhiteSpace(snapshot.DefaultBranch))
+            {
+                throw new InvalidDataException("The repository's DevAgents metadata snapshot is invalid.");
+            }
+
+            _snapshotCache.Set(snapshotPath, snapshot);
+        }
+        else if (snapshot.Identity != configuration.Identity || snapshot.OwnerId <= 0 || string.IsNullOrWhiteSpace(snapshot.FullName)
             || string.IsNullOrWhiteSpace(snapshot.DefaultBranch))
         {
             throw new InvalidDataException("The repository's DevAgents metadata snapshot is invalid.");
@@ -64,7 +81,14 @@ internal static class RepositoryLocalProjectStore
 
     internal static async Task<ProjectConfiguration?> ReadConfigurationAsync(string checkout, CancellationToken cancellationToken)
     {
-        var configuration = await ReadAsync<ProjectConfiguration>(ConfigurationPath(checkout), cancellationToken).ConfigureAwait(false);
+        var path = ConfigurationPath(checkout);
+        ProjectStoragePaths.RequireOrdinaryFile(path);
+        if (_configurationCache.TryGet(path, out var cached))
+        {
+            return cached;
+        }
+
+        var configuration = await ReadAsync<ProjectConfiguration>(path, cancellationToken).ConfigureAwait(false);
         if (configuration is not null && (configuration.SchemaVersion != 1 || configuration.ProjectStateId == Guid.Empty
             || configuration.Identity is null || configuration.Identity.RepositoryId <= 0
             || !ProviderEndpoints.IsValidApiBaseUri(configuration.Identity.Provider, configuration.Identity.ApiBaseUri)
@@ -73,6 +97,11 @@ internal static class RepositoryLocalProjectStore
             || configuration.IssueSyncIntervalSeconds is <= 0))
         {
             throw new InvalidDataException("Unsupported or invalid repository-local project configuration.");
+        }
+
+        if (configuration is not null)
+        {
+            _configurationCache.Set(path, configuration);
         }
 
         return configuration;
@@ -366,10 +395,14 @@ internal static class RepositoryLocalProjectStore
         }
     }
 
-    internal static Task WriteAsync<T>(string path, T data, in CancellationToken cancellationToken)
+    internal static async Task WriteAsync<T>(string path, T data, CancellationToken cancellationToken)
     {
-        return ProjectStoragePaths.WriteAtomicAsync(path, (stream, token) => JsonSerializer.SerializeAsync(stream, data, Json, token),
-            true, cancellationToken);
+        _configurationCache.Invalidate(path);
+        _snapshotCache.Invalidate(path);
+        await ProjectStoragePaths.WriteAtomicAsync(path, (stream, token) => JsonSerializer.SerializeAsync(stream, data, Json, token),
+            true, cancellationToken).ConfigureAwait(false);
+        _configurationCache.Invalidate(path);
+        _snapshotCache.Invalidate(path);
     }
 
     private static string SnapshotPath(string checkout)

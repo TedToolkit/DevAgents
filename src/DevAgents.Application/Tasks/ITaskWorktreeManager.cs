@@ -37,4 +37,7 @@ public interface ITaskWorktreeManager
 
     Task RemoveWorktreeAsync(
         string checkout, int taskId, string? branchName, CancellationToken cancellationToken);
+
+    Task<string> ResolveHeadShaAsync(
+        string worktreePath, string fallback, CancellationToken cancellationToken);
 }

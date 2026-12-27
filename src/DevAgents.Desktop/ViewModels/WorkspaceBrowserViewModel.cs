@@ -205,6 +205,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
         _workspace.StateChanged -= OnWorkspaceChanged;
         Setup.PropertyChanged -= OnSetupPropertyChanged;
+        Setup.Dispose();
         ScopeSettings.PropertyChanged -= OnScopeSettingsPropertyChanged;
         if (_workflowReloadTimer is not null)
         {

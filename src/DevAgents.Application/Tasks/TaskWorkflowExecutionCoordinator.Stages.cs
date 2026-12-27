@@ -129,7 +129,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 return (task, workflow, true, "Verification skipped.");
             }
 
-            var candidateSha = await TaskWorkflowDeliveryExecutor.ResolveHeadShaAsync(
+            var candidateSha = await _worktrees.ResolveHeadShaAsync(
                 worktree.WorktreePath, worktree.BaseCommitSha, cancellationToken).ConfigureAwait(false);
             if (TaskWorkflowStateStore.IsStagePassed(verificationStage)
                 && string.Equals(verificationStage.Attempts[^1].CandidateRevision, candidateSha, StringComparison.OrdinalIgnoreCase))

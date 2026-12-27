@@ -5,8 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Diagnostics;
-
 using DevAgents.Agents;
 using DevAgents.Agents.Planning;
 using DevAgents.Application.Activity;
@@ -149,7 +147,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         TaskWorkflowProfile profile,
         CancellationToken cancellationToken)
     {
-        var candidateSha = await ResolveHeadShaAsync(worktree.WorktreePath, worktree.BaseCommitSha, cancellationToken)
+        var candidateSha = await worktrees.ResolveHeadShaAsync(worktree.WorktreePath, worktree.BaseCommitSha, cancellationToken)
             .ConfigureAwait(false);
         workflow = await stateStore.AppendAttemptAsync(
             projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
@@ -260,37 +258,6 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             ?? TaskBranchNamer.SanitizeBranchName(task.WorktreeBranch)
             ?? TaskBranchNamer.SanitizeBranchName(plannedBranchName);
         return candidate ?? TaskBranchNamer.Generate(task.Id, profile, task.Current.Title);
-    }
-
-    public static async Task<string> ResolveHeadShaAsync(
-        string worktreePath, string fallback, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var startInfo = new ProcessStartInfo("git")
-            {
-                WorkingDirectory = worktreePath,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            startInfo.ArgumentList.Add("rev-parse");
-            startInfo.ArgumentList.Add("HEAD");
-            using var process = Process.Start(startInfo);
-            if (process is null)
-            {
-                return fallback;
-            }
-
-            var output = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            return process.ExitCode == 0 && !string.IsNullOrWhiteSpace(output) ? output.Trim() : fallback;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
-        {
-            return fallback;
-        }
     }
 
     public static string ShortSha(string sha)

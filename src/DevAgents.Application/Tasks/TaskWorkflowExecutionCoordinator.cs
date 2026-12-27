@@ -411,7 +411,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 || task.Current.PlanningRevision == "manual-draft"
                 ? task.Current.TargetBranch
                 : task.Current.PlanningRevision;
-            var baseCommitSha = await TaskWorkflowDeliveryExecutor.ResolveHeadShaAsync(checkout, targetRevision, token)
+            var baseCommitSha = await _worktrees.ResolveHeadShaAsync(checkout, targetRevision, token)
                 .ConfigureAwait(false);
             var inferredProfile = TaskWorkflowProfileClassifier.InferDefault(task.Current);
             var contextMap = BuildContextMap(project, task.Current.TargetBranch, baseCommitSha);
@@ -490,7 +490,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             return;
                         }
 
-                        var candidateSha = await TaskWorkflowDeliveryExecutor.ResolveHeadShaAsync(
+                        var candidateSha = await _worktrees.ResolveHeadShaAsync(
                             worktree.WorktreePath, worktree.BaseCommitSha, token).ConfigureAwait(false);
                         var diffStat = await _worktrees.GetDiffStatAsync(worktree.WorktreePath, worktree.BaseCommitSha, token)
                             .ConfigureAwait(false);

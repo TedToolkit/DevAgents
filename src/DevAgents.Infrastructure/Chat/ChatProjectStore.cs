@@ -13,6 +13,7 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
+using DevAgents.Infrastructure.Persistence;
 using DevAgents.Infrastructure.Workspaces;
 
 using Microsoft.Extensions.Options;
@@ -27,6 +28,8 @@ public sealed partial class ChatProjectStore : IChatProjectStore
     private readonly string _root;
 
     private readonly FileLockOptions _fileLockOptions;
+
+    private readonly FileStatCache<ChatProjectData> _documentCache = new();
 
     public ChatProjectStore(IOptions<FileLockOptions>? fileLockOptions = null)
         : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "chat"),
@@ -111,7 +114,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
             }
 
             var data = await ReadDocumentAsync(path, workspaceId, project, cancellationToken, legacyTaskIds).ConfigureAwait(false);
-            return new ProjectClaim(path, claim, data, checkout);
+            return new ProjectClaim(path, claim, data, checkout, _documentCache);
         }
         catch
         {
@@ -152,6 +155,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            _documentCache.Invalidate(destination);
             File.Move(temporary, destination);
         }
         finally
@@ -531,10 +535,16 @@ public sealed partial class ChatProjectStore : IChatProjectStore
             $"{project.Provider}|{project.ApiBaseUri.AbsoluteUri}|{project.RepositoryId}"));
     }
 
-    private static async Task<ChatProjectData> ReadDocumentAsync(string path, Guid workspaceId, RepositoryIdentity project,
+    private async Task<ChatProjectData> ReadDocumentAsync(string path, Guid workspaceId, RepositoryIdentity project,
         CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
         CheckFile(path);
+        if (legacyTaskIds is null && _documentCache.TryGet(path, out var cached)
+            && cached.WorkspaceId == workspaceId && cached.Project == project)
+        {
+            return cached;
+        }
+
         if (!File.Exists(path))
         {
             return ChatProjectData.Empty(workspaceId, project);
@@ -548,6 +558,11 @@ public sealed partial class ChatProjectStore : IChatProjectStore
                 .Deserialize(ChatProjectJsonContext.Default.ChatProjectData))
             ?? throw new InvalidDataException("Chat state is empty.");
         data.Validate(workspaceId, project);
+        if (legacyTaskIds is null)
+        {
+            _documentCache.Set(path, data);
+        }
+
         return data;
     }
 
@@ -561,7 +576,8 @@ public sealed partial class ChatProjectStore : IChatProjectStore
         throw new InvalidDataException("Chat state and claims must be ordinary files.");
     }
 
-    private sealed class ProjectClaim(string path, FileStream claim, ChatProjectData data, string? checkout) : IChatProjectClaim
+    private sealed class ProjectClaim(string path, FileStream claim, ChatProjectData data, string? checkout,
+        FileStatCache<ChatProjectData> documentCache) : IChatProjectClaim
     {
         public ChatProjectData Data { get; private set; } = data;
 
@@ -590,7 +606,9 @@ public sealed partial class ChatProjectStore : IChatProjectStore
 
                 cancellationToken.ThrowIfCancellationRequested();
                 CheckFile(path);
+                documentCache.Invalidate(path);
                 File.Move(temporary, path, true);
+                documentCache.Set(path, data);
                 Data = data;
             }
             finally

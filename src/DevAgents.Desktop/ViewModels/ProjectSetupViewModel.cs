@@ -16,7 +16,7 @@ using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed partial class ProjectSetupViewModel : ObservableObject
+internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposable
 {
     private readonly IWorkspaceService _workspace;
 
@@ -25,6 +25,8 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject
     private readonly Func<WorkspaceProjectEntry?> _getSelectedEntry;
 
     private readonly Func<long> _getWorkspaceGeneration;
+
+    private readonly BackgroundOperationScope _backgroundScope = new();
 
     private RepositoryIdentity? _setupProjectIdentity;
 
@@ -154,6 +156,11 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject
     [ObservableProperty]
     public partial string SetupBranchDiagnostic { get; set; } = "";
 
+    public void Dispose()
+    {
+        _backgroundScope.Dispose();
+    }
+
     internal Task CommitProjectSetupAsync()
     {
         _setupDebounceVersion++;
@@ -282,7 +289,8 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject
             {
                 _fullSetupConfiguration = setup.Configuration;
                 RefreshSetupBranches(nextDefaultBranch, setup);
-                _ = RefreshNonDefaultSetupBranchAsync(project.Registration.Identity, SelectedSetupBranch, project.Diagnostic);
+                _backgroundScope.Run(_ => RefreshNonDefaultSetupBranchAsync(
+                    project.Registration.Identity, SelectedSetupBranch, project.Diagnostic));
             }
 
             return;
@@ -541,7 +549,7 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject
 
         if (!string.Equals(value.Name, SelectedSetupBranch, StringComparison.Ordinal))
         {
-            _ = SwitchSetupBranchAsync(value.Name);
+            _backgroundScope.Run(_ => SwitchSetupBranchAsync(value.Name));
         }
     }
 
@@ -570,7 +578,7 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject
 
         _setupDirty = true;
         SetupStatusMessage = "";
-        _ = CommitProjectSetupAsync();
+        _backgroundScope.Run(_ => CommitProjectSetupAsync());
     }
 
     private void ScheduleSetupSave()
@@ -583,12 +591,12 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject
         _setupDirty = true;
         SetupStatusMessage = "";
         var version = ++_setupDebounceVersion;
-        _ = DebounceSaveSetupAsync(version);
+        _backgroundScope.Run(ct => DebounceSaveSetupAsync(version, ct));
     }
 
-    private async Task DebounceSaveSetupAsync(int version)
+    private async Task DebounceSaveSetupAsync(int version, CancellationToken cancellationToken)
     {
-        await Task.Delay(400).ConfigureAwait(true);
+        await Task.Delay(400, cancellationToken).ConfigureAwait(true);
         if (version != _setupDebounceVersion)
         {
             return;
