@@ -118,7 +118,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return _inFlightChats.Count;
+            return _chatStore.InFlight.Count;
         }
     }
 
@@ -126,7 +126,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return _inFlightChats.Count > 0;
+            return _chatStore.InFlight.Count > 0;
         }
     }
 
@@ -291,7 +291,7 @@ internal sealed partial class WorkspaceViewModel
                 OpenChat: false));
         }
 
-        foreach (var entry in _inFlightChats)
+        foreach (var entry in _chatStore.InFlight)
         {
             var request = entry.Value;
             items.Add(new ActiveAgentWorkItem(
@@ -323,7 +323,7 @@ internal sealed partial class WorkspaceViewModel
                 OpenChat: false));
         }
 
-        foreach (var card in _chatFieldSuggestions.Values.SelectMany(list => list))
+        foreach (var card in _chatStore.FieldSuggestions.Values.SelectMany(list => list))
         {
             if (!card.IsLoading)
             {
@@ -377,7 +377,7 @@ internal sealed partial class WorkspaceViewModel
             var context = summary.Context;
             var key = ChatConversationKey.FromProject(context);
             seen.Add(key);
-            var isLiveBusy = _inFlightChats.ContainsKey(key);
+            var isLiveBusy = _chatStore.InFlight.ContainsKey(key);
             var hasPending = summary.PendingDecisionCount > 0;
             var hasUnread = _unreadChatKeys.Contains(key);
             var statusLabel = ResolveSessionStatusLabel(isLiveBusy, hasPending, hasUnread);
@@ -397,7 +397,7 @@ internal sealed partial class WorkspaceViewModel
                 hasUnread));
         }
 
-        foreach (var entry in _inFlightChats)
+        foreach (var entry in _chatStore.InFlight)
         {
             if (!seen.Add(entry.Key))
             {

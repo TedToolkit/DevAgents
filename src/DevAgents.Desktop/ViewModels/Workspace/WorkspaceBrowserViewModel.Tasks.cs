@@ -71,254 +71,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    internal async Task<bool> NavigateToChatContextAsync(ChatContext context)
-    {
-        if (_workspace.State.Manifest is not { } manifest
-            || _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == context.Project) is not { } project
-            || (manifest.WorkspaceId != context.WorkspaceId && project.Registration.ProjectStateId != context.WorkspaceId))
-        {
-            return false;
-        }
-
-        SelectProject(project);
-        if (!HasConnectedProject && (context.IssueId is not null || context.TaskId is not null || context.PreparationId is not null))
-        {
-            return false;
-        }
-
-        if (context.IssueId is { } issue)
-        {
-            return await NavigateToManagedIssueAsync(issue).ConfigureAwait(true);
-        }
-
-        if (context.ReviewId is { } reviewId)
-        {
-            SelectedProjectTab = ProjectTabIndex.REVIEWS;
-            await LoadReviewDataAsync().ConfigureAwait(true);
-            if (ProjectChatContext?.Project != context.Project)
-            {
-                return false;
-            }
-
-            if (Reviews.FirstOrDefault(item => item.Id == reviewId) is not { } review)
-            {
-                return false;
-            }
-
-            SelectedReview = review;
-            return true;
-        }
-
-        if (context.TaskId is null && context.PreparationId is null)
-        {
-            CloseIssueDetail();
-            CloseTaskDetail();
-            SelectedProjectTab = context.Tab switch
-            {
-                ChatTabKind.Tasks => 1,
-                ChatTabKind.Reviews => 2,
-                ChatTabKind.Settings => 3,
-                ChatTabKind.Setup => 4,
-                _ => 0,
-            };
-            return true;
-        }
-
-        await LoadTaskDataAsync().ConfigureAwait(true);
-        if (ProjectChatContext?.Project != context.Project)
-        {
-            return false;
-        }
-
-        if (context.TaskId is { } taskId && ProjectTasks.FirstOrDefault(item => item.Task.Id == taskId) is { } task)
-        {
-            OpenTaskDetail(task);
-            return true;
-        }
-
-        var preparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == context.PreparationId);
-        if (preparation is null)
-        {
-            return false;
-        }
-
-        var source = ManagedIssues.FirstOrDefault(item => preparation.Request.Sources.Any(selected =>
-            selected.IssueId == item.Source.Issue.Id));
-        if (source is not null)
-        {
-            await NavigateToManagedIssueAsync(source.Id).ConfigureAwait(true);
-        }
-
-        SelectedPreparation = preparation;
-        return true;
-    }
-
-    internal async Task<bool> NavigateToAggregateChatScopeAsync(AggregateChatScope scope)
-    {
-        ArgumentNullException.ThrowIfNull(scope);
-        if (string.IsNullOrWhiteSpace(scope.WorkspacePath))
-        {
-            IsAtRoot = true;
-            ResetNavigation(false);
-        }
-        else
-        {
-            if (!SameWorkspacePath(RootDirectory, scope.WorkspacePath))
-            {
-                await OpenFolderAsync(scope.WorkspacePath, selectSingleProject: false).ConfigureAwait(true);
-                if (!SameWorkspacePath(RootDirectory, scope.WorkspacePath))
-                {
-                    return false;
-                }
-            }
-
-            if (scope.GroupPath is { } groupPath)
-            {
-                var group = FindGroup(Groups, groupPath);
-                if (group is null)
-                {
-                    return false;
-                }
-
-                SelectGroupCore(group);
-            }
-            else
-            {
-                IsAtRoot = false;
-                SelectedEntry = null;
-                SelectedGroup = null;
-                SelectedProject = null;
-                SelectedProjectTab = ProjectTabIndex.ISSUES;
-            }
-        }
-
-        SelectedProjectTab = scope.Tab switch
-        {
-            ChatTabKind.Tasks => 1,
-            ChatTabKind.Reviews => 2,
-            ChatTabKind.Settings => 3,
-            _ => 0,
-        };
-        return true;
-    }
-
-    private static WorkspaceProjectGroup? FindGroup(IEnumerable<WorkspaceProjectGroup> groups, string namespacePath)
-    {
-        foreach (var group in groups)
-        {
-            if (string.Equals(group.NamespacePath, namespacePath, StringComparison.OrdinalIgnoreCase))
-            {
-                return group;
-            }
-
-            if (FindGroup(group.Children.OfType<WorkspaceProjectGroup>(), namespacePath) is { } child)
-            {
-                return child;
-            }
-        }
-
-        return null;
-    }
-
-    internal async Task<bool> NavigateToActivityTargetAsync(AgentActivityTarget target)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        if (!string.IsNullOrWhiteSpace(target.WorkspaceRoot) && !SameWorkspacePath(RootDirectory, target.WorkspaceRoot))
-        {
-            var isKnownWorkspace = RecentWorkspaces.Any(item => SameWorkspacePath(item.Path, target.WorkspaceRoot))
-                || RegisteredWorkspaceNodes.Any(item => SameWorkspacePath(item.Path, target.WorkspaceRoot));
-            if (!isKnownWorkspace)
-            {
-                return false;
-            }
-
-            await OpenFolderAsync(target.WorkspaceRoot, selectSingleProject: false).ConfigureAwait(true);
-            if (!SameWorkspacePath(RootDirectory, target.WorkspaceRoot))
-            {
-                return false;
-            }
-        }
-
-        var project = _workspace.State.Projects.FirstOrDefault(item =>
-            item.Registration.Identity == target.Project
-            && (target.ProjectStateId == Guid.Empty || item.Registration.ProjectStateId == target.ProjectStateId));
-        if (project is null)
-        {
-            return false;
-        }
-
-        SelectProject(project);
-        if (!HasConnectedProject && (target.ObjectKind is not null || target.PreparationId is not null))
-        {
-            return false;
-        }
-
-        if (target.ObjectKind == ProjectObjectKind.Issue && target.ObjectId is { } issueId)
-        {
-            return await NavigateToManagedIssueAsync(issueId).ConfigureAwait(true);
-        }
-
-        if (target.ObjectKind == ProjectObjectKind.Task && (target.PreviewTaskId ?? target.ObjectId) is { } taskId)
-        {
-            return await NavigateToResolvedTaskAsync(taskId).ConfigureAwait(true);
-        }
-
-        if (target.ObjectKind == ProjectObjectKind.Review && target.ObjectId is { } reviewId)
-        {
-            return await NavigateToReviewAsync(reviewId).ConfigureAwait(true);
-        }
-
-        if (target.PreparationId is { } preparationId)
-        {
-            await LoadTaskDataAsync().ConfigureAwait(true);
-            if (ProjectChatContext?.Project != target.Project)
-            {
-                return false;
-            }
-
-            var preparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparationId);
-            if (preparation is null)
-            {
-                return false;
-            }
-
-            var source = ManagedIssues.FirstOrDefault(item => preparation.Request.Sources.Any(selected =>
-                selected.IssueId == item.Source.Issue.Id));
-            if (source is not null)
-            {
-                await NavigateToManagedIssueAsync(source.Id).ConfigureAwait(true);
-            }
-
-            SelectedPreparation = preparation;
-        }
-
-        return true;
-    }
-
     internal IReadOnlyList<ProjectRegistration> OpenProjectRegistrations
     {
         get
         {
             return _workspace.State.Projects.Select(item => item.Registration).ToArray();
         }
-    }
-
-    internal Task ReconcileProjectAfterRestartAsync(RepositoryIdentity project, in CancellationToken cancellationToken)
-    {
-        return _taskService is null
-            ? Task.CompletedTask
-            : _taskService.ReconcileAfterRestartAsync(project, cancellationToken);
-    }
-
-    internal string ChatProjectName(RepositoryIdentity identity)
-    {
-        return _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == identity)
-            ?.Registration.LastKnownFullName ?? $"{identity.Provider} #{identity.RepositoryId}";
-    }
-
-    internal Bitmap? TryGetProjectAvatar(RepositoryIdentity project)
-    {
-        return AllEntries.FirstOrDefault(entry => entry.Project?.Registration.Identity == project)?.Avatar;
     }
 
     internal Task RefreshTaskDataAsync()
@@ -386,119 +144,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PreparingRunningCount), nameof(PreparingWaitingCount),
-        nameof(HasActivePreparations), nameof(ShowPreparingStatusIndicator), nameof(PreparationQueueSummaryText),
-        nameof(PreparingIssueIds))]
-    public partial PreparationQueueSnapshot PreparationQueue { get; set; } = PreparationQueueSnapshot.Empty;
-
-    public IReadOnlySet<long> PreparingIssueIds
-    {
-        get
-        {
-            return PreparationQueue.Items.SelectMany(item => item.Sources).Select(item => item.IssueId).ToHashSet();
-        }
-    }
-
-    internal bool IsIssuePreparing(ObservedIssue issue)
-    {
-        return PreparingIssueIds.Contains(issue.Issue.Id);
-    }
-
-    public int PreparingRunningCount
-    {
-        get
-        {
-            return PreparationQueue.RunningCount;
-        }
-    }
-
-    public int PreparingWaitingCount
-    {
-        get
-        {
-            return PreparationQueue.WaitingCount;
-        }
-    }
-
-    public bool HasActivePreparations
-    {
-        get
-        {
-            return PreparationQueue.TotalCount > 0;
-        }
-    }
-
-    public bool ShowPreparingStatusIndicator
-    {
-        get
-        {
-            return HasActivePreparations;
-        }
-    }
-
-    public string PreparationQueueSummaryText
-    {
-        get
-        {
-            if (PreparationQueue.TotalCount == 0)
-            {
-                return "";
-            }
-
-            if (PreparationQueue.WaitingCount > 0)
-            {
-                return string.Format(CultureInfo.CurrentCulture,
-                    CompositeFormat.Parse(Localization.Tasks.PreparingQueueFormat),
-                    PreparationQueue.RunningCount, PreparationQueue.WaitingCount);
-            }
-
-            return string.Format(CultureInfo.CurrentCulture,
-                CompositeFormat.Parse(Localization.Tasks.PreparingActiveFormat),
-                PreparationQueue.RunningCount);
-        }
-    }
-
     private readonly ConcurrentDictionary<Guid, TaskCompletionSource> _pendingPreparationWaiters = [];
-
-    private void OnTaskServicePreparationQueueChanged(object? sender, PreparationQueueChangedEventArgs args)
-    {
-        var activeIds = args.Snapshot.Items.Select(item => item.RequestId).ToHashSet();
-        foreach (var id in _pendingPreparationWaiters.Keys.ToArray())
-        {
-            if (!activeIds.Contains(id) && _pendingPreparationWaiters.TryRemove(id, out var waiter))
-            {
-                waiter.TrySetResult();
-            }
-        }
-
-        Dispatcher.UIThread.Post(() =>
-        {
-            var previousCount = PreparationQueue.TotalCount;
-            PreparationQueue = args.Snapshot;
-            if (PreparationSelection.Count > 0)
-            {
-                var pruned = PreparationSelection.Where(item => !IsIssuePreparing(item)).ToArray();
-                if (pruned.Length != PreparationSelection.Count)
-                {
-                    PreparationSelection = pruned;
-                }
-            }
-
-            if (args.Snapshot.TotalCount >= previousCount)
-            {
-                return;
-            }
-
-            _ = LoadTaskDataAsync();
-            if (!IsAggregateScope)
-            {
-                return;
-            }
-
-            RequestCatalogRefresh();
-        });
-    }
 
     private readonly HashSet<(Guid ProjectStateId, RepositoryIdentity Project)> _pendingWorkflowCatalogProjects = [];
 
@@ -574,14 +220,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-#pragma warning disable RCS1231 // RelayCommand requires by-value parameter.
-    [RelayCommand]
-    private void CancelQueuedPreparation(Guid requestId)
-#pragma warning restore RCS1231
-    {
-        _taskService?.CancelQueuedPreparation(requestId);
-    }
-
     [ObservableProperty]
     public partial IReadOnlyList<MenuChoice> PreparationChoices { get; set; } = [];
 
@@ -591,14 +229,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             return Localization.Issues.SelectionCount(PreparationSelection.Count.ToString(CultureInfo.CurrentCulture));
         }
-    }
-
-    public void SetIssueChecked(ObservedIssue issue, bool isChecked)
-    {
-        var remaining = PreparationSelection.Where(item => IssueIdentity(item) != IssueIdentity(issue));
-        PreparationSelection = isChecked && !IsIssuePreparing(issue)
-            && VisibleIssues.Any(item => IssueIdentity(item) == IssueIdentity(issue))
-            ? remaining.Append(issue).ToArray() : remaining.ToArray();
     }
 
     [ObservableProperty]
@@ -664,13 +294,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         return counts;
     }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
-    [NotifyPropertyChangedFor(nameof(TaskPreparationHistory))]
-    [NotifyPropertyChangedFor(nameof(IssuePreparationRequests))]
-    [NotifyPropertyChangedFor(nameof(HasIssuePreparationRequests))]
-    public partial IReadOnlyList<TaskPreparationItem> PreparationRequests { get; set; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleProjectTasks))]
@@ -1367,71 +990,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    public string PreparationDetail
-    {
-        get
-        {
-            if (SelectedPreparation is not { } selected)
-            {
-                return "";
-            }
-
-            var text = new StringBuilder();
-            var request = selected.Request;
-            text.AppendLine(CultureInfo.CurrentCulture, $"{PreparationStatusText(request.Status)} · {selected.SourceLabel}")
-                .AppendLine(request.Diagnostic)
-                .AppendLine(CultureInfo.CurrentCulture, $"Target: {request.EffectiveTarget} · {request.PlanningRevision}")
-                .AppendLine().AppendLine(Localization.Tasks.AssessedByPlanner).AppendLine(request.Rationale)
-                .AppendLine().AppendLine(Localization.Tasks.VerifiedByHarness);
-            if (request.Receipts is not { Count: > 0, })
-            {
-                text.AppendLine(Localization.Tasks.NoReceipt);
-            }
-
-            foreach (var receipt in request.Receipts ?? [])
-            {
-                text.AppendLine(CultureInfo.CurrentCulture, $"{receipt.VerifiedAt:g} · {receipt.Id}");
-                foreach (var check in receipt.Checks)
-                {
-                    text.AppendLine(CultureInfo.CurrentCulture, $"✓ {CheckText(check)}");
-                }
-
-                foreach (var revision in receipt.TaskRevisions)
-                {
-                    var reference = ProjectTasks.FirstOrDefault(item => item.Task.Id == revision.TaskId)?.Task.Reference
-                        ?? new ProjectObjectReference(ProjectObjectKind.Task, revision.TaskId).ToString();
-                    text.AppendLine(CultureInfo.CurrentCulture, $"{reference} · r{revision.DefinitionRevision}");
-                }
-
-                text.AppendLine();
-            }
-
-            foreach (var attempt in request.Attempts)
-            {
-                text.AppendLine(CultureInfo.CurrentCulture, $"{attempt.StartedAt:g} · {attempt.Runtime} · {attempt.ModelId}")
-                    .AppendLine(CultureInfo.CurrentCulture, $"Session: {attempt.SessionId} · Run: {attempt.RunId}");
-                foreach (var target in attempt.Targets ?? [])
-                {
-                    text.AppendLine(CultureInfo.CurrentCulture, $"• {target.Branch} · {target.Revision}");
-                }
-            }
-
-            foreach (var task in ProjectTasks.Where(item => request.TaskIds.Contains(item.Task.Id)))
-            {
-                text.AppendLine(CultureInfo.CurrentCulture, $"{task.Task.Reference} · {task.Task.Current.Title}");
-            }
-
-            foreach (var question in request.Questions)
-            {
-                var reference = request.Sources.First(source => source.IssueId == question.IssueId);
-                var number = _issueSnapshots.GetValueOrDefault(reference)?.Issue.Number;
-                text.AppendLine(CultureInfo.CurrentCulture, $"• #{number}: {question.Question}");
-            }
-
-            return text.ToString();
-        }
-    }
-
 #pragma warning disable RCS1231 // Generated command signatures require value parameters.
     [RelayCommand]
     private Task PrepareCurrentActionAsync(CancellationToken cancellationToken)
@@ -1449,19 +1007,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     private Task PrepareAndQueueAsync(CancellationToken cancellationToken)
     {
         return PrepareSelectedAsync(true, PreparationSelection, cancellationToken);
-    }
-
-    [RelayCommand]
-    private Task RetryPreparationAsync(CancellationToken cancellationToken)
-    {
-        if (!CanRetryPreparation || SelectedPreparation?.Request is not { } request || SelectedProject is not { } project)
-        {
-            return Task.CompletedTask;
-        }
-
-        var selected = project.Issues.Issues.Where(source => source.Issue.State == "open"
-            && request.Sources.Any(previous => previous.IssueId == source.Issue.Id)).ToArray();
-        return PrepareSelectedAsync(request.Queue, selected, cancellationToken);
     }
 #pragma warning restore RCS1231
 
@@ -2001,49 +1546,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     partial void OnSelectedIssueChanged(ObservedIssue? value)
     {
         OnPropertyChanged(nameof(LinkedTasks));
-    }
-
-    private void RefreshTaskLocalization()
-    {
-        PreparationChoices = [new(Localization.Tasks.PrepareAndQueue, true), new(Localization.Tasks.PrepareOnly, false),];
-        OnPropertyChanged(nameof(PreparationSelectionText));
-        OnPropertyChanged(nameof(PrepareButtonTooltip));
-        OnPropertyChanged(nameof(ValidateTaskButtonTooltip));
-        OnPropertyChanged(nameof(CreateManualTaskTooltip));
-        OnPropertyChanged(nameof(TaskDefinitionEditDisabledReason));
-        RefreshProjectTaskRows();
-        OnPropertyChanged(nameof(TaskStatusFilterText));
-        OnPropertyChanged(nameof(TaskArchiveFilterText));
-        RefreshTaskStatusSummary();
-        RefreshWorkflowPresentation();
-        OnPropertyChanged(nameof(PreparationDetail));
-    }
-
-    private void RestoreTaskSelection(IReadOnlyList<TaskOverview> tasks, IReadOnlyList<TaskPreparationItem> requests)
-    {
-        var taskId = SelectedTask?.Task.Id ?? (IsTaskDetailOpen ? _openTaskId : null);
-        var preparationId = SelectedPreparation?.Request.Id;
-        IsRestoringTaskSelection = true;
-        try
-        {
-            ProjectTasks = tasks;
-            PreparationRequests = requests;
-            SelectedTask = taskId is { } targetId ? ProjectTasks.FirstOrDefault(item => item.Task.Id == targetId) : null;
-            SelectedPreparation = PreparationRequests.FirstOrDefault(item => item.Request.Id == preparationId);
-            RefreshProjectTaskRows();
-        }
-        finally
-        {
-            IsRestoringTaskSelection = false;
-            RefreshTaskControlAvailability();
-        }
-
-        if (SelectedTask is not null)
-        {
-            return;
-        }
-
-        ResetTaskDetail();
     }
 
     internal static string TaskStatusText(PreparedTaskStatus status)

@@ -45,13 +45,21 @@
    - `ITaskWorktreeManager.ResolveHeadShaAsync`: moved `Process.Start("git rev-parse HEAD")` out of `DevAgents.Application` (`TaskWorkflowDeliveryExecutor`) into `DevAgents.Infrastructure` (`GitTaskWorktreeManager`), enforced by `ArchitectureTests.ApplicationLayerDoesNotSpawnProcessesDirectlyAsync`.
 8. **Crystal-Clear Domain Folder Organization (Phase 8)**:
    - Grouped `src/DevAgents.Application/Tasks/` (`Abstractions/`, `Models/`, `Preparation/`, `Workflow/`), `src/DevAgents.Infrastructure/Workspaces/` (`Git/`, `Providers/`, `Setup/`, `Storage/`), `src/DevAgents.Desktop/{Models,Services,ViewModels,Views}/`, and `tests/DevAgents.Tests/` into clear domain subfolders without breaking namespaces or XAML bindings.
+9. **`WorkspaceService` Coordinator Extraction & Partial Decomposition (Phase 9)**:
+   - Extracted standalone `WorkspaceScopeSettingsCoordinator` and `WorkspaceSetupCoordinator` out of `WorkspaceService`.
+   - Split `WorkspaceService` into cohesive partials (`WorkspaceService.Authority.cs`, `WorkspaceService.Connections.cs`, `WorkspaceService.Refresh.cs`, `WorkspaceService.Catalog.cs`, `WorkspaceService.ScopeSettings.cs`, `WorkspaceService.Setup.cs`, `WorkspaceService.cs` reduced from 3,705 LOC to 832 LOC).
+10. **`TaskPreparationService` Coordinator Extraction & Partial Decomposition (Phase 10)**:
+   - Extracted standalone `TaskPreparationQueueCoordinator` and `TaskActivityPublisher` out of `TaskPreparationService`.
+   - Split `TaskPreparationService` into `TaskPreparationService.Validation.cs`, `TaskPreparationService.CrudAndControl.cs`, `TaskPreparationService.Batch.cs`, `TaskPreparationService.Fallback.cs`, and `TaskPreparationService.cs` (reduced from 2,140 LOC to 1,092 LOC).
+11. **Additional Standalone Desktop Child ViewModels (Phase 11)**:
+   - Extracted `TaskWorkflowViewModel`, `ProjectReviewsViewModel`, `IssueAnnotationsViewModel`, `ProjectIssuesViewModel`, and `AgentActivityFeedViewModel` out of `WorkspaceBrowserViewModel` / `WorkspaceViewModel` with `PropertyChanged` forwarding, `Dispose()` cleanup, and thin delegating facades.
+12. **ChatConversationStore & Final Shell Partial Decomposition (Phase 12)**:
+   - Extracted `ChatConversationStore` and split `WorkspaceViewModel.Chat.cs` (`Chat.cs` + `ChatActions.cs`), `WorkspaceBrowserViewModel.Tasks.cs` (`Tasks.cs` + `TaskNavigation.cs` + `TaskPreparation.cs`), and `WorkspaceBrowserViewModel.cs` (`cs` + `Connections.cs` + `IssueList.cs`).
 
 ## 3. Prioritized Follow-Up Refactoring Issues
 
-The remaining structural hotspots should be tackled in dedicated follow-up Issues:
+All P1–P3 structural hotspots from the initial audit have now been addressed in Issue #82. Future incremental cleanups (optional):
 
-| Priority | Hotspot | Current Metrics | Recommended Refactoring |
+| Priority | Hotspot | Current Status | Optional Next Step |
 | --- | --- | --- | --- |
-| **P1** | Remaining Desktop Shell God ViewModels (`WorkspaceBrowserViewModel`, `WorkspaceViewModel`) | `ProjectSetupViewModel` and `ScopeSettingsViewModel` extracted; remaining surfaces (`Tasks`, `TaskDetail`, `Issues`, `Reviews`, `ChatPane`) still in partial files | Continue extracting standalone child ViewModels (`TaskListViewModel`, `TaskDetailViewModel`, `ChatPaneViewModel`) with explicit parent-child messaging. |
-| **P2** | `WorkspaceService` & `TaskPreparationService` | `WorkspaceService` (4 partials, ~4,500 LOC), `TaskPreparationService` (4 partials, ~3,600 LOC) | Split `WorkspaceService` into `WorkspaceCatalogService`, `WorkspaceScopeSettingsService`, and `WorkspaceSetupService`; split `TaskPreparationService` into `TaskPreparationQueueService`, `TaskValidationService`, and `TaskCrudService`. |
-| **P3** | Remaining Unbound Fire-and-Forget Tasks | Remaining `_ = ...Async(...)` calls outside Task/Catalog hot paths | Expand `BackgroundOperationScope` adoption across remaining Desktop ViewModels and `WorkspaceService`. |
+| **P4** | Remaining Unbound Fire-and-Forget Tasks | `BackgroundOperationScope` adopted in `WorkspaceBrowserViewModel` and `ProjectSetupViewModel` | Continue adopting `BackgroundOperationScope` in remaining background refresh callers as needed. |

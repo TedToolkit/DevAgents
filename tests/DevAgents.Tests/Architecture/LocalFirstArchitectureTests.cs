@@ -590,6 +590,90 @@ internal sealed class LocalFirstArchitectureTests
             .Throws<System.Text.Json.JsonException>();
     }
 
+    [Test]
+    public async Task WorkspaceScopeSettingsCoordinatorResolvesScopeHierarchyStandaloneAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var state = fixture.Service.State;
+        var project = state.Projects.Single().Registration;
+
+        var historyStore = new InMemoryHistoryStore();
+        var coordinator = new Application.Workspaces.WorkspaceScopeSettingsCoordinator(historyStore);
+
+        var rootScope = new WorkspaceSettingsScope(state.Root);
+        await coordinator.ValidateAndSaveAsync(
+            rootScope,
+            new WorkspaceScopeOverrides(IssueSyncIntervalSeconds: 240, DefaultDeliveryMode: TaskDeliveryMode.PullRequest),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var projectScope = Application.Workspaces.WorkspaceScopeSettingsCoordinator.ProjectScope(state.Root, project);
+        var resolved = coordinator.ResolveScopeSettings(state, projectScope, project);
+        await Assert.That(resolved.Effective.IssueSyncIntervalSeconds).IsEqualTo(240);
+        await Assert.That(resolved.Effective.DefaultDeliveryMode).IsEqualTo(TaskDeliveryMode.PullRequest);
+    }
+
+    [Test]
+    public async Task TaskPreparationQueueCoordinatorEnqueuesExecutesAndCancelsStandaloneAsync()
+    {
+        var executed = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com"), 42);
+        var coordinator = new TaskPreparationQueueCoordinator(
+            TimeProvider.System,
+            null,
+            (_, _, _, sources, _, _, _) =>
+            {
+                executed.TrySetResult(sources.Count);
+                return Task.FromResult<IReadOnlyList<TaskPreparation>>([]);
+            },
+            (_, _, _, _, _) => Task.CompletedTask);
+
+        var selection = new TaskIssueSelection[] { new(1, "rev-1"), };
+        var id = coordinator.Enqueue(null, null, project, "owner/repo", selection, queue: false, TaskPreparationGranularity.OnePerIssue);
+        await Assert.That(id).IsNotEqualTo(Guid.Empty);
+        var count = await executed.Task.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        await Assert.That(count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task TaskWorkflowAndReviewsAndIssuesViewModelsOperateStandaloneAsync()
+    {
+        var projectId = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com"), 99);
+        using var workflowVm = new TaskWorkflowViewModel(() => null, () => null, () => false);
+        await Assert.That(workflowVm.HasWorkflowGroups).IsFalse();
+        await Assert.That(workflowVm.ActiveWorkflowProfile).IsNull();
+
+        var reviewsVm = new ProjectReviewsViewModel(() => null, () => null, () => { });
+        var review = new ManagedReview(
+            7,
+            700,
+            70,
+            new Uri("https://github.com/owner/repo/pull/70"),
+            ["abc1234",]);
+        reviewsVm.SelectedReview = review;
+        reviewsVm.ApplyLoaded([review,]);
+        await Assert.That(reviewsVm.SelectedReview?.Id).IsEqualTo(7);
+        await Assert.That(reviewsVm.ReviewNativeReference).IsEqualTo("PR #70");
+
+        var issuesVm = new ProjectIssuesViewModel(
+            () => null,
+            () => null,
+            () => [],
+            () => [],
+            () => new ChatContext(Guid.NewGuid(), projectId),
+            _ => { },
+            _ => { });
+        await Assert.That(issuesVm.CanOpenIssueDetail).IsFalse();
+        await Assert.That(issuesVm.IssueDetailReference).IsEqualTo("—");
+
+        var chatStore = new ChatConversationStore();
+        var key = new Desktop.Models.ChatConversationKey(new ChatContext(Guid.NewGuid(), projectId), null);
+        chatStore.SetDraft(key, "draft-text");
+        await Assert.That(chatStore.GetDraft(key)).IsEqualTo("draft-text");
+        chatStore.SetDraft(key, "");
+        await Assert.That(chatStore.GetDraft(key)).IsEmpty();
+    }
+
     private static async Task RunGitAsync(string workingDirectory, params string[] args)
     {
         var start = new ProcessStartInfo("git")
@@ -695,6 +779,43 @@ internal sealed class LocalFirstArchitectureTests
             TaskControlAction action, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
+        }
+    }
+
+    private sealed class InMemoryHistoryStore : Application.Workspaces.IWorkspaceHistoryStore
+    {
+        private readonly Dictionary<string, WorkspaceScopeOverrides> _overrides = new(StringComparer.Ordinal);
+
+        public Task<IReadOnlyList<RecentWorkspace>> ReadAsync(CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IReadOnlyList<RecentWorkspace>>([]);
+        }
+
+        public Task RememberAsync(string path, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task RenameAsync(string path, string name, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyDictionary<string, WorkspaceScopeOverrides>> ReadScopeOverridesAsync(CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IReadOnlyDictionary<string, WorkspaceScopeOverrides>>(
+                new Dictionary<string, WorkspaceScopeOverrides>(_overrides, StringComparer.Ordinal));
+        }
+
+        public Task SaveScopeOverridesAsync(string key, WorkspaceScopeOverrides settings, CancellationToken cancellationToken)
+        {
+            _overrides[key] = settings;
+            return Task.CompletedTask;
+        }
+
+        public Task ForgetAsync(string path, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
         }
     }
 }

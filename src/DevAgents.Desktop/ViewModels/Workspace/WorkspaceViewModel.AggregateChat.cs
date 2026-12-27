@@ -22,7 +22,7 @@ internal sealed partial class WorkspaceViewModel
         {
             var snapshot = await Task.Run(() => _chat.ReadAggregateAsync(scope, cancellationToken), cancellationToken)
                 .ConfigureAwait(true);
-            _aggregateChatCache[ChatConversationKey.FromAggregate(scope)] = snapshot;
+            _chatStore.AggregateCache[ChatConversationKey.FromAggregate(scope)] = snapshot;
             if (generation != _chatGeneration || readGeneration != _chatReadGeneration)
             {
                 return;
@@ -49,7 +49,7 @@ internal sealed partial class WorkspaceViewModel
     private void ApplyAggregateSnapshot(AggregateChatSnapshot snapshot)
     {
         InteractiveBusy = snapshot.InteractiveBusy;
-        _aggregateChatCache[ChatConversationKey.FromAggregate(snapshot.Scope)] = snapshot;
+        _chatStore.AggregateCache[ChatConversationKey.FromAggregate(snapshot.Scope)] = snapshot;
         if (DiscussionScope != snapshot.Scope)
         {
             return;
@@ -78,22 +78,22 @@ internal sealed partial class WorkspaceViewModel
     private async Task SendAggregateChatAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
         var key = ChatConversationKey.FromAggregate(scope);
-        if (_inFlightChats.ContainsKey(key))
+        if (_chatStore.InFlight.ContainsKey(key))
         {
             return;
         }
 
-        _stoppedChats.Remove(key);
+        _chatStore.Stopped.Remove(key);
 
         var text = Prompt;
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", text);
         var scopeTitle = DescribeAggregateTitle(scope);
         var label = DescribeAggregateProjectLabel(scope);
-        _inFlightChats[key] = new(cts, optimistic, DateTimeOffset.UtcNow,
+        _chatStore.InFlight[key] = new(cts, optimistic, DateTimeOffset.UtcNow,
             scopeTitle, label, MaterialIconKind.ForumOutline);
         Prompt = "";
-        _chatDrafts.Remove(key);
+        _chatStore.Drafts.Remove(key);
         SyncCurrentConversationBusyState();
         RefreshConversationPresentation();
         RefreshActiveAgentWork();
@@ -103,7 +103,7 @@ internal sealed partial class WorkspaceViewModel
         try
         {
             var snapshot = await _chat.SendAggregateAsync(scope, text, cts.Token).ConfigureAwait(true);
-            _aggregateChatCache[key] = snapshot;
+            _chatStore.AggregateCache[key] = snapshot;
             completed = true;
             if (CurrentConversationKey == key)
             {
@@ -121,7 +121,7 @@ internal sealed partial class WorkspaceViewModel
         {
             if (cts.IsCancellationRequested)
             {
-                _stoppedChats[key] = new(text, ChatIntent.Discuss, null, DateTimeOffset.UtcNow);
+                _chatStore.Stopped[key] = new(text, ChatIntent.Discuss, null, DateTimeOffset.UtcNow);
                 if (CurrentConversationKey == key)
                 {
                     ChatDiagnostic = "";
@@ -141,7 +141,7 @@ internal sealed partial class WorkspaceViewModel
         }
         finally
         {
-            _inFlightChats.Remove(key);
+            _chatStore.InFlight.Remove(key);
             cts.Dispose();
             if (CurrentConversationKey == key)
             {
