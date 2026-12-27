@@ -172,6 +172,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 _workspaceCancellation.Token);
             _isDiscovering = true;
             Publish();
+            var lastDiscoveryPublish = 0L;
             var progress = new DiscoveryProgress(checkout =>
             {
                 if (_discovered.Contains(checkout))
@@ -180,6 +181,13 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
 
                 _discovered = [.. _discovered.Where(item => item.RelativePath != checkout.RelativePath), checkout,];
+                var now = Environment.TickCount64;
+                if (now - lastDiscoveryPublish < 100)
+                {
+                    return;
+                }
+
+                lastDiscoveryPublish = now;
                 Publish();
             });
             if (remember || directory is not null)
@@ -2967,38 +2975,106 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     internal async Task<TaskWorkspaceContext> CaptureManualTaskContextAsync(RepositoryIdentity identity,
         string? targetBranch, CancellationToken cancellationToken)
     {
+        var snapshot = await CaptureAuthoritySnapshotAsync(identity, null, cancellationToken).ConfigureAwait(false);
+        var root = snapshot.Root;
+        var document = snapshot.Document;
+        var manifest = document.Manifest;
+        var registration = snapshot.Registration;
+        var slot = snapshot.Slot;
+        var connection = snapshot.Connection;
+
+        var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
+        var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
+        await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
+        await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
+        if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
+        {
+            throw new InvalidOperationException("The repository Connection changed.");
+        }
+
+        var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
+        var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+        await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
+        var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
+        var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
+        var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+        var branch = string.IsNullOrWhiteSpace(targetBranch) ? repository.DefaultBranch : targetBranch.Trim();
+        var target = await ReadBranchAsync(directory, registration, branch, token, cancellationToken, repository.FullName)
+            .ConfigureAwait(false);
+        return new(manifest.WorkspaceId, root, registration, document.Revision, slot,
+            AuthorityFingerprint(connection, credential), connection.CredentialId, directory, [], target,
+            repository.DefaultBranch);
+    }
+
+    private sealed record AuthoritySnapshot(
+        string Root,
+        WorkspaceDocument Document,
+        ProjectRegistration Registration,
+        RefreshSlot Slot,
+        IssueObservation CachedIssues,
+        CatalogConnection Connection);
+
+    private async Task<AuthoritySnapshot> CaptureAuthoritySnapshotAsync(
+        RepositoryIdentity identity, Guid? expectedWorkspaceOrProjectStateId, CancellationToken cancellationToken)
+    {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var manifest = RequireManifest();
             var registration = Project(identity);
-            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
-            var slot = _slots[identity];
-            var root = _root!;
-            var document = _document!;
-            var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
-            await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
-            var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
-            await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
-            await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
-            var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
-            if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
+            if (expectedWorkspaceOrProjectStateId is { } expectedId
+                && manifest.WorkspaceId != expectedId && registration.ProjectStateId != expectedId)
             {
-                throw new InvalidOperationException("The repository Connection changed.");
+                throw new InvalidOperationException("The selected Project changed.");
             }
 
-            var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
-            var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
-            await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
-            var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
-            var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
-            var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
-            var branch = string.IsNullOrWhiteSpace(targetBranch) ? repository.DefaultBranch : targetBranch.Trim();
-            var target = await ReadBranchAsync(directory, identity, branch, token, cancellationToken, repository.FullName)
-                .ConfigureAwait(false);
-            return new(manifest.WorkspaceId, root, registration, document.Revision, slot,
-                AuthorityFingerprint(connection, credential), connection.CredentialId, directory, [], target,
-                repository.DefaultBranch);
+            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
+            var slot = _slots[identity];
+            var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
+            return new(_root!, _document!, registration, slot, slot.Observation.Issues, connection);
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+    }
+
+    private async Task<(ProjectRegistration Registration, CatalogConnection Connection)> CaptureTaskAuthoritySnapshotAsync(
+        TaskWorkspaceContext context, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
+            if (_root != context.Root || _document?.Revision != context.ManifestRevision
+                || _document.Manifest.WorkspaceId != context.WorkspaceId
+                || !_slots.TryGetValue(context.Registration.Identity, out var current) || !ReferenceEquals(current, context.Slot))
+            {
+                throw new InvalidOperationException("The selected Workspace or Project changed.");
+            }
+
+            var registration = Project(context.Registration.Identity);
+            var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
+            return (registration, connection);
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+    }
+
+    private async Task VerifyAuthorityStillMatchesAsync(TaskWorkspaceContext context, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_root != context.Root || _document?.Revision != context.ManifestRevision
+                || _document.Manifest.WorkspaceId != context.WorkspaceId
+                || !_slots.TryGetValue(context.Registration.Identity, out var current) || !ReferenceEquals(current, context.Slot))
+            {
+                throw new InvalidOperationException("The selected Workspace or Project changed.");
+            }
         }
         finally
         {
@@ -3012,91 +3088,84 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     {
         ArgumentNullException.ThrowIfNull(targetBranches);
         ArgumentNullException.ThrowIfNull(sourceSelections);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        var snapshot = await CaptureAuthoritySnapshotAsync(identity, null, cancellationToken).ConfigureAwait(false);
+        var root = snapshot.Root;
+        var document = snapshot.Document;
+        var manifest = document.Manifest;
+        var registration = snapshot.Registration;
+        var slot = snapshot.Slot;
+        var cachedIssues = snapshot.CachedIssues;
+        var connection = snapshot.Connection;
+
+        var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
+        var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
+        await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
+        await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
+        if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
         {
-            var manifest = RequireManifest();
-            var registration = Project(identity);
-            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
-            var slot = _slots[identity];
-            var cachedIssues = slot.Observation.Issues;
-            var root = _root!;
-            var document = _document!;
-            var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
-            await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
-            var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
-            await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
-            await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
-            var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
-            if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
-            {
-                throw new InvalidOperationException("The repository Connection changed.");
-            }
-
-            var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
-            var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
-            await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
-            var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
-            var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
-            var issues = await Provider(identity.Provider)
-                .ListIssuesAsync(identity.ApiBaseUri, identity.RepositoryId, token, cancellationToken).ConfigureAwait(false);
-            var fresh = IssueIntake.Observe(issues, registration);
-            var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
-            var branches = new Dictionary<string, TaskBranchContext>(StringComparer.Ordinal);
-            foreach (var branch in targetBranches.Distinct(StringComparer.Ordinal))
-            {
-                branches[branch] = await ReadBranchAsync(directory, identity, branch, token, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            var discussions = new Dictionary<long, NativeIssueDiscussion>();
-            var freshBySelection = fresh.ToDictionary(item => item.Reference);
-            foreach (var selection in sourceSelections.Distinct())
-            {
-                if (!freshBySelection.TryGetValue(selection, out var observed)
-                    || discussions.ContainsKey(observed.Issue.Id))
-                {
-                    continue;
-                }
-
-                discussions[observed.Issue.Id] = await ReadDiscussionAsync(identity, observed.Issue, token, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            var fingerprint = AuthorityFingerprint(connection, credential);
-            var manifestRevision = document.Revision;
-            var workspaceId = manifest.WorkspaceId;
-            var credentialId = connection.CredentialId;
-            var defaultBranch = repository.DefaultBranch;
-            return new(workspaceId, registration.ProjectStateId, directory, (selection, targetBranch) =>
-            {
-                ArgumentNullException.ThrowIfNull(selection);
-                if (selection.Count == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Count)
-                {
-                    throw new InvalidOperationException("Select one or more distinct eligible Issues.");
-                }
-
-                SelectedSources(cachedIssues, selection);
-                var sources = SelectSources(fresh, selection);
-                if (!branches.TryGetValue(targetBranch, out var branch))
-                {
-                    throw new InvalidOperationException("The target branch cannot be verified.");
-                }
-
-                if (branch.Diagnostic is { } diagnostic)
-                {
-                    throw new InvalidOperationException(diagnostic);
-                }
-
-                var context = new TaskWorkspaceContext(workspaceId, root, registration, manifestRevision, slot,
-                    fingerprint, credentialId, directory, sources, branch, defaultBranch);
-                return (context, branch, discussions);
-            });
+            throw new InvalidOperationException("The repository Connection changed.");
         }
-        finally
+
+        var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
+        var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+        await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
+        var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
+        var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
+        var issues = await Provider(identity.Provider)
+            .ListIssuesAsync(identity.ApiBaseUri, identity.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+        var fresh = IssueIntake.Observe(issues, registration);
+        var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+        var branches = new Dictionary<string, TaskBranchContext>(StringComparer.Ordinal);
+        foreach (var branch in targetBranches.Distinct(StringComparer.Ordinal))
         {
-            ReleaseGate();
+            branches[branch] = await ReadBranchAsync(directory, registration, branch, token, cancellationToken)
+                .ConfigureAwait(false);
         }
+
+        var discussions = new Dictionary<long, NativeIssueDiscussion>();
+        var freshBySelection = fresh.ToDictionary(item => item.Reference);
+        foreach (var selection in sourceSelections.Distinct())
+        {
+            if (!freshBySelection.TryGetValue(selection, out var observed)
+                || discussions.ContainsKey(observed.Issue.Id))
+            {
+                continue;
+            }
+
+            discussions[observed.Issue.Id] = await ReadDiscussionAsync(identity, observed.Issue, token, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var fingerprint = AuthorityFingerprint(connection, credential);
+        var manifestRevision = document.Revision;
+        var workspaceId = manifest.WorkspaceId;
+        var credentialId = connection.CredentialId;
+        var defaultBranch = repository.DefaultBranch;
+        return new(workspaceId, registration.ProjectStateId, directory, (selection, targetBranch) =>
+        {
+            ArgumentNullException.ThrowIfNull(selection);
+            if (selection.Count == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Count)
+            {
+                throw new InvalidOperationException("Select one or more distinct eligible Issues.");
+            }
+
+            SelectedSources(cachedIssues, selection);
+            var sources = SelectSources(fresh, selection);
+            if (!branches.TryGetValue(targetBranch, out var branch))
+            {
+                throw new InvalidOperationException("The target branch cannot be verified.");
+            }
+
+            if (branch.Diagnostic is { } diagnostic)
+            {
+                throw new InvalidOperationException(diagnostic);
+            }
+
+            var context = new TaskWorkspaceContext(workspaceId, root, registration, manifestRevision, slot,
+                fingerprint, credentialId, directory, sources, branch, defaultBranch);
+            return (context, branch, discussions);
+        });
     }
 
     internal async Task<IReadOnlyList<TaskWorkspaceContext>> CaptureTaskContextsAsync(RepositoryIdentity identity,
@@ -3108,152 +3177,176 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             throw new InvalidOperationException("Select one or more distinct eligible Issues.");
         }
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        var snapshot = await CaptureAuthoritySnapshotAsync(identity, null, cancellationToken).ConfigureAwait(false);
+        SelectedSources(snapshot.CachedIssues, selection);
+        var root = snapshot.Root;
+        var document = snapshot.Document;
+        var manifest = document.Manifest;
+        var registration = snapshot.Registration;
+        var slot = snapshot.Slot;
+        var connection = snapshot.Connection;
+
+        var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
+        var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
+        await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
+        await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
+        if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
         {
-            var manifest = RequireManifest();
-            var registration = Project(identity);
-            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
-            var slot = _slots[identity];
-            SelectedSources(slot.Observation.Issues, selection);
-            var root = _root!;
-            var document = _document!;
-            var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
-            await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
-            var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
-            await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
-            await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
-            var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
-            if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
+            throw new InvalidOperationException("The repository Connection changed.");
+        }
+
+        var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
+        var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+        await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
+        var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
+        var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
+        var issues = await Provider(identity.Provider)
+            .ListIssuesAsync(identity.ApiBaseUri, identity.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+        var fresh = IssueIntake.Observe(issues, registration);
+        var sources = SelectSources(fresh, selection);
+        var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+        var groups = sources.GroupBy(source => groupByIssueBranch ? IssueTargetBranch.Resolve(source.Issue, repository.DefaultBranch)
+            : (repository.DefaultBranch, null));
+        var contexts = new List<TaskWorkspaceContext>();
+        foreach (var group in groups)
+        {
+            var (branch, diagnostic) = group.Key;
+            var target = diagnostic is null
+                ? await ReadBranchAsync(directory, registration, branch, token, cancellationToken,
+                    groupByIssueBranch ? repository.FullName : null).ConfigureAwait(false)
+                : new TaskBranchContext(branch, "", new Dictionary<string, string>(), diagnostic);
+            contexts.Add(new(manifest.WorkspaceId, root, registration, document.Revision, slot,
+                AuthorityFingerprint(connection, credential), connection.CredentialId, directory, group.ToArray(), target,
+                groupByIssueBranch ? repository.DefaultBranch : null));
+        }
+
+        return contexts;
+    }
+
+    internal async Task<T> WithLocalChatProjectAsync<T>(ChatContext context, string? targetBranch,
+        Func<ChatProjectContext, CancellationToken, Task<T>> action, CancellationToken cancellationToken,
+        bool includeGuidance = true)
+    {
+        var state = State;
+        var manifest = state.Manifest ?? throw new InvalidOperationException("Open a workspace first.");
+        var observation = state.Projects.FirstOrDefault(item => item.Registration.Identity == context.Project)
+            ?? throw new InvalidOperationException("The project is no longer registered.");
+        var registration = observation.Registration;
+        if (manifest.WorkspaceId != context.WorkspaceId && registration.ProjectStateId != context.WorkspaceId)
+        {
+            throw new InvalidOperationException("The selected Project changed.");
+        }
+
+        var root = state.Root ?? throw new InvalidOperationException("Open a workspace first.");
+        var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+        var branch = string.IsNullOrWhiteSpace(targetBranch) ? registration.LastKnownDefaultBranch : targetBranch;
+        IReadOnlyDictionary<string, string> guidance = new Dictionary<string, string>();
+        string? targetRevision = null;
+        var setup = observation.Setup;
+        if (includeGuidance)
+        {
+            if (setup is null || !string.Equals(setup.Branch, branch, StringComparison.Ordinal))
             {
-                throw new InvalidOperationException("The repository Connection changed.");
+                var savedSetup = setupStore is null
+                    ? null
+                    : await setupStore.ReadAsync(directory, cancellationToken).ConfigureAwait(false);
+                setup = await git.InspectProjectSetupAsync(directory, branch, branch, savedSetup, cancellationToken,
+                    registration.LastKnownDefaultBranch, registration.RemoteName).ConfigureAwait(false);
             }
 
-            var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
-            var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
-            await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
-            var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
-            var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
-            var issues = await Provider(identity.Provider)
-                .ListIssuesAsync(identity.ApiBaseUri, identity.RepositoryId, token, cancellationToken).ConfigureAwait(false);
-            var fresh = IssueIntake.Observe(issues, registration);
-            var sources = SelectSources(fresh, selection);
-            var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
-            var groups = sources.GroupBy(source => groupByIssueBranch ? IssueTargetBranch.Resolve(source.Issue, repository.DefaultBranch)
-                : (repository.DefaultBranch, null));
-            var contexts = new List<TaskWorkspaceContext>();
-            foreach (var group in groups)
+            if (setup is { RevisionAvailable: true, })
             {
-                var (branch, diagnostic) = group.Key;
-                var target = diagnostic is null
-                    ? await ReadBranchAsync(directory, identity, branch, token, cancellationToken,
-                        groupByIssueBranch ? repository.FullName : null).ConfigureAwait(false)
-                    : new TaskBranchContext(branch, "", new Dictionary<string, string>(), diagnostic);
-                contexts.Add(new(manifest.WorkspaceId, root, registration, document.Revision, slot,
-                    AuthorityFingerprint(connection, credential), connection.CredentialId, directory, group.ToArray(), target,
-                    groupByIssueBranch ? repository.DefaultBranch : null));
+                var contextMap = ProjectContextMapBuilder.BuildPromptContext(setup, ProjectContextRole.Chat);
+                guidance = new Dictionary<string, string>(StringComparer.Ordinal) { [".devagents/context-map.md"] = contextMap, };
+                targetRevision = setup.Revision;
             }
+        }
 
-            return contexts;
-        }
-        finally
-        {
-            ReleaseGate();
-        }
+        var issues = observation.Issues.Issues.Select(item => item.Issue).ToArray();
+        var repositoryName = string.IsNullOrWhiteSpace(registration.LastKnownFullName)
+            ? $"{registration.Identity.Provider} #{registration.Identity.RepositoryId}"
+            : registration.LastKnownFullName;
+        var authority = ChatProjectData.Digest(
+            FormattableString.Invariant($"local|{registration.ProjectStateId:N}|{directory}|{registration.RemoteName}"));
+        var captured = new ChatProjectContext(directory, repositoryName, branch, guidance, issues, authority,
+            targetRevision, null, setup);
+        return await action(captured, cancellationToken).ConfigureAwait(false);
     }
 
     internal async Task<T> WithChatProjectAsync<T>(ChatContext context, string? targetBranch,
         Func<ChatProjectContext, string, CancellationToken, Task<T>> action, CancellationToken cancellationToken,
         bool includeGuidance = true, long? discussionIssueId = null)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        var snapshot = await CaptureAuthoritySnapshotAsync(context.Project, context.WorkspaceId, cancellationToken)
+            .ConfigureAwait(false);
+        var root = snapshot.Root;
+        var document = snapshot.Document;
+        var registration = snapshot.Registration;
+        var connection = snapshot.Connection;
+
+        var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
+        var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
+        await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
+        await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
+        if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
         {
-            var manifest = RequireManifest();
-            var registration = Project(context.Project);
-            if (manifest.WorkspaceId != context.WorkspaceId && registration.ProjectStateId != context.WorkspaceId)
-            {
-                throw new InvalidOperationException("The selected Project changed.");
-            }
-
-            var root = _root!;
-            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
-            var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
-            await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
-            var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
-            await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
-            await VerifyManifestAsync(root, _document!.Revision, cancellationToken).ConfigureAwait(false);
-            var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
-            if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
-            {
-                throw new InvalidOperationException("The repository Connection changed.");
-            }
-
-            var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
-            var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
-            await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
-            var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
-            var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
-            var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
-            var branch = targetBranch ?? repository.DefaultBranch;
-            IReadOnlyDictionary<string, string> guidance = new Dictionary<string, string>();
-            string? targetRevision = null;
-            ProjectSetupObservation? setup = null;
-            if (includeGuidance)
-            {
-                var target = await ReadBranchAsync(directory, context.Project, branch, token, cancellationToken).ConfigureAwait(false);
-                if (target.Diagnostic is { } diagnostic)
-                {
-                    throw new InvalidOperationException(diagnostic);
-                }
-
-                guidance = target.Guidance;
-                targetRevision = target.Revision;
-                setup = target.Setup;
-            }
-
-            var issues = await Provider(context.Project.Provider)
-                .ListIssuesAsync(context.Project.ApiBaseUri, context.Project.RepositoryId, token, cancellationToken).ConfigureAwait(false);
-            NativeIssueDiscussion? discussion = null;
-            if (discussionIssueId is { } issueId)
-            {
-                var issue = issues.SingleOrDefault(item => item.Id == issueId)
-                    ?? throw new InvalidOperationException("The selected native Issue is unavailable.");
-                discussion = await ReadDiscussionAsync(context.Project, issue, token, cancellationToken).ConfigureAwait(false);
-            }
-
-            var binding = FormattableString.Invariant($"{connection.Id:N}|{connection.CredentialId:N}|{connection.AccountId}");
-            var authority = ChatProjectData.Digest(
-                $"{binding}|{AuthorityFingerprint(connection, credential)}|{directory}|{registration.RemoteName}");
-            var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority,
-                targetRevision, discussion, setup);
-            return await action(captured, token, cancellationToken).ConfigureAwait(false);
+            throw new InvalidOperationException("The repository Connection changed.");
         }
-        finally
+
+        var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
+        var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+        await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
+        var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
+        var repository = await VerifyRepositoryAsync(root, registration, token, cancellationToken).ConfigureAwait(false);
+        var directory = WorkspacePaths.Resolve(root, registration.CheckoutPath);
+        var branch = targetBranch ?? repository.DefaultBranch;
+        IReadOnlyDictionary<string, string> guidance = new Dictionary<string, string>();
+        string? targetRevision = null;
+        ProjectSetupObservation? setup = null;
+        if (includeGuidance)
         {
-            ReleaseGate();
+            var target = await ReadBranchAsync(directory, registration, branch, token, cancellationToken).ConfigureAwait(false);
+            if (target.Diagnostic is { } diagnostic)
+            {
+                throw new InvalidOperationException(diagnostic);
+            }
+
+            guidance = target.Guidance;
+            targetRevision = target.Revision;
+            setup = target.Setup;
         }
+
+        var issues = await Provider(context.Project.Provider)
+            .ListIssuesAsync(context.Project.ApiBaseUri, context.Project.RepositoryId, token, cancellationToken).ConfigureAwait(false);
+        NativeIssueDiscussion? discussion = null;
+        if (discussionIssueId is { } issueId)
+        {
+            var issue = issues.SingleOrDefault(item => item.Id == issueId)
+                ?? throw new InvalidOperationException("The selected native Issue is unavailable.");
+            discussion = await ReadDiscussionAsync(context.Project, issue, token, cancellationToken).ConfigureAwait(false);
+        }
+
+        var binding = FormattableString.Invariant($"{connection.Id:N}|{connection.CredentialId:N}|{connection.AccountId}");
+        var authority = ChatProjectData.Digest(
+            $"{binding}|{AuthorityFingerprint(connection, credential)}|{directory}|{registration.RemoteName}");
+        var captured = new ChatProjectContext(directory, repository.FullName, branch, guidance, issues, authority,
+            targetRevision, discussion, setup);
+        return await action(captured, token, cancellationToken).ConfigureAwait(false);
     }
 
     internal async Task CheckChatTextAsync(ChatContext context, string text, CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
-            await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
-            await CheckChatTextWhileAuthorityHeldAsync(context, text, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            ReleaseGate();
-        }
+        var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
+        await CheckChatTextWhileAuthorityHeldAsync(context, text, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Checks content while the Workspace gate and current Connection catalog claim are held.</summary>
+    /// <summary>Checks content against the current Workspace scope and Connection credentials.</summary>
     internal async Task CheckChatTextWhileAuthorityHeldAsync(ChatContext context, string text, CancellationToken cancellationToken)
     {
-        var manifest = RequireManifest();
+        var manifest = State.Manifest ?? throw new InvalidOperationException("Open a workspace first.");
         if (manifest.Projects.FirstOrDefault(item => item.Identity == context.Project) is not { } registration
             || (manifest.WorkspaceId != context.WorkspaceId && registration.ProjectStateId != context.WorkspaceId))
         {
@@ -3289,7 +3382,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         in CancellationToken cancellationToken)
     {
         return WithTaskAuthorityAsync(context, (token, _, cancellation) =>
-            ReadBranchAsync(context.WorkingDirectory, context.Registration.Identity, branch, token, cancellation), cancellationToken);
+            ReadBranchAsync(context.WorkingDirectory, context.Registration, branch, token, cancellation), cancellationToken);
     }
 
     internal Task<PlanningCheckout> OpenPlanningCheckoutAsync(TaskWorkspaceContext context, in CancellationToken cancellationToken)
@@ -3371,62 +3464,46 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         Func<string, IReadOnlyList<ObservedIssue>, CancellationToken, Task<T>> action,
         CancellationToken cancellationToken)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        var (registration, connection) = await CaptureTaskAuthoritySnapshotAsync(context, cancellationToken).ConfigureAwait(false);
+        var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
+        var manifestClaim = await manifests.ClaimAsync(context.Root, cancellationToken).ConfigureAwait(false);
+        await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
+        await VerifyManifestAsync(context.Root, context.ManifestRevision, cancellationToken).ConfigureAwait(false);
+        if (connection.CredentialId != context.CredentialId
+            || !ConnectionService.Matches(catalogClaim.Catalog, connection))
         {
-            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
-            if (_root != context.Root || _document?.Revision != context.ManifestRevision
-                || _document.Manifest.WorkspaceId != context.WorkspaceId
-                || !_slots.TryGetValue(context.Registration.Identity, out var current) || !ReferenceEquals(current, context.Slot))
-            {
-                throw new InvalidOperationException("The selected Workspace or Project changed.");
-            }
-
-            var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
-            await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
-            var manifestClaim = await manifests.ClaimAsync(context.Root, cancellationToken).ConfigureAwait(false);
-            await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
-            await VerifyManifestAsync(context.Root, context.ManifestRevision, cancellationToken).ConfigureAwait(false);
-            var registration = Project(context.Registration.Identity);
-            var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
-            if (connection.CredentialId != context.CredentialId
-                || !ConnectionService.Matches(catalogClaim.Catalog, connection))
-            {
-                throw new InvalidOperationException("The credential changed during Task preparation.");
-            }
-
-            var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
-            var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
-            await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
-            var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
-            if (AuthorityFingerprint(connection, credential) != context.CredentialFingerprint)
-            {
-                throw new InvalidOperationException("The credential changed during Task preparation.");
-            }
-
-            var repository = await VerifyRepositoryAsync(context.Root, registration, token, cancellationToken).ConfigureAwait(false);
-            if (repository.DefaultBranch != (context.RepositoryDefaultBranch ?? context.Target.Branch))
-            {
-                throw new InvalidOperationException("The default target changed during preparation.");
-            }
-
-            var issues = await Provider(registration.Identity.Provider)
-                .ListIssuesAsync(registration.Identity.ApiBaseUri, registration.Identity.RepositoryId, token, cancellationToken)
-                .ConfigureAwait(false);
-            var fresh = IssueIntake.Observe(issues, registration);
-            var sources = SelectSources(fresh, context.Sources.Select(item => item.Reference).ToArray());
-            if (context.RepositoryDefaultBranch is not null && sources.Any(source =>
-                    IssueTargetBranch.Resolve(source.Issue, repository.DefaultBranch) != (context.Target.Branch, null)))
-            {
-                throw new InvalidOperationException("An Issue target branch changed during preparation.");
-            }
-
-            return await action(token, sources, cancellationToken).ConfigureAwait(false);
+            throw new InvalidOperationException("The credential changed during Task preparation.");
         }
-        finally
+
+        var token = await GetVerifiedTokenAsync(connection, cancellationToken, catalogClaim).ConfigureAwait(false);
+        var credentialClaim = await credentials.ClaimAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+        await using var credentialLifetime = credentialClaim.ConfigureAwait(false);
+        var credential = await RequireClaimedCredentialAsync(connection, token, cancellationToken).ConfigureAwait(false);
+        if (AuthorityFingerprint(connection, credential) != context.CredentialFingerprint)
         {
-            ReleaseGate();
+            throw new InvalidOperationException("The credential changed during Task preparation.");
         }
+
+        var repository = await VerifyRepositoryAsync(context.Root, registration, token, cancellationToken).ConfigureAwait(false);
+        if (repository.DefaultBranch != (context.RepositoryDefaultBranch ?? context.Target.Branch))
+        {
+            throw new InvalidOperationException("The default target changed during preparation.");
+        }
+
+        var issues = await Provider(registration.Identity.Provider)
+            .ListIssuesAsync(registration.Identity.ApiBaseUri, registration.Identity.RepositoryId, token, cancellationToken)
+            .ConfigureAwait(false);
+        var fresh = IssueIntake.Observe(issues, registration);
+        var sources = SelectSources(fresh, context.Sources.Select(item => item.Reference).ToArray());
+        if (context.RepositoryDefaultBranch is not null && sources.Any(source =>
+                IssueTargetBranch.Resolve(source.Issue, repository.DefaultBranch) != (context.Target.Branch, null)))
+        {
+            throw new InvalidOperationException("An Issue target branch changed during preparation.");
+        }
+
+        await VerifyAuthorityStillMatchesAsync(context, cancellationToken).ConfigureAwait(false);
+        return await action(token, sources, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<HostCredential> RequireClaimedCredentialAsync(CatalogConnection connection, string token,
@@ -3487,15 +3564,15 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         return repository;
     }
 
-    private async Task<TaskBranchContext> ReadBranchAsync(string directory, RepositoryIdentity identity, string branch, string token,
-        CancellationToken cancellationToken, string? repositoryFullName = null)
+    private async Task<TaskBranchContext> ReadBranchAsync(string directory, ProjectRegistration registration, string branch,
+        string token, CancellationToken cancellationToken, string? repositoryFullName = null)
     {
+        var identity = registration.Identity;
         try
         {
             var revision = await Provider(identity.Provider)
                 .GetTargetRevisionAsync(identity.ApiBaseUri, identity.RepositoryId, branch, token, cancellationToken)
                 .ConfigureAwait(false);
-            var registration = Project(identity);
             var defaultBranch = registration.LastKnownDefaultBranch;
             var savedSetup = setupStore is null
                 ? null

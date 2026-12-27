@@ -356,7 +356,9 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private async Task DiscussAsync(IChatProjectClaim claim, ChatContext context, string ownerText, CancellationToken cancellationToken)
     {
         var scope = await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false);
-        var evidence = await CaptureAsync(context, scope, cancellationToken).ConfigureAwait(false);
+        var evidence = scope.Sources.Count == 0 && scope.Discussion is null
+            ? await CaptureLocalAsync(context, scope, cancellationToken).ConfigureAwait(false)
+            : await CaptureAsync(context, scope, cancellationToken).ConfigureAwait(false);
         var history = RecentHistory(claim, context);
         var references = await ReferenceContextAsync(context, ownerText, cancellationToken).ConfigureAwait(false);
         await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
@@ -762,6 +764,15 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private static string IssueText(NativeIssue issue)
     {
         return JsonSerializer.Serialize(new[] { issue, }, ChatJsonContext.Default.NativeIssueArray);
+    }
+
+    private async Task<CapturedEvidence> CaptureLocalAsync(ChatContext context, ScopeInput scope, CancellationToken cancellationToken)
+    {
+        var result = await workspace.WithLocalChatProjectAsync(context, scope.Branch, (project, _) =>
+            Task.FromResult(Evidence(context, project, scope)), cancellationToken).ConfigureAwait(false);
+        var issueTitles = string.Join("\n", result.Project.Issues.Select(issue => issue.Title));
+        await workspace.CheckChatTextAsync(context, result.Text + issueTitles, cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     private async Task<CapturedEvidence> CaptureAsync(ChatContext context, ScopeInput scope, CancellationToken cancellationToken)

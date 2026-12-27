@@ -8,10 +8,17 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 
+using DevAgents.Application.Agents;
+using DevAgents.Application.Authorization;
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Issues;
+using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
+using DevAgents.Infrastructure.Chat;
+using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Tasks;
 
 namespace DevAgents.Tests;
@@ -146,5 +153,101 @@ internal sealed class LocalFirstArchitectureTests
                 window.Close();
             }
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task SlowRemoteOperationDoesNotBlockConcurrentWorkspaceReadsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var taskService = new TaskPreparationService(
+            fixture.Service,
+            new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
+            runtimeFixture.CreateWorkflow(runtime),
+            TimeProvider.System);
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.IssueStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.IssueGate = gate;
+
+        var remoteRead = fixture.Service.CaptureTaskReadSnapshotAsync(project, ["main",], [], CancellationToken.None);
+        await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        try
+        {
+            var branches = await fixture.Service.ListBranchesAsync(project, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            await Assert.That(branches).Contains("main");
+
+            var localView = await taskService.ReadLocalInWorkspaceAsync(fixture.Root, stateId, project, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            await Assert.That(localView.Tasks).IsEmpty();
+        }
+        finally
+        {
+            gate.TrySetResult();
+            await remoteRead.ConfigureAwait(false);
+        }
+    }
+
+    [Test]
+    public async Task ChatDiscussWorksOfflineWithoutRemoteProviderCallsAndRejectsCredentialsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        runtimeFixture.Result = runtimeFixture.Result with { FinalResponse = "Local discussion reply.", };
+        var workflow = runtimeFixture.CreateWorkflow(runtime);
+        var taskStore = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var tasks = new TaskPreparationService(fixture.Service, taskStore, workflow, TimeProvider.System);
+        var managedIssues = new ManagedIssueService(
+            fixture.Service,
+            new FileManagedIssueRepository(),
+            taskStore,
+            workflow,
+            TimeProvider.System);
+        var chat = new ChatService(
+            fixture.Service,
+            new ChatProjectStore(Path.Combine(fixture.Root, "chat-state")),
+            taskStore,
+            tasks,
+            workflow,
+            new IssueWorkflow(workflow),
+            new NullPublisher(),
+            TimeProvider.System,
+            managedIssues,
+            new ProjectObjectResolver(fixture.Service, tasks, managedIssues));
+
+        var readsBefore = fixture.Reads;
+        fixture.Failure = new("Offline", false, true);
+        fixture.RepositoryReadFailure = new("Offline", false, true);
+        fixture.RepositoryLookupFailure = new("Offline", false, true);
+
+        var context = new ChatContext(stateId, project);
+        var snapshot = await chat.SendAsync(
+            context, "Explain the local architecture", ChatIntent.Discuss, null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await Assert.That(snapshot.Messages.Count).IsEqualTo(2);
+        await Assert.That(snapshot.Messages[^1].Text).IsEqualTo("Local discussion reply.");
+        await Assert.That(fixture.Reads).IsEqualTo(readsBefore);
+
+        await Assert.That(() => chat.SendAsync(
+                context, "Leak test-token here", ChatIntent.Discuss, null, null, CancellationToken.None))
+            .Throws<InvalidDataException>();
+    }
+
+    private sealed class NullPublisher : IGitHubIssuePublisher
+    {
+        public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
+            CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
     }
 }
