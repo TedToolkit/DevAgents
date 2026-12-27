@@ -139,7 +139,7 @@ public sealed partial class RuntimeService
 
         try
         {
-            return await adapter.InspectAsync(directory, credentialVariable, profile.ProfileDirectory, cancellationToken)
+            return await adapter.InspectAsync(profile, directory, credentialVariable, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -248,8 +248,11 @@ public sealed partial class RuntimeService
             ?? aged.FirstOrDefault(item => item.Runtime == preference.Runtime)
             ?? aged.FirstOrDefault(item => item.Runtime == RuntimeKind.Codex)
             ?? aged[0];
-        var manual = RuntimeDispatchPolicy.Evaluate(active, preference, true, error);
-        var automatic = RuntimeDispatchPolicy.Evaluate(active, preference, false, error);
+        var activeProfile = active.ProfileId is { } activeProfileId
+            ? _profiles.FirstOrDefault(item => item.Id == activeProfileId)
+            : null;
+        var manual = RuntimeDispatchPolicy.Evaluate(active, preference, true, error, activeProfile);
+        var automatic = RuntimeDispatchPolicy.Evaluate(active, preference, false, error, activeProfile);
         return new(active, preference, manual is null, automatic is null, manual ?? automatic, error, aged);
     }
 
@@ -314,13 +317,19 @@ public sealed partial class RuntimeService
         return snapshot with
         {
             ProfileId = profile.Id,
+            AccountName = snapshot.AccountName ?? profile.DisplayName,
             IsRegistered = isRegistered,
+            BillingMode = profile.BillingMode,
         };
     }
 
     private static RuntimeSnapshot UnknownSnapshot(RuntimeAccountProfile profile)
     {
         return new(profile.Runtime, RuntimeConnection.Unknown, false, null, null, ObservationState.Unknown, null, [],
-            new RuntimeUsage(ObservationState.Unknown, null, [], null, false), null, profile.Id);
+            new RuntimeUsage(ObservationState.Unknown, null, [], null, false), null, profile.Id,
+            profile.DisplayName, !profile.IsDefaultProfile, profile.BillingMode,
+            profile.BillingMode == RuntimeBillingMode.UserManaged
+                ? RuntimeCapabilities.ExternalAcpDefault
+                : RuntimeCapabilities.OfficialSubscriptionDefault);
     }
 }

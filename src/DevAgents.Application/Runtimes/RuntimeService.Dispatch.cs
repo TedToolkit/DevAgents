@@ -58,7 +58,7 @@ public sealed partial class RuntimeService
                 var activeProfile = ResolveActiveProfileThreadSafe(state.Preference);
                 var normalized = RuntimeDispatchPolicy.NormalizePreference(state.Snapshot, state.Preference);
                 return (new AgentRunRequest(directory, prompt, normalized, state.Snapshot.AccountKey,
-                    true, schema, credentialVariable, activeProfile.ProfileDirectory), 0);
+                    true, schema, credentialVariable, activeProfile.ProfileDirectory, Profile: activeProfile), 0);
             }
 
             if (state.Snapshot.Usage.OrdinaryUsageAllowed is false
@@ -69,7 +69,7 @@ public sealed partial class RuntimeService
                 LogRuntimeFallback(state.Snapshot.Runtime, fallback.Snapshot.Runtime);
                 var normalizedFallback = RuntimeDispatchPolicy.NormalizePreference(fallback.Snapshot, fallback.Preference);
                 return (new AgentRunRequest(directory, prompt, normalizedFallback, fallback.Snapshot.AccountKey!,
-                    true, schema, credentialVariable, fallback.Profile.ProfileDirectory), 0);
+                    true, schema, credentialVariable, fallback.Profile.ProfileDirectory, Profile: fallback.Profile), 0);
             }
 
             throw new InvalidOperationException(state.DispatchDiagnostic ?? "Runtime execution is unavailable.");
@@ -127,7 +127,8 @@ public sealed partial class RuntimeService
             };
             var effectivePreference = RuntimeDispatchPolicy.NormalizePreference(snapshot, rawPreference);
             var includedOnly = effectivePreference with { AllowCreditsOverage = false, };
-            var diagnostic = RuntimeDispatchPolicy.Evaluate(snapshot, includedOnly, true, currentState.PreferenceError);
+            var diagnostic = RuntimeDispatchPolicy.Evaluate(
+                snapshot, includedOnly, true, currentState.PreferenceError, targetProfile);
             if (diagnostic is null && snapshot.AccountKey is not null)
             {
                 if (i > 0)
@@ -140,7 +141,7 @@ public sealed partial class RuntimeService
                 }
 
                 return (new AgentRunRequest(directory, prompt, includedOnly, snapshot.AccountKey,
-                    true, schema, credentialVariable, targetProfile.ProfileDirectory), i);
+                    true, schema, credentialVariable, targetProfile.ProfileDirectory, Profile: targetProfile), i);
             }
 
             diagnostics.Add(diagnostic ?? "Runtime execution is unavailable.");
@@ -157,7 +158,8 @@ public sealed partial class RuntimeService
             }
 
             var candidatePreference = entry.Preference with { AllowCreditsOverage = true, };
-            var diagnostic = RuntimeDispatchPolicy.Evaluate(entry.Snapshot, candidatePreference, true, currentState.PreferenceError);
+            var diagnostic = RuntimeDispatchPolicy.Evaluate(
+                entry.Snapshot, candidatePreference, true, currentState.PreferenceError, entry.Profile);
             if (diagnostic is null && entry.Snapshot.AccountKey is not null)
             {
                 if (entry.Index > 0)
@@ -170,7 +172,7 @@ public sealed partial class RuntimeService
                 }
 
                 return (new AgentRunRequest(directory, prompt, candidatePreference, entry.Snapshot.AccountKey,
-                    true, schema, credentialVariable, entry.Profile.ProfileDirectory), entry.Index);
+                    true, schema, credentialVariable, entry.Profile.ProfileDirectory, Profile: entry.Profile), entry.Index);
             }
         }
 
@@ -205,7 +207,7 @@ public sealed partial class RuntimeService
         LogRuntimeFallback(state.Snapshot.Runtime, fallback.Snapshot.Runtime);
         var normalizedFallback = RuntimeDispatchPolicy.NormalizePreference(fallback.Snapshot, fallback.Preference);
         return new AgentRunRequest(directory, prompt, normalizedFallback, fallback.Snapshot.AccountKey!,
-            true, schema, credentialVariable, fallback.Profile.ProfileDirectory);
+            true, schema, credentialVariable, fallback.Profile.ProfileDirectory, Profile: fallback.Profile);
     }
 
     private RuntimeAccountProfile ResolveCandidateProfile(AgentModelSelection assignment, RuntimeSettingsState state)

@@ -12,7 +12,8 @@ namespace DevAgents.Application.Runtimes;
 public static class RuntimeDispatchPolicy
 {
     public static string? Evaluate(
-        RuntimeSnapshot snapshot, RuntimePreference preference, bool isInteractive, string? preferenceError = null)
+        RuntimeSnapshot snapshot, RuntimePreference preference, bool isInteractive, string? preferenceError = null,
+        RuntimeAccountProfile? profile = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(preference);
@@ -21,11 +22,41 @@ public static class RuntimeDispatchPolicy
             return preferenceError;
         }
 
+        var resolvedProfile = profile ?? ResolveProfile(snapshot, preference);
+        var billingMode = resolvedProfile?.BillingMode ?? snapshot.BillingMode;
+
         if (snapshot.Connection != RuntimeConnection.Connected || string.IsNullOrWhiteSpace(snapshot.AccountKey))
         {
-            return snapshot.Diagnostic ?? (snapshot.Runtime == RuntimeKind.Codex
-                ? "A verified ChatGPT subscription is required."
-                : $"A verified {snapshot.Runtime} subscription is required.");
+            return snapshot.Diagnostic ?? FormatMissingConnectionDiagnostic(snapshot.Runtime, billingMode);
+        }
+
+        if (billingMode == RuntimeBillingMode.UserManaged)
+        {
+            if (resolvedProfile is not { UserManagedBillingAcknowledged: true, })
+            {
+                return "User-managed external runtime requires explicit billing and authentication acknowledgment.";
+            }
+
+            if (preference.Runtime != snapshot.Runtime)
+            {
+                return "The selected runtime is unavailable.";
+            }
+
+            var externalSelectionError = ValidateSelection(snapshot, preference);
+            if (externalSelectionError is not null)
+            {
+                return externalSelectionError;
+            }
+
+            if (snapshot.EffectiveCapabilities.SupportsNativeMcp && !snapshot.PassengerAvailable)
+            {
+                return "Passenger is required for engineering execution.";
+            }
+
+            if (!snapshot.EffectiveCapabilities.SupportsQuotaTelemetry)
+            {
+                return null;
+            }
         }
 
         if (!snapshot.PassengerAvailable)
@@ -75,6 +106,26 @@ public static class RuntimeDispatchPolicy
         return snapshot.Usage.PaidFallbackExcluded || canUseCredits
             ? null
             : $"Included-only execution cannot be established. Check the {snapshot.Runtime} account's paid-credit settings.";
+    }
+
+    private static string FormatMissingConnectionDiagnostic(RuntimeKind runtime, RuntimeBillingMode billingMode)
+    {
+        if (billingMode == RuntimeBillingMode.UserManaged)
+        {
+            return $"A verified {runtime} external runtime configuration is required.";
+        }
+
+        return runtime == RuntimeKind.Codex
+            ? "A verified ChatGPT subscription is required."
+            : $"A verified {runtime} subscription is required.";
+    }
+
+    private static RuntimeAccountProfile? ResolveProfile(RuntimeSnapshot snapshot, RuntimePreference preference)
+    {
+        var profileId = snapshot.ProfileId ?? preference.SelectedProfileId;
+        return profileId is { } id
+            ? preference.Profiles?.FirstOrDefault(item => item.Id == id)
+            : null;
     }
 
     public static RuntimePreference NormalizePreference(RuntimeSnapshot snapshot, RuntimePreference preference)

@@ -132,14 +132,22 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
             && (preference.ModelId is null || !string.IsNullOrWhiteSpace(preference.ModelId))
             && (preference.ReasoningEffort is null || !string.IsNullOrWhiteSpace(preference.ReasoningEffort))
             && preference.UsageRefreshIntervalSeconds is null or >= 0
-            && preference.Profiles?.All(
-                profile => profile.Id != Guid.Empty
-                    && Enum.IsDefined(profile.Runtime)) != false)
+            && preference.Profiles?.All(IsValidProfile) != false)
         {
             return;
         }
 
         throw new JsonException("The runtime preference is invalid.");
+    }
+
+    private static bool IsValidProfile(RuntimeAccountProfile profile)
+    {
+        if (profile.Id == Guid.Empty || !Enum.IsDefined(profile.Runtime) || !Enum.IsDefined(profile.BillingMode))
+        {
+            return false;
+        }
+
+        return profile.Runtime != RuntimeKind.Acp || !string.IsNullOrWhiteSpace(profile.Executable);
     }
 
     private string KnownProfilesPath()

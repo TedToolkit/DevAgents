@@ -34,6 +34,26 @@ internal sealed class RuntimePreferenceStoreTests
             var legacy = new RuntimePreferenceStore(new RuntimePreferenceStoreOptions(path)).Read();
             await Assert.That(legacy.ModelId).IsEqualTo("legacy-model");
             await Assert.That(legacy.AllowCreditsOverage).IsFalse();
+
+            var acpProfile = new RuntimeAccountProfile(
+                Guid.NewGuid(),
+                RuntimeKind.Acp,
+                BillingMode: RuntimeBillingMode.UserManaged,
+                DisplayName: "Pi",
+                Executable: "pi-acp",
+                Arguments: ["--stdio",],
+                UserManagedBillingAcknowledged: true);
+            var acpPreference = new RuntimePreference(
+                RuntimeKind.Acp,
+                SelectedProfileId: acpProfile.Id,
+                Profiles: [acpProfile,]);
+            store.Write(acpPreference);
+            var roundTripped = new RuntimePreferenceStore(new RuntimePreferenceStoreOptions(path)).Read();
+            await Assert.That(roundTripped.Runtime).IsEqualTo(RuntimeKind.Acp);
+            await Assert.That(roundTripped.Profiles).IsNotNull();
+            await Assert.That(roundTripped.Profiles![0].Executable).IsEqualTo("pi-acp");
+            await Assert.That(roundTripped.Profiles![0].BillingMode).IsEqualTo(RuntimeBillingMode.UserManaged);
+            await Assert.That(roundTripped.Profiles![0].UserManagedBillingAcknowledged).IsTrue();
         }
         finally
         {

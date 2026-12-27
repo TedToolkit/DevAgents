@@ -16,4 +16,5 @@ public sealed record AgentRunRequest(
     string WorkingDirectory, string Prompt, RuntimePreference Preference, string AccountKey, bool IsInteractive,
     JsonElement? OutputSchema = null, string? CredentialVariable = null, string? ProfileDirectory = null,
     AgentEffect AllowedEffects = AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode,
-    string? ResumeSessionId = null, TimeSpan? StallTimeout = null, bool ArchiveSessionAfterCompletion = false);
+    string? ResumeSessionId = null, TimeSpan? StallTimeout = null, bool ArchiveSessionAfterCompletion = false,
+    RuntimeAccountProfile? Profile = null);

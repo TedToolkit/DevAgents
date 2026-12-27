@@ -290,7 +290,9 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
             DeleteProfileDirectory(removed);
 
-            if (_profiles.All(item => item.Runtime != removed.Runtime) && _runtimes.ContainsKey(removed.Runtime))
+            if (_profiles.All(item => item.Runtime != removed.Runtime)
+                && removed.Runtime != RuntimeKind.Acp
+                && _runtimes.ContainsKey(removed.Runtime))
             {
                 var fallback = CreateDefaultProfile(removed.Runtime);
                 _profiles.Add(fallback);
@@ -313,6 +315,103 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         }
 
         return Task.FromResult(Publish(published));
+    }
+
+    public async Task<RuntimeSettingsState> SaveExternalProfileAsync(
+        RuntimeAccountProfile profile, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (profile.Runtime != RuntimeKind.Acp)
+        {
+            throw new ArgumentException("Only ACP external runtime profiles can be saved via this operation.", nameof(profile));
+        }
+
+        if (!_runtimes.ContainsKey(RuntimeKind.Acp))
+        {
+            throw new InvalidOperationException("ACP runtime is unavailable.");
+        }
+
+        if (string.IsNullOrWhiteSpace(profile.DisplayName))
+        {
+            throw new ArgumentException("A display name is required for an external ACP runtime.", nameof(profile));
+        }
+
+        if (string.IsNullOrWhiteSpace(profile.Executable))
+        {
+            throw new ArgumentException("An executable command is required for an external ACP runtime.", nameof(profile));
+        }
+
+        if (profile.BillingMode != RuntimeBillingMode.UserManaged || !profile.UserManagedBillingAcknowledged)
+        {
+            throw new InvalidOperationException(
+                "User-managed external runtime requires explicit billing and authentication acknowledgment.");
+        }
+
+        var normalizedId = profile.Id == Guid.Empty ? Guid.NewGuid() : profile.Id;
+        var normalized = profile with
+        {
+            Id = normalizedId,
+            IsDefaultProfile = false,
+            DisplayName = profile.DisplayName.Trim(),
+            AccountName = profile.DisplayName.Trim(),
+            Executable = profile.Executable.Trim(),
+            Arguments = profile.Arguments
+                ?.Where(arg => !string.IsNullOrWhiteSpace(arg))
+                .Select(arg => arg.Trim())
+                .ToArray() ?? Array.Empty<string>(),
+        };
+
+        var profileGate = GetProfileGate(normalized.Id);
+        await profileGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            RuntimeSettingsState savedState;
+            lock (_stateLock)
+            {
+                var existingIndex = _profiles.FindIndex(item => item.Id == normalized.Id);
+                if (existingIndex >= 0)
+                {
+                    _profiles[existingIndex] = normalized;
+                }
+                else
+                {
+                    _profiles.Add(normalized);
+                }
+
+                _snapshots[normalized.Id] = UnknownSnapshot(normalized);
+                var updatedPreference = _state.Preference with
+                {
+                    Runtime = normalized.Runtime,
+                    SelectedProfileId = normalized.Id,
+                    Profiles = _profiles.ToArray(),
+                };
+                var writeError = TryPersistPreference(updatedPreference);
+                savedState = CreateState(writeError is null ? updatedPreference : _state.Preference, writeError);
+            }
+
+            Publish(savedState);
+
+            var raw = await InspectProfileAsync(normalized, Environment.CurrentDirectory, null, cancellationToken)
+                .ConfigureAwait(false);
+            RuntimeSettingsState published;
+            lock (_stateLock)
+            {
+                if (_profiles.All(item => item.Id != normalized.Id))
+                {
+                    return State;
+                }
+
+                ApplyRefreshedProfileLocked(normalized, raw);
+                published = CreateState(_state.Preference, _state.PreferenceError);
+            }
+
+            return Publish(published);
+        }
+        finally
+        {
+            profileGate.Release();
+        }
     }
 
     public Task<RuntimeSettingsState> SetProfileCreditsOverageAsync(
@@ -438,7 +537,15 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         RuntimeAccountProfile[] candidates;
         lock (_stateLock)
         {
-            candidates = _profiles.Where(item => item.Id != excludeProfileId).ToArray();
+            var excluded = excludeProfileId is { } id
+                ? _profiles.FirstOrDefault(item => item.Id == id)
+                : null;
+            var sourceBillingMode = excluded?.BillingMode ?? RuntimeBillingMode.SubscriptionManaged;
+            candidates = _profiles
+                .Where(item => item.Id != excludeProfileId
+                    && (sourceBillingMode == RuntimeBillingMode.UserManaged
+                        || item.BillingMode == RuntimeBillingMode.SubscriptionManaged))
+                .ToArray();
         }
 
         foreach (var profile in candidates)
@@ -471,7 +578,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 candidate.Runtime,
                 SelectedProfileId: profile.Id,
                 AllowCreditsOverage: profile.AllowCreditsOverage ?? state.Preference.AllowCreditsOverage);
-            if (RuntimeDispatchPolicy.Evaluate(candidate, preference, true, state.PreferenceError) is null)
+            if (RuntimeDispatchPolicy.Evaluate(candidate, preference, true, state.PreferenceError, profile) is null)
             {
                 return (profile, candidate, preference);
             }
@@ -504,7 +611,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
         foreach (var kind in _order)
         {
-            if (_profiles.Any(item => item.Runtime == kind))
+            if (kind == RuntimeKind.Acp || _profiles.Any(item => item.Runtime == kind))
             {
                 continue;
             }
@@ -530,8 +637,12 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             new RuntimeUsage(ObservationState.Unknown, null, [], null, false),
             null,
             profile.Id,
-            cached?.AccountName,
-            hasCached || !profile.IsDefaultProfile);
+            cached?.AccountName ?? profile.DisplayName,
+            hasCached || !profile.IsDefaultProfile,
+            profile.BillingMode,
+            profile.BillingMode == RuntimeBillingMode.UserManaged
+                ? RuntimeCapabilities.ExternalAcpDefault
+                : RuntimeCapabilities.OfficialSubscriptionDefault);
     }
 
     private void RememberConnectedProfileLocked(RuntimeAccountProfile profile, RuntimeSnapshot snapshot)
