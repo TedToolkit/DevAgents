@@ -12,6 +12,8 @@ using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
+using DevAgents.Application.Runtimes;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -291,6 +293,164 @@ internal sealed class DesktopRuntimeSettingsTests
         string modelId, string displayName, string expected)
     {
         await Assert.That(AgentModelShortNameFormatter.Format(modelId, displayName)).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task ExternalAcpProfilePresetAcknowledgmentEditAndRemoveWorkAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var acpAdapter = new FakeDesktopAcpRuntime();
+            var fixture = new RuntimeFixture();
+            using var runtime = fixture.CreateService(extraRuntimes: acpAdapter);
+            using var appearance = new AppearanceFixture().CreateService();
+            var tools = new EngineeringToolsService(new InstalledPassenger());
+            using var workspaceFixture = new WorkspaceFixture();
+            var model = new WorkspaceViewModel(
+                new DesktopChatFixture(),
+                runtime,
+                tools,
+                workspaceFixture.Service,
+                appearance);
+            var settings = new RuntimeSettingsView() { DataContext = model, };
+            var window = new Window() { Content = settings, };
+            window.Show();
+            try
+            {
+                await runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(true);
+                settings.SelectAi();
+                Dispatcher.UIThread.RunJobs();
+
+                model.ChooseConnectProviderCommand.Execute(RuntimeKind.Acp);
+                await Assert.That(model.IsConnectAcp).IsTrue();
+
+                model.ApplyAcpPresetCommand.Execute("custom");
+                await Assert.That(model.AcpDisplayName).IsEqualTo("");
+                await Assert.That(model.AcpExecutable).IsEqualTo("");
+
+                model.ApplyAcpPresetCommand.Execute("pi");
+                await Assert.That(model.AcpDisplayName).IsEqualTo("Pi");
+                await Assert.That(model.AcpExecutable).IsEqualTo("pi-acp");
+                await Assert.That(model.CanSaveAcpProfile).IsFalse();
+
+                model.AcpUserManagedAcknowledged = true;
+                await Assert.That(model.CanSaveAcpProfile).IsTrue();
+
+                await model.SaveAcpProfileCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                var acpItem = model.ConnectedAiItems.Single(item => item.Runtime == RuntimeKind.Acp);
+                await Assert.That(acpItem.DisplayName).IsEqualTo("Pi");
+                await Assert.That(acpItem.IsUserManaged).IsTrue();
+                await Assert.That(acpItem.ShowCreditsOverage).IsFalse();
+                await Assert.That(acpItem.CanEdit).IsTrue();
+                await Assert.That(acpItem.IsConnected).IsTrue();
+
+                // Verify status indicator and popup section render UserManaged ACP cleanly without quota warnings.
+                var acpIndicator = model.RuntimeUsageIndicators.Single(item => item.ProfileId == acpItem.ProfileId);
+                await Assert.That(acpIndicator.State).IsEqualTo(UsageIndicatorState.Normal);
+                await Assert.That(acpIndicator.Tooltip!).Contains("User-managed");
+                var acpSection = model.UsagePopupSections.Single(section => section.Runtime == RuntimeKind.Acp);
+                await Assert.That(acpSection.IndicatorState).IsEqualTo(UsageIndicatorState.Normal);
+                await Assert.That(acpSection.EmptyMessage).IsEqualTo("Quota managed externally.");
+
+                // Edit the ACP profile.
+                model.BeginEditAcpProfileCommand.Execute(acpItem.ProfileId);
+                await Assert.That(model.EditingAcpProfileId).IsEqualTo(acpItem.ProfileId);
+                model.AcpDisplayName = "Pi Updated";
+                model.AcpArguments = "--stdio";
+                await model.SaveAcpProfileCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+
+                var editedItem = model.ConnectedAiItems.Single(item => item.Runtime == RuntimeKind.Acp);
+                await Assert.That(editedItem.ProfileId).IsEqualTo(acpItem.ProfileId);
+                await Assert.That(editedItem.DisplayName).IsEqualTo("Pi Updated");
+
+                // Remove the ACP profile; no phantom default ACP profile should appear.
+                await model.RemoveAiProfileAsync(editedItem.ProfileId).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.ConnectedAiItems.Any(item => item.Runtime == RuntimeKind.Acp)).IsFalse();
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private sealed class FakeDesktopAcpRuntime : IAgentRuntime
+    {
+        public event EventHandler? CapabilitiesChanged
+        {
+            add
+            {
+            }
+
+            remove
+            {
+            }
+        }
+
+        public RuntimeKind Kind
+        {
+            get
+            {
+                return RuntimeKind.Acp;
+            }
+        }
+
+        public Task<RuntimeSnapshot> InspectAsync(
+            string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new RuntimeSnapshot(
+                RuntimeKind.Acp,
+                RuntimeConnection.Connected,
+                false,
+                "acp:fake",
+                "ACP",
+                ObservationState.Current,
+                RuntimeFixture.ObservedAt,
+                [],
+                new RuntimeUsage(ObservationState.Unknown, null, [], null, false),
+                null,
+                BillingMode: RuntimeBillingMode.UserManaged,
+                Capabilities: RuntimeCapabilities.ExternalAcpDefault));
+        }
+
+        public Task<RuntimeSnapshot> InspectAsync(
+            RuntimeAccountProfile profile, string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new RuntimeSnapshot(
+                RuntimeKind.Acp,
+                RuntimeConnection.Connected,
+                false,
+                $"acp:{profile.Id:N}",
+                profile.Executable ?? "pi-acp",
+                ObservationState.Current,
+                RuntimeFixture.ObservedAt,
+                [],
+                new RuntimeUsage(ObservationState.Unknown, null, [], null, false),
+                null,
+                profile.Id,
+                profile.DisplayName,
+                true,
+                RuntimeBillingMode.UserManaged,
+                RuntimeCapabilities.ExternalAcpDefault));
+        }
+
+        public Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken)
+        {
+            return Task.FromException<RuntimeSnapshot>(new NotSupportedException());
+        }
+
+        public Task<AgentRunResult> RunReadOnlyAsync(
+            AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new AgentRunResult(RuntimeKind.Acp, request.Preference.ModelId, null, "acp-1", null,
+                AgentRunStatus.Completed, false, "ok", [], null));
+        }
     }
 
     private sealed class InstalledPassenger : IEngineeringToolLocator

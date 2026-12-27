@@ -329,7 +329,22 @@
     "AllowCreditsOverageDescription": "当订阅内含额度耗尽时，允许继续使用账户中的可用 Credits 运行。",
     "UnavailableSelectionWarning": "已保存的选项在当前运行时目录中不可用，请选择可用选项。",
     "MaxConcurrentTasks": "最大同时执行 Task 数量",
-    "MaxConcurrentTasksDescription": "允许在隔离工作区中同时执行的 Task 数量上限。"
+    "MaxConcurrentTasksDescription": "允许在隔离工作区中同时执行的 Task 数量上限。",
+    "Acp": "ACP",
+    "ExternalAgent": "外部引擎 (ACP)",
+    "UserManagedBadge": "用户自管",
+    "UserManagedNoQuota": "配额由外部引擎自行管理。",
+    "AcpDisplayName": "显示名称",
+    "AcpCommand": "启动命令",
+    "AcpArguments": "命令参数",
+    "AcpPresetPi": "Pi (pi-acp)",
+    "AcpPresetCustom": "自定义 ACP",
+    "AcpSetupHint": "连接任意兼容 Agent Client Protocol (ACP) 的外部 Agent（例如 Pi）。认证与计费由外部引擎与用户自行管理。",
+    "AcpUserManagedAck": "我确认该外部 Agent 由我自行管理认证、费用与服务条款。",
+    "AcpSaveAndConnect": "保存并连接",
+    "AcpEdit": "编辑外部 Agent",
+    "AcpDocs": "ACP 文档",
+    "CheckingAcp": "正在检查 ACP Agent..."
   },
   "EngineeringTools": {
     "Tab": "工程工具",

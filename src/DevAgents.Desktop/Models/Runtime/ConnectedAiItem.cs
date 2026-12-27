@@ -18,8 +18,33 @@ internal sealed record ConnectedAiItem(
     bool IsConnected,
     bool IsChecking,
     bool CanRefresh,
-    bool AllowCreditsOverage = false)
+    bool AllowCreditsOverage = false,
+    RuntimeBillingMode BillingMode = RuntimeBillingMode.SubscriptionManaged)
 {
+    public bool IsUserManaged
+    {
+        get
+        {
+            return BillingMode == RuntimeBillingMode.UserManaged;
+        }
+    }
+
+    public bool ShowCreditsOverage
+    {
+        get
+        {
+            return !IsUserManaged;
+        }
+    }
+
+    public bool CanEdit
+    {
+        get
+        {
+            return Runtime == RuntimeKind.Acp;
+        }
+    }
+
     public string StatusLabel
     {
         get
