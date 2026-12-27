@@ -532,7 +532,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         ResolvedOutputLanguage outputLanguage,
         TaskIntegrationOutcome integration,
         int reworkRound,
-        List<(RuntimeKind Runtime, string SessionId, string WorkingDirectory)> trackedSessions,
+        AgentSessionArchiveScope sessionScope,
         string? ownerGuidance,
         CancellationToken cancellationToken)
     {
@@ -778,10 +778,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 return false;
             }
 
-            if (reviewResult.Runtime is { } revRuntime && !string.IsNullOrWhiteSpace(reviewResult.SessionId))
-            {
-                trackedSessions.Add((revRuntime, reviewResult.SessionId, worktree.WorktreePath));
-            }
+            sessionScope.Track(reviewResult, worktree.WorktreePath);
 
             var reviewPayload = JsonSerializer.Deserialize(
                 reviewResult.FinalResponse, AgentReviewJsonContext.Default.TaskReviewPayload)

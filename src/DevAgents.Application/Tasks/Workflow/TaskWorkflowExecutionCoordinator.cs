@@ -636,7 +636,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             var resolved = await HandleIntegrationConflictBounceBackAsync(
                                 location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
                                 task, workflow, profile, setup, contextMap, outputLanguage,
-                                integration, integrationReworkRound, trackedSessions, ownerGuidance, token)
+                                integration, integrationReworkRound, sessionScope, ownerGuidance, token)
                                 .ConfigureAwait(false);
                             ownerGuidance = null;
                             if (resolved)
