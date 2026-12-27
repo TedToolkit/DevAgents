@@ -395,7 +395,15 @@
     "ThemeDark": "Sombre",
     "ReadError": "Impossible de lire les paramètres d'apparence. Sélectionnez une préférence pour récupérer.",
     "SaveError": "Impossible d'enregistrer les paramètres d'apparence. Réessayez.",
-    "InvalidError": "La préférence d'apparence sélectionnée n'est pas valide."
+    "InvalidError": "La préférence d'apparence sélectionnée n'est pas valide.",
+    "Palette": "Palette de couleurs",
+    "PaletteDescription": "Couleurs des surfaces, accents, états et icônes sémantiques",
+    "PaletteSlate": "Par défaut (Ardoise)",
+    "PaletteNeutral": "Neutre (Blender)",
+    "PaletteCatppuccin": "Catppuccin",
+    "PaletteNord": "Nord",
+    "PaletteWarmPaper": "Papier chaud",
+    "PaletteTokyoNight": "Tokyo Night"
   },
   "Welcome": {
     "ApplicationHome": "Accueil DevAgents",

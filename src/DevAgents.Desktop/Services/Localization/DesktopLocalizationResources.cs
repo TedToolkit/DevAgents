@@ -422,6 +422,8 @@ internal static class DesktopLocalizationResources
             ["Loc.Appearance.LanguageDescription"] = Localization.Appearance.LanguageDescription,
             ["Loc.Appearance.Theme"] = Localization.Appearance.Theme,
             ["Loc.Appearance.ThemeDescription"] = Localization.Appearance.ThemeDescription,
+            ["Loc.Appearance.Palette"] = Localization.Appearance.Palette,
+            ["Loc.Appearance.PaletteDescription"] = Localization.Appearance.PaletteDescription,
             ["Loc.Welcome.RecentWorkspaces"] = Localization.Welcome.RecentWorkspaces,
             ["Loc.ProjectSettings.InheritFromParent"] = Localization.ProjectSettings.InheritFromParent,
             ["Loc.ProjectSettings.Inherited"] = Localization.ProjectSettings.Inherited,

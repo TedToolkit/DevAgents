@@ -395,7 +395,15 @@
     "ThemeDark": "深色",
     "ReadError": "无法读取外观设置。请选择一项偏好以恢复。",
     "SaveError": "无法保存外观设置，请重试。",
-    "InvalidError": "所选的外观偏好无效。"
+    "InvalidError": "所选的外观偏好无效。",
+    "Palette": "配色主题",
+    "PaletteDescription": "界面表面、强调色、状态色与语义图标配色",
+    "PaletteSlate": "默认（蓝灰）",
+    "PaletteNeutral": "中性灰（Blender）",
+    "PaletteCatppuccin": "Catppuccin",
+    "PaletteNord": "Nord",
+    "PaletteWarmPaper": "暖纸护眼",
+    "PaletteTokyoNight": "Tokyo Night"
   },
   "Welcome": {
     "ApplicationHome": "DevAgents 主页",

@@ -395,7 +395,15 @@
     "ThemeDark": "Dunkel",
     "ReadError": "Erscheinungsbild-Einstellungen konnten nicht gelesen werden. Wählen Sie eine Einstellung zur Wiederherstellung.",
     "SaveError": "Erscheinungsbild-Einstellungen konnten nicht gespeichert werden. Versuchen Sie die Auswahl erneut.",
-    "InvalidError": "Die ausgewählte Erscheinungsbild-Einstellung ist ungültig."
+    "InvalidError": "Die ausgewählte Erscheinungsbild-Einstellung ist ungültig.",
+    "Palette": "Farbpalette",
+    "PaletteDescription": "Farben für Oberflächen, Akzente, Status und semantische Symbole",
+    "PaletteSlate": "Standard (Schiefer)",
+    "PaletteNeutral": "Neutral (Blender)",
+    "PaletteCatppuccin": "Catppuccin",
+    "PaletteNord": "Nord",
+    "PaletteWarmPaper": "Warmes Papier",
+    "PaletteTokyoNight": "Tokyo Night"
   },
   "Welcome": {
     "ApplicationHome": "DevAgents-Startseite",

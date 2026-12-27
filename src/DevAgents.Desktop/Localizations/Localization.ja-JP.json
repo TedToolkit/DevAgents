@@ -395,7 +395,15 @@
     "ThemeDark": "ダーク",
     "ReadError": "外観設定を読み込めませんでした。設定を選択して復元してください。",
     "SaveError": "外観設定を保存できませんでした。もう一度選択してください。",
-    "InvalidError": "選択された外観設定は無効です。"
+    "InvalidError": "選択された外観設定は無効です。",
+    "Palette": "カラーパレット",
+    "PaletteDescription": "サーフェス、アクセント、ステータス、セマンティックアイコンの色",
+    "PaletteSlate": "デフォルト（スレート）",
+    "PaletteNeutral": "ニュートラル（Blender）",
+    "PaletteCatppuccin": "Catppuccin",
+    "PaletteNord": "Nord",
+    "PaletteWarmPaper": "ウォームペーパー",
+    "PaletteTokyoNight": "Tokyo Night"
   },
   "Welcome": {
     "ApplicationHome": "DevAgents ホーム",

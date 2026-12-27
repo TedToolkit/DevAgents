@@ -121,6 +121,63 @@
                                                       AutomationProperties.Name="{DynamicResource Loc.Appearance.Theme}" />
                                         </views:SettingRow.Editor>
                                     </views:SettingRow>
+                                    <StackPanel Spacing="8" Margin="0,4,0,0">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{DynamicResource Loc.Appearance.Palette}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{DynamicResource Loc.Appearance.PaletteDescription}" Classes="muted" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ItemsControl x:Name="PaletteSelector" ItemsSource="{Binding PaletteOptions}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="3" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:AppearancePaletteOption">
+                                                    <Button Classes="themePaletteCard"
+                                                            Classes.active="{Binding IsSelected}"
+                                                            Margin="0,0,8,8"
+                                                            Command="{Binding $parent[views:RuntimeSettingsView].((vm:WorkspaceViewModel)DataContext).SelectPaletteCommand}"
+                                                            CommandParameter="{Binding Value}"
+                                                            AutomationProperties.Name="{Binding Label}">
+                                                        <StackPanel Spacing="7">
+                                                            <Border Height="24" CornerRadius="5"
+                                                                    Background="{Binding CanvasBrush}"
+                                                                    BorderBrush="{DynamicResource BorderDividerBrush}"
+                                                                    BorderThickness="1"
+                                                                    Padding="5,4">
+                                                                <Border Background="{Binding PanelBrush}"
+                                                                        CornerRadius="3"
+                                                                        Padding="5,2"
+                                                                        HorizontalAlignment="Left"
+                                                                        VerticalAlignment="Center">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                        <Border Width="8" Height="8" CornerRadius="4" Background="{Binding PrimaryBrush}" />
+                                                                        <Border Width="8" Height="8" CornerRadius="4" Background="{Binding WorkspaceBrush}" />
+                                                                        <Border Width="8" Height="8" CornerRadius="4" Background="{Binding ExecutionBrush}" />
+                                                                        <Border Width="8" Height="8" CornerRadius="4" Background="{Binding AiBrush}" />
+                                                                        <Border Width="8" Height="8" CornerRadius="4" Background="{Binding GitBrush}" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </Border>
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                                <TextBlock Text="{Binding Label}"
+                                                                           FontSize="12" FontWeight="SemiBold"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           VerticalAlignment="Center" />
+                                                                <icons:MaterialIcon Grid.Column="1"
+                                                                                    Kind="CheckCircleOutline"
+                                                                                    Width="14" Height="14"
+                                                                                    Foreground="{DynamicResource ActionPrimaryBrush}"
+                                                                                    IsVisible="{Binding IsSelected}"
+                                                                                    VerticalAlignment="Center" />
+                                                            </Grid>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
                                     <controls:NoticeBanner Message="{Binding AppearanceStatus}" IconKind="InformationOutline" />
                                 </StackPanel>
                             </StackPanel>

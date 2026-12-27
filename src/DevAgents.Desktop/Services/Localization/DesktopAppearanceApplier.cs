@@ -52,11 +52,11 @@ internal static class DesktopAppearanceApplier
             }
         }
 
-        if (application.RequestedThemeVariant == variant)
+        if (application.RequestedThemeVariant != variant)
         {
-            return;
+            application.RequestedThemeVariant = variant;
         }
 
-        application.RequestedThemeVariant = variant;
+        DesktopThemePalettes.Apply(application, state.Preference.Palette);
     }
 }

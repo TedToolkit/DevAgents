@@ -9,4 +9,5 @@ namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record AppearancePreference(
     AppearanceLanguage Language = AppearanceLanguage.System,
-    AppearanceTheme Theme = AppearanceTheme.System);
+    AppearanceTheme Theme = AppearanceTheme.System,
+    AppearancePalette Palette = AppearancePalette.Slate);

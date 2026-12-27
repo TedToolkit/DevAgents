@@ -56,7 +56,9 @@ public sealed class AppearancePreferenceStore(AppearancePreferenceStoreOptions o
 
     private static void Validate(AppearancePreference preference)
     {
-        if (Enum.IsDefined(preference.Language) && Enum.IsDefined(preference.Theme))
+        if (Enum.IsDefined(preference.Language)
+            && Enum.IsDefined(preference.Theme)
+            && Enum.IsDefined(preference.Palette))
         {
             return;
         }

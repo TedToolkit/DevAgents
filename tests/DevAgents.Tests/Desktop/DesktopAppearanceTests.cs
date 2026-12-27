@@ -67,8 +67,10 @@ internal sealed class DesktopAppearanceTests
 
                     var languageSelector = settings.FindControl<ComboBox>("LanguageSelector")!;
                     var themeSelector = settings.FindControl<ComboBox>("ThemeSelector")!;
+                    var paletteSelector = settings.FindControl<ItemsControl>("PaletteSelector")!;
                     await Assert.That(languageSelector.ItemCount).IsEqualTo(11);
                     await Assert.That(themeSelector.ItemCount).IsEqualTo(3);
+                    await Assert.That(paletteSelector.ItemCount).IsEqualTo(6);
                     await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
 
                     var generalPanel = settings.FindControl<Control>("GeneralPanel")!;
@@ -194,8 +196,10 @@ internal sealed class DesktopAppearanceTests
 
                     languageSelector.SelectedIndex = chineseIndex;
                     themeSelector.SelectedIndex = 2;
+                    model.SelectPaletteCommand.Execute(AppearancePalette.WarmPaper);
                     await Task.Delay(50).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.SelectedPalette).IsEqualTo(AppearancePalette.WarmPaper);
                     await model.StopAsync().ConfigureAwait(true);
                 }
                 finally
@@ -207,8 +211,12 @@ internal sealed class DesktopAppearanceTests
                     new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)),
                     cultureProvider);
                 await Assert.That(reopenedAppearance.State.Preference)
-                    .IsEqualTo(new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.Dark));
+                    .IsEqualTo(new AppearancePreference(
+                        AppearanceLanguage.SimplifiedChinese,
+                        AppearanceTheme.Dark,
+                        AppearancePalette.WarmPaper));
                 await Assert.That(reopenedAppearance.State.ResolvedCulture).IsEqualTo("zh-CN");
+                DesktopThemePalettes.Apply(Avalonia.Application.Current!, AppearancePalette.Slate);
                 return true;
             }, CancellationToken.None).ConfigureAwait(false);
         }
@@ -385,6 +393,141 @@ internal sealed class DesktopAppearanceTests
             finally
             {
                 app.RequestedThemeVariant = previous;
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task AllBuiltInThemePalettesProvideCompleteLightAndDarkTokensAndSyncBrushesAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            var app = Avalonia.Application.Current!;
+            var previousVariant = app.RequestedThemeVariant;
+            string[] expectedKeys =
+            [
+                "SurfacePanelBrush",
+                "SurfaceCanvasBrush",
+                "SurfaceRaisedBrush",
+                "SurfaceInsetBrush",
+                "SurfaceBadgeBrush",
+                "SurfaceHoverBrush",
+                "SurfaceFooterBrush",
+                "SurfaceSelectedBrush",
+                "InputSurfaceBrush",
+                "InputSurfaceHoverBrush",
+                "InputSurfaceDisabledBrush",
+                "InputBorderBrush",
+                "InputBorderHoverBrush",
+                "InputBorderFocusBrush",
+                "PopupSurfaceBrush",
+                "PopupBorderBrush",
+                "BorderSelectionBrush",
+                "BorderOutlineBrush",
+                "BorderDividerBrush",
+                "GraphEdgeBrush",
+                "TextMutedBrush",
+                "TextSecondaryBrush",
+                "TextPrimaryBrush",
+                "TextHeadingBrush",
+                "TextDangerBrush",
+                "ActionPrimaryBrush",
+                "ActionPrimaryHoverBrush",
+                "ActionDangerBrush",
+                "ActionDangerHoverBrush",
+                "ActionForegroundBrush",
+                "PrimarySplitDividerBrush",
+                "LinkBrush",
+                "AccentTextBrush",
+                "TextSelectionBrush",
+                "TextSelectionForegroundBrush",
+                "AnnotationHighlightBrush",
+                "AnnotationQuoteBorderBrush",
+                "StatusInfoBrush",
+                "StatusSuccessBrush",
+                "StatusWarningBrush",
+                "StatusDangerBrush",
+                "StatusNeutralBrush",
+                "StatusCreditsBrush",
+                "ActivityStateInfoSurfaceBrush",
+                "ActivityStateInfoBorderBrush",
+                "ActivityStateSuccessSurfaceBrush",
+                "ActivityStateSuccessBorderBrush",
+                "ActivityStateWarningSurfaceBrush",
+                "ActivityStateWarningBorderBrush",
+                "ActivityStateDangerSurfaceBrush",
+                "ActivityStateDangerBorderBrush",
+                "UsageTrackBrush",
+                "UsageUnavailableBrush",
+                "UsageWashBrush",
+                "UsageCreditsTrackBrush",
+                "UsageCutoutBrush",
+                "IconCategoryWorkspaceBrush",
+                "IconCategoryCodeBrush",
+                "IconCategoryExecutionBrush",
+                "IconCategoryAiBrush",
+                "IconCategoryGitBrush",
+                "IconCategoryDangerBrush",
+                "BrandCodexBrush",
+                "BrandClaudeBrush",
+                "BrandGeminiBrush",
+                "BrandAcpBrush",
+            ];
+
+            var seenCanvasColors = new HashSet<Avalonia.Media.Color>();
+            try
+            {
+                foreach (var palette in Enum.GetValues<AppearancePalette>())
+                {
+                    app.RequestedThemeVariant = ThemeVariant.Light;
+                    DesktopThemePalettes.Apply(app, palette);
+                    Dispatcher.UIThread.RunJobs();
+                    foreach (var key in expectedKeys)
+                    {
+                        if (!app.TryGetResource(key, ThemeVariant.Light, out var lightValue)
+                            || lightValue is not Avalonia.Media.ISolidColorBrush)
+                        {
+                            throw new InvalidOperationException($"Missing Light brush '{key}' in palette {palette}.");
+                        }
+                    }
+
+                    app.TryGetResource("SurfaceCanvasBrush", ThemeVariant.Light, out var lightCanvasRes);
+                    var lightCanvas = ((Avalonia.Media.ISolidColorBrush)lightCanvasRes!).Color;
+                    seenCanvasColors.Add(lightCanvas);
+
+                    app.RequestedThemeVariant = ThemeVariant.Dark;
+                    DesktopThemePalettes.Apply(app, palette);
+                    Dispatcher.UIThread.RunJobs();
+                    foreach (var key in expectedKeys)
+                    {
+                        if (!app.TryGetResource(key, ThemeVariant.Dark, out var darkValue)
+                            || darkValue is not Avalonia.Media.ISolidColorBrush)
+                        {
+                            throw new InvalidOperationException($"Missing Dark brush '{key}' in palette {palette}.");
+                        }
+                    }
+
+                    app.TryGetResource("SurfaceCanvasBrush", ThemeVariant.Dark, out var darkCanvasRes);
+                    var darkCanvas = ((Avalonia.Media.ISolidColorBrush)darkCanvasRes!).Color;
+                    if (darkCanvas == lightCanvas)
+                    {
+                        throw new InvalidOperationException($"Expected distinct Light/Dark canvas colors for {palette}.");
+                    }
+                }
+
+                if (seenCanvasColors.Count != Enum.GetValues<AppearancePalette>().Length)
+                {
+                    throw new InvalidOperationException("Expected every built-in palette to define a distinct canvas color.");
+                }
+            }
+            finally
+            {
+                app.RequestedThemeVariant = previousVariant;
+                DesktopThemePalettes.Apply(app, AppearancePalette.Slate);
                 Dispatcher.UIThread.RunJobs();
             }
 

@@ -395,7 +395,15 @@
     "ThemeDark": "Escuro",
     "ReadError": "Não foi possível ler as definições de aspeto. Selecione uma preferência para recuperar.",
     "SaveError": "Não foi possível guardar as definições de aspeto. Tente novamente.",
-    "InvalidError": "A preferência de aspeto selecionada é inválida."
+    "InvalidError": "A preferência de aspeto selecionada é inválida.",
+    "Palette": "Paleta de cores",
+    "PaletteDescription": "Cores para superfícies, realces, estados e ícones semânticos",
+    "PaletteSlate": "Predefinida (Ardósia)",
+    "PaletteNeutral": "Neutro (Blender)",
+    "PaletteCatppuccin": "Catppuccin",
+    "PaletteNord": "Nord",
+    "PaletteWarmPaper": "Papel quente",
+    "PaletteTokyoNight": "Tokyo Night"
   },
   "Welcome": {
     "ApplicationHome": "Início do DevAgents",

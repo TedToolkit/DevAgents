@@ -395,7 +395,15 @@
     "ThemeDark": "Темная",
     "ReadError": "Не удалось прочитать настройки оформления. Выберите параметр для восстановления.",
     "SaveError": "Не удалось сохранить настройки оформления. Повторите выбор.",
-    "InvalidError": "Выбранный параметр оформления недействителен."
+    "InvalidError": "Выбранный параметр оформления недействителен.",
+    "Palette": "Цветовая палитра",
+    "PaletteDescription": "Цвета поверхностей, акцентов, статусов и семантических значков",
+    "PaletteSlate": "По умолчанию (Slate)",
+    "PaletteNeutral": "Нейтральная (Blender)",
+    "PaletteCatppuccin": "Catppuccin",
+    "PaletteNord": "Nord",
+    "PaletteWarmPaper": "Тёплая бумага",
+    "PaletteTokyoNight": "Tokyo Night"
   },
   "Welcome": {
     "ApplicationHome": "Главная DevAgents",

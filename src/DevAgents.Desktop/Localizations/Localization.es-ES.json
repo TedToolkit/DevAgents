@@ -395,7 +395,15 @@
     "ThemeDark": "Oscuro",
     "ReadError": "No se pudo leer la configuración de apariencia. Selecciona una preferencia para recuperarla.",
     "SaveError": "No se pudo guardar la configuración de apariencia. Vuelve a intentarlo.",
-    "InvalidError": "La preferencia de apariencia seleccionada no es válida."
+    "InvalidError": "La preferencia de apariencia seleccionada no es válida.",
+    "Palette": "Paleta de colores",
+    "PaletteDescription": "Colores para superficies, acentos, estados e iconos semánticos",
+    "PaletteSlate": "Predeterminada (Pizarra)",
+    "PaletteNeutral": "Neutral (Blender)",
+    "PaletteCatppuccin": "Catppuccin",
+    "PaletteNord": "Nord",
+    "PaletteWarmPaper": "Papel cálido",
+    "PaletteTokyoNight": "Tokyo Night"
   },
   "Welcome": {
     "ApplicationHome": "Inicio de DevAgents",

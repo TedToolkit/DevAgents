@@ -395,7 +395,15 @@
     "ThemeDark": "Scuro",
     "ReadError": "Impossibile leggere le impostazioni dell'aspetto. Seleziona una preferenza per ripristinare.",
     "SaveError": "Impossibile salvare le impostazioni dell'aspetto. Riprova.",
-    "InvalidError": "La preferenza dell'aspetto selezionata non è valida."
+    "InvalidError": "La preferenza dell'aspetto selezionata non è valida.",
+    "Palette": "Tavolozza colori",
+    "PaletteDescription": "Colori per superfici, accenti, stati e icone semantiche",
+    "PaletteSlate": "Predefinita (Ardesia)",
+    "PaletteNeutral": "Neutro (Blender)",
+    "PaletteCatppuccin": "Catppuccin",
+    "PaletteNord": "Nord",
+    "PaletteWarmPaper": "Carta calda",
+    "PaletteTokyoNight": "Tokyo Night"
   },
   "Welcome": {
     "ApplicationHome": "Home di DevAgents",

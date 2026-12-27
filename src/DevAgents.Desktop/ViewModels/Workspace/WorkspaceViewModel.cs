@@ -8,6 +8,7 @@
 using System.Diagnostics.CodeAnalysis;
 
 using Avalonia.Controls;
+using Avalonia.Styling;
 using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -279,6 +280,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public partial LocalizedOption<AppearanceTheme>? SelectedTheme { get; set; }
 
     [ObservableProperty]
+    public partial IReadOnlyList<AppearancePaletteOption> PaletteOptions { get; set; } = [];
+
+    [ObservableProperty]
+    public partial AppearancePalette SelectedPalette { get; set; } = AppearancePalette.Slate;
+
+    [ObservableProperty]
     public partial bool IsAppearanceBusy { get; set; }
 
     [ObservableProperty]
@@ -434,7 +441,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     {
         if (!_applyingAppearance && value is not null)
         {
-            _appearanceSave = SaveAppearancePreferenceAsync(value.Value, SelectedTheme?.Value ?? _appearance.State.Preference.Theme);
+            _appearanceSave = SaveAppearancePreferenceAsync(
+                value.Value,
+                SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
+                SelectedPalette);
         }
     }
 
@@ -442,8 +452,25 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     {
         if (!_applyingAppearance && value is not null)
         {
-            _appearanceSave = SaveAppearancePreferenceAsync(SelectedLanguage?.Value ?? _appearance.State.Preference.Language, value.Value);
+            _appearanceSave = SaveAppearancePreferenceAsync(
+                SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
+                value.Value,
+                SelectedPalette);
         }
+    }
+
+    [RelayCommand]
+    private void SelectPalette(AppearancePalette palette)
+    {
+        if (_applyingAppearance || palette == SelectedPalette)
+        {
+            return;
+        }
+
+        _appearanceSave = SaveAppearancePreferenceAsync(
+            SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
+            SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
+            palette);
     }
 
     public async Task MonitorAsync(CancellationToken cancellationToken)
@@ -590,6 +617,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             };
             ThemeOptions = themes;
             SelectedTheme = themes.FirstOrDefault(item => item.Value == state.Preference.Theme);
+
+            var isDark = state.Preference.Theme == AppearanceTheme.Dark
+                || (state.Preference.Theme == AppearanceTheme.System
+                    && Avalonia.Application.Current?.ActualThemeVariant == ThemeVariant.Dark);
+            PaletteOptions = BuildPaletteOptions(state.Preference.Palette, isDark);
+            SelectedPalette = state.Preference.Palette;
+
             AppearanceStatus = LocalizeAppearanceError(state.PreferenceError);
         }
         finally
@@ -630,12 +664,46 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         };
     }
 
-    private async Task SaveAppearancePreferenceAsync(AppearanceLanguage language, AppearanceTheme theme)
+    private static AppearancePaletteOption[] BuildPaletteOptions(AppearancePalette selected, bool isDark)
+    {
+        return new AppearancePaletteOption[]
+        {
+            CreateOption(AppearancePalette.Slate, Localization.Appearance.PaletteSlate),
+            CreateOption(AppearancePalette.Neutral, Localization.Appearance.PaletteNeutral),
+            CreateOption(AppearancePalette.Catppuccin, Localization.Appearance.PaletteCatppuccin),
+            CreateOption(AppearancePalette.Nord, Localization.Appearance.PaletteNord),
+            CreateOption(AppearancePalette.WarmPaper, Localization.Appearance.PaletteWarmPaper),
+            CreateOption(AppearancePalette.TokyoNight, Localization.Appearance.PaletteTokyoNight),
+        };
+
+        AppearancePaletteOption CreateOption(AppearancePalette palette, string label)
+        {
+            var preview = DesktopThemePalettes.GetPreview(palette, isDark);
+            return new(
+                palette,
+                label,
+                palette == selected,
+                preview.Canvas,
+                preview.Panel,
+                preview.Primary,
+                preview.WorkspaceIcon,
+                preview.ExecutionIcon,
+                preview.AiIcon,
+                preview.GitIcon);
+        }
+    }
+
+    private async Task SaveAppearancePreferenceAsync(
+        AppearanceLanguage language,
+        AppearanceTheme theme,
+        AppearancePalette palette)
     {
         IsAppearanceBusy = true;
         try
         {
-            var state = await _appearance.SetPreferenceAsync(new AppearancePreference(language, theme), CancellationToken.None)
+            var state = await _appearance.SetPreferenceAsync(
+                    new AppearancePreference(language, theme, palette),
+                    CancellationToken.None)
                 .ConfigureAwait(true);
             ApplyAppearanceState(state);
         }

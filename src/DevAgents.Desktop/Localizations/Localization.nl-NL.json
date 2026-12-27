@@ -395,7 +395,15 @@
     "ThemeDark": "Donker",
     "ReadError": "Kan weergave-instellingen niet lezen. Selecteer een voorkeur om te herstellen.",
     "SaveError": "Kan weergave-instellingen niet opslaan. Probeer de selectie opnieuw.",
-    "InvalidError": "De geselecteerde weergavevoorkeur is ongeldig."
+    "InvalidError": "De geselecteerde weergavevoorkeur is ongeldig.",
+    "Palette": "Kleurenpalet",
+    "PaletteDescription": "Kleuren voor oppervlakken, accenten, status en semantische pictogrammen",
+    "PaletteSlate": "Standaard (Leisteen)",
+    "PaletteNeutral": "Neutraal (Blender)",
+    "PaletteCatppuccin": "Catppuccin",
+    "PaletteNord": "Nord",
+    "PaletteWarmPaper": "Warm papier",
+    "PaletteTokyoNight": "Tokyo Night"
   },
   "Welcome": {
     "ApplicationHome": "DevAgents-startpagina",
