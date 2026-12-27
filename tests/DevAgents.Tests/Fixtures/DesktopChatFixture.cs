@@ -109,14 +109,16 @@ internal sealed class DesktopChatFixture : IChatService
     {
         SentContext = context;
         SentMode = mode;
-        SentIntent = mode switch
-        {
-            ChatModeId.DraftIssue or ChatModeId.FollowUpIssue => ChatIntent.PrepareIssue,
-            ChatModeId.ReviseTask => ChatIntent.ReviseTask,
-            ChatModeId.ClarifyPreparation => ChatIntent.ClarifyPreparation,
-            ChatModeId.AnalyzeIssueDefinition => ChatIntent.AnalyzeIssueDefinition,
-            _ => ChatIntent.Discuss,
-        };
+        SentIntent = proposalId is not null
+            ? ChatIntent.ReviseProposal
+            : mode switch
+            {
+                ChatModeId.DraftIssue or ChatModeId.FollowUpIssue => ChatIntent.PrepareIssue,
+                ChatModeId.ReviseTask => ChatIntent.ReviseTask,
+                ChatModeId.ClarifyPreparation => ChatIntent.ClarifyPreparation,
+                ChatModeId.AnalyzeIssueDefinition => ChatIntent.AnalyzeIssueDefinition,
+                _ => ChatIntent.Discuss,
+            };
         SentText = text;
         SentProposal = proposalId;
         SentRevision = expectedRevision;

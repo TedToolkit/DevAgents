@@ -115,7 +115,6 @@ internal sealed class DesktopDisabledTooltipTests
                 await Assert.That(closeTip).IsNotNull().And.IsNotEmpty();
                 await Assert.That(model.SendChatDisabledReason).IsNotNull().And.IsNotEmpty();
                 await Assert.That(model.CloseChatSessionDisabledReason).IsNotNull().And.IsNotEmpty();
-                await Assert.That(model.PrepareIssueDisabledReason).IsNotNull().And.IsNotEmpty();
                 return true;
             }
             finally

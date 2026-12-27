@@ -419,6 +419,202 @@ internal sealed class ChatModeServiceTests
         }
     }
 
+    [Test]
+    public async Task MultiTurnChatResumesSessionIdAndResetsAfterCloseAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var stateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var context = new ChatContext(stateId, project, Tab: ChatTabKind.Issues);
+
+        var observedResumes = new List<string?>();
+        var runtimeFixture = new RuntimeFixture()
+        {
+            RunHook = (request, _) =>
+            {
+                observedResumes.Add(request.ResumeSessionId);
+                const string payload = """{"reply":"Ok.","questions":[],"suggestedModeSwitch":null}""";
+                return Task.FromResult(new AgentRunResult(
+                    RuntimeKind.Codex, "model-a", "high", "chat-sess-1", "run-1",
+                    AgentRunStatus.Completed, false, payload, [], null));
+            },
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
+        var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
+        var managedIssues = new FileManagedIssueRepository();
+        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        var chatRoot = Path.Combine(workspace.Root, "chatstate");
+
+        var chat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(chatRoot),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new FailingPublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
+
+        await chat.SendModeAsync(context, ChatModeId.Ask, "Turn 1", null, null, CancellationToken.None).ConfigureAwait(false);
+        await chat.SendModeAsync(context, ChatModeId.Ask, "Turn 2", null, null, CancellationToken.None).ConfigureAwait(false);
+        await chat.ClearAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await chat.SendModeAsync(context, ChatModeId.Ask, "New session turn 1", null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await Assert.That(observedResumes).IsEquivalentTo([null, "chat-sess-1", null,]);
+    }
+
+    [Test]
+    public async Task AgentWorkflowSkipsResumeSessionIdWhenRuntimeOrProfileDiffersAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+
+        _ = await agents.AnalyzeAsync(
+            workspace.Checkout,
+            "Check cross-runtime guard",
+            null,
+            null,
+            null,
+            CancellationToken.None,
+            resumeSessionId: "gemini-sess-1",
+            resumeSessionRuntime: RuntimeKind.Gemini).ConfigureAwait(false);
+
+        await Assert.That(runtimeFixture.LastRequest).IsNotNull();
+        await Assert.That(runtimeFixture.LastRequest!.ResumeSessionId).IsNull();
+    }
+
+    [Test]
+    public async Task ProfileDirectoryPersistsAndPropagatesToArchiveAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var stateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var context = new ChatContext(stateId, project, Tab: ChatTabKind.Issues);
+
+        var profileDir = Path.Combine(workspace.Root, "profiles", "work-a");
+        var runtimeFixture = new RuntimeFixture()
+        {
+            KnownProfiles =
+            [
+                new(Guid.NewGuid(), RuntimeKind.Codex, profileDir, false, "Work"),
+            ],
+            Preference = new(Runtime: RuntimeKind.Codex, SelectedProfileId: null),
+            RunHook = (_, _) =>
+            {
+                const string payload = """{"reply":"Done.","questions":[],"suggestedModeSwitch":null}""";
+                return Task.FromResult(new AgentRunResult(
+                    RuntimeKind.Codex, "model-a", "high", "prof-sess-1", "run-prof",
+                    AgentRunStatus.Completed, false, payload, [], null, ProfileDirectory: profileDir));
+            },
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
+        var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
+        var managedIssues = new FileManagedIssueRepository();
+        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        var chatRoot = Path.Combine(workspace.Root, "chatstate");
+
+        var chat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(chatRoot),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new FailingPublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
+
+        var snapshot = await chat.SendModeAsync(context, ChatModeId.Ask, "Check profile", null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(snapshot.Messages[^1].ProfileDirectory).IsEqualTo(profileDir);
+
+        await chat.ClearAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(runtimeFixture.ArchivedSessionDetails.Count).IsEqualTo(1);
+        await Assert.That(runtimeFixture.ArchivedSessionDetails[0].SessionId).IsEqualTo("prof-sess-1");
+        await Assert.That(runtimeFixture.ArchivedSessionDetails[0].ProfileDirectory).IsEqualTo(profileDir);
+    }
+
+    [Test]
+    public async Task DeterministicDigestsLocalizeToChineseAndDoneTaskSuppressesReviseSuggestionAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var stateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
+        var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
+        var managedIssues = new FileManagedIssueRepository();
+        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        var chatRoot = Path.Combine(workspace.Root, "chatstate");
+        var appearanceFixture = new AppearanceFixture("zh-CN");
+        using var appearance = appearanceFixture.CreateService();
+
+        var createdTask = await tasks.CreateManualTaskAsync(
+            workspace.Root,
+            stateId,
+            project,
+            new TaskCreateRequest(
+                "Development",
+                "Completed task",
+                "Verify blocker check",
+                "Context",
+                ["src/App.cs",],
+                ["Keep clean",],
+                [new("c1", "Done", "Verify"),],
+                "main",
+                "Done"),
+            CancellationToken.None).ConfigureAwait(false);
+        await tasks.ControlAsync(project, createdTask.Id, TaskControlAction.Cancel, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var chat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(chatRoot),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new FailingPublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService),
+            appearance: appearance);
+
+        var digestSnapshot = await chat.SendModeAsync(
+            new(stateId, project, Tab: ChatTabKind.Issues),
+            ChatModeId.RecentDigest,
+            null,
+            null,
+            null,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(digestSnapshot.Messages[^1].Text).Contains("近期动态摘要");
+
+        var blockerSnapshot = await chat.SendModeAsync(
+            new(stateId, project, TaskId: createdTask.Id),
+            ChatModeId.ExplainBlockers,
+            null,
+            null,
+            null,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(blockerSnapshot.Messages[^1].Text).Contains("阻塞诊断");
+        await Assert.That(blockerSnapshot.Messages[^1].SuggestedModeSwitch).IsNull();
+    }
+
     private sealed class InMemoryActivityStore : IAgentActivityStore
     {
         private IReadOnlyList<AgentActivityMessage> _messages = [];

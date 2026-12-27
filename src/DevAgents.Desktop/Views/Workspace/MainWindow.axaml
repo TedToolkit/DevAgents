@@ -245,7 +245,7 @@
                                 Classes="breadcrumb"
                                 Padding="8,4"
                                 CornerRadius="8"
-                                IsVisible="{Binding IsChatSessionActive}"
+                                IsVisible="{Binding ShowCloseChatSessionButton}"
                                 IsEnabled="{Binding CanCloseChatSession}"
                                 Command="{Binding CloseChatSessionCommand}"
                                 ToolTip.Tip="{DynamicResource Loc.Chat.FinishSessionTip}"

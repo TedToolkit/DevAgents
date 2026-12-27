@@ -10,6 +10,7 @@ using Avalonia.Threading;
 
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
@@ -489,11 +490,126 @@ internal sealed class DesktopChatExperienceTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task PendingDecisionBlocksFinishAndSingleModeEmptySessionHidesCloseButtonAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new ChatModeRegistry());
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            var scope = model.ChatScope!;
+            chat.Decision = new(
+                Guid.NewGuid(),
+                1,
+                scope,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Pending,
+                "Draft issue",
+                "Body");
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+
+            await Assert.That(model.HasPendingChatDecisions).IsTrue();
+            await Assert.That(model.IsChatSessionActive).IsTrue();
+            await Assert.That(model.CanCloseChatSession).IsFalse();
+            await Assert.That(model.CloseChatSessionDisabledReason)
+                .IsEqualTo(DevAgents.Desktop.Localization.Disabled.ChatPendingDecisions);
+
+            var singleModeChat = new DesktopChatFixture();
+            var singleModeModel = new WorkspaceViewModel(
+                singleModeChat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new SingleModeRegistry());
+            await singleModeModel.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            singleModeModel.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            singleModeChat.Decision = new(
+                Guid.NewGuid(),
+                1,
+                singleModeModel.ChatScope!,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Completed,
+                "Scope",
+                "Body");
+
+            await Assert.That(singleModeModel.AvailableChatModes.Count).IsEqualTo(1);
+            await Assert.That(singleModeModel.IsChatSessionActive).IsTrue();
+            await Assert.That(singleModeModel.ShowCloseChatSessionButton).IsFalse();
+            await Assert.That(singleModeModel.CanCloseChatSession).IsFalse();
+
+            singleModeModel.Prompt = "Hello";
+            await singleModeModel.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(singleModeModel.ShowCloseChatSessionButton).IsTrue();
+            await Assert.That(singleModeModel.CanCloseChatSession).IsTrue();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()
         {
             return "Passenger";
+        }
+    }
+
+    private sealed class SingleModeRegistry : IChatModeRegistry
+    {
+        private static readonly ChatModeDefinition _ask = new(
+            ChatModeId.Ask,
+            ChatModeInputRequirement.Required,
+            ChatModeExecutionKind.AiConversational,
+            IsDefault: true,
+            ShowAsQuickPreset: false);
+
+        public IReadOnlyList<ChatModeDefinition> GetModes(ChatContext context)
+        {
+            return [_ask,];
+        }
+
+        public IReadOnlyList<ChatModeDefinition> GetAggregateModes(AggregateChatScope scope)
+        {
+            return [_ask,];
+        }
+
+        public ChatModeDefinition ResolveDefault(ChatContext context)
+        {
+            return _ask;
+        }
+
+        public ChatModeDefinition ResolveDefault(AggregateChatScope scope)
+        {
+            return _ask;
+        }
+
+        public ChatModeDefinition? Find(ChatModeId id)
+        {
+            return id == ChatModeId.Ask ? _ask : null;
+        }
+
+        public bool IsAllowed(ChatContext context, ChatModeId mode)
+        {
+            return mode == ChatModeId.Ask;
+        }
+
+        public bool IsAllowed(AggregateChatScope scope, ChatModeId mode)
+        {
+            return mode == ChatModeId.Ask;
         }
     }
 }

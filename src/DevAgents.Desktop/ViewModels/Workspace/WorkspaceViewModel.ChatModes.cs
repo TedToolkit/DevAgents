@@ -33,6 +33,27 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     public partial ChatModeOptionItem? SelectedChatMode { get; set; }
 
+    public bool HasPendingChatDecisions
+    {
+        get
+        {
+            return ChatDecisions.Any(item => item.CanDecide);
+        }
+    }
+
+    private bool IsSingleModeEmptySession
+    {
+        get
+        {
+            return AvailableChatModes.Count <= 1
+                && ChatMessages.Count == 0
+                && !HasPendingChatDecisions
+                && ActiveChatFieldSuggestions.Count == 0
+                && !HasStoppedChatTurn
+                && !IsRevisingProposal;
+        }
+    }
+
     public bool IsChatSessionActive
     {
         get
@@ -43,13 +64,21 @@ internal sealed partial class WorkspaceViewModel
             }
 
             if (ChatMessages.Count > 0 || HasPreparationQuestions || ActiveChatFieldSuggestions.Count > 0
-                || IsCurrentConversationWaiting || HasStoppedChatTurn || IsRevisingProposal)
+                || IsCurrentConversationWaiting || HasStoppedChatTurn || IsRevisingProposal || HasPendingChatDecisions)
             {
                 return true;
             }
 
             var key = CurrentConversationKey;
             return key.IsValid && _chatStore.ActiveSessions.ContainsKey(key);
+        }
+    }
+
+    public bool ShowCloseChatSessionButton
+    {
+        get
+        {
+            return IsChatSessionActive && !IsSingleModeEmptySession;
         }
     }
 
@@ -73,7 +102,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return IsChatSessionActive && !IsChatBusy;
+            return IsChatSessionActive && !IsChatBusy && !HasPendingChatDecisions && !IsSingleModeEmptySession;
         }
     }
 
@@ -94,7 +123,14 @@ internal sealed partial class WorkspaceViewModel
                 return Localization.Disabled.ChatNoScope;
             }
 
-            return IsChatBusy ? Localization.Disabled.ChatBusy : Localization.Disabled.ChatNoActiveSession;
+            if (IsChatBusy)
+            {
+                return Localization.Disabled.ChatBusy;
+            }
+
+            return HasPendingChatDecisions
+                ? Localization.Disabled.ChatPendingDecisions
+                : Localization.Disabled.ChatNoActiveSession;
         }
     }
 
@@ -108,7 +144,9 @@ internal sealed partial class WorkspaceViewModel
 
     private void NotifyChatLifecycleChanged()
     {
+        OnPropertyChanged(nameof(HasPendingChatDecisions));
         OnPropertyChanged(nameof(IsChatSessionActive));
+        OnPropertyChanged(nameof(ShowCloseChatSessionButton));
         OnPropertyChanged(nameof(ShowChatSessionLauncher));
         OnPropertyChanged(nameof(ShowNoChatScopeHint));
         OnPropertyChanged(nameof(CanCloseChatSession));

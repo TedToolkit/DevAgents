@@ -25,7 +25,10 @@ public static class AgentExecutionGatewayExtensions
         CancellationToken cancellationToken,
         bool usesInteractiveSlot = true,
         AgentRoleAssignment? roleAssignment = null,
-        AgentExecutionPriority? priority = null)
+        AgentExecutionPriority? priority = null,
+        string? resumeSessionId = null,
+        RuntimeKind? resumeSessionRuntime = null,
+        string? resumeSessionProfileDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(gateway);
         var effectivePriority = priority ?? (usesInteractiveSlot
@@ -40,7 +43,10 @@ public static class AgentExecutionGatewayExtensions
                 outputSchema,
                 credentialVariable,
                 roleAssignment,
-                IsInteractive: usesInteractiveSlot),
+                ResumeSessionId: resumeSessionId,
+                IsInteractive: usesInteractiveSlot,
+                ResumeSessionRuntime: resumeSessionRuntime,
+                ResumeSessionProfileDirectory: resumeSessionProfileDirectory),
             cancellationToken);
     }
 

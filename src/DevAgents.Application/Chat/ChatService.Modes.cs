@@ -92,12 +92,14 @@ internal sealed partial class ChatService
                 break;
 
             case ChatModeId.ExplainBlockers:
-                var blockerDigest = await BuildTaskBlockersDigestAsync(claim, context, cancellationToken).ConfigureAwait(false);
-                var suggestion = customText is null
-                    ? FilterModeSwitch(mode, new(
-                        ChatModeId.ReviseTask,
-                        "Propose a Task Definition revision if scope or criteria need adjustment.",
-                        null), _modes.IsAllowed(context, ChatModeId.ReviseTask))
+                var (blockerDigest, taskStatus) = await BuildTaskBlockersDigestAsync(claim, context, cancellationToken)
+                    .ConfigureAwait(false);
+                var copy = ChatDigestCopy.ForCulture(appearance?.State.ResolvedCulture);
+                var canSuggestRevise = customText is null
+                    && taskStatus is not (PreparedTaskStatus.Done or PreparedTaskStatus.Cancelled)
+                    && _modes.IsAllowed(context, ChatModeId.ReviseTask);
+                var suggestion = canSuggestRevise
+                    ? FilterModeSwitch(mode, new(ChatModeId.ReviseTask, copy.ReviseTaskSuggestionReason, null), isAllowed: true)
                     : null;
                 await HandleDeterministicDigestAsync(claim, context, mode, blockerDigest, customText,
                     "Deterministic Task blocker summary", cancellationToken, suggestion).ConfigureAwait(false);
@@ -189,10 +191,15 @@ internal sealed partial class ChatService
         var prompt = ChatPromptBuilder.BuildProjectPrompt(context, evidenceText, references, history, outputLanguage,
             mode, availableModes);
         await workspace.CheckChatTextAsync(context, prompt, cancellationToken).ConfigureAwait(false);
+        var visibleMessages = claim.Data.Conversation(context);
+        var (resumeSessionId, resumeRuntime, resumeProfile) = ResolveResumeSession(visibleMessages);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Chat);
         var result = await agents.AnalyzeAsync(evidence.Project.Directory, prompt, null,
             ChatReplySchema.CreateSchema(), null, cancellationToken,
-            usesInteractiveSlot: true, roleAssignment: roleAssignment).ConfigureAwait(false);
+            usesInteractiveSlot: true, roleAssignment: roleAssignment,
+            resumeSessionId: resumeSessionId,
+            resumeSessionRuntime: resumeRuntime,
+            resumeSessionProfileDirectory: resumeProfile).ConfigureAwait(false);
         var response = result.FinalResponse;
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(response))
         {
@@ -206,7 +213,8 @@ internal sealed partial class ChatService
         await workspace.CheckChatTextAsync(context, replyText, cancellationToken).ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Agent", replyText, result.RunId, questions,
             modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
-            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId),
+            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
+            profileDirectory: result.ProfileDirectory),
             cancellationToken).ConfigureAwait(false);
         await AgentActivityPublisher.TryPublishAsync(
             activity,
@@ -234,11 +242,12 @@ internal sealed partial class ChatService
             .Where(decision => decision.RequiresAttention())
             .ToArray();
 
+        var copy = ChatDigestCopy.ForCulture(appearance?.State.ResolvedCulture);
         var builder = new StringBuilder();
-        builder.AppendLine("### Recent Activity Digest");
-        AppendActivitySection(builder, recentEvents);
-        AppendTasksSection(builder, taskView.Tasks, taskView.Preparations);
-        AppendPendingDecisionsSection(builder, pendingDecisions);
+        builder.AppendLine(copy.RecentDigestTitle);
+        AppendActivitySection(builder, recentEvents, copy);
+        AppendTasksSection(builder, taskView.Tasks, taskView.Preparations, copy);
+        AppendPendingDecisionsSection(builder, pendingDecisions, copy);
         return builder.ToString().TrimEnd();
     }
 
@@ -265,9 +274,10 @@ internal sealed partial class ChatService
             }
         })).ConfigureAwait(false);
 
+        var copy = ChatDigestCopy.ForCulture(appearance?.State.ResolvedCulture);
         var builder = new StringBuilder();
-        builder.AppendLine("### Recent Activity Digest");
-        AppendActivitySection(builder, recentEvents);
+        builder.AppendLine(copy.RecentDigestTitle);
+        AppendActivitySection(builder, recentEvents, copy);
 
         var attentionTasks = previews
             .Where(preview => preview is not null)
@@ -279,7 +289,7 @@ internal sealed partial class ChatService
         if (attentionTasks.Length > 0)
         {
             builder.AppendLine()
-                .AppendLine("**Observed Tasks**");
+                .AppendLine(copy.ObservedTasksHeading);
             foreach (var entry in attentionTasks.Take(10))
             {
                 builder.AppendLine(CultureInfo.InvariantCulture,
@@ -287,12 +297,12 @@ internal sealed partial class ChatService
             }
         }
 
-        AppendPendingDecisionsSection(builder, pendingDecisions);
+        AppendPendingDecisionsSection(builder, pendingDecisions, copy);
         return builder.ToString().TrimEnd();
     }
 
-    private async Task<string> BuildTaskBlockersDigestAsync(IChatProjectClaim claim, ChatContext context,
-        CancellationToken cancellationToken)
+    private async Task<(string Digest, PreparedTaskStatus Status)> BuildTaskBlockersDigestAsync(
+        IChatProjectClaim claim, ChatContext context, CancellationToken cancellationToken)
     {
         if (context.TaskId is not { } taskId)
         {
@@ -305,17 +315,19 @@ internal sealed partial class ChatService
         var overview = taskView.Tasks.FirstOrDefault(item => item.Task.Id == taskId)
             ?? throw new InvalidOperationException($"Task &{taskId} was not found.");
 
+        var copy = ChatDigestCopy.ForCulture(appearance?.State.ResolvedCulture);
         var builder = new StringBuilder();
-        builder.AppendLine(CultureInfo.InvariantCulture, $"### Task &{taskId} Blocker Check")
-            .AppendLine(CultureInfo.InvariantCulture, $"- **Title**: {overview.Task.Current.Title}")
-            .AppendLine(CultureInfo.InvariantCulture, $"- **Status**: {overview.Status}{(overview.IsRunning ? " (running)" : "")}");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"### Task &{taskId} {copy.BlockerCheckSuffix}")
+            .AppendLine(CultureInfo.InvariantCulture, $"- **{copy.TitleLabel}**: {overview.Task.Current.Title}")
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"- **{copy.StatusLabel}**: {overview.Status}{(overview.IsRunning ? copy.RunningSuffix : "")}");
         if (!string.IsNullOrWhiteSpace(overview.Blocker))
         {
-            builder.AppendLine(CultureInfo.InvariantCulture, $"- **Blocker**: {overview.Blocker}");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"- **{copy.BlockerLabel}**: {overview.Blocker}");
         }
         else
         {
-            builder.AppendLine("- **Blocker**: None reported.");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"- **{copy.BlockerLabel}**: {copy.NoBlockerReported}");
         }
 
         var latestRevision = overview.Task.WorkflowRevisions is { Count: > 0, } revisions ? revisions[^1] : null;
@@ -323,12 +335,12 @@ internal sealed partial class ChatService
         if (latestStage is not null)
         {
             var latestAttempt = latestStage.Attempts.Count > 0 ? latestStage.Attempts[^1] : null;
-            var stageState = latestAttempt?.State.ToString() ?? "Pending";
+            var stageState = latestAttempt?.State.ToString() ?? copy.PendingStateLabel;
             builder.AppendLine(CultureInfo.InvariantCulture,
-                $"- **Latest stage**: {latestStage.Kind} — {stageState}");
+                $"- **{copy.LatestStageLabel}**: {latestStage.Kind} — {stageState}");
             if (!string.IsNullOrWhiteSpace(latestAttempt?.Summary))
             {
-                builder.AppendLine(CultureInfo.InvariantCulture, $"- **Stage summary**: {latestAttempt.Summary}");
+                builder.AppendLine(CultureInfo.InvariantCulture, $"- **{copy.StageSummaryLabel}**: {latestAttempt.Summary}");
             }
         }
 
@@ -336,31 +348,36 @@ internal sealed partial class ChatService
             .Where(item => item.Decision.Context == context && item.Decision.RequiresAttention())
             .Select(item => item.Decision)
             .ToArray();
-        AppendPendingDecisionsSection(builder, pending);
-        return builder.ToString().TrimEnd();
+        AppendPendingDecisionsSection(builder, pending, copy);
+        return (builder.ToString().TrimEnd(), overview.Status);
     }
 
     private async Task<string> BuildSetupAuditDigestAsync(ChatContext context, CancellationToken cancellationToken)
     {
         var evidence = await CaptureLocalAsync(context, ScopeInput.Empty, cancellationToken).ConfigureAwait(false);
         var setup = evidence.Project.Setup;
+        var copy = ChatDigestCopy.ForCulture(appearance?.State.ResolvedCulture);
         var builder = new StringBuilder();
-        builder.AppendLine("### Setup Audit");
+        builder.AppendLine(copy.SetupAuditTitle);
         if (setup is null)
         {
-            builder.AppendLine("- No `.devagents/setup.json` observation is available for this branch.");
+            builder.AppendLine(copy.NoSetupAvailable);
             return builder.ToString().TrimEnd();
         }
 
+        var savedLabel = setup.HasSavedConfiguration ? copy.YesLabel : copy.NoLabel;
+        var scriptLabel = string.IsNullOrWhiteSpace(setup.VerificationScriptPath)
+            ? copy.NotConfiguredLabel
+            : $"`{setup.VerificationScriptPath}` ({(setup.VerificationScriptPresent ? copy.PresentLabel : copy.MissingLabel)})";
         builder.AppendLine(CultureInfo.InvariantCulture,
-                $"- **Branch**: `{setup.Branch}` (saved config: {(setup.HasSavedConfiguration ? "yes" : "no")})")
+                $"- **{copy.BranchLabel}**: `{setup.Branch}` ({copy.SavedConfigLabel}: {savedLabel})")
             .AppendLine(CultureInfo.InvariantCulture,
-                $"- **Verification script**: {(string.IsNullOrWhiteSpace(setup.VerificationScriptPath) ? "Not configured" : $"`{setup.VerificationScriptPath}` ({(setup.VerificationScriptPresent ? "present" : "missing")})")}")
-            .AppendLine("- **Context categories**:");
+                $"- **{copy.VerificationScriptLabel}**: {scriptLabel}")
+            .AppendLine(CultureInfo.InvariantCulture, $"- **{copy.ContextCategoriesLabel}**:");
         foreach (var category in setup.Categories)
         {
             builder.AppendLine(CultureInfo.InvariantCulture,
-                $"  - {category.Category}: {category.Matches.Count} matched file(s)");
+                $"  - {category.Category}: {category.Matches.Count} {copy.MatchedFilesSuffix}");
         }
 
         return builder.ToString().TrimEnd();
@@ -372,40 +389,41 @@ internal sealed partial class ChatService
         var settings = await workspace.ReadScopeSettingsAsync(settingsScope, cancellationToken).ConfigureAwait(false);
         var overrides = settings.Overrides;
         var effective = settings.Effective;
-        var connectionState = "None";
+        var copy = ChatDigestCopy.ForCulture(appearance?.State.ResolvedCulture);
+        var connectionState = copy.NoneLabel.TrimEnd('.', '。');
         if (overrides.ConnectionId is not null)
         {
-            connectionState = "Overridden";
+            connectionState = copy.OverriddenLabel;
         }
         else if (effective.ConnectionId is not null)
         {
-            connectionState = "Inherited";
+            connectionState = copy.InheritedLabel;
         }
 
         var builder = new StringBuilder();
-        builder.AppendLine("### Settings Audit")
+        builder.AppendLine(copy.SettingsAuditTitle)
             .AppendLine(CultureInfo.InvariantCulture,
-                $"- **Issue sync interval**: {effective.IssueSyncIntervalSeconds}s ({(overrides.IssueSyncIntervalSeconds is not null ? "Overridden" : "Inherited")})")
+                $"- **{copy.IssueSyncIntervalLabel}**: {effective.IssueSyncIntervalSeconds}s ({(overrides.IssueSyncIntervalSeconds is not null ? copy.OverriddenLabel : copy.InheritedLabel)})")
             .AppendLine(CultureInfo.InvariantCulture,
-                $"- **Default issue query**: `{effective.DefaultIssueQuery}` ({(overrides.DefaultIssueQuery is not null ? "Overridden" : "Inherited")})")
+                $"- **{copy.DefaultIssueQueryLabel}**: `{effective.DefaultIssueQuery}` ({(overrides.DefaultIssueQuery is not null ? copy.OverriddenLabel : copy.InheritedLabel)})")
             .AppendLine(CultureInfo.InvariantCulture,
-                $"- **Default delivery mode**: {effective.DefaultDeliveryMode} ({(overrides.DefaultDeliveryMode is not null ? "Overridden" : "Inherited")})")
+                $"- **{copy.DefaultDeliveryModeLabel}**: {effective.DefaultDeliveryMode} ({(overrides.DefaultDeliveryMode is not null ? copy.OverriddenLabel : copy.InheritedLabel)})")
             .AppendLine(CultureInfo.InvariantCulture,
-                $"- **Output language**: {effective.OutputLanguage} ({(overrides.OutputLanguage is not null ? "Overridden" : "Inherited")})")
+                $"- **{copy.OutputLanguageLabel}**: {effective.OutputLanguage} ({(overrides.OutputLanguage is not null ? copy.OverriddenLabel : copy.InheritedLabel)})")
             .AppendLine(CultureInfo.InvariantCulture,
-                $"- **Connection**: {connectionState}")
+                $"- **{copy.ConnectionLabel}**: {connectionState}")
             .AppendLine(CultureInfo.InvariantCulture,
-                $"- **Agent role overrides**: {overrides.AgentAssignments?.Count ?? 0}");
+                $"- **{copy.AgentRoleOverridesLabel}**: {overrides.AgentAssignments?.Count ?? 0}");
         return builder.ToString().TrimEnd();
     }
 
-    private static void AppendActivitySection(StringBuilder builder, AgentActivityMessage[] events)
+    private static void AppendActivitySection(StringBuilder builder, AgentActivityMessage[] events, ChatDigestCopy copy)
     {
         builder.AppendLine()
-            .AppendLine("**Recent Agent Activity**");
+            .AppendLine(copy.RecentActivityHeading);
         if (events.Length == 0)
         {
-            builder.AppendLine("- No recent activity recorded.");
+            builder.AppendLine(copy.NoRecentActivity);
             return;
         }
 
@@ -435,13 +453,13 @@ internal sealed partial class ChatService
     }
 
     private static void AppendTasksSection(StringBuilder builder, IReadOnlyList<TaskOverview> taskList,
-        IReadOnlyList<TaskPreparation> preparations)
+        IReadOnlyList<TaskPreparation> preparations, ChatDigestCopy copy)
     {
         builder.AppendLine()
-            .AppendLine("**Local Tasks**");
+            .AppendLine(copy.LocalTasksHeading);
         if (taskList.Count == 0 && preparations.Count == 0)
         {
-            builder.AppendLine("- No Tasks or Preparations in this Project.");
+            builder.AppendLine(copy.NoTasksOrPreparations);
             return;
         }
 
@@ -462,13 +480,13 @@ internal sealed partial class ChatService
         }
     }
 
-    private static void AppendPendingDecisionsSection(StringBuilder builder, IReadOnlyList<ChatDecision> pending)
+    private static void AppendPendingDecisionsSection(StringBuilder builder, IReadOnlyList<ChatDecision> pending, ChatDigestCopy copy)
     {
         builder.AppendLine()
-            .AppendLine("**Pending Approvals**");
+            .AppendLine(copy.PendingApprovalsHeading);
         if (pending.Count == 0)
         {
-            builder.AppendLine("- None.");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"- {copy.NoneLabel}");
             return;
         }
 
@@ -477,6 +495,21 @@ internal sealed partial class ChatService
             builder.AppendLine(CultureInfo.InvariantCulture,
                 $"- [{decision.Kind} / {decision.State}] {decision.Title}");
         }
+    }
+
+    private static (string? SessionId, RuntimeKind? Runtime, string? ProfileDirectory) ResolveResumeSession(
+        IReadOnlyList<ChatMessage> visibleMessages)
+    {
+        for (var i = visibleMessages.Count - 1; i >= 0; i--)
+        {
+            var msg = visibleMessages[i];
+            if (msg.Runtime is { } runtime && !string.IsNullOrWhiteSpace(msg.SessionId))
+            {
+                return (msg.SessionId.Trim(), runtime, msg.ProfileDirectory);
+            }
+        }
+
+        return (null, null, null);
     }
 
     private bool MatchesActivityScope(AggregateChatScope scope, AgentActivityTarget target)

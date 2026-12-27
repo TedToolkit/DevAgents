@@ -248,7 +248,8 @@ internal sealed class TaskWorkflowSliceExecutor(
         ResolvedOutputLanguage outputLanguage,
         string? failureDigest,
         string? resumeSessionId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AgentSessionArchiveScope? sessionScope = null)
     {
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
         workflow = await stateStore.BeginAgentAttemptAsync(
@@ -268,6 +269,7 @@ internal sealed class TaskWorkflowSliceExecutor(
             roleAssignment,
             cancellationToken, resumeSessionId: resumeSessionId,
             archiveSessionAfterCompletion: false).ConfigureAwait(false);
+        sessionScope?.Track(result, worktreePath);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {
@@ -313,7 +315,8 @@ internal sealed class TaskWorkflowSliceExecutor(
         string wipPatchPath,
         TaskWorkflowProfile profile,
         string? resumeSessionId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AgentSessionArchiveScope? sessionScope = null)
     {
         var startedAt = time.GetUtcNow();
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
@@ -341,6 +344,7 @@ internal sealed class TaskWorkflowSliceExecutor(
             permit, prompt, progress, null, null, roleAssignment, cancellationToken,
             resumeSessionId: resumeSessionId,
             archiveSessionAfterCompletion: false).ConfigureAwait(false);
+        sessionScope?.Track(result, worktreePath);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {

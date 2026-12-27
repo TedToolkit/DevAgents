@@ -47,7 +47,7 @@ public readonly record struct AgentSessionRef(
         string? workingDirectory,
         string? profileDirectory = null)
     {
-        return TryCreate(result?.Runtime, result?.SessionId, workingDirectory, profileDirectory);
+        return TryCreate(result?.Runtime, result?.SessionId, workingDirectory, profileDirectory ?? result?.ProfileDirectory);
     }
 
     public static IReadOnlyList<AgentSessionRef> FromMessages(
@@ -62,7 +62,8 @@ public readonly record struct AgentSessionRef(
         }
 
         return messages
-            .Select(message => TryCreate(message.Runtime, message.SessionId, workingDirectory, profileDirectory))
+            .Select(message => TryCreate(
+                message.Runtime, message.SessionId, workingDirectory, message.ProfileDirectory ?? profileDirectory))
             .Where(session => session is not null)
             .Select(session => session!.Value)
             .ToArray();

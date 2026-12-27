@@ -1105,6 +1105,7 @@
     "ChatQuestionAnswerRequired": "Select or enter an answer for each question first.",
     "ChatFirstQuestion": "Already on the first question.",
     "ChatLastQuestion": "Already on the last question.",
-    "ChatNoActiveSession": "Start a Chat session first."
+    "ChatNoActiveSession": "Start a Chat session first.",
+    "ChatPendingDecisions": "このチャットセッションを終了する前に、保留中の提案を承認または却下してください。"
   }
 }

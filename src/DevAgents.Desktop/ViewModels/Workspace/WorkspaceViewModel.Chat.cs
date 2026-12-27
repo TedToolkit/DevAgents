@@ -42,29 +42,17 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseChat))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
-    [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
-    [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
-    [NotifyPropertyChangedFor(nameof(ShowPrepareIssueAction))]
-    [NotifyPropertyChangedFor(nameof(ShowReviseTaskAction))]
-    [NotifyPropertyChangedFor(nameof(ShowClarifyPreparationAction))]
     [NotifyPropertyChangedFor(nameof(ShowRetryPreparationAction))]
     [NotifyPropertyChangedFor(nameof(PreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasPreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(ClarifyPreparationDisabledReason))]
     public partial ChatContext? ChatScope { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseChat))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(ClarifyPreparationDisabledReason))]
     public partial AggregateChatScope? DiscussionScope { get; set; }
 
     [ObservableProperty]
@@ -76,13 +64,7 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
-    [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
-    [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(ClarifyPreparationDisabledReason))]
     public partial string Prompt { get; set; } = "";
 
     [ObservableProperty]
@@ -115,14 +97,8 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
-    [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
-    [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(ClarifyPreparationDisabledReason))]
     public partial bool IsChatBusy { get; set; }
 
     [ObservableProperty]
@@ -144,13 +120,13 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRevisingProposal))]
-    [NotifyPropertyChangedFor(nameof(CanPrepareIssue))]
-    [NotifyPropertyChangedFor(nameof(CanReviseTask))]
-    [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
-    [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
-    [NotifyPropertyChangedFor(nameof(ClarifyPreparationDisabledReason))]
     public partial string RevisionTargetTitle { get; set; } = "";
+
+    partial void OnChatDecisionsChanged(IReadOnlyList<ChatDecisionItem> value)
+    {
+        _ = value;
+        NotifyChatLifecycleChanged();
+    }
 
     partial void OnChatScopeChanged(ChatContext? value)
     {
@@ -191,30 +167,6 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool ShowPrepareIssueAction
-    {
-        get
-        {
-            return ChatScope is { PreparationId: null, TaskId: null, Project.Provider: RepositoryPlatform.GitHub, };
-        }
-    }
-
-    public bool ShowReviseTaskAction
-    {
-        get
-        {
-            return ChatScope?.TaskId is not null;
-        }
-    }
-
-    public bool ShowClarifyPreparationAction
-    {
-        get
-        {
-            return ChatScope?.PreparationId is not null;
-        }
-    }
-
     public bool ShowRetryPreparationAction
     {
         get
@@ -243,78 +195,6 @@ internal sealed partial class WorkspaceViewModel
             }
 
             return IsChatBusy ? Localization.Disabled.ChatBusy : Localization.Disabled.ChatEnterPrompt;
-        }
-    }
-
-    public bool CanPrepareIssue
-    {
-        get
-        {
-            return CanSendChat && !IsRevisingProposal && ChatScope?.PreparationId is null
-                && ChatScope?.Project.Provider == RepositoryPlatform.GitHub;
-        }
-    }
-
-    public string PrepareIssueDisabledReason
-    {
-        get
-        {
-            if (!CanSendChat)
-            {
-                return SendChatDisabledReason;
-            }
-
-            if (IsRevisingProposal)
-            {
-                return Localization.Disabled.ChatFinishRevision;
-            }
-
-            return Localization.Disabled.ChatGitHubProjectRequired;
-        }
-    }
-
-    public bool CanReviseTask
-    {
-        get
-        {
-            return CanSendChat && !IsRevisingProposal && ChatScope?.TaskId is not null;
-        }
-    }
-
-    public string ReviseTaskDisabledReason
-    {
-        get
-        {
-            if (!CanSendChat)
-            {
-                return SendChatDisabledReason;
-            }
-
-            return IsRevisingProposal ? Localization.Disabled.ChatFinishRevision : Localization.Disabled.ChatSelectTask;
-        }
-    }
-
-    public bool CanClarifyPreparation
-    {
-        get
-        {
-            return CanSendChat && !IsRevisingProposal && ChatScope?.PreparationId is not null
-                && Browser.SelectedPreparation?.Request.Status == PreparationStatus.NeedsInput;
-        }
-    }
-
-    public string ClarifyPreparationDisabledReason
-    {
-        get
-        {
-            if (!CanSendChat)
-            {
-                return SendChatDisabledReason;
-            }
-
-            return IsRevisingProposal
-                ? Localization.Disabled.ChatFinishRevision
-                : Localization.Disabled.PreparationNotWaitingForInput;
         }
     }
 
@@ -489,7 +369,6 @@ internal sealed partial class WorkspaceViewModel
         else if (property == nameof(Browser.SelectedPreparation))
         {
             OnPropertyChanged(nameof(CanOpenPreparationChat));
-            OnPropertyChanged(nameof(CanClarifyPreparation));
             OnPropertyChanged(nameof(PreparationQuestions));
             OnPropertyChanged(nameof(HasPreparationQuestions));
             OnPropertyChanged(nameof(HasChatContent));
@@ -800,9 +679,6 @@ internal sealed partial class WorkspaceViewModel
         PendingDecisions = PendingDecisions.Select(item => ToDecisionItem(item.Decision)).ToArray();
         OnPropertyChanged(nameof(InteractiveStatus));
         OnPropertyChanged(nameof(SendChatDisabledReason));
-        OnPropertyChanged(nameof(PrepareIssueDisabledReason));
-        OnPropertyChanged(nameof(ReviseTaskDisabledReason));
-        OnPropertyChanged(nameof(ClarifyPreparationDisabledReason));
     }
 
     private void SyncCurrentConversationBusyState()

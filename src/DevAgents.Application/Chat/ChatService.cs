@@ -258,7 +258,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
                 .ConfigureAwait(false);
             await AppendAsync(claim, context, Message("Issue Author", "An existing Issue covers the objective.", run.RunId,
                     modeId: owner.ModeId, runtime: run.Runtime, modelId: run.ModelId, reasoningEffort: run.ReasoningEffort,
-                    tokenUsage: run.TokenUsage, sessionId: run.SessionId),
+                    tokenUsage: run.TokenUsage, sessionId: run.SessionId, profileDirectory: run.ProfileDirectory),
                     cancellationToken)
                 .ConfigureAwait(false);
             return;
@@ -276,7 +276,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             .ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Issue Author", "The Issue draft is ready for owner review.", run.RunId,
                 modeId: owner.ModeId, runtime: run.Runtime, modelId: run.ModelId, reasoningEffort: run.ReasoningEffort,
-                tokenUsage: run.TokenUsage, sessionId: run.SessionId), cancellationToken)
+                tokenUsage: run.TokenUsage, sessionId: run.SessionId, profileDirectory: run.ProfileDirectory), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -314,10 +314,10 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private ChatMessage Message(string author, string text, string? runId = null, IReadOnlyList<ChatQuestion>? questions = null,
         ChatActionEvent? actionEvent = null, ChatModeId? modeId = null, ChatModeSwitchSuggestion? suggestedModeSwitch = null,
         bool isPresetTrigger = false, RuntimeKind? runtime = null, string? modelId = null, string? reasoningEffort = null,
-        AgentTokenUsage? tokenUsage = null, string? sessionId = null)
+        AgentTokenUsage? tokenUsage = null, string? sessionId = null, string? profileDirectory = null)
     {
         return new(Guid.NewGuid(), time.GetUtcNow(), author, text, runId, questions, actionEvent, modeId,
-            suggestedModeSwitch, isPresetTrigger, runtime, modelId, reasoningEffort, tokenUsage, sessionId);
+            suggestedModeSwitch, isPresetTrigger, runtime, modelId, reasoningEffort, tokenUsage, sessionId, profileDirectory);
     }
 
     private static string RecentHistory(IChatProjectClaim claim, ChatContext scope)

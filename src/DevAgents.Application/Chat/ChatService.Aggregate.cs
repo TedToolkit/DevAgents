@@ -133,9 +133,13 @@ internal sealed partial class ChatService
         await workspace.CheckAggregateChatTextAsync(prompt, cancellationToken).ConfigureAwait(false);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(settingsScope, AgentRole.Chat);
         var workingDirectory = store.GetAggregateWorkingDirectory();
+        var (resumeSessionId, resumeRuntime, resumeProfile) = ResolveResumeSession(claim.Data.VisibleMessages);
         var result = await agents.AnalyzeAsync(workingDirectory, prompt, null,
             ChatReplySchema.CreateSchema(), null,
-            cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment).ConfigureAwait(false);
+            cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment,
+            resumeSessionId: resumeSessionId,
+            resumeSessionRuntime: resumeRuntime,
+            resumeSessionProfileDirectory: resumeProfile).ConfigureAwait(false);
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
         {
             await agents.ArchiveSessionAsync(result, workingDirectory, CancellationToken.None).ConfigureAwait(false);
@@ -148,7 +152,8 @@ internal sealed partial class ChatService
         await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);
         await AppendAggregateAsync(claim, Message("Agent", replyText, result.RunId, questions,
             modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
-            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId),
+            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
+            profileDirectory: result.ProfileDirectory),
             cancellationToken).ConfigureAwait(false);
     }
 

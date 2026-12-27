@@ -499,13 +499,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         var (afterReviewWorkflow, reviewOutcome, nextReviewSessionId) = await ExecuteReviewStageAsync(
                             location.Value.WorkspaceId, projectStateId, project, checkout, worktree.WorktreePath,
                             candidateSha, task, workflow, reviewStage, profile, verificationSummary, diffStat, diffContent,
-                            outputLanguage, reviewSessionId, token).ConfigureAwait(false);
+                            outputLanguage, reviewSessionId, sessionScope, token).ConfigureAwait(false);
                         workflow = afterReviewWorkflow;
                         if (!string.IsNullOrWhiteSpace(nextReviewSessionId))
                         {
                             reviewSessionId = nextReviewSessionId;
-                            var revRuntime = reviewStage.Attempts.Count > 0 ? reviewStage.Attempts[^1].Runtime : null;
-                            sessionScope.Track(revRuntime, nextReviewSessionId, worktree.WorktreePath);
                         }
 
                         if (reviewOutcome.Action == ReviewRouteAction.SliceRework)
