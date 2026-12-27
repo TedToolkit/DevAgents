@@ -93,6 +93,7 @@ internal sealed class ChatModeServiceTests
         await Assert.That(workspace.Reads).IsEqualTo(readsBefore);
         await Assert.That(digestSnapshot.Messages.Count).IsEqualTo(2);
         await Assert.That(digestSnapshot.Messages[0].ModeId).IsEqualTo(ChatModeId.RecentDigest);
+        await Assert.That(digestSnapshot.Messages[0].IsPresetTrigger).IsTrue();
         await Assert.That(digestSnapshot.Messages[1].Author).IsEqualTo("Harness");
         await Assert.That(digestSnapshot.Messages[1].Text).Contains("Recent Activity Digest");
         await Assert.That(digestSnapshot.Messages[1].Text).Contains(createdTask.Current.Title);
@@ -209,12 +210,22 @@ internal sealed class ChatModeServiceTests
             "Agent",
             "Suggested switch",
             ModeId: ChatModeId.Ask,
-            SuggestedModeSwitch: new(ChatModeId.FollowUpIssue, "Separate scope", "Create follow-up"));
+            SuggestedModeSwitch: new(ChatModeId.FollowUpIssue, "Separate scope", "Create follow-up"),
+            IsPresetTrigger: true,
+            Runtime: RuntimeKind.Gemini,
+            ModelId: "gemini-2.5-pro",
+            ReasoningEffort: "high",
+            TokenUsage: new(120, 45, TotalTokens: 165));
         var json = JsonSerializer.Serialize([modern,], ChatJsonContext.Default.ChatMessageArray);
         var roundTrip = JsonSerializer.Deserialize(json, ChatJsonContext.Default.ChatMessageArray);
         await Assert.That(roundTrip).IsNotNull();
         await Assert.That(roundTrip![0].ModeId).IsEqualTo(ChatModeId.Ask);
         await Assert.That(roundTrip[0].SuggestedModeSwitch?.TargetMode).IsEqualTo(ChatModeId.FollowUpIssue);
+        await Assert.That(roundTrip[0].IsPresetTrigger).IsTrue();
+        await Assert.That(roundTrip[0].Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(roundTrip[0].ModelId).IsEqualTo("gemini-2.5-pro");
+        await Assert.That(roundTrip[0].ReasoningEffort).IsEqualTo("high");
+        await Assert.That(roundTrip[0].TokenUsage?.EffectiveTotal).IsEqualTo(165);
 
         const string legacyJson = """
             [

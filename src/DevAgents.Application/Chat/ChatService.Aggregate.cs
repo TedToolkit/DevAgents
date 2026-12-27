@@ -66,7 +66,8 @@ internal sealed partial class ChatService
         var claim = await store.ClaimAggregateAsync(scope, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
-            await AppendAggregateAsync(claim, Message("Owner", ownerText, modeId: mode), cancellationToken).ConfigureAwait(false);
+            await AppendAggregateAsync(claim, Message("Owner", ownerText, modeId: mode, isPresetTrigger: trimmed is null),
+                cancellationToken).ConfigureAwait(false);
             try
             {
                 if (mode == ChatModeId.RecentDigest)
@@ -149,7 +150,8 @@ internal sealed partial class ChatService
         var validSwitch = FilterAggregateModeSwitch(scope, mode, suggestedSwitch);
         await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);
         await AppendAggregateAsync(claim, Message("Agent", replyText, result.RunId, questions,
-            modeId: mode, suggestedModeSwitch: validSwitch), cancellationToken).ConfigureAwait(false);
+            modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
+            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage), cancellationToken).ConfigureAwait(false);
     }
 
     private static Task AppendAggregateAsync(IAggregateChatClaim claim, ChatMessage message, in CancellationToken cancellationToken)

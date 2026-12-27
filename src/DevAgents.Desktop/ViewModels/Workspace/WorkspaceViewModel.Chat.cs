@@ -920,12 +920,20 @@ internal sealed partial class WorkspaceViewModel
             var modeSwitch = index == ChatMessages.Count - 1 && !waiting
                 ? BuildModeSwitchSuggestionViewModel(message.SuggestedModeSwitch)
                 : null;
+            var presetLabel = message.IsPresetTrigger && message.ModeId is { } presetMode
+                ? LocalizeChatModeLabel(presetMode)
+                : null;
+            var presetIcon = message.IsPresetTrigger && message.ModeId is { } triggerMode
+                ? IconForChatMode(triggerMode)
+                : MaterialIconKind.LightningBoltOutline;
             items.Add(ChatMessageItem.FromMessage(
                 message,
                 questionChin: chin,
                 actionEventCard: actionCard,
                 modeBadgeLabel: modeBadge,
-                modeSwitchSuggestion: modeSwitch));
+                modeSwitchSuggestion: modeSwitch,
+                presetTriggerText: presetLabel,
+                presetTriggerIcon: presetIcon));
         }
 
         if (waiting && inFlight is not null)

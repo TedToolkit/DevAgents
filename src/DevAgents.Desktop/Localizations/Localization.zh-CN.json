@@ -195,7 +195,11 @@
     "FinishSessionTip": "完成并关闭当前对话",
     "ModeAuditSettings": "核查配置",
     "ModeAuditSettingsDesc": "核查继承与本地覆写配置",
-    "ModeAuditSettingsPlaceholder": "直接回车核查配置，或针对具体项提问…"
+    "ModeAuditSettingsPlaceholder": "直接回车核查配置，或针对具体项提问…",
+    "HarnessAvatarTip": "Harness · 本地确定性计算",
+    "ModeInstantLocalTip": "免打字 · 本地秒级运行（不消耗 AI 额度）",
+    "ModeInstantAiTip": "免打字 · 点击后立即由 AI 运行",
+    "ModeInteractiveTip": "交互对话 · 点击进入后输入你的问题或需求"
   },
   "StatusBar": {
     "BacklogTasks": "待办任务",

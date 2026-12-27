@@ -195,7 +195,11 @@
     "FinishSessionTip": "Finish and close this Chat session",
     "ModeAuditSettings": "Audit Settings",
     "ModeAuditSettingsDesc": "Check inherited vs. overridden settings",
-    "ModeAuditSettingsPlaceholder": "Press Enter to audit Settings, or ask a specific question…"
+    "ModeAuditSettingsPlaceholder": "Press Enter to audit Settings, or ask a specific question…",
+    "HarnessAvatarTip": "Harness · Local deterministic",
+    "ModeInstantLocalTip": "Instant local check — runs immediately with zero AI usage",
+    "ModeInstantAiTip": "Quick AI run — starts immediately without typing",
+    "ModeInteractiveTip": "Interactive chat — opens input box for your request"
   },
   "StatusBar": {
     "BacklogTasks": "Задачи в бэклоге",

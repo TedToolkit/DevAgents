@@ -88,9 +88,11 @@ internal sealed partial class WorkspaceViewModel
         _chatStore.ActiveSessions[key] = mode;
         _chatStore.Stopped.Remove(key);
         var rawText = textOverride ?? Prompt;
-        var displayText = string.IsNullOrWhiteSpace(rawText) ? LocalizeChatModeLabel(mode) : rawText.Trim();
+        var isPreset = string.IsNullOrWhiteSpace(rawText);
+        var displayText = isPreset ? LocalizeChatModeLabel(mode) : rawText!.Trim();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", displayText, ModeId: mode);
+        var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", displayText,
+            ModeId: mode, IsPresetTrigger: isPreset);
         var scopeTitle = DescribeAggregateTitle(scope);
         var label = DescribeAggregateProjectLabel(scope);
         _chatStore.InFlight[key] = new(cts, optimistic, DateTimeOffset.UtcNow,

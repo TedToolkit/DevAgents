@@ -50,4 +50,19 @@ internal sealed record ChatModeOptionItem(
             return Definition.SlashCommand;
         }
     }
+
+    public string TrailingIconTooltip
+    {
+        get
+        {
+            if (IsDeterministic)
+            {
+                return Localization.Chat.ModeInstantLocalTip;
+            }
+
+            return IsZeroTyping
+                ? Localization.Chat.ModeInstantAiTip
+                : Localization.Chat.ModeInteractiveTip;
+        }
+    }
 }

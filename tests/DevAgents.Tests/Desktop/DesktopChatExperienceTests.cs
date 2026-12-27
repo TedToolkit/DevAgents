@@ -441,7 +441,23 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.IsChatSessionActive).IsFalse();
             await Assert.That(model.AvailableChatModes.Select(item => item.Id).ToArray())
                 .IsEquivalentTo([ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.Ask, ChatModeId.DraftIssue,]);
+            await Assert.That(model.AvailableChatModes.All(item => !string.IsNullOrWhiteSpace(item.TrailingIconTooltip))).IsTrue();
             await Assert.That(model.CanSendChat).IsFalse();
+
+            var presetItem = DevAgents.Desktop.Models.ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Triage", ModeId: ChatModeId.BacklogTriage, IsPresetTrigger: true),
+                presetTriggerText: "Backlog Triage");
+            await Assert.That(presetItem.IsPresetTrigger).IsTrue();
+            await Assert.That(presetItem.IsOwner).IsFalse();
+            await Assert.That(presetItem.PresetTriggerLabel).IsEqualTo("Backlog Triage");
+
+            var agentItem = DevAgents.Desktop.Models.ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Done", Runtime: RuntimeKind.Codex,
+                    ModelId: "gpt-5.4", ReasoningEffort: "medium", TokenUsage: new(1000, 200, TotalTokens: 1200)));
+            await Assert.That(agentItem.HasRuntime).IsTrue();
+            await Assert.That(agentItem.ModelDisplayText).IsEqualTo("gpt-5.4 · medium");
+            await Assert.That(agentItem.HasTokens).IsTrue();
+            await Assert.That(agentItem.TokenText).IsEqualTo("1.2k");
 
             await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.RecentDigest).ConfigureAwait(true);
             await Assert.That(model.IsChatSessionActive).IsTrue();

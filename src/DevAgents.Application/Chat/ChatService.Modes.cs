@@ -53,7 +53,7 @@ internal sealed partial class ChatService
             }
 
             await workspace.CheckChatTextAsync(context, ownerText, cancellationToken).ConfigureAwait(false);
-            var owner = Message("Owner", ownerText, modeId: mode);
+            var owner = Message("Owner", ownerText, modeId: mode, isPresetTrigger: trimmed is null);
             await AppendAsync(claim, context, owner, cancellationToken).ConfigureAwait(false);
             try
             {
@@ -236,7 +236,8 @@ internal sealed partial class ChatService
         var validSwitch = FilterProjectModeSwitch(context, mode, suggestedSwitch);
         await workspace.CheckChatTextAsync(context, replyText, cancellationToken).ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Agent", replyText, result.RunId, questions,
-            modeId: mode, suggestedModeSwitch: validSwitch), cancellationToken).ConfigureAwait(false);
+            modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
+            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage), cancellationToken).ConfigureAwait(false);
         await AgentActivityPublisher.TryPublishAsync(
             activity,
             AgentActivityRole.Architect,

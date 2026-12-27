@@ -269,7 +269,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         await PublishPendingProposalAsync(context, decision, AgentActivityRole.Architect, cancellationToken)
             .ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Issue Author", "The Issue draft is ready for owner review.", run.RunId,
-                modeId: owner.ModeId), cancellationToken)
+                modeId: owner.ModeId, runtime: run.Runtime, modelId: run.ModelId, reasoningEffort: run.ReasoningEffort,
+                tokenUsage: run.TokenUsage), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -293,7 +294,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         await PublishPendingProposalAsync(context, decision, AgentActivityRole.Planner, cancellationToken)
             .ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Planner", "The revised Task definition is ready for owner review.", draft.Attempt.RunId,
-            modeId: owner.ModeId), cancellationToken).ConfigureAwait(false);
+            modeId: owner.ModeId, runtime: draft.Attempt.Runtime, modelId: draft.Attempt.ModelId,
+            reasoningEffort: draft.Attempt.ReasoningEffort), cancellationToken).ConfigureAwait(false);
     }
 
     private DevAgents.Agents.ResolvedOutputLanguage ResolveChatLanguage()
@@ -304,9 +306,12 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     }
 
     private ChatMessage Message(string author, string text, string? runId = null, IReadOnlyList<ChatQuestion>? questions = null,
-        ChatActionEvent? actionEvent = null, ChatModeId? modeId = null, ChatModeSwitchSuggestion? suggestedModeSwitch = null)
+        ChatActionEvent? actionEvent = null, ChatModeId? modeId = null, ChatModeSwitchSuggestion? suggestedModeSwitch = null,
+        bool isPresetTrigger = false, RuntimeKind? runtime = null, string? modelId = null, string? reasoningEffort = null,
+        AgentTokenUsage? tokenUsage = null)
     {
-        return new(Guid.NewGuid(), time.GetUtcNow(), author, text, runId, questions, actionEvent, modeId, suggestedModeSwitch);
+        return new(Guid.NewGuid(), time.GetUtcNow(), author, text, runId, questions, actionEvent, modeId,
+            suggestedModeSwitch, isPresetTrigger, runtime, modelId, reasoningEffort, tokenUsage);
     }
 
     private static string RecentHistory(IChatProjectClaim claim, ChatContext scope)
