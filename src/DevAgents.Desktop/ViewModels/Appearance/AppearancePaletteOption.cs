@@ -20,18 +20,18 @@ internal sealed partial class AppearancePaletteOption : ObservableObject
         AppearancePalette value,
         string label,
         bool isSelected,
-        ThemePalettePreview preview)
+        in ThemePalettePreview preview)
     {
         Value = value;
         Label = label;
         IsSelected = isSelected;
-        CanvasBrush = new(preview.Canvas.Color);
-        PanelBrush = new(preview.Panel.Color);
-        PrimaryBrush = new(preview.Primary.Color);
-        WorkspaceBrush = new(preview.WorkspaceIcon.Color);
-        ExecutionBrush = new(preview.ExecutionIcon.Color);
-        AiBrush = new(preview.AiIcon.Color);
-        GitBrush = new(preview.GitIcon.Color);
+        CanvasBrush = new(preview.Canvas);
+        PanelBrush = new(preview.Panel);
+        PrimaryBrush = new(preview.Primary);
+        WorkspaceBrush = new(preview.WorkspaceIcon);
+        ExecutionBrush = new(preview.ExecutionIcon);
+        AiBrush = new(preview.AiIcon);
+        GitBrush = new(preview.GitIcon);
     }
 
     public AppearancePalette Value { get; }
@@ -56,25 +56,36 @@ internal sealed partial class AppearancePaletteOption : ObservableObject
 
     public SolidColorBrush GitBrush { get; }
 
-    public void Update(string label, bool isSelected, ThemePalettePreview preview)
+    public void Update(string label, bool isSelected, in ThemePalettePreview preview)
     {
         if (!string.Equals(Label, label, StringComparison.Ordinal))
         {
             Label = label;
         }
 
-        if (IsSelected != isSelected)
+        SetSelection(isSelected);
+        UpdatePreview(in preview);
+    }
+
+    public void SetSelection(bool isSelected)
+    {
+        if (IsSelected == isSelected)
         {
-            IsSelected = isSelected;
+            return;
         }
 
-        UpdateColor(CanvasBrush, preview.Canvas.Color);
-        UpdateColor(PanelBrush, preview.Panel.Color);
-        UpdateColor(PrimaryBrush, preview.Primary.Color);
-        UpdateColor(WorkspaceBrush, preview.WorkspaceIcon.Color);
-        UpdateColor(ExecutionBrush, preview.ExecutionIcon.Color);
-        UpdateColor(AiBrush, preview.AiIcon.Color);
-        UpdateColor(GitBrush, preview.GitIcon.Color);
+        IsSelected = isSelected;
+    }
+
+    public void UpdatePreview(in ThemePalettePreview preview)
+    {
+        UpdateColor(CanvasBrush, preview.Canvas);
+        UpdateColor(PanelBrush, preview.Panel);
+        UpdateColor(PrimaryBrush, preview.Primary);
+        UpdateColor(WorkspaceBrush, preview.WorkspaceIcon);
+        UpdateColor(ExecutionBrush, preview.ExecutionIcon);
+        UpdateColor(AiBrush, preview.AiIcon);
+        UpdateColor(GitBrush, preview.GitIcon);
     }
 
     private static void UpdateColor(SolidColorBrush target, in Color color)

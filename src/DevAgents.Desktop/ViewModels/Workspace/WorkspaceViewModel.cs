@@ -323,6 +323,16 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private AppearancePaletteOption[]? _paletteOptionsCache;
 
+    private bool? _lastPalettePreviewIsDark;
+
+    private string? _lastPalettePreviewCulture;
+
+    private CustomThemePalette? _lastPalettePreviewCustomTheme;
+
+    private int _appearanceSaveVersion;
+
+    private AppearancePreference? _pendingPreference;
+
     private bool _customGroupsBuilt;
 
     private bool _suppressCustomGroupRebuild;
@@ -701,7 +711,15 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private void AppearanceChanged(object? sender, AppearanceStateChangedEventArgs args)
     {
-        Dispatcher.UIThread.Post(() => ApplyAppearanceState(args.State));
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_pendingPreference is { } pending && !Equals(args.State.Preference, pending))
+            {
+                return;
+            }
+
+            ApplyAppearanceState(args.State);
+        });
     }
 
     private void ApplyAppearanceState(AppearanceSettingsState state)
@@ -858,6 +876,25 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         bool isDark,
         CustomThemePalette? customTheme)
     {
+        if (_paletteOptionsCache is not null
+            && _lastPalettePreviewIsDark == isDark
+            && string.Equals(_lastPalettePreviewCulture, _lastOptionsCulture, StringComparison.Ordinal))
+        {
+            foreach (var option in _paletteOptionsCache)
+            {
+                option.SetSelection(option.Value == selected);
+            }
+
+            if (!Equals(_lastPalettePreviewCustomTheme, customTheme))
+            {
+                _paletteOptionsCache[^1].UpdatePreview(
+                    DesktopThemePalettes.GetPreview(AppearancePalette.Custom, isDark, customTheme));
+                _lastPalettePreviewCustomTheme = customTheme;
+            }
+
+            return;
+        }
+
         (AppearancePalette Palette, string Label)[] entries =
         [
             (AppearancePalette.Slate, Localization.Appearance.PaletteSlate),
@@ -881,15 +918,20 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
             _paletteOptionsCache = created;
             PaletteOptions = created;
-            return;
+        }
+        else
+        {
+            for (var i = 0; i < entries.Length; i++)
+            {
+                var (palette, label) = entries[i];
+                var preview = DesktopThemePalettes.GetPreview(palette, isDark, customTheme);
+                _paletteOptionsCache[i].Update(label, palette == selected, preview);
+            }
         }
 
-        for (var i = 0; i < entries.Length; i++)
-        {
-            var (palette, label) = entries[i];
-            var preview = DesktopThemePalettes.GetPreview(palette, isDark, customTheme);
-            _paletteOptionsCache[i].Update(label, palette == selected, preview);
-        }
+        _lastPalettePreviewIsDark = isDark;
+        _lastPalettePreviewCulture = _lastOptionsCulture;
+        _lastPalettePreviewCustomTheme = customTheme;
     }
 
     private void RebuildCustomColorGroups()
@@ -983,10 +1025,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             }
         }
 
-        UpdatePaletteOptionsInPlace(
-            SelectedPalette,
-            ResolveIsDark(SelectedTheme?.Value ?? _appearance.State.Preference.Theme),
-            _customTheme);
+        if (_paletteOptionsCache is { Length: > 0, })
+        {
+            var isDark = ResolveIsDark(SelectedTheme?.Value ?? _appearance.State.Preference.Theme);
+            _paletteOptionsCache[^1].UpdatePreview(
+                DesktopThemePalettes.GetPreview(AppearancePalette.Custom, isDark, _customTheme));
+            _lastPalettePreviewCustomTheme = _customTheme;
+        }
 
         if (!persist)
         {
@@ -1014,21 +1059,33 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             IsAppearanceBusy = true;
         }
 
+        var saveVersion = ++_appearanceSaveVersion;
+        var preference = new AppearancePreference(language, theme, palette, customTheme);
+        _pendingPreference = preference;
         try
         {
-            var state = await _appearance.SetPreferenceAsync(
-                    new AppearancePreference(language, theme, palette, customTheme),
-                    CancellationToken.None)
+            var state = await Task.Run(
+                    () => _appearance.SetPreferenceAsync(preference, CancellationToken.None))
                 .ConfigureAwait(true);
+            if (saveVersion != _appearanceSaveVersion)
+            {
+                return;
+            }
+
+            _pendingPreference = null;
             ApplyAppearanceState(state);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
         {
-            AppearanceStatus = exception.Message;
+            if (saveVersion == _appearanceSaveVersion)
+            {
+                _pendingPreference = null;
+                AppearanceStatus = exception.Message;
+            }
         }
         finally
         {
-            if (markBusy)
+            if (markBusy && saveVersion == _appearanceSaveVersion)
             {
                 IsAppearanceBusy = false;
             }

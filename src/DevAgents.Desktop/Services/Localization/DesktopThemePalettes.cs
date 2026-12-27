@@ -15,949 +15,91 @@ using Avalonia.Styling;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 
-using SukiUI;
-using SukiUI.Models;
-
 namespace DevAgents.Desktop.Services;
 
 internal static class DesktopThemePalettes
 {
     private const string MARKER_KEY = "__DevAgentsThemePaletteDictionary";
 
-    private static readonly ConditionalWeakTable<Avalonia.Application, LiveThemeHost> _hosts = [];
+    private const int SLOT_SURFACE_PANEL = 0;
+
+    private const int SLOT_SURFACE_CANVAS = 1;
+
+    private const int SLOT_ACTION_PRIMARY = 25;
+
+    private const int SLOT_ICON_WORKSPACE = 56;
+
+    private const int SLOT_ICON_EXECUTION = 58;
+
+    private const int SLOT_ICON_AI = 59;
+
+    private const int SLOT_ICON_GIT = 60;
 
     private sealed class LiveThemeHost(
         ResourceDictionary root,
-        Dictionary<string, SolidColorBrush> lightBrushes,
-        Dictionary<string, SolidColorBrush> darkBrushes)
+        SolidColorBrush[] lightBrushes,
+        SolidColorBrush[] darkBrushes)
     {
         public ResourceDictionary Root { get; } = root;
 
-        public Dictionary<string, SolidColorBrush> LightBrushes { get; } = lightBrushes;
+        public SolidColorBrush[] LightBrushes { get; } = lightBrushes;
 
-        public Dictionary<string, SolidColorBrush> DarkBrushes { get; } = darkBrushes;
+        public SolidColorBrush[] DarkBrushes { get; } = darkBrushes;
 
-        public string? LastSukiName { get; set; }
+        public AppearancePalette? LastPalette { get; set; }
 
-        public Color? LastSukiPrimary { get; set; }
+        public CustomThemePalette? LastCustomTheme { get; set; }
 
-        public Color? LastSukiAccent { get; set; }
+        public bool IsDirty { get; set; }
     }
 
-    private sealed record PaletteDefinition(
-        string SukiName,
-        string SukiPrimary,
-        string SukiAccent,
-        PaletteVariant Light,
-        PaletteVariant Dark);
+    private sealed class CachedPalette(PaletteSeed lightSeed, PaletteSeed darkSeed)
+    {
+        public Color[] Light { get; } = ExpandSeed(lightSeed, isDark: false);
 
-    private sealed record PaletteVariant(
-        string SurfacePanel,
-        string SurfaceCanvas,
-        string SurfaceRaised,
-        string SurfaceInset,
-        string SurfaceBadge,
-        string SurfaceHover,
-        string SurfaceFooter,
-        string SurfaceSelected,
-        string InputSurface,
-        string InputSurfaceHover,
-        string InputSurfaceDisabled,
-        string InputBorder,
-        string InputBorderHover,
-        string InputBorderFocus,
-        string PopupSurface,
-        string PopupBorder,
-        string BorderSelection,
+        public Color[] Dark { get; } = ExpandSeed(darkSeed, isDark: true);
+
+        public ThemePalettePreview LightPreview { get; } = BuildPreview(ExpandSeed(lightSeed, isDark: false));
+
+        public ThemePalettePreview DarkPreview { get; } = BuildPreview(ExpandSeed(darkSeed, isDark: true));
+    }
+
+    private sealed record PaletteSeed(
+        string Panel,
+        string Canvas,
+        string Raised,
+        string Inset,
+        string Hover,
+        string Selected,
         string BorderOutline,
-        string BorderDivider,
+        string BorderSelection,
         string GraphEdge,
         string TextMuted,
         string TextSecondary,
         string TextPrimary,
         string TextHeading,
-        string TextDanger,
         string ActionPrimary,
-        string ActionPrimaryHover,
         string ActionDanger,
-        string ActionDangerHover,
-        string ActionForeground,
-        string PrimarySplitDivider,
         string Link,
         string AccentText,
-        string TextSelection,
-        string TextSelectionForeground,
-        string AnnotationHighlight,
-        string AnnotationQuoteBorder,
         string StatusInfo,
         string StatusSuccess,
         string StatusWarning,
         string StatusDanger,
-        string StatusNeutral,
         string StatusCredits,
-        string ActivityStateInfoSurface,
-        string ActivityStateInfoBorder,
-        string ActivityStateSuccessSurface,
-        string ActivityStateSuccessBorder,
-        string ActivityStateWarningSurface,
-        string ActivityStateWarningBorder,
-        string ActivityStateDangerSurface,
-        string ActivityStateDangerBorder,
-        string UsageTrack,
-        string UsageUnavailable,
-        string UsageWash,
-        string UsageCreditsTrack,
-        string UsageCutout,
-        string IconCategoryWorkspace,
-        string IconCategoryCode,
-        string IconCategoryExecution,
-        string IconCategoryAi,
-        string IconCategoryGit,
-        string IconCategoryDanger,
+        string IconWorkspace,
+        string IconCode,
+        string IconExecution,
+        string IconAi,
+        string IconGit,
+        string IconDanger,
         string BrandCodex,
         string BrandClaude,
         string BrandGemini,
         string BrandAcp);
 
-    private static readonly Dictionary<AppearancePalette, PaletteDefinition> _palettes = new()
-    {
-        [AppearancePalette.Slate] = new(
-                "DevAgents.Slate",
-                "#2563D5",
-                "#3B82F6",
-                Light: new(
-                    SurfacePanel: "#FFFFFF",
-                    SurfaceCanvas: "#F4F6FA",
-                    SurfaceRaised: "#F8FAFD",
-                    SurfaceInset: "#F0F4FA",
-                    SurfaceBadge: "#EDF3F9",
-                    SurfaceHover: "#E4E8EF",
-                    SurfaceFooter: "#E9EFF8",
-                    SurfaceSelected: "#EAF0FD",
-                    InputSurface: "#FFFFFF",
-                    InputSurfaceHover: "#FAFBFD",
-                    InputSurfaceDisabled: "#F0F4FA",
-                    InputBorder: "#D5DFEC",
-                    InputBorderHover: "#9FB4CF",
-                    InputBorderFocus: "#2563D5",
-                    PopupSurface: "#FFFFFF",
-                    PopupBorder: "#DAE2EE",
-                    BorderSelection: "#DCE8FC",
-                    BorderOutline: "#DAE2EE",
-                    BorderDivider: "#E6EBF3",
-                    GraphEdge: "#94A3B8",
-                    TextMuted: "#65758B",
-                    TextSecondary: "#53677F",
-                    TextPrimary: "#334762",
-                    TextHeading: "#26364D",
-                    TextDanger: "#AD4141",
-                    ActionPrimary: "#2563D5",
-                    ActionPrimaryHover: "#1D4ED8",
-                    ActionDanger: "#B63838",
-                    ActionDangerHover: "#991B1B",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#3769B9",
-                    AccentText: "#2458B8",
-                    TextSelection: "#BBD6FE",
-                    TextSelectionForeground: "#111827",
-                    AnnotationHighlight: "#58FFDD4F",
-                    AnnotationQuoteBorder: "#D9A326",
-                    StatusInfo: "#2563D5",
-                    StatusSuccess: "#15803D",
-                    StatusWarning: "#A16207",
-                    StatusDanger: "#B63838",
-                    StatusNeutral: "#65758B",
-                    StatusCredits: "#7C3AED",
-                    ActivityStateInfoSurface: "#142563D5",
-                    ActivityStateInfoBorder: "#402563D5",
-                    ActivityStateSuccessSurface: "#1415803D",
-                    ActivityStateSuccessBorder: "#4015803D",
-                    ActivityStateWarningSurface: "#18A16207",
-                    ActivityStateWarningBorder: "#48A16207",
-                    ActivityStateDangerSurface: "#14B63838",
-                    ActivityStateDangerBorder: "#40B63838",
-                    UsageTrack: "#4865758B",
-                    UsageUnavailable: "#9665758B",
-                    UsageWash: "#12DC2626",
-                    UsageCreditsTrack: "#407C3AED",
-                    UsageCutout: "#F8FAFC",
-                    IconCategoryWorkspace: "#C66A1D",
-                    IconCategoryCode: "#3465B8",
-                    IconCategoryExecution: "#237A57",
-                    IconCategoryAi: "#6D54C4",
-                    IconCategoryGit: "#1F7A8C",
-                    IconCategoryDanger: "#B84747",
-                    BrandCodex: "#1D7F68",
-                    BrandClaude: "#C4633E",
-                    BrandGemini: "#3B6ED8",
-                    BrandAcp: "#6D54C4"),
-                Dark: new(
-                    SurfacePanel: "#222936",
-                    SurfaceCanvas: "#191F29",
-                    SurfaceRaised: "#212A38",
-                    SurfaceInset: "#293444",
-                    SurfaceBadge: "#29384D",
-                    SurfaceHover: "#29384D",
-                    SurfaceFooter: "#263141",
-                    SurfaceSelected: "#293E5A",
-                    InputSurface: "#1D2430",
-                    InputSurfaceHover: "#212938",
-                    InputSurfaceDisabled: "#191F29",
-                    InputBorder: "#3D4B5E",
-                    InputBorderHover: "#5A6E88",
-                    InputBorderFocus: "#60A5FA",
-                    PopupSurface: "#222936",
-                    PopupBorder: "#3D4B5E",
-                    BorderSelection: "#324D75",
-                    BorderOutline: "#3D4B5E",
-                    BorderDivider: "#344153",
-                    GraphEdge: "#64748B",
-                    TextMuted: "#AEBBD0",
-                    TextSecondary: "#B4C3D8",
-                    TextPrimary: "#D0DBEE",
-                    TextHeading: "#E3EBFA",
-                    TextDanger: "#FF9898",
-                    ActionPrimary: "#2563D5",
-                    ActionPrimaryHover: "#3B74E3",
-                    ActionDanger: "#B63838",
-                    ActionDangerHover: "#CC4646",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#8AB8FF",
-                    AccentText: "#94BFFF",
-                    TextSelection: "#2E5AA8",
-                    TextSelectionForeground: "#FFFFFF",
-                    AnnotationHighlight: "#4DD9A326",
-                    AnnotationQuoteBorder: "#E4C24D",
-                    StatusInfo: "#60A5FA",
-                    StatusSuccess: "#4ADE80",
-                    StatusWarning: "#FACC15",
-                    StatusDanger: "#F87171",
-                    StatusNeutral: "#94A3B8",
-                    StatusCredits: "#A78BFA",
-                    ActivityStateInfoSurface: "#2460A5FA",
-                    ActivityStateInfoBorder: "#5560A5FA",
-                    ActivityStateSuccessSurface: "#224ADE80",
-                    ActivityStateSuccessBorder: "#504ADE80",
-                    ActivityStateWarningSurface: "#24FACC15",
-                    ActivityStateWarningBorder: "#55FACC15",
-                    ActivityStateDangerSurface: "#24F87171",
-                    ActivityStateDangerBorder: "#55F87171",
-                    UsageTrack: "#58AEBBD0",
-                    UsageUnavailable: "#91AEBBD0",
-                    UsageWash: "#14F87171",
-                    UsageCreditsTrack: "#48A78BFA",
-                    UsageCutout: "#161B22",
-                    IconCategoryWorkspace: "#E59B56",
-                    IconCategoryCode: "#6EA5F5",
-                    IconCategoryExecution: "#5BC795",
-                    IconCategoryAi: "#A994F5",
-                    IconCategoryGit: "#52BFD1",
-                    IconCategoryDanger: "#E87C7C",
-                    BrandCodex: "#58C8AE",
-                    BrandClaude: "#E89674",
-                    BrandGemini: "#7BA8FA",
-                    BrandAcp: "#A994F5")),
-
-        [AppearancePalette.Neutral] = new(
-                "DevAgents.Neutral",
-                "#4772B3",
-                "#E68A3E",
-                Light: new(
-                    SurfacePanel: "#FFFFFF",
-                    SurfaceCanvas: "#F2F2F2",
-                    SurfaceRaised: "#F7F7F7",
-                    SurfaceInset: "#EBEBEB",
-                    SurfaceBadge: "#E6E6E6",
-                    SurfaceHover: "#E0E0E0",
-                    SurfaceFooter: "#E6E6E6",
-                    SurfaceSelected: "#E3EBF6",
-                    InputSurface: "#FFFFFF",
-                    InputSurfaceHover: "#FAFAFA",
-                    InputSurfaceDisabled: "#EBEBEB",
-                    InputBorder: "#D0D0D0",
-                    InputBorderHover: "#A8A8A8",
-                    InputBorderFocus: "#4772B3",
-                    PopupSurface: "#FFFFFF",
-                    PopupBorder: "#D4D4D4",
-                    BorderSelection: "#C5D7F2",
-                    BorderOutline: "#D6D6D6",
-                    BorderDivider: "#E3E3E3",
-                    GraphEdge: "#8C8C8C",
-                    TextMuted: "#686868",
-                    TextSecondary: "#525252",
-                    TextPrimary: "#2B2B2B",
-                    TextHeading: "#1A1A1A",
-                    TextDanger: "#B33E3E",
-                    ActionPrimary: "#4772B3",
-                    ActionPrimaryHover: "#395D94",
-                    ActionDanger: "#B33E3E",
-                    ActionDangerHover: "#942E2E",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#3B66A8",
-                    AccentText: "#355C99",
-                    TextSelection: "#C4D9F7",
-                    TextSelectionForeground: "#1A1A1A",
-                    AnnotationHighlight: "#58F2CA46",
-                    AnnotationQuoteBorder: "#C88A24",
-                    StatusInfo: "#3B6FB6",
-                    StatusSuccess: "#2B7A4B",
-                    StatusWarning: "#A46418",
-                    StatusDanger: "#B33E3E",
-                    StatusNeutral: "#686868",
-                    StatusCredits: "#7A52B8",
-                    ActivityStateInfoSurface: "#143B6FB6",
-                    ActivityStateInfoBorder: "#403B6FB6",
-                    ActivityStateSuccessSurface: "#142B7A4B",
-                    ActivityStateSuccessBorder: "#402B7A4B",
-                    ActivityStateWarningSurface: "#18A46418",
-                    ActivityStateWarningBorder: "#48A46418",
-                    ActivityStateDangerSurface: "#14B33E3E",
-                    ActivityStateDangerBorder: "#40B33E3E",
-                    UsageTrack: "#48686868",
-                    UsageUnavailable: "#96686868",
-                    UsageWash: "#12B33E3E",
-                    UsageCreditsTrack: "#407A52B8",
-                    UsageCutout: "#F7F7F7",
-                    IconCategoryWorkspace: "#C96E24",
-                    IconCategoryCode: "#3B6FB6",
-                    IconCategoryExecution: "#2D8054",
-                    IconCategoryAi: "#7654B8",
-                    IconCategoryGit: "#267A8C",
-                    IconCategoryDanger: "#B84747",
-                    BrandCodex: "#267D67",
-                    BrandClaude: "#C2613C",
-                    BrandGemini: "#3B6FB6",
-                    BrandAcp: "#7654B8"),
-                Dark: new(
-                    SurfacePanel: "#2D2D2D",
-                    SurfaceCanvas: "#232323",
-                    SurfaceRaised: "#333333",
-                    SurfaceInset: "#383838",
-                    SurfaceBadge: "#3D3D3D",
-                    SurfaceHover: "#404040",
-                    SurfaceFooter: "#292929",
-                    SurfaceSelected: "#34465F",
-                    InputSurface: "#262626",
-                    InputSurfaceHover: "#2E2E2E",
-                    InputSurfaceDisabled: "#232323",
-                    InputBorder: "#474747",
-                    InputBorderHover: "#616161",
-                    InputBorderFocus: "#6D9BE0",
-                    PopupSurface: "#2D2D2D",
-                    PopupBorder: "#4A4A4A",
-                    BorderSelection: "#4772B3",
-                    BorderOutline: "#444444",
-                    BorderDivider: "#3B3B3B",
-                    GraphEdge: "#7A7A7A",
-                    TextMuted: "#9E9E9E",
-                    TextSecondary: "#BDBDBD",
-                    TextPrimary: "#E0E0E0",
-                    TextHeading: "#F2F2F2",
-                    TextDanger: "#F08C8C",
-                    ActionPrimary: "#4772B3",
-                    ActionPrimaryHover: "#5683C7",
-                    ActionDanger: "#B84747",
-                    ActionDangerHover: "#CC5656",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#7CA8EB",
-                    AccentText: "#8BB5F5",
-                    TextSelection: "#385A8F",
-                    TextSelectionForeground: "#FFFFFF",
-                    AnnotationHighlight: "#4DD99B26",
-                    AnnotationQuoteBorder: "#E5AF4A",
-                    StatusInfo: "#6D9BE0",
-                    StatusSuccess: "#5EC486",
-                    StatusWarning: "#E8BA4A",
-                    StatusDanger: "#E87676",
-                    StatusNeutral: "#9E9E9E",
-                    StatusCredits: "#A68CE8",
-                    ActivityStateInfoSurface: "#246D9BE0",
-                    ActivityStateInfoBorder: "#556D9BE0",
-                    ActivityStateSuccessSurface: "#225EC486",
-                    ActivityStateSuccessBorder: "#505EC486",
-                    ActivityStateWarningSurface: "#24E8BA4A",
-                    ActivityStateWarningBorder: "#55E8BA4A",
-                    ActivityStateDangerSurface: "#24E87676",
-                    ActivityStateDangerBorder: "#55E87676",
-                    UsageTrack: "#589E9E9E",
-                    UsageUnavailable: "#919E9E9E",
-                    UsageWash: "#14E87676",
-                    UsageCreditsTrack: "#48A68CE8",
-                    UsageCutout: "#232323",
-                    IconCategoryWorkspace: "#E69B56",
-                    IconCategoryCode: "#6D9BE0",
-                    IconCategoryExecution: "#5EC486",
-                    IconCategoryAi: "#A68CE8",
-                    IconCategoryGit: "#54B9CC",
-                    IconCategoryDanger: "#E87676",
-                    BrandCodex: "#59C2A8",
-                    BrandClaude: "#E39171",
-                    BrandGemini: "#76A4EB",
-                    BrandAcp: "#A68CE8")),
-
-        [AppearancePalette.Catppuccin] = new(
-                "DevAgents.Catppuccin",
-                "#5B73E8",
-                "#8839EF",
-                Light: new(
-                    SurfacePanel: "#EFF1F5",
-                    SurfaceCanvas: "#E6E9EF",
-                    SurfaceRaised: "#F5F7FA",
-                    SurfaceInset: "#DCE0E8",
-                    SurfaceBadge: "#D5DAE4",
-                    SurfaceHover: "#CCD0DA",
-                    SurfaceFooter: "#DCE0E8",
-                    SurfaceSelected: "#DCE2F7",
-                    InputSurface: "#FFFFFF",
-                    InputSurfaceHover: "#F7F8FB",
-                    InputSurfaceDisabled: "#DCE0E8",
-                    InputBorder: "#BCC0CC",
-                    InputBorderHover: "#9CA0B0",
-                    InputBorderFocus: "#1E66F5",
-                    PopupSurface: "#EFF1F5",
-                    PopupBorder: "#BCC0CC",
-                    BorderSelection: "#B8C7F5",
-                    BorderOutline: "#C5C9D4",
-                    BorderDivider: "#D5D9E2",
-                    GraphEdge: "#8C8FA1",
-                    TextMuted: "#6C6F85",
-                    TextSecondary: "#5C5F77",
-                    TextPrimary: "#4C4F69",
-                    TextHeading: "#2E3147",
-                    TextDanger: "#D20F39",
-                    ActionPrimary: "#1E66F5",
-                    ActionPrimaryHover: "#1754D1",
-                    ActionDanger: "#D20F39",
-                    ActionDangerHover: "#B00C2E",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#1E66F5",
-                    AccentText: "#1E66F5",
-                    TextSelection: "#BAC8F7",
-                    TextSelectionForeground: "#2E3147",
-                    AnnotationHighlight: "#58DF8E1D",
-                    AnnotationQuoteBorder: "#DF8E1D",
-                    StatusInfo: "#1E66F5",
-                    StatusSuccess: "#40A02B",
-                    StatusWarning: "#DF8E1D",
-                    StatusDanger: "#D20F39",
-                    StatusNeutral: "#6C6F85",
-                    StatusCredits: "#8839EF",
-                    ActivityStateInfoSurface: "#141E66F5",
-                    ActivityStateInfoBorder: "#401E66F5",
-                    ActivityStateSuccessSurface: "#1440A02B",
-                    ActivityStateSuccessBorder: "#4040A02B",
-                    ActivityStateWarningSurface: "#18DF8E1D",
-                    ActivityStateWarningBorder: "#48DF8E1D",
-                    ActivityStateDangerSurface: "#14D20F39",
-                    ActivityStateDangerBorder: "#40D20F39",
-                    UsageTrack: "#486C6F85",
-                    UsageUnavailable: "#966C6F85",
-                    UsageWash: "#12D20F39",
-                    UsageCreditsTrack: "#408839EF",
-                    UsageCutout: "#EFF1F5",
-                    IconCategoryWorkspace: "#DF8E1D",
-                    IconCategoryCode: "#1E66F5",
-                    IconCategoryExecution: "#40A02B",
-                    IconCategoryAi: "#8839EF",
-                    IconCategoryGit: "#179299",
-                    IconCategoryDanger: "#D20F39",
-                    BrandCodex: "#179299",
-                    BrandClaude: "#FE640B",
-                    BrandGemini: "#1E66F5",
-                    BrandAcp: "#8839EF"),
-                Dark: new(
-                    SurfacePanel: "#1E1E2E",
-                    SurfaceCanvas: "#181825",
-                    SurfaceRaised: "#242436",
-                    SurfaceInset: "#2A2B3D",
-                    SurfaceBadge: "#313244",
-                    SurfaceHover: "#313244",
-                    SurfaceFooter: "#1E1E2E",
-                    SurfaceSelected: "#2E3554",
-                    InputSurface: "#181825",
-                    InputSurfaceHover: "#222336",
-                    InputSurfaceDisabled: "#14141F",
-                    InputBorder: "#45475A",
-                    InputBorderHover: "#585B70",
-                    InputBorderFocus: "#89B4FA",
-                    PopupSurface: "#1E1E2E",
-                    PopupBorder: "#45475A",
-                    BorderSelection: "#495B96",
-                    BorderOutline: "#3B3D52",
-                    BorderDivider: "#313244",
-                    GraphEdge: "#6C7086",
-                    TextMuted: "#9399B2",
-                    TextSecondary: "#BAC2DE",
-                    TextPrimary: "#CDD6F4",
-                    TextHeading: "#EAEFFA",
-                    TextDanger: "#F38BA8",
-                    ActionPrimary: "#5B73E8",
-                    ActionPrimaryHover: "#7287F0",
-                    ActionDanger: "#D24A6B",
-                    ActionDangerHover: "#E35D7D",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#89B4FA",
-                    AccentText: "#9EC2FC",
-                    TextSelection: "#3A4B82",
-                    TextSelectionForeground: "#FFFFFF",
-                    AnnotationHighlight: "#4DF9E2AF",
-                    AnnotationQuoteBorder: "#F9E2AF",
-                    StatusInfo: "#89B4FA",
-                    StatusSuccess: "#A6E3A1",
-                    StatusWarning: "#F9E2AF",
-                    StatusDanger: "#F38BA8",
-                    StatusNeutral: "#9399B2",
-                    StatusCredits: "#CBA6F7",
-                    ActivityStateInfoSurface: "#2489B4FA",
-                    ActivityStateInfoBorder: "#5589B4FA",
-                    ActivityStateSuccessSurface: "#22A6E3A1",
-                    ActivityStateSuccessBorder: "#50A6E3A1",
-                    ActivityStateWarningSurface: "#24F9E2AF",
-                    ActivityStateWarningBorder: "#55F9E2AF",
-                    ActivityStateDangerSurface: "#24F38BA8",
-                    ActivityStateDangerBorder: "#55F38BA8",
-                    UsageTrack: "#589399B2",
-                    UsageUnavailable: "#919399B2",
-                    UsageWash: "#14F38BA8",
-                    UsageCreditsTrack: "#48CBA6F7",
-                    UsageCutout: "#181825",
-                    IconCategoryWorkspace: "#FAB387",
-                    IconCategoryCode: "#89B4FA",
-                    IconCategoryExecution: "#A6E3A1",
-                    IconCategoryAi: "#CBA6F7",
-                    IconCategoryGit: "#94E2D5",
-                    IconCategoryDanger: "#F38BA8",
-                    BrandCodex: "#94E2D5",
-                    BrandClaude: "#FAB387",
-                    BrandGemini: "#89B4FA",
-                    BrandAcp: "#CBA6F7")),
-
-        [AppearancePalette.Nord] = new(
-                "DevAgents.Nord",
-                "#5E81AC",
-                "#88C0D0",
-                Light: new(
-                    SurfacePanel: "#F7F9FC",
-                    SurfaceCanvas: "#ECEFF4",
-                    SurfaceRaised: "#F2F4F8",
-                    SurfaceInset: "#E5E9F0",
-                    SurfaceBadge: "#DFE4ED",
-                    SurfaceHover: "#D8DEE9",
-                    SurfaceFooter: "#E5E9F0",
-                    SurfaceSelected: "#DCE6F2",
-                    InputSurface: "#FFFFFF",
-                    InputSurfaceHover: "#F7F9FC",
-                    InputSurfaceDisabled: "#E5E9F0",
-                    InputBorder: "#C8D0DF",
-                    InputBorderHover: "#9AA7BD",
-                    InputBorderFocus: "#5E81AC",
-                    PopupSurface: "#F7F9FC",
-                    PopupBorder: "#C8D0DF",
-                    BorderSelection: "#B4C8E0",
-                    BorderOutline: "#D2D9E5",
-                    BorderDivider: "#DEE4EE",
-                    GraphEdge: "#7B88A1",
-                    TextMuted: "#5E6B82",
-                    TextSecondary: "#4C566A",
-                    TextPrimary: "#3B4252",
-                    TextHeading: "#2E3440",
-                    TextDanger: "#BF616A",
-                    ActionPrimary: "#5E81AC",
-                    ActionPrimaryHover: "#4C6E96",
-                    ActionDanger: "#BF616A",
-                    ActionDangerHover: "#A54E57",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#4D729E",
-                    AccentText: "#456894",
-                    TextSelection: "#C2D4EA",
-                    TextSelectionForeground: "#2E3440",
-                    AnnotationHighlight: "#58EBCB8B",
-                    AnnotationQuoteBorder: "#D08770",
-                    StatusInfo: "#5E81AC",
-                    StatusSuccess: "#5A8F5A",
-                    StatusWarning: "#B87A3D",
-                    StatusDanger: "#BF616A",
-                    StatusNeutral: "#5E6B82",
-                    StatusCredits: "#9A6F94",
-                    ActivityStateInfoSurface: "#145E81AC",
-                    ActivityStateInfoBorder: "#405E81AC",
-                    ActivityStateSuccessSurface: "#145A8F5A",
-                    ActivityStateSuccessBorder: "#405A8F5A",
-                    ActivityStateWarningSurface: "#18B87A3D",
-                    ActivityStateWarningBorder: "#48B87A3D",
-                    ActivityStateDangerSurface: "#14BF616A",
-                    ActivityStateDangerBorder: "#40BF616A",
-                    UsageTrack: "#485E6B82",
-                    UsageUnavailable: "#965E6B82",
-                    UsageWash: "#12BF616A",
-                    UsageCreditsTrack: "#409A6F94",
-                    UsageCutout: "#F7F9FC",
-                    IconCategoryWorkspace: "#C97A58",
-                    IconCategoryCode: "#5E81AC",
-                    IconCategoryExecution: "#5A8F5A",
-                    IconCategoryAi: "#9A6F94",
-                    IconCategoryGit: "#4C8FA0",
-                    IconCategoryDanger: "#BF616A",
-                    BrandCodex: "#4C8FA0",
-                    BrandClaude: "#C97A58",
-                    BrandGemini: "#5E81AC",
-                    BrandAcp: "#9A6F94"),
-                Dark: new(
-                    SurfacePanel: "#2E3440",
-                    SurfaceCanvas: "#242933",
-                    SurfaceRaised: "#353C4A",
-                    SurfaceInset: "#3B4252",
-                    SurfaceBadge: "#434C5E",
-                    SurfaceHover: "#434C5E",
-                    SurfaceFooter: "#2A303B",
-                    SurfaceSelected: "#39485E",
-                    InputSurface: "#272C36",
-                    InputSurfaceHover: "#2E3440",
-                    InputSurfaceDisabled: "#242933",
-                    InputBorder: "#4C566A",
-                    InputBorderHover: "#616E88",
-                    InputBorderFocus: "#88C0D0",
-                    PopupSurface: "#2E3440",
-                    PopupBorder: "#4C566A",
-                    BorderSelection: "#5E81AC",
-                    BorderOutline: "#434C5E",
-                    BorderDivider: "#3B4252",
-                    GraphEdge: "#6E7A94",
-                    TextMuted: "#9BA7BD",
-                    TextSecondary: "#B8C2D4",
-                    TextPrimary: "#D8DEE9",
-                    TextHeading: "#ECEFF4",
-                    TextDanger: "#E0828B",
-                    ActionPrimary: "#5E81AC",
-                    ActionPrimaryHover: "#7094BF",
-                    ActionDanger: "#BF616A",
-                    ActionDangerHover: "#D1737C",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#88C0D0",
-                    AccentText: "#97CCDB",
-                    TextSelection: "#466287",
-                    TextSelectionForeground: "#FFFFFF",
-                    AnnotationHighlight: "#4DEBCB8B",
-                    AnnotationQuoteBorder: "#EBCB8B",
-                    StatusInfo: "#81A1C1",
-                    StatusSuccess: "#A3BE8C",
-                    StatusWarning: "#EBCB8B",
-                    StatusDanger: "#D97780",
-                    StatusNeutral: "#9BA7BD",
-                    StatusCredits: "#B48EAD",
-                    ActivityStateInfoSurface: "#2481A1C1",
-                    ActivityStateInfoBorder: "#5581A1C1",
-                    ActivityStateSuccessSurface: "#22A3BE8C",
-                    ActivityStateSuccessBorder: "#50A3BE8C",
-                    ActivityStateWarningSurface: "#24EBCB8B",
-                    ActivityStateWarningBorder: "#55EBCB8B",
-                    ActivityStateDangerSurface: "#24D97780",
-                    ActivityStateDangerBorder: "#55D97780",
-                    UsageTrack: "#589BA7BD",
-                    UsageUnavailable: "#919BA7BD",
-                    UsageWash: "#14D97780",
-                    UsageCreditsTrack: "#48B48EAD",
-                    UsageCutout: "#242933",
-                    IconCategoryWorkspace: "#D08770",
-                    IconCategoryCode: "#81A1C1",
-                    IconCategoryExecution: "#A3BE8C",
-                    IconCategoryAi: "#B48EAD",
-                    IconCategoryGit: "#88C0D0",
-                    IconCategoryDanger: "#D97780",
-                    BrandCodex: "#8FBCBB",
-                    BrandClaude: "#D08770",
-                    BrandGemini: "#81A1C1",
-                    BrandAcp: "#B48EAD")),
-
-        [AppearancePalette.WarmPaper] = new(
-                "DevAgents.WarmPaper",
-                "#B5651D",
-                "#458588",
-                Light: new(
-                    SurfacePanel: "#FBF6EC",
-                    SurfaceCanvas: "#F3EBDC",
-                    SurfaceRaised: "#F7F1E5",
-                    SurfaceInset: "#ECE2CF",
-                    SurfaceBadge: "#E6DBC4",
-                    SurfaceHover: "#E2D6BE",
-                    SurfaceFooter: "#EAE0CC",
-                    SurfaceSelected: "#EFE0C5",
-                    InputSurface: "#FFFDF8",
-                    InputSurfaceHover: "#FBF6EC",
-                    InputSurfaceDisabled: "#ECE2CF",
-                    InputBorder: "#D5C6AE",
-                    InputBorderHover: "#B5A388",
-                    InputBorderFocus: "#B5651D",
-                    PopupSurface: "#FBF6EC",
-                    PopupBorder: "#D5C6AE",
-                    BorderSelection: "#DFC191",
-                    BorderOutline: "#DBCEB6",
-                    BorderDivider: "#E5DAC4",
-                    GraphEdge: "#928374",
-                    TextMuted: "#7C6F64",
-                    TextSecondary: "#665C54",
-                    TextPrimary: "#3C3836",
-                    TextHeading: "#282828",
-                    TextDanger: "#9D0006",
-                    ActionPrimary: "#B5651D",
-                    ActionPrimaryHover: "#9B5214",
-                    ActionDanger: "#B8332A",
-                    ActionDangerHover: "#99241C",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#076678",
-                    AccentText: "#9D5414",
-                    TextSelection: "#EAD3AA",
-                    TextSelectionForeground: "#282828",
-                    AnnotationHighlight: "#58FABD2F",
-                    AnnotationQuoteBorder: "#B57614",
-                    StatusInfo: "#076678",
-                    StatusSuccess: "#79740E",
-                    StatusWarning: "#B57614",
-                    StatusDanger: "#9D0006",
-                    StatusNeutral: "#7C6F64",
-                    StatusCredits: "#8F3F71",
-                    ActivityStateInfoSurface: "#14076678",
-                    ActivityStateInfoBorder: "#40076678",
-                    ActivityStateSuccessSurface: "#1479740E",
-                    ActivityStateSuccessBorder: "#4079740E",
-                    ActivityStateWarningSurface: "#18B57614",
-                    ActivityStateWarningBorder: "#48B57614",
-                    ActivityStateDangerSurface: "#149D0006",
-                    ActivityStateDangerBorder: "#409D0006",
-                    UsageTrack: "#487C6F64",
-                    UsageUnavailable: "#967C6F64",
-                    UsageWash: "#129D0006",
-                    UsageCreditsTrack: "#408F3F71",
-                    UsageCutout: "#FBF6EC",
-                    IconCategoryWorkspace: "#B5651D",
-                    IconCategoryCode: "#3B6B8C",
-                    IconCategoryExecution: "#5E7B2B",
-                    IconCategoryAi: "#8F3F71",
-                    IconCategoryGit: "#427B58",
-                    IconCategoryDanger: "#B8332A",
-                    BrandCodex: "#427B58",
-                    BrandClaude: "#AF3A03",
-                    BrandGemini: "#3B6B8C",
-                    BrandAcp: "#8F3F71"),
-                Dark: new(
-                    SurfacePanel: "#282523",
-                    SurfaceCanvas: "#1E1C1B",
-                    SurfaceRaised: "#302C29",
-                    SurfaceInset: "#37322E",
-                    SurfaceBadge: "#3E3834",
-                    SurfaceHover: "#423C37",
-                    SurfaceFooter: "#24211F",
-                    SurfaceSelected: "#473B2E",
-                    InputSurface: "#22201E",
-                    InputSurfaceHover: "#2A2724",
-                    InputSurfaceDisabled: "#1E1C1B",
-                    InputBorder: "#504945",
-                    InputBorderHover: "#665C54",
-                    InputBorderFocus: "#FE8019",
-                    PopupSurface: "#282523",
-                    PopupBorder: "#504945",
-                    BorderSelection: "#8C6338",
-                    BorderOutline: "#46403B",
-                    BorderDivider: "#3A3531",
-                    GraphEdge: "#928374",
-                    TextMuted: "#A89984",
-                    TextSecondary: "#BDAE93",
-                    TextPrimary: "#EBDBB2",
-                    TextHeading: "#FBF1C7",
-                    TextDanger: "#FB4934",
-                    ActionPrimary: "#C26D24",
-                    ActionPrimaryHover: "#D97F32",
-                    ActionDanger: "#CC241D",
-                    ActionDangerHover: "#E03B34",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#83A598",
-                    AccentText: "#FABD2F",
-                    TextSelection: "#694B2D",
-                    TextSelectionForeground: "#FBF1C7",
-                    AnnotationHighlight: "#4DFABD2F",
-                    AnnotationQuoteBorder: "#FABD2F",
-                    StatusInfo: "#83A598",
-                    StatusSuccess: "#B8BB26",
-                    StatusWarning: "#FABD2F",
-                    StatusDanger: "#FB4934",
-                    StatusNeutral: "#A89984",
-                    StatusCredits: "#D3869B",
-                    ActivityStateInfoSurface: "#2483A598",
-                    ActivityStateInfoBorder: "#5583A598",
-                    ActivityStateSuccessSurface: "#22B8BB26",
-                    ActivityStateSuccessBorder: "#50B8BB26",
-                    ActivityStateWarningSurface: "#24FABD2F",
-                    ActivityStateWarningBorder: "#55FABD2F",
-                    ActivityStateDangerSurface: "#24FB4934",
-                    ActivityStateDangerBorder: "#55FB4934",
-                    UsageTrack: "#58A89984",
-                    UsageUnavailable: "#91A89984",
-                    UsageWash: "#14FB4934",
-                    UsageCreditsTrack: "#48D3869B",
-                    UsageCutout: "#1E1C1B",
-                    IconCategoryWorkspace: "#FE8019",
-                    IconCategoryCode: "#83A598",
-                    IconCategoryExecution: "#B8BB26",
-                    IconCategoryAi: "#D3869B",
-                    IconCategoryGit: "#8EC07C",
-                    IconCategoryDanger: "#FB4934",
-                    BrandCodex: "#8EC07C",
-                    BrandClaude: "#FE8019",
-                    BrandGemini: "#83A598",
-                    BrandAcp: "#D3869B")),
-
-        [AppearancePalette.TokyoNight] = new(
-                "DevAgents.TokyoNight",
-                "#4E71D6",
-                "#9D7CD8",
-                Light: new(
-                    SurfacePanel: "#F5F6FA",
-                    SurfaceCanvas: "#E9ECF5",
-                    SurfaceRaised: "#FAFBFD",
-                    SurfaceInset: "#DFE3F0",
-                    SurfaceBadge: "#D8DDEC",
-                    SurfaceHover: "#CED4E6",
-                    SurfaceFooter: "#E1E5F2",
-                    SurfaceSelected: "#DDE4FA",
-                    InputSurface: "#FFFFFF",
-                    InputSurfaceHover: "#F8F9FC",
-                    InputSurfaceDisabled: "#DFE3F0",
-                    InputBorder: "#C5CCE0",
-                    InputBorderHover: "#9AA5C4",
-                    InputBorderFocus: "#34548A",
-                    PopupSurface: "#F5F6FA",
-                    PopupBorder: "#C5CCE0",
-                    BorderSelection: "#B2C2F0",
-                    BorderOutline: "#CCD2E3",
-                    BorderDivider: "#DCE0EE",
-                    GraphEdge: "#7A84A3",
-                    TextMuted: "#616B8A",
-                    TextSecondary: "#4D5675",
-                    TextPrimary: "#374066",
-                    TextHeading: "#202642",
-                    TextDanger: "#8C4351",
-                    ActionPrimary: "#3B5FC4",
-                    ActionPrimaryHover: "#2E4DA8",
-                    ActionDanger: "#A83B4E",
-                    ActionDangerHover: "#8A2B3C",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#34548A",
-                    AccentText: "#2F50B0",
-                    TextSelection: "#BAC8F2",
-                    TextSelectionForeground: "#202642",
-                    AnnotationHighlight: "#58F7C86E",
-                    AnnotationQuoteBorder: "#8F5E15",
-                    StatusInfo: "#34548A",
-                    StatusSuccess: "#485E30",
-                    StatusWarning: "#8F5E15",
-                    StatusDanger: "#A83B4E",
-                    StatusNeutral: "#616B8A",
-                    StatusCredits: "#5A4A78",
-                    ActivityStateInfoSurface: "#1434548A",
-                    ActivityStateInfoBorder: "#4034548A",
-                    ActivityStateSuccessSurface: "#14485E30",
-                    ActivityStateSuccessBorder: "#40485E30",
-                    ActivityStateWarningSurface: "#188F5E15",
-                    ActivityStateWarningBorder: "#488F5E15",
-                    ActivityStateDangerSurface: "#14A83B4E",
-                    ActivityStateDangerBorder: "#40A83B4E",
-                    UsageTrack: "#48616B8A",
-                    UsageUnavailable: "#96616B8A",
-                    UsageWash: "#12A83B4E",
-                    UsageCreditsTrack: "#405A4A78",
-                    UsageCutout: "#F5F6FA",
-                    IconCategoryWorkspace: "#965027",
-                    IconCategoryCode: "#34548A",
-                    IconCategoryExecution: "#387068",
-                    IconCategoryAi: "#6E529E",
-                    IconCategoryGit: "#166775",
-                    IconCategoryDanger: "#A83B4E",
-                    BrandCodex: "#387068",
-                    BrandClaude: "#965027",
-                    BrandGemini: "#34548A",
-                    BrandAcp: "#6E529E"),
-                Dark: new(
-                    SurfacePanel: "#24283B",
-                    SurfaceCanvas: "#1A1B26",
-                    SurfaceRaised: "#292E42",
-                    SurfaceInset: "#2F3549",
-                    SurfaceBadge: "#343B54",
-                    SurfaceHover: "#363D57",
-                    SurfaceFooter: "#1F2335",
-                    SurfaceSelected: "#2E3C64",
-                    InputSurface: "#1D202F",
-                    InputSurfaceHover: "#24283B",
-                    InputSurfaceDisabled: "#1A1B26",
-                    InputBorder: "#3B4261",
-                    InputBorderHover: "#545C7E",
-                    InputBorderFocus: "#7AA2F7",
-                    PopupSurface: "#24283B",
-                    PopupBorder: "#3B4261",
-                    BorderSelection: "#4E71D6",
-                    BorderOutline: "#3B4261",
-                    BorderDivider: "#2F354D",
-                    GraphEdge: "#565F89",
-                    TextMuted: "#828BB8",
-                    TextSecondary: "#A9B1D6",
-                    TextPrimary: "#C0CAF5",
-                    TextHeading: "#DCE3FA",
-                    TextDanger: "#F7768E",
-                    ActionPrimary: "#4E71D6",
-                    ActionPrimaryHover: "#6385E8",
-                    ActionDanger: "#C74C63",
-                    ActionDangerHover: "#DC6077",
-                    ActionForeground: "#FFFFFF",
-                    PrimarySplitDivider: "#45FFFFFF",
-                    Link: "#7AA2F7",
-                    AccentText: "#89B0FF",
-                    TextSelection: "#364A82",
-                    TextSelectionForeground: "#FFFFFF",
-                    AnnotationHighlight: "#4DE0AF68",
-                    AnnotationQuoteBorder: "#E0AF68",
-                    StatusInfo: "#7AA2F7",
-                    StatusSuccess: "#9ECE6A",
-                    StatusWarning: "#E0AF68",
-                    StatusDanger: "#F7768E",
-                    StatusNeutral: "#828BB8",
-                    StatusCredits: "#BB9AF7",
-                    ActivityStateInfoSurface: "#247AA2F7",
-                    ActivityStateInfoBorder: "#557AA2F7",
-                    ActivityStateSuccessSurface: "#229ECE6A",
-                    ActivityStateSuccessBorder: "#509ECE6A",
-                    ActivityStateWarningSurface: "#24E0AF68",
-                    ActivityStateWarningBorder: "#55E0AF68",
-                    ActivityStateDangerSurface: "#24F7768E",
-                    ActivityStateDangerBorder: "#55F7768E",
-                    UsageTrack: "#58828BB8",
-                    UsageUnavailable: "#91828BB8",
-                    UsageWash: "#14F7768E",
-                    UsageCreditsTrack: "#48BB9AF7",
-                    UsageCutout: "#1A1B26",
-                    IconCategoryWorkspace: "#FF9E64",
-                    IconCategoryCode: "#7AA2F7",
-                    IconCategoryExecution: "#9ECE6A",
-                    IconCategoryAi: "#BB9AF7",
-                    IconCategoryGit: "#7DCFFF",
-                    IconCategoryDanger: "#F7768E",
-                    BrandCodex: "#73DACA",
-                    BrandClaude: "#FF9E64",
-                    BrandGemini: "#7AA2F7",
-                    BrandAcp: "#BB9AF7")),
-    };
-
-    private static readonly HashSet<string> _knownBrushKeys = new(StringComparer.Ordinal)
-    {
+    private static readonly string[] _tokenKeys =
+    [
         "SurfacePanelBrush",
         "SurfaceCanvasBrush",
         "SurfaceRaisedBrush",
@@ -1024,6 +166,130 @@ internal static class DesktopThemePalettes
         "BrandClaudeBrush",
         "BrandGeminiBrush",
         "BrandAcpBrush",
+    ];
+
+    private static readonly HashSet<string> _knownBrushKeys = new(_tokenKeys, StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, int> _keyToIndex = BuildKeyIndex();
+
+    private static readonly ConditionalWeakTable<Avalonia.Application, LiveThemeHost> _hosts = [];
+
+    private static readonly Dictionary<AppearancePalette, CachedPalette> _palettes = new()
+    {
+        [AppearancePalette.Slate] = new(
+            new(
+                Panel: "#FFFFFF", Canvas: "#F4F6FA", Raised: "#F8FAFD", Inset: "#F0F4FA",
+                Hover: "#E4E8EF", Selected: "#EAF0FD", BorderOutline: "#DAE2EE", BorderSelection: "#DCE8FC",
+                GraphEdge: "#94A3B8", TextMuted: "#65758B", TextSecondary: "#53677F", TextPrimary: "#334762",
+                TextHeading: "#26364D", ActionPrimary: "#2563D5", ActionDanger: "#B63838", Link: "#3769B9",
+                AccentText: "#2458B8", StatusInfo: "#2563D5", StatusSuccess: "#15803D", StatusWarning: "#A16207",
+                StatusDanger: "#B63838", StatusCredits: "#7C3AED", IconWorkspace: "#C66A1D", IconCode: "#3465B8",
+                IconExecution: "#237A57", IconAi: "#6D54C4", IconGit: "#1F7A8C", IconDanger: "#B84747",
+                BrandCodex: "#1D7F68", BrandClaude: "#C4633E", BrandGemini: "#3B6ED8", BrandAcp: "#6D54C4"),
+            new(
+                Panel: "#222936", Canvas: "#191F29", Raised: "#212A38", Inset: "#293444",
+                Hover: "#29384D", Selected: "#293E5A", BorderOutline: "#3D4B5E", BorderSelection: "#324D75",
+                GraphEdge: "#64748B", TextMuted: "#AEBBD0", TextSecondary: "#B4C3D8", TextPrimary: "#D0DBEE",
+                TextHeading: "#E3EBFA", ActionPrimary: "#2563D5", ActionDanger: "#B63838", Link: "#8AB8FF",
+                AccentText: "#94BFFF", StatusInfo: "#60A5FA", StatusSuccess: "#4ADE80", StatusWarning: "#FACC15",
+                StatusDanger: "#F87171", StatusCredits: "#A78BFA", IconWorkspace: "#E59B56", IconCode: "#6EA5F5",
+                IconExecution: "#5BC795", IconAi: "#A994F5", IconGit: "#52BFD1", IconDanger: "#E87C7C",
+                BrandCodex: "#58C8AE", BrandClaude: "#E89674", BrandGemini: "#7BA8FA", BrandAcp: "#A994F5")),
+        [AppearancePalette.Neutral] = new(
+            new(
+                Panel: "#FFFFFF", Canvas: "#F2F2F2", Raised: "#F7F7F7", Inset: "#EBEBEB",
+                Hover: "#E0E0E0", Selected: "#E3EBF6", BorderOutline: "#D6D6D6", BorderSelection: "#C5D7F2",
+                GraphEdge: "#8C8C8C", TextMuted: "#686868", TextSecondary: "#525252", TextPrimary: "#2B2B2B",
+                TextHeading: "#1A1A1A", ActionPrimary: "#4772B3", ActionDanger: "#B33E3E", Link: "#3B66A8",
+                AccentText: "#355C99", StatusInfo: "#3B6FB6", StatusSuccess: "#2B7A4B", StatusWarning: "#A46418",
+                StatusDanger: "#B33E3E", StatusCredits: "#7A52B8", IconWorkspace: "#C96E24", IconCode: "#3B6FB6",
+                IconExecution: "#2D8054", IconAi: "#7654B8", IconGit: "#267A8C", IconDanger: "#B84747",
+                BrandCodex: "#267D67", BrandClaude: "#C2613C", BrandGemini: "#3B6FB6", BrandAcp: "#7654B8"),
+            new(
+                Panel: "#2D2D2D", Canvas: "#232323", Raised: "#333333", Inset: "#383838",
+                Hover: "#404040", Selected: "#34465F", BorderOutline: "#444444", BorderSelection: "#4772B3",
+                GraphEdge: "#7A7A7A", TextMuted: "#9E9E9E", TextSecondary: "#BDBDBD", TextPrimary: "#E0E0E0",
+                TextHeading: "#F2F2F2", ActionPrimary: "#4772B3", ActionDanger: "#B84747", Link: "#7CA8EB",
+                AccentText: "#8BB5F5", StatusInfo: "#6D9BE0", StatusSuccess: "#5EC486", StatusWarning: "#E8BA4A",
+                StatusDanger: "#E87676", StatusCredits: "#A68CE8", IconWorkspace: "#E69B56", IconCode: "#6D9BE0",
+                IconExecution: "#5EC486", IconAi: "#A68CE8", IconGit: "#54B9CC", IconDanger: "#E87676",
+                BrandCodex: "#59C2A8", BrandClaude: "#E39171", BrandGemini: "#76A4EB", BrandAcp: "#A68CE8")),
+        [AppearancePalette.Catppuccin] = new(
+            new(
+                Panel: "#EFF1F5", Canvas: "#E6E9EF", Raised: "#F5F7FA", Inset: "#DCE0E8",
+                Hover: "#CCD0DA", Selected: "#DCE2F7", BorderOutline: "#C5C9D4", BorderSelection: "#B8C7F5",
+                GraphEdge: "#8C8FA1", TextMuted: "#6C6F85", TextSecondary: "#5C5F77", TextPrimary: "#4C4F69",
+                TextHeading: "#2E3147", ActionPrimary: "#1E66F5", ActionDanger: "#D20F39", Link: "#1E66F5",
+                AccentText: "#1E66F5", StatusInfo: "#1E66F5", StatusSuccess: "#40A02B", StatusWarning: "#DF8E1D",
+                StatusDanger: "#D20F39", StatusCredits: "#8839EF", IconWorkspace: "#DF8E1D", IconCode: "#1E66F5",
+                IconExecution: "#40A02B", IconAi: "#8839EF", IconGit: "#179299", IconDanger: "#D20F39",
+                BrandCodex: "#179299", BrandClaude: "#FE640B", BrandGemini: "#1E66F5", BrandAcp: "#8839EF"),
+            new(
+                Panel: "#1E1E2E", Canvas: "#181825", Raised: "#242436", Inset: "#2A2B3D",
+                Hover: "#313244", Selected: "#2E3554", BorderOutline: "#3B3D52", BorderSelection: "#495B96",
+                GraphEdge: "#6C7086", TextMuted: "#9399B2", TextSecondary: "#BAC2DE", TextPrimary: "#CDD6F4",
+                TextHeading: "#EAEFFA", ActionPrimary: "#5B73E8", ActionDanger: "#D24A6B", Link: "#89B4FA",
+                AccentText: "#9EC2FC", StatusInfo: "#89B4FA", StatusSuccess: "#A6E3A1", StatusWarning: "#F9E2AF",
+                StatusDanger: "#F38BA8", StatusCredits: "#CBA6F7", IconWorkspace: "#FAB387", IconCode: "#89B4FA",
+                IconExecution: "#A6E3A1", IconAi: "#CBA6F7", IconGit: "#94E2D5", IconDanger: "#F38BA8",
+                BrandCodex: "#94E2D5", BrandClaude: "#FAB387", BrandGemini: "#89B4FA", BrandAcp: "#CBA6F7")),
+        [AppearancePalette.Nord] = new(
+            new(
+                Panel: "#F7F9FC", Canvas: "#ECEFF4", Raised: "#F2F4F8", Inset: "#E5E9F0",
+                Hover: "#D8DEE9", Selected: "#DCE6F2", BorderOutline: "#D2D9E5", BorderSelection: "#B4C8E0",
+                GraphEdge: "#7B88A1", TextMuted: "#5E6B82", TextSecondary: "#4C566A", TextPrimary: "#3B4252",
+                TextHeading: "#2E3440", ActionPrimary: "#5E81AC", ActionDanger: "#BF616A", Link: "#4D729E",
+                AccentText: "#456894", StatusInfo: "#5E81AC", StatusSuccess: "#5A8F5A", StatusWarning: "#B87A3D",
+                StatusDanger: "#BF616A", StatusCredits: "#9A6F94", IconWorkspace: "#C97A58", IconCode: "#5E81AC",
+                IconExecution: "#5A8F5A", IconAi: "#9A6F94", IconGit: "#4C8FA0", IconDanger: "#BF616A",
+                BrandCodex: "#4C8FA0", BrandClaude: "#C97A58", BrandGemini: "#5E81AC", BrandAcp: "#9A6F94"),
+            new(
+                Panel: "#2E3440", Canvas: "#242933", Raised: "#353C4A", Inset: "#3B4252",
+                Hover: "#434C5E", Selected: "#39485E", BorderOutline: "#434C5E", BorderSelection: "#5E81AC",
+                GraphEdge: "#6E7A94", TextMuted: "#9BA7BD", TextSecondary: "#B8C2D4", TextPrimary: "#D8DEE9",
+                TextHeading: "#ECEFF4", ActionPrimary: "#5E81AC", ActionDanger: "#BF616A", Link: "#88C0D0",
+                AccentText: "#97CCDB", StatusInfo: "#81A1C1", StatusSuccess: "#A3BE8C", StatusWarning: "#EBCB8B",
+                StatusDanger: "#D97780", StatusCredits: "#B48EAD", IconWorkspace: "#D08770", IconCode: "#81A1C1",
+                IconExecution: "#A3BE8C", IconAi: "#B48EAD", IconGit: "#88C0D0", IconDanger: "#D97780",
+                BrandCodex: "#8FBCBB", BrandClaude: "#D08770", BrandGemini: "#81A1C1", BrandAcp: "#B48EAD")),
+        [AppearancePalette.WarmPaper] = new(
+            new(
+                Panel: "#FBF6EC", Canvas: "#F3EBDC", Raised: "#F7F1E5", Inset: "#ECE2CF",
+                Hover: "#E2D6BE", Selected: "#EFE0C5", BorderOutline: "#DBCEB6", BorderSelection: "#DFC191",
+                GraphEdge: "#928374", TextMuted: "#7C6F64", TextSecondary: "#665C54", TextPrimary: "#3C3836",
+                TextHeading: "#282828", ActionPrimary: "#B5651D", ActionDanger: "#B8332A", Link: "#076678",
+                AccentText: "#9D5414", StatusInfo: "#076678", StatusSuccess: "#79740E", StatusWarning: "#B57614",
+                StatusDanger: "#9D0006", StatusCredits: "#8F3F71", IconWorkspace: "#B5651D", IconCode: "#3B6B8C",
+                IconExecution: "#5E7B2B", IconAi: "#8F3F71", IconGit: "#427B58", IconDanger: "#B8332A",
+                BrandCodex: "#427B58", BrandClaude: "#AF3A03", BrandGemini: "#3B6B8C", BrandAcp: "#8F3F71"),
+            new(
+                Panel: "#282523", Canvas: "#1E1C1B", Raised: "#302C29", Inset: "#37322E",
+                Hover: "#423C37", Selected: "#473B2E", BorderOutline: "#46403B", BorderSelection: "#8C6338",
+                GraphEdge: "#928374", TextMuted: "#A89984", TextSecondary: "#BDAE93", TextPrimary: "#EBDBB2",
+                TextHeading: "#FBF1C7", ActionPrimary: "#C26D24", ActionDanger: "#CC241D", Link: "#83A598",
+                AccentText: "#FABD2F", StatusInfo: "#83A598", StatusSuccess: "#B8BB26", StatusWarning: "#FABD2F",
+                StatusDanger: "#FB4934", StatusCredits: "#D3869B", IconWorkspace: "#FE8019", IconCode: "#83A598",
+                IconExecution: "#B8BB26", IconAi: "#D3869B", IconGit: "#8EC07C", IconDanger: "#FB4934",
+                BrandCodex: "#8EC07C", BrandClaude: "#FE8019", BrandGemini: "#83A598", BrandAcp: "#D3869B")),
+        [AppearancePalette.TokyoNight] = new(
+            new(
+                Panel: "#F5F6FA", Canvas: "#E9ECF5", Raised: "#FAFBFD", Inset: "#DFE3F0",
+                Hover: "#CED4E6", Selected: "#DDE4FA", BorderOutline: "#CCD2E3", BorderSelection: "#B2C2F0",
+                GraphEdge: "#7A84A3", TextMuted: "#616B8A", TextSecondary: "#4D5675", TextPrimary: "#374066",
+                TextHeading: "#202642", ActionPrimary: "#3B5FC4", ActionDanger: "#A83B4E", Link: "#34548A",
+                AccentText: "#2F50B0", StatusInfo: "#34548A", StatusSuccess: "#485E30", StatusWarning: "#8F5E15",
+                StatusDanger: "#A83B4E", StatusCredits: "#5A4A78", IconWorkspace: "#965027", IconCode: "#34548A",
+                IconExecution: "#387068", IconAi: "#6E529E", IconGit: "#166775", IconDanger: "#A83B4E",
+                BrandCodex: "#387068", BrandClaude: "#965027", BrandGemini: "#34548A", BrandAcp: "#6E529E"),
+            new(
+                Panel: "#24283B", Canvas: "#1A1B26", Raised: "#292E42", Inset: "#2F3549",
+                Hover: "#363D57", Selected: "#2E3C64", BorderOutline: "#3B4261", BorderSelection: "#4E71D6",
+                GraphEdge: "#565F89", TextMuted: "#828BB8", TextSecondary: "#A9B1D6", TextPrimary: "#C0CAF5",
+                TextHeading: "#DCE3FA", ActionPrimary: "#4E71D6", ActionDanger: "#C74C63", Link: "#7AA2F7",
+                AccentText: "#89B0FF", StatusInfo: "#7AA2F7", StatusSuccess: "#9ECE6A", StatusWarning: "#E0AF68",
+                StatusDanger: "#F7768E", StatusCredits: "#BB9AF7", IconWorkspace: "#FF9E64", IconCode: "#7AA2F7",
+                IconExecution: "#9ECE6A", IconAi: "#BB9AF7", IconGit: "#7DCFFF", IconDanger: "#F7768E",
+                BrandCodex: "#73DACA", BrandClaude: "#FF9E64", BrandGemini: "#7AA2F7", BrandAcp: "#BB9AF7")),
     };
 
     public static IReadOnlySet<string> KnownBrushKeys
@@ -1037,73 +303,25 @@ internal static class DesktopThemePalettes
     public static void Apply(
         Avalonia.Application application,
         AppearancePalette palette,
-        CustomThemePalette? customTheme = null,
-        bool updateSukiTheme = true)
+        CustomThemePalette? customTheme = null)
     {
         ArgumentNullException.ThrowIfNull(application);
         var effectiveBase = palette == AppearancePalette.Custom
             ? NormalizeBasePalette(customTheme?.BasePalette)
             : palette;
-        var definition = Resolve(effectiveBase);
-        var lightOverrides = palette == AppearancePalette.Custom ? customTheme?.Light : null;
-        var darkOverrides = palette == AppearancePalette.Custom ? customTheme?.Dark : null;
-        var lightTokens = ResolveVariantTokens(definition.Light, lightOverrides);
-        var darkTokens = ResolveVariantTokens(definition.Dark, darkOverrides);
-
-        var host = GetOrCreateHost(application, lightTokens, darkTokens);
-        UpdateBrushDictionary(host.LightBrushes, lightTokens);
-        UpdateBrushDictionary(host.DarkBrushes, darkTokens);
-
-        if (updateSukiTheme && application.Styles.OfType<SukiTheme>().FirstOrDefault() is { } sukiTheme)
+        var cached = Resolve(effectiveBase);
+        var host = GetOrCreateHost(application, cached.Light, cached.Dark);
+        if (!host.IsDirty && host.LastPalette == palette && Equals(host.LastCustomTheme, customTheme))
         {
-            string targetName;
-            Color targetPrimary;
-            Color targetAccent;
-            if (palette == AppearancePalette.Custom)
-            {
-                var isDark = application.ActualThemeVariant == ThemeVariant.Dark;
-                var activeTokens = isDark ? darkTokens : lightTokens;
-                targetName = "DevAgents.Custom";
-                targetPrimary = Color.Parse(activeTokens["ActionPrimaryBrush"]);
-                targetAccent = Color.Parse(activeTokens["IconCategoryAiBrush"]);
-            }
-            else
-            {
-                targetName = definition.SukiName;
-                targetPrimary = Color.Parse(definition.SukiPrimary);
-                targetAccent = Color.Parse(definition.SukiAccent);
-            }
-
-            if (!string.Equals(host.LastSukiName, targetName, StringComparison.Ordinal)
-                || host.LastSukiPrimary != targetPrimary
-                || host.LastSukiAccent != targetAccent)
-            {
-                if (palette == AppearancePalette.Custom)
-                {
-                    sukiTheme.ChangeColorTheme(new SukiColorTheme(targetName, targetPrimary, targetAccent));
-                }
-                else
-                {
-                    var colorTheme = sukiTheme.ColorThemes.FirstOrDefault(
-                        item => string.Equals(item.DisplayName, targetName, StringComparison.Ordinal));
-                    if (colorTheme is null)
-                    {
-                        colorTheme = new(targetName, targetPrimary, targetAccent);
-                        sukiTheme.AddColorTheme(colorTheme);
-                    }
-
-                    if (!ReferenceEquals(sukiTheme.ActiveColorTheme, colorTheme))
-                    {
-                        sukiTheme.ChangeColorTheme(colorTheme);
-                    }
-                }
-
-                host.LastSukiName = targetName;
-                host.LastSukiPrimary = targetPrimary;
-                host.LastSukiAccent = targetAccent;
-            }
+            ThemeBrushes.Sync(application);
+            return;
         }
 
+        UpdateBrushArray(host.LightBrushes, cached.Light, palette == AppearancePalette.Custom ? customTheme?.Light : null);
+        UpdateBrushArray(host.DarkBrushes, cached.Dark, palette == AppearancePalette.Custom ? customTheme?.Dark : null);
+        host.LastPalette = palette;
+        host.LastCustomTheme = customTheme;
+        host.IsDirty = false;
         ThemeBrushes.Sync(application);
     }
 
@@ -1111,23 +329,20 @@ internal static class DesktopThemePalettes
     {
         ArgumentNullException.ThrowIfNull(application);
         if (!_hosts.TryGetValue(application, out var host)
+            || !_keyToIndex.TryGetValue(key, out var slot)
             || !CustomThemePalette.IsValidHexColor(hex))
         {
             return;
         }
 
         var brushes = isDark ? host.DarkBrushes : host.LightBrushes;
-        if (!brushes.TryGetValue(key, out var brush))
-        {
-            return;
-        }
-
         var color = Color.Parse(hex);
-        if (brush.Color != color)
+        if (brushes[slot].Color != color)
         {
-            brush.Color = color;
+            brushes[slot].Color = color;
         }
 
+        host.IsDirty = true;
         ThemeBrushes.Sync(application);
     }
 
@@ -1136,15 +351,30 @@ internal static class DesktopThemePalettes
         bool isDark,
         CustomThemePalette? customTheme = null)
     {
-        var tokens = ResolveTokens(palette, isDark, customTheme);
+        var effectiveBase = palette == AppearancePalette.Custom
+            ? NormalizeBasePalette(customTheme?.BasePalette)
+            : palette;
+        var cached = Resolve(effectiveBase);
+        var basePreview = isDark ? cached.DarkPreview : cached.LightPreview;
+        if (palette != AppearancePalette.Custom)
+        {
+            return basePreview;
+        }
+
+        var overrides = isDark ? customTheme?.Dark : customTheme?.Light;
+        if (overrides is not { Count: > 0, })
+        {
+            return basePreview;
+        }
+
         return new(
-            new SolidColorBrush(Color.Parse(tokens["SurfaceCanvasBrush"])),
-            new SolidColorBrush(Color.Parse(tokens["SurfacePanelBrush"])),
-            new SolidColorBrush(Color.Parse(tokens["ActionPrimaryBrush"])),
-            new SolidColorBrush(Color.Parse(tokens["IconCategoryWorkspaceBrush"])),
-            new SolidColorBrush(Color.Parse(tokens["IconCategoryExecutionBrush"])),
-            new SolidColorBrush(Color.Parse(tokens["IconCategoryAiBrush"])),
-            new SolidColorBrush(Color.Parse(tokens["IconCategoryGitBrush"])));
+            ResolvePreviewColor(overrides, "SurfaceCanvasBrush", basePreview.Canvas),
+            ResolvePreviewColor(overrides, "SurfacePanelBrush", basePreview.Panel),
+            ResolvePreviewColor(overrides, "ActionPrimaryBrush", basePreview.Primary),
+            ResolvePreviewColor(overrides, "IconCategoryWorkspaceBrush", basePreview.WorkspaceIcon),
+            ResolvePreviewColor(overrides, "IconCategoryExecutionBrush", basePreview.ExecutionIcon),
+            ResolvePreviewColor(overrides, "IconCategoryAiBrush", basePreview.AiIcon),
+            ResolvePreviewColor(overrides, "IconCategoryGitBrush", basePreview.GitIcon));
     }
 
     public static Dictionary<string, string> ResolveTokens(
@@ -1155,15 +385,15 @@ internal static class DesktopThemePalettes
         var effectiveBase = palette == AppearancePalette.Custom
             ? NormalizeBasePalette(customTheme?.BasePalette)
             : palette;
-        var definition = Resolve(effectiveBase);
-        var variant = isDark ? definition.Dark : definition.Light;
+        var cached = Resolve(effectiveBase);
+        var baseColors = isDark ? cached.Dark : cached.Light;
         IReadOnlyDictionary<string, string>? overrides = null;
         if (palette == AppearancePalette.Custom)
         {
             overrides = isDark ? customTheme?.Dark : customTheme?.Light;
         }
 
-        return ResolveVariantTokens(variant, overrides);
+        return ToHexDictionary(baseColors, overrides);
     }
 
     public static string ExportCustomThemeJson(AppearancePalette activePalette, CustomThemePalette? customTheme)
@@ -1171,14 +401,9 @@ internal static class DesktopThemePalettes
         var effectiveBase = activePalette == AppearancePalette.Custom
             ? NormalizeBasePalette(customTheme?.BasePalette)
             : NormalizeBasePalette(activePalette);
-        var light = ResolveTokens(AppearancePalette.Custom, isDark: false, new(
-            effectiveBase,
-            activePalette == AppearancePalette.Custom ? customTheme?.Light : null,
-            null));
-        var dark = ResolveTokens(AppearancePalette.Custom, isDark: true, new(
-            effectiveBase,
-            null,
-            activePalette == AppearancePalette.Custom ? customTheme?.Dark : null));
+        var cached = Resolve(effectiveBase);
+        var light = ToHexDictionary(cached.Light, activePalette == AppearancePalette.Custom ? customTheme?.Light : null);
+        var dark = ToHexDictionary(cached.Dark, activePalette == AppearancePalette.Custom ? customTheme?.Dark : null);
         var exported = new CustomThemePalette(effectiveBase, light, dark);
         return JsonSerializer.Serialize(exported, DesktopThemeJsonContext.Default.CustomThemePalette);
     }
@@ -1211,15 +436,15 @@ internal static class DesktopThemePalettes
         }
 
         var basePalette = NormalizeBasePalette(parsed.BasePalette);
-        var definition = Resolve(basePalette);
-        var lightDiff = FilterAndNormalizeOverrides(definition.Light, parsed.Light, out var lightError);
+        var cached = Resolve(basePalette);
+        var lightDiff = FilterAndNormalizeOverrides(cached.Light, parsed.Light, out var lightError);
         if (lightError is not null)
         {
             error = lightError;
             return false;
         }
 
-        var darkDiff = FilterAndNormalizeOverrides(definition.Dark, parsed.Dark, out var darkError);
+        var darkDiff = FilterAndNormalizeOverrides(cached.Dark, parsed.Dark, out var darkError);
         if (darkError is not null)
         {
             error = darkError;
@@ -1230,6 +455,17 @@ internal static class DesktopThemePalettes
         return true;
     }
 
+    private static Dictionary<string, int> BuildKeyIndex()
+    {
+        var map = new Dictionary<string, int>(_tokenKeys.Length, StringComparer.Ordinal);
+        for (var i = 0; i < _tokenKeys.Length; i++)
+        {
+            map[_tokenKeys[i]] = i;
+        }
+
+        return map;
+    }
+
     private static AppearancePalette NormalizeBasePalette(AppearancePalette? palette)
     {
         return palette is { } value && value != AppearancePalette.Custom && _palettes.ContainsKey(value)
@@ -1237,8 +473,15 @@ internal static class DesktopThemePalettes
             : AppearancePalette.Slate;
     }
 
+    private static CachedPalette Resolve(AppearancePalette palette)
+    {
+        return _palettes.TryGetValue(palette, out var cached)
+            ? cached
+            : _palettes[AppearancePalette.Slate];
+    }
+
     private static Dictionary<string, string>? FilterAndNormalizeOverrides(
-        PaletteVariant baseVariant,
+        Color[] baseColors,
         IReadOnlyDictionary<string, string>? overrides,
         out string? error)
     {
@@ -1248,19 +491,18 @@ internal static class DesktopThemePalettes
             return null;
         }
 
-        var baseTokens = ResolveVariantTokens(baseVariant, null);
         Dictionary<string, string>? diff = null;
         foreach (var pair in overrides)
         {
-            if (!_knownBrushKeys.Contains(pair.Key))
+            if (!_keyToIndex.TryGetValue(pair.Key, out var slot))
             {
                 error = $"Unknown theme token '{pair.Key}'.";
                 return null;
             }
 
             var normalized = pair.Value.Trim().ToUpperInvariant();
-            if (baseTokens.TryGetValue(pair.Key, out var baseHex)
-                && string.Equals(baseHex, normalized, StringComparison.OrdinalIgnoreCase))
+            var baseHex = FormatHex(in baseColors[slot]);
+            if (string.Equals(baseHex, normalized, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -1272,17 +514,10 @@ internal static class DesktopThemePalettes
         return diff;
     }
 
-    private static PaletteDefinition Resolve(AppearancePalette palette)
-    {
-        return _palettes.TryGetValue(palette, out var definition)
-            ? definition
-            : _palettes[AppearancePalette.Slate];
-    }
-
     private static LiveThemeHost GetOrCreateHost(
         Avalonia.Application application,
-        Dictionary<string, string> lightTokens,
-        Dictionary<string, string> darkTokens)
+        Color[] lightColors,
+        Color[] darkColors)
     {
         if (_hosts.TryGetValue(application, out var existingHost)
             && application.Resources.MergedDictionaries.Contains(existingHost.Root))
@@ -1290,11 +525,11 @@ internal static class DesktopThemePalettes
             return existingHost;
         }
 
-        var lightBrushes = new Dictionary<string, SolidColorBrush>(lightTokens.Count, StringComparer.Ordinal);
-        var darkBrushes = new Dictionary<string, SolidColorBrush>(darkTokens.Count, StringComparer.Ordinal);
+        var lightBrushes = new SolidColorBrush[_tokenKeys.Length];
+        var darkBrushes = new SolidColorBrush[_tokenKeys.Length];
         var root = new ResourceDictionary() { [MARKER_KEY] = true, };
-        root.ThemeDictionaries[ThemeVariant.Light] = BuildVariantDictionary(lightTokens, lightBrushes);
-        root.ThemeDictionaries[ThemeVariant.Dark] = BuildVariantDictionary(darkTokens, darkBrushes);
+        root.ThemeDictionaries[ThemeVariant.Light] = BuildVariantDictionary(lightColors, lightBrushes);
+        root.ThemeDictionaries[ThemeVariant.Dark] = BuildVariantDictionary(darkColors, darkBrushes);
 
         var merged = application.Resources.MergedDictionaries;
         var replaced = false;
@@ -1320,108 +555,61 @@ internal static class DesktopThemePalettes
         return host;
     }
 
-    private static ResourceDictionary BuildVariantDictionary(
-        Dictionary<string, string> tokens,
-        Dictionary<string, SolidColorBrush> brushMap)
+    private static ResourceDictionary BuildVariantDictionary(Color[] colors, SolidColorBrush[] brushes)
     {
         var dictionary = new ResourceDictionary();
-        foreach (var pair in tokens)
+        for (var i = 0; i < _tokenKeys.Length; i++)
         {
-            var brush = new SolidColorBrush(Color.Parse(pair.Value));
-            dictionary[pair.Key] = brush;
-            brushMap[pair.Key] = brush;
+            var brush = new SolidColorBrush(colors[i]);
+            dictionary[_tokenKeys[i]] = brush;
+            brushes[i] = brush;
         }
 
         return dictionary;
     }
 
-    private static void UpdateBrushDictionary(
-        Dictionary<string, SolidColorBrush> brushMap,
-        Dictionary<string, string> tokens)
+    private static void UpdateBrushArray(
+        SolidColorBrush[] brushes,
+        Color[] baseColors,
+        IReadOnlyDictionary<string, string>? overrides)
     {
-        foreach (var pair in tokens)
+        for (var i = 0; i < baseColors.Length; i++)
         {
-            var color = Color.Parse(pair.Value);
-            if (brushMap.TryGetValue(pair.Key, out var brush) && brush.Color != color)
+            var target = baseColors[i];
+            if (brushes[i].Color != target)
             {
-                brush.Color = color;
+                brushes[i].Color = target;
+            }
+        }
+
+        if (overrides is null)
+        {
+            return;
+        }
+
+        foreach (var pair in overrides)
+        {
+            if (_keyToIndex.TryGetValue(pair.Key, out var slot)
+                && CustomThemePalette.IsValidHexColor(pair.Value))
+            {
+                var overrideColor = Color.Parse(pair.Value);
+                if (brushes[slot].Color != overrideColor)
+                {
+                    brushes[slot].Color = overrideColor;
+                }
             }
         }
     }
 
-    private static Dictionary<string, string> ResolveVariantTokens(
-        PaletteVariant variant,
+    private static Dictionary<string, string> ToHexDictionary(
+        Color[] baseColors,
         IReadOnlyDictionary<string, string>? overrides)
     {
-        var tokens = new Dictionary<string, string>(66, StringComparer.Ordinal)
+        var tokens = new Dictionary<string, string>(_tokenKeys.Length, StringComparer.Ordinal);
+        for (var i = 0; i < _tokenKeys.Length; i++)
         {
-            ["SurfacePanelBrush"] = variant.SurfacePanel,
-            ["SurfaceCanvasBrush"] = variant.SurfaceCanvas,
-            ["SurfaceRaisedBrush"] = variant.SurfaceRaised,
-            ["SurfaceInsetBrush"] = variant.SurfaceInset,
-            ["SurfaceBadgeBrush"] = variant.SurfaceBadge,
-            ["SurfaceHoverBrush"] = variant.SurfaceHover,
-            ["SurfaceFooterBrush"] = variant.SurfaceFooter,
-            ["SurfaceSelectedBrush"] = variant.SurfaceSelected,
-            ["InputSurfaceBrush"] = variant.InputSurface,
-            ["InputSurfaceHoverBrush"] = variant.InputSurfaceHover,
-            ["InputSurfaceDisabledBrush"] = variant.InputSurfaceDisabled,
-            ["InputBorderBrush"] = variant.InputBorder,
-            ["InputBorderHoverBrush"] = variant.InputBorderHover,
-            ["InputBorderFocusBrush"] = variant.InputBorderFocus,
-            ["PopupSurfaceBrush"] = variant.PopupSurface,
-            ["PopupBorderBrush"] = variant.PopupBorder,
-            ["BorderSelectionBrush"] = variant.BorderSelection,
-            ["BorderOutlineBrush"] = variant.BorderOutline,
-            ["BorderDividerBrush"] = variant.BorderDivider,
-            ["GraphEdgeBrush"] = variant.GraphEdge,
-            ["TextMutedBrush"] = variant.TextMuted,
-            ["TextSecondaryBrush"] = variant.TextSecondary,
-            ["TextPrimaryBrush"] = variant.TextPrimary,
-            ["TextHeadingBrush"] = variant.TextHeading,
-            ["TextDangerBrush"] = variant.TextDanger,
-            ["ActionPrimaryBrush"] = variant.ActionPrimary,
-            ["ActionPrimaryHoverBrush"] = variant.ActionPrimaryHover,
-            ["ActionDangerBrush"] = variant.ActionDanger,
-            ["ActionDangerHoverBrush"] = variant.ActionDangerHover,
-            ["ActionForegroundBrush"] = variant.ActionForeground,
-            ["PrimarySplitDividerBrush"] = variant.PrimarySplitDivider,
-            ["LinkBrush"] = variant.Link,
-            ["AccentTextBrush"] = variant.AccentText,
-            ["TextSelectionBrush"] = variant.TextSelection,
-            ["TextSelectionForegroundBrush"] = variant.TextSelectionForeground,
-            ["AnnotationHighlightBrush"] = variant.AnnotationHighlight,
-            ["AnnotationQuoteBorderBrush"] = variant.AnnotationQuoteBorder,
-            ["StatusInfoBrush"] = variant.StatusInfo,
-            ["StatusSuccessBrush"] = variant.StatusSuccess,
-            ["StatusWarningBrush"] = variant.StatusWarning,
-            ["StatusDangerBrush"] = variant.StatusDanger,
-            ["StatusNeutralBrush"] = variant.StatusNeutral,
-            ["StatusCreditsBrush"] = variant.StatusCredits,
-            ["ActivityStateInfoSurfaceBrush"] = variant.ActivityStateInfoSurface,
-            ["ActivityStateInfoBorderBrush"] = variant.ActivityStateInfoBorder,
-            ["ActivityStateSuccessSurfaceBrush"] = variant.ActivityStateSuccessSurface,
-            ["ActivityStateSuccessBorderBrush"] = variant.ActivityStateSuccessBorder,
-            ["ActivityStateWarningSurfaceBrush"] = variant.ActivityStateWarningSurface,
-            ["ActivityStateWarningBorderBrush"] = variant.ActivityStateWarningBorder,
-            ["ActivityStateDangerSurfaceBrush"] = variant.ActivityStateDangerSurface,
-            ["ActivityStateDangerBorderBrush"] = variant.ActivityStateDangerBorder,
-            ["UsageTrackBrush"] = variant.UsageTrack,
-            ["UsageUnavailableBrush"] = variant.UsageUnavailable,
-            ["UsageWashBrush"] = variant.UsageWash,
-            ["UsageCreditsTrackBrush"] = variant.UsageCreditsTrack,
-            ["UsageCutoutBrush"] = variant.UsageCutout,
-            ["IconCategoryWorkspaceBrush"] = variant.IconCategoryWorkspace,
-            ["IconCategoryCodeBrush"] = variant.IconCategoryCode,
-            ["IconCategoryExecutionBrush"] = variant.IconCategoryExecution,
-            ["IconCategoryAiBrush"] = variant.IconCategoryAi,
-            ["IconCategoryGitBrush"] = variant.IconCategoryGit,
-            ["IconCategoryDangerBrush"] = variant.IconCategoryDanger,
-            ["BrandCodexBrush"] = variant.BrandCodex,
-            ["BrandClaudeBrush"] = variant.BrandClaude,
-            ["BrandGeminiBrush"] = variant.BrandGemini,
-            ["BrandAcpBrush"] = variant.BrandAcp,
-        };
+            tokens[_tokenKeys[i]] = FormatHex(in baseColors[i]);
+        }
 
         if (overrides is not null)
         {
@@ -1435,5 +623,151 @@ internal static class DesktopThemePalettes
         }
 
         return tokens;
+    }
+
+    private static Color ResolvePreviewColor(
+        IReadOnlyDictionary<string, string> overrides,
+        string key,
+        in Color fallback)
+    {
+        return overrides.TryGetValue(key, out var hex) && CustomThemePalette.IsValidHexColor(hex)
+            ? Color.Parse(hex)
+            : fallback;
+    }
+
+    private static ThemePalettePreview BuildPreview(Color[] colors)
+    {
+        return new(
+            colors[SLOT_SURFACE_CANVAS],
+            colors[SLOT_SURFACE_PANEL],
+            colors[SLOT_ACTION_PRIMARY],
+            colors[SLOT_ICON_WORKSPACE],
+            colors[SLOT_ICON_EXECUTION],
+            colors[SLOT_ICON_AI],
+            colors[SLOT_ICON_GIT]);
+    }
+
+    private static Color[] ExpandSeed(PaletteSeed seed, bool isDark)
+    {
+        var panel = Color.Parse(seed.Panel);
+        var canvas = Color.Parse(seed.Canvas);
+        var raised = Color.Parse(seed.Raised);
+        var inset = Color.Parse(seed.Inset);
+        var hover = Color.Parse(seed.Hover);
+        var selected = Color.Parse(seed.Selected);
+        var borderOutline = Color.Parse(seed.BorderOutline);
+        var borderSelection = Color.Parse(seed.BorderSelection);
+        var graphEdge = Color.Parse(seed.GraphEdge);
+        var textMuted = Color.Parse(seed.TextMuted);
+        var textSecondary = Color.Parse(seed.TextSecondary);
+        var textPrimary = Color.Parse(seed.TextPrimary);
+        var textHeading = Color.Parse(seed.TextHeading);
+        var actionPrimary = Color.Parse(seed.ActionPrimary);
+        var actionDanger = Color.Parse(seed.ActionDanger);
+        var statusInfo = Color.Parse(seed.StatusInfo);
+        var statusSuccess = Color.Parse(seed.StatusSuccess);
+        var statusWarning = Color.Parse(seed.StatusWarning);
+        var statusDanger = Color.Parse(seed.StatusDanger);
+        var statusCredits = Color.Parse(seed.StatusCredits);
+
+        var inputSurface = isDark
+            ? Blend(in canvas, in panel, 0.35)
+            : Blend(in panel, Colors.White, 0.70);
+
+        return new Color[]
+        {
+            panel,
+            canvas,
+            raised,
+            inset,
+            Blend(in inset, in hover, 0.45),
+            hover,
+            isDark ? Blend(in canvas, in panel, 0.55) : Blend(in inset, in hover, 0.35),
+            selected,
+            inputSurface,
+            isDark ? Blend(in panel, in raised, 0.50) : Blend(in inputSurface, in raised, 0.55),
+            isDark ? canvas : inset,
+            borderOutline,
+            Blend(in borderOutline, in textMuted, 0.45),
+            isDark ? statusInfo : actionPrimary,
+            panel,
+            borderOutline,
+            borderSelection,
+            borderOutline,
+            Blend(in borderOutline, in panel, 0.40),
+            graphEdge,
+            textMuted,
+            textSecondary,
+            textPrimary,
+            textHeading,
+            statusDanger,
+            actionPrimary,
+            ShiftLightness(in actionPrimary, isDark ? 0.08 : -0.07),
+            actionDanger,
+            ShiftLightness(in actionDanger, isDark ? 0.07 : -0.07),
+            Colors.White,
+            Color.FromArgb(0x45, 0xFF, 0xFF, 0xFF),
+            Color.Parse(seed.Link),
+            Color.Parse(seed.AccentText),
+            Blend(in actionPrimary, in panel, isDark ? 0.45 : 0.72),
+            isDark ? Colors.White : textHeading,
+            WithAlpha(in statusWarning, isDark ? (byte)0x4D : (byte)0x58),
+            statusWarning,
+            statusInfo,
+            statusSuccess,
+            statusWarning,
+            statusDanger,
+            textMuted,
+            statusCredits,
+            WithAlpha(in statusInfo, isDark ? (byte)0x24 : (byte)0x14),
+            WithAlpha(in statusInfo, isDark ? (byte)0x55 : (byte)0x40),
+            WithAlpha(in statusSuccess, isDark ? (byte)0x22 : (byte)0x14),
+            WithAlpha(in statusSuccess, isDark ? (byte)0x50 : (byte)0x40),
+            WithAlpha(in statusWarning, isDark ? (byte)0x24 : (byte)0x18),
+            WithAlpha(in statusWarning, isDark ? (byte)0x55 : (byte)0x48),
+            WithAlpha(in statusDanger, isDark ? (byte)0x24 : (byte)0x14),
+            WithAlpha(in statusDanger, isDark ? (byte)0x55 : (byte)0x40),
+            WithAlpha(in textMuted, isDark ? (byte)0x58 : (byte)0x48),
+            WithAlpha(in textMuted, isDark ? (byte)0x91 : (byte)0x96),
+            WithAlpha(in statusDanger, isDark ? (byte)0x14 : (byte)0x12),
+            WithAlpha(in statusCredits, isDark ? (byte)0x48 : (byte)0x40),
+            isDark ? canvas : raised,
+            Color.Parse(seed.IconWorkspace),
+            Color.Parse(seed.IconCode),
+            Color.Parse(seed.IconExecution),
+            Color.Parse(seed.IconAi),
+            Color.Parse(seed.IconGit),
+            Color.Parse(seed.IconDanger),
+            Color.Parse(seed.BrandCodex),
+            Color.Parse(seed.BrandClaude),
+            Color.Parse(seed.BrandGemini),
+            Color.Parse(seed.BrandAcp),
+        };
+    }
+
+    private static string FormatHex(in Color color)
+    {
+        return color.A < 255
+            ? $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}"
+            : $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+    }
+
+    private static Color WithAlpha(in Color color, byte alpha)
+    {
+        return Color.FromArgb(alpha, color.R, color.G, color.B);
+    }
+
+    private static Color Blend(in Color from, in Color to, double ratio)
+    {
+        var r = (byte)Math.Clamp((int)Math.Round(from.R + ((to.R - from.R) * ratio)), 0, 255);
+        var g = (byte)Math.Clamp((int)Math.Round(from.G + ((to.G - from.G) * ratio)), 0, 255);
+        var b = (byte)Math.Clamp((int)Math.Round(from.B + ((to.B - from.B) * ratio)), 0, 255);
+        return Color.FromArgb(255, r, g, b);
+    }
+
+    private static Color ShiftLightness(in Color color, double delta)
+    {
+        var target = delta >= 0 ? Colors.White : Colors.Black;
+        return Blend(in color, in target, Math.Abs(delta) * 2.0);
     }
 }

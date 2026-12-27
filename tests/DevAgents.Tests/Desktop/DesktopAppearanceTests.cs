@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -25,6 +26,8 @@ using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Appearance;
+
+using Material.Icons.Avalonia;
 
 using SukiUI;
 
@@ -196,8 +199,10 @@ internal sealed class DesktopAppearanceTests
 
                     languageSelector.SelectedIndex = chineseIndex;
                     themeSelector.SelectedIndex = 2;
+                    model.SelectPaletteCommand.Execute(AppearancePalette.Nord);
+                    model.SelectPaletteCommand.Execute(AppearancePalette.Catppuccin);
                     model.SelectPaletteCommand.Execute(AppearancePalette.WarmPaper);
-                    await Task.Delay(50).ConfigureAwait(true);
+                    await Task.Delay(100).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.SelectedPalette).IsEqualTo(AppearancePalette.WarmPaper);
                     await model.StopAsync().ConfigureAwait(true);
@@ -530,6 +535,19 @@ internal sealed class DesktopAppearanceTests
                     {
                         throw new InvalidOperationException($"Expected distinct Light/Dark canvas colors for {palette}.");
                     }
+
+                    var lightPreview = DesktopThemePalettes.GetPreview(palette, isDark: false);
+                    var darkPreview = DesktopThemePalettes.GetPreview(palette, isDark: true);
+                    if (lightPreview == darkPreview)
+                    {
+                        throw new InvalidOperationException($"Expected distinct Light/Dark previews for {palette}.");
+                    }
+                }
+
+                if (DesktopThemePalettes.KnownBrushKeys.Count != 66)
+                {
+                    var count = DesktopThemePalettes.KnownBrushKeys.Count;
+                    throw new InvalidOperationException($"Expected 66 known brush keys, found {count}.");
                 }
 
                 if (seenCanvasColors.Count != builtInPalettes.Length)
@@ -580,6 +598,16 @@ internal sealed class DesktopAppearanceTests
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(settings.FindControl<Control>("AppearancePanel")!.IsVisible).IsTrue();
                     await Assert.That(settings.FindControl<Control>("GeneralPanel")!.IsVisible).IsFalse();
+
+                    var generalIconColor = ((ISolidColorBrush)settings.FindControl<Button>("GeneralNavButton")!
+                        .GetVisualDescendants().OfType<MaterialIcon>().First().Foreground!).Color;
+                    var appearanceIconColor = ((ISolidColorBrush)settings.FindControl<Button>("AppearanceNavButton")!
+                        .GetVisualDescendants().OfType<MaterialIcon>().First().Foreground!).Color;
+                    var shortcutsIconColor = ((ISolidColorBrush)settings.FindControl<Button>("ShortcutsNavButton")!
+                        .GetVisualDescendants().OfType<MaterialIcon>().First().Foreground!).Color;
+                    await Assert.That(generalIconColor).IsNotEqualTo(appearanceIconColor);
+                    await Assert.That(appearanceIconColor).IsNotEqualTo(shortcutsIconColor);
+                    await Assert.That(generalIconColor).IsNotEqualTo(shortcutsIconColor);
 
                     model.SelectPaletteCommand.Execute(AppearancePalette.Custom);
                     await Task.Delay(50).ConfigureAwait(true);

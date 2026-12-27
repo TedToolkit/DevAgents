@@ -109,53 +109,59 @@
                     </Button>
                 </Grid>
             </Border>
-            <Grid Grid.Row="1" ColumnDefinitions="172,*">
+            <Grid Grid.Row="1" ColumnDefinitions="196,*">
                 <Border Background="{DynamicResource SurfaceRaisedBrush}"
                         BorderBrush="{DynamicResource BorderOutlineBrush}"
                         BorderThickness="0,0,1,0"
                         Padding="10,12">
                     <StackPanel Spacing="4">
                         <Button x:Name="GeneralNavButton" Classes="settingsNav active" Click="GeneralNavClicked">
-                            <StackPanel Orientation="Horizontal" Spacing="9">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="TuneVariant" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryCodeBrush}" />
-                                <TextBlock Text="{DynamicResource Loc.Settings.GeneralTab}" VerticalAlignment="Center" />
-                            </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Settings.GeneralTab}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </Grid>
                         </Button>
                         <Button x:Name="AppearanceNavButton" Classes="settingsNav" Click="AppearanceNavClicked">
-                            <StackPanel Orientation="Horizontal" Spacing="9">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="PaletteOutline" Width="17" Height="17" VerticalAlignment="Center"
-                                                    Foreground="{DynamicResource IconCategoryCodeBrush}" />
-                                <TextBlock Text="{DynamicResource Loc.Appearance.Tab}" VerticalAlignment="Center" />
-                            </StackPanel>
+                                                    Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                                <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Appearance.Tab}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </Grid>
                         </Button>
                         <Button x:Name="ShortcutsNavButton" Classes="settingsNav" Click="ShortcutsNavClicked">
-                            <StackPanel Orientation="Horizontal" Spacing="9">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="KeyboardOutline" Width="17" Height="17" VerticalAlignment="Center"
-                                                    Foreground="{DynamicResource IconCategoryCodeBrush}" />
-                                <TextBlock Text="{DynamicResource Loc.Shortcuts.Tab}" VerticalAlignment="Center" />
-                            </StackPanel>
+                                                    Foreground="{DynamicResource IconCategoryExecutionBrush}" />
+                                <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Shortcuts.Tab}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </Grid>
                         </Button>
                         <Button x:Name="AiNavButton" Classes="settingsNav" Click="AiNavClicked">
-                            <StackPanel Orientation="Horizontal" Spacing="9">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="Creation" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryAiBrush}" />
-                                <TextBlock Text="{DynamicResource Loc.Settings.AiTab}" VerticalAlignment="Center" />
-                            </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Settings.AiTab}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </Grid>
                         </Button>
                         <Button x:Name="AgentsNavButton" Classes="settingsNav" Click="AgentsNavClicked">
-                            <StackPanel Orientation="Horizontal" Spacing="9">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="RobotOutline" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryAiBrush}" />
-                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" VerticalAlignment="Center" />
-                            </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource Loc.ProjectSettings.AgentsSection}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </Grid>
                         </Button>
                         <Button x:Name="ConnectionsNavButton" Classes="settingsNav" Click="ConnectionsNavClicked">
-                            <StackPanel Orientation="Horizontal" Spacing="9">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="LinkVariant" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                <TextBlock Text="{DynamicResource Loc.Connection.Title}" VerticalAlignment="Center" />
-                            </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Connection.Title}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </Grid>
                         </Button>
                     </StackPanel>
                 </Border>

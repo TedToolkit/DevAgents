@@ -1,6 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:icons="using:Material.Icons.Avalonia">
+        xmlns:icons="using:Material.Icons.Avalonia"
+        xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI">
         <Style Selector="TabControl.taskDetailTabs TabItem">
             <Setter Property="ClipToBounds" Value="False" />
             <Setter Property="Padding" Value="10,6" />
@@ -492,5 +493,11 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ActionPrimaryBrush}" />
             <Setter Property="BorderThickness" Value="1.5" />
+        </Style>
+        <Style Selector="ProgressBar">
+            <Setter Property="Foreground" Value="{DynamicResource ActionPrimaryBrush}" />
+        </Style>
+        <Style Selector="suki|CircleProgressBar">
+            <Setter Property="Foreground" Value="{DynamicResource ActionPrimaryBrush}" />
         </Style>
 </Styles>

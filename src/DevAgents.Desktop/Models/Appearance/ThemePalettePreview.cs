@@ -9,11 +9,11 @@ using Avalonia.Media;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed record ThemePalettePreview(
-    SolidColorBrush Canvas,
-    SolidColorBrush Panel,
-    SolidColorBrush Primary,
-    SolidColorBrush WorkspaceIcon,
-    SolidColorBrush ExecutionIcon,
-    SolidColorBrush AiIcon,
-    SolidColorBrush GitIcon);
+internal readonly record struct ThemePalettePreview(
+    Color Canvas,
+    Color Panel,
+    Color Primary,
+    Color WorkspaceIcon,
+    Color ExecutionIcon,
+    Color AiIcon,
+    Color GitIcon);
