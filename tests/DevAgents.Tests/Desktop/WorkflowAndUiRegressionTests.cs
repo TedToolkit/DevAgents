@@ -648,6 +648,42 @@ internal sealed class WorkflowAndUiRegressionTests
     }
 
     [Test]
+    public async Task TaskListRowUsesFlatTitleButtonAndReconcilesInPlaceByKeyAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var row = new DevAgents.Desktop.Views.TaskListRow();
+            var button = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.Button>(
+                row, "TaskTitleButton");
+            var title = Avalonia.Controls.NameScopeExtensions.Find<DevAgents.Desktop.Views.MarkdownTitle>(
+                row, "TaskListTitle");
+            await Assert.That(button).IsNotNull();
+            await Assert.That(title).IsNotNull();
+            await Assert.That(button!.Classes.Contains("issueTitle")).IsTrue();
+            await Assert.That(DevAgents.Desktop.Services.TrimmedTextTooltip.GetAutoText(title!)).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+
+        var def1 = new TaskDefinition(
+            1, "Documentation", "First task", "Objective", "Context", [], [], [], "main", "Deliver", [], [], "abc1234");
+        var def2 = new TaskDefinition(
+            1, "Documentation", "Second task", "Objective", "Context", [], [], [], "main", "Deliver", [], [], "abc1234");
+        var row1 = new TaskOverview(new PreparedTask(1, [def1,]), PreparedTaskStatus.Ready, null);
+        var row2 = new TaskOverview(new PreparedTask(2, [def2,]), PreparedTaskStatus.Ready, null);
+        var updatedRow1 = new TaskOverview(new PreparedTask(1, [def1,]), PreparedTaskStatus.Delivering, "Queued");
+
+        var collection = new System.Collections.ObjectModel.ObservableCollection<TaskOverview>() { row1, row2, };
+        DevAgents.Desktop.Services.WorkspaceNavigationBuilder.ReconcileByKey(
+            collection,
+            [updatedRow1, row2,],
+            item => (item.Task.Id, item.Task.PreviewNumber));
+
+        await Assert.That(collection.Count).IsEqualTo(2);
+        await Assert.That(collection[0]).IsSameReferenceAs(updatedRow1);
+        await Assert.That(collection[1]).IsSameReferenceAs(row2);
+    }
+
+    [Test]
     public async Task WorkflowViewRendersHumanReplyBubbleAndNeedsInputComposerAsync()
     {
         var now = DateTimeOffset.UtcNow;

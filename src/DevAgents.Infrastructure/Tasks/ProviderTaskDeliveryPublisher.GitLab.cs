@@ -25,7 +25,25 @@ public sealed partial class ProviderTaskDeliveryPublisher
             ? await TryGetGitLabSelfIdAsync(client, cancellationToken).ConfigureAwait(false)
             : null;
 
-        if (request.ExistingPullRequestNumber is { } existingIid and > 0)
+        var existingNumber = request.ExistingPullRequestNumber;
+        if (existingNumber is not > 0)
+        {
+            var openMrs = await Task.Run(
+                () => mrClient.Get(new MergeRequestQuery()
+                {
+                    State = MergeRequestState.opened,
+                    SourceBranch = request.BranchName,
+                }),
+                cancellationToken).ConfigureAwait(false);
+            var match = openMrs.FirstOrDefault(mr =>
+                string.Equals(mr.TargetBranch, request.TargetBranch, StringComparison.Ordinal));
+            if (match is not null)
+            {
+                existingNumber = (int)match.Iid;
+            }
+        }
+
+        if (existingNumber is { } existingIid and > 0)
         {
             var updated = await Task.Run(
                 () => mrClient.Update(existingIid, new MergeRequestUpdate()

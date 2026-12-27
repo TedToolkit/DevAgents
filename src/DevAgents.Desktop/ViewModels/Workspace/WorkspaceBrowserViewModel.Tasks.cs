@@ -251,7 +251,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(LinkedTasks))]
     [NotifyPropertyChangedFor(nameof(IssueLinkedTasks))]
     [NotifyPropertyChangedFor(nameof(IssueLinkedTaskText))]
-    [NotifyPropertyChangedFor(nameof(VisibleProjectTasks))]
     [NotifyPropertyChangedFor(nameof(TaskDetailDependencies), nameof(HasTaskDetailDependencies))]
     public partial IReadOnlyList<TaskOverview> ProjectTasks { get; set; } = [];
 
@@ -296,7 +295,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleProjectTasks))]
     [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
     [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
     public partial string TaskSearch { get; set; } = "";
@@ -808,11 +806,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         var tasks = page.Tasks.Value?.Tasks ?? [];
         var requests = page.Tasks.Value?.Requests ?? [];
         var query = TaskSearch;
-        WorkspaceNavigationBuilder.Reconcile(page.VisibleTasks, tasks.Where(item =>
+        WorkspaceNavigationBuilder.ReconcileByKey(page.VisibleTasks, tasks.Where(item =>
         {
             var status = TaskStatusPresentation.Resolve(item);
             return MatchesTaskStatusFilter(status) && MatchesTaskFilters(item.Task, status, "");
-        }).ToArray());
+        }).ToArray(), item => (item.Task.Id, item.Task.PreviewNumber));
         WorkspaceNavigationBuilder.Reconcile(page.VisiblePreparations, string.IsNullOrWhiteSpace(query) ? requests
             : requests.Where(item => item.SourceLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || PreparationStatusText(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
@@ -1439,7 +1437,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             || a.Current.Revision != b.Current.Revision
             || !string.Equals(a.Current.Title, b.Current.Title, StringComparison.Ordinal)
             || !string.Equals(a.Current.TargetBranch, b.Current.TargetBranch, StringComparison.Ordinal)
-            || (a.Current.ConfirmationItems?.Count ?? 0) != (b.Current.ConfirmationItems?.Count ?? 0))
+            || (a.Current.ConfirmationItems?.Count ?? 0) != (b.Current.ConfirmationItems?.Count ?? 0)
+            || !AreDeliveriesEquivalent(a.Delivery, b.Delivery))
         {
             return false;
         }
@@ -1491,6 +1490,25 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         return true;
+    }
+
+    private static bool AreDeliveriesEquivalent(TaskDeliveryRecord? a, TaskDeliveryRecord? b)
+    {
+        if (ReferenceEquals(a, b))
+        {
+            return true;
+        }
+
+        if (a is null || b is null)
+        {
+            return false;
+        }
+
+        return a.PullRequestNumber == b.PullRequestNumber
+            && a.IsDraft == b.IsDraft
+            && string.Equals(a.State, b.State, StringComparison.Ordinal)
+            && string.Equals(a.DeliveryPhase, b.DeliveryPhase, StringComparison.Ordinal)
+            && string.Equals(a.StatusMessage, b.StatusMessage, StringComparison.Ordinal);
     }
 
     private static bool AreStagesEquivalent(TaskWorkflowStage a, TaskWorkflowStage b)

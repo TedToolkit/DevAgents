@@ -362,6 +362,66 @@ internal static partial class WorkspaceNavigationBuilder
         }
     }
 
+    public static void ReconcileByKey<T, TKey>(
+        ObservableCollection<T> current,
+        IReadOnlyList<T> desired,
+        Func<T, TKey> keySelector)
+        where TKey : notnull
+    {
+        if (current.SequenceEqual(desired))
+        {
+            return;
+        }
+
+        var desiredKeys = desired.Select(keySelector).ToHashSet();
+        for (var index = current.Count - 1; index >= 0; index--)
+        {
+            if (!desiredKeys.Contains(keySelector(current[index])))
+            {
+                current.RemoveAt(index);
+            }
+        }
+
+        var comparer = EqualityComparer<TKey>.Default;
+        for (var index = 0; index < desired.Count; index++)
+        {
+            var item = desired[index];
+            var key = keySelector(item);
+            if (index < current.Count && comparer.Equals(keySelector(current[index]), key))
+            {
+                if (!EqualityComparer<T>.Default.Equals(current[index], item))
+                {
+                    current[index] = item;
+                }
+
+                continue;
+            }
+
+            var existingIndex = -1;
+            for (var scan = index + 1; scan < current.Count; scan++)
+            {
+                if (comparer.Equals(keySelector(current[scan]), key))
+                {
+                    existingIndex = scan;
+                    break;
+                }
+            }
+
+            if (existingIndex < 0)
+            {
+                current.Insert(index, item);
+            }
+            else
+            {
+                current.Move(existingIndex, index);
+                if (!EqualityComparer<T>.Default.Equals(current[index], item))
+                {
+                    current[index] = item;
+                }
+            }
+        }
+    }
+
     public static IReadOnlyList<WorkspaceProjectGroup> FilterGroups(IReadOnlyList<WorkspaceProjectGroup> roots, string? query,
         IReadOnlyList<WorkspaceProjectGroup>? previous = null)
     {

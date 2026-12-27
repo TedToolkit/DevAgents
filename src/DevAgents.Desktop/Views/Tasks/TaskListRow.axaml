@@ -14,7 +14,7 @@
                 AutomationProperties.Name="{Binding #Row.Task.Current.Title}">
             <views:MarkdownTitle x:Name="TaskListTitle" Markdown="{Binding #Row.Task.Current.Title}" FontWeight="Bold"
                                  TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                 MaxWidth="{Binding #TaskTitleButton.Bounds.Width}" />
+                                 services:TrimmedTextTooltip.AutoText="False" />
         </Button>
         <WrapPanel Grid.Row="1" ItemSpacing="7" LineSpacing="4">
             <Button Classes="breadcrumb issueMetadata link" Padding="3,1" ToolTip.Tip="{Binding #Row.Project.FullName}"

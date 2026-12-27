@@ -127,8 +127,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             workspace, worktrees, verifier, deliveryPublisher, _stateStore, time, logger,
             RaiseStateChanged, PublishActivityAsync, deliveryCheckPollInterval, deliveryMaxCiGateWait);
         _deliveryExecutor = new(
-            workspace, worktrees, deliveryPublisher, _stateStore, _gatekeeper, time, logger,
-            RaiseStateChanged, PublishActivityAsync);
+            workspace, worktrees, deliveryPublisher, _stateStore, _gatekeeper, time, logger);
         _sliceExecutor = new(
             workspace, agents, worktrees, verifier, _stateStore, time,
             CreateThrottledProgress, RaiseStateChanged);
@@ -630,7 +629,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                                         projectStateId, project, checkout, task.Id,
                                         existingDelivery with
                                         {
-                                            DeliveryPhase = "FunctionalConflictEscalated",
+                                            DeliveryPhase = TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED,
                                             StatusMessage = budgetMsg,
                                             UpdatedAt = _time.GetUtcNow(),
                                         },

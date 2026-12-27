@@ -7,7 +7,6 @@
 
 using DevAgents.Agents;
 using DevAgents.Agents.Planning;
-using DevAgents.Application.Activity;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Workspaces;
 
@@ -22,10 +21,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
     TaskWorkflowStateStore stateStore,
     TargetBranchDeliveryCoordinator gatekeeper,
     TimeProvider time,
-    ILogger? logger,
-    Action<Guid, RepositoryIdentity, int, string?, string?> raiseStateChanged,
-    Func<Guid, RepositoryIdentity, PreparedTask, AgentActivityRole, AgentActivityEventKind,
-        AgentActivityAttention, string?, CancellationToken, Task> publishActivity)
+    ILogger? logger)
 {
     public async Task<PreparedTask> EnsureInitialDraftPullRequestAsync(
         Guid projectStateId,
@@ -54,7 +50,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 TotalDurationSeconds: totalSeconds,
                 UpdatedAt: time.GetUtcNow(),
                 BaseCommitSha: baseCommitSha,
-                DeliveryPhase: "InProgress");
+                DeliveryPhase: TaskDeliveryPhases.IN_PROGRESS);
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, localRecord, cancellationToken).ConfigureAwait(false);
         }
@@ -77,7 +73,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 TotalDurationSeconds: totalSeconds,
                 UpdatedAt: time.GetUtcNow(),
                 BaseCommitSha: baseCommitSha,
-                DeliveryPhase: "LocalBranch");
+                DeliveryPhase: TaskDeliveryPhases.LOCAL_BRANCH);
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, offlineRecord, cancellationToken).ConfigureAwait(false);
         }
@@ -130,7 +126,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 body,
                 time.GetUtcNow(),
                 BaseCommitSha: baseCommitSha,
-                DeliveryPhase: "DraftCreated",
+                DeliveryPhase: TaskDeliveryPhases.DRAFT_CREATED,
                 AssignedSourceIssueIds: assignedIssueIds);
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
@@ -152,7 +148,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 TotalDurationSeconds: totalSeconds,
                 UpdatedAt: time.GetUtcNow(),
                 BaseCommitSha: baseCommitSha,
-                DeliveryPhase: "LocalBranch",
+                DeliveryPhase: TaskDeliveryPhases.LOCAL_BRANCH,
                 StatusMessage: $"Draft PR skipped (local branch fallback): {ex.Message}");
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, fallbackRecord, cancellationToken).ConfigureAwait(false);
@@ -196,8 +192,8 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         var pending = data.Tasks
             .Where(t => !t.IsArchived
                 && t.Delivery is { PullRequestNumber: > 0, }
-                && (string.Equals(t.Delivery.DeliveryPhase, "ReadyForReview", StringComparison.Ordinal)
-                    || (string.Equals(t.Delivery.DeliveryPhase, "WaitingForChecks", StringComparison.Ordinal)
+                && (string.Equals(t.Delivery.DeliveryPhase, TaskDeliveryPhases.READY_FOR_REVIEW, StringComparison.Ordinal)
+                    || (string.Equals(t.Delivery.DeliveryPhase, TaskDeliveryPhases.WAITING_FOR_CHECKS, StringComparison.Ordinal)
                         && isTaskActive?.Invoke(t.Id) != true)))
             .ToArray();
         if (pending.Length == 0)
@@ -215,31 +211,10 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         foreach (var task in pending)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var delivery = task.Delivery!;
-            if (string.Equals(delivery.DeliveryPhase, "WaitingForChecks", StringComparison.Ordinal))
-            {
-                try
-                {
-                    await gatekeeper.TryReconcileWaitingPullRequestAsync(
-                        projectStateId, project, checkout, task, token, deleteRemoteBranch, cancellationToken)
-                        .ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
-                {
-                    if (logger is not null)
-                    {
-                        LogDraftPrSkipped(logger, ex, task.Id, ex.Message);
-                    }
-                }
-
-                continue;
-            }
-
-            var prNumber = delivery.PullRequestNumber!.Value;
-            TaskPullRequestStatusResult status;
             try
             {
-                status = await deliveryPublisher.GetPullRequestStatusAsync(project, prNumber, token, cancellationToken)
+                await gatekeeper.ReconcileOpenPullRequestAsync(
+                    projectStateId, project, checkout, task, token, deleteRemoteBranch, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
@@ -248,71 +223,6 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 {
                     LogDraftPrSkipped(logger, ex, task.Id, ex.Message);
                 }
-
-                continue;
-            }
-
-            if (status.IsMerged)
-            {
-                var remoteDeleted = false;
-                if (deleteRemoteBranch)
-                {
-                    try
-                    {
-                        await deliveryPublisher.DeleteRemoteBranchAsync(project, delivery.BranchName, token, cancellationToken)
-                            .ConfigureAwait(false);
-                        remoteDeleted = true;
-                    }
-                    catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
-                    {
-                        if (logger is not null)
-                        {
-                            LogDraftPrSkipped(logger, ex, task.Id, ex.Message);
-                        }
-                    }
-                }
-
-                await worktrees.RemoveWorktreeAsync(checkout, task.Id, delivery.BranchName, cancellationToken)
-                    .ConfigureAwait(false);
-                await worktrees.DeleteLocalBranchAsync(
-                    checkout, delivery.BranchName, task.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
-
-                var mergedSha = status.HeadSha ?? delivery.LastCommitSha ?? "";
-                var summary = $"Merged PR #{prNumber} into `{task.Current.TargetBranch}`.";
-                var mergedRecord = delivery with
-                {
-                    IsDraft = false,
-                    State = "merged",
-                    LastCommitSha = mergedSha,
-                    DeliveryPhase = "Merged",
-                    RemoteBranchDeleted = remoteDeleted,
-                    StatusMessage = summary,
-                    UpdatedAt = time.GetUtcNow(),
-                };
-                _ = await stateStore.SaveDeliveryRecordAsync(
-                    projectStateId, project, checkout, task.Id, mergedRecord, cancellationToken).ConfigureAwait(false);
-
-                raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
-                await publishActivity(
-                    projectStateId, project, task, AgentActivityRole.Coordinator,
-                    AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
-                    summary, cancellationToken).ConfigureAwait(false);
-            }
-            else if (string.Equals(status.State, "closed", StringComparison.OrdinalIgnoreCase))
-            {
-                var closedSummary = $"PR #{prNumber} was closed without merging.";
-                var closedRecord = delivery with
-                {
-                    IsDraft = false,
-                    State = "closed",
-                    DeliveryPhase = "ClosedUnmerged",
-                    StatusMessage = closedSummary,
-                    UpdatedAt = time.GetUtcNow(),
-                };
-                _ = await stateStore.SaveDeliveryRecordAsync(
-                    projectStateId, project, checkout, task.Id, closedRecord, cancellationToken).ConfigureAwait(false);
-
-                raiseStateChanged(projectStateId, project, task.Id, "Delivery", closedSummary);
             }
         }
     }

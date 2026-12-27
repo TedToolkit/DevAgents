@@ -44,7 +44,8 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
                 return false;
             }
 
-            if (Delivery?.DeliveryPhase is "Merged" or "DeliveredDirect" or "DeliveredLocal" or "CompletedInvestigation")
+            if (Delivery?.DeliveryPhase is TaskDeliveryPhases.MERGED or TaskDeliveryPhases.DELIVERED_DIRECT
+                or TaskDeliveryPhases.DELIVERED_LOCAL or TaskDeliveryPhases.COMPLETED_INVESTIGATION)
             {
                 return true;
             }
@@ -63,7 +64,8 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
         get
         {
             return !IsArchived && Delivery?.DeliveryPhase is
-                "QueuedForIntegration" or "Integrating" or "WaitingForChecks" or "ReadyForReview";
+                TaskDeliveryPhases.QUEUED_FOR_INTEGRATION or TaskDeliveryPhases.INTEGRATING
+                or TaskDeliveryPhases.WAITING_FOR_CHECKS or TaskDeliveryPhases.READY_FOR_REVIEW;
         }
     }
 
@@ -73,7 +75,9 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
         get
         {
             return !IsArchived && Delivery?.DeliveryPhase is
-                "FunctionalConflictEscalated" or "ClosedUnmerged" or "MergeBlocked";
+                TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED
+                or TaskDeliveryPhases.CLOSED_UNMERGED
+                or TaskDeliveryPhases.MERGE_BLOCKED;
         }
     }
 

@@ -890,7 +890,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             existing with
             {
                 BaseCommitSha = targetSha,
-                DeliveryPhase = "FunctionalConflictEscalated",
+                DeliveryPhase = TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED,
                 IntegrationReworkCount = reworkRound,
                 StatusMessage = statusMessage,
                 UpdatedAt = _time.GetUtcNow(),

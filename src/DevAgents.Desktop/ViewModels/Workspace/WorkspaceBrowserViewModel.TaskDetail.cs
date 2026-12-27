@@ -821,18 +821,18 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             return SelectedTask?.Task.Delivery?.DeliveryPhase switch
             {
-                "QueuedForIntegration" => Localization.Tasks.DeliveryPhaseQueued,
-                "Integrating" => Localization.Tasks.DeliveryPhaseIntegrating,
-                "WaitingForChecks" => Localization.Tasks.DeliveryPhaseWaitingChecks,
-                "ReadyForReview" => Localization.Tasks.DeliveryPhaseReadyForReview,
-                "Merged" => Localization.Tasks.DeliveryPhaseMerged,
-                "DeliveredDirect" => Localization.Tasks.DeliveryPhaseDeliveredDirect,
-                "DeliveredLocal" => Localization.Tasks.DeliveryPhaseDeliveredLocal,
-                "CompletedInvestigation" => Localization.Tasks.DeliveryPhaseCompletedInvestigation,
-                "ConflictRework" => Localization.Tasks.DeliveryPhaseConflictRework,
-                "FunctionalConflictEscalated" => Localization.Tasks.DeliveryPhaseFunctionalConflict,
-                "ClosedUnmerged" => Localization.Tasks.DeliveryPhaseClosedUnmerged,
-                "MergeBlocked" => Localization.Tasks.DeliveryPhaseMergeBlocked,
+                TaskDeliveryPhases.QUEUED_FOR_INTEGRATION => Localization.Tasks.DeliveryPhaseQueued,
+                TaskDeliveryPhases.INTEGRATING => Localization.Tasks.DeliveryPhaseIntegrating,
+                TaskDeliveryPhases.WAITING_FOR_CHECKS => Localization.Tasks.DeliveryPhaseWaitingChecks,
+                TaskDeliveryPhases.READY_FOR_REVIEW => Localization.Tasks.DeliveryPhaseReadyForReview,
+                TaskDeliveryPhases.MERGED => Localization.Tasks.DeliveryPhaseMerged,
+                TaskDeliveryPhases.DELIVERED_DIRECT => Localization.Tasks.DeliveryPhaseDeliveredDirect,
+                TaskDeliveryPhases.DELIVERED_LOCAL => Localization.Tasks.DeliveryPhaseDeliveredLocal,
+                TaskDeliveryPhases.COMPLETED_INVESTIGATION => Localization.Tasks.DeliveryPhaseCompletedInvestigation,
+                TaskDeliveryPhases.CONFLICT_REWORK => Localization.Tasks.DeliveryPhaseConflictRework,
+                TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED => Localization.Tasks.DeliveryPhaseFunctionalConflict,
+                TaskDeliveryPhases.CLOSED_UNMERGED => Localization.Tasks.DeliveryPhaseClosedUnmerged,
+                TaskDeliveryPhases.MERGE_BLOCKED => Localization.Tasks.DeliveryPhaseMergeBlocked,
                 _ => SelectedTask?.Task.Delivery?.State ?? "",
             };
         }
@@ -920,13 +920,13 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             return SelectedTask?.Task.Delivery?.DeliveryPhase switch
             {
-                "FunctionalConflictEscalated" =>
+                TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED =>
                 [
                     Localization.Tasks.NeedsInputOptionKeepBoth,
                     Localization.Tasks.NeedsInputOptionPreferTask,
                     Localization.Tasks.NeedsInputOptionPreferTarget,
                 ],
-                "MergeBlocked" or "ClosedUnmerged" =>
+                TaskDeliveryPhases.MERGE_BLOCKED or TaskDeliveryPhases.CLOSED_UNMERGED =>
                 [
                     Localization.Tasks.NeedsInputOptionRetryDelivery,
                     Localization.Tasks.NeedsInputOptionRebaseAndRetry,

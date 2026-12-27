@@ -951,7 +951,7 @@ public sealed partial class TaskPreparationService
                 .FirstOrDefault();
 
             var deliveryOnlyNeedsInput = needsInputStage is null
-                && task.Delivery?.DeliveryPhase is "MergeBlocked" or "ClosedUnmerged";
+                && task.Delivery?.DeliveryPhase is TaskDeliveryPhases.MERGE_BLOCKED or TaskDeliveryPhases.CLOSED_UNMERGED;
 
             var targetStage = needsInputStage
                 ?? (rev.Slices.Count > 0 && rev.Slices[^1].Stages.Count > 0 ? rev.Slices[^1].Stages[^1] : null)
@@ -984,27 +984,27 @@ public sealed partial class TaskPreparationService
             {
                 updatedDelivery = updatedDelivery.DeliveryPhase switch
                 {
-                    "ClosedUnmerged" => updatedDelivery with
+                    TaskDeliveryPhases.CLOSED_UNMERGED => updatedDelivery with
                     {
                         PullRequestNumber = null,
                         PullRequestUrl = null,
                         IsDraft = true,
                         State = "InProgress",
-                        DeliveryPhase = "InProgress",
+                        DeliveryPhase = TaskDeliveryPhases.IN_PROGRESS,
                         IntegrationReworkCount = 0,
                         StatusMessage = "Resuming with owner guidance...",
                         UpdatedAt = now,
                     },
-                    "MergeBlocked" => updatedDelivery with
+                    TaskDeliveryPhases.MERGE_BLOCKED => updatedDelivery with
                     {
-                        DeliveryPhase = "InProgress",
+                        DeliveryPhase = TaskDeliveryPhases.IN_PROGRESS,
                         IntegrationReworkCount = 0,
                         StatusMessage = "Retrying delivery with owner guidance...",
                         UpdatedAt = now,
                     },
                     _ => updatedDelivery with
                     {
-                        DeliveryPhase = "ConflictRework",
+                        DeliveryPhase = TaskDeliveryPhases.CONFLICT_REWORK,
                         IntegrationReworkCount = 0,
                         StatusMessage = "Resuming conflict resolution with owner guidance...",
                         UpdatedAt = now,
@@ -1072,13 +1072,15 @@ public sealed partial class TaskPreparationService
         {
             if (!task.IsArchived
                 && workflowCoordinator?.IsRunning(location.ProjectStateId, task.Id) != true
-                && task.Delivery is { DeliveryPhase: "QueuedForIntegration" or "Integrating", } orphanedDelivery)
+                && task.Delivery is { } orphanedDelivery
+                && orphanedDelivery.DeliveryPhase is
+                    TaskDeliveryPhases.QUEUED_FOR_INTEGRATION or TaskDeliveryPhases.INTEGRATING)
             {
                 var interruptedDeliveryTask = task with
                 {
                     Delivery = orphanedDelivery with
                     {
-                        DeliveryPhase = "MergeBlocked",
+                        DeliveryPhase = TaskDeliveryPhases.MERGE_BLOCKED,
                         StatusMessage = "Delivery was interrupted when DevAgents restarted. Reply in Workflow to retry delivery.",
                         UpdatedAt = now,
                     },
