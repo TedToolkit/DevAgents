@@ -28,7 +28,7 @@ namespace DevAgents.Tests;
 internal sealed class DesktopTrayAndLifecycleTests
 {
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task CloseToTraySettingTogglesAndPersistsAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-tray-setting-{Guid.NewGuid():N}");
@@ -94,7 +94,7 @@ internal sealed class DesktopTrayAndLifecycleTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task MainWindowHidesToTrayRestoresIdempotentlyAndExitsExplicitlyAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-tray-lifecycle-{Guid.NewGuid():N}");

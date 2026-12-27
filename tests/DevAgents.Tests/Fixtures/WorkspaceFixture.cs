@@ -7,6 +7,7 @@
 
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
@@ -38,18 +39,26 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     {
     }
 
+    internal static FileLockOptions FastFileLockOptions { get; } = new()
+    {
+        LockTimeout = TimeSpan.FromMilliseconds(400),
+        LockRetryDelay = TimeSpan.FromMilliseconds(10),
+        ProjectStoreRetryDelay = TimeSpan.FromMilliseconds(10),
+    };
+
     public WorkspaceFixture(RepositoryPlatform remotePlatform, ILogger<WorkspaceService>? logger = null,
         TaskPreviewStore? taskPreviews = null)
     {
         RemotePlatform = remotePlatform;
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Checkout);
-        Relinks = new(Path.Combine(Root, "application", "relinks"));
+        Relinks = new(Path.Combine(Root, "application", "relinks"), FastFileLockOptions);
         CatalogStore = new(CatalogPath);
         Store = new(this, Relinks);
         GitLabProvider = new(RepositoryPlatform.GitLab, this);
         Service = new(Store, this, [this, GitLabProvider,], this, this, logger ?? NullLogger<WorkspaceService>.Instance, CatalogStore,
-            githubDeviceAuth: this, taskPreviews: taskPreviews, setupStore: new RepositoryLocalProjectSetupStore());
+            githubDeviceAuth: this, fileLockOptions: Microsoft.Extensions.Options.Options.Create(FastFileLockOptions),
+            taskPreviews: taskPreviews, setupStore: new RepositoryLocalProjectSetupStore());
     }
 
     /// <inheritdoc/>

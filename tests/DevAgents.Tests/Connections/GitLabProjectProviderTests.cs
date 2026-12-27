@@ -18,7 +18,7 @@ namespace DevAgents.Tests;
 internal sealed class GitLabProjectProviderTests
 {
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     public async Task ReadsNativeGitLabDiscussionByIssueIidAsync()
     {
         using var server = new LoopbackServer();
@@ -38,7 +38,7 @@ internal sealed class GitLabProjectProviderTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     public async Task VerifiesAccountAndFindsNestedSubgroupRepositoryWithSubpathAsync()
     {
         using var server = new LoopbackServer();
@@ -86,7 +86,7 @@ internal sealed class GitLabProjectProviderTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     public async Task ReadsTargetRevisionBranchCommitShaAsync()
     {
         using var server = new LoopbackServer();
@@ -105,7 +105,7 @@ internal sealed class GitLabProjectProviderTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     public async Task PaginatesIssuesAndResolvesLabelsAssigneesAndMilestonesAsync()
     {
         using var server = new LoopbackServer();
@@ -236,7 +236,7 @@ internal sealed class GitLabProjectProviderTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     [Arguments(false)]
     [Arguments(true)]
     public async Task StreamsIssuesIncrementallyInBatchesAsync(bool openOnly)
@@ -309,7 +309,7 @@ internal sealed class GitLabProjectProviderTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     [Arguments(401, true, false)]
     [Arguments(403, false, false)]
     [Arguments(404, false, false)]

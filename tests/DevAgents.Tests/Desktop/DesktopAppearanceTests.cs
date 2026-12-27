@@ -35,7 +35,7 @@ namespace DevAgents.Tests;
 internal sealed class DesktopAppearanceTests
 {
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task AppearanceTabExposesSelectorsSwitchesImmediatelyAndPersistsAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-appearance-{Guid.NewGuid():N}");

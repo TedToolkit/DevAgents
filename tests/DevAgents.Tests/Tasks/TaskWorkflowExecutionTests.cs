@@ -19,6 +19,19 @@ namespace DevAgents.Tests;
 
 internal sealed class TaskWorkflowExecutionTests
 {
+    private static readonly Lazy<Task<string>> _templateRepo = new(CreateTemplateRepoAsync);
+
+    [After(Class)]
+    public static void CleanupTemplateRepo()
+    {
+        if (!_templateRepo.IsValueCreated || !_templateRepo.Value.IsCompletedSuccessfully)
+        {
+            return;
+        }
+
+        DeleteDirectoryBestEffort(_templateRepo.Value.Result);
+    }
+
     [Test]
     public async Task ProfileClassifierInfersExpectedProfilesWithoutAiAsync()
     {
@@ -1500,11 +1513,55 @@ internal sealed class TaskWorkflowExecutionTests
 
     private static async Task InitializeRealGitRepoAsync(string checkout)
     {
-        Directory.CreateDirectory(checkout);
-        await File.WriteAllTextAsync(Path.Combine(checkout, "README.md"), "# Test Repo\n").ConfigureAwait(false);
-        await RunGitAsync(checkout, ["init", "-b", "main",]).ConfigureAwait(false);
-        await RunGitAsync(checkout, ["add", "README.md",]).ConfigureAwait(false);
-        await RunGitAsync(checkout, ["commit", "-m", "chore: initial commit",]).ConfigureAwait(false);
+        var template = await _templateRepo.Value.ConfigureAwait(false);
+        CopyDirectoryRecursive(template, checkout);
+    }
+
+    private static async Task<string> CreateTemplateRepoAsync()
+    {
+        var template = Path.Combine(Path.GetTempPath(), "devagents-git-template-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(template);
+        await File.WriteAllTextAsync(Path.Combine(template, "README.md"), "# Test Repo\n").ConfigureAwait(false);
+        await RunGitAsync(template, ["init", "-b", "main",]).ConfigureAwait(false);
+        await RunGitAsync(template, ["add", "README.md",]).ConfigureAwait(false);
+        await RunGitAsync(template, ["commit", "-m", "chore: initial commit",]).ConfigureAwait(false);
+        return template;
+    }
+
+    private static void CopyDirectoryRecursive(string sourceDir, string destinationDir)
+    {
+        Directory.CreateDirectory(destinationDir);
+        foreach (var file in Directory.GetFiles(sourceDir))
+        {
+            File.Copy(file, Path.Combine(destinationDir, Path.GetFileName(file)), overwrite: true);
+        }
+
+        foreach (var directory in Directory.GetDirectories(sourceDir))
+        {
+            CopyDirectoryRecursive(directory, Path.Combine(destinationDir, Path.GetFileName(directory)));
+        }
+    }
+
+    private static void DeleteDirectoryBestEffort(string path)
+    {
+        try
+        {
+            if (!Directory.Exists(path))
+            {
+                return;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
+
+            Directory.Delete(path, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Ignore transient file locks during test class teardown.
+        }
     }
 
     private static async Task RunGitAsync(string workingDirectory, IReadOnlyList<string> args)

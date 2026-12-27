@@ -17,7 +17,7 @@ namespace DevAgents.Tests;
 internal sealed class GitHubDeviceAuthTests
 {
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     public async Task DeviceFlowRequestsCodeHandlesPendingAndSlowDownAndReturnsTokenAsync()
     {
         var (address, listener) = StartListener();
@@ -73,7 +73,7 @@ internal sealed class GitHubDeviceAuthTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     public async Task RefreshesAndRotatesDeviceAuthorizationWithoutUserInteractionAsync()
     {
         var (address, listener) = StartListener();
@@ -100,7 +100,7 @@ internal sealed class GitHubDeviceAuthTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     public async Task DeviceFlowRejectsUnconfiguredClientIdAndUntrustedVerificationUriAsync()
     {
         using var unconfigured = new GitHubDeviceAuthClient(new GitHubDeviceAuthOptions(""), TimeProvider.System);
@@ -128,7 +128,7 @@ internal sealed class GitHubDeviceAuthTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     [Arguments("access_denied", "canceled or denied")]
     [Arguments("expired_token", "expired")]
     [Arguments("device_flow_disabled", "not enabled")]

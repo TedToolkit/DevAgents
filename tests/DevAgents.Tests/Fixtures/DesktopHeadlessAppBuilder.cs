@@ -31,32 +31,32 @@ internal static class DesktopHeadlessAppBuilder
         {
             return await _session.Value.Dispatch(async () =>
             {
+                var application = Avalonia.Application.Current;
+                var sukiTheme = application?.Styles.OfType<SukiTheme>().FirstOrDefault();
                 var previousCulture = LocalizationSettings.Culture;
-                var previousTheme = Avalonia.Application.Current?.RequestedThemeVariant;
+                var previousTheme = application?.RequestedThemeVariant;
+                var previousSukiLocale = sukiTheme?.Locale;
                 try
                 {
                     return await action().ConfigureAwait(true);
                 }
                 finally
                 {
-                    LocalizationSettings.Culture = previousCulture;
-                    DesktopLocalizationResources.Apply(Avalonia.Application.Current);
-                    if (Avalonia.Application.Current is { } application)
+                    if (!string.Equals(LocalizationSettings.Culture, previousCulture, StringComparison.Ordinal))
                     {
-                        var sukiTheme = application.Styles.OfType<SukiTheme>().FirstOrDefault();
-                        if (sukiTheme is not null)
-                        {
-                            sukiTheme.Locale = previousCulture;
-                            if (previousTheme is not null)
-                            {
-                                sukiTheme.ChangeBaseTheme(previousTheme);
-                            }
-                        }
+                        LocalizationSettings.Culture = previousCulture;
+                        DesktopLocalizationResources.Apply(application);
+                    }
 
-                        if (previousTheme is not null)
-                        {
-                            application.RequestedThemeVariant = previousTheme;
-                        }
+                    if (sukiTheme is not null && !Equals(sukiTheme.Locale, previousSukiLocale))
+                    {
+                        sukiTheme.Locale = previousSukiLocale;
+                    }
+
+                    if (application is not null && previousTheme is not null && application.RequestedThemeVariant != previousTheme)
+                    {
+                        sukiTheme?.ChangeBaseTheme(previousTheme);
+                        application.RequestedThemeVariant = previousTheme;
                     }
                 }
             }, cancellationToken).ConfigureAwait(false);

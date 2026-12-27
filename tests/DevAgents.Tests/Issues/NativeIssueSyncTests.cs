@@ -38,7 +38,7 @@ internal sealed class NativeIssueSyncTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     [Arguments(false)]
     [Arguments(true)]
     public async Task NativeProviderReadsAllPagesByRepositoryIdAndExcludesPullRequestsAsync(bool openOnly)
@@ -123,7 +123,7 @@ internal sealed class NativeIssueSyncTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     public async Task ReadsNativeGitHubDiscussionByIssueNumberAsync()
     {
         using var socket = new TcpListener(IPAddress.Loopback, 0);
@@ -150,7 +150,7 @@ internal sealed class NativeIssueSyncTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     [Arguments(403)]
     [Arguments(404)]
     public async Task InaccessibleMetadataResponseExplainsFineGrainedTokenScopeWithoutEchoingSecretAsync(int status)
@@ -195,7 +195,7 @@ internal sealed class NativeIssueSyncTests
 
     /// <summary>Uses native repository identity and refuses a mismatched receipt before the provider call.</summary>
     [Test]
-    [NotInParallel]
+    [NotInParallel("LoopbackHttp")]
     public async Task NativePublicationRequiresExactReceiptAndPostsApprovedPayloadAsync()
     {
         using var socket = new TcpListener(IPAddress.Loopback, 0);

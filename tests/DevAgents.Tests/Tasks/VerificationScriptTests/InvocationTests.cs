@@ -5,12 +5,13 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
 using System.Text.Json;
 
 namespace DevAgents.Tests.VerificationScriptTests;
 
-/// <summary>Runs nested PowerShell process tests serially to limit native process contention.</summary>
-[NotInParallel]
+/// <summary>Runs nested PowerShell process tests serially under a dedicated key to limit native process contention.</summary>
+[NotInParallel("VerificationScript")]
 internal sealed class InvocationTests
 {
     /// <summary>Verifies the default mode, repository-relative paths and native command sequence.</summary>
@@ -29,7 +30,8 @@ internal sealed class InvocationTests
         await Assert.That(calls[1].Arguments.Contains("Release")).IsTrue();
         await Assert.That(calls[2].Arguments.Contains("--no-build")).IsTrue();
         var testArguments = calls[2].Arguments.ToArray();
-        await Assert.That(testArguments[Array.IndexOf(testArguments, "--maximum-parallel-tests") + 1]).IsEqualTo("4");
+        var expectedParallel = Math.Clamp(Environment.ProcessorCount, 4, 8).ToString(CultureInfo.InvariantCulture);
+        await Assert.That(testArguments[Array.IndexOf(testArguments, "--maximum-parallel-tests") + 1]).IsEqualTo(expectedParallel);
         await Assert.That(calls[2].Arguments.Contains("--treenode-filter")).IsFalse();
         var directory = Path.Combine(fixture.Repository, output);
         using var summary = VerificationFixture.ReadSummary(directory);

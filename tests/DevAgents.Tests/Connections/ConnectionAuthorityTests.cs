@@ -45,7 +45,8 @@ internal sealed class ConnectionAuthorityTests
         using var fixture = new WorkspaceFixture();
         var store = new ControlledCatalogStore(fixture.CatalogStore);
         using var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
-            NullLogger<WorkspaceService>.Instance, store);
+            NullLogger<WorkspaceService>.Instance, store,
+            fileLockOptions: Microsoft.Extensions.Options.Options.Create(WorkspaceFixture.FastFileLockOptions));
         await service.ConnectAsync("original", true, null, CancellationToken.None).ConfigureAwait(false);
         var first = (await store.ReadAsync(CancellationToken.None).ConfigureAwait(false)).Connections.Single();
 
@@ -90,7 +91,8 @@ internal sealed class ConnectionAuthorityTests
         using var fixture = new WorkspaceFixture();
         var manifests = new ControlledManifestStore(fixture.Store);
         using var service = new WorkspaceService(manifests, fixture, [fixture,], fixture, fixture,
-            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore,
+            fileLockOptions: Microsoft.Extensions.Options.Options.Create(WorkspaceFixture.FastFileLockOptions));
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await service.ConnectAsync("original", true, null, CancellationToken.None).ConfigureAwait(false);
         var id = service.State.Connections.Single().Connection.Id;
@@ -165,7 +167,8 @@ internal sealed class ConnectionAuthorityTests
         using var fixture = new WorkspaceFixture();
         using var cache = new WorkspaceCacheStore(Path.Combine(fixture.Root, "cache"));
         using var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
-            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache);
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache,
+            fileLockOptions: Microsoft.Extensions.Options.Options.Create(WorkspaceFixture.FastFileLockOptions));
         await service.OpenAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         await service.ConnectAsync("session-only", true, null, CancellationToken.None).ConfigureAwait(false);
         var id = service.State.Connections.Single().Connection.Id;
@@ -244,7 +247,8 @@ internal sealed class ConnectionAuthorityTests
         var connectionId = fixture.Service.State.Connections.Single().Connection.Id;
 
         using var second = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
-            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore);
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore,
+            fileLockOptions: Microsoft.Extensions.Options.Options.Create(WorkspaceFixture.FastFileLockOptions));
         await second.ConnectAsync("test-token", true, connectionId, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => fixture.Service.ReadTaskBranchAsync(context, "main", CancellationToken.None))
             .Throws<InvalidOperationException>();

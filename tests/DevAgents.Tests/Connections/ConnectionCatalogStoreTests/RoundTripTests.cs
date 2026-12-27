@@ -53,6 +53,11 @@ internal sealed class RoundTripTests
                 }, CancellationToken.None).ConfigureAwait(false);
             }
 
+            var firstRead = await store.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+            var secondRead = await store.ReadAsync(CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(ReferenceEquals(firstRead, secondRead)).IsTrue();
+            await Assert.That(firstRead.Revision).IsEqualTo(1);
+
             var reopened = await new ConnectionCatalogStore(path).ReadAsync(CancellationToken.None).ConfigureAwait(false);
             await Assert.That(reopened.Revision).IsEqualTo(1);
             await Assert.That(reopened.Connections.SequenceEqual([github, otherScope, gitlab,])).IsTrue();

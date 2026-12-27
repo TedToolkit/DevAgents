@@ -37,7 +37,7 @@ internal sealed class PreparationControlsTests
     /// Production controls select multiple native Issues, prepare their shared Task, and explicitly queue it.
     /// </summary>
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task SharedTaskCanBePreparedAndQueuedAsync()
     {
         using var fixture = new WorkspaceFixture();

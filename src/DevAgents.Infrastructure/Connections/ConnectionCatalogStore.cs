@@ -9,6 +9,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 using DevAgents.Application.Connections;
+using DevAgents.Infrastructure.Persistence;
 using DevAgents.Infrastructure.Workspaces;
 
 using TedToolkit.DependencyInjection;
@@ -19,6 +20,8 @@ namespace DevAgents.Infrastructure.Connections;
 public sealed class ConnectionCatalogStore : IConnectionCatalogStore
 {
     private readonly string _path;
+
+    private readonly FileStatCache<ConnectionCatalog> _readCache = new();
 
     public ConnectionCatalogStore()
         : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents",
@@ -33,7 +36,7 @@ public sealed class ConnectionCatalogStore : IConnectionCatalogStore
 
     public Task<ConnectionCatalog> ReadAsync(CancellationToken cancellationToken)
     {
-        return ReadDocumentAsync(_path, cancellationToken);
+        return ReadDocumentAsync(_path, _readCache, useCache: true, cancellationToken);
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
@@ -48,8 +51,8 @@ public sealed class ConnectionCatalogStore : IConnectionCatalogStore
         var claim = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         try
         {
-            var catalog = await ReadDocumentAsync(_path, cancellationToken).ConfigureAwait(false);
-            return new CatalogClaim(_path, claim, catalog);
+            var catalog = await ReadDocumentAsync(_path, _readCache, useCache: false, cancellationToken).ConfigureAwait(false);
+            return new CatalogClaim(_path, _readCache, claim, catalog);
         }
         catch
         {
@@ -58,10 +61,16 @@ public sealed class ConnectionCatalogStore : IConnectionCatalogStore
         }
     }
 
-    private static async Task<ConnectionCatalog> ReadDocumentAsync(string path, CancellationToken cancellationToken)
+    private static async Task<ConnectionCatalog> ReadDocumentAsync(
+        string path, FileStatCache<ConnectionCatalog> cache, bool useCache, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ProjectStoragePaths.RequireOrdinaryFile(path);
+        if (useCache && cache.TryGet(path, out var cached))
+        {
+            return cached;
+        }
+
         try
         {
             var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -69,23 +78,28 @@ public sealed class ConnectionCatalogStore : IConnectionCatalogStore
             var catalog = await JsonSerializer.DeserializeAsync(stream, ConnectionCatalogJsonContext.Default.ConnectionCatalog,
                 cancellationToken).ConfigureAwait(false) ?? throw new InvalidDataException("Connection catalog is empty.");
             ConnectionCatalog.Validate(catalog);
+            cache.Set(path, catalog);
             return catalog;
         }
         catch (FileNotFoundException)
         {
+            cache.Invalidate(path);
             return ConnectionCatalog.Empty();
         }
         catch (DirectoryNotFoundException)
         {
+            cache.Invalidate(path);
             return ConnectionCatalog.Empty();
         }
         catch (JsonException exception)
         {
+            cache.Invalidate(path);
             throw new InvalidDataException("Connection catalog is malformed or unsupported.", exception);
         }
     }
 
-    private sealed class CatalogClaim(string path, FileStream claim, ConnectionCatalog catalog) : IConnectionCatalogClaim
+    private sealed class CatalogClaim(
+        string path, FileStatCache<ConnectionCatalog> cache, FileStream claim, ConnectionCatalog catalog) : IConnectionCatalogClaim
     {
         private readonly object _gate = new();
 
@@ -118,7 +132,7 @@ public sealed class ConnectionCatalogStore : IConnectionCatalogStore
                 throw new InvalidOperationException("The Connection catalog changed. Reload it and retry.");
             }
 
-            var current = await ReadDocumentAsync(path, cancellationToken).ConfigureAwait(false);
+            var current = await ReadDocumentAsync(path, cache, useCache: false, cancellationToken).ConfigureAwait(false);
             if (current.Revision != Catalog.Revision || !current.Connections.SequenceEqual(Catalog.Connections)
                 || !current.RemovedConnectionIds.SequenceEqual(Catalog.RemovedConnectionIds)
                 || !current.RetiredCredentialIds.SequenceEqual(Catalog.RetiredCredentialIds))
@@ -131,6 +145,7 @@ public sealed class ConnectionCatalogStore : IConnectionCatalogStore
             await ProjectStoragePaths.WriteAtomicAsync(path, (stream, token) =>
                 JsonSerializer.SerializeAsync(stream, replacement, ConnectionCatalogJsonContext.Default.ConnectionCatalog, token),
                 true, cancellationToken).ConfigureAwait(false);
+            cache.Set(path, replacement);
             Catalog = replacement;
         }
 

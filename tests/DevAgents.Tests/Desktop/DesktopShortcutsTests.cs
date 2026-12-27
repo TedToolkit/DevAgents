@@ -203,7 +203,7 @@ internal sealed class DesktopShortcutsTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task RuntimeSettingsShortcutsTabEditsPersistsAndResetsShortcutsAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-shortcuts-{Guid.NewGuid():N}");
@@ -300,7 +300,7 @@ internal sealed class DesktopShortcutsTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task ClickingShortcutButtonInMainWindowSettingsRecordsCancelsAndClearsViaWindowKeyDownAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-shortcuts-ui-{Guid.NewGuid():N}");

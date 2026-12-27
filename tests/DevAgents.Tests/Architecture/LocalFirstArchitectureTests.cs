@@ -93,7 +93,7 @@ internal sealed class LocalFirstArchitectureTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task DesktopLocalActionsStayEnabledDuringPendingIssuesStartupPreviewAndUnrelatedBusyAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -248,7 +248,7 @@ internal sealed class LocalFirstArchitectureTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task OpeningAggregateTaskImmediatelyEnablesControlsBeforeWorkspaceOpensAsync()
     {
         using var fixture = new WorkspaceFixture();

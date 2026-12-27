@@ -24,7 +24,7 @@ namespace DevAgents.Tests;
 internal sealed class DesktopAgentActivityTests
 {
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task StatusBarDisplaysTickerPersistentBadgeFiltersNavigationAndLocalizationAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-desktop-activity-{Guid.NewGuid():N}");
@@ -253,6 +253,7 @@ internal sealed class DesktopAgentActivityTests
     }
 
     [Test]
+    [NotInParallel("DesktopHeadless")]
     public async Task FormatTimestampUsesTieredRelativeAndAbsoluteLabelsAsync()
     {
         var now = new DateTimeOffset(2026, 12, 25, 14, 30, 0, TimeSpan.Zero);

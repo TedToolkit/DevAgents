@@ -57,7 +57,7 @@ internal sealed class BrandAssetsTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task DesktopWindowsDisplayBrandLogoAndIconAsync()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));

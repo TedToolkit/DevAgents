@@ -421,7 +421,7 @@ internal sealed class WorkspaceDesktopTests
     }
 
     [Test]
-    [NotInParallel]
+    [NotInParallel("DesktopHeadless")]
     public async Task OpenFolderEagerlyPreloadsProjectTasksWithoutSelectingProjectAsync()
     {
         using var fixture = new WorkspaceFixture();

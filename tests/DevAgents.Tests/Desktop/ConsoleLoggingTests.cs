@@ -81,6 +81,7 @@ internal sealed class ConsoleLoggingTests
         {
             start.Environment.Remove("OPENAI_BASE_URL");
             start.Environment["DEVAGENTS_CODEX_EXECUTABLE"] = executable;
+            start.Environment["DEVAGENTS_GEMINI_EXECUTABLE"] = executable;
         }
 
         using var process = Process.Start(start)!;
