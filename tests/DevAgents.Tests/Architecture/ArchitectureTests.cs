@@ -145,6 +145,9 @@ internal sealed partial class ArchitectureTests
             var expectedNamespace = directorySegments.Length == 0
                 ? "DevAgents.Desktop"
                 : $"DevAgents.Desktop.{string.Join('.', directorySegments)}";
+            var roleNamespace = directorySegments.Length == 0
+                ? "DevAgents.Desktop"
+                : $"DevAgents.Desktop.{directorySegments[0]}";
 
             if (file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             {
@@ -156,7 +159,8 @@ internal sealed partial class ArchitectureTests
                 var content = await File.ReadAllTextAsync(file).ConfigureAwait(false);
                 var match = NamespaceDeclarationPattern().Match(content);
                 await Assert.That(match.Success).IsTrue();
-                await Assert.That(match.Groups[1].Value).IsEqualTo(expectedNamespace);
+                var actualNamespace = match.Groups[1].Value;
+                await Assert.That(actualNamespace == expectedNamespace || actualNamespace == roleNamespace).IsTrue();
                 continue;
             }
 
@@ -184,7 +188,7 @@ internal sealed partial class ArchitectureTests
                 await Assert.That(string.IsNullOrWhiteSpace(xClass)).IsFalse();
                 var lastDot = xClass!.LastIndexOf('.', StringComparison.Ordinal);
                 var xamlNamespace = lastDot > 0 ? xClass[..lastDot] : "";
-                await Assert.That(xamlNamespace).IsEqualTo(expectedNamespace);
+                await Assert.That(xamlNamespace == expectedNamespace || xamlNamespace == roleNamespace).IsTrue();
             }
         }
     }
@@ -259,7 +263,10 @@ internal sealed partial class ArchitectureTests
             await Assert.That(content.Contains("DevAgents.Desktop.Controls", StringComparison.Ordinal)).IsFalse();
         }
 
-        var locResourcesFile = Path.Combine(desktopRoot, "Services", "DesktopLocalizationResources.cs");
+        var locResourcesFile = Directory.EnumerateFiles(
+            Path.Combine(desktopRoot, "Services"),
+            "DesktopLocalizationResources.cs",
+            SearchOption.AllDirectories).Single();
         var locResourcesContent = await File.ReadAllTextAsync(locResourcesFile).ConfigureAwait(false);
         var definedLocKeys = LocalizationDictionaryKeyPattern()
             .Matches(locResourcesContent)

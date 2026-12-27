@@ -39,6 +39,12 @@
    - `DevAgents.Application.Contracts`: grouped 167+ flat `Dtos/` files into 12 domain subfolders (`Activity/`, `Agents/`, `Appearance/`, `Chat/`, `Connections/`, `Desktop/`, `Issues/`, `Projects/`, `Runtimes/`, `Tasks/`, `Updates/`, `Workspaces/`) and moved `AgentActivityStateChangedEventArgs.cs` / `DesktopPreferenceChangedEventArgs.cs` from `Services/` into `Dtos/`.
 6. **Standalone Child ViewModels (Phase 6)**:
    - Extracted standalone `ProjectSetupViewModel` and `ScopeSettingsViewModel` out of `WorkspaceBrowserViewModel` with explicit callback wiring and thin delegating facades for backward-compatible XAML binding.
+7. **Deep-Audit Store Caching, Lifecycle Completion & Layering Enforcement (Phase 7)**:
+   - `RepositoryLocalProjectStore` & `ChatProjectStore`: added `FileStatCache<T>` read caching and write-through/invalidation to eliminate repeated JSON deserialization on hot paths while preserving disk tamper detection.
+   - `ProjectSetupViewModel` & `WorkspaceViewModel.StopAsync`: wired `BackgroundOperationScope` into `ProjectSetupViewModel` and called `Browser.Dispose()` on shutdown to guarantee zero dangling singleton subscriptions.
+   - `ITaskWorktreeManager.ResolveHeadShaAsync`: moved `Process.Start("git rev-parse HEAD")` out of `DevAgents.Application` (`TaskWorkflowDeliveryExecutor`) into `DevAgents.Infrastructure` (`GitTaskWorktreeManager`), enforced by `ArchitectureTests.ApplicationLayerDoesNotSpawnProcessesDirectlyAsync`.
+8. **Crystal-Clear Domain Folder Organization (Phase 8)**:
+   - Grouped `src/DevAgents.Application/Tasks/` (`Abstractions/`, `Models/`, `Preparation/`, `Workflow/`), `src/DevAgents.Infrastructure/Workspaces/` (`Git/`, `Providers/`, `Setup/`, `Storage/`), `src/DevAgents.Desktop/{Models,Services,ViewModels,Views}/`, and `tests/DevAgents.Tests/` into clear domain subfolders without breaking namespaces or XAML bindings.
 
 ## 3. Prioritized Follow-Up Refactoring Issues
 
