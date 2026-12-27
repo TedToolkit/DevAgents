@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia.Media;
+
 using DevAgents.Application.Contracts.Dtos;
 
 using Material.Icons;
@@ -17,8 +19,17 @@ internal sealed record ChatModeOptionItem(
     string Description,
     string Placeholder,
     MaterialIconKind Icon,
-    bool IsSelected)
+    bool IsSelected,
+    IBrush? IconBrush = null)
 {
+    public IBrush DisplayIconBrush
+    {
+        get
+        {
+            return IconBrush ?? Services.ThemeBrushes.IconCategoryAi;
+        }
+    }
+
     public ChatModeId Id
     {
         get

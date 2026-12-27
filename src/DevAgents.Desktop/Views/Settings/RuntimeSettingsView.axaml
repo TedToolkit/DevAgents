@@ -44,7 +44,7 @@
             <Border BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="0,0,0,1" Padding="18,11">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                        <icons:MaterialIcon Kind="CogOutline" Foreground="{DynamicResource AccentTextBrush}" Width="19" Height="19" />
+                        <icons:MaterialIcon Kind="CogOutline" Foreground="{DynamicResource IconCategoryCodeBrush}" Width="19" Height="19" />
                         <TextBlock Text="{DynamicResource Loc.Settings.Title}" FontSize="16" FontWeight="SemiBold" />
                     </StackPanel>
                     <Button Grid.Column="1" Classes="breadcrumb" Click="CloseClicked" ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
@@ -61,31 +61,36 @@
                     <StackPanel Spacing="4">
                         <Button x:Name="GeneralNavButton" Classes="settingsNav active" Click="GeneralNavClicked">
                             <StackPanel Orientation="Horizontal" Spacing="9">
-                                <icons:MaterialIcon Kind="TuneVariant" Width="17" Height="17" VerticalAlignment="Center" />
+                                <icons:MaterialIcon Kind="TuneVariant" Width="17" Height="17" VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource IconCategoryCodeBrush}" />
                                 <TextBlock Text="{DynamicResource Loc.Settings.GeneralTab}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="ShortcutsNavButton" Classes="settingsNav" Click="ShortcutsNavClicked">
                             <StackPanel Orientation="Horizontal" Spacing="9">
-                                <icons:MaterialIcon Kind="KeyboardOutline" Width="17" Height="17" VerticalAlignment="Center" />
+                                <icons:MaterialIcon Kind="KeyboardOutline" Width="17" Height="17" VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource IconCategoryCodeBrush}" />
                                 <TextBlock Text="{DynamicResource Loc.Shortcuts.Tab}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="AiNavButton" Classes="settingsNav" Click="AiNavClicked">
                             <StackPanel Orientation="Horizontal" Spacing="9">
-                                <icons:MaterialIcon Kind="Creation" Width="17" Height="17" VerticalAlignment="Center" />
+                                <icons:MaterialIcon Kind="Creation" Width="17" Height="17" VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource IconCategoryAiBrush}" />
                                 <TextBlock Text="{DynamicResource Loc.Settings.AiTab}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="AgentsNavButton" Classes="settingsNav" Click="AgentsNavClicked">
                             <StackPanel Orientation="Horizontal" Spacing="9">
-                                <icons:MaterialIcon Kind="RobotOutline" Width="17" Height="17" VerticalAlignment="Center" />
+                                <icons:MaterialIcon Kind="RobotOutline" Width="17" Height="17" VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource IconCategoryAiBrush}" />
                                 <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="ConnectionsNavButton" Classes="settingsNav" Click="ConnectionsNavClicked">
                             <StackPanel Orientation="Horizontal" Spacing="9">
-                                <icons:MaterialIcon Kind="LinkVariant" Width="17" Height="17" VerticalAlignment="Center" />
+                                <icons:MaterialIcon Kind="LinkVariant" Width="17" Height="17" VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
                                 <TextBlock Text="{DynamicResource Loc.Connection.Title}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
@@ -140,7 +145,7 @@
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                             <Border Classes="settingIcon">
                                                 <icons:MaterialIcon Kind="CodeBraces" Width="21" Height="21"
-                                                                    Foreground="{DynamicResource AccentTextBrush}" />
+                                                                    Foreground="{DynamicResource IconCategoryCodeBrush}" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource Loc.EngineeringTools.Passenger}" FontSize="15" FontWeight="SemiBold" />
@@ -167,7 +172,7 @@
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                             <Border Classes="settingIcon">
                                                 <icons:MaterialIcon Kind="ArrowDownCircleOutline" Width="21" Height="21"
-                                                                    Foreground="{DynamicResource AccentTextBrush}" />
+                                                                    Foreground="{DynamicResource IconCategoryExecutionBrush}" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -375,8 +380,7 @@
                                                                             ReconnectCommandParameter="{Binding ProfileId}">
                                                         <views:AccountStatusRow.LeadingContent>
                                                             <Border Classes="settingIcon">
-                                                                <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="19" Height="19"
-                                                                                           IconBrush="{DynamicResource AccentTextBrush}" />
+                                                                <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="19" Height="19" />
                                                             </Border>
                                                         </views:AccountStatusRow.LeadingContent>
                                                         <views:AccountStatusRow.TrailingActions>

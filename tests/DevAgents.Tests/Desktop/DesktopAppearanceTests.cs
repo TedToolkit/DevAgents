@@ -330,6 +330,16 @@ internal sealed class DesktopAppearanceTests
                 "GraphEdgeBrush",
                 "AnnotationHighlightBrush",
                 "UsageTrackBrush",
+                "IconCategoryWorkspaceBrush",
+                "IconCategoryCodeBrush",
+                "IconCategoryExecutionBrush",
+                "IconCategoryAiBrush",
+                "IconCategoryGitBrush",
+                "IconCategoryDangerBrush",
+                "BrandCodexBrush",
+                "BrandClaudeBrush",
+                "BrandGeminiBrush",
+                "BrandAcpBrush",
             ];
 
             try
@@ -348,6 +358,9 @@ internal sealed class DesktopAppearanceTests
                 var lightStatusInfo = ThemeBrushes.StatusInfo.Color;
                 var lightGraphEdge = ThemeBrushes.GraphEdge.Color;
                 var lightUsageTrack = ThemeBrushes.UsageTrack.Color;
+                var lightWorkspace = ThemeBrushes.IconCategoryWorkspace.Color;
+                var lightAi = ThemeBrushes.IconCategoryAi.Color;
+                var lightBrandClaude = ThemeBrushes.BrandClaude.Color;
 
                 app.RequestedThemeVariant = ThemeVariant.Dark;
                 Dispatcher.UIThread.RunJobs();
@@ -361,7 +374,10 @@ internal sealed class DesktopAppearanceTests
                 }
 
                 if (ThemeBrushes.StatusInfo.Color == lightStatusInfo || ThemeBrushes.GraphEdge.Color == lightGraphEdge
-                    || ThemeBrushes.UsageTrack.Color == lightUsageTrack)
+                    || ThemeBrushes.UsageTrack.Color == lightUsageTrack
+                    || ThemeBrushes.IconCategoryWorkspace.Color == lightWorkspace
+                    || ThemeBrushes.IconCategoryAi.Color == lightAi
+                    || ThemeBrushes.BrandClaude.Color == lightBrandClaude)
                 {
                     throw new InvalidOperationException("ThemeBrushes did not update when RequestedThemeVariant switched to Dark.");
                 }
@@ -370,6 +386,90 @@ internal sealed class DesktopAppearanceTests
             {
                 app.RequestedThemeVariant = previous;
                 Dispatcher.UIThread.RunJobs();
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task SemanticIconCategoriesCoverWorkflowStagesActionsAndBrandsAsync()
+    {
+        var expectedStageKinds = new (TaskWorkflowStageKind Kind, Avalonia.Media.IBrush KindBrush, Avalonia.Media.IBrush RoleBrush)[]
+        {
+            (TaskWorkflowStageKind.Validation, ThemeBrushes.IconCategoryAi, ThemeBrushes.IconCategoryAi),
+            (TaskWorkflowStageKind.Planning, ThemeBrushes.IconCategoryAi, ThemeBrushes.IconCategoryAi),
+            (TaskWorkflowStageKind.AcceptanceTest, ThemeBrushes.IconCategoryDanger, ThemeBrushes.IconCategoryCode),
+            (TaskWorkflowStageKind.Test, ThemeBrushes.IconCategoryDanger, ThemeBrushes.IconCategoryCode),
+            (TaskWorkflowStageKind.Implementation, ThemeBrushes.IconCategoryExecution, ThemeBrushes.IconCategoryCode),
+            (TaskWorkflowStageKind.Refactoring, ThemeBrushes.IconCategoryCode, ThemeBrushes.IconCategoryCode),
+            (TaskWorkflowStageKind.Verification, ThemeBrushes.IconCategoryExecution, ThemeBrushes.IconCategoryExecution),
+            (TaskWorkflowStageKind.Review, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryGit),
+            (TaskWorkflowStageKind.Delivery, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryExecution),
+            (TaskWorkflowStageKind.IssueCoordination, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryAi),
+        };
+        foreach (var (kind, expectedKindBrush, expectedRoleBrush) in expectedStageKinds)
+        {
+            var stage = new TaskWorkflowStageItem(new TaskWorkflowStage(
+                1,
+                $"{kind} Stage",
+                kind,
+                []));
+            await Assert.That(stage.KindBrush).IsEqualTo(expectedKindBrush);
+            await Assert.That(stage.AgentRoleBrush).IsEqualTo(expectedRoleBrush);
+        }
+
+        var converter = new TaskDisplayStatusConverter();
+        await Assert.That(converter.Convert(
+                TaskDisplayStatus.Backlog,
+                typeof(Avalonia.Media.IBrush),
+                "PrimaryIconBrush",
+                CultureInfo.InvariantCulture))
+            .IsEqualTo(ThemeBrushes.IconCategoryExecution);
+        await Assert.That(converter.Convert(
+                TaskDisplayStatus.Running,
+                typeof(Avalonia.Media.IBrush),
+                "PrimaryIconBrush",
+                CultureInfo.InvariantCulture))
+            .IsEqualTo(ThemeBrushes.IconCategoryWorkspace);
+        await Assert.That(converter.Convert(
+                TaskDisplayStatus.NeedsConfirmation,
+                typeof(Avalonia.Media.IBrush),
+                "PrimaryIconBrush",
+                CultureInfo.InvariantCulture))
+            .IsEqualTo(ThemeBrushes.IconCategoryAi);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            var logo = new RuntimeBrandLogo() { Runtime = RuntimeKind.Codex, };
+            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.BrandCodex))
+            {
+                throw new InvalidOperationException("Expected Codex brand brush.");
+            }
+
+            logo.Runtime = RuntimeKind.ClaudeCode;
+            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.BrandClaude))
+            {
+                throw new InvalidOperationException("Expected Claude brand brush.");
+            }
+
+            logo.Runtime = RuntimeKind.Gemini;
+            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.BrandGemini))
+            {
+                throw new InvalidOperationException("Expected Gemini brand brush.");
+            }
+
+            logo.Runtime = RuntimeKind.Acp;
+            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.BrandAcp))
+            {
+                throw new InvalidOperationException("Expected ACP brand brush.");
+            }
+
+            logo.IconBrush = ThemeBrushes.StatusNeutral;
+            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.StatusNeutral))
+            {
+                throw new InvalidOperationException("Expected explicit IconBrush override to win.");
             }
 
             return Task.FromResult(true);

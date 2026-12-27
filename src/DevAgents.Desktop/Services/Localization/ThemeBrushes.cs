@@ -38,6 +38,26 @@ internal static class ThemeBrushes
 
     public static SolidColorBrush UsageCutout { get; } = new(Color.Parse("#F8FAFC"));
 
+    public static SolidColorBrush IconCategoryWorkspace { get; } = new(Color.Parse("#C66A1D"));
+
+    public static SolidColorBrush IconCategoryCode { get; } = new(Color.Parse("#3465B8"));
+
+    public static SolidColorBrush IconCategoryExecution { get; } = new(Color.Parse("#237A57"));
+
+    public static SolidColorBrush IconCategoryAi { get; } = new(Color.Parse("#6D54C4"));
+
+    public static SolidColorBrush IconCategoryGit { get; } = new(Color.Parse("#1F7A8C"));
+
+    public static SolidColorBrush IconCategoryDanger { get; } = new(Color.Parse("#B84747"));
+
+    public static SolidColorBrush BrandCodex { get; } = new(Color.Parse("#1D7F68"));
+
+    public static SolidColorBrush BrandClaude { get; } = new(Color.Parse("#C4633E"));
+
+    public static SolidColorBrush BrandGemini { get; } = new(Color.Parse("#3B6ED8"));
+
+    public static SolidColorBrush BrandAcp { get; } = new(Color.Parse("#6D54C4"));
+
     private static readonly (string ResourceKey, SolidColorBrush Brush)[] _bindings =
     [
         ("StatusInfoBrush", StatusInfo),
@@ -53,6 +73,16 @@ internal static class ThemeBrushes
         ("UsageWashBrush", UsageWash),
         ("UsageCreditsTrackBrush", UsageCreditsTrack),
         ("UsageCutoutBrush", UsageCutout),
+        ("IconCategoryWorkspaceBrush", IconCategoryWorkspace),
+        ("IconCategoryCodeBrush", IconCategoryCode),
+        ("IconCategoryExecutionBrush", IconCategoryExecution),
+        ("IconCategoryAiBrush", IconCategoryAi),
+        ("IconCategoryGitBrush", IconCategoryGit),
+        ("IconCategoryDangerBrush", IconCategoryDanger),
+        ("BrandCodexBrush", BrandCodex),
+        ("BrandClaudeBrush", BrandClaude),
+        ("BrandGeminiBrush", BrandGemini),
+        ("BrandAcpBrush", BrandAcp),
     ];
 
     private static WeakReference<Avalonia.Application>? _attachedApp;

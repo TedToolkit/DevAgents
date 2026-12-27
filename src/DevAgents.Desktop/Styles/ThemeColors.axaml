@@ -75,6 +75,20 @@
             <SolidColorBrush x:Key="UsageWashBrush" Color="#12DC2626" />
             <SolidColorBrush x:Key="UsageCreditsTrackBrush" Color="#407C3AED" />
             <SolidColorBrush x:Key="UsageCutoutBrush" Color="#F8FAFC" />
+
+            <!-- Semantic Icon Categories (Blender-inspired flat solid accents; keep UI chrome neutral) -->
+            <SolidColorBrush x:Key="IconCategoryWorkspaceBrush" Color="#C66A1D" />
+            <SolidColorBrush x:Key="IconCategoryCodeBrush" Color="#3465B8" />
+            <SolidColorBrush x:Key="IconCategoryExecutionBrush" Color="#237A57" />
+            <SolidColorBrush x:Key="IconCategoryAiBrush" Color="#6D54C4" />
+            <SolidColorBrush x:Key="IconCategoryGitBrush" Color="#1F7A8C" />
+            <SolidColorBrush x:Key="IconCategoryDangerBrush" Color="#B84747" />
+
+            <!-- Runtime Brand Marks (subdued solid brand tints) -->
+            <SolidColorBrush x:Key="BrandCodexBrush" Color="#1D7F68" />
+            <SolidColorBrush x:Key="BrandClaudeBrush" Color="#C4633E" />
+            <SolidColorBrush x:Key="BrandGeminiBrush" Color="#3B6ED8" />
+            <SolidColorBrush x:Key="BrandAcpBrush" Color="#6D54C4" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <!-- Surfaces -->
@@ -150,6 +164,20 @@
             <SolidColorBrush x:Key="UsageWashBrush" Color="#14F87171" />
             <SolidColorBrush x:Key="UsageCreditsTrackBrush" Color="#48A78BFA" />
             <SolidColorBrush x:Key="UsageCutoutBrush" Color="#161B22" />
+
+            <!-- Semantic Icon Categories (Blender-inspired flat solid accents; keep UI chrome neutral) -->
+            <SolidColorBrush x:Key="IconCategoryWorkspaceBrush" Color="#E59B56" />
+            <SolidColorBrush x:Key="IconCategoryCodeBrush" Color="#6EA5F5" />
+            <SolidColorBrush x:Key="IconCategoryExecutionBrush" Color="#5BC795" />
+            <SolidColorBrush x:Key="IconCategoryAiBrush" Color="#A994F5" />
+            <SolidColorBrush x:Key="IconCategoryGitBrush" Color="#52BFD1" />
+            <SolidColorBrush x:Key="IconCategoryDangerBrush" Color="#E87C7C" />
+
+            <!-- Runtime Brand Marks (subdued solid brand tints) -->
+            <SolidColorBrush x:Key="BrandCodexBrush" Color="#58C8AE" />
+            <SolidColorBrush x:Key="BrandClaudeBrush" Color="#E89674" />
+            <SolidColorBrush x:Key="BrandGeminiBrush" Color="#7BA8FA" />
+            <SolidColorBrush x:Key="BrandAcpBrush" Color="#A994F5" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

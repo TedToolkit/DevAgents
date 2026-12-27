@@ -24,7 +24,8 @@
                         <ComboBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:ProjectSetupBranchOption">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13" VerticalAlignment="Center" />
+                                    <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13" VerticalAlignment="Center"
+                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
                                     <TextBlock Text="{Binding DisplayLabel}" FontSize="13" FontWeight="SemiBold"
                                                MaxWidth="260" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                 </StackPanel>
@@ -45,7 +46,7 @@
                         <StackPanel x:Name="SetupDefaultBranchStatic" Orientation="Horizontal" Spacing="5" Margin="4,2"
                                     ToolTip.Tip="{Binding SelectedSetupBranch}" services:TrimmedTextTooltip.Enabled="True"
                                     IsVisible="{Binding SelectedSetupBranchUrl, Converter={x:Static ObjectConverters.IsNull}}">
-                            <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                            <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" Foreground="{DynamicResource IconCategoryGitBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding SelectedSetupBranch}" Classes="muted" FontSize="13" FontWeight="SemiBold"
                                        MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         </StackPanel>
