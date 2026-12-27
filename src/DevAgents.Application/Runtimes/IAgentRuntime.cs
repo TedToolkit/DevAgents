@@ -54,5 +54,11 @@ public interface IAgentRuntime
     {
         return Task.CompletedTask;
     }
+
+    Task<bool> IsSessionArchivedAsync(
+        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(false);
+    }
 #pragma warning restore RCS1231
 }

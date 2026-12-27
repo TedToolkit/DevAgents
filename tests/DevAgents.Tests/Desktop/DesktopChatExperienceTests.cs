@@ -766,6 +766,62 @@ internal sealed class DesktopChatExperienceTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task RefreshReturningEmptySnapshotAutoFinishesPopulatedSessionToLauncherAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            using var viewModel = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new ChatModeRegistry());
+            await viewModel.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            viewModel.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            await viewModel.StartChatSessionCommand.ExecuteAsync(ChatModeId.AuditBranch).ConfigureAwait(true);
+            await Assert.That(viewModel.IsChatSessionActive).IsTrue();
+            await Assert.That(viewModel.ShowChatSessionLauncher).IsFalse();
+
+            // Untouched empty session stays active across refresh.
+            await viewModel.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(viewModel.IsChatSessionActive).IsTrue();
+            await Assert.That(viewModel.ShowChatSessionLauncher).IsFalse();
+
+            // Populate session, then simulate backend auto-finish returning empty messages.
+            chat.Decision = new(
+                Guid.NewGuid(),
+                1,
+                viewModel.ChatScope!,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Completed,
+                "Done",
+                "Body");
+            chat.Messages =
+            [
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Audit", ModeId: ChatModeId.AuditBranch, IsPresetTrigger: true),
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Done", ModeId: ChatModeId.AuditBranch),
+            ];
+            await viewModel.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(viewModel.ChatMessages.Count).IsEqualTo(2);
+
+            chat.Messages = [];
+            await viewModel.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(viewModel.ChatMessages.Count).IsEqualTo(0);
+            await Assert.That(viewModel.IsChatSessionActive).IsFalse();
+            await Assert.That(viewModel.ShowChatSessionLauncher).IsTrue();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()

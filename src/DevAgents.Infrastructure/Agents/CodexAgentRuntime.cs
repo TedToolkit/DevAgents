@@ -194,10 +194,55 @@ public sealed class CodexAgentRuntime(
         return RunCoreAsync(request, progress, writable: true, cancellationToken);
     }
 
+    public Task<bool> IsSessionArchivedAsync(
+        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(IsSessionArchivedInHome(sessionId, profileDirectory));
+    }
+
+    internal static bool IsSessionArchivedInHome(string sessionId, string? profileDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return false;
+        }
+
+        var trimmed = sessionId.Trim();
+        if (trimmed.IndexOfAny(['/', '\\', '*', '?',]) >= 0)
+        {
+            return false;
+        }
+
+        var codexHome = !string.IsNullOrWhiteSpace(profileDirectory)
+            ? profileDirectory
+            : Environment.GetEnvironmentVariable("CODEX_HOME");
+        if (string.IsNullOrWhiteSpace(codexHome))
+        {
+            codexHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
+        }
+
+        var archivedDir = Path.Combine(codexHome, "archived_sessions");
+        if (!Directory.Exists(archivedDir))
+        {
+            return false;
+        }
+
+        try
+        {
+            return Directory.EnumerateFiles(archivedDir, $"*-{trimmed}.jsonl", SearchOption.TopDirectoryOnly).Any();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public async Task ArchiveSessionAsync(
         string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(sessionId))
+        if (string.IsNullOrWhiteSpace(sessionId)
+            || await IsSessionArchivedAsync(sessionId, workingDirectory, profileDirectory, cancellationToken)
+                .ConfigureAwait(false))
         {
             return;
         }

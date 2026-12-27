@@ -14,6 +14,7 @@ using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Chat;
 using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Tasks;
@@ -501,5 +502,186 @@ internal sealed class BranchAuditChatTests
             chat.SendModeAsync(context, ChatModeId.AuditBranch, null, null, null, CancellationToken.None));
 
         await Assert.That(runtimeFixture.ArchivedSessions).Contains("audit-bad-sess");
+    }
+
+    [Test]
+    public async Task ReadAsyncAutoFinishesConversationWhenRuntimeSessionIsAlreadyArchivedAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var stateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var context = new ChatContext(stateId, project, Tab: ChatTabKind.Issues);
+
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
+        var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
+        var managedIssues = new FileManagedIssueRepository();
+        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        var chat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(Path.Combine(workspace.Root, "chatstate")),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new SimulatedGitHubIssuePublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
+
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            SessionId = "external-archived-1",
+            FinalResponse = """
+                {
+                  "action": "present_plan",
+                  "summary": "Found 1 item.",
+                  "candidates": [
+                    {
+                      "key": "A1",
+                      "category": "Architecture",
+                      "severity": "High",
+                      "title": "Fix layering boundary",
+                      "problem": "Layering leak.",
+                      "evidence": ["src/App.cs"],
+                      "proposedScope": "Isolate service.",
+                      "existingIssueNumber": null,
+                      "recommended": true
+                    }
+                  ],
+                  "selectedKeys": [],
+                  "followUpQuestion": "Confirm?"
+                }
+                """,
+        };
+
+        var before = await chat.SendModeAsync(context, ChatModeId.AuditBranch, null, null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(before.Messages.Count).IsEqualTo(2);
+
+        runtimeFixture.ExternallyArchivedSessions.Add("external-archived-1");
+        var after = await chat.ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(after.Messages.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task ReadAsyncDoesNotAutoFinishWhenPendingDecisionExistsEvenIfArchivedAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var stateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var context = new ChatContext(stateId, project, Tab: ChatTabKind.Issues);
+
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
+        var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
+        var managedIssues = new FileManagedIssueRepository();
+        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        var chat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(Path.Combine(workspace.Root, "chatstate")),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new SimulatedGitHubIssuePublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService),
+            publicationOptions: Options.Create(new ChatPublicationOptions() { SimulateIssuePublication = true, }));
+
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            SessionId = "external-archived-pending",
+            FinalResponse = """
+                {
+                  "action": "present_plan",
+                  "summary": "Found 1 item.",
+                  "candidates": [
+                    {
+                      "key": "A1",
+                      "category": "Architecture",
+                      "severity": "High",
+                      "title": "Fix layering boundary",
+                      "problem": "Layering leak.",
+                      "evidence": ["src/App.cs"],
+                      "proposedScope": "Isolate service.",
+                      "existingIssueNumber": null,
+                      "recommended": true
+                    }
+                  ],
+                  "selectedKeys": [],
+                  "followUpQuestion": "Confirm?"
+                }
+                """,
+        };
+
+        await chat.SendModeAsync(context, ChatModeId.AuditBranch, null, null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            SessionId = "external-archived-pending",
+            FinalResponse = """
+                {
+                  "drafts": [
+                    {
+                      "key": "A1",
+                      "title": "Fix layering boundary",
+                      "body": "## Evidence\nsrc/App.cs\n\n## Acceptance\n- Boundary enforced.",
+                      "existingIssueNumber": null
+                    }
+                  ]
+                }
+                """,
+        };
+
+        var stage2 = await chat.SendModeAsync(
+                context,
+                ChatModeId.AuditBranch,
+                "A1: Fix layering boundary",
+                null,
+                null,
+                CancellationToken.None)
+            .ConfigureAwait(false);
+        runtimeFixture.ExternallyArchivedSessions.Add("external-archived-pending");
+
+        var blockedSnapshot = await chat.ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(blockedSnapshot.Messages.Count).IsGreaterThan(0);
+        await Assert.That(blockedSnapshot.Decisions.Count).IsEqualTo(1);
+
+        await chat.DecideAsync(context, stage2.Decisions[0].Id, stage2.Decisions[0].Revision, approve: false, CancellationToken.None)
+            .ConfigureAwait(false);
+        var finishedSnapshot = await chat.ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(finishedSnapshot.Messages.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task CodexArchiveDetectionMatchesRolloutFileInProfileDirectoryAsync()
+    {
+        var tempHome = Path.Combine(Path.GetTempPath(), $"devagents-codex-home-{Guid.NewGuid():N}");
+        var archivedDir = Path.Combine(tempHome, "archived_sessions");
+        Directory.CreateDirectory(archivedDir);
+        try
+        {
+            const string sessionId = "01a2b7ca-bb94-75e0-9598-390870be72ba";
+            await File.WriteAllTextAsync(
+                Path.Combine(archivedDir, $"rollout-2026-12-27T21-57-26-{sessionId}.jsonl"),
+                "{}").ConfigureAwait(false);
+
+            await Assert.That(CodexAgentRuntime.IsSessionArchivedInHome(sessionId, tempHome)).IsTrue();
+            await Assert.That(CodexAgentRuntime.IsSessionArchivedInHome("01a2b7ca-0000-0000-0000-000000000000", tempHome)).IsFalse();
+            await Assert.That(CodexAgentRuntime.IsSessionArchivedInHome("../escape", tempHome)).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(tempHome, recursive: true);
+        }
     }
 }

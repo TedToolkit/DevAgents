@@ -55,6 +55,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        var hadMessages = ChatMessages.Count > 0;
         if (!ChatMessages.SequenceEqual(snapshot.Messages))
         {
             ChatMessages = snapshot.Messages;
@@ -65,7 +66,16 @@ internal sealed partial class WorkspaceViewModel
             PendingDecisions = snapshot.Pending.Select(ToDecisionItem).ToArray();
         }
 
-        if (ChatMessages.Count > 0 && CurrentConversationKey.IsValid
+        if (hadMessages && ChatMessages.Count == 0 && !HasPendingChatDecisions && CurrentConversationKey.IsValid)
+        {
+            _chatStore.ActiveSessions.Remove(CurrentConversationKey);
+            _chatStore.AuditBranches.Remove(CurrentConversationKey);
+            _chatStore.Stopped.Remove(CurrentConversationKey);
+            SelectedAuditBranch = null;
+            AvailableAuditBranches = [];
+            RefreshChatModesForCurrentScope();
+        }
+        else if (ChatMessages.Count > 0 && CurrentConversationKey.IsValid
             && !_chatStore.ActiveSessions.ContainsKey(CurrentConversationKey))
         {
             RefreshChatModesForCurrentScope();
