@@ -1,0 +1,340 @@
+// -----------------------------------------------------------------------
+// <copyright file="MainWindow.axaml.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
+using DevAgents.Desktop.ViewModels;
+
+using SukiUI.Controls;
+using SukiUI.Dialogs;
+
+namespace DevAgents.Desktop.Views;
+
+internal sealed partial class MainWindow : SukiWindow
+{
+    private readonly CancellationTokenSource _monitorCancellation = new();
+
+    private readonly SukiDialogManager _dialogs = new();
+
+    private readonly NavigationStickyHeaders _stickyHeaders;
+
+    private Task? _monitor;
+
+    private bool _initialized;
+
+    private bool _exitRequested;
+
+    private bool _closing;
+
+    private bool _readyToClose;
+
+    private Control? _activeOverlay;
+
+    private ConfirmationDialog? _activeConfirmation;
+
+    private TaskCompletionSource<bool>? _activeConfirmationTcs;
+
+    private (Guid Id, int Revision)? _lastPendingDecision;
+
+    private bool _followChatBottom = true;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        _stickyHeaders = new(NavigationTree);
+        StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
+        NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
+        NavigationTreeInput.Attach(NavigationTree, ShowNavigationActions);
+        DialogHost.Manager = _dialogs;
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel);
+        DataContextChanged += (_, _) => AttachDeferredSurfaceHooks();
+        Opened += OnOpened;
+        Closing += OnClosing;
+    }
+
+    private WorkspaceViewModel? _surfaceHookedModel;
+
+    private void AttachDeferredSurfaceHooks()
+    {
+        if (ReferenceEquals(_surfaceHookedModel, DataContext))
+        {
+            return;
+        }
+
+        if (_surfaceHookedModel is not null)
+        {
+            _surfaceHookedModel.PropertyChanged -= OnDeferredSurfaceModelChanged;
+            _surfaceHookedModel.Browser.PropertyChanged -= OnDeferredSurfaceBrowserChanged;
+        }
+
+        _surfaceHookedModel = DataContext as WorkspaceViewModel;
+        if (_surfaceHookedModel is null)
+        {
+            return;
+        }
+
+        _surfaceHookedModel.PropertyChanged += OnDeferredSurfaceModelChanged;
+        _surfaceHookedModel.Browser.PropertyChanged += OnDeferredSurfaceBrowserChanged;
+        EnsureDeferredSurfaces(_surfaceHookedModel);
+    }
+
+    private void OnDeferredSurfaceModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (sender is not WorkspaceViewModel viewModel || args.PropertyName != nameof(WorkspaceViewModel.ShowReviews))
+        {
+            return;
+        }
+
+        EnsureDeferredSurfaces(viewModel);
+    }
+
+    private void OnDeferredSurfaceBrowserChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel || args.PropertyName != nameof(WorkspaceBrowserViewModel.ShowWelcome))
+        {
+            return;
+        }
+
+        EnsureDeferredSurfaces(viewModel);
+    }
+
+    private void EnsureDeferredSurfaces(WorkspaceViewModel viewModel)
+    {
+        if (!viewModel.Browser.ShowWelcome && BrowserSurfaceHost.Content is null)
+        {
+            BrowserSurfaceHost.Content = new WorkspaceBrowserView() { DataContext = viewModel.Browser, };
+        }
+
+        if (!viewModel.ShowReviews || ReviewsSurfaceHost.Content is not null)
+        {
+            return;
+        }
+
+        ReviewsSurfaceHost.Content = new ProjectReviewsView() { DataContext = viewModel.Browser, };
+    }
+
+    internal Func<bool>? CanHideToTray { get; set; }
+
+    internal event EventHandler? VisibilityStateChanged;
+
+    internal bool IsShownAndUnminimized
+    {
+        get
+        {
+            return IsVisible && WindowState != WindowState.Minimized;
+        }
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != IsVisibleProperty && change.Property != WindowStateProperty)
+        {
+            return;
+        }
+
+        VisibilityStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void HideToTray()
+    {
+        ShowInTaskbar = false;
+        Hide();
+        VisibilityStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void RestoreFromTray()
+    {
+        ShowInTaskbar = true;
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+        VisibilityStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void RequestExplicitExit()
+    {
+        _exitRequested = true;
+        Close();
+    }
+
+    internal void OpenSettingsFromTray()
+    {
+        RestoreFromTray();
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ShowSettings(viewModel, RuntimeSettingsSection.General);
+    }
+
+    internal void OpenPendingDecisionsFromTray()
+    {
+        RestoreFromTray();
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.ShowChat = true;
+        viewModel.ShowPendingDecisions = true;
+        if (viewModel.PendingDecisions.Count == 0)
+        {
+            return;
+        }
+
+        var pending = viewModel.PendingDecisions[0].Decision;
+        if (!viewModel.OpenPendingDecisionCommand.CanExecute(pending))
+        {
+            return;
+        }
+
+        viewModel.OpenPendingDecisionCommand.Execute(pending);
+    }
+
+    private void OnOpened(object? sender, EventArgs args)
+    {
+        if (_initialized || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        _initialized = true;
+        EnsureDeferredSurfaces(viewModel);
+        _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
+            viewModel.Browser.MonitorAsync(_monitorCancellation.Token), viewModel.MonitorChatAsync(_monitorCancellation.Token));
+        viewModel.PropertyChanged += OnChatChanged;
+        viewModel.Browser.ConnectionsRequested += OpenConnections;
+        viewModel.RestartToUpdateRequested += OnRestartToUpdateRequested;
+        viewModel.ExternalUpdateUriRequested += OnExternalUpdateUriRequested;
+    }
+
+    private async void OnClosing(object? sender, WindowClosingEventArgs args)
+    {
+        if (_readyToClose)
+        {
+            return;
+        }
+
+        if (!_exitRequested
+            && args.CloseReason == WindowCloseReason.WindowClosing
+            && CanHideToTray?.Invoke() == true)
+        {
+            args.Cancel = true;
+            HideToTray();
+            return;
+        }
+
+        args.Cancel = true;
+        if (_closing)
+        {
+            return;
+        }
+
+        _closing = true;
+        try
+        {
+            Hide();
+            await _monitorCancellation.CancelAsync().ConfigureAwait(true);
+            if (DataContext is WorkspaceViewModel viewModel)
+            {
+                viewModel.PrepareForWindowClose();
+                if (_initialized)
+                {
+                    viewModel.PropertyChanged -= OnChatChanged;
+                    viewModel.Browser.ConnectionsRequested -= OpenConnections;
+                    viewModel.RestartToUpdateRequested -= OnRestartToUpdateRequested;
+                    viewModel.ExternalUpdateUriRequested -= OnExternalUpdateUriRequested;
+                }
+
+                await viewModel.StopAsync().ConfigureAwait(true);
+            }
+
+            if (_monitor is not null)
+            {
+                await _monitor.ConfigureAwait(true);
+            }
+        }
+        catch (OperationCanceledException) when (_monitorCancellation.IsCancellationRequested)
+        {
+            // Closing cancels window-owned discovery, monitoring and commands.
+        }
+        catch (Exception exception) when (WorkspaceViewModel.IsRuntimeCheckFailure(exception))
+        {
+            Console.Error.WriteLine($"Desktop shutdown failed ({exception.GetType().Name}).");
+        }
+        finally
+        {
+            _monitorCancellation.Dispose();
+            _readyToClose = true;
+            Dispatcher.UIThread.Post(Close);
+        }
+    }
+
+    private void WorkspaceSurfaceSizeChanged(object? sender, SizeChangedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.SetWorkspaceSurfaceWidth(args.NewSize.Width);
+    }
+
+    private void PaneSplitterDragStarted(object? sender, VectorEventArgs args)
+    {
+        (sender as Thumb)?.FindAncestorOfType<SplitView>()?.Classes.Add("resizing");
+    }
+
+    private void PaneSplitterDragDelta(object? sender, VectorEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || (sender as Thumb)?.FindAncestorOfType<SplitView>() is not { } pane)
+        {
+            return;
+        }
+
+        if (pane.PanePlacement == SplitViewPanePlacement.Right)
+        {
+            viewModel.ResizeChat(-args.Vector.X);
+        }
+        else
+        {
+            viewModel.ResizeNavigation(args.Vector.X);
+        }
+    }
+
+    private void PaneSplitterDragCompleted(object? sender, VectorEventArgs args)
+    {
+        (sender as Thumb)?.FindAncestorOfType<SplitView>()?.Classes.Remove("resizing");
+    }
+}

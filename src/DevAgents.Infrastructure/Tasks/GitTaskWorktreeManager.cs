@@ -359,6 +359,22 @@ public sealed class GitTaskWorktreeManager : ITaskWorktreeManager
         return paths.Distinct(StringComparer.Ordinal).ToArray();
     }
 
+    public async Task<string> ResolveHeadShaAsync(
+        string worktreePath, string fallback, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await RunGitAsync(worktreePath, ["rev-parse", "HEAD",], cancellationToken).ConfigureAwait(false);
+            return result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.Stdout)
+                ? result.Stdout.Trim()
+                : fallback;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+        {
+            return fallback;
+        }
+    }
+
     private static async Task<string> ResolveRevisionAsync(
         string checkout, string targetRevision, string targetBranch, CancellationToken cancellationToken)
     {

@@ -17,8 +17,6 @@ namespace DevAgents.Infrastructure.Agents;
 [Singleton<IRuntimePreferenceStore>]
 public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options) : IRuntimePreferenceStore
 {
-    private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true, };
-
     public RuntimePreference Read()
     {
         // Open the file directly so access errors are not mistaken for a missing first-run preference.
@@ -33,7 +31,7 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
                 throw new JsonException("The runtime preference is incomplete.");
             }
 
-            var preference = root.Deserialize<RuntimePreference>(_jsonOptions)
+            var preference = root.Deserialize(RuntimePreferenceJsonContext.Default.RuntimePreference)
                 ?? throw new JsonException("Runtime preference is empty.");
             Validate(preference);
             return preference;
@@ -59,7 +57,7 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, preference, _jsonOptions);
+                JsonSerializer.Serialize(stream, preference, RuntimePreferenceJsonContext.Default.RuntimePreference);
                 stream.Flush(true);
             }
 
@@ -82,7 +80,7 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
             }
 
             using var stream = File.OpenRead(path);
-            var profiles = JsonSerializer.Deserialize<RuntimeAccountProfile[]>(stream, _jsonOptions);
+            var profiles = JsonSerializer.Deserialize(stream, RuntimePreferenceJsonContext.Default.RuntimeAccountProfileArray);
             return profiles is null
                 ? []
                 : profiles
@@ -108,7 +106,7 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
             {
                 using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    JsonSerializer.Serialize(stream, profiles, _jsonOptions);
+                    JsonSerializer.Serialize(stream, profiles, RuntimePreferenceJsonContext.Default.IReadOnlyListRuntimeAccountProfile);
                     stream.Flush(true);
                 }
 

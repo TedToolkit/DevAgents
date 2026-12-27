@@ -1,0 +1,208 @@
+// -----------------------------------------------------------------------
+// <copyright file="MainWindow.Dialogs.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
+using DevAgents.Desktop.ViewModels;
+
+using SukiUI.Controls;
+using SukiUI.Dialogs;
+
+namespace DevAgents.Desktop.Views;
+
+internal sealed partial class MainWindow
+{
+    private async void ClearChatClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel { CanClearChat: true, } model)
+        {
+            return;
+        }
+
+        var scope = model.ChatScope;
+        var discussion = model.DiscussionScope;
+        var request = new ConfirmationRequest(Localization.Chat.ClearConfirmationTitle,
+            Localization.Chat.ClearConfirmationMessage(model.ChatScopeTitle), Localization.Chat.Clear,
+            Localization.Chat.Cancel, true);
+        if (!await ConfirmationDialog.ConfirmAsync(this, request).ConfigureAwait(true)
+            || model.ChatScope != scope || model.DiscussionScope != discussion)
+        {
+            return;
+        }
+
+        await model.ClearChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+    }
+
+    private async void OpenPublishedIssue(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatDecisionItem { Decision.Issue.Url: { } url, }, }
+            || url.Scheme != Uri.UriSchemeHttps || !string.Equals(url.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+            || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
+    }
+
+    private async void OpenFolderClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        await WorkspaceWelcomeView.OpenFolderAsync(this, viewModel.Browser).ConfigureAwait(true);
+    }
+
+    internal void ShowWorkspaceActions(Control anchor, WorkspaceBrowserViewModel model, RecentWorkspace workspace)
+    {
+        NavigationPopups.ShowWorkspaceActions(anchor, workspace.Path, () => ShowWorkspaceRename(model, workspace),
+            () => WorkspaceWelcomeView.RemoveWorkspaceAsync(this, model, workspace));
+    }
+
+    private void OpenSettings(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ShowSettings(viewModel, RuntimeSettingsSection.General);
+    }
+
+    private void OpenConnections(object? sender, EventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ShowSettings(viewModel, RuntimeSettingsSection.Connections);
+    }
+
+    private void ShowSettings(WorkspaceViewModel viewModel, RuntimeSettingsSection section)
+    {
+        if (_activeOverlay is RuntimeSettingsView existingSettings)
+        {
+            existingSettings.SelectSection(section);
+            return;
+        }
+
+        var settings = new RuntimeSettingsView() { DataContext = viewModel, };
+        settings.SelectSection(section);
+        settings.CloseRequested += (_, _) => _dialogs.DismissDialog();
+        if (!ShowOverlay(settings))
+        {
+            return;
+        }
+
+        viewModel.RefreshEngineeringToolsCommand.Execute(null);
+    }
+
+    internal void ShowWorkspaceRename(WorkspaceBrowserViewModel model, RecentWorkspace workspace)
+    {
+        var rename = new WorkspaceRenameDialog(workspace.Name);
+        rename.CloseRequested += (_, _) => _dialogs.DismissDialog();
+        rename.RenameRequested += async (_, name) =>
+        {
+            _dialogs.DismissDialog();
+            await model.RenameWorkspaceAsync(workspace, name).ConfigureAwait(true);
+        };
+        ShowOverlay(rename);
+    }
+
+    internal Task<bool> ShowConfirmationAsync(ConfirmationRequest request)
+    {
+        if (_activeConfirmationTcs is not null)
+        {
+            DismissConfirmation(false);
+        }
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialog = new ConfirmationDialog()
+        {
+            DataContext = request,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _activeConfirmation = dialog;
+        _activeConfirmationTcs = tcs;
+        dialog.Completed += (_, result) => DismissConfirmation(result);
+
+        ConfirmationOverlayHost.Children.Clear();
+        ConfirmationOverlayHost.Children.Add(dialog);
+        ConfirmationOverlayHost.IsVisible = true;
+        return tcs.Task;
+    }
+
+    private void DismissConfirmation(bool result)
+    {
+        ConfirmationOverlayHost.Children.Clear();
+        ConfirmationOverlayHost.IsVisible = false;
+        _activeConfirmation = null;
+        var tcs = _activeConfirmationTcs;
+        _activeConfirmationTcs = null;
+        tcs?.TrySetResult(result);
+    }
+
+    private void ConfirmationBackdropPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (!ReferenceEquals(args.Source, ConfirmationOverlayHost))
+        {
+            return;
+        }
+
+        DismissConfirmation(false);
+        args.Handled = true;
+    }
+
+    private bool ShowOverlay(Control content)
+    {
+        if (!_dialogs.CreateDialog().WithContent(content).ShowCardBackground(false).Dismiss().ByClickingBackground().TryShow())
+        {
+            return false;
+        }
+
+        _activeOverlay = content;
+        content.DetachedFromVisualTree += OnOverlayDetached;
+        return true;
+    }
+
+    private void OnOverlayDetached(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        if (sender is not Control control)
+        {
+            return;
+        }
+
+        control.DetachedFromVisualTree -= OnOverlayDetached;
+        if (control is RuntimeSettingsView && DataContext is WorkspaceViewModel viewModel)
+        {
+            viewModel.CancelShortcutRecording();
+        }
+
+        if (!ReferenceEquals(_activeOverlay, control))
+        {
+            return;
+        }
+
+        _activeOverlay = null;
+    }
+}

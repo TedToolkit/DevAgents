@@ -13,6 +13,7 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Workspaces;
+using DevAgents.Infrastructure.Persistence;
 using DevAgents.Infrastructure.Workspaces;
 
 using Microsoft.Extensions.Options;
@@ -26,14 +27,35 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
 {
     private readonly FileLockOptions _fileLockOptions = fileLockOptions?.Value ?? new();
 
+    private readonly FileStatCache<IssueIndexDocument> _indexCache = new();
+
+    private readonly FileStatCache<ManagedIssue> _issueCache = new();
+
+    private readonly FileStatCache<ManagedReview> _reviewCache = new();
+
     public bool AreEquivalent(ManagedProjectData left, ManagedProjectData right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
-        return ReferenceEquals(left, right)
-            || JsonSerializer.SerializeToUtf8Bytes(left, ManagedProjectJsonContext.Default.ManagedProjectData)
-                .AsSpan()
-                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(right, ManagedProjectJsonContext.Default.ManagedProjectData));
+        if (ReferenceEquals(left, right))
+        {
+            return true;
+        }
+
+        if (left.Revision != right.Revision
+            || left.LastIssueId != right.LastIssueId
+            || left.LastReviewId != right.LastReviewId
+            || left.Issues.Count != right.Issues.Count
+            || left.Reviews.Count != right.Reviews.Count
+            || left.ProjectStateId != right.ProjectStateId
+            || left.Project != right.Project)
+        {
+            return false;
+        }
+
+        return JsonSerializer.SerializeToUtf8Bytes(left, ManagedProjectJsonContext.Default.ManagedProjectData)
+            .AsSpan()
+            .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(right, ManagedProjectJsonContext.Default.ManagedProjectData));
     }
 
     public async Task<ManagedProjectData> ReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
@@ -125,7 +147,7 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
             }
 
             var data = await ReadShardedSnapshotAsync(checkout, projectStateId, project, cancellationToken).ConfigureAwait(false);
-            return new IssueUnitOfWork(claim, data, checkout, _fileLockOptions.ProjectStoreRetryDelay);
+            return new IssueUnitOfWork(this, claim, data, checkout, _fileLockOptions.ProjectStoreRetryDelay);
         }
         catch
         {
@@ -134,7 +156,7 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
         }
     }
 
-    private static async Task MigrateLegacyAsync(string checkout, string legacyPath, Guid projectStateId, RepositoryIdentity project,
+    private async Task MigrateLegacyAsync(string checkout, string legacyPath, Guid projectStateId, RepositoryIdentity project,
         TimeSpan retryDelay, CancellationToken cancellationToken)
     {
         var legacy = await ReadLegacyAsync(legacyPath, projectStateId, project, cancellationToken).ConfigureAwait(false);
@@ -188,7 +210,7 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
         return await ReadShardedCoreAsync(checkout, projectStateId, project, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<ManagedProjectData> ReadShardedCoreAsync(string checkout, Guid projectStateId, RepositoryIdentity project,
+    private async Task<ManagedProjectData> ReadShardedCoreAsync(string checkout, Guid projectStateId, RepositoryIdentity project,
         CancellationToken cancellationToken)
     {
         var indexPath = ProjectStoragePaths.IssueIndexFile(checkout);
@@ -198,57 +220,116 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
             return ManagedProjectData.Empty(projectStateId, project);
         }
 
-        var issues = new List<ManagedIssue>(index.IssueIds.Count);
-        foreach (var issueId in index.IssueIds)
+        var issues = new ManagedIssue[index.IssueIds.Count];
+        if (index.IssueIds.Count > 0)
         {
-            var itemPath = ProjectStoragePaths.IssueItemFile(checkout, issueId);
-            if (!File.Exists(itemPath))
+            var options = new ParallelOptions()
             {
-                throw new InvalidDataException(FormattableString.Invariant($"Managed Issue #{issueId} file is missing."));
-            }
-
-            var issue = await ReadJsonAsync(itemPath, ManagedProjectJsonContext.Default.ManagedIssue,
-                "Managed Issue record is empty.", cancellationToken).ConfigureAwait(false);
-            if (issue.Id != issueId)
-            {
-                throw new InvalidDataException(FormattableString.Invariant($"Managed Issue #{issueId} identity mismatch."));
-            }
-
-            issues.Add(issue);
+                CancellationToken = cancellationToken,
+                MaxDegreeOfParallelism = 6,
+            };
+            await Parallel.ForEachAsync(Enumerable.Range(0, index.IssueIds.Count), options, async (i, token) =>
+                issues[i] = await ReadIssueItemAsync(checkout, index.IssueIds[i], token).ConfigureAwait(false))
+                .ConfigureAwait(false);
         }
 
-        var reviews = new List<ManagedReview>(index.ReviewIds.Count);
-        foreach (var reviewId in index.ReviewIds)
+        var reviews = new ManagedReview[index.ReviewIds.Count];
+        if (index.ReviewIds.Count > 0)
         {
-            var reviewPath = ProjectStoragePaths.IssueReviewFile(checkout, reviewId);
-            if (!File.Exists(reviewPath))
+            var options = new ParallelOptions()
             {
-                throw new InvalidDataException(FormattableString.Invariant($"Managed Review !{reviewId} file is missing."));
-            }
-
-            var review = await ReadJsonAsync(reviewPath, ManagedProjectJsonContext.Default.ManagedReview,
-                "Managed Review record is empty.", cancellationToken).ConfigureAwait(false);
-            if (review.Id != reviewId)
-            {
-                throw new InvalidDataException(FormattableString.Invariant($"Managed Review !{reviewId} identity mismatch."));
-            }
-
-            reviews.Add(review);
+                CancellationToken = cancellationToken,
+                MaxDegreeOfParallelism = 6,
+            };
+            await Parallel.ForEachAsync(Enumerable.Range(0, index.ReviewIds.Count), options, async (i, token) =>
+                reviews[i] = await ReadReviewItemAsync(checkout, index.ReviewIds[i], token).ConfigureAwait(false))
+                .ConfigureAwait(false);
         }
 
         var state = new ManagedProjectData(1, index.ProjectStateId, index.Project, index.Revision, index.LastIssueId,
             index.LastReviewId, issues, reviews);
-        state.Validate(projectStateId, project);
+        try
+        {
+            state.Validate(projectStateId, project);
+        }
+        catch
+        {
+            _indexCache.Invalidate(indexPath);
+            throw;
+        }
+
         return state;
     }
 
-    private static async Task<IssueIndexDocument?> ReadIndexAsync(string indexPath, Guid projectStateId, RepositoryIdentity project,
+    private async Task<ManagedIssue> ReadIssueItemAsync(string checkout, int issueId, CancellationToken cancellationToken)
+    {
+        var itemPath = ProjectStoragePaths.IssueItemFile(checkout, issueId);
+        if (!File.Exists(itemPath))
+        {
+            _issueCache.Invalidate(itemPath);
+            throw new InvalidDataException(FormattableString.Invariant($"Managed Issue #{issueId} file is missing."));
+        }
+
+        ProjectStoragePaths.RequireOrdinaryFile(itemPath);
+        if (_issueCache.TryGet(itemPath, out var cachedIssue))
+        {
+            return cachedIssue;
+        }
+
+        var issue = await ReadJsonAsync(itemPath, ManagedProjectJsonContext.Default.ManagedIssue,
+            "Managed Issue record is empty.", cancellationToken).ConfigureAwait(false);
+        if (issue.Id != issueId)
+        {
+            _issueCache.Invalidate(itemPath);
+            throw new InvalidDataException(FormattableString.Invariant($"Managed Issue #{issueId} identity mismatch."));
+        }
+
+        _issueCache.Set(itemPath, issue);
+        return issue;
+    }
+
+    private async Task<ManagedReview> ReadReviewItemAsync(string checkout, int reviewId, CancellationToken cancellationToken)
+    {
+        var reviewPath = ProjectStoragePaths.IssueReviewFile(checkout, reviewId);
+        if (!File.Exists(reviewPath))
+        {
+            _reviewCache.Invalidate(reviewPath);
+            throw new InvalidDataException(FormattableString.Invariant($"Managed Review !{reviewId} file is missing."));
+        }
+
+        ProjectStoragePaths.RequireOrdinaryFile(reviewPath);
+        if (_reviewCache.TryGet(reviewPath, out var cachedReview))
+        {
+            return cachedReview;
+        }
+
+        var review = await ReadJsonAsync(reviewPath, ManagedProjectJsonContext.Default.ManagedReview,
+            "Managed Review record is empty.", cancellationToken).ConfigureAwait(false);
+        if (review.Id != reviewId)
+        {
+            _reviewCache.Invalidate(reviewPath);
+            throw new InvalidDataException(FormattableString.Invariant($"Managed Review !{reviewId} identity mismatch."));
+        }
+
+        _reviewCache.Set(reviewPath, review);
+        return review;
+    }
+
+    private async Task<IssueIndexDocument?> ReadIndexAsync(string indexPath, Guid projectStateId, RepositoryIdentity project,
         CancellationToken cancellationToken)
     {
         ProjectStoragePaths.RequireOrdinaryFile(indexPath);
         if (!File.Exists(indexPath))
         {
+            _indexCache.Invalidate(indexPath);
             return null;
+        }
+
+        if (_indexCache.TryGet(indexPath, out var cachedIndex)
+            && cachedIndex.ProjectStateId == projectStateId
+            && cachedIndex.Project == project)
+        {
+            return cachedIndex;
         }
 
         var index = await ReadJsonAsync(indexPath, ManagedProjectJsonContext.Default.IssueIndexDocument,
@@ -259,9 +340,11 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
             || index.IssueIds.Distinct().Count() != index.IssueIds.Count
             || index.ReviewIds.Distinct().Count() != index.ReviewIds.Count)
         {
+            _indexCache.Invalidate(indexPath);
             throw new InvalidDataException("Managed Project index state is invalid.");
         }
 
+        _indexCache.Set(indexPath, index);
         return index;
     }
 
@@ -276,7 +359,7 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
             ?? throw new InvalidDataException(emptyMessage);
     }
 
-    private static async Task WriteShardedAsync(string checkout, ManagedProjectData? previous, ManagedProjectData next,
+    private async Task WriteShardedAsync(string checkout, ManagedProjectData? previous, ManagedProjectData next,
         CancellationToken cancellationToken)
     {
         var itemsDirectory = ProjectStoragePaths.IssueItemsDirectory(checkout);
@@ -290,13 +373,21 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
         foreach (var issue in next.Issues)
         {
             var itemPath = ProjectStoragePaths.IssueItemFile(checkout, issue.Id);
+            if (previousIssues.TryGetValue(issue.Id, out var prior)
+                && ReferenceEquals(prior, issue)
+                && File.Exists(itemPath))
+            {
+                continue;
+            }
+
             var nextBytes = JsonSerializer.SerializeToUtf8Bytes(issue, ManagedProjectJsonContext.Default.ManagedIssue);
-            if (!previousIssues.TryGetValue(issue.Id, out var prior)
+            if (prior is null
                 || !File.Exists(itemPath)
                 || !JsonSerializer.SerializeToUtf8Bytes(prior, ManagedProjectJsonContext.Default.ManagedIssue)
                     .AsSpan().SequenceEqual(nextBytes))
             {
                 await ProjectStoragePaths.WriteAtomicAsync(itemPath, nextBytes, true, cancellationToken).ConfigureAwait(false);
+                _issueCache.Set(itemPath, issue);
             }
         }
 
@@ -304,13 +395,21 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
         foreach (var review in next.Reviews)
         {
             var reviewPath = ProjectStoragePaths.IssueReviewFile(checkout, review.Id);
+            if (previousReviews.TryGetValue(review.Id, out var prior)
+                && ReferenceEquals(prior, review)
+                && File.Exists(reviewPath))
+            {
+                continue;
+            }
+
             var nextBytes = JsonSerializer.SerializeToUtf8Bytes(review, ManagedProjectJsonContext.Default.ManagedReview);
-            if (!previousReviews.TryGetValue(review.Id, out var prior)
+            if (prior is null
                 || !File.Exists(reviewPath)
                 || !JsonSerializer.SerializeToUtf8Bytes(prior, ManagedProjectJsonContext.Default.ManagedReview)
                     .AsSpan().SequenceEqual(nextBytes))
             {
                 await ProjectStoragePaths.WriteAtomicAsync(reviewPath, nextBytes, true, cancellationToken).ConfigureAwait(false);
+                _reviewCache.Set(reviewPath, review);
             }
         }
 
@@ -321,23 +420,12 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
         await ProjectStoragePaths.WriteAtomicAsync(indexPath, (stream, token) =>
             JsonSerializer.SerializeAsync(stream, index, ManagedProjectJsonContext.Default.IssueIndexDocument, token),
             true, cancellationToken).ConfigureAwait(false);
+        _indexCache.Set(indexPath, index);
     }
 
-    private static async Task<FileStream> AcquireExclusiveLockAsync(string path, TimeSpan retryDelay, CancellationToken cancellationToken)
+    private static Task<FileStream> AcquireExclusiveLockAsync(string path, in TimeSpan retryDelay, in CancellationToken cancellationToken)
     {
-        ProjectStoragePaths.RequireOrdinaryFile(path);
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException)
-            {
-                await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
-            }
-        }
+        return FileLock.AcquireAsync(path, null, retryDelay, cancellationToken, ProjectStoragePaths.RequireOrdinaryFile);
     }
 
     private static async Task<Stream> AcquireSharedCommitLockIfExistsAsync(string directory, TimeSpan retryDelay,
@@ -372,7 +460,8 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
         }
     }
 
-    private sealed class IssueUnitOfWork(FileStream claim, ManagedProjectData data, string checkout, TimeSpan retryDelay)
+    private sealed class IssueUnitOfWork(FileManagedIssueRepository owner, FileStream claim, ManagedProjectData data,
+        string checkout, TimeSpan retryDelay)
         : IManagedIssueUnitOfWork
     {
         public ManagedProjectData Data { get; private set; } = data;
@@ -395,7 +484,7 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
                 .ConfigureAwait(false);
             await using (commitLock.ConfigureAwait(false))
             {
-                var current = await ReadShardedCoreAsync(checkout, Data.ProjectStateId, Data.Project, cancellationToken)
+                var current = await owner.ReadShardedCoreAsync(checkout, Data.ProjectStateId, Data.Project, cancellationToken)
                     .ConfigureAwait(false);
                 if (current.Revision != Data.Revision || !Serialize(current).SequenceEqual(Serialize(Data)))
                 {
@@ -409,7 +498,7 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
                 }
 
                 var replacement = data with { Revision = checked(data.Revision + 1), };
-                await WriteShardedAsync(checkout, current, replacement, cancellationToken).ConfigureAwait(false);
+                await owner.WriteShardedAsync(checkout, current, replacement, cancellationToken).ConfigureAwait(false);
                 Data = replacement;
             }
         }

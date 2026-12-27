@@ -56,6 +56,19 @@ public interface ITaskService
 
     Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken);
 
+#pragma warning disable RCS1231 // The asynchronous implementations require by-value parameters.
+    Task<TaskProjectView> ReadLocalAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        return ReadAsync(project, cancellationToken);
+    }
+
+    Task<TaskProjectView> ReadLocalInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        return ReadLocalAsync(project, cancellationToken);
+    }
+#pragma warning restore RCS1231
+
     Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
         bool queue, CancellationToken cancellationToken);
 

@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -14,6 +15,10 @@ namespace DevAgents.Application.Projects;
 public static class GitIgnoreMatcher
 {
     public const int LAYER0_ENTRY_CAP = 50;
+
+    private const int MAX_REGEX_CACHE_ENTRIES = 2048;
+
+    private static readonly ConcurrentDictionary<string, Regex> _regexCache = new(StringComparer.Ordinal);
 
     private sealed record CompiledRule(
         string RawLine,
@@ -200,7 +205,13 @@ public static class GitIgnoreMatcher
             && !line.Contains('[', StringComparison.Ordinal);
 
         var regexText = BuildRegexPattern(line, hasInternalSlash, directoryOnly);
-        var regex = new Regex(regexText, RegexOptions.CultureInvariant);
+        if (_regexCache.Count > MAX_REGEX_CACHE_ENTRIES)
+        {
+            _regexCache.Clear();
+        }
+
+        var regex = _regexCache.GetOrAdd(regexText,
+            static pattern => new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Compiled));
         rule = new(rawLine, negated, directoryOnly, isLiteral, regex);
         return true;
     }

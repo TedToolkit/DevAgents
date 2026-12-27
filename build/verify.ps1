@@ -7,7 +7,7 @@ param(
     [string] $Filter,
     [string] $OutputDirectory,
     [ValidateRange(1, 128)]
-    [int] $MaximumParallelTests = 4
+    [int] $MaximumParallelTests = ([Math]::Clamp([Environment]::ProcessorCount, 4, 8))
 )
 
 $ErrorActionPreference = 'Stop'
