@@ -454,7 +454,9 @@ internal sealed class DesktopShortcutsTests
                     window.RaiseEvent(openSettingsArgs);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(openSettingsArgs.Handled).IsTrue();
-                    await Assert.That(window.GetVisualDescendants().OfType<RuntimeSettingsView>().Any()).IsTrue();
+                    var reopenedSettings = window.GetVisualDescendants().OfType<RuntimeSettingsView>().FirstOrDefault();
+                    await Assert.That(reopenedSettings).IsNotNull();
+                    await Assert.That(ReferenceEquals(reopenedSettings, settings)).IsFalse();
                 }
                 finally
                 {
