@@ -94,6 +94,51 @@ internal sealed partial class MainWindow
         ScrollChatToBottom();
     }
 
+    private void ChatModeFlyoutItemClicked(object? sender, RoutedEventArgs args)
+    {
+        ChatModeSelectorButton.Flyout?.Hide();
+    }
+
+    private void ChatQuickPresetFlyoutItemClicked(object? sender, RoutedEventArgs args)
+    {
+        ChatQuickPresetsButton.Flyout?.Hide();
+    }
+
+    private void ChatPromptBoxKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel model)
+        {
+            return;
+        }
+
+        if (args.Key == Key.Escape && model.IsSlashModePickerOpen)
+        {
+            model.DismissSlashModePickerCommand.Execute(null);
+            args.Handled = true;
+            return;
+        }
+
+        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None)
+        {
+            return;
+        }
+
+        if (model.IsSlashModePickerOpen && model.SlashModeSuggestions.Count > 0)
+        {
+            model.SelectChatModeCommand.Execute(model.SlashModeSuggestions[0].Id);
+            args.Handled = true;
+            return;
+        }
+
+        if (!model.SendChatCommand.CanExecute(null) || !model.CanSendChat)
+        {
+            return;
+        }
+
+        model.SendChatCommand.Execute(null);
+        args.Handled = true;
+    }
+
     private void ScrollChatToBottom()
     {
         Dispatcher.UIThread.Post(() => ChatPanelScroll.ScrollToEnd(), DispatcherPriority.Background);

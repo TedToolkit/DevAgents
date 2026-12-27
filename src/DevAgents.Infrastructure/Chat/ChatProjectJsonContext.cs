@@ -23,6 +23,8 @@ namespace DevAgents.Infrastructure.Chat;
 [JsonSerializable(typeof(ChatQuestionOption))]
 [JsonSerializable(typeof(ChatTabKind))]
 [JsonSerializable(typeof(ChatEventKind))]
+[JsonSerializable(typeof(ChatModeId))]
+[JsonSerializable(typeof(ChatModeSwitchSuggestion))]
 [JsonSerializable(typeof(ChatActionEvent))]
 [JsonSerializable(typeof(ChatActionEventDetail))]
 [JsonSerializable(typeof(ChatActionEventDetail[]))]

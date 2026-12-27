@@ -145,6 +145,12 @@ internal sealed class CommandLineApplicationTests
             throw new InvalidOperationException("The CLI must not send aggregate Chat.");
         }
 
+        public Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
+            CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("The CLI must not send aggregate Chat.");
+        }
+
         public Task<AggregateChatSnapshot> ClearAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken)
         {
             throw new InvalidOperationException("The CLI must not clear aggregate Chat.");
@@ -169,6 +175,12 @@ internal sealed class CommandLineApplicationTests
             var decision = new ChatDecision(DecisionId, 1, context, ChatDecisionKind.PublishIssue, ChatDecisionState.Pending,
                 "Test issue", "Body");
             return Task.FromResult(new ChatSnapshot(context, [], [decision,], [decision,], false));
+        }
+
+        public Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
+            int? expectedRevision, CancellationToken cancellationToken)
+        {
+            return SendAsync(context, text ?? "", ChatIntent.Discuss, proposalId, expectedRevision, cancellationToken);
         }
 
         public Task<ChatSnapshot> ClearAsync(ChatContext context, CancellationToken cancellationToken)

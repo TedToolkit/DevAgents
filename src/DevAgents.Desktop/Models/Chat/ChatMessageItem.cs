@@ -20,7 +20,9 @@ internal sealed record ChatMessageItem(
     bool IsPendingOptimistic = false,
     INotifyPropertyChanged? QuestionChin = null,
     INotifyPropertyChanged? ActionEventCard = null,
-    IReadOnlyList<ChatQuestionAnswerItem>? StructuredAnswers = null)
+    IReadOnlyList<ChatQuestionAnswerItem>? StructuredAnswers = null,
+    string? ModeBadgeLabel = null,
+    ChatModeSwitchSuggestionItem? ModeSwitchSuggestion = null)
 {
     public string DisplayAuthor
     {
@@ -108,17 +110,40 @@ internal sealed record ChatMessageItem(
         }
     }
 
+    public bool HasModeBadge
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(ModeBadgeLabel);
+        }
+    }
+
+    public bool HasModeSwitchSuggestion
+    {
+        get
+        {
+            return ModeSwitchSuggestion is not null;
+        }
+    }
+
     internal static ChatMessageItem FromMessage(
         ChatMessage message,
         bool isPendingOptimistic = false,
         INotifyPropertyChanged? questionChin = null,
-        INotifyPropertyChanged? actionEventCard = null)
+        INotifyPropertyChanged? actionEventCard = null,
+        string? modeBadgeLabel = null,
+        ChatModeSwitchSuggestionItem? modeSwitchSuggestion = null)
     {
         var isOwner = string.Equals(message.Author, "Owner", StringComparison.OrdinalIgnoreCase);
-        var isHarness = string.Equals(message.Author, "Harness", StringComparison.OrdinalIgnoreCase) && actionEventCard is null;
+        var isRichHarness = string.Equals(message.Author, "Harness", StringComparison.OrdinalIgnoreCase)
+            && (message.Text.Contains('\n', StringComparison.Ordinal)
+                || message.ModeId is ChatModeId.RecentDigest or ChatModeId.ExplainBlockers or ChatModeId.AuditSetup);
+        var isHarness = string.Equals(message.Author, "Harness", StringComparison.OrdinalIgnoreCase)
+            && !isRichHarness && actionEventCard is null;
         var isAgent = !isOwner && !isHarness && actionEventCard is null;
         var structuredAnswers = isOwner ? ParseStructuredAnswers(message.Text) : null;
-        return new(message, isOwner, isAgent, isHarness, isPendingOptimistic, questionChin, actionEventCard, structuredAnswers);
+        return new(message, isOwner, isAgent, isHarness, isPendingOptimistic, questionChin, actionEventCard,
+            structuredAnswers, modeBadgeLabel, modeSwitchSuggestion);
     }
 
     private static ChatQuestionAnswerItem[] ParseStructuredAnswers(string text)

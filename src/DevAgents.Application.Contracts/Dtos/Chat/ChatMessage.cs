@@ -16,4 +16,6 @@ public sealed record ChatMessage(
     string Text,
     string? RunId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ChatQuestion>? Questions = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatActionEvent? ActionEvent = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatActionEvent? ActionEvent = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatModeId? ModeId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatModeSwitchSuggestion? SuggestedModeSwitch = null);

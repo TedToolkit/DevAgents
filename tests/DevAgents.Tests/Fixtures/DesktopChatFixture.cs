@@ -33,6 +33,10 @@ internal sealed class DesktopChatFixture : IChatService
 
     public ChatIntent? SentIntent { get; private set; }
 
+    public ChatModeId? SentMode { get; private set; }
+
+    public string? SentText { get; private set; }
+
     public Guid? SentProposal { get; private set; }
 
     public int? SentRevision { get; private set; }
@@ -40,6 +44,8 @@ internal sealed class DesktopChatFixture : IChatService
     public bool? Approved { get; private set; }
 
     public AggregateChatScope? SentDiscussionScope { get; private set; }
+
+    public ChatModeId? SentAggregateMode { get; private set; }
 
     private IReadOnlyList<ChatMessage> AggregateMessages { get; set; } = [];
 
@@ -50,8 +56,17 @@ internal sealed class DesktopChatFixture : IChatService
 
     public Task<AggregateChatSnapshot> SendAggregateAsync(AggregateChatScope scope, string text, CancellationToken cancellationToken)
     {
+        return SendAggregateModeAsync(scope, ChatModeId.Ask, text, cancellationToken);
+    }
+
+    public Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
+        CancellationToken cancellationToken)
+    {
         SentDiscussionScope = scope;
-        AggregateMessages = [.. AggregateMessages, new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", text),];
+        SentAggregateMode = mode;
+        SentText = text;
+        var display = string.IsNullOrWhiteSpace(text) ? mode.ToString() : text;
+        AggregateMessages = [.. AggregateMessages, new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", display, ModeId: mode),];
         return ReadAggregateAsync(scope, cancellationToken);
     }
 
@@ -82,8 +97,31 @@ internal sealed class DesktopChatFixture : IChatService
     {
         SentContext = context;
         SentIntent = intent;
+        SentText = text;
         SentProposal = proposalId;
         SentRevision = expectedRevision;
+        Started.TrySetResult();
+        return DelayedResult?.Task ?? Task.FromResult(Snapshot(context));
+    }
+
+    public Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
+        int? expectedRevision, CancellationToken cancellationToken)
+    {
+        SentContext = context;
+        SentMode = mode;
+        SentIntent = mode switch
+        {
+            ChatModeId.DraftIssue or ChatModeId.FollowUpIssue => ChatIntent.PrepareIssue,
+            ChatModeId.ReviseTask => ChatIntent.ReviseTask,
+            ChatModeId.ClarifyPreparation => ChatIntent.ClarifyPreparation,
+            ChatModeId.AnalyzeIssueDefinition => ChatIntent.AnalyzeIssueDefinition,
+            _ => ChatIntent.Discuss,
+        };
+        SentText = text;
+        SentProposal = proposalId;
+        SentRevision = expectedRevision;
+        var display = string.IsNullOrWhiteSpace(text) ? mode.ToString() : text;
+        Messages = [.. Messages, new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", display, ModeId: mode),];
         Started.TrySetResult();
         return DelayedResult?.Task ?? Task.FromResult(Snapshot(context));
     }

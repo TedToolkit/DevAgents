@@ -283,7 +283,8 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return CanUseChat && !IsChatBusy && !string.IsNullOrWhiteSpace(Prompt);
+            return CanUseChat && !IsChatBusy
+                && (!string.IsNullOrWhiteSpace(Prompt) || (SelectedChatMode?.IsZeroTyping == true && !IsRevisingProposal));
         }
     }
 
@@ -682,6 +683,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         SyncCurrentConversationBusyState();
+        RefreshChatModesForCurrentScope();
         PublishActiveChatFieldSuggestions();
         RefreshChatScopeTitle();
         RefreshConversationPresentation();
@@ -845,6 +847,8 @@ internal sealed partial class WorkspaceViewModel
     private void RefreshChatLocalization()
     {
         RefreshChatScopeTitle();
+        RefreshChatModesForCurrentScope();
+        RefreshConversationPresentation();
         OnPropertyChanged(nameof(ChatScopeRoleHint));
         OnPropertyChanged(nameof(ChatEmptyHint));
         ChatDecisions = ChatDecisions.Select(item => ToDecisionItem(item.Decision)).ToArray();
@@ -885,6 +889,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         var items = new List<ChatMessageItem>(ChatMessages.Count + 1);
+        ChatModeId? previousMode = null;
         for (var index = 0; index < ChatMessages.Count; index++)
         {
             var message = ChatMessages[index];
@@ -897,7 +902,27 @@ internal sealed partial class WorkspaceViewModel
                     _chatStore.ExpandedActionEventIds.Contains(message.Id),
                     (id, expanded) => _chatStore.SetActionEventExpanded(id, expanded))
                 : null;
-            items.Add(ChatMessageItem.FromMessage(message, questionChin: chin, actionEventCard: actionCard));
+            string? modeBadge = null;
+            if (message.ModeId is { } msgMode
+                && (msgMode != ChatModeId.Ask || (previousMode is not null && previousMode != msgMode)))
+            {
+                modeBadge = LocalizeChatModeLabel(msgMode);
+            }
+
+            if (message.ModeId is not null)
+            {
+                previousMode = message.ModeId;
+            }
+
+            var modeSwitch = index == ChatMessages.Count - 1 && !waiting
+                ? BuildModeSwitchSuggestionViewModel(message.SuggestedModeSwitch)
+                : null;
+            items.Add(ChatMessageItem.FromMessage(
+                message,
+                questionChin: chin,
+                actionEventCard: actionCard,
+                modeBadgeLabel: modeBadge,
+                modeSwitchSuggestion: modeSwitch));
         }
 
         if (waiting && inFlight is not null)

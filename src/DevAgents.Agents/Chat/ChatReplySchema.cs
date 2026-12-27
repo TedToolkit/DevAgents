@@ -17,7 +17,7 @@ public static class ChatReplySchema
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["reply", "questions"],
+              "required": ["reply", "questions", "suggestedModeSwitch"],
               "properties": {
                 "reply": { "type": "string" },
                 "questions": {
@@ -33,7 +33,7 @@ public static class ChatReplySchema
                       "allowMultiple": { "type": "boolean" },
                       "options": {
                         "type": "array",
-                        "minItems": 1,
+                        "minItems": 2,
                         "maxItems": 6,
                         "items": {
                           "type": "object",
@@ -47,6 +47,16 @@ public static class ChatReplySchema
                         }
                       }
                     }
+                  }
+                },
+                "suggestedModeSwitch": {
+                  "type": ["object", "null"],
+                  "additionalProperties": false,
+                  "required": ["targetMode", "reason", "suggestedPrompt"],
+                  "properties": {
+                    "targetMode": { "type": "string" },
+                    "reason": { "type": "string" },
+                    "suggestedPrompt": { "type": ["string", "null"] }
                   }
                 }
               }

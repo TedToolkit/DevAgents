@@ -19,6 +19,13 @@ public static class ChatReplyParser
 
     public static (string Text, IReadOnlyList<ChatQuestion>? Questions) Parse(string rawResponse)
     {
+        var (text, questions, _) = ParseDetailed(rawResponse);
+        return (text, questions);
+    }
+
+    public static (string Text, IReadOnlyList<ChatQuestion>? Questions, ChatModeSwitchSuggestion? SuggestedModeSwitch) ParseDetailed(
+        string rawResponse)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(rawResponse);
         var trimmed = rawResponse.Trim();
         var candidate = UnwrapJsonFence(trimmed);
@@ -30,7 +37,8 @@ public static class ChatReplyParser
                 if (parsed is not null && !string.IsNullOrWhiteSpace(parsed.Reply))
                 {
                     var questions = NormalizeQuestions(parsed.Questions);
-                    return (parsed.Reply.Trim(), questions.Count > 0 ? questions : null);
+                    var modeSwitch = NormalizeModeSwitch(parsed.SuggestedModeSwitch);
+                    return (parsed.Reply.Trim(), questions.Count > 0 ? questions : null, modeSwitch);
                 }
             }
             catch (JsonException)
@@ -39,7 +47,24 @@ public static class ChatReplyParser
             }
         }
 
-        return (trimmed, null);
+        return (trimmed, null, null);
+    }
+
+    private static ChatModeSwitchSuggestion? NormalizeModeSwitch(ChatReplyModeSwitchResponse? raw)
+    {
+        if (raw is null || string.IsNullOrWhiteSpace(raw.TargetMode) || string.IsNullOrWhiteSpace(raw.Reason))
+        {
+            return null;
+        }
+
+        if (!Enum.TryParse<ChatModeId>(raw.TargetMode.Trim(), ignoreCase: true, out var targetMode)
+            || !Enum.IsDefined(targetMode))
+        {
+            return null;
+        }
+
+        var suggestedPrompt = string.IsNullOrWhiteSpace(raw.SuggestedPrompt) ? null : raw.SuggestedPrompt.Trim();
+        return new(targetMode, raw.Reason.Trim(), suggestedPrompt);
     }
 
     private static string UnwrapJsonFence(string text)

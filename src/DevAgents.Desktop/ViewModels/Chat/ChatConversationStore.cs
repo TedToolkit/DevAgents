@@ -16,6 +16,8 @@ internal sealed class ChatConversationStore
 
     public Dictionary<ChatConversationKey, string> Drafts { get; } = [];
 
+    public Dictionary<ChatConversationKey, ChatModeId> SelectedModes { get; } = [];
+
     public Dictionary<ChatConversationKey, ChatSnapshot> ProjectCache { get; } = [];
 
     public Dictionary<ChatConversationKey, AggregateChatSnapshot> AggregateCache { get; } = [];

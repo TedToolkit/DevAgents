@@ -9,4 +9,5 @@ using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed record StoppedChatTurn(string PromptText, ChatIntent Intent, ChatDecision? RevisionTarget, DateTimeOffset StoppedAt);
+internal sealed record StoppedChatTurn(string PromptText, ChatIntent Intent, ChatDecision? RevisionTarget, DateTimeOffset StoppedAt,
+    ChatModeId? ModeId = null);

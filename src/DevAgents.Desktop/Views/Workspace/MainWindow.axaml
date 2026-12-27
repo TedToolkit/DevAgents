@@ -257,8 +257,35 @@
                             <TextBlock Text="{DynamicResource Loc.Chat.ConnectToEnable}" IsVisible="{Binding !CanUseChat}"
                                        Classes="muted" HorizontalAlignment="Center" TextWrapping="Wrap" />
                             <StackPanel Spacing="12">
-                                <TextBlock Text="{Binding ChatEmptyHint}" IsVisible="{Binding !HasChatContent}" Classes="muted"
-                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="12,24" />
+                                <StackPanel IsVisible="{Binding !HasChatContent}" Spacing="10" Margin="10,20">
+                                    <TextBlock Text="{Binding ChatEmptyHint}" Classes="muted"
+                                               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                    <ItemsControl x:Name="ChatEmptyQuickPresets"
+                                                  ItemsSource="{Binding QuickPresetChatModes}"
+                                                  IsVisible="{Binding HasQuickPresetChatModes}"
+                                                  HorizontalAlignment="Center">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel HorizontalAlignment="Center" ItemSpacing="6" LineSpacing="6" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:ChatModeOptionItem">
+                                                <Button Classes="breadcrumb active"
+                                                        Padding="9,5"
+                                                        CornerRadius="12"
+                                                        Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).RunQuickPresetCommand}"
+                                                        CommandParameter="{Binding Id}"
+                                                        ToolTip.Tip="{Binding Description}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                        <icons:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14" />
+                                                        <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                                 <Border IsVisible="{Binding HasPreparationQuestions}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                                         BorderThickness="1" CornerRadius="7" Padding="10">
                                     <StackPanel Spacing="8">
@@ -452,19 +479,45 @@
                                                                                 Width="14" Height="14"
                                                                                 Foreground="{DynamicResource AccentTextBrush}" />
                                                         </Border>
-                                                        <StackPanel Grid.Column="1" Spacing="2">
+                                                        <StackPanel Grid.Column="1" Spacing="4">
                                                             <Border Classes="chatAgentCard"
                                                                     Padding="0"
                                                                     ClipToBounds="True">
                                                                 <StackPanel>
                                                                     <Border Padding="11,8">
-                                                                        <views:MarkdownDocumentView Markdown="{Binding Text}" />
+                                                                        <StackPanel Spacing="5">
+                                                                            <Border IsVisible="{Binding HasModeBadge}"
+                                                                                    HorizontalAlignment="Left"
+                                                                                    Background="{DynamicResource SurfaceBadgeBrush}"
+                                                                                    CornerRadius="6"
+                                                                                    Padding="6,2">
+                                                                                <TextBlock Text="{Binding ModeBadgeLabel}"
+                                                                                           FontSize="10.5"
+                                                                                           FontWeight="SemiBold"
+                                                                                           Foreground="{DynamicResource AccentTextBrush}" />
+                                                                            </Border>
+                                                                            <views:MarkdownDocumentView Markdown="{Binding Text}" />
+                                                                        </StackPanel>
                                                                     </Border>
                                                                     <views:ChatQuestionCard DataContext="{Binding QuestionChin}"
                                                                                             SubmitCommand="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).SubmitChatQuestionsCommand}"
                                                                                             IsVisible="{Binding $parent[StackPanel].((models:ChatMessageItem)DataContext).HasQuestionChin}" />
                                                                 </StackPanel>
                                                             </Border>
+                                                            <Button x:Name="SuggestedModeSwitchButton"
+                                                                    Classes="breadcrumb active"
+                                                                    HorizontalAlignment="Left"
+                                                                    Padding="8,4"
+                                                                    CornerRadius="10"
+                                                                    IsVisible="{Binding HasModeSwitchSuggestion}"
+                                                                    Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).ApplySuggestedModeSwitchCommand}"
+                                                                    CommandParameter="{Binding ModeSwitchSuggestion.Suggestion}"
+                                                                    ToolTip.Tip="{Binding ModeSwitchSuggestion.Reason}">
+                                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                    <icons:MaterialIcon Kind="{Binding ModeSwitchSuggestion.TargetIcon}" Width="13" Height="13" />
+                                                                    <TextBlock Text="{Binding ModeSwitchSuggestion.ActionLabel}" FontSize="11.5" FontWeight="SemiBold" />
+                                                                </StackPanel>
+                                                            </Button>
                                                             <TextBlock Classes="chatHoverMeta"
                                                                        Text="{Binding HoverMetaLabel}"
                                                                        HorizontalAlignment="Left"
@@ -574,30 +627,120 @@
                             </Grid>
                         </StackPanel>
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
+                        <Border x:Name="ChatSlashModePicker"
+                                Classes="taskActionGroup"
+                                Padding="6"
+                                IsVisible="{Binding IsSlashModePickerOpen}">
+                            <StackPanel Spacing="4">
+                                <ItemsControl ItemsSource="{Binding SlashModeSuggestions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="models:ChatModeOptionItem">
+                                            <Button Classes="statusSummaryItem"
+                                                    HorizontalAlignment="Stretch"
+                                                    Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).SelectChatModeCommand}"
+                                                    CommandParameter="{Binding Id}">
+                                                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14"
+                                                                        Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding SlashCommand}" FontSize="12" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="12"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{DynamicResource Loc.Chat.SlashPickerHint}" Classes="muted" FontSize="10.5" Margin="4,0,0,0" />
+                            </StackPanel>
+                        </Border>
                         <Border Classes="composer">
                         <StackPanel Spacing="5">
                         <TextBox x:Name="ChatPromptBox" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
                                  TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
-                                 PlaceholderText="{DynamicResource Loc.Chat.PromptPlaceholder}" />
+                                 PlaceholderText="{Binding ActiveChatPromptPlaceholder}"
+                                 KeyDown="ChatPromptBoxKeyDown" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                        <WrapPanel ItemSpacing="3" LineSpacing="3">
-                            <Button x:Name="PrepareIssueButton" Classes="breadcrumb" Command="{Binding PrepareIssueCommand}" IsEnabled="{Binding CanPrepareIssue}"
-                                    IsVisible="{Binding ShowPrepareIssueAction}"
-                                    ToolTip.Tip="{DynamicResource Loc.Chat.PrepareIssue}"
-                                    services:DisabledTooltip.Reason="{Binding PrepareIssueDisabledReason}">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <icons:MaterialIcon Kind="Plus" Width="15" Height="15" />
-                                    <TextBlock Text="{DynamicResource Loc.Chat.Issue}" />
+                        <WrapPanel ItemSpacing="4" LineSpacing="4" VerticalAlignment="Center">
+                            <Button x:Name="ChatModeSelectorButton"
+                                    Classes="breadcrumb active"
+                                    Padding="7,4"
+                                    CornerRadius="10"
+                                    IsEnabled="{Binding CanUseChat}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.ModeSelectorTip}"
+                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatNoScope}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <icons:MaterialIcon Kind="{Binding SelectedChatMode.Icon, FallbackValue=MessageTextOutline}" Width="14" Height="14" />
+                                    <TextBlock Text="{Binding SelectedChatMode.Label}" FontSize="12" FontWeight="SemiBold" />
+                                    <icons:MaterialIcon Kind="ChevronDown" Width="13" Height="13" />
                                 </StackPanel>
+                                <Button.Flyout>
+                                    <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
+                                        <ItemsControl ItemsSource="{Binding AvailableChatModes}" Width="260">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:ChatModeOptionItem">
+                                                    <Button Classes="statusSummaryItem"
+                                                            HorizontalAlignment="Stretch"
+                                                            Click="ChatModeFlyoutItemClicked"
+                                                            Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).SelectChatModeCommand}"
+                                                            CommandParameter="{Binding Id}">
+                                                        <Grid ColumnDefinitions="16,16,*" ColumnSpacing="8">
+                                                            <icons:MaterialIcon Grid.Column="0" Kind="Check" Width="13" Height="13"
+                                                                                IsVisible="{Binding IsSelected}"
+                                                                                Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                                            <icons:MaterialIcon Grid.Column="1" Kind="{Binding Icon}" Width="14" Height="14"
+                                                                                Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                            <StackPanel Grid.Column="2" Spacing="1">
+                                                                <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                <TextBlock Text="{Binding Description}" FontSize="11"
+                                                                           Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </controls:WorkspaceFlyout>
+                                </Button.Flyout>
                             </Button>
-                            <Button x:Name="ReviseTaskButton" Classes="breadcrumb" Command="{Binding ReviseTaskCommand}" IsEnabled="{Binding CanReviseTask}"
-                                    IsVisible="{Binding ShowReviseTaskAction}"
-                                    Content="{DynamicResource Loc.Chat.ReviseTask}"
-                                    services:DisabledTooltip.Reason="{Binding ReviseTaskDisabledReason}" />
-                            <Button x:Name="ClarifyPreparationButton" Classes="breadcrumb" Command="{Binding ClarifyPreparationCommand}" IsEnabled="{Binding CanClarifyPreparation}"
-                                    IsVisible="{Binding ShowClarifyPreparationAction}"
-                                    Content="{DynamicResource Loc.Chat.Clarify}"
-                                    services:DisabledTooltip.Reason="{Binding ClarifyPreparationDisabledReason}" />
+                            <Button x:Name="ChatQuickPresetsButton"
+                                    Classes="breadcrumb"
+                                    Padding="6,4"
+                                    CornerRadius="10"
+                                    IsVisible="{Binding HasQuickPresetChatModes}"
+                                    IsEnabled="{Binding !IsChatBusy}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.QuickPresetsTip}"
+                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}">
+                                <icons:MaterialIcon Kind="LightningBoltOutline" Width="15" Height="15" />
+                                <Button.Flyout>
+                                    <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
+                                        <ItemsControl ItemsSource="{Binding QuickPresetChatModes}" Width="240">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:ChatModeOptionItem">
+                                                    <Button Classes="statusSummaryItem"
+                                                            HorizontalAlignment="Stretch"
+                                                            Click="ChatQuickPresetFlyoutItemClicked"
+                                                            Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).RunQuickPresetCommand}"
+                                                            CommandParameter="{Binding Id}">
+                                                        <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                                                            <icons:MaterialIcon Grid.Column="0" Kind="{Binding Icon}" Width="14" Height="14"
+                                                                                Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                                            <StackPanel Grid.Column="1" Spacing="1">
+                                                                <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                <TextBlock Text="{Binding Description}" FontSize="11"
+                                                                           Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </controls:WorkspaceFlyout>
+                                </Button.Flyout>
+                            </Button>
                             <Button x:Name="RetryPreparationButton" Classes="breadcrumb" Command="{Binding Browser.RetryPreparationCommand}"
                                     Content="{DynamicResource Loc.Tasks.Retry}"
                                     IsVisible="{Binding ShowRetryPreparationAction}" />

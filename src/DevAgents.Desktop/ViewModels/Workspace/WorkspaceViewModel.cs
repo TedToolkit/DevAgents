@@ -50,6 +50,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private readonly IAgentActivityService? _activity;
 
+    private readonly IChatModeRegistry? _chatModes;
+
     private readonly WorkspaceServiceOptions _workspaceOptions;
 
     private readonly AgentRuntimeOptions _runtimeOptions;
@@ -75,7 +77,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
         IOptions<AgentRuntimeOptions>? runtimeOptions = null,
         IDesktopPreferenceService? desktopPreferences = null,
-        IAgentActivityService? activity = null)
+        IAgentActivityService? activity = null,
+        IChatModeRegistry? chatModes = null)
     {
         _chat = chat;
         _runtime = runtime;
@@ -85,6 +88,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _desktopPreferences = desktopPreferences;
         _updates = updates;
         _activity = activity;
+        _chatModes = chatModes;
         _workspaceOptions = workspaceOptions?.Value ?? new();
         _runtimeOptions = runtimeOptions?.Value ?? new();
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;

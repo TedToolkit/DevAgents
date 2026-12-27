@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
@@ -29,7 +30,8 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance,
+                chatModes: new ChatModeRegistry());
             await Assert.That(model.ShowWorkspaceChat).IsTrue();
             await Assert.That(model.CanUseChat).IsTrue();
             await Assert.That(model.ChatScope).IsNull();
@@ -187,7 +189,8 @@ internal sealed class WorkspaceDesktopTests
             using var appearance = new AppearanceFixture().CreateService();
             var chat = new DesktopChatFixture();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance,
+                chatModes: new ChatModeRegistry());
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
             model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
             await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
@@ -219,7 +222,8 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance,
+                chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -233,9 +237,10 @@ internal sealed class WorkspaceDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.ChatMessages.Count).IsEqualTo(2);
                 model.Prompt = "Create an Issue from this discussion";
-                var prepare = window.FindControl<Button>("PrepareIssueButton")!;
-                await Assert.That(prepare.IsEnabled).IsTrue();
-                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)prepare.Command!).ExecuteAsync(prepare.CommandParameter)
+                model.SelectChatModeCommand.Execute(ChatModeId.DraftIssue);
+                var send = window.FindControl<Button>("SendChatButton")!;
+                await Assert.That(send.IsEnabled).IsTrue();
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter)
                     .ConfigureAwait(true);
                 await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.PrepareIssue);
                 await Assert.That(chat.Approved).IsNull();
@@ -292,7 +297,8 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks);
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks,
+                chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -311,10 +317,11 @@ internal sealed class WorkspaceDesktopTests
                 await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(task.Id);
                 await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(1);
                 model.Prompt = "Refine the Task's acceptance criteria.";
+                model.SelectChatModeCommand.Execute(ChatModeId.ReviseTask);
                 Dispatcher.UIThread.RunJobs();
-                var revise = window.FindControl<Button>("ReviseTaskButton")!;
-                await Assert.That(revise.IsEnabled).IsTrue();
-                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)revise.Command!).ExecuteAsync(revise.CommandParameter)
+                var send = window.FindControl<Button>("SendChatButton")!;
+                await Assert.That(send.IsEnabled).IsTrue();
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter)
                     .ConfigureAwait(true);
                 await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.ReviseTask);
                 await Assert.That(chat.SentContext).IsEqualTo(taskContext);
@@ -324,9 +331,9 @@ internal sealed class WorkspaceDesktopTests
                 await Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Name == "PreparationQuestionText"
                     && text.IsEffectivelyVisible && text.Text == "Which outcome should be used?")).IsTrue();
                 model.Prompt = "Use the first outcome.";
-                var clarify = window.FindControl<Button>("ClarifyPreparationButton")!;
-                await Assert.That(clarify.IsEnabled).IsTrue();
-                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)clarify.Command!).ExecuteAsync(clarify.CommandParameter)
+                await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.ClarifyPreparation);
+                await Assert.That(send.IsEnabled).IsTrue();
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter)
                     .ConfigureAwait(true);
                 await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.ClarifyPreparation);
                 await Assert.That(chat.SentContext?.PreparationId).IsEqualTo(preparation.Id);
@@ -364,7 +371,8 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks);
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks,
+                chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -377,18 +385,17 @@ internal sealed class WorkspaceDesktopTests
                 await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
 
-                var prepare = window.FindControl<Button>("PrepareIssueButton")!;
-                var revise = window.FindControl<Button>("ReviseTaskButton")!;
-                var clarify = window.FindControl<Button>("ClarifyPreparationButton")!;
-                await Assert.That(prepare.IsVisible).IsTrue();
-                await Assert.That(revise.IsVisible).IsFalse();
-                await Assert.That(clarify.IsVisible).IsFalse();
+                var modeSelector = window.FindControl<Button>("ChatModeSelectorButton")!;
+                await Assert.That(modeSelector.IsVisible).IsTrue();
+                await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.DraftIssue)).IsTrue();
+                await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.ReviseTask)).IsFalse();
+                await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.ClarifyPreparation)).IsFalse();
 
                 model.Browser.OpenTaskDetail(model.Browser.ProjectTasks.Single());
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(prepare.IsVisible).IsFalse();
-                await Assert.That(revise.IsVisible).IsTrue();
-                await Assert.That(clarify.IsVisible).IsFalse();
+                await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.DraftIssue)).IsFalse();
+                await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.ReviseTask)).IsTrue();
+                await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.ClarifyPreparation)).IsFalse();
 
                 model.ShowChat = false;
                 await model.Browser.SuggestTaskFieldFixCommand.ExecuteAsync("Objective").ConfigureAwait(true);
@@ -406,9 +413,9 @@ internal sealed class WorkspaceDesktopTests
 
                 model.Browser.SelectedPreparation = model.Browser.PreparationRequests.Single();
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(prepare.IsVisible).IsFalse();
-                await Assert.That(revise.IsVisible).IsFalse();
-                await Assert.That(clarify.IsVisible).IsTrue();
+                await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.DraftIssue)).IsFalse();
+                await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.ReviseTask)).IsFalse();
+                await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.ClarifyPreparation)).IsTrue();
             }
             finally
             {

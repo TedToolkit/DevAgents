@@ -8,6 +8,7 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop;
@@ -411,6 +412,63 @@ internal sealed class DesktopChatExperienceTests
 
             model.DismissStoppedChatCommand.Execute(null);
             await Assert.That(model.HasStoppedChatTurn).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ChatModesUpdatePerScopePersistPerConversationAndSupportZeroTypingAndSlashPickerAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new ChatModeRegistry());
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.Ask);
+            await Assert.That(model.AvailableChatModes.Select(item => item.Id).ToArray())
+                .IsEquivalentTo([ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.DraftIssue,]);
+            await Assert.That(model.CanSendChat).IsFalse();
+
+            model.SelectChatModeCommand.Execute(ChatModeId.RecentDigest);
+            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.RecentDigest);
+            await Assert.That(model.CanSendChat).IsTrue();
+
+            model.Browser.SelectedProjectTab = 4;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.AvailableChatModes.Select(item => item.Id).ToArray())
+                .IsEquivalentTo([ChatModeId.Ask, ChatModeId.AuditSetup,]);
+            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.Ask);
+
+            model.Browser.SelectedProjectTab = 0;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.RecentDigest);
+
+            model.Prompt = "/draft";
+            await Assert.That(model.IsSlashModePickerOpen).IsTrue();
+            await Assert.That(model.SlashModeSuggestions.Any(item => item.Id == ChatModeId.DraftIssue)).IsTrue();
+
+            model.Prompt = "";
+            await Assert.That(model.IsSlashModePickerOpen).IsFalse();
+            await model.RunQuickPresetCommand.ExecuteAsync(ChatModeId.RecentDigest).ConfigureAwait(true);
+            await Assert.That(chat.SentMode).IsEqualTo(ChatModeId.RecentDigest);
+
+            model.ApplySuggestedModeSwitchCommand.Execute(
+                new ChatModeSwitchSuggestion(ChatModeId.DraftIssue, "Ready to draft", "Draft an issue for CI"));
+            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.DraftIssue);
+            await Assert.That(model.Prompt).IsEqualTo("Draft an issue for CI");
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

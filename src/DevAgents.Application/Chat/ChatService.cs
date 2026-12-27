@@ -28,9 +28,11 @@ namespace DevAgents.Application.Chat;
 internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskRepository taskStore,
     TaskPreparationService tasks, IAgentExecutionGateway agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
     TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null,
-    IAgentActivityService? activity = null, IAppearanceService? appearance = null)
+    IAgentActivityService? activity = null, IAppearanceService? appearance = null, IChatModeRegistry? modeRegistry = null)
     : IChatService
 {
+    private readonly IChatModeRegistry _modes = modeRegistry ?? new ChatModeRegistry();
+
     private readonly ConcurrentDictionary<(string Root, Guid ProjectStateId, RepositoryIdentity Identity),
         IReadOnlyList<ActiveChatSessionSummary>> _activeSessionCache = [];
 
@@ -186,7 +188,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             : $"{issue.Reference} Issue Definition revision {definition.Version}. {issue.AnalysisState}.\n"
                 + definition.Objective + "\n" + string.Join('\n', definition.OpenQuestions);
         await workspace.CheckChatTextAsync(context, summary, cancellationToken).ConfigureAwait(false);
-        await AppendAsync(claim, context, Message("Issue Analyst", summary, definition?.Provenance.RunId), cancellationToken)
+        await AppendAsync(claim, context, Message("Issue Analyst", summary, definition?.Provenance.RunId, modeId: owner.ModeId),
+                cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -265,8 +268,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
         await AddProposalAsync(claim, proposal, prior, cancellationToken).ConfigureAwait(false);
         await PublishPendingProposalAsync(context, decision, AgentActivityRole.Architect, cancellationToken)
             .ConfigureAwait(false);
-        await AppendAsync(claim, context, Message("Issue Author", "The Issue draft is ready for owner review.", run.RunId),
-                cancellationToken)
+        await AppendAsync(claim, context, Message("Issue Author", "The Issue draft is ready for owner review.", run.RunId,
+                modeId: owner.ModeId), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -289,8 +292,8 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             prior, cancellationToken).ConfigureAwait(false);
         await PublishPendingProposalAsync(context, decision, AgentActivityRole.Planner, cancellationToken)
             .ConfigureAwait(false);
-        await AppendAsync(claim, context, Message("Planner", "The revised Task definition is ready for owner review.", draft.Attempt.RunId),
-            cancellationToken).ConfigureAwait(false);
+        await AppendAsync(claim, context, Message("Planner", "The revised Task definition is ready for owner review.", draft.Attempt.RunId,
+            modeId: owner.ModeId), cancellationToken).ConfigureAwait(false);
     }
 
     private DevAgents.Agents.ResolvedOutputLanguage ResolveChatLanguage()
@@ -301,9 +304,9 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     }
 
     private ChatMessage Message(string author, string text, string? runId = null, IReadOnlyList<ChatQuestion>? questions = null,
-        ChatActionEvent? actionEvent = null)
+        ChatActionEvent? actionEvent = null, ChatModeId? modeId = null, ChatModeSwitchSuggestion? suggestedModeSwitch = null)
     {
-        return new(Guid.NewGuid(), time.GetUtcNow(), author, text, runId, questions, actionEvent);
+        return new(Guid.NewGuid(), time.GetUtcNow(), author, text, runId, questions, actionEvent, modeId, suggestedModeSwitch);
     }
 
     private static string RecentHistory(IChatProjectClaim claim, ChatContext scope)

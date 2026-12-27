@@ -288,7 +288,8 @@ internal sealed class ChatServiceTests
         {
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(fixture.Chat, fixture.RuntimeSettings,
-                new EngineeringToolsService(new StubPassenger()), fixture.Workspace.Service, appearance, fixture.Tasks);
+                new EngineeringToolsService(new StubPassenger()), fixture.Workspace.Service, appearance, fixture.Tasks,
+                chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -339,8 +340,9 @@ internal sealed class ChatServiceTests
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(original.Id);
 
                 model.Prompt = "Clarify validation";
-                var revise = window.FindControl<Button>("ReviseTaskButton")!;
-                await ((IAsyncRelayCommand)revise.Command!).ExecuteAsync(revise.CommandParameter).ConfigureAwait(true);
+                model.SelectChatModeCommand.Execute(ChatModeId.ReviseTask);
+                var send = window.FindControl<Button>("SendChatButton")!;
+                await ((IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 var approve = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ApproveDecisionButton");
                 await ((IAsyncRelayCommand)approve.Command!).ExecuteAsync(approve.CommandParameter).ConfigureAwait(true);
@@ -370,7 +372,8 @@ internal sealed class ChatServiceTests
         {
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(fixture.Chat, fixture.RuntimeSettings,
-                new EngineeringToolsService(new StubPassenger()), fixture.Workspace.Service, appearance, fixture.Tasks);
+                new EngineeringToolsService(new StubPassenger()), fixture.Workspace.Service, appearance, fixture.Tasks,
+                chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -381,8 +384,9 @@ internal sealed class ChatServiceTests
                 model.Browser.SelectProjectCommand.Execute(fixture.Workspace.Service.State.Projects.Single());
                 await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 model.Prompt = "Improve verification";
-                var prepare = window.FindControl<Button>("PrepareIssueButton")!;
-                await ((IAsyncRelayCommand)prepare.Command!).ExecuteAsync(prepare.CommandParameter).ConfigureAwait(true);
+                model.SelectChatModeCommand.Execute(ChatModeId.DraftIssue);
+                var send = window.FindControl<Button>("SendChatButton")!;
+                await ((IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 var initial = model.ChatDecisions.Single().Decision;
                 await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);

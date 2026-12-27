@@ -358,6 +358,12 @@ internal sealed partial class WorkspaceViewModel
             RevisionTargetTitle = $"{target.Title} · r{target.Revision.ToString(CultureInfo.CurrentCulture)}";
         }
 
+        if (stopped.ModeId is { } stoppedMode)
+        {
+            await SendModeProjectOrAggregateAsync(Localization.Chat.ContinuePrompt, stoppedMode, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
         await SendChatTextAsync(Localization.Chat.ContinuePrompt, stopped.Intent, cancellationToken).ConfigureAwait(true);
     }
 
@@ -396,7 +402,12 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private Task SendChatAsync(CancellationToken cancellationToken)
     {
-        return SendChatIntentAsync(_revisionTarget is null ? ChatIntent.Discuss : ChatIntent.ReviseProposal, cancellationToken);
+        if (_revisionTarget is not null)
+        {
+            return SendChatIntentAsync(ChatIntent.ReviseProposal, cancellationToken);
+        }
+
+        return SendActiveModeChatAsync(Prompt, cancellationToken);
     }
 
     [RelayCommand]
@@ -417,6 +428,142 @@ internal sealed partial class WorkspaceViewModel
         return SendChatIntentAsync(ChatIntent.ClarifyPreparation, cancellationToken);
     }
 #pragma warning restore RCS1231
+
+    private Task SendActiveModeChatAsync(string? text, in CancellationToken cancellationToken)
+    {
+        if (!CanUseChat || IsChatBusy)
+        {
+            return Task.CompletedTask;
+        }
+
+        var mode = SelectedChatMode?.Id ?? ChatModeId.Ask;
+        var definition = SelectedChatMode?.Definition;
+        if (definition?.InputRequirement == ChatModeInputRequirement.Required && string.IsNullOrWhiteSpace(text))
+        {
+            return Task.CompletedTask;
+        }
+
+        return SendModeProjectOrAggregateAsync(text, mode, cancellationToken);
+    }
+
+    private async Task SendModeProjectOrAggregateAsync(string? text, ChatModeId mode, CancellationToken cancellationToken)
+    {
+        if (!CanUseChat || IsChatBusy)
+        {
+            return;
+        }
+
+        if (DiscussionScope is { } discussion)
+        {
+            await SendAggregateChatAsync(discussion, cancellationToken, mode, text).ConfigureAwait(true);
+            return;
+        }
+
+        if (ChatScope is not { } scope)
+        {
+            return;
+        }
+
+        var key = ChatConversationKey.FromProject(scope);
+        if (_chatStore.InFlight.ContainsKey(key))
+        {
+            return;
+        }
+
+        _chatStore.Stopped.Remove(key);
+        var displayText = string.IsNullOrWhiteSpace(text) ? LocalizeChatModeLabel(mode) : text.Trim();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", displayText, ModeId: mode);
+        _chatStore.InFlight[key] = new(
+            cts,
+            optimistic,
+            DateTimeOffset.UtcNow,
+            ChatScopeTitle,
+            AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(scope.Project)),
+            IconForContext(scope));
+
+        if (!string.IsNullOrEmpty(Prompt) && (Prompt == text || string.IsNullOrWhiteSpace(text)))
+        {
+            Prompt = "";
+        }
+
+        _chatStore.Drafts.Remove(key);
+        SyncCurrentConversationBusyState();
+        RefreshConversationPresentation();
+        RefreshActiveAgentWork();
+        RebuildActiveChatSessionItems();
+
+        var completed = false;
+        try
+        {
+            var snapshot = await _chat.SendModeAsync(scope, mode, text, null, null, cts.Token).ConfigureAwait(true);
+            _chatStore.ProjectCache[key] = snapshot;
+            completed = true;
+            if (CurrentConversationKey == key)
+            {
+                ApplyChatSnapshot(snapshot);
+                CancelRevision();
+                ChatDiagnostic = "";
+                RunStatus = Localization.Common.Idle;
+            }
+
+            if (!ShowChat || CurrentConversationKey != key)
+            {
+                MarkChatKeyUnread(key);
+            }
+
+            if (mode == ChatModeId.ClarifyPreparation)
+            {
+                await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            }
+        }
+        catch (Exception exception) when (IsChatFailure(exception))
+        {
+            if (cts.IsCancellationRequested)
+            {
+                _chatStore.Stopped[key] = new(displayText, ChatIntent.Discuss, null, DateTimeOffset.UtcNow, mode);
+                if (CurrentConversationKey == key)
+                {
+                    ChatDiagnostic = "";
+                    RunStatus = Localization.Common.Canceled;
+                }
+            }
+            else
+            {
+                if (CurrentConversationKey == key)
+                {
+                    ChatDiagnostic = exception.Message;
+                    RunStatus = Localization.Common.Failed;
+                }
+
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    RestoreUnsentPromptOnFailure(key, text);
+                }
+            }
+        }
+        finally
+        {
+            _chatStore.InFlight.Remove(key);
+            cts.Dispose();
+            if (CurrentConversationKey == key)
+            {
+                SyncCurrentConversationBusyState();
+                RefreshConversationPresentation();
+                if (!completed && !_stopping)
+                {
+                    RefreshActiveAgentWork();
+                }
+            }
+
+            if (completed || _stopping)
+            {
+                RefreshActiveAgentWork();
+            }
+
+            RebuildActiveChatSessionItems();
+        }
+    }
 
     private Task SendChatIntentAsync(ChatIntent intent, in CancellationToken cancellationToken)
     {
