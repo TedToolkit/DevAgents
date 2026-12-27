@@ -68,6 +68,10 @@ internal static class DesktopShortcuts
             () => Localization.Shortcuts.DismissOverlay,
             () => "Escape",
             AllowInsideTextInput: true),
+        new(DesktopShortcutId.CaptureDiagnosticSnapshot, "captureDiagnosticSnapshot",
+            () => Localization.Shortcuts.CaptureDiagnosticSnapshot,
+            () => OperatingSystem.IsMacOS() ? "Meta+Shift+D" : "Ctrl+Shift+D",
+            AllowInsideTextInput: true),
     ];
 
     public static KeyModifiers PrimaryModifier
@@ -265,6 +269,7 @@ internal static class DesktopShortcuts
                 BuildItem(DesktopShortcutId.SendChat, overrides, recordingId),
                 BuildItem(DesktopShortcutId.OpenSettings, overrides, recordingId),
                 BuildItem(DesktopShortcutId.ShowShortcuts, overrides, recordingId),
+                BuildItem(DesktopShortcutId.CaptureDiagnosticSnapshot, overrides, recordingId),
             ]),
             new(Localization.Shortcuts.WindowGroup,
             [
@@ -451,6 +456,15 @@ internal static class DesktopShortcuts
 
             case DesktopShortcutId.DismissOverlay:
                 return actions.DismissOverlayOrDetail();
+
+            case DesktopShortcutId.CaptureDiagnosticSnapshot:
+                if (actions.CaptureDiagnosticSnapshot is null)
+                {
+                    return false;
+                }
+
+                actions.CaptureDiagnosticSnapshot();
+                return true;
 
             default:
                 return false;

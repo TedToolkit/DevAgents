@@ -3,7 +3,21 @@
     "Title": "Messaggi",
     "Error": "Errore",
     "Warning": "Avviso",
-    "Info": "Informazioni"
+    "Info": "Informazioni",
+    "FlyoutTitle": "Acquisisci snapshot diagnostico",
+    "TargetContextLabel": "Contesto di destinazione attuale",
+    "EmptyContext": "Home dell'applicazione",
+    "CategoryLabel": "Categoria",
+    "CategoryBug": "Bug",
+    "CategoryAiQuality": "Qualità IA",
+    "CategoryUiUx": "UI / UX",
+    "CategoryPerformance": "Prestazioni",
+    "CategoryOther": "Altro",
+    "NotePlaceholder": "Nota facoltativa: cosa non ha funzionato?",
+    "CaptureAndCopy": "Acquisisci e copia per IA",
+    "CaptureFailed": "Acquisizione snapshot non riuscita: {0}",
+    "OpenSnapshot": "Apri snapshot",
+    "OpenLogs": "Apri log"
   },
   "Common": {
     "AppName": "DevAgents",
@@ -40,7 +54,8 @@
     "Tasks": "Attività",
     "Reviews": "Revisioni",
     "Repository": "Repository",
-    "RecentWorkspaces": "Aree di lavoro recenti"
+    "RecentWorkspaces": "Aree di lavoro recenti",
+    "CaptureDiagnostics": "Acquisisci snapshot diagnostico"
   },
   "Nav": {
     "Tasks": "Attività",
@@ -1041,7 +1056,8 @@
     "PressKeys": "Premi i tasti…",
     "ConflictMessage": "{{shortcut}} è già assegnato a {{action}}.",
     "ResetAll": "Ripristina tutto",
-    "Unassigned": "Non assegnato"
+    "Unassigned": "Non assegnato",
+    "CaptureDiagnosticSnapshot": "Acquisisci snapshot diagnostico"
   },
   "Activity": {
     "Title": "Agent activity",

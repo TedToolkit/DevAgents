@@ -32,4 +32,6 @@ internal enum DesktopShortcutId
     ExitApplication = 10,
 
     DismissOverlay = 11,
+
+    CaptureDiagnosticSnapshot = 12,
 }

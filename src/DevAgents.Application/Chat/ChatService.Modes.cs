@@ -15,6 +15,8 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 
+using Microsoft.Extensions.Logging;
+
 namespace DevAgents.Application.Chat;
 
 internal sealed partial class ChatService
@@ -194,17 +196,45 @@ internal sealed partial class ChatService
         var visibleMessages = claim.Data.Conversation(context);
         var (resumeSessionId, resumeRuntime, resumeProfile) = ResolveResumeSession(visibleMessages);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Chat);
+        var objectKind = "Project";
+        if (context.TaskId is not null)
+        {
+            objectKind = "Task";
+        }
+        else if (context.IssueId is not null)
+        {
+            objectKind = "Issue";
+        }
+
         var result = await agents.AnalyzeAsync(evidence.Project.Directory, prompt, null,
             ChatReplySchema.CreateSchema(), null, cancellationToken,
             usesInteractiveSlot: true, roleAssignment: roleAssignment,
             resumeSessionId: resumeSessionId,
             resumeSessionRuntime: resumeRuntime,
-            resumeSessionProfileDirectory: resumeProfile).ConfigureAwait(false);
+            resumeSessionProfileDirectory: resumeProfile,
+            diagnosticContext: new Diagnostics.AgentDiagnosticContext(
+                Source: "Chat",
+                ProjectName: context.Project.ToString(),
+                ObjectKind: objectKind,
+                ObjectId: context.TaskId ?? context.IssueId,
+                Stage: "Chat",
+                Role: nameof(AgentRole.Chat))).ConfigureAwait(false);
         var response = result.FinalResponse;
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(response))
         {
+            if (logger?.IsEnabled(LogLevel.Warning) == true)
+            {
+                var statusText = result.Status.ToString();
+                LogChatReplyIncomplete(logger, objectKind, context.TaskId ?? context.IssueId ?? 0, statusText);
+            }
+
             await agents.ArchiveSessionAsync(result, evidence.Project.Directory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidOperationException("The interactive runtime did not return a complete response.");
+        }
+
+        if (logger is not null)
+        {
+            LogChatReplyCompleted(logger, objectKind, context.TaskId ?? context.IssueId ?? 0, result.RunId ?? "-");
         }
 
         var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(response);

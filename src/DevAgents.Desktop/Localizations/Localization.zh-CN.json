@@ -3,7 +3,21 @@
     "Title": "消息",
     "Error": "错误",
     "Warning": "警告",
-    "Info": "信息"
+    "Info": "信息",
+    "FlyoutTitle": "捕获诊断快照",
+    "TargetContextLabel": "当前目标上下文",
+    "EmptyContext": "应用主页",
+    "CategoryLabel": "问题分类",
+    "CategoryBug": "Bug",
+    "CategoryAiQuality": "AI 质量",
+    "CategoryUiUx": "界面交互",
+    "CategoryPerformance": "性能卡顿",
+    "CategoryOther": "其他",
+    "NotePlaceholder": "可选备注：哪里不对或你期望什么行为？",
+    "CaptureAndCopy": "捕获并复制给 AI",
+    "CaptureFailed": "捕获诊断快照失败：{0}",
+    "OpenSnapshot": "打开快照目录",
+    "OpenLogs": "打开日志目录"
   },
   "Common": {
     "AppName": "DevAgents",
@@ -40,7 +54,8 @@
     "Tasks": "任务",
     "Reviews": "代码审查",
     "Repository": "仓库",
-    "RecentWorkspaces": "最近的工作区"
+    "RecentWorkspaces": "最近的工作区",
+    "CaptureDiagnostics": "捕获诊断快照"
   },
   "Nav": {
     "Tasks": "任务",
@@ -1041,7 +1056,8 @@
     "PressKeys": "请按下快捷键…",
     "ConflictMessage": "{{shortcut}} 已被 {{action}} 占用。",
     "ResetAll": "全部恢复默认",
-    "Unassigned": "未设置"
+    "Unassigned": "未设置",
+    "CaptureDiagnosticSnapshot": "捕获诊断快照"
   },
   "Activity": {
     "Title": "Agent 群播报",

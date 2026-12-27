@@ -297,7 +297,13 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var schema = StrictJsonSchemaBuilder.Build(PlannerJsonContext.Default.TaskDefinition);
         await workspace.CheckChatTextAsync(scope, prompt, cancellationToken).ConfigureAwait(false);
         var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schema, null,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            diagnosticContext: new Diagnostics.AgentDiagnosticContext(
+                Source: "TaskPreparation",
+                ObjectKind: "Task",
+                ObjectId: task.Id,
+                Stage: "PrepareRevision",
+                Role: nameof(AgentRole.Prepare))).ConfigureAwait(false);
         RequireCompletePlannerResult(result);
         await workspace.CheckChatTextAsync(scope, result.FinalResponse!, cancellationToken).ConfigureAwait(false);
         var definition = JsonSerializer.Deserialize(result.FinalResponse!, PlannerJsonContext.Default.TaskDefinition)

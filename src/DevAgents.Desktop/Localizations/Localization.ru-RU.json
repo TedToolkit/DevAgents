@@ -3,7 +3,21 @@
     "Title": "Сообщения",
     "Error": "Ошибка",
     "Warning": "Предупреждение",
-    "Info": "Информация"
+    "Info": "Информация",
+    "FlyoutTitle": "Сделать диагностический снимок",
+    "TargetContextLabel": "Текущий целевой контекст",
+    "EmptyContext": "Главная страница приложения",
+    "CategoryLabel": "Категория",
+    "CategoryBug": "Ошибка",
+    "CategoryAiQuality": "Качество ИИ",
+    "CategoryUiUx": "UI / UX",
+    "CategoryPerformance": "Производительность",
+    "CategoryOther": "Другое",
+    "NotePlaceholder": "Необязательная заметка: что пошло не так?",
+    "CaptureAndCopy": "Снять и скопировать для ИИ",
+    "CaptureFailed": "Не удалось сделать снимок: {0}",
+    "OpenSnapshot": "Открыть снимок",
+    "OpenLogs": "Открыть логи"
   },
   "Common": {
     "AppName": "DevAgents",
@@ -40,7 +54,8 @@
     "Tasks": "Задачи",
     "Reviews": "Проверки",
     "Repository": "Репозиторий",
-    "RecentWorkspaces": "Недавние рабочие области"
+    "RecentWorkspaces": "Недавние рабочие области",
+    "CaptureDiagnostics": "Сделать диагностический снимок"
   },
   "Nav": {
     "Tasks": "Задачи",
@@ -1041,7 +1056,8 @@
     "PressKeys": "Нажмите клавиши…",
     "ConflictMessage": "{{shortcut}} уже назначено для {{action}}.",
     "ResetAll": "Сбросить все",
-    "Unassigned": "Не назначено"
+    "Unassigned": "Не назначено",
+    "CaptureDiagnosticSnapshot": "Сделать диагностический снимок"
   },
   "Activity": {
     "Title": "Agent activity",

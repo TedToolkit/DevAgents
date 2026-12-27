@@ -85,6 +85,114 @@
                     <Setter Property="HorizontalContentAlignment" Value="Center" />
                 </Style>
             </StackPanel.Styles>
+            <Button x:Name="CaptureDiagnosticsButton" Classes="WindowControlsButton"
+                    ToolTip.Tip="{DynamicResource Loc.Menu.CaptureDiagnosticsTip}"
+                    AutomationProperties.Name="{DynamicResource Loc.Menu.CaptureDiagnostics}">
+                <icons:MaterialIcon Kind="BugOutline" Width="17" Height="17" VerticalAlignment="Center" />
+                <Button.Flyout>
+                    <controls:WorkspaceFlyout Placement="BottomEdgeAlignedRight"
+                                              Opening="DiagnosticsFlyoutOpening">
+                        <StackPanel Width="360" Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Diagnostics.FlyoutTitle}"
+                                           FontSize="13.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextHeadingBrush}"
+                                           VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                    <Button Classes="breadcrumb"
+                                            Command="{Binding OpenDiagnosticBundleFolderCommand}"
+                                            ToolTip.Tip="{DynamicResource Loc.Diagnostics.OpenSnapshot}"
+                                            AutomationProperties.Name="{DynamicResource Loc.Diagnostics.OpenSnapshot}"
+                                            Padding="4">
+                                        <icons:MaterialIcon Kind="FolderOutline" Width="15" Height="15" />
+                                    </Button>
+                                    <Button Classes="breadcrumb"
+                                            Command="{Binding OpenLogsFolderCommand}"
+                                            ToolTip.Tip="{DynamicResource Loc.Diagnostics.OpenLogs}"
+                                            AutomationProperties.Name="{DynamicResource Loc.Diagnostics.OpenLogs}"
+                                            Padding="4">
+                                        <icons:MaterialIcon Kind="FolderTextOutline" Width="15" Height="15" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <Border Classes="statusPopupCard" Padding="10,8">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="{DynamicResource Loc.Diagnostics.TargetContextLabel}"
+                                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock x:Name="DiagnosticsContextPreviewText"
+                                               Text="{Binding DiagnosticContextPreview}"
+                                               FontSize="12" FontWeight="Medium"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="{DynamicResource Loc.Diagnostics.CategoryLabel}"
+                                           FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                                    <Button Classes="breadcrumb"
+                                            Classes.active="{Binding IsBugCategorySelected}"
+                                            Command="{Binding SelectDiagnosticCategoryCommand}"
+                                            CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.Bug}"
+                                            Content="{DynamicResource Loc.Diagnostics.CategoryBug}"
+                                            Padding="8,4" />
+                                    <Button Classes="breadcrumb"
+                                            Classes.active="{Binding IsAiQualityCategorySelected}"
+                                            Command="{Binding SelectDiagnosticCategoryCommand}"
+                                            CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.AiQuality}"
+                                            Content="{DynamicResource Loc.Diagnostics.CategoryAiQuality}"
+                                            Padding="8,4" />
+                                    <Button Classes="breadcrumb"
+                                            Classes.active="{Binding IsUiUxCategorySelected}"
+                                            Command="{Binding SelectDiagnosticCategoryCommand}"
+                                            CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.UiUx}"
+                                            Content="{DynamicResource Loc.Diagnostics.CategoryUiUx}"
+                                            Padding="8,4" />
+                                    <Button Classes="breadcrumb"
+                                            Classes.active="{Binding IsPerformanceCategorySelected}"
+                                            Command="{Binding SelectDiagnosticCategoryCommand}"
+                                            CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.Performance}"
+                                            Content="{DynamicResource Loc.Diagnostics.CategoryPerformance}"
+                                            Padding="8,4" />
+                                    <Button Classes="breadcrumb"
+                                            Classes.active="{Binding IsOtherCategorySelected}"
+                                            Command="{Binding SelectDiagnosticCategoryCommand}"
+                                            CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.Other}"
+                                            Content="{DynamicResource Loc.Diagnostics.CategoryOther}"
+                                            Padding="8,4" />
+                                </WrapPanel>
+                            </StackPanel>
+                            <TextBox x:Name="DiagnosticsNoteBox"
+                                     Text="{Binding DiagnosticNote}"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalContentAlignment="Top"
+                                     TextAlignment="Left"
+                                     MinHeight="72"
+                                     MaxHeight="132"
+                                     PlaceholderText="{DynamicResource Loc.Diagnostics.NotePlaceholder}"
+                                     AutomationProperties.Name="{DynamicResource Loc.Diagnostics.NotePlaceholder}" />
+                            <Button x:Name="CaptureDiagnosticsActionButton"
+                                    Classes="Flat"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    IsEnabled="{Binding CanCaptureDiagnostics}"
+                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.OperationInProgress}"
+                                    Click="CaptureDiagnosticsClicked">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <icons:MaterialIcon Kind="ContentCopy" Width="15" Height="15" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource Loc.Diagnostics.CaptureAndCopy}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="{Binding DiagnosticErrorMessage}"
+                                       IsVisible="{Binding HasDiagnosticError}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource TextDangerBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </controls:WorkspaceFlyout>
+                </Button.Flyout>
+            </Button>
             <Button x:Name="ApplicationSettingsButton" Classes="WindowControlsButton" Click="OpenSettings"
                     ToolTip.Tip="{DynamicResource Loc.Menu.ApplicationSettingsTip}"
                     AutomationProperties.Name="{DynamicResource Loc.Menu.ApplicationSettings}">

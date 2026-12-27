@@ -17,6 +17,7 @@ using DevAgents.Infrastructure.Activity;
 using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Appearance;
 using DevAgents.Infrastructure.Desktop;
+using DevAgents.Infrastructure.Diagnostics;
 using DevAgents.Infrastructure.Workspaces;
 
 using Microsoft.Extensions.Configuration;
@@ -87,8 +88,13 @@ internal static class DevAgentsComposition
         services.AddSingleton(gemini ?? new());
         services.AddSingleton(preferences);
         services.AddSingleton(appearanceOptions);
+        var version = updates?.CurrentVersion ?? ReadApplicationVersion();
         services.AddSingleton(new DesktopPreferenceStoreOptions(Path.Combine(stateRoot, "desktop.json")));
         services.AddSingleton(new AgentActivityStoreOptions(Path.Combine(stateRoot, "activity.json")));
+        services.AddSingleton(new DiagnosticsStoreOptions(
+            Path.Combine(stateRoot, "logs"),
+            Path.Combine(stateRoot, "diagnostics"),
+            version));
         services.AddSingleton(new SingleInstanceOptions(stateRoot));
         services.AddSingleton(githubAuth ?? new(GitHubDeviceAuthOptions.DEFAULT_CLIENT_ID));
         services.AddSingleton(updateOptions);

@@ -11,6 +11,7 @@ using System.Threading.Channels;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Diagnostics;
 using DevAgents.Application.Runtimes;
 
 using Microsoft.Extensions.Logging;
@@ -28,13 +29,22 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
 
     private readonly ILogger<AgentWorkflow> _logger;
 
+    private readonly IAiRunDiagnosticStore? _diagnosticStore;
+
+    private readonly TimeProvider _time;
+
     private readonly Channel<bool> _interactiveSlot = CreateSlots(1);
 
     private readonly Channel<bool> _userActionSlots = CreateSlots(2);
 
     private readonly DynamicConcurrencyGate _backgroundGate;
 
-    public AgentWorkflow(IEnumerable<IAgentRuntime> runtimes, RuntimeService settings, ILogger<AgentWorkflow> logger)
+    public AgentWorkflow(
+        IEnumerable<IAgentRuntime> runtimes,
+        RuntimeService settings,
+        ILogger<AgentWorkflow> logger,
+        IAiRunDiagnosticStore? diagnosticStore = null,
+        TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(runtimes);
         ArgumentNullException.ThrowIfNull(settings);
@@ -42,6 +52,8 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
         _runtimes = runtimes.ToDictionary(item => item.Kind);
         _settings = settings;
         _logger = logger;
+        _diagnosticStore = diagnosticStore;
+        _time = time ?? TimeProvider.System;
         _backgroundGate = new(() => Math.Max(2, _settings.State.Preference.EffectiveMaxConcurrentTasks));
         _settings.Changed += OnSettingsChanged;
     }
@@ -138,6 +150,8 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
     private async Task<AgentRunResult> ExecuteInSlotAsync(
         string fullPath, AgentExecutionRequest request, CancellationToken cancellationToken)
     {
+        var diagnosticRunId = $"run-{Guid.NewGuid().ToString("N")[..12]}";
+        var startedAt = _time.GetUtcNow();
         var preferredRuntime = request.RoleAssignment?.Runtime ?? _settings.State.Preference.Runtime;
         if (request.Permit is null)
         {
@@ -163,6 +177,10 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
                 }
                 catch (InvalidOperationException) when (lastUsageLimited is not null)
                 {
+                    RecordDiagnosticRun(diagnosticRunId, startedAt, fullPath, request, lastUsageLimited, null);
+                    LogRunDiagnosticIfEnabled(
+                        LogLevel.Warning, diagnosticRunId, lastUsageLimited.Runtime.ToString(),
+                        lastUsageLimited.ModelId ?? "-", lastUsageLimited.Status.ToString(), startedAt, request);
                     return lastUsageLimited;
                 }
 
@@ -211,12 +229,28 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
                         ? LogLevel.Information : LogLevel.Warning, result.Runtime, result.Status, result.IsPartial);
                 }
 
+                RecordDiagnosticRun(diagnosticRunId, startedAt, fullPath, request, result, null);
+                var runLogLevel = (result.Status is AgentRunStatus.Completed or AgentRunStatus.Canceled) && !result.IsPartial
+                    ? LogLevel.Information
+                    : LogLevel.Warning;
+                LogRunDiagnosticIfEnabled(
+                    runLogLevel,
+                    diagnosticRunId,
+                    result.Runtime.ToString(),
+                    result.ModelId ?? "-",
+                    result.Status.ToString(),
+                    startedAt,
+                    request);
+
                 return result;
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
         {
             LogAnalysisCanceled();
+            RecordDiagnosticRun(diagnosticRunId, startedAt, fullPath, request, null, exception, "Canceled");
+            LogRunDiagnosticIfEnabled(
+                LogLevel.Information, diagnosticRunId, preferredRuntime.ToString(), "-", "Canceled", startedAt, request);
             throw;
         }
         catch (Exception exception)
@@ -226,6 +260,9 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
                 LogAnalysisFailed(exception.GetType().Name);
             }
 
+            RecordDiagnosticRun(diagnosticRunId, startedAt, fullPath, request, null, exception, "Faulted");
+            LogRunDiagnosticIfEnabled(
+                LogLevel.Warning, diagnosticRunId, preferredRuntime.ToString(), "-", "Faulted", startedAt, request);
             throw;
         }
     }
@@ -323,6 +360,127 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Read-only analysis could not complete ({ExceptionType}).")]
     private partial void LogAnalysisFailed(string exceptionType);
+
+    [LoggerMessage(Message = "AI run {DiagnosticRunId} ({Context}) finished via {Runtime}/{ModelId} with {Status} in {DurationMs}ms.")]
+    private partial void LogDiagnosticRunRecorded(
+        LogLevel level,
+        string diagnosticRunId,
+        string runtime,
+        string modelId,
+        string status,
+        long durationMs,
+        string context);
+
+    private void LogRunDiagnosticIfEnabled(
+        LogLevel level,
+        string diagnosticRunId,
+        string runtime,
+        string modelId,
+        string status,
+        in DateTimeOffset startedAt,
+        AgentExecutionRequest request)
+    {
+        if (!_logger.IsEnabled(level))
+        {
+            return;
+        }
+
+        var elapsedMs = GetElapsedMs(startedAt);
+        var contextLabel = FormatRunContextLabel(request);
+        LogDiagnosticRunRecorded(
+            level,
+            diagnosticRunId,
+            runtime,
+            modelId,
+            status,
+            elapsedMs,
+            contextLabel);
+    }
+
+    private long GetElapsedMs(in DateTimeOffset startedAt)
+    {
+        return Math.Max(0L, (long)(_time.GetUtcNow() - startedAt).TotalMilliseconds);
+    }
+
+    private static string FormatRunContextLabel(AgentExecutionRequest request)
+    {
+        if (request.DiagnosticContext is { } ctx)
+        {
+            var label = string.Join("/", new[] { ctx.Source, ctx.Stage, ctx.Role, }
+                .Where(static item => !string.IsNullOrWhiteSpace(item)));
+            if (!string.IsNullOrWhiteSpace(label))
+            {
+                return label;
+            }
+        }
+
+        return request.Priority.ToString();
+    }
+
+    private void RecordDiagnosticRun(
+        string diagnosticRunId,
+        in DateTimeOffset startedAt,
+        string fullPath,
+        AgentExecutionRequest request,
+        AgentRunResult? result,
+        Exception? exception,
+        string? fallbackStatus = null)
+    {
+        if (_diagnosticStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var finishedAt = _time.GetUtcNow();
+            var durationMs = Math.Max(0L, (long)(finishedAt - startedAt).TotalMilliseconds);
+            var toolCalls = result?.ToolCalls
+                .Select(call => new AiRunDiagnosticToolCall(
+                    call.Server,
+                    call.Tool,
+                    call.Status.ToString()))
+                .ToArray() ?? Array.Empty<AiRunDiagnosticToolCall>();
+
+            var record = new AiRunDiagnosticRecord(
+                SchemaVersion: 1,
+                DiagnosticRunId: diagnosticRunId,
+                StartedAt: startedAt,
+                FinishedAt: finishedAt,
+                DurationMs: durationMs,
+                WorkingDirectory: fullPath,
+                Priority: request.Priority.ToString(),
+                IsInteractive: request.IsInteractive,
+                Context: request.DiagnosticContext,
+                Runtime: result?.Runtime,
+                ModelId: result?.ModelId,
+                ReasoningEffort: result?.ReasoningEffort,
+                SessionId: result?.SessionId,
+                ProviderRunId: result?.RunId,
+                Status: result?.Status.ToString() ?? fallbackStatus ?? "Unknown",
+                IsPartial: result?.IsPartial ?? false,
+                TokenUsage: result?.TokenUsage,
+                PromptLength: request.Prompt.Length,
+                Prompt: DiagnosticTextSanitizer.Sanitize(request.Prompt, 65_536),
+                FinalResponse: result?.FinalResponse is null
+                    ? null
+                    : DiagnosticTextSanitizer.Sanitize(result.FinalResponse, 65_536),
+                Diagnostic: result?.Diagnostic is null
+                    ? null
+                    : DiagnosticTextSanitizer.Sanitize(result.Diagnostic, 8192),
+                ExceptionType: exception?.GetType().Name,
+                ExceptionMessage: exception is null
+                    ? null
+                    : DiagnosticTextSanitizer.Sanitize(exception.Message, 4096),
+                ToolCalls: toolCalls);
+
+            _diagnosticStore.Write(record);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Never allow diagnostic persistence failures to interrupt execution.
+        }
+    }
 
     private static Channel<bool> CreateSlots(int capacity)
     {

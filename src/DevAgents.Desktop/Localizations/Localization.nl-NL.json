@@ -3,7 +3,21 @@
     "Title": "Berichten",
     "Error": "Fout",
     "Warning": "Waarschuwing",
-    "Info": "Info"
+    "Info": "Info",
+    "FlyoutTitle": "Diagnose-momentopname vastleggen",
+    "TargetContextLabel": "Huidige doelcontext",
+    "EmptyContext": "Startpagina van toepassing",
+    "CategoryLabel": "Categorie",
+    "CategoryBug": "Bug",
+    "CategoryAiQuality": "AI-kwaliteit",
+    "CategoryUiUx": "UI / UX",
+    "CategoryPerformance": "Prestaties",
+    "CategoryOther": "Overig",
+    "NotePlaceholder": "Optionele notitie: wat ging er mis?",
+    "CaptureAndCopy": "Vastleggen en kopiëren voor AI",
+    "CaptureFailed": "Vastleggen mislukt: {0}",
+    "OpenSnapshot": "Momentopname openen",
+    "OpenLogs": "Logboeken openen"
   },
   "Common": {
     "AppName": "DevAgents",
@@ -40,7 +54,8 @@
     "Tasks": "Taken",
     "Reviews": "Beoordelingen",
     "Repository": "Repository",
-    "RecentWorkspaces": "Recente werkruimten"
+    "RecentWorkspaces": "Recente werkruimten",
+    "CaptureDiagnostics": "Diagnose-momentopname vastleggen"
   },
   "Nav": {
     "Tasks": "Taken",
@@ -1041,7 +1056,8 @@
     "PressKeys": "Druk op toetsen…",
     "ConflictMessage": "{{shortcut}} is al toegewezen aan {{action}}.",
     "ResetAll": "Alles herstellen",
-    "Unassigned": "Niet toegewezen"
+    "Unassigned": "Niet toegewezen",
+    "CaptureDiagnosticSnapshot": "Diagnose-momentopname vastleggen"
   },
   "Activity": {
     "Title": "Agent activity",

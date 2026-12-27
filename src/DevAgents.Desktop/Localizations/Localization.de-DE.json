@@ -3,7 +3,21 @@
     "Title": "Meldungen",
     "Error": "Fehler",
     "Warning": "Warnung",
-    "Info": "Info"
+    "Info": "Info",
+    "FlyoutTitle": "Diagnose-Snapshot erfassen",
+    "TargetContextLabel": "Aktueller Zielkontext",
+    "EmptyContext": "Anwendungsstartseite",
+    "CategoryLabel": "Kategorie",
+    "CategoryBug": "Fehler",
+    "CategoryAiQuality": "KI-Qualität",
+    "CategoryUiUx": "UI / UX",
+    "CategoryPerformance": "Leistung",
+    "CategoryOther": "Sonstiges",
+    "NotePlaceholder": "Optionale Notiz: Was lief schief?",
+    "CaptureAndCopy": "Erfassen & für KI kopieren",
+    "CaptureFailed": "Snapshot-Erfassung fehlgeschlagen: {0}",
+    "OpenSnapshot": "Snapshot öffnen",
+    "OpenLogs": "Logs öffnen"
   },
   "Common": {
     "AppName": "DevAgents",
@@ -40,7 +54,8 @@
     "Tasks": "Aufgaben",
     "Reviews": "Reviews",
     "Repository": "Repository",
-    "RecentWorkspaces": "Zuletzt verwendete Arbeitsbereiche"
+    "RecentWorkspaces": "Zuletzt verwendete Arbeitsbereiche",
+    "CaptureDiagnostics": "Diagnose-Snapshot erfassen"
   },
   "Nav": {
     "Tasks": "Aufgaben",
@@ -1041,7 +1056,8 @@
     "PressKeys": "Tasten drücken…",
     "ConflictMessage": "{{shortcut}} ist bereits {{action}} zugewiesen.",
     "ResetAll": "Alle zurücksetzen",
-    "Unassigned": "Nicht zugewiesen"
+    "Unassigned": "Nicht zugewiesen",
+    "CaptureDiagnosticSnapshot": "Diagnose-Snapshot erfassen"
   },
   "Activity": {
     "Title": "Agent activity",
