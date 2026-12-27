@@ -644,6 +644,61 @@ internal sealed class DesktopChatExperienceTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task ThinkingAvatarReflectsResolvedChatRuntimeDuringInFlightRequestAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single().Registration;
+        var projectScope = new WorkspaceSettingsScope(
+            fixture.Root,
+            ProjectStateId: project.ProjectStateId,
+            ProjectIdentity: project.Identity);
+        await fixture.Service.UpdateScopeSettingsAsync(
+            projectScope,
+            new WorkspaceScopeOverrides(
+                AgentAssignments:
+                [
+                    new AgentRoleAssignment(AgentRole.Chat, Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro"),
+                ]),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            chat.DelayedResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var viewModel = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new ChatModeRegistry());
+            await viewModel.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            viewModel.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            viewModel.Prompt = "Check architecture";
+            var sendTask = viewModel.SendChatCommand.ExecuteAsync(null);
+            await chat.Started.Task.ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(50).ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+
+            await Assert.That(viewModel.IsCurrentConversationWaiting).IsTrue();
+            await Assert.That(viewModel.HasWaitingChatRuntime).IsTrue();
+            await Assert.That(viewModel.ShowWaitingChatFallbackRobot).IsFalse();
+            await Assert.That(viewModel.WaitingChatRuntime).IsEqualTo(RuntimeKind.Gemini);
+
+            chat.DelayedResult.TrySetResult(new ChatSnapshot(viewModel.ChatScope!, [], [], [], false));
+            await sendTask.ConfigureAwait(true);
+            await Assert.That(viewModel.IsCurrentConversationWaiting).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()

@@ -95,8 +95,16 @@ internal sealed partial class WorkspaceViewModel
             ModeId: mode, IsPresetTrigger: isPreset);
         var scopeTitle = DescribeAggregateTitle(scope);
         var label = DescribeAggregateProjectLabel(scope);
+        var (expectedRuntime, expectedTooltip) = ResolveExpectedChatRuntime(ChatMessages);
         _chatStore.InFlight[key] = new(cts, optimistic, DateTimeOffset.UtcNow,
-            scopeTitle, label, MaterialIconKind.ForumOutline);
+            scopeTitle, label, MaterialIconKind.ForumOutline, expectedRuntime, expectedTooltip);
+        _ = RefineInFlightChatRuntimeAsync(
+            key,
+            new WorkspaceSettingsScope(
+                scope.WorkspacePath,
+                Provider: scope.Provider,
+                Server: scope.Server,
+                NamespacePath: scope.GroupPath));
         if (textOverride is null || Prompt == textOverride)
         {
             Prompt = "";

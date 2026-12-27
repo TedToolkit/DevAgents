@@ -17,4 +17,6 @@ internal sealed record InFlightChatRequest(
     DateTimeOffset StartedAt,
     string ScopeTitle,
     string ProjectLabel,
-    MaterialIconKind Icon);
+    MaterialIconKind Icon,
+    RuntimeKind? Runtime = null,
+    string? AvatarTooltip = null);

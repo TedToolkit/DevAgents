@@ -743,10 +743,21 @@
                                       ColumnDefinitions="Auto,*"
                                       ColumnSpacing="7"
                                       Margin="0,0,12,8">
-                                    <Border Grid.Column="0" Classes="chatAvatar agent" VerticalAlignment="Top">
-                                        <icons:MaterialIcon Kind="RobotOutline"
-                                                            Width="14" Height="14"
-                                                            Foreground="{DynamicResource AccentTextBrush}" />
+                                    <Border Grid.Column="0"
+                                            Classes="chatAvatar agent"
+                                            VerticalAlignment="Top"
+                                            ToolTip.Tip="{Binding WaitingChatAvatarTooltip}">
+                                        <Panel>
+                                            <controls:RuntimeBrandLogo x:Name="WaitingChatRuntimeLogo"
+                                                                       Runtime="{Binding WaitingChatRuntime}"
+                                                                       Width="14" Height="14"
+                                                                       IsVisible="{Binding HasWaitingChatRuntime}" />
+                                            <icons:MaterialIcon x:Name="WaitingChatFallbackIcon"
+                                                                Kind="RobotOutline"
+                                                                Width="14" Height="14"
+                                                                Foreground="{DynamicResource AccentTextBrush}"
+                                                                IsVisible="{Binding ShowWaitingChatFallbackRobot}" />
+                                        </Panel>
                                     </Border>
                                     <Border Grid.Column="1"
                                             Classes="chatAgentCard"
