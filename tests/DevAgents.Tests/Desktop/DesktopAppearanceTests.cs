@@ -391,8 +391,11 @@ internal sealed class DesktopAppearanceTests
             .IsEquivalentTo([TaskDisplayStatus.Backlog, TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled,]);
         await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Running))
             .IsEquivalentTo([TaskDisplayStatus.NeedsInput, TaskDisplayStatus.NeedsConfirmation,
-                TaskDisplayStatus.Done, TaskDisplayStatus.Failed,
+                TaskDisplayStatus.Delivering, TaskDisplayStatus.Failed,
                 TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled,]);
+        await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Delivering))
+            .IsEquivalentTo([TaskDisplayStatus.Done, TaskDisplayStatus.Running,
+                TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled,]);
         await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Done)).IsEmpty();
         await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Cancelled)).IsEmpty();
 

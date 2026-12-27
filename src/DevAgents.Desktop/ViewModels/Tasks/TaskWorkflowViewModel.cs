@@ -232,13 +232,6 @@ internal sealed partial class TaskWorkflowViewModel : ObservableObject, IDisposa
                 }).ToArray()));
         }
 
-        var delivery = after.Where(stage => stage.Kind == TaskWorkflowStageKind.Delivery).ToArray();
-        if (delivery.Length > 0)
-        {
-            groups.Add(new(-2, Localization.Tasks.Delivery, Localization.Tasks.StageDescDelivery,
-                delivery.Select(stage => new TaskWorkflowStageItem(stage, profile: workflow.Profile)).ToArray()));
-        }
-
         var selectedId = SelectedWorkflowStage?.Stage.Id;
         var selectedGroupId = SelectedWorkflowGroup?.Id;
         var collapsed = WorkflowGroups.Where(item => !item.IsExpanded).Select(item => item.Id).ToHashSet();

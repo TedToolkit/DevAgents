@@ -28,6 +28,9 @@ internal static class TaskStatusPresentation
             PreparedTaskStatus.Cancelled => TaskDisplayStatus.Cancelled,
             PreparedTaskStatus.Done => TaskDisplayStatus.Done,
             _ when overview.Task.IsDone => TaskDisplayStatus.Done,
+            _ when overview.Task.NeedsDeliveryInput => TaskDisplayStatus.NeedsInput,
+            PreparedTaskStatus.Delivering => TaskDisplayStatus.Delivering,
+            _ when overview.Task.IsDelivering => TaskDisplayStatus.Delivering,
             PreparedTaskStatus.Blocked when overview.Task.Current.Prerequisites.Count > 0 => TaskDisplayStatus.Blocked,
             _ when overview.IsRunning => TaskDisplayStatus.Running,
             PreparedTaskStatus.NeedsConfirmation => TaskDisplayStatus.NeedsConfirmation,
@@ -48,6 +51,7 @@ internal static class TaskStatusPresentation
                 or TaskDisplayStatus.Paused
                 or TaskDisplayStatus.NeedsInput
                 or TaskDisplayStatus.Failed => 4,
+            TaskDisplayStatus.Delivering => 5,
             TaskDisplayStatus.Done => overview.Task.Delivery is not null ? 5 : 4,
             TaskDisplayStatus.Cancelled => overview.Task.WorkflowRevisions is { Count: > 0, } ? 4 : 0,
             _ => 0,
@@ -57,7 +61,8 @@ internal static class TaskStatusPresentation
     internal static TaskDisplayStatus Resolve(AggregateTaskItem item)
     {
         var resolved = Resolve(item.Task);
-        if (item.IsRunning && resolved is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done or TaskDisplayStatus.Blocked))
+        if (item.IsRunning && resolved is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done
+            or TaskDisplayStatus.Blocked or TaskDisplayStatus.Delivering))
         {
             return TaskDisplayStatus.Running;
         }
@@ -75,6 +80,16 @@ internal static class TaskStatusPresentation
         if (task.IsDone)
         {
             return TaskDisplayStatus.Done;
+        }
+
+        if (task.NeedsDeliveryInput)
+        {
+            return TaskDisplayStatus.NeedsInput;
+        }
+
+        if (task.IsDelivering)
+        {
+            return TaskDisplayStatus.Delivering;
         }
 
         if (projectTasks is not null && HasCancelledPrerequisite(task, projectTasks))
@@ -177,6 +192,7 @@ internal static class TaskStatusPresentation
             TaskDisplayStatus.NeedsConfirmation => Localization.Tasks.NeedsConfirmation,
             TaskDisplayStatus.Queued => Localization.Tasks.QueuedStatus,
             TaskDisplayStatus.Running => Localization.Common.Running,
+            TaskDisplayStatus.Delivering => Localization.Tasks.Delivering,
             TaskDisplayStatus.NeedsInput => Localization.Tasks.WaitingForHuman,
             TaskDisplayStatus.Blocked => Localization.Tasks.Blocked,
             TaskDisplayStatus.Paused => Localization.Tasks.Paused,
@@ -195,6 +211,7 @@ internal static class TaskStatusPresentation
             TaskDisplayStatus.NeedsConfirmation => MaterialIconKind.ClipboardAlertOutline,
             TaskDisplayStatus.Queued => MaterialIconKind.ClockOutline,
             TaskDisplayStatus.Running => MaterialIconKind.PlayCircleOutline,
+            TaskDisplayStatus.Delivering => MaterialIconKind.SourcePull,
             TaskDisplayStatus.NeedsInput => MaterialIconKind.AccountAlertOutline,
             TaskDisplayStatus.Blocked => MaterialIconKind.LockOutline,
             TaskDisplayStatus.Paused => MaterialIconKind.PauseCircleOutline,
@@ -209,7 +226,7 @@ internal static class TaskStatusPresentation
     {
         return status switch
         {
-            TaskDisplayStatus.Queued => ThemeBrushes.StatusInfo,
+            TaskDisplayStatus.Queued or TaskDisplayStatus.Delivering => ThemeBrushes.StatusInfo,
             TaskDisplayStatus.Running or TaskDisplayStatus.Done => ThemeBrushes.StatusSuccess,
             TaskDisplayStatus.NeedsInput or TaskDisplayStatus.NeedsConfirmation => ThemeBrushes.StatusWarning,
             TaskDisplayStatus.Blocked or TaskDisplayStatus.Failed => ThemeBrushes.StatusDanger,

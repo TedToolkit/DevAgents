@@ -159,14 +159,13 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
     }
 
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
-    public Task<TaskIntegrationOutcome> ExecuteDeliveryStageAsync(
+    public Task<TaskIntegrationOutcome> ExecuteDeliveryAsync(
         Guid projectStateId,
         RepositoryIdentity project,
         string checkout,
         TaskWorktreeHandle worktree,
         PreparedTask task,
         TaskWorkflowRevision workflow,
-        TaskWorkflowStage deliveryStage,
         string branchName,
         TaskWorkflowProfile profile,
         ProjectSetupObservation? setup,
@@ -175,7 +174,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
 #pragma warning restore RCS1231
     {
         return gatekeeper.IntegrateAsync(
-            projectStateId, project, checkout, worktree, task, workflow, deliveryStage,
+            projectStateId, project, checkout, worktree, task, workflow,
             branchName, profile, setup, scopePaths, cancellationToken);
     }
 
@@ -229,13 +228,6 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 continue;
             }
 
-            var workflow = task.WorkflowRevisions?.LastOrDefault(rev => rev.DefinitionRevision == task.Current.Revision);
-            var deliveryStage = workflow?.Stages.LastOrDefault(s => s.Kind == TaskWorkflowStageKind.Delivery);
-            if (workflow is null || deliveryStage is null)
-            {
-                continue;
-            }
-
             if (status.IsMerged)
             {
                 var remoteDeleted = false;
@@ -262,31 +254,21 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                     checkout, delivery.BranchName, task.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
 
                 var mergedSha = status.HeadSha ?? delivery.LastCommitSha ?? "";
+                var summary = $"Merged PR #{prNumber} into `{task.Current.TargetBranch}`.";
                 var mergedRecord = delivery with
                 {
                     IsDraft = false,
                     State = "merged",
+                    LastCommitSha = mergedSha,
                     DeliveryPhase = "Merged",
                     RemoteBranchDeleted = remoteDeleted,
+                    StatusMessage = summary,
                     UpdatedAt = time.GetUtcNow(),
                 };
                 _ = await stateStore.SaveDeliveryRecordAsync(
                     projectStateId, project, checkout, task.Id, mergedRecord, cancellationToken).ConfigureAwait(false);
 
-                var summary = $"Merged PR #{prNumber} into `{task.Current.TargetBranch}`.";
-                _ = await stateStore.AppendAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-                    new TaskWorkflowAttempt(
-                        deliveryStage.Attempts.Count + 1,
-                        TaskWorkflowAttemptState.Passed,
-                        TaskWorkflowActor.Harness,
-                        time.GetUtcNow(),
-                        time.GetUtcNow(),
-                        mergedSha,
-                        summary,
-                        [new(TaskWorkflowEvidenceKind.Verified, summary, status.Url.ToString(), mergedSha),]),
-                    cancellationToken).ConfigureAwait(false);
-                raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, summary);
+                raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
                 await publishActivity(
                     projectStateId, project, task, AgentActivityRole.Coordinator,
                     AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
@@ -294,30 +276,19 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             }
             else if (string.Equals(status.State, "closed", StringComparison.OrdinalIgnoreCase))
             {
+                var closedSummary = $"PR #{prNumber} was closed without merging.";
                 var closedRecord = delivery with
                 {
                     IsDraft = false,
                     State = "closed",
                     DeliveryPhase = "ClosedUnmerged",
+                    StatusMessage = closedSummary,
                     UpdatedAt = time.GetUtcNow(),
                 };
                 _ = await stateStore.SaveDeliveryRecordAsync(
                     projectStateId, project, checkout, task.Id, closedRecord, cancellationToken).ConfigureAwait(false);
 
-                var closedSummary = $"PR #{prNumber} was closed without merging.";
-                _ = await stateStore.AppendAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-                    new TaskWorkflowAttempt(
-                        deliveryStage.Attempts.Count + 1,
-                        TaskWorkflowAttemptState.NeedsInput,
-                        TaskWorkflowActor.Harness,
-                        time.GetUtcNow(),
-                        time.GetUtcNow(),
-                        delivery.LastCommitSha,
-                        closedSummary,
-                        [new(TaskWorkflowEvidenceKind.Verified, closedSummary, status.Url.ToString(), delivery.LastCommitSha),]),
-                    cancellationToken).ConfigureAwait(false);
-                raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, closedSummary);
+                raiseStateChanged(projectStateId, project, task.Id, "Delivery", closedSummary);
             }
         }
     }

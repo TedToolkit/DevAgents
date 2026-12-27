@@ -31,6 +31,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
 {
     private readonly ConcurrentDictionary<TargetBranchKey, SemaphoreSlim> _branchGates = [];
 
+    private readonly ConcurrentDictionary<TargetBranchKey, int> _activeTaskByBranch = [];
+
     private readonly TimeSpan _checkPollInterval = checkPollInterval ?? TimeSpan.FromSeconds(15);
 
     public async Task<TaskIntegrationOutcome> IntegrateAsync(
@@ -40,7 +42,6 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         TaskWorktreeHandle worktree,
         PreparedTask task,
         TaskWorkflowRevision workflow,
-        TaskWorkflowStage deliveryStage,
         string branchName,
         TaskWorkflowProfile profile,
         ProjectSetupObservation? setup,
@@ -50,27 +51,40 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         if (profile == TaskWorkflowProfile.Investigation)
         {
             return await CompleteInvestigationAsync(
-                projectStateId, project, checkout, worktree, task, workflow, deliveryStage, branchName, cancellationToken)
+                projectStateId, project, checkout, worktree, task, workflow, branchName, cancellationToken)
                 .ConfigureAwait(false);
         }
 
-        var gate = _branchGates.GetOrAdd(new TargetBranchKey(project, task.Current.TargetBranch), _ => new(1, 1));
+        var key = new TargetBranchKey(project, task.Current.TargetBranch);
+        var gate = _branchGates.GetOrAdd(key, _ => new(1, 1));
         if (gate.CurrentCount == 0)
         {
-            raiseStateChanged(
-                projectStateId, project, task.Id, deliveryStage.Title,
-                $"Queued for integration into `{task.Current.TargetBranch}`...");
+            var holderId = _activeTaskByBranch.TryGetValue(key, out var activeId) && activeId > 0
+                ? activeId
+                : (int?)null;
+            var queueMessage = holderId is { } id
+                ? $"Queued for `{task.Current.TargetBranch}` (behind &{id})."
+                : $"Queued for `{task.Current.TargetBranch}`...";
+            _ = await SaveDeliveryPhaseAsync(
+                projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                ResolveDeliveryMode(project, task),
+                task.Delivery?.BaseCommitSha ?? worktree.BaseCommitSha,
+                task.Delivery?.LastCommitSha ?? worktree.BaseCommitSha,
+                "QueuedForIntegration", queueMessage, cancellationToken).ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", queueMessage);
         }
 
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        _activeTaskByBranch[key] = task.Id;
         try
         {
             return await IntegrateUnderGateAsync(
-                projectStateId, project, checkout, worktree, task, workflow, deliveryStage,
+                projectStateId, project, checkout, worktree, task, workflow,
                 branchName, profile, setup, scopePaths, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
+            _activeTaskByBranch.TryRemove(new KeyValuePair<TargetBranchKey, int>(key, task.Id));
             gate.Release();
         }
     }
@@ -82,7 +96,6 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         TaskWorktreeHandle worktree,
         PreparedTask task,
         TaskWorkflowRevision workflow,
-        TaskWorkflowStage deliveryStage,
         string branchName,
         TaskWorkflowProfile profile,
         ProjectSetupObservation? setup,
@@ -101,39 +114,31 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             cancellationToken).ConfigureAwait(false);
         var candidateSha = finalized.CandidateCommitSha;
 
-        workflow = await stateStore.AppendAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-            new TaskWorkflowAttempt(
-                deliveryStage.Attempts.Count + 1,
-                TaskWorkflowAttemptState.Running,
-                TaskWorkflowActor.Harness,
-                time.GetUtcNow(),
-                null,
-                candidateSha,
-                $"Integrating into `{task.Current.TargetBranch}` ({effectiveMode}).",
-                []),
-            cancellationToken).ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, $"Integrating into `{task.Current.TargetBranch}`...");
+        var integratingMsg = $"Integrating into `{task.Current.TargetBranch}`...";
+        task = await SaveDeliveryPhaseAsync(
+            projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+            effectiveMode, baseSha, candidateSha, "Integrating", integratingMsg, cancellationToken)
+            .ConfigureAwait(false);
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", integratingMsg);
 
         var currentTargetSha = await worktrees.FetchTargetBranchHeadAsync(
             checkout, task.Current.TargetBranch, token, project.Provider, cancellationToken).ConfigureAwait(false);
 
         if (!string.Equals(currentTargetSha, baseSha, StringComparison.OrdinalIgnoreCase))
         {
-            raiseStateChanged(
-                projectStateId, project, task.Id, deliveryStage.Title,
-                $"Rebasing onto latest `{task.Current.TargetBranch}`...");
+            var rebaseMsg = $"Rebasing & verifying onto `{task.Current.TargetBranch}`...";
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", rebaseMsg);
 
             var rebase = await worktrees.TryRebaseOntoTargetAsync(
                 worktree.WorktreePath, baseSha, currentTargetSha, cancellationToken).ConfigureAwait(false);
             if (!rebase.Succeeded)
             {
                 var summary = $"Rebase conflict onto `{task.Current.TargetBranch}` ({ShortSha(currentTargetSha)}).";
-                _ = await stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-                    TaskWorkflowAttemptState.ChangesRequested, summary,
-                    [new(TaskWorkflowEvidenceKind.Verified, summary, candidateSha, candidateSha),],
-                    null, candidateSha, cancellationToken).ConfigureAwait(false);
+                _ = await SaveDeliveryPhaseAsync(
+                    projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                    effectiveMode, baseSha, candidateSha, "ConflictRework", summary, cancellationToken)
+                    .ConfigureAwait(false);
+                raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
 
                 return TaskIntegrationOutcome.BounceBack(
                     IntegrationConflictKind.GitTextConflict,
@@ -169,11 +174,11 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             {
                 var digest = reverify.FailureDigest ?? reverify.Summary;
                 var summary = $"Post-rebase verification failed on `{ShortSha(baseSha)}`: {digest}";
-                _ = await stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-                    TaskWorkflowAttemptState.ChangesRequested, summary,
-                    [new(TaskWorkflowEvidenceKind.Verified, reverify.Summary, reverify.ArtifactReference, candidateSha),],
-                    null, candidateSha, cancellationToken).ConfigureAwait(false);
+                _ = await SaveDeliveryPhaseAsync(
+                    projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                    effectiveMode, task.Delivery?.BaseCommitSha ?? worktree.BaseCommitSha, candidateSha,
+                    "ConflictRework", summary, cancellationToken).ConfigureAwait(false);
+                raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
 
                 return TaskIntegrationOutcome.BounceBack(
                     IntegrationConflictKind.PostRebaseVerificationFailed,
@@ -188,10 +193,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         }
 
         var diffStat = await worktrees.GetDiffStatAsync(worktree.WorktreePath, baseSha, cancellationToken).ConfigureAwait(false);
-        var now = time.GetUtcNow();
-        var latestAttempt = workflow.Stages.Single(s => s.Id == deliveryStage.Id).Attempts[^1];
-        var deliveryElapsed = now > latestAttempt.StartedAt ? (now - latestAttempt.StartedAt).TotalSeconds : 0;
-        var totalSeconds = Math.Round(TaskWorkflowTimingSummary.CalculateTotalSeconds(task, workflow.Revision) + deliveryElapsed, 2);
+        var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, workflow.Revision);
 
         task = await stateStore.ReloadTaskAsync(projectStateId, project, checkout, task.Id, cancellationToken).ConfigureAwait(false);
         var deliveryBody = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diffStat);
@@ -199,7 +201,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         if (effectiveMode == TaskDeliveryMode.DirectCommit)
         {
             return await ExecuteDirectCommitAsync(
-                projectStateId, project, checkout, worktree, task, workflow, deliveryStage,
+                projectStateId, project, checkout, worktree, task,
                 branchName, baseSha, totalSeconds, deliveryBody, token, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -207,7 +209,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         if (deliveryPublisher is null || string.IsNullOrWhiteSpace(token))
         {
             return await SaveOfflineLocalDeliveryAsync(
-                projectStateId, project, checkout, worktree, task, workflow, deliveryStage,
+                projectStateId, project, checkout, worktree, task,
                 branchName, effectiveMode, baseSha, candidateSha, totalSeconds, deliveryBody, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -238,6 +240,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
 
         if (effectiveMode == TaskDeliveryMode.PullRequest)
         {
+            var readyMsg = $"PR #{prNumber} · Ready for Review on `{task.Current.TargetBranch}`.";
             var record = new TaskDeliveryRecord(
                 branchName,
                 worktree.WorktreePath,
@@ -253,22 +256,17 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                 BaseCommitSha: baseSha,
                 DeliveryPhase: "ReadyForReview",
                 AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
-                IntegrationReworkCount: task.Delivery?.IntegrationReworkCount);
+                IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
+                StatusMessage: readyMsg);
             _ = await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
 
-            var summary = $"PR #{prNumber} is Ready for Review on `{task.Current.TargetBranch}`; awaiting merge.";
-            _ = await stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-                TaskWorkflowAttemptState.NeedsInput, summary,
-                [new(TaskWorkflowEvidenceKind.Verified, summary, prUrl.ToString(), candidateSha),],
-                null, candidateSha, cancellationToken).ConfigureAwait(false);
-            raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, summary);
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", readyMsg);
             return TaskIntegrationOutcome.Done();
         }
 
         return await ExecuteAutoMergePullRequestAsync(
-            projectStateId, project, checkout, worktree, task, workflow, deliveryStage,
+            projectStateId, project, checkout, worktree, task,
             branchName, effectiveMode, prNumber.Value, prUrl, baseSha, candidateSha,
             totalSeconds, deliveryBody, deleteRemoteBranch, token, cancellationToken).ConfigureAwait(false);
     }
@@ -279,8 +277,6 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         string checkout,
         TaskWorktreeHandle worktree,
         PreparedTask task,
-        TaskWorkflowRevision workflow,
-        TaskWorkflowStage deliveryStage,
         string branchName,
         string baseSha,
         double totalSeconds,
@@ -296,6 +292,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         await worktrees.DeleteLocalBranchAsync(checkout, branchName, task.Current.TargetBranch, cancellationToken)
             .ConfigureAwait(false);
 
+        var summary = $"Committed `{ShortSha(landedSha)}` directly to `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
         var record = new TaskDeliveryRecord(
             branchName,
             worktree.WorktreePath,
@@ -309,17 +306,12 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             BaseCommitSha: baseSha,
             DeliveryPhase: "DeliveredDirect",
             AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
-            IntegrationReworkCount: task.Delivery?.IntegrationReworkCount);
+            IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
+            StatusMessage: summary);
         _ = await stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
 
-        var summary = $"Committed `{ShortSha(landedSha)}` directly to `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
-        _ = await stateStore.CompleteAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-            TaskWorkflowAttemptState.Passed, summary,
-            [new(TaskWorkflowEvidenceKind.Verified, summary, landedSha, landedSha),],
-            null, landedSha, cancellationToken).ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, summary);
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
         await publishActivity(
             projectStateId, project, task, AgentActivityRole.Coordinator,
             AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
@@ -333,8 +325,6 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         string checkout,
         TaskWorktreeHandle worktree,
         PreparedTask task,
-        TaskWorkflowRevision workflow,
-        TaskWorkflowStage deliveryStage,
         string branchName,
         TaskDeliveryMode mode,
         int prNumber,
@@ -357,39 +347,34 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             if (status.IsMerged)
             {
                 return await FinalizeMergedPullRequestAsync(
-                    projectStateId, project, checkout, worktree, task, workflow, deliveryStage,
+                    projectStateId, project, checkout, worktree, task,
                     branchName, mode, prNumber, prUrl, baseSha, candidateSha, totalSeconds, deliveryBody,
                     deleteRemoteBranch, alreadyDeletedByMerge: false, token, cancellationToken).ConfigureAwait(false);
             }
 
             if (string.Equals(status.State, "closed", StringComparison.OrdinalIgnoreCase))
             {
+                var closedSummary = $"PR #{prNumber} was closed without merging.";
                 var closedRecord = new TaskDeliveryRecord(
                     branchName, worktree.WorktreePath, mode, prNumber, prUrl, false, "closed",
                     candidateSha, totalSeconds, deliveryBody, time.GetUtcNow(),
                     BaseCommitSha: baseSha, DeliveryPhase: "ClosedUnmerged",
                     AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
-                    IntegrationReworkCount: task.Delivery?.IntegrationReworkCount);
+                    IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
+                    StatusMessage: closedSummary);
                 _ = await stateStore.SaveDeliveryRecordAsync(
                     projectStateId, project, checkout, task.Id, closedRecord, cancellationToken).ConfigureAwait(false);
-                var closedSummary = $"PR #{prNumber} was closed without merging.";
-                _ = await stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-                    TaskWorkflowAttemptState.NeedsInput, closedSummary,
-                    [new(TaskWorkflowEvidenceKind.Verified, closedSummary, prUrl.ToString(), candidateSha),],
-                    null, candidateSha, cancellationToken).ConfigureAwait(false);
-                raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, closedSummary);
+                raiseStateChanged(projectStateId, project, task.Id, "Delivery", closedSummary);
                 return TaskIntegrationOutcome.Escalated();
             }
 
             if (status.ChecksState == TaskPullRequestChecksState.Failed)
             {
                 var checkMsg = status.ChecksSummary ?? $"Remote checks failed on PR #{prNumber}.";
-                _ = await stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-                    TaskWorkflowAttemptState.ChangesRequested, checkMsg,
-                    [new(TaskWorkflowEvidenceKind.Verified, checkMsg, prUrl.ToString(), candidateSha),],
-                    null, candidateSha, cancellationToken).ConfigureAwait(false);
+                _ = await SaveDeliveryPhaseAsync(
+                    projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                    mode, baseSha, candidateSha, "ConflictRework", checkMsg, cancellationToken).ConfigureAwait(false);
+                raiseStateChanged(projectStateId, project, task.Id, "Delivery", checkMsg);
                 return TaskIntegrationOutcome.BounceBack(
                     IntegrationConflictKind.RemoteChecksFailed,
                     baseSha,
@@ -401,9 +386,16 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
 
             if (status.ChecksState == TaskPullRequestChecksState.Pending)
             {
-                raiseStateChanged(
-                    projectStateId, project, task.Id, deliveryStage.Title,
-                    $"Waiting for CI checks on PR #{prNumber}...");
+                var waitMsg = $"PR #{prNumber} · Waiting for CI checks...";
+                if (!string.Equals(task.Delivery?.DeliveryPhase, "WaitingForChecks", StringComparison.Ordinal))
+                {
+                    task = await SaveDeliveryPhaseAsync(
+                        projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                        mode, baseSha, candidateSha, "WaitingForChecks", waitMsg, cancellationToken, prNumber, prUrl)
+                        .ConfigureAwait(false);
+                }
+
+                raiseStateChanged(projectStateId, project, task.Id, "Delivery", waitMsg);
                 await Task.Delay(_checkPollInterval, time, cancellationToken).ConfigureAwait(false);
                 continue;
             }
@@ -423,7 +415,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             if (merge.Merged)
             {
                 return await FinalizeMergedPullRequestAsync(
-                    projectStateId, project, checkout, worktree, task, workflow, deliveryStage,
+                    projectStateId, project, checkout, worktree, task,
                     branchName, mode, prNumber, prUrl, baseSha, merge.MergeCommitSha ?? candidateSha, totalSeconds, deliveryBody,
                     deleteRemoteBranch, alreadyDeletedByMerge: true, token, cancellationToken).ConfigureAwait(false);
             }
@@ -440,11 +432,11 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                     if (!rebase.Succeeded)
                     {
                         var summary = $"Merge conflict on PR #{prNumber} against `{ShortSha(latestTarget)}`.";
-                        _ = await stateStore.CompleteAttemptAsync(
-                            projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-                            TaskWorkflowAttemptState.ChangesRequested, summary,
-                            [new(TaskWorkflowEvidenceKind.Verified, summary, prUrl.ToString(), candidateSha),],
-                            null, candidateSha, cancellationToken).ConfigureAwait(false);
+                        _ = await SaveDeliveryPhaseAsync(
+                            projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                            mode, baseSha, candidateSha, "ConflictRework", summary, cancellationToken, prNumber, prUrl)
+                            .ConfigureAwait(false);
+                        raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
                         return TaskIntegrationOutcome.BounceBack(
                             IntegrationConflictKind.GitTextConflict,
                             latestTarget, baseSha, candidateSha, rebase.ConflictingFiles,
@@ -461,11 +453,11 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             }
 
             var failMsg = merge.Diagnostic ?? $"Could not merge PR #{prNumber}.";
-            _ = await stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-                TaskWorkflowAttemptState.NeedsInput, failMsg,
-                [new(TaskWorkflowEvidenceKind.Verified, failMsg, prUrl.ToString(), candidateSha),],
-                null, candidateSha, cancellationToken).ConfigureAwait(false);
+            _ = await SaveDeliveryPhaseAsync(
+                projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                mode, baseSha, candidateSha, "MergeBlocked", failMsg, cancellationToken, prNumber, prUrl)
+                .ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, "Delivery", failMsg);
             return TaskIntegrationOutcome.Escalated();
         }
     }
@@ -476,8 +468,6 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         string checkout,
         TaskWorktreeHandle worktree,
         PreparedTask task,
-        TaskWorkflowRevision workflow,
-        TaskWorkflowStage deliveryStage,
         string branchName,
         TaskDeliveryMode mode,
         int prNumber,
@@ -517,6 +507,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         await worktrees.DeleteLocalBranchAsync(checkout, branchName, task.Current.TargetBranch, cancellationToken)
             .ConfigureAwait(false);
 
+        var summary = $"Merged PR #{prNumber} into `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
         var record = new TaskDeliveryRecord(
             branchName,
             worktree.WorktreePath,
@@ -533,17 +524,12 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             DeliveryPhase: "Merged",
             AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
             IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
-            RemoteBranchDeleted: remoteDeleted);
+            RemoteBranchDeleted: remoteDeleted,
+            StatusMessage: summary);
         _ = await stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
 
-        var summary = $"Merged PR #{prNumber} into `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
-        _ = await stateStore.CompleteAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-            TaskWorkflowAttemptState.Passed, summary,
-            [new(TaskWorkflowEvidenceKind.Verified, summary, prUrl.ToString(), finalSha),],
-            null, finalSha, cancellationToken).ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, summary);
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
         await publishActivity(
             projectStateId, project, task, AgentActivityRole.Coordinator,
             AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
@@ -558,7 +544,6 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         TaskWorktreeHandle worktree,
         PreparedTask task,
         TaskWorkflowRevision workflow,
-        TaskWorkflowStage deliveryStage,
         string branchName,
         CancellationToken cancellationToken)
     {
@@ -568,28 +553,16 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         var body = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow);
         await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
 
+        var summary = $"Completed investigation `{ShortSha(sha)}` ({totalSeconds:0.##}s).";
         var record = new TaskDeliveryRecord(
             branchName, worktree.WorktreePath, ResolveDeliveryMode(project, task),
             IsDraft: false, State: "Delivered", LastCommitSha: sha, TotalDurationSeconds: totalSeconds,
             SummaryMarkdown: body, UpdatedAt: time.GetUtcNow(), BaseCommitSha: worktree.BaseCommitSha,
-            DeliveryPhase: "CompletedInvestigation");
+            DeliveryPhase: "CompletedInvestigation", StatusMessage: summary);
         _ = await stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
 
-        var summary = $"Completed investigation `{ShortSha(sha)}` ({totalSeconds:0.##}s).";
-        _ = await stateStore.AppendAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-            new TaskWorkflowAttempt(
-                deliveryStage.Attempts.Count + 1,
-                TaskWorkflowAttemptState.Passed,
-                TaskWorkflowActor.Harness,
-                time.GetUtcNow(),
-                time.GetUtcNow(),
-                sha,
-                summary,
-                [new(TaskWorkflowEvidenceKind.Verified, summary, sha, sha),]),
-            cancellationToken).ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, summary);
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
         await publishActivity(
             projectStateId, project, task, AgentActivityRole.Coordinator,
             AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
@@ -603,8 +576,6 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         string checkout,
         TaskWorktreeHandle worktree,
         PreparedTask task,
-        TaskWorkflowRevision workflow,
-        TaskWorkflowStage deliveryStage,
         string branchName,
         TaskDeliveryMode effectiveMode,
         string baseSha,
@@ -613,6 +584,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         string deliveryBody,
         CancellationToken cancellationToken)
     {
+        var summary = $"Delivered candidate `{ShortSha(candidateSha)}` on local branch `{branchName}` ({totalSeconds:0.##}s).";
         var record = new TaskDeliveryRecord(
             branchName,
             worktree.WorktreePath,
@@ -626,25 +598,61 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             SummaryMarkdown: deliveryBody,
             UpdatedAt: time.GetUtcNow(),
             BaseCommitSha: baseSha,
-            DeliveryPhase: "LocalBranch",
+            DeliveryPhase: "DeliveredLocal",
             AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
-            IntegrationReworkCount: task.Delivery?.IntegrationReworkCount);
+            IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
+            StatusMessage: summary);
         _ = await stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
 
-        var summary = $"Delivered candidate `{ShortSha(candidateSha)}` on local branch `{branchName}` ({totalSeconds:0.##}s).";
-        _ = await stateStore.CompleteAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, deliveryStage.Id,
-            TaskWorkflowAttemptState.Passed, summary,
-            [new(TaskWorkflowEvidenceKind.Verified, summary, candidateSha, candidateSha),],
-            null, candidateSha, cancellationToken).ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, task.Id, deliveryStage.Title, summary);
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", summary);
         await publishActivity(
             projectStateId, project, task, AgentActivityRole.Coordinator,
             AgentActivityEventKind.TaskCompleted, AgentActivityAttention.Informational,
             summary, cancellationToken).ConfigureAwait(false);
         return TaskIntegrationOutcome.Done();
     }
+
+#pragma warning disable RCS1231
+    private Task<PreparedTask> SaveDeliveryPhaseAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        PreparedTask task,
+        string branchName,
+        string worktreePath,
+        TaskDeliveryMode mode,
+        string baseSha,
+        string candidateSha,
+        string phase,
+        string statusMessage,
+        CancellationToken cancellationToken,
+        int? prNumber = null,
+        Uri? prUrl = null)
+    {
+        var existing = task.Delivery;
+        var updated = new TaskDeliveryRecord(
+            branchName,
+            worktreePath,
+            mode,
+            prNumber ?? existing?.PullRequestNumber,
+            prUrl ?? existing?.PullRequestUrl,
+            existing?.IsDraft ?? true,
+            existing?.State ?? "InProgress",
+            candidateSha,
+            existing?.TotalDurationSeconds ?? 0,
+            existing?.SummaryMarkdown,
+            time.GetUtcNow(),
+            BaseCommitSha: baseSha,
+            DeliveryPhase: phase,
+            AssignedSourceIssueIds: existing?.AssignedSourceIssueIds,
+            IntegrationReworkCount: existing?.IntegrationReworkCount,
+            RemoteBranchDeleted: existing?.RemoteBranchDeleted,
+            StatusMessage: statusMessage);
+        return stateStore.SaveDeliveryRecordAsync(
+            projectStateId, project, checkout, task.Id, updated, cancellationToken);
+    }
+#pragma warning restore RCS1231
 
     private TaskDeliveryMode ResolveDeliveryMode(RepositoryIdentity project, PreparedTask task)
     {

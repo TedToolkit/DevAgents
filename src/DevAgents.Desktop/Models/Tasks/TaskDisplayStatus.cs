@@ -28,4 +28,6 @@ internal enum TaskDisplayStatus
     NeedsConfirmation = 8,
 
     Done = 9,
+
+    Delivering = 10,
 }

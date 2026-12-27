@@ -315,6 +315,8 @@ internal sealed class TaskDeliveryManagementTests
         var independentFinal = loaded.Tasks.Single(t => t.Id == tIndependent.Id);
 
         await Assert.That(conflictFinal.IsDone).IsFalse();
+        await Assert.That(conflictFinal.IsDelivering).IsFalse();
+        await Assert.That(conflictFinal.NeedsDeliveryInput).IsTrue();
         await Assert.That(conflictFinal.Delivery?.DeliveryPhase).IsEqualTo("FunctionalConflictEscalated");
         await Assert.That(independentFinal.IsDone).IsTrue();
     }
@@ -409,8 +411,11 @@ internal sealed class TaskDeliveryManagementTests
         var readyData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var readyTask = readyData.Tasks.Single(t => t.Id == t1.Id);
         await Assert.That(readyTask.IsDone).IsFalse();
+        await Assert.That(readyTask.IsDelivering).IsTrue();
         await Assert.That(readyTask.Delivery?.IsDraft).IsFalse();
         await Assert.That(readyTask.Delivery?.DeliveryPhase).IsEqualTo("ReadyForReview");
+        await Assert.That(readyTask.WorkflowRevisions is { Count: > 0, } revisions
+            && revisions[^1].Stages.Any(s => s.Kind == TaskWorkflowStageKind.Delivery)).IsFalse();
         await Assert.That(readyTask.Delivery?.SummaryMarkdown?.Contains($"Closes #{observed.Issue.Id}", StringComparison.Ordinal))
             .IsTrue();
 

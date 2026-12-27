@@ -17,11 +17,11 @@ namespace DevAgents.Desktop.Controls;
 /// <summary>Renders state-transition edges for the Task status flow diagram.</summary>
 internal sealed class TaskStatusDiagramEdges : Control
 {
-    internal const double CANVAS_WIDTH = 660;
+    internal const double CANVAS_WIDTH = 760;
 
     internal const double CANVAS_HEIGHT = 284;
 
-    internal const double NODE_WIDTH = 118;
+    internal const double NODE_WIDTH = 116;
 
     internal const double NODE_HEIGHT = 44;
 
@@ -30,16 +30,17 @@ internal sealed class TaskStatusDiagramEdges : Control
 
     private static readonly Dictionary<TaskDisplayStatus, Point> _positions = new()
     {
-        [TaskDisplayStatus.Backlog] = new(28, 14),
-        [TaskDisplayStatus.Paused] = new(28, 114),
-        [TaskDisplayStatus.NeedsConfirmation] = new(28, 214),
-        [TaskDisplayStatus.Queued] = new(194, 14),
-        [TaskDisplayStatus.Blocked] = new(194, 114),
-        [TaskDisplayStatus.Running] = new(360, 14),
-        [TaskDisplayStatus.NeedsInput] = new(360, 114),
-        [TaskDisplayStatus.Failed] = new(360, 214),
-        [TaskDisplayStatus.Done] = new(526, 14),
-        [TaskDisplayStatus.Cancelled] = new(526, 214),
+        [TaskDisplayStatus.Backlog] = new(18, 14),
+        [TaskDisplayStatus.Paused] = new(18, 114),
+        [TaskDisplayStatus.NeedsConfirmation] = new(18, 214),
+        [TaskDisplayStatus.Queued] = new(166, 14),
+        [TaskDisplayStatus.Blocked] = new(166, 114),
+        [TaskDisplayStatus.Running] = new(314, 14),
+        [TaskDisplayStatus.NeedsInput] = new(314, 114),
+        [TaskDisplayStatus.Failed] = new(314, 214),
+        [TaskDisplayStatus.Delivering] = new(462, 14),
+        [TaskDisplayStatus.Done] = new(610, 14),
+        [TaskDisplayStatus.Cancelled] = new(610, 214),
     };
 
     private static readonly Transition[] _transitions =
@@ -53,11 +54,15 @@ internal sealed class TaskStatusDiagramEdges : Control
         new(TaskDisplayStatus.Queued, TaskDisplayStatus.Running, true),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.NeedsInput, true),
         new(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Queued, true),
-        new(TaskDisplayStatus.Running, TaskDisplayStatus.Done, true),
+        new(TaskDisplayStatus.Running, TaskDisplayStatus.Delivering, true),
+        new(TaskDisplayStatus.Delivering, TaskDisplayStatus.Done, true),
+        new(TaskDisplayStatus.Delivering, TaskDisplayStatus.Running, true),
+        new(TaskDisplayStatus.Delivering, TaskDisplayStatus.NeedsInput, true),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.Failed, true),
         new(TaskDisplayStatus.Failed, TaskDisplayStatus.Queued, true),
         new(TaskDisplayStatus.Queued, TaskDisplayStatus.Paused, false),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.Paused, false),
+        new(TaskDisplayStatus.Delivering, TaskDisplayStatus.Paused, false),
         new(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Paused, false),
         new(TaskDisplayStatus.Failed, TaskDisplayStatus.Paused, false),
         new(TaskDisplayStatus.Backlog, TaskDisplayStatus.Cancelled, false),
@@ -65,6 +70,7 @@ internal sealed class TaskStatusDiagramEdges : Control
         new(TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled, false),
         new(TaskDisplayStatus.Blocked, TaskDisplayStatus.Cancelled, false),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.Cancelled, false),
+        new(TaskDisplayStatus.Delivering, TaskDisplayStatus.Cancelled, false),
         new(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Cancelled, false),
         new(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Cancelled, false),
         new(TaskDisplayStatus.Running, TaskDisplayStatus.NeedsConfirmation, false),
@@ -194,55 +200,65 @@ internal sealed class TaskStatusDiagramEdges : Control
         return (from, to) switch
         {
             (TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Backlog) =>
-                [new(42, 214), new(42, 180), new(8, 180), new(8, 36), new(28, 36),],
+                [new(32, 214), new(32, 180), new(6, 180), new(6, 36), new(18, 36),],
             (TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Queued) =>
-                [new(146, 224), new(164, 224), new(164, 48), new(194, 48),],
+                [new(134, 224), new(142, 224), new(142, 48), new(166, 48),],
             (TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Cancelled) =>
-                [new(87, 258), new(87, 276), new(585, 276), new(585, 258),],
+                [new(76, 258), new(76, 276), new(668, 276), new(668, 258),],
             (TaskDisplayStatus.Running, TaskDisplayStatus.NeedsConfirmation) =>
-                [new(360, 48), new(352, 48), new(352, 192), new(87, 192), new(87, 214),],
+                [new(314, 48), new(306, 48), new(306, 192), new(76, 192), new(76, 214),],
             (TaskDisplayStatus.Backlog, TaskDisplayStatus.Queued) =>
-                [new(146, 26), new(194, 26),],
+                [new(134, 26), new(166, 26),],
             (TaskDisplayStatus.Backlog, TaskDisplayStatus.Blocked) =>
-                [new(146, 40), new(158, 40), new(158, 126), new(194, 126),],
+                [new(134, 40), new(138, 40), new(138, 126), new(166, 126),],
             (TaskDisplayStatus.Paused, TaskDisplayStatus.Queued) =>
-                [new(146, 130), new(172, 130), new(172, 42), new(194, 42),],
+                [new(134, 130), new(150, 130), new(150, 42), new(166, 42),],
             (TaskDisplayStatus.Blocked, TaskDisplayStatus.Queued) =>
-                [new(253, 114), new(253, 58),],
+                [new(224, 114), new(224, 58),],
             (TaskDisplayStatus.Queued, TaskDisplayStatus.Running) =>
-                [new(312, 24), new(360, 24),],
+                [new(282, 24), new(314, 24),],
             (TaskDisplayStatus.Running, TaskDisplayStatus.NeedsInput) =>
-                [new(419, 58), new(419, 114),],
+                [new(372, 58), new(372, 114),],
             (TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Queued) =>
-                [new(360, 130), new(336, 130), new(336, 36), new(312, 36),],
+                [new(314, 130), new(296, 130), new(296, 36), new(282, 36),],
+            (TaskDisplayStatus.Running, TaskDisplayStatus.Delivering) =>
+                [new(430, 24), new(462, 24),],
+            (TaskDisplayStatus.Delivering, TaskDisplayStatus.Done) =>
+                [new(578, 24), new(610, 24),],
+            (TaskDisplayStatus.Delivering, TaskDisplayStatus.Running) =>
+                [new(462, 40), new(430, 40),],
+            (TaskDisplayStatus.Delivering, TaskDisplayStatus.NeedsInput) =>
+                [new(484, 58), new(484, 126), new(430, 126),],
             (TaskDisplayStatus.Running, TaskDisplayStatus.Failed) =>
-                [new(478, 44), new(498, 44), new(498, 224), new(478, 224),],
+                [new(430, 48), new(446, 48), new(446, 224), new(430, 224),],
             (TaskDisplayStatus.Failed, TaskDisplayStatus.Queued) =>
-                [new(360, 224), new(324, 224), new(324, 48), new(312, 48),],
+                [new(314, 224), new(290, 224), new(290, 48), new(282, 48),],
             (TaskDisplayStatus.Queued, TaskDisplayStatus.Paused) =>
-                [new(194, 34), new(178, 34), new(178, 138), new(146, 138),],
+                [new(166, 34), new(156, 34), new(156, 138), new(134, 138),],
             (TaskDisplayStatus.Running, TaskDisplayStatus.Paused) =>
-                [new(374, 58), new(374, 76), new(87, 76), new(87, 114),],
+                [new(330, 58), new(330, 76), new(76, 76), new(76, 114),],
+            (TaskDisplayStatus.Delivering, TaskDisplayStatus.Paused) =>
+                [new(520, 14), new(520, 4), new(76, 4), new(76, 14),],
             (TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Paused) =>
-                [new(360, 144), new(346, 144), new(346, 174), new(110, 174), new(110, 158),],
+                [new(314, 144), new(300, 144), new(300, 174), new(98, 174), new(98, 158),],
             (TaskDisplayStatus.Failed, TaskDisplayStatus.Paused) =>
-                [new(360, 236), new(346, 236), new(346, 184), new(64, 184), new(64, 158),],
+                [new(314, 236), new(300, 236), new(300, 184), new(54, 184), new(54, 158),],
             (TaskDisplayStatus.Backlog, TaskDisplayStatus.Cancelled) =>
-                [new(87, 58), new(87, 68), new(540, 68), new(540, 214),],
+                [new(76, 58), new(76, 68), new(622, 68), new(622, 214),],
             (TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled) =>
-                [new(87, 158), new(87, 166), new(554, 166), new(554, 214),],
+                [new(76, 158), new(76, 166), new(634, 166), new(634, 214),],
             (TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled) =>
-                [new(274, 58), new(274, 84), new(568, 84), new(568, 214),],
+                [new(244, 58), new(244, 84), new(646, 84), new(646, 214),],
             (TaskDisplayStatus.Blocked, TaskDisplayStatus.Cancelled) =>
-                [new(253, 158), new(253, 200), new(582, 200), new(582, 214),],
-            (TaskDisplayStatus.Running, TaskDisplayStatus.Done) =>
-                [new(478, 24), new(526, 24),],
+                [new(224, 158), new(224, 200), new(658, 200), new(658, 214),],
             (TaskDisplayStatus.Running, TaskDisplayStatus.Cancelled) =>
-                [new(478, 34), new(508, 34), new(508, 206), new(596, 206), new(596, 214),],
+                [new(430, 32), new(454, 32), new(454, 206), new(670, 206), new(670, 214),],
+            (TaskDisplayStatus.Delivering, TaskDisplayStatus.Cancelled) =>
+                [new(536, 58), new(536, 194), new(682, 194), new(682, 214),],
             (TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Cancelled) =>
-                [new(478, 136), new(610, 136), new(610, 214),],
+                [new(430, 136), new(694, 136), new(694, 214),],
             (TaskDisplayStatus.Failed, TaskDisplayStatus.Cancelled) =>
-                [new(478, 236), new(526, 236),],
+                [new(430, 236), new(610, 236),],
             _ => throw new ArgumentOutOfRangeException(nameof(from), (from, to), "Unsupported status transition."),
         };
     }

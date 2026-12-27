@@ -22,4 +22,6 @@ public enum PreparedTaskStatus
     NeedsConfirmation = 5,
 
     Done = 6,
+
+    Delivering = 7,
 }

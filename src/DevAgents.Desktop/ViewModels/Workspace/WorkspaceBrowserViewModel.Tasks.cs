@@ -531,6 +531,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         TaskDisplayStatus.NeedsConfirmation,
         TaskDisplayStatus.Failed,
         TaskDisplayStatus.Blocked,
+        TaskDisplayStatus.Delivering,
         TaskDisplayStatus.Running,
         TaskDisplayStatus.Queued,
         TaskDisplayStatus.Backlog,
@@ -605,7 +606,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             if (choice.Count > 0 && status is TaskDisplayStatus.NeedsInput or TaskDisplayStatus.NeedsConfirmation
-                or TaskDisplayStatus.Failed or TaskDisplayStatus.Running)
+                or TaskDisplayStatus.Failed or TaskDisplayStatus.Delivering or TaskDisplayStatus.Running)
             {
                 highlights.Add(choice);
             }

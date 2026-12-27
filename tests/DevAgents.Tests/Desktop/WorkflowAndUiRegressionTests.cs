@@ -624,9 +624,7 @@ internal sealed class WorkflowAndUiRegressionTests
         {
             var snap = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
             finalTask = snap.Tasks.Single(t => t.Id == created.Id);
-            var deliveryStage = finalTask.WorkflowRevisions?[^1].Stages
-                .FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Delivery);
-            if (deliveryStage?.Attempts.Any(a => a.State == TaskWorkflowAttemptState.Passed) == true)
+            if (finalTask.IsDone)
             {
                 break;
             }
@@ -635,10 +633,10 @@ internal sealed class WorkflowAndUiRegressionTests
         }
 
         await Assert.That(finalTask).IsNotNull();
-        var finalDelivery = finalTask!.WorkflowRevisions?[^1].Stages
-            .FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Delivery);
-        await Assert.That(finalDelivery).IsNotNull();
-        await Assert.That(finalDelivery!.Attempts.Any(a => a.State == TaskWorkflowAttemptState.Passed)).IsTrue();
+        await Assert.That(finalTask!.IsDone).IsTrue();
+        await Assert.That(finalTask.Delivery).IsNotNull();
+        await Assert.That(finalTask.WorkflowRevisions?[^1].Stages
+            .Any(s => s.Kind == TaskWorkflowStageKind.Delivery)).IsFalse();
         await Assert.That(sawDeliveryBeforeApproval).IsFalse();
         await Assert.That(authorRound).IsEqualTo(2);
         await Assert.That(reviewRound).IsEqualTo(2);

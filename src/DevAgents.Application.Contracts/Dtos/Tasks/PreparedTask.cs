@@ -39,12 +39,41 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
     {
         get
         {
-            return LastControlAction != TaskControlAction.Cancel
-                && WorkflowRevisions?.Any(rev =>
-                    rev.DefinitionRevision == Current.Revision
-                    && rev.Stages.Any(stage =>
-                        stage.Kind == TaskWorkflowStageKind.Delivery
-                        && stage.Attempts.Any(attempt => attempt.State == TaskWorkflowAttemptState.Passed))) == true;
+            if (LastControlAction == TaskControlAction.Cancel)
+            {
+                return false;
+            }
+
+            if (Delivery?.DeliveryPhase is "Merged" or "DeliveredDirect" or "DeliveredLocal" or "CompletedInvestigation")
+            {
+                return true;
+            }
+
+            return WorkflowRevisions?.Any(rev =>
+                rev.DefinitionRevision == Current.Revision
+                && rev.Stages.Any(stage =>
+                    stage.Kind == TaskWorkflowStageKind.Delivery
+                    && stage.Attempts.Any(attempt => attempt.State == TaskWorkflowAttemptState.Passed))) == true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool IsDelivering
+    {
+        get
+        {
+            return !IsArchived && Delivery?.DeliveryPhase is
+                "QueuedForIntegration" or "Integrating" or "WaitingForChecks" or "ReadyForReview";
+        }
+    }
+
+    [JsonIgnore]
+    public bool NeedsDeliveryInput
+    {
+        get
+        {
+            return !IsArchived && Delivery?.DeliveryPhase is
+                "FunctionalConflictEscalated" or "ClosedUnmerged" or "MergeBlocked";
         }
     }
 

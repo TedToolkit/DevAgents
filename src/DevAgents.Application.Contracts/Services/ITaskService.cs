@@ -159,5 +159,10 @@ public interface ITaskService
     {
         return cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
     }
+
+    Task RefreshOpenDeliveriesAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
+    }
 #pragma warning restore RCS1231
 }

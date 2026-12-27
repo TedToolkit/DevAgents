@@ -27,3 +27,7 @@ Coordinate concurrent Tasks targeting the same repository and `TargetBranch` thr
    - **Submission**: Finalized commits, `Closes #N` / `Refs #N` links in PR/MR descriptions, and Draft → Ready for Review transition.
    - **Cancel**: Closes only the Task's own unmerged PR/MR, unassigns self from source Issues not referenced by any other active Task, and cleans up the local worktree and branch.
    - **Remote Branch Cleanup**: Inheritable `WorkspaceScopeOverrides.DeleteRemoteBranchAfterMerge` (default `true`) exposed in Desktop Scope Settings across all 10 localization files.
+
+4. **Dedicated `Delivering` Status & Delivery Tab Presentation**:
+   - Added top-level `Delivering` status (`PreparedTaskStatus.Delivering` / `TaskDisplayStatus.Delivering`) between `Running` and `Done`, removing the redundant `Delivery` stage item from the Workflow tab and Workflow Guide diagrams.
+   - `TaskDeliveryRecord.DeliveryPhase` and `StatusMessage` surface sub-phases (`QueuedForIntegration`, `Integrating`, `WaitingForChecks`, `ReadyForReview`, `Merged`, `DeliveredDirect`, `ConflictRework`, `FunctionalConflictEscalated`, `ClosedUnmerged`) in the Delivery tab alongside a manual Refresh action.

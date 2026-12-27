@@ -194,8 +194,8 @@ internal sealed class TaskWorkflowExecutionTests
         await Assert.That(latestRev.Profile).IsEqualTo(TaskWorkflowProfile.Documentation);
         await Assert.That(latestRev.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Verification).Attempts[^1].State)
             .IsEqualTo(TaskWorkflowAttemptState.Passed);
-        await Assert.That(latestRev.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Delivery).Attempts[^1].State)
-            .IsEqualTo(TaskWorkflowAttemptState.Passed);
+        await Assert.That(latestRev.Stages.Any(s => s.Kind == TaskWorkflowStageKind.Delivery)).IsFalse();
+        await Assert.That(finalTask.Delivery).IsNotNull();
         await Assert.That(finalTask.IsDone).IsTrue();
         await Assert.That(finalTask.WorktreeBranch).IsEqualTo($"docs/task-{created.Id}-documentation");
         await Assert.That(File.Exists(Path.Combine(fixture.Checkout, "docs", "guide.md"))).IsFalse();
@@ -897,8 +897,8 @@ internal sealed class TaskWorkflowExecutionTests
         var rev = finalTask.WorkflowRevisions![^1];
         await Assert.That(sawInvestigator).IsTrue();
         await Assert.That(rev.Stages.Any(s => s.Kind == TaskWorkflowStageKind.Review)).IsFalse();
-        await Assert.That(rev.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Delivery).Attempts[^1].State)
-            .IsEqualTo(TaskWorkflowAttemptState.Passed);
+        await Assert.That(rev.Stages.Any(s => s.Kind == TaskWorkflowStageKind.Delivery)).IsFalse();
+        await Assert.That(finalTask.Delivery?.DeliveryPhase).IsEqualTo("CompletedInvestigation");
         await Assert.That(finalTask.IsDone).IsTrue();
     }
 
@@ -2041,7 +2041,7 @@ internal sealed class TaskWorkflowExecutionTests
             foreach (var profile in Enum.GetValues<TaskWorkflowProfile>())
             {
                 var nodes = DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.NodesFor(profile);
-                await Assert.That(nodes.Count).IsGreaterThanOrEqualTo(5);
+                await Assert.That(nodes.Count).IsGreaterThanOrEqualTo(4);
                 foreach (var node in nodes)
                 {
                     _ = DevAgents.Desktop.Controls.TaskWorkflowDiagramEdges.PositionOf(profile, node);

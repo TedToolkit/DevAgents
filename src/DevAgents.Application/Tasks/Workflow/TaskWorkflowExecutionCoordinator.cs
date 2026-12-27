@@ -574,14 +574,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         }
                     }
 
-                    // 8. Final Delivery Stage via Unified Branch Gatekeeper (0 AI tokens on clean fast-path/rebase).
-                    var (withDeliveryWorkflow, deliveryStage) = await _stateStore.EnsureDeliveryStageAsync(
-                        projectStateId, project, checkout, taskId, workflow.Revision, token).ConfigureAwait(false);
-                    workflow = withDeliveryWorkflow;
-                    if (!TaskWorkflowStateStore.IsStagePassed(deliveryStage))
+                    // 8. Final Delivery via Unified Branch Gatekeeper (0 AI tokens on clean fast-path/rebase).
+                    if (!task.IsDone)
                     {
-                        var integration = await _deliveryExecutor.ExecuteDeliveryStageAsync(
-                            projectStateId, project, checkout, worktree, task, workflow, deliveryStage,
+                        var integration = await _deliveryExecutor.ExecuteDeliveryAsync(
+                            projectStateId, project, checkout, worktree, task, workflow,
                             branchName, profile, setup, ExtractScopePaths(task.Current.Scope), token)
                             .ConfigureAwait(false);
                         if (integration.BounceBackConflict)
@@ -589,16 +586,37 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             integrationReworkRound++;
                             if (integrationReworkRound > MAX_INTEGRATION_REWORK_ROUNDS)
                             {
-                                await SettleNeedsInputAsync(
-                                    projectStateId, project, checkout, taskId, workflow, deliveryStage,
-                                    "Integration conflict rework budget exhausted. Owner judgment required.", token)
-                                    .ConfigureAwait(false);
+                                const string budgetMsg = "Integration conflict rework budget exhausted. Owner judgment required.";
+                                var fallbackStage = (workflow.Stages.Count > 0 ? workflow.Stages[^1] : null)
+                                    ?? (workflow.Slices.Count > 0 && workflow.Slices[^1].Stages.Count > 0
+                                        ? workflow.Slices[^1].Stages[^1]
+                                        : null);
+                                if (fallbackStage is not null)
+                                {
+                                    await SettleNeedsInputAsync(
+                                        projectStateId, project, checkout, taskId, workflow, fallbackStage,
+                                        budgetMsg, token).ConfigureAwait(false);
+                                }
+
+                                if (task.Delivery is { } existingDelivery)
+                                {
+                                    _ = await _stateStore.SaveDeliveryRecordAsync(
+                                        projectStateId, project, checkout, task.Id,
+                                        existingDelivery with
+                                        {
+                                            DeliveryPhase = "FunctionalConflictEscalated",
+                                            StatusMessage = budgetMsg,
+                                            UpdatedAt = _time.GetUtcNow(),
+                                        },
+                                        token).ConfigureAwait(false);
+                                }
+
                                 return;
                             }
 
                             var resolved = await HandleIntegrationConflictBounceBackAsync(
                                 location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
-                                task, workflow, deliveryStage, profile, setup, contextMap, outputLanguage,
+                                task, workflow, profile, setup, contextMap, outputLanguage,
                                 integration, integrationReworkRound, trackedSessions, token).ConfigureAwait(false);
                             if (resolved)
                             {

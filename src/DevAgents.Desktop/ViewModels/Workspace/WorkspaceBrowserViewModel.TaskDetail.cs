@@ -815,6 +815,51 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public string DeliveryPhaseText
+    {
+        get
+        {
+            return SelectedTask?.Task.Delivery?.DeliveryPhase switch
+            {
+                "QueuedForIntegration" => Localization.Tasks.DeliveryPhaseQueued,
+                "Integrating" => Localization.Tasks.DeliveryPhaseIntegrating,
+                "WaitingForChecks" => Localization.Tasks.DeliveryPhaseWaitingChecks,
+                "ReadyForReview" => Localization.Tasks.DeliveryPhaseReadyForReview,
+                "Merged" => Localization.Tasks.DeliveryPhaseMerged,
+                "DeliveredDirect" => Localization.Tasks.DeliveryPhaseDeliveredDirect,
+                "DeliveredLocal" => Localization.Tasks.DeliveryPhaseDeliveredLocal,
+                "CompletedInvestigation" => Localization.Tasks.DeliveryPhaseCompletedInvestigation,
+                "ConflictRework" => Localization.Tasks.DeliveryPhaseConflictRework,
+                "FunctionalConflictEscalated" => Localization.Tasks.DeliveryPhaseFunctionalConflict,
+                "ClosedUnmerged" => Localization.Tasks.DeliveryPhaseClosedUnmerged,
+                "MergeBlocked" => Localization.Tasks.DeliveryPhaseMergeBlocked,
+                _ => SelectedTask?.Task.Delivery?.State ?? "",
+            };
+        }
+    }
+
+    public bool CanRefreshDeliveryStatus
+    {
+        get
+        {
+            return SelectedTask?.Task.IsDelivering == true
+                && SelectedTaskDelivery?.PullRequestNumber is > 0;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshDeliveryStatusAsync()
+    {
+        if (_taskService is null || SelectedTask is null || SelectedProject is not { } project)
+        {
+            return;
+        }
+
+        await _taskService.RefreshOpenDeliveriesAsync(project.Registration.Identity, CancellationToken.None)
+            .ConfigureAwait(true);
+        await LoadTaskDataAsync().ConfigureAwait(true);
+    }
+
     [RelayCommand]
     private void OpenDeliveryPullRequest()
     {

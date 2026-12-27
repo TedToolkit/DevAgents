@@ -163,6 +163,12 @@ public sealed partial class TaskPreparationService
                 CanQueue: false, CanPause: false, CanCancel: true, IsRunning: isRunning);
         }
 
+        if (task.IsDelivering)
+        {
+            return new(task, PreparedTaskStatus.Delivering, task.Delivery?.StatusMessage,
+                CanQueue: false, CanPause: true, CanCancel: true, IsRunning: isRunning);
+        }
+
         return new(task, PreparedTaskStatus.Ready, null,
             CanQueue: TaskWorkflowValidation.HasFailedAttempt(task), CanPause: true, CanCancel: true, IsRunning: isRunning);
     }
@@ -738,6 +744,15 @@ public sealed partial class TaskPreparationService
                     return new(task, PreparedTaskStatus.Paused, null, true, CanCancel: true, IsRunning: isRunning);
                 }
 
+                if (task.IsDelivering)
+                {
+                    return prereqState.HasPendingPrerequisites
+                        ? new(task, PreparedTaskStatus.Blocked, "Prerequisite outcomes are outstanding.",
+                            CanQueue: false, CanPause: false, CanCancel: true, IsRunning: isRunning)
+                        : new(task, PreparedTaskStatus.Delivering, task.Delivery?.StatusMessage,
+                            CanQueue: false, CanPause: true, CanCancel: true, IsRunning: isRunning);
+                }
+
                 return prereqState.HasPendingPrerequisites
                     ? new(task, PreparedTaskStatus.Blocked, "Prerequisite outcomes are outstanding.",
                         CanQueue: false, CanPause: false, CanCancel: true, IsRunning: isRunning)
@@ -803,6 +818,12 @@ public sealed partial class TaskPreparationService
             blocker = "Prerequisite outcomes are outstanding.";
         }
 
+        if (blocker is null && task.IsDelivering)
+        {
+            return new(task, PreparedTaskStatus.Delivering, task.Delivery?.StatusMessage,
+                CanQueue: false, CanPause: true, CanCancel: true, IsRunning: isRunning);
+        }
+
         var canRetryFailed = !isPrerequisiteBlocked && TaskWorkflowValidation.HasFailedAttempt(task);
         return blocker is null
             ? new(task, PreparedTaskStatus.Ready, null, CanQueue: canRetryFailed, CanPause: true, CanCancel: true, IsRunning: isRunning)
@@ -865,6 +886,19 @@ public sealed partial class TaskPreparationService
         }
 
         throw new InvalidOperationException("The Task's target planning revision changed. Reconcile the existing definition.");
+    }
+
+    public async Task RefreshOpenDeliveriesAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        if (workflowCoordinator is null)
+        {
+            return;
+        }
+
+        var location = ProjectLocation(workspace.State, project);
+        await workflowCoordinator.ReconcileOpenPullRequestsAsync(
+            location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ReconcileAfterRestartAsync(RepositoryIdentity project, CancellationToken cancellationToken)
