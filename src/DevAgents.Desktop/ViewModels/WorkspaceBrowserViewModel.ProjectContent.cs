@@ -18,7 +18,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private static readonly SemaphoreSlim _projectReadGate = new(6, 6);
 
     private static IReadOnlyList<T> RetainEquivalentRows<T, TKey>(IReadOnlyList<T>? previous, IReadOnlyList<T> current,
-        Func<T, TKey> key, JsonTypeInfo<T> type)
+        Func<T, TKey> key, JsonTypeInfo<T> type, Func<T, T, bool>? equivalent = null)
         where T : class
         where TKey : notnull
     {
@@ -46,8 +46,10 @@ internal sealed partial class WorkspaceBrowserViewModel
             var item = current[i];
             if (existing.TryGetValue(key(item), out var old)
                 && (ReferenceEquals(old, item) || comparer.Equals(old, item)
-                    || JsonSerializer.SerializeToUtf8Bytes(old, type).AsSpan()
-                        .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(item, type))))
+                    || (equivalent is not null
+                        ? equivalent(old, item)
+                        : JsonSerializer.SerializeToUtf8Bytes(old, type).AsSpan()
+                            .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(item, type)))))
             {
                 result[i] = old;
                 if (allUnchanged && !ReferenceEquals(old, previous[i]))

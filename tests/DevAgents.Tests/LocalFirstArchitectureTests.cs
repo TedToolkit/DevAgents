@@ -15,6 +15,7 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Chat;
@@ -249,5 +250,83 @@ internal sealed class LocalFirstArchitectureTests
         {
             throw new NotSupportedException();
         }
+    }
+
+    [Test]
+    public async Task FileTaskRepositoryCachesUnchangedFilesDetectsTamperingAndSkipsUnmodifiedWritesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+
+        var first = await service.CreateManualTaskAsync(
+            fixture.Root, stateId, project,
+            new TaskCreateRequest("Development", "Task One", "Obj 1", "Ctx 1", ["a.cs",], ["c",],
+                [new("c1", "o1", "v1"),], "main", "d1"),
+            CancellationToken.None).ConfigureAwait(false);
+        var second = await service.CreateManualTaskAsync(
+            fixture.Root, stateId, project,
+            new TaskCreateRequest("Development", "Task Two", "Obj 2", "Ctx 2", ["b.cs",], ["c",],
+                [new("c2", "o2", "v2"),], "main", "d2"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var firstPath = Path.Combine(fixture.Checkout, ".devagents", "tasks", "items", $"task-{first.Id}.json");
+        var firstWriteBefore = File.GetLastWriteTimeUtc(firstPath);
+
+        await Task.Delay(50, CancellationToken.None).ConfigureAwait(false);
+        await service.EditDefinitionAsync(
+            fixture.Root, stateId, project, second.Id, second.Current.Revision,
+            new TaskDefinitionEdit(
+                "Task Two Updated",
+                second.Current.Objective,
+                second.Current.Context,
+                second.Current.Scope,
+                second.Current.Constraints,
+                second.Current.AcceptanceCriteria,
+                second.Current.Deliverable),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var firstWriteAfter = File.GetLastWriteTimeUtc(firstPath);
+        await Assert.That(firstWriteAfter).IsEqualTo(firstWriteBefore);
+
+        var readOne = await store.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var readTwo = await store.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(ReferenceEquals(readOne.Tasks[0], readTwo.Tasks[0])).IsTrue();
+
+        var tampered = (await File.ReadAllTextAsync(firstPath, CancellationToken.None).ConfigureAwait(false))
+            .Replace("\"id\": 1", "\"id\": 999", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(firstPath, tampered, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => store.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
+    }
+
+    [Test]
+    public async Task BackgroundOperationScopeCancelsOnDisposeAndForwardsFaultsAsync()
+    {
+        var faulted = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var scope = new BackgroundOperationScope();
+        scope.Run(_ => Task.FromException(new InvalidOperationException("boom")), ex => faulted.TrySetResult(ex));
+        var captured = await faulted.Task.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        await Assert.That(captured).IsTypeOf<InvalidOperationException>();
+
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scope.Run(async ct =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                canceled.TrySetResult();
+                throw;
+            }
+        });
+        scope.Dispose();
+        await canceled.Task.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
     }
 }

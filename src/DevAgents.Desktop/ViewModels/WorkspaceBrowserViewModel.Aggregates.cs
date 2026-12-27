@@ -227,6 +227,92 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    private Task RefreshCatalogProjectTasksAsync(in Guid projectStateId, RepositoryIdentity project,
+        in CancellationToken cancellationToken)
+    {
+        var stateId = projectStateId;
+        var owner = WorkspaceNodes.FirstOrDefault(node => node.Available
+            && node.Preview?.Projects.Any(item =>
+                item.Project.Registration.ProjectStateId == stateId
+                && item.Project.Registration.Identity == project) == true);
+        if (owner is null)
+        {
+            RequestCatalogRefresh();
+            return Task.CompletedTask;
+        }
+
+        return RefreshCatalogProjectTasksAsync(owner.Path, stateId, project, cancellationToken);
+    }
+
+    private async Task RefreshCatalogProjectTasksAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        if (_taskService is null)
+        {
+            RequestCatalogRefresh();
+            return;
+        }
+
+        var node = WorkspaceNodes.FirstOrDefault(item => SameWorkspacePath(item.Path, root));
+        if (node?.Preview is not { } preview)
+        {
+            RequestCatalogRefresh();
+            return;
+        }
+
+        var index = -1;
+        for (var i = 0; i < preview.Projects.Count; i++)
+        {
+            var registration = preview.Projects[i].Project.Registration;
+            if (registration.ProjectStateId == projectStateId && registration.Identity == project)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            RequestCatalogRefresh();
+            return;
+        }
+
+        try
+        {
+            var taskView = await Task.Run(() => _taskService.ReadLocalInWorkspaceAsync(
+                root, projectStateId, project, cancellationToken), cancellationToken).ConfigureAwait(true);
+            if (cancellationToken.IsCancellationRequested || node.Preview is not { } currentPreview
+                || index >= currentPreview.Projects.Count)
+            {
+                return;
+            }
+
+            var existingProject = currentPreview.Projects[index];
+            if (existingProject.Project.Registration.ProjectStateId != projectStateId
+                || existingProject.Project.Registration.Identity != project)
+            {
+                return;
+            }
+
+            var updatedProjects = currentPreview.Projects.ToArray();
+            updatedProjects[index] = existingProject with
+            {
+                Tasks = taskView.Tasks.Select(item => item.Task).ToArray(),
+            };
+            node.Preview = currentPreview with { Projects = updatedProjects, };
+            RefreshAggregateScope();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Ignore cancellation when scope or window closes.
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
+            or ArgumentException)
+        {
+            RequestCatalogRefresh();
+        }
+    }
+
     private void RequestCatalogRefresh()
     {
         _catalogRequestVersion++;

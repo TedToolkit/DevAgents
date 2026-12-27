@@ -172,7 +172,6 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 _workspaceCancellation.Token);
             _isDiscovering = true;
             Publish();
-            var lastDiscoveryPublish = 0L;
             var progress = new DiscoveryProgress(checkout =>
             {
                 if (_discovered.Contains(checkout))
@@ -181,13 +180,6 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
                 }
 
                 _discovered = [.. _discovered.Where(item => item.RelativePath != checkout.RelativePath), checkout,];
-                var now = Environment.TickCount64;
-                if (now - lastDiscoveryPublish < 100)
-                {
-                    return;
-                }
-
-                lastDiscoveryPublish = now;
                 Publish();
             });
             if (remember || directory is not null)

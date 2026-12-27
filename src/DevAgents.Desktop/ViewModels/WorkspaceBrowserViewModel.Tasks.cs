@@ -500,11 +500,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         });
     }
 
+    private readonly HashSet<(Guid ProjectStateId, RepositoryIdentity Project)> _pendingWorkflowCatalogProjects = [];
+
     private DispatcherTimer? _workflowReloadTimer;
 
     private bool _pendingWorkflowProjectReload;
-
-    private bool _pendingWorkflowCatalogRefresh;
 
     [ObservableProperty]
     public partial string LiveWorkflowProgressText { get; set; } = "";
@@ -538,7 +538,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
             else if (IsAggregateScope)
             {
-                _pendingWorkflowCatalogRefresh = true;
+                _pendingWorkflowCatalogProjects.Add((args.ProjectStateId, args.Project));
                 ScheduleCoalescedWorkflowReload();
             }
         });
@@ -560,20 +560,18 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         _workflowReloadTimer?.Stop();
         var reloadProject = _pendingWorkflowProjectReload;
-        var refreshCatalog = _pendingWorkflowCatalogRefresh;
+        var catalogTargets = _pendingWorkflowCatalogProjects.ToArray();
         _pendingWorkflowProjectReload = false;
-        _pendingWorkflowCatalogRefresh = false;
+        _pendingWorkflowCatalogProjects.Clear();
         if (reloadProject)
         {
-            _ = LoadTaskDataAsync();
+            _backgroundScope.Run(_ => LoadTaskDataAsync());
         }
 
-        if (!refreshCatalog)
+        foreach (var (projectStateId, project) in catalogTargets)
         {
-            return;
+            _backgroundScope.Run(ct => RefreshCatalogProjectTasksAsync(projectStateId, project, ct));
         }
-
-        RequestCatalogRefresh();
     }
 
 #pragma warning disable RCS1231 // RelayCommand requires by-value parameter.
@@ -1805,7 +1803,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         foreach (var entry in entries)
         {
-            _ = PreloadEntryTasksAsync(entry, token);
+            _backgroundScope.Run(_ => PreloadEntryTasksAsync(entry, token));
         }
     }
 
@@ -1852,10 +1850,110 @@ internal sealed partial class WorkspaceBrowserViewModel
         var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
             string.Join(", ", request.Sources.Select(source => $"#{snapshots[source].Issue.Number}")))).ToArray();
         var stableTasks = RetainEquivalentRows(previous?.Tasks, result.Tasks, item => (item.Task.Id, item.Task.PreviewNumber),
-            ProjectContentJsonContext.Default.TaskOverview);
+            ProjectContentJsonContext.Default.TaskOverview, AreTaskOverviewsEquivalent);
         var stableRequests = RetainEquivalentRows(previous?.Requests, requests, item => item.Request.Id,
             ProjectContentJsonContext.Default.TaskPreparationItem);
         return new(stableTasks, stableRequests, snapshots, inventories);
+    }
+
+    private static bool AreTaskOverviewsEquivalent(TaskOverview old, TaskOverview current)
+    {
+        if (old.Status != current.Status
+            || old.CanQueue != current.CanQueue
+            || old.CanPause != current.CanPause
+            || old.CanCancel != current.CanCancel
+            || old.IsSample != current.IsSample
+            || old.IsRunning != current.IsRunning
+            || !string.Equals(old.Blocker, current.Blocker, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var a = old.Task;
+        var b = current.Task;
+        if (a.Id != b.Id
+            || a.PreviewNumber != b.PreviewNumber
+            || a.QueueOrder != b.QueueOrder
+            || a.LastControlAction != b.LastControlAction
+            || a.IsDone != b.IsDone
+            || a.IsArchived != b.IsArchived
+            || a.Revisions.Count != b.Revisions.Count
+            || (a.ControlHistory?.Count ?? 0) != (b.ControlHistory?.Count ?? 0)
+            || a.Current.Revision != b.Current.Revision
+            || !string.Equals(a.Current.Title, b.Current.Title, StringComparison.Ordinal)
+            || !string.Equals(a.Current.TargetBranch, b.Current.TargetBranch, StringComparison.Ordinal)
+            || (a.Current.ConfirmationItems?.Count ?? 0) != (b.Current.ConfirmationItems?.Count ?? 0))
+        {
+            return false;
+        }
+
+        var wra = a.WorkflowRevisions;
+        var wrb = b.WorkflowRevisions;
+        if ((wra?.Count ?? 0) != (wrb?.Count ?? 0))
+        {
+            return false;
+        }
+
+        if (wra is not { Count: > 0, })
+        {
+            return true;
+        }
+
+        var wa = wra[^1];
+        var wb = wrb![^1];
+        if (wa.Revision != wb.Revision
+            || wa.DefinitionRevision != wb.DefinitionRevision
+            || wa.Stages.Count != wb.Stages.Count
+            || wa.Slices.Count != wb.Slices.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < wa.Stages.Count; i++)
+        {
+            if (!AreStagesEquivalent(wa.Stages[i], wb.Stages[i]))
+            {
+                return false;
+            }
+        }
+
+        for (var i = 0; i < wa.Slices.Count; i++)
+        {
+            if (wa.Slices[i].Id != wb.Slices[i].Id || wa.Slices[i].Stages.Count != wb.Slices[i].Stages.Count)
+            {
+                return false;
+            }
+
+            for (var j = 0; j < wa.Slices[i].Stages.Count; j++)
+            {
+                if (!AreStagesEquivalent(wa.Slices[i].Stages[j], wb.Slices[i].Stages[j]))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool AreStagesEquivalent(TaskWorkflowStage a, TaskWorkflowStage b)
+    {
+        if (a.Id != b.Id || a.Kind != b.Kind || a.Attempts.Count != b.Attempts.Count)
+        {
+            return false;
+        }
+
+        if (a.Attempts.Count == 0)
+        {
+            return true;
+        }
+
+        var la = a.Attempts[^1];
+        var lb = b.Attempts[^1];
+        return la.Number == lb.Number
+            && la.State == lb.State
+            && la.FinishedAt == lb.FinishedAt
+            && string.Equals(la.Summary, lb.Summary, StringComparison.Ordinal);
     }
 
     private void ApplyTaskData(ProjectPageViewModel.TaskData data)
@@ -1864,12 +1962,22 @@ internal sealed partial class WorkspaceBrowserViewModel
         _requirementInventories = data.Inventories;
         OnPropertyChanged(nameof(TaskDetailSources));
         OnPropertyChanged(nameof(TaskDetailAcceptance));
-        if (ReferenceEquals(ProjectTasks, data.Tasks) && ReferenceEquals(PreparationRequests, data.Requests))
+        var tasks = data.Tasks;
+        if (_optimisticStartingTasks.Count > 0 && ProjectTasks.Count > 0)
+        {
+            tasks = tasks.Select(item =>
+                SelectionKey(item) is { } key && _optimisticStartingTasks.Contains(key)
+                && ProjectTasks.FirstOrDefault(existing => SelectionKey(existing) == key) is { } optimistic
+                    ? optimistic
+                    : item).ToArray();
+        }
+
+        if (ReferenceEquals(ProjectTasks, tasks) && ReferenceEquals(PreparationRequests, data.Requests))
         {
             return;
         }
 
-        RestoreTaskSelection(data.Tasks, data.Requests);
+        RestoreTaskSelection(tasks, data.Requests);
         OnPropertyChanged(nameof(PreparationDetail));
     }
 

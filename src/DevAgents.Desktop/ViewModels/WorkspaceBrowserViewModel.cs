@@ -25,7 +25,7 @@ using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
+internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDisposable
 {
     private readonly IWorkspaceService _workspace;
 
@@ -38,6 +38,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     private readonly IProjectObjectResolver? _projectObjectResolver;
 
     private readonly WorkspaceServiceOptions _workspaceOptions;
+
+    private readonly BackgroundOperationScope _backgroundScope = new();
 
     private readonly AvaloniaList<ObservedIssue> _aggregateIssueRows = [];
 
@@ -117,6 +119,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     }
 
     public event EventHandler? ContextChanging;
+
+    public void Dispose()
+    {
+        _backgroundScope.Dispose();
+        _catalogCancellation?.Dispose();
+        _taskPreloadCancellation?.Dispose();
+    }
 
     public event EventHandler? NavigationActivated;
 
@@ -939,6 +948,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
     public async Task MonitorAsync(CancellationToken cancellationToken)
     {
         _windowCancellation = cancellationToken;
+        _backgroundScope.Attach(cancellationToken);
         _running = true;
         _workspace.StateChanged += OnWorkspaceChanged;
         try
@@ -982,6 +992,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject
             _running = false;
             CancelTaskPreload();
             CancelCatalogRefresh();
+            _backgroundScope.Dispose();
             await _catalogRefreshTask.ConfigureAwait(true);
             await _settingsSave.ConfigureAwait(true);
             _ = await FlushIssueAnnotationsAsync().ConfigureAwait(true);

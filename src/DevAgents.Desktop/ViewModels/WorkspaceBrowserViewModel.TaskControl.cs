@@ -21,6 +21,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private readonly HashSet<TaskSelectionKey> _controllingTasks = [];
 
+    private readonly HashSet<TaskSelectionKey> _optimisticStartingTasks = [];
+
     internal TaskSelectionKey? SelectionKey(object row)
     {
         if (row is AggregateTaskItem aggregate)
@@ -218,6 +220,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         _controllingTasks.Add(key);
         if (action == TaskControlAction.Start && CurrentSettingsScope() == scope)
         {
+            _optimisticStartingTasks.Add(key);
             MarkTaskStartedLocally(key, isRunning: false);
             if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
             {
@@ -255,6 +258,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
+            _optimisticStartingTasks.Remove(key);
             try
             {
                 if (aggregate)
@@ -304,7 +308,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                         RefreshTaskStatusSummary();
                     }
 
-                    RequestCatalogRefresh();
+                    _backgroundScope.Run(ct => RefreshCatalogProjectTasksAsync(key.Root, key.ProjectStateId, key.Project, ct));
                 }
                 else if (ReferenceEquals(_activeProjectPage, page))
                 {
