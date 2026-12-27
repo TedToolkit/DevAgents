@@ -321,6 +321,10 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.ToggleActionDetails"] = Localization.Chat.ToggleActionDetails,
             ["Loc.Chat.FinishSessionTip"] = Localization.Chat.FinishSessionTip,
             ["Loc.Chat.AuditTargetBranch"] = Localization.Chat.AuditTargetBranch,
+            ["Loc.Chat.ExpandMessage"] = Localization.Chat.ExpandMessage,
+            ["Loc.Chat.ExpandMessageTip"] = Localization.Chat.ExpandMessageTip,
+            ["Loc.Chat.CopyMessage"] = Localization.Chat.CopyMessage,
+            ["Loc.Chat.CopiedMessage"] = Localization.Chat.CopiedMessage,
             ["Loc.Chat.SendMessageTip"] = DesktopShortcuts.FormatTooltip(
                 Localization.Chat.SendMessage,
                 DesktopShortcutId.SendChat,

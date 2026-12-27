@@ -65,6 +65,12 @@ internal sealed partial class WorkspaceViewModel
             PendingDecisions = snapshot.Pending.Select(ToDecisionItem).ToArray();
         }
 
+        if (ChatMessages.Count > 0 && CurrentConversationKey.IsValid
+            && !_chatStore.ActiveSessions.ContainsKey(CurrentConversationKey))
+        {
+            RefreshChatModesForCurrentScope();
+        }
+
         RefreshConversationPresentation();
     }
 

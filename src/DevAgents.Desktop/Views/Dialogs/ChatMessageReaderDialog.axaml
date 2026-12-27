@@ -1,0 +1,109 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             x:Class="DevAgents.Desktop.Views.ChatMessageReaderDialog"
+             Width="820"
+             MaxHeight="720"
+             KeyDown="DialogKeyDown">
+    <Border Background="{DynamicResource SurfacePanelBrush}"
+            BorderBrush="{DynamicResource BorderOutlineBrush}"
+            BorderThickness="1"
+            CornerRadius="8">
+        <Grid RowDefinitions="Auto,*,Auto">
+            <Border Grid.Row="0"
+                    BorderBrush="{DynamicResource BorderDividerBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="20,14">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <Border Grid.Column="0"
+                            Width="30" Height="30"
+                            CornerRadius="15"
+                            Background="{DynamicResource SurfaceInsetBrush}"
+                            BorderBrush="{DynamicResource BorderOutlineBrush}"
+                            BorderThickness="1"
+                            VerticalAlignment="Center">
+                        <Panel>
+                            <controls:RuntimeBrandLogo x:Name="BrandLogo"
+                                                       Width="16" Height="16"
+                                                       IsVisible="False" />
+                            <icons:MaterialIcon x:Name="HarnessIcon"
+                                                Kind="ShieldCheckOutline"
+                                                Width="16" Height="16"
+                                                Foreground="{DynamicResource AccentTextBrush}"
+                                                IsVisible="False" />
+                            <icons:MaterialIcon x:Name="DecisionIcon"
+                                                Kind="FileDocumentOutline"
+                                                Width="16" Height="16"
+                                                Foreground="{DynamicResource AccentTextBrush}"
+                                                IsVisible="False" />
+                            <icons:MaterialIcon x:Name="FallbackIcon"
+                                                Kind="RobotOutline"
+                                                Width="16" Height="16"
+                                                Foreground="{DynamicResource AccentTextBrush}"
+                                                IsVisible="True" />
+                        </Panel>
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock x:Name="HeaderTitle"
+                                   FontSize="15.5"
+                                   FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextHeadingBrush}" />
+                        <TextBlock x:Name="HeaderSubtitle"
+                                   Classes="muted"
+                                   FontSize="12"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button x:Name="CopyButton"
+                                Classes="breadcrumb"
+                                Click="CopyClicked"
+                                ToolTip.Tip="{DynamicResource Loc.Chat.CopyMessage}">
+                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <icons:MaterialIcon x:Name="CopyIcon" Kind="ContentCopy" Width="14" Height="14" />
+                                <TextBlock x:Name="CopyLabel" Text="{DynamicResource Loc.Chat.CopyMessage}" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="breadcrumb"
+                                Click="CloseClicked"
+                                ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
+                                AutomationProperties.Name="{DynamicResource Loc.Settings.CloseName}">
+                            <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="22,16">
+                <views:MarkdownDocumentView x:Name="ReaderMarkdownView" />
+            </ScrollViewer>
+
+            <Border x:Name="DecisionActionBar"
+                    Grid.Row="2"
+                    IsVisible="False"
+                    BorderBrush="{DynamicResource BorderDividerBrush}"
+                    BorderThickness="0,1,0,0"
+                    Background="{DynamicResource SurfaceRaisedBrush}"
+                    Padding="20,12">
+                <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="6">
+                    <Button x:Name="ApproveButton"
+                            Classes="primary"
+                            Content="{DynamicResource Loc.Chat.Approve}"
+                            Click="ApproveClicked" />
+                    <Button x:Name="RejectButton"
+                            Classes="danger"
+                            Content="{DynamicResource Loc.Chat.Reject}"
+                            Click="RejectClicked" />
+                    <Button x:Name="ReviseButton"
+                            Content="{DynamicResource Loc.Chat.Revise}"
+                            Click="ReviseClicked" />
+                </WrapPanel>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

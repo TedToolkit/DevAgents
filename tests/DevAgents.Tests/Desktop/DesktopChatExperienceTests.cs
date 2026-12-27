@@ -699,6 +699,73 @@ internal sealed class DesktopChatExperienceTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task LongMessageCollapsesOpensReaderDialogAndRestoresModeBadgeAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var shortAgent = DevAgents.Desktop.Models.ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Short reply."));
+            await Assert.That(shortAgent.IsLongMessage).IsFalse();
+            await Assert.That(double.IsPositiveInfinity(shortAgent.BodyMaxHeight)).IsTrue();
+
+            var longMarkdown = string.Join('\n', Enumerable.Range(1, 14).Select(i => $"- Finding {i}: evidence line"));
+            var longAgent = DevAgents.Desktop.Models.ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", longMarkdown, Runtime: RuntimeKind.Codex, ModelId: "gpt-5.4"));
+            await Assert.That(longAgent.IsLongMessage).IsTrue();
+            await Assert.That(longAgent.BodyMaxHeight).IsEqualTo(220d);
+
+            var longOwner = DevAgents.Desktop.Models.ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", longMarkdown));
+            await Assert.That(longOwner.IsLongMessage).IsFalse();
+
+            var msgDialog = new DevAgents.Desktop.Views.ChatMessageReaderDialog(longAgent);
+            msgDialog.ConfigureForHostSize(1200, 900);
+            await Assert.That(msgDialog.Width).IsEqualTo(880d);
+
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            using var viewModel = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new ChatModeRegistry());
+            await viewModel.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            viewModel.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            var scope = viewModel.ChatScope!;
+            chat.Messages =
+            [
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Audit", ModeId: ChatModeId.AuditBranch, IsPresetTrigger: true),
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", longMarkdown, ModeId: ChatModeId.AuditBranch),
+            ];
+            chat.Decision = new(
+                Guid.NewGuid(),
+                1,
+                scope,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Pending,
+                "Audit finding",
+                longMarkdown);
+
+            await viewModel.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(viewModel.SelectedChatMode?.Id).IsEqualTo(ChatModeId.AuditBranch);
+            await Assert.That(viewModel.ShowAuditBranchSelector).IsTrue();
+            await Assert.That(viewModel.ChatDecisions.Count).IsEqualTo(1);
+
+            var decisionDialog = new DevAgents.Desktop.Views.ChatMessageReaderDialog(viewModel.ChatDecisions[0]);
+            decisionDialog.ConfigureForHostSize(1200, 900);
+            await Assert.That(decisionDialog.Width).IsEqualTo(880d);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()

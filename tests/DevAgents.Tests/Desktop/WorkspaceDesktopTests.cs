@@ -248,8 +248,8 @@ internal sealed class WorkspaceDesktopTests
                 var approve = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ApproveDecisionButton");
                 var revise = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ReviseDecisionButton");
                 await Assert.That(approve.IsVisible && approve.IsEnabled).IsTrue();
-                await Assert.That(window.GetVisualDescendants().OfType<SelectableTextBlock>()
-                    .Any(preview => preview.Name == "DecisionMarkdownPreview" && preview.Text == decision.Markdown)).IsTrue();
+                await Assert.That(window.GetVisualDescendants().OfType<MarkdownDocumentView>()
+                    .Any(preview => preview.Name == "DecisionMarkdownPreview" && preview.Markdown == decision.Markdown)).IsTrue();
                 revise.Command!.Execute(revise.CommandParameter);
                 model.Prompt = "Add a test.";
                 await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);

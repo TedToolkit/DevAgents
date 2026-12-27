@@ -235,6 +235,22 @@ internal sealed record ChatMessageItem(
         }
     }
 
+    public bool IsLongMessage
+    {
+        get
+        {
+            return IsAgent && IsLongMarkdown(Message.Text);
+        }
+    }
+
+    public double BodyMaxHeight
+    {
+        get
+        {
+            return IsLongMessage ? 220 : double.PositiveInfinity;
+        }
+    }
+
     internal static ChatMessageItem FromMessage(
         ChatMessage message,
         bool isPendingOptimistic = false,
@@ -326,5 +342,29 @@ internal sealed record ChatMessageItem(
         }
 
         return items;
+    }
+
+    private static bool IsLongMarkdown(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        if (text.Length >= 480)
+        {
+            return true;
+        }
+
+        var lineBreaks = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\n' && ++lineBreaks >= 9)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

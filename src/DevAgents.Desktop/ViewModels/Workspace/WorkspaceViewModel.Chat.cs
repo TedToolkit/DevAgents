@@ -673,6 +673,12 @@ internal sealed partial class WorkspaceViewModel
                 ChatDecisions = decisions.Select(ToDecisionItem).ToArray();
             }
 
+            if (ChatMessages.Count > 0 && CurrentConversationKey.IsValid
+                && !_chatStore.ActiveSessions.ContainsKey(CurrentConversationKey))
+            {
+                RefreshChatModesForCurrentScope();
+            }
+
             RefreshConversationPresentation();
         }
 

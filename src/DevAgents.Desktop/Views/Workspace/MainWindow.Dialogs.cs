@@ -40,6 +40,38 @@ internal sealed partial class MainWindow
         await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
     }
 
+    private void ExpandChatMessageClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatMessageItem item, })
+        {
+            return;
+        }
+
+        var dialog = new ChatMessageReaderDialog(item);
+        dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
+        dialog.CloseRequested += (_, _) => _dialogs.DismissDialog();
+        ShowOverlay(dialog);
+    }
+
+    private void ExpandChatDecisionClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatDecisionItem item, }
+            || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        var decision = item.Decision;
+        var dialog = new ChatMessageReaderDialog(
+            item,
+            onApprove: () => viewModel.ApproveDecisionCommand.Execute(decision),
+            onReject: () => viewModel.RejectDecisionCommand.Execute(decision),
+            onRevise: () => viewModel.ReviseDecisionCommand.Execute(decision));
+        dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
+        dialog.CloseRequested += (_, _) => _dialogs.DismissDialog();
+        ShowOverlay(dialog);
+    }
+
     private async void OpenFolderClicked(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel)
