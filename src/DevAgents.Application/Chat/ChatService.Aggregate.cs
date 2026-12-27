@@ -29,13 +29,19 @@ internal sealed partial class ChatService
     public async Task<AggregateChatSnapshot> ClearAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
+        IReadOnlyList<AgentSessionRef> sessionsToArchive = Array.Empty<AgentSessionRef>();
         var claim = await store.ClaimAggregateAsync(scope, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
-            await claim.WriteAsync(claim.Data with { VisibleFrom = claim.Data.Messages.Count, }, cancellationToken)
-                .ConfigureAwait(false);
+            sessionsToArchive = AgentSessionRef.FromMessages(claim.Data.VisibleMessages, store.GetAggregateWorkingDirectory());
+            if (claim.Data.VisibleFrom != claim.Data.Messages.Count)
+            {
+                await claim.WriteAsync(claim.Data with { VisibleFrom = claim.Data.Messages.Count, }, cancellationToken)
+                    .ConfigureAwait(false);
+            }
         }
 
+        await agents.ArchiveSessionsAsync(sessionsToArchive, CancellationToken.None).ConfigureAwait(false);
         return await ReadAggregateAsync(scope, cancellationToken).ConfigureAwait(false);
     }
 
@@ -138,11 +144,13 @@ internal sealed partial class ChatService
         var prompt = ChatPromptBuilder.BuildAggregatePrompt(scope, context, history, outputLanguage, mode, availableModes);
         await workspace.CheckAggregateChatTextAsync(prompt, cancellationToken).ConfigureAwait(false);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(settingsScope, AgentRole.Chat);
-        var result = await agents.AnalyzeAsync(store.GetAggregateWorkingDirectory(), prompt, null,
+        var workingDirectory = store.GetAggregateWorkingDirectory();
+        var result = await agents.AnalyzeAsync(workingDirectory, prompt, null,
             ChatReplySchema.CreateSchema(), null,
             cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment).ConfigureAwait(false);
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
         {
+            await agents.ArchiveSessionAsync(result, workingDirectory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidOperationException("The interactive runtime did not return a complete response.");
         }
 
@@ -151,7 +159,8 @@ internal sealed partial class ChatService
         await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);
         await AppendAggregateAsync(claim, Message("Agent", replyText, result.RunId, questions,
             modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
-            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage), cancellationToken).ConfigureAwait(false);
+            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static Task AppendAggregateAsync(IAggregateChatClaim claim, ChatMessage message, in CancellationToken cancellationToken)

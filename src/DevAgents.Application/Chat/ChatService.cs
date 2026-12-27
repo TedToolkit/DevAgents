@@ -188,7 +188,9 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             : $"{issue.Reference} Issue Definition revision {definition.Version}. {issue.AnalysisState}.\n"
                 + definition.Objective + "\n" + string.Join('\n', definition.OpenQuestions);
         await workspace.CheckChatTextAsync(context, summary, cancellationToken).ConfigureAwait(false);
-        await AppendAsync(claim, context, Message("Issue Analyst", summary, definition?.Provenance.RunId, modeId: owner.ModeId),
+        await AppendAsync(claim, context, Message("Issue Analyst", summary, definition?.Provenance.RunId, modeId: owner.ModeId,
+                runtime: definition?.Provenance.Runtime, modelId: definition?.Provenance.ModelId,
+                sessionId: definition?.Provenance.SessionId),
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -235,6 +237,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             .ConfigureAwait(false);
         if (current.Digest != evidence.Digest)
         {
+            await agents.ArchiveSessionAsync(run, evidence.Project.Directory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidOperationException("The Issue authoring context changed. Retry the request.");
         }
 
@@ -246,13 +249,16 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
                 || IssueIntake.Revision(observed, context.Project.RepositoryId)
                     != IssueIntake.Revision(duplicate, context.Project.RepositoryId))
             {
+                await agents.ArchiveSessionAsync(run, evidence.Project.Directory, CancellationToken.None).ConfigureAwait(false);
                 throw new InvalidDataException("The suggested existing Issue is unverified.");
             }
 
             await AddReuseAsync(claim, context, current, objective, id, revision, owner.Id, prior, duplicate, run.RunId,
                     cancellationToken)
                 .ConfigureAwait(false);
-            await AppendAsync(claim, context, Message("Issue Author", "An existing Issue covers the objective.", run.RunId),
+            await AppendAsync(claim, context, Message("Issue Author", "An existing Issue covers the objective.", run.RunId,
+                    modeId: owner.ModeId, runtime: run.Runtime, modelId: run.ModelId, reasoningEffort: run.ReasoningEffort,
+                    tokenUsage: run.TokenUsage, sessionId: run.SessionId),
                     cancellationToken)
                 .ConfigureAwait(false);
             return;
@@ -270,7 +276,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             .ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Issue Author", "The Issue draft is ready for owner review.", run.RunId,
                 modeId: owner.ModeId, runtime: run.Runtime, modelId: run.ModelId, reasoningEffort: run.ReasoningEffort,
-                tokenUsage: run.TokenUsage), cancellationToken)
+                tokenUsage: run.TokenUsage, sessionId: run.SessionId), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -295,7 +301,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             .ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Planner", "The revised Task definition is ready for owner review.", draft.Attempt.RunId,
             modeId: owner.ModeId, runtime: draft.Attempt.Runtime, modelId: draft.Attempt.ModelId,
-            reasoningEffort: draft.Attempt.ReasoningEffort), cancellationToken).ConfigureAwait(false);
+            reasoningEffort: draft.Attempt.ReasoningEffort, sessionId: draft.Attempt.SessionId), cancellationToken).ConfigureAwait(false);
     }
 
     private DevAgents.Agents.ResolvedOutputLanguage ResolveChatLanguage()
@@ -308,10 +314,10 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private ChatMessage Message(string author, string text, string? runId = null, IReadOnlyList<ChatQuestion>? questions = null,
         ChatActionEvent? actionEvent = null, ChatModeId? modeId = null, ChatModeSwitchSuggestion? suggestedModeSwitch = null,
         bool isPresetTrigger = false, RuntimeKind? runtime = null, string? modelId = null, string? reasoningEffort = null,
-        AgentTokenUsage? tokenUsage = null)
+        AgentTokenUsage? tokenUsage = null, string? sessionId = null)
     {
         return new(Guid.NewGuid(), time.GetUtcNow(), author, text, runId, questions, actionEvent, modeId,
-            suggestedModeSwitch, isPresetTrigger, runtime, modelId, reasoningEffort, tokenUsage);
+            suggestedModeSwitch, isPresetTrigger, runtime, modelId, reasoningEffort, tokenUsage, sessionId);
     }
 
     private static string RecentHistory(IChatProjectClaim claim, ChatContext scope)

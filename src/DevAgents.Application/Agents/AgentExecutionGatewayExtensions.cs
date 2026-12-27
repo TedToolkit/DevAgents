@@ -76,4 +76,58 @@ public static class AgentExecutionGatewayExtensions
                 ArchiveSessionAfterCompletion: archiveSessionAfterCompletion),
             cancellationToken);
     }
+
+#pragma warning disable RCS1231 // Delegates directly to async gateway without breaking optional named parameters.
+    public static Task ArchiveSessionAsync(
+        this IAgentExecutionGateway gateway,
+        AgentRunResult? result,
+        string? workingDirectory,
+        CancellationToken cancellationToken,
+        string? profileDirectory = null)
+#pragma warning restore RCS1231
+    {
+        ArgumentNullException.ThrowIfNull(gateway);
+        return AgentSessionRef.TryCreate(result, workingDirectory, profileDirectory) is { } session
+            ? gateway.ArchiveSessionsAsync([session,], cancellationToken)
+            : Task.CompletedTask;
+    }
+
+    public static async Task ArchiveSessionsAsync(
+        this IAgentExecutionGateway gateway,
+        IEnumerable<AgentSessionRef> sessions,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(gateway);
+        ArgumentNullException.ThrowIfNull(sessions);
+
+        var seen = new HashSet<AgentSessionRef>();
+        foreach (var session in sessions)
+        {
+            if (!session.IsValid)
+            {
+                continue;
+            }
+
+            var normalized = session with { SessionId = session.SessionId.Trim(), };
+            if (!seen.Add(normalized))
+            {
+                continue;
+            }
+
+            try
+            {
+                await gateway.ArchiveSessionAsync(
+                    normalized.Runtime,
+                    normalized.SessionId,
+                    normalized.WorkingDirectory,
+                    normalized.ProfileDirectory,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException
+                or UnauthorizedAccessException or OperationCanceledException)
+            {
+                // Best-effort archive cleanup so one failing runtime never blocks remaining sessions or local cleanup.
+            }
+        }
+    }
 }

@@ -34,7 +34,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             ResolvedOutputLanguage outputLanguage,
             string wipPatchPath,
             string? initialFailureDigest,
-            List<(RuntimeKind Runtime, string SessionId, string WorkingDirectory)> trackedSessions,
+            AgentSessionArchiveScope sessionScope,
             CancellationToken cancellationToken)
     {
         var reworkRound = 0;
@@ -108,11 +108,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 if (updatedImplStage is { Attempts.Count: > 0, })
                 {
                     var latestSliceAttempt = updatedImplStage.Attempts[^1];
-                    if (latestSliceAttempt.Runtime is { } sliceRuntime
-                        && !string.IsNullOrWhiteSpace(latestSliceAttempt.SessionId))
-                    {
-                        trackedSessions.Add((sliceRuntime, latestSliceAttempt.SessionId, worktree.WorktreePath));
-                    }
+                    sessionScope.Track(latestSliceAttempt.Runtime, latestSliceAttempt.SessionId, worktree.WorktreePath);
                 }
 
                 if (!sliceSucceeded)

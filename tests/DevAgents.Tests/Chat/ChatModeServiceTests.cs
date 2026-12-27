@@ -215,7 +215,8 @@ internal sealed class ChatModeServiceTests
             Runtime: RuntimeKind.Gemini,
             ModelId: "gemini-2.5-pro",
             ReasoningEffort: "high",
-            TokenUsage: new(120, 45, TotalTokens: 165));
+            TokenUsage: new(120, 45, TotalTokens: 165),
+            SessionId: "sess-42");
         var json = JsonSerializer.Serialize([modern,], ChatJsonContext.Default.ChatMessageArray);
         var roundTrip = JsonSerializer.Deserialize(json, ChatJsonContext.Default.ChatMessageArray);
         await Assert.That(roundTrip).IsNotNull();
@@ -226,6 +227,7 @@ internal sealed class ChatModeServiceTests
         await Assert.That(roundTrip[0].ModelId).IsEqualTo("gemini-2.5-pro");
         await Assert.That(roundTrip[0].ReasoningEffort).IsEqualTo("high");
         await Assert.That(roundTrip[0].TokenUsage?.EffectiveTotal).IsEqualTo(165);
+        await Assert.That(roundTrip[0].SessionId).IsEqualTo("sess-42");
 
         const string legacyJson = """
             [
@@ -241,6 +243,180 @@ internal sealed class ChatModeServiceTests
         await Assert.That(legacy).IsNotNull();
         await Assert.That(legacy![0].ModeId).IsNull();
         await Assert.That(legacy[0].SuggestedModeSwitch).IsNull();
+        await Assert.That(legacy[0].SessionId).IsNull();
+    }
+
+    [Test]
+    public async Task ClosingProjectChatArchivesPersistedSessionsWithoutCrossScopeLeakAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var stateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var scopeA = new ChatContext(stateId, project, Tab: ChatTabKind.Issues);
+        var scopeB = new ChatContext(stateId, project, Tab: ChatTabKind.Tasks);
+
+        var sessionIds = new Queue<string>(["chat-sess-1", "chat-sess-2", "chat-sess-1", "chat-sess-other",]);
+        var runtimeFixture = new RuntimeFixture()
+        {
+            RunHook = (_, _) =>
+            {
+                var nextSessionId = sessionIds.Dequeue();
+                const string payload = """{"reply":"Checked.","questions":[],"suggestedModeSwitch":null}""";
+                return Task.FromResult(new AgentRunResult(
+                    RuntimeKind.Codex, "model-a", "high", nextSessionId, $"run-{nextSessionId}",
+                    AgentRunStatus.Completed, false, payload, [], null));
+            },
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
+        var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
+        var managedIssues = new FileManagedIssueRepository();
+        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        var chatRoot = Path.Combine(workspace.Root, "chatstate");
+
+        var chat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(chatRoot),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new FailingPublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
+
+        await chat.SendModeAsync(scopeA, ChatModeId.Ask, "First turn", null, null, CancellationToken.None).ConfigureAwait(false);
+        await chat.SendModeAsync(scopeA, ChatModeId.Ask, "Second turn", null, null, CancellationToken.None).ConfigureAwait(false);
+        var snapA = await chat.SendModeAsync(scopeA, ChatModeId.Ask, "Third turn", null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+        var snapB = await chat.SendModeAsync(scopeB, ChatModeId.Ask, "Other tab turn", null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await Assert.That(snapA.Messages.Count(m => m.SessionId is not null)).IsEqualTo(3);
+        await Assert.That(snapB.Messages[^1].SessionId).IsEqualTo("chat-sess-other");
+
+        await chat.ClearAsync(scopeA, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(runtimeFixture.ArchivedSessions).IsEquivalentTo(["chat-sess-1", "chat-sess-2",]);
+
+        await chat.ClearAsync(scopeA, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(runtimeFixture.ArchivedSessions.Count).IsEqualTo(2);
+
+        var restartedChat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(chatRoot),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new FailingPublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
+        await restartedChat.ClearAsync(scopeB, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(runtimeFixture.ArchivedSessions).IsEquivalentTo(["chat-sess-1", "chat-sess-2", "chat-sess-other",]);
+    }
+
+    [Test]
+    public async Task ClosingAggregateChatArchivesTrackedSessionsAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        await workspace.RegisterAsync().ConfigureAwait(false);
+        var aggregateScope = new AggregateChatScope(workspace.Root);
+
+        var runtimeFixture = new RuntimeFixture()
+        {
+            Result = new(
+                RuntimeKind.Codex, "model-a", "high", "agg-sess-1", "agg-run-1",
+                AgentRunStatus.Completed, false, """{"reply":"Aggregate answer.","questions":[],"suggestedModeSwitch":null}""",
+                [], null),
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
+        var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
+        var managedIssues = new FileManagedIssueRepository();
+        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        var chatRoot = Path.Combine(workspace.Root, "chatstate");
+
+        var chat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(chatRoot),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new FailingPublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService));
+
+        var snapshot = await chat.SendAggregateModeAsync(aggregateScope, ChatModeId.Ask, "Check aggregate", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(snapshot.Messages[^1].SessionId).IsEqualTo("agg-sess-1");
+
+        await chat.ClearAggregateAsync(aggregateScope, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(runtimeFixture.ArchivedSessions).IsEquivalentTo(["agg-sess-1",]);
+
+        await chat.ClearAggregateAsync(aggregateScope, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(runtimeFixture.ArchivedSessions.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task AgentSessionArchiveScopeDeduplicatesAndResistsSingleFailureAsync()
+    {
+        var gateway = new ResilientArchiveGateway();
+        var scope = new AgentSessionArchiveScope(gateway);
+        await using (scope.ConfigureAwait(false))
+        {
+            scope.Track(RuntimeKind.Codex, "ok-sess-1", "C:/repo");
+            scope.Track(RuntimeKind.Codex, " ok-sess-1 ", "C:/repo");
+            scope.Track(RuntimeKind.Codex, "fail-sess", "C:/repo");
+            scope.Track(RuntimeKind.Codex, "   ", "C:/repo");
+            scope.Track(RuntimeKind.ClaudeCode, "ok-sess-2", "C:/repo");
+            scope.Track(new AgentRunResult(RuntimeKind.Gemini, null, null, null, null,
+                AgentRunStatus.Completed, false, "ok", [], null), "C:/repo");
+        }
+
+        await Assert.That(gateway.Archived).IsEquivalentTo(
+        [
+            (RuntimeKind.Codex, "ok-sess-1"),
+            (RuntimeKind.ClaudeCode, "ok-sess-2"),
+        ]);
+    }
+
+    private sealed class ResilientArchiveGateway : IAgentExecutionGateway
+    {
+        public List<(RuntimeKind Runtime, string SessionId)> Archived { get; } = [];
+
+        public bool InteractiveBusy
+        {
+            get
+            {
+                return false;
+            }
+        }
+
+        public Task<AgentRunResult> ExecuteAsync(AgentExecutionRequest request, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ArchiveSessionAsync(
+            RuntimeKind runtime, string sessionId, string workingDirectory, string? profileDirectory,
+            CancellationToken cancellationToken)
+        {
+            if (sessionId == "fail-sess")
+            {
+                throw new IOException("Simulated archive failure.");
+            }
+
+            Archived.Add((runtime, sessionId));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class InMemoryActivityStore : IAgentActivityStore

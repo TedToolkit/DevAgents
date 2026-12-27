@@ -229,6 +229,7 @@ internal sealed partial class ChatService
         var response = result.FinalResponse;
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(response))
         {
+            await agents.ArchiveSessionAsync(result, evidence.Project.Directory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidOperationException("The interactive runtime did not return a complete response.");
         }
 
@@ -237,7 +238,8 @@ internal sealed partial class ChatService
         await workspace.CheckChatTextAsync(context, replyText, cancellationToken).ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Agent", replyText, result.RunId, questions,
             modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
-            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage), cancellationToken).ConfigureAwait(false);
+            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId),
+            cancellationToken).ConfigureAwait(false);
         await AgentActivityPublisher.TryPublishAsync(
             activity,
             AgentActivityRole.Architect,

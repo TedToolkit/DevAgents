@@ -55,10 +55,13 @@ internal sealed partial class ChatService
     {
         context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         RequireContext(context);
+        var location = TaskPreparationService.ProjectLocation(workspace.State, context.Project);
+        IReadOnlyList<AgentSessionRef> sessionsToArchive = Array.Empty<AgentSessionRef>();
         var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             RequireContext(context);
+            sessionsToArchive = AgentSessionRef.FromMessages(claim.Data.Conversation(context), location.Checkout);
             var cleared = claim.Data.ClearConversation(context);
             if (!ReferenceEquals(cleared, claim.Data))
             {
@@ -67,6 +70,7 @@ internal sealed partial class ChatService
             }
         }
 
+        await agents.ArchiveSessionsAsync(sessionsToArchive, CancellationToken.None).ConfigureAwait(false);
         return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 

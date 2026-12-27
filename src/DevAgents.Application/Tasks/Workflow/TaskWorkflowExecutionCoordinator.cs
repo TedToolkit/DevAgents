@@ -424,9 +424,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             string? replanDiffStat = null;
             string? pendingReviewFindings = null;
             string? reviewSessionId = null;
-            var trackedSessions = new List<(RuntimeKind Runtime, string SessionId, string WorkingDirectory)>();
-
-            try
+            var sessionScope = new AgentSessionArchiveScope(_agents);
+            await using (sessionScope.ConfigureAwait(false))
             {
                 while (true)
                 {
@@ -467,7 +466,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         await ExecuteSlicesAndVerificationAsync(
                             location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
                             task, workflow, profile, setup, contextMap, outputLanguage, wipPatchPath,
-                            pendingReviewFindings, trackedSessions, token)
+                            pendingReviewFindings, sessionScope, token)
                             .ConfigureAwait(false);
                     pendingReviewFindings = null;
                     task = afterVerifyTask;
@@ -506,10 +505,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         {
                             reviewSessionId = nextReviewSessionId;
                             var revRuntime = reviewStage.Attempts.Count > 0 ? reviewStage.Attempts[^1].Runtime : null;
-                            if (revRuntime is { } r)
-                            {
-                                trackedSessions.Add((r, nextReviewSessionId, worktree.WorktreePath));
-                            }
+                            sessionScope.Track(revRuntime, nextReviewSessionId, worktree.WorktreePath);
                         }
 
                         if (reviewOutcome.Action == ReviewRouteAction.SliceRework)
@@ -562,14 +558,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     }
 
                     return;
-                }
-            }
-            finally
-            {
-                foreach (var (sessionRuntime, sessionId, sessionDir) in trackedSessions.Distinct())
-                {
-                    await _agents.ArchiveSessionAsync(
-                        sessionRuntime, sessionId, sessionDir, null, CancellationToken.None).ConfigureAwait(false);
                 }
             }
         }
