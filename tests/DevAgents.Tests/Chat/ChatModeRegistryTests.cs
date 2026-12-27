@@ -26,7 +26,14 @@ internal sealed class ChatModeRegistryTests
 
         var issuesModes = registry.GetModes(new(workspaceId, _githubProject, Tab: ChatTabKind.Issues));
         await Assert.That(issuesModes.Select(item => item.Id).ToArray())
-            .IsEquivalentTo([ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.DraftIssue,]);
+            .IsEquivalentTo(
+            [
+                ChatModeId.Ask,
+                ChatModeId.RecentDigest,
+                ChatModeId.BacklogTriage,
+                ChatModeId.DraftIssue,
+                ChatModeId.AuditBranch,
+            ]);
         await Assert.That(registry.ResolveDefault(new ChatContext(workspaceId, _githubProject, Tab: ChatTabKind.Issues)).Id)
             .IsEqualTo(ChatModeId.Ask);
 

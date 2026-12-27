@@ -178,7 +178,7 @@ internal sealed class CommandLineApplicationTests
         }
 
         public Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
-            int? expectedRevision, CancellationToken cancellationToken)
+            int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null)
         {
             return SendAsync(context, text ?? "", ChatIntent.Discuss, proposalId, expectedRevision, cancellationToken);
         }

@@ -441,7 +441,14 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.ShowChatSessionLauncher).IsTrue();
             await Assert.That(model.IsChatSessionActive).IsFalse();
             await Assert.That(model.AvailableChatModes.Select(item => item.Id).ToArray())
-                .IsEquivalentTo([ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.Ask, ChatModeId.DraftIssue,]);
+                .IsEquivalentTo(
+                [
+                    ChatModeId.RecentDigest,
+                    ChatModeId.BacklogTriage,
+                    ChatModeId.Ask,
+                    ChatModeId.DraftIssue,
+                    ChatModeId.AuditBranch,
+                ]);
             await Assert.That(model.AvailableChatModes.All(item => !string.IsNullOrWhiteSpace(item.TrailingIconTooltip))).IsTrue();
             await Assert.That(model.CanSendChat).IsFalse();
 
@@ -570,6 +577,69 @@ internal sealed class DesktopChatExperienceTests
             await singleModeModel.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
             await Assert.That(singleModeModel.ShowCloseChatSessionButton).IsTrue();
             await Assert.That(singleModeModel.CanCloseChatSession).IsTrue();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task AuditBranchModeOpensSelectorAndForwardsTargetBranchAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            using var viewModel = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new DevAgents.Application.Chat.ChatModeRegistry());
+            await viewModel.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            viewModel.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            await viewModel.StartChatSessionCommand.ExecuteAsync(ChatModeId.AuditBranch).ConfigureAwait(true);
+            await Assert.That(chat.SentMode).IsNull();
+            await Assert.That(viewModel.IsChatSessionActive).IsTrue();
+            await Assert.That(viewModel.ShowAuditBranchSelector).IsTrue();
+            await Assert.That(viewModel.CanSendChat).IsTrue();
+
+            viewModel.SelectedAuditBranch = "release/2.0";
+            await viewModel.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.SentMode).IsEqualTo(ChatModeId.AuditBranch);
+            await Assert.That(chat.SentTargetBranch).IsEqualTo("release/2.0");
+
+            var project = fixture.Service.State.Projects.Single().Registration;
+            var context = new ChatContext(project.ProjectStateId, project.Identity, Tab: ChatTabKind.Issues);
+            var simulatedDecision = new ChatDecision(
+                Guid.NewGuid(),
+                1,
+                context,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Completed,
+                "Simulated item",
+                "Body",
+                Issue: new NativeIssue(
+                    900001,
+                    900001,
+                    "Simulated item",
+                    "Body",
+                    new Uri("https://dry-run.devagents.local/simulated-issues/900001"),
+                    "open",
+                    null,
+                    [],
+                    [],
+                    null,
+                    DateTimeOffset.UtcNow,
+                    new NativeAccount(0, "dry-run")));
+            var item = new DevAgents.Desktop.Models.ChatDecisionItem(simulatedDecision, "owner/repo");
+            await Assert.That(item.IsSimulatedIssue).IsTrue();
+            await Assert.That(item.ShowOpenOnGitHub).IsFalse();
+            await Assert.That(item.ShowIssueUrl).IsFalse();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
