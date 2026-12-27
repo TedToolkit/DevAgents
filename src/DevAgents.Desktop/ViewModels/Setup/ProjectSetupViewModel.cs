@@ -287,10 +287,13 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
         {
             if (setup is not null)
             {
-                _fullSetupConfiguration = setup.Configuration;
                 RefreshSetupBranches(nextDefaultBranch, setup);
-                _backgroundScope.Run(_ => RefreshNonDefaultSetupBranchAsync(
-                    project.Registration.Identity, SelectedSetupBranch, project.Diagnostic));
+                if (!_setupDirty && _setupSave.IsCompleted)
+                {
+                    _fullSetupConfiguration = setup.Configuration;
+                    _backgroundScope.Run(_ => RefreshNonDefaultSetupBranchAsync(
+                        project.Registration.Identity, SelectedSetupBranch, project.Diagnostic));
+                }
             }
 
             return;
@@ -366,11 +369,13 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
     {
         var version = ++_setupBranchLoadVersion;
         var generation = _getWorkspaceGeneration();
+        var saveGeneration = _setupSaveGeneration;
         try
         {
             var observation = await _workspace.InspectProjectSetupBranchAsync(identity, branch, CancellationToken.None)
                 .ConfigureAwait(true);
             if (version != _setupBranchLoadVersion || generation != _getWorkspaceGeneration()
+                || saveGeneration != _setupSaveGeneration || _setupDirty || !_setupSave.IsCompleted
                 || _getSelectedProject() is not { } current || current.Registration.Identity != identity
                 || !string.Equals(SelectedSetupBranch, branch, StringComparison.Ordinal))
             {
@@ -386,7 +391,11 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
         }
     }
 
-    private void ApplySetupObservation(ProjectSetupObservation? setup, string? projectDiagnostic, bool forceFormUpdate)
+    private void ApplySetupObservation(
+        ProjectSetupObservation? setup,
+        string? projectDiagnostic,
+        bool forceFormUpdate,
+        bool allowDuringSave = false)
     {
         var defaultBranch = setup?.DefaultBranch
             ?? (string.IsNullOrWhiteSpace(DefaultBranchName)
@@ -430,10 +439,15 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
             }
 
             var fullConfig = setup?.Configuration ?? ProjectSetupConfiguration.Empty;
-            _fullSetupConfiguration = fullConfig;
+            var shouldUpdateForm = forceFormUpdate || (!_setupDirty && (allowDuringSave || _setupSave.IsCompleted));
+            if (shouldUpdateForm)
+            {
+                _fullSetupConfiguration = fullConfig;
+            }
+
             RefreshSetupBranches(defaultBranch, setup);
 
-            if (forceFormUpdate || !_setupDirty)
+            if (shouldUpdateForm)
             {
                 var canInherit = !string.IsNullOrWhiteSpace(activeBranch)
                     && !string.IsNullOrWhiteSpace(defaultBranch)
@@ -626,7 +640,7 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
             if (_getSelectedProject() is { } current && current.Registration.Identity == identity
                 && string.Equals(SelectedSetupBranch, updated.Branch, StringComparison.Ordinal))
             {
-                ApplySetupObservation(updated, current.Diagnostic, forceFormUpdate: false);
+                ApplySetupObservation(updated, current.Diagnostic, forceFormUpdate: false, allowDuringSave: true);
             }
 
             SetupStatusMessage = "";
