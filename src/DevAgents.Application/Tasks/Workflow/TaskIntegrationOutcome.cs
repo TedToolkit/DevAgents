@@ -17,7 +17,8 @@ internal sealed record TaskIntegrationOutcome(
     IReadOnlyList<string>? ConflictingFiles = null,
     string? FailureDigest = null,
     string? UpstreamSummary = null,
-    string? UpstreamDiff = null)
+    string? UpstreamDiff = null,
+    bool DeferredWaitingForChecks = false)
 {
     public static TaskIntegrationOutcome Done()
     {
@@ -27,6 +28,11 @@ internal sealed record TaskIntegrationOutcome(
     public static TaskIntegrationOutcome Escalated()
     {
         return new(false);
+    }
+
+    public static TaskIntegrationOutcome Deferred()
+    {
+        return new(Completed: false, DeferredWaitingForChecks: true);
     }
 
     public static TaskIntegrationOutcome BounceBack(

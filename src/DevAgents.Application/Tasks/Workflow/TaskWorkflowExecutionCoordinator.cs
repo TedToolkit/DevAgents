@@ -97,7 +97,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         IAgentActivityService? activity = null,
         ITaskDeliveryPublisher? deliveryPublisher = null,
         RuntimeService? runtime = null,
-        TimeSpan? deliveryCheckPollInterval = null)
+        TimeSpan? deliveryCheckPollInterval = null,
+        TimeSpan? deliveryMaxCiGateWait = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(store);
@@ -124,7 +125,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         _stateStore = new(store, time, RaiseStateChanged);
         _gatekeeper = new(
             workspace, worktrees, verifier, deliveryPublisher, _stateStore, time, logger,
-            RaiseStateChanged, PublishActivityAsync, deliveryCheckPollInterval);
+            RaiseStateChanged, PublishActivityAsync, deliveryCheckPollInterval, deliveryMaxCiGateWait);
         _deliveryExecutor = new(
             workspace, worktrees, deliveryPublisher, _stateStore, _gatekeeper, time, logger,
             RaiseStateChanged, PublishActivityAsync);
@@ -266,7 +267,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 #pragma warning restore RCS1231
     {
         return _deliveryExecutor.ReconcileOpenPullRequestsAsync(
-            projectStateId, project, checkout, _store, cancellationToken);
+            projectStateId, project, checkout, _store,
+            taskId => _active.ContainsKey((projectStateId, taskId)),
+            cancellationToken);
     }
 
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
@@ -444,6 +447,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             string? replanReviewFindings = null;
             string? replanDiffStat = null;
             string? pendingReviewFindings = null;
+            string? ownerGuidance = null;
             string? reviewSessionId = null;
             var trackedSessions = new List<(RuntimeKind Runtime, string SessionId, string WorkingDirectory)>();
 
@@ -456,6 +460,28 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     // 2. Ensure active TaskWorkflowRevision matches current DefinitionRevision.
                     var workflow = await _stateStore.EnsureActiveWorkflowRevisionAsync(
                         projectStateId, project, checkout, task, inferredProfile, token).ConfigureAwait(false);
+
+                    var (guidanceStageKind, extractedGuidance) = ExtractPendingHumanGuidance(workflow);
+                    if (!string.IsNullOrWhiteSpace(extractedGuidance))
+                    {
+                        var formattedGuidance = $"## Owner Decision / Guidance (Must Follow)\n{extractedGuidance}";
+                        ownerGuidance = formattedGuidance;
+                        if (guidanceStageKind == TaskWorkflowStageKind.Planning)
+                        {
+                            replanReviewFindings ??= formattedGuidance;
+                        }
+                        else if (guidanceStageKind == TaskWorkflowStageKind.Review && workflow.Slices.Count > 0)
+                        {
+                            workflow = await _stateStore.ReopenLastSliceForReworkAsync(
+                                projectStateId, project, checkout, taskId, workflow, formattedGuidance, token)
+                                .ConfigureAwait(false);
+                            pendingReviewFindings ??= formattedGuidance;
+                        }
+                        else
+                        {
+                            pendingReviewFindings ??= formattedGuidance;
+                        }
+                    }
 
                     // 3. Planning Stage BEFORE creating writable worktree.
                     var planningStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Planning);
@@ -617,7 +643,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             var resolved = await HandleIntegrationConflictBounceBackAsync(
                                 location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
                                 task, workflow, profile, setup, contextMap, outputLanguage,
-                                integration, integrationReworkRound, trackedSessions, token).ConfigureAwait(false);
+                                integration, integrationReworkRound, trackedSessions, ownerGuidance, token)
+                                .ConfigureAwait(false);
+                            ownerGuidance = null;
                             if (resolved)
                             {
                                 task = await _stateStore.ReloadTaskAsync(projectStateId, project, checkout, taskId, token)
@@ -674,6 +702,23 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         return location is not null && location.Value.ProjectStateId == projectStateId
             ? location.Value.Checkout
             : null;
+    }
+
+    private static (TaskWorkflowStageKind? StageKind, string? Guidance) ExtractPendingHumanGuidance(
+        TaskWorkflowRevision workflow)
+    {
+        var hit = workflow.Stages
+            .Concat(workflow.Slices.SelectMany(slice => slice.Stages))
+            .Where(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].Actor == TaskWorkflowActor.Human)
+            .OrderByDescending(stage => stage.Attempts[^1].FinishedAt ?? stage.Attempts[^1].StartedAt)
+            .FirstOrDefault();
+        if (hit is null)
+        {
+            return (null, null);
+        }
+
+        var summary = hit.Attempts[^1].Summary?.Trim();
+        return string.IsNullOrWhiteSpace(summary) ? (null, null) : (hit.Kind, summary);
     }
 
     private static string[] ExtractScopePaths(IReadOnlyList<string> scope)

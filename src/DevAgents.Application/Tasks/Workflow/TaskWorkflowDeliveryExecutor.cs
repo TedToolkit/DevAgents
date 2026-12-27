@@ -97,7 +97,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             }
 
             var draftCommitSha = await worktrees.CreateInitialCommitIfNeededAsync(
-                worktreePath, baseCommitSha, $"chore(task-&{task.Id}): initialize workflow branch", cancellationToken)
+                worktreePath, baseCommitSha, $"chore(task-&{task.Id}): initialize workflow branch [skip ci]", cancellationToken)
                 .ConfigureAwait(false);
             await worktrees.PushBranchAsync(worktreePath, branchName, token, project.Provider, cancellationToken)
                 .ConfigureAwait(false);
@@ -152,7 +152,8 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 TotalDurationSeconds: totalSeconds,
                 UpdatedAt: time.GetUtcNow(),
                 BaseCommitSha: baseCommitSha,
-                DeliveryPhase: "LocalBranch");
+                DeliveryPhase: "LocalBranch",
+                StatusMessage: $"Draft PR skipped (local branch fallback): {ex.Message}");
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, fallbackRecord, cancellationToken).ConfigureAwait(false);
         }
@@ -183,6 +184,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         RepositoryIdentity project,
         string checkout,
         ITaskRepository store,
+        Func<int, bool>? isTaskActive,
         CancellationToken cancellationToken)
     {
         if (deliveryPublisher is null)
@@ -193,7 +195,10 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         var pending = data.Tasks
             .Where(t => !t.IsArchived
-                && t.Delivery is { PullRequestNumber: > 0, DeliveryPhase: "ReadyForReview", })
+                && t.Delivery is { PullRequestNumber: > 0, }
+                && (string.Equals(t.Delivery.DeliveryPhase, "ReadyForReview", StringComparison.Ordinal)
+                    || (string.Equals(t.Delivery.DeliveryPhase, "WaitingForChecks", StringComparison.Ordinal)
+                        && isTaskActive?.Invoke(t.Id) != true)))
             .ToArray();
         if (pending.Length == 0)
         {
@@ -211,6 +216,25 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var delivery = task.Delivery!;
+            if (string.Equals(delivery.DeliveryPhase, "WaitingForChecks", StringComparison.Ordinal))
+            {
+                try
+                {
+                    await gatekeeper.TryReconcileWaitingPullRequestAsync(
+                        projectStateId, project, checkout, task, token, deleteRemoteBranch, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+                {
+                    if (logger is not null)
+                    {
+                        LogDraftPrSkipped(logger, ex, task.Id, ex.Message);
+                    }
+                }
+
+                continue;
+            }
+
             var prNumber = delivery.PullRequestNumber!.Value;
             TaskPullRequestStatusResult status;
             try
@@ -332,6 +356,25 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                             $"Closed automatically because Task &{taskId} was cancelled.",
                             token,
                             cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+                    {
+                        if (logger is not null)
+                        {
+                            LogDraftPrSkipped(logger, ex, taskId, ex.Message);
+                        }
+                    }
+                }
+
+                var cancelledBranch = branchName ?? task.Delivery?.BranchName ?? task.WorktreeBranch ?? task.Current.WorktreeBranch;
+                if (workspace.ResolveEffectiveDeleteRemoteBranchAfterMerge(project)
+                    && !string.IsNullOrWhiteSpace(cancelledBranch)
+                    && (task.Delivery?.PullRequestNumber is > 0 || IsPullRequestMode(ResolveDeliveryMode(project, task))))
+                {
+                    try
+                    {
+                        await deliveryPublisher.DeleteRemoteBranchAsync(
+                            project, cancelledBranch, token, cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
                     {

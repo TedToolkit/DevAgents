@@ -915,7 +915,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(TaskPreparationHistory))]
     [NotifyPropertyChangedFor(nameof(TaskDetailReference))]
     [NotifyPropertyChangedFor(nameof(HasDefinitionHistory), nameof(IsViewingHistoricalDefinition))]
-    [NotifyPropertyChangedFor(nameof(HasDeliveryEvidence), nameof(SelectedTaskDelivery), nameof(DeliveryTotalDurationText))]
+    [NotifyPropertyChangedFor(nameof(HasDeliveryEvidence), nameof(SelectedTaskDelivery), nameof(DeliveryTotalDurationText),
+        nameof(DeliveryPhaseText), nameof(CanRefreshDeliveryStatus),
+        nameof(CanRespondToWorkflowNeedsInput), nameof(WorkflowNeedsInputReason),
+        nameof(WorkflowNeedsInputQuickOptions), nameof(HasWorkflowNeedsInputQuickOptions),
+        nameof(CanSubmitWorkflowNeedsInput))]
     public partial TaskOverview? SelectedTask { get; set; }
 
     [ObservableProperty]

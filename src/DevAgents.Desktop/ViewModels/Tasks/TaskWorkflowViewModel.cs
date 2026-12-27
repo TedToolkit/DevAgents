@@ -244,7 +244,11 @@ internal sealed partial class TaskWorkflowViewModel : ObservableObject, IDisposa
         SelectedWorkflowGroup = groups.FirstOrDefault(item => item.Id == selectedGroupId);
         var stages = groups.SelectMany(item => item.Stages).ToArray();
         SelectedWorkflowStage = SelectedWorkflowGroup is null
-            ? stages.FirstOrDefault(item => item.Stage.Id == selectedId) ?? stages.FirstOrDefault() : null;
+            ? stages.FirstOrDefault(item => item.Stage.Id == selectedId)
+                ?? stages.FirstOrDefault(item => item.Stage.Attempts.Count > 0
+                    && item.Stage.Attempts[^1].State == TaskWorkflowAttemptState.NeedsInput)
+                ?? stages.FirstOrDefault()
+            : null;
     }
 
     partial void OnSelectedWorkflowStageChanged(TaskWorkflowStageItem? oldValue, TaskWorkflowStageItem? newValue)

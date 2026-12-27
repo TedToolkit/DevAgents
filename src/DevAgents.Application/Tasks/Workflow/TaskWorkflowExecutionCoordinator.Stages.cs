@@ -543,14 +543,19 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         TaskIntegrationOutcome integration,
         int reworkRound,
         List<(RuntimeKind Runtime, string SessionId, string WorkingDirectory)> trackedSessions,
+        string? ownerGuidance,
         CancellationToken cancellationToken)
     {
         var oldBaseSha = integration.OldBaseSha ?? worktree.BaseCommitSha;
         var candidateSha = integration.CandidateSha ?? worktree.BaseCommitSha;
         var targetSha = integration.NewTargetSha ?? worktree.BaseCommitSha;
+        var isPureCiFailure = integration.ConflictKind == IntegrationConflictKind.RemoteChecksFailed
+            && string.Equals(oldBaseSha, targetSha, StringComparison.OrdinalIgnoreCase);
 
-        var conflictWorkspace = await _worktrees.PrepareConflictResolutionWorktreeAsync(
-            worktree.WorktreePath, oldBaseSha, candidateSha, targetSha, cancellationToken).ConfigureAwait(false);
+        var conflictWorkspace = isPureCiFailure
+            ? new TaskConflictWorkspaceResult(targetSha, null, null, null, [])
+            : await _worktrees.PrepareConflictResolutionWorktreeAsync(
+                worktree.WorktreePath, oldBaseSha, candidateSha, targetSha, cancellationToken).ConfigureAwait(false);
 
         var devRole = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
         var reviewRole = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Reviewer);
@@ -577,18 +582,29 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 projectStateId, project, task.Id, implStage.Title,
                 $"Resolving conflict onto `{task.Current.TargetBranch}`...");
 
-            var devPrompt = IntegrationConflictPromptBuilder.BuildDeveloper(
-                task.Current,
-                task.Current.TargetBranch,
-                targetSha,
-                conflictWorkspace.ConflictingFiles,
-                integration.FailureDigest,
-                conflictWorkspace.UpstreamSummary,
-                conflictWorkspace.UpstreamDiff,
-                conflictWorkspace.CandidateDiff,
-                contextMap,
-                outputLanguage,
-                reviewFindings);
+            var devPrompt = isPureCiFailure
+                ? IntegrationConflictPromptBuilder.BuildCiFailureFix(
+                    task.Current,
+                    task.Current.TargetBranch,
+                    targetSha,
+                    integration.FailureDigest,
+                    contextMap,
+                    outputLanguage,
+                    ownerGuidance,
+                    reviewFindings)
+                : IntegrationConflictPromptBuilder.BuildDeveloper(
+                    task.Current,
+                    task.Current.TargetBranch,
+                    targetSha,
+                    conflictWorkspace.ConflictingFiles,
+                    integration.FailureDigest,
+                    conflictWorkspace.UpstreamSummary,
+                    conflictWorkspace.UpstreamDiff,
+                    conflictWorkspace.CandidateDiff,
+                    contextMap,
+                    outputLanguage,
+                    reviewFindings,
+                    ownerGuidance);
             var devSchema = StrictJsonSchemaBuilder.Build(
                 AgentPlanningJsonContext.Default.IntegrationConflictResolutionPayload);
             var devPermit = new DispatchPermit(
@@ -697,6 +713,25 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             {
                 reviewFindings = verifyOutcome.FailureDigest ?? verifyOutcome.Summary;
                 continue;
+            }
+
+            if (isPureCiFailure)
+            {
+                if (task.Delivery is { } ciDelivery)
+                {
+                    _ = await _stateStore.SaveDeliveryRecordAsync(
+                        projectStateId, project, checkout, task.Id,
+                        ciDelivery with
+                        {
+                            BaseCommitSha = targetSha,
+                            LastCommitSha = resolvedSha,
+                            IntegrationReworkCount = reworkRound,
+                            UpdatedAt = _time.GetUtcNow(),
+                        },
+                        cancellationToken).ConfigureAwait(false);
+                }
+
+                return true;
             }
 
             var diffStat = await _worktrees.GetDiffStatAsync(worktree.WorktreePath, targetSha, cancellationToken)

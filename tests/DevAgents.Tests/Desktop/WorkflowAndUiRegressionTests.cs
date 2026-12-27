@@ -648,6 +648,41 @@ internal sealed class WorkflowAndUiRegressionTests
     }
 
     [Test]
+    public async Task WorkflowViewRendersHumanReplyBubbleAndNeedsInputComposerAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var humanAttempt = new TaskWorkflowAttempt(
+            2,
+            TaskWorkflowAttemptState.ChangesRequested,
+            TaskWorkflowActor.Human,
+            now,
+            now,
+            "abc1234",
+            "Prefer this task's behavior",
+            []);
+        var item = new DevAgents.Desktop.ViewModels.TaskWorkflowAttemptItem(humanAttempt, totalAttempts: 2);
+        await Assert.That(item.IsHuman).IsTrue();
+        await Assert.That(item.IsAgent).IsFalse();
+        await Assert.That(item.IsHarness).IsFalse();
+        await Assert.That(item.SummaryText).IsEqualTo("Prefer this task's behavior");
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var view = new DevAgents.Desktop.Views.TaskWorkflowView();
+            var composer = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.Border>(
+                view, "WorkflowNeedsInputComposer");
+            var inputBox = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.TextBox>(
+                view, "WorkflowNeedsInputBox");
+            var sendButton = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.Button>(
+                view, "WorkflowNeedsInputSendButton");
+            await Assert.That(composer).IsNotNull();
+            await Assert.That(inputBox).IsNotNull();
+            await Assert.That(sendButton).IsNotNull();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task CanonicalStageTitlesMatchWorkflowGuideAndPreserveSliceContextAsync()
     {
         var docStage = new TaskWorkflowStage(1, "Freeform Author · Guide", TaskWorkflowStageKind.Implementation, []);

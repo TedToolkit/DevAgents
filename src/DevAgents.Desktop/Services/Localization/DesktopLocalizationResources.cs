@@ -566,6 +566,8 @@ internal static class DesktopLocalizationResources
             ["Loc.Tasks.WorkflowProfileCodeTdd"] = Localization.Tasks.WorkflowProfileCodeTdd,
             ["Loc.Tasks.WorkflowProfileDocumentation"] = Localization.Tasks.WorkflowProfileDocumentation,
             ["Loc.Tasks.WorkflowProfileInvestigation"] = Localization.Tasks.WorkflowProfileInvestigation,
+            ["Loc.Tasks.NeedsInputPromptTitle"] = Localization.Tasks.NeedsInputPromptTitle,
+            ["Loc.Tasks.NeedsInputPlaceholder"] = Localization.Tasks.NeedsInputPlaceholder,
             ["Loc.ProjectSettings.Assignee"] = Localization.ProjectSettings.Assignee,
             ["Loc.ProjectSettings.Milestone"] = Localization.ProjectSettings.Milestone,
             ["Loc.Setup.Tab"] = Localization.Setup.Tab,

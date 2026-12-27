@@ -30,4 +30,10 @@ Coordinate concurrent Tasks targeting the same repository and `TargetBranch` thr
 
 4. **Dedicated `Delivering` Status & Delivery Tab Presentation**:
    - Added top-level `Delivering` status (`PreparedTaskStatus.Delivering` / `TaskDisplayStatus.Delivering`) between `Running` and `Done`, removing the redundant `Delivery` stage item from the Workflow tab and Workflow Guide diagrams.
-   - `TaskDeliveryRecord.DeliveryPhase` and `StatusMessage` surface sub-phases (`QueuedForIntegration`, `Integrating`, `WaitingForChecks`, `ReadyForReview`, `Merged`, `DeliveredDirect`, `ConflictRework`, `FunctionalConflictEscalated`, `ClosedUnmerged`) in the Delivery tab alongside a manual Refresh action.
+   - `TaskDeliveryRecord.DeliveryPhase` and `StatusMessage` surface sub-phases (`QueuedForIntegration`, `Integrating`, `WaitingForChecks`, `ReadyForReview`, `Merged`, `DeliveredDirect`, `ConflictRework`, `FunctionalConflictEscalated`, `ClosedUnmerged`, `MergeBlocked`) in the Delivery tab alongside a manual Refresh action.
+
+5. **CI/Token Efficiency, Non-Blocking Gate Yield & Workflow `NeedsInput` Chat UI**:
+   - Initial Draft PR branch commits include `[skip ci]` so remote CI is not triggered on empty branches.
+   - Adaptive CI polling backoff (`15s -> 30s -> 60s`) and a bounded CI gate wait (`_maxCiGateWait`) yield the branch gate back to queued Tasks when CI takes long, while `ReconcileOpenPullRequestsAsync` (invoked on startup, periodic project refresh, and manual Refresh) completes yielded `WaitingForChecks` and `ReadyForReview` PRs.
+   - Re-added mandatory local verification on retry rebases (`RebaseAndVerifyOntoTargetAsync`) and skipped redundant worktree reset and dual-preservation Reviewer LLM calls when `RemoteChecksFailed` occurs without target branch drift (`IntegrationConflictPromptBuilder.BuildCiFailureFix`).
+   - Added `ITaskService.RespondToNeedsInputAsync` and a chat-style `NeedsInput` composer + `TaskWorkflowActor.Human` owner reply bubbles directly inside `TaskWorkflowView`, allowing blocked Tasks to resume with human guidance without stalling the branch merge queue.

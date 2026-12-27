@@ -166,7 +166,7 @@ public sealed partial class TaskPreparationService
         if (task.IsDelivering)
         {
             return new(task, PreparedTaskStatus.Delivering, task.Delivery?.StatusMessage,
-                CanQueue: false, CanPause: true, CanCancel: true, IsRunning: isRunning);
+                CanQueue: false, CanPause: isRunning, CanCancel: true, IsRunning: isRunning);
         }
 
         return new(task, PreparedTaskStatus.Ready, null,
@@ -901,6 +901,150 @@ public sealed partial class TaskPreparationService
             location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
     }
 
+#pragma warning disable RCS1231
+    public async Task RespondToNeedsInputAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        int id,
+        string guidance,
+        CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(guidance);
+
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var trimmedGuidance = guidance.Trim();
+        var now = time.GetUtcNow();
+
+        PreparedTask updatedTask;
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var data = claim.Data;
+            var task = data.Tasks.SingleOrDefault(item => item.Id == id)
+                ?? throw new InvalidOperationException("The Task is no longer available.");
+            if (task.IsArchived)
+            {
+                throw new InvalidOperationException("An archived Task cannot accept workflow input.");
+            }
+
+            var revisions = task.WorkflowRevisions?.ToList() ?? [];
+            var rev = revisions.LastOrDefault(item => item.DefinitionRevision == task.Current.Revision)
+                ?? revisions.LastOrDefault();
+            if (rev is null)
+            {
+                var profile = DevAgents.Agents.Planning.TaskWorkflowProfileClassifier.InferDefault(task.Current);
+                var planning = new TaskWorkflowStage(1, "Planning", TaskWorkflowStageKind.Planning, []);
+                rev = new(1, task.Current.Revision, [planning,], [], profile);
+                revisions.Add(rev);
+            }
+
+            var allStages = rev.Stages.Concat(rev.Slices.SelectMany(slice => slice.Stages)).ToArray();
+            var needsInputStage = allStages
+                .Where(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.NeedsInput)
+                .OrderByDescending(stage => stage.Attempts[^1].FinishedAt ?? stage.Attempts[^1].StartedAt)
+                .FirstOrDefault();
+
+            var deliveryOnlyNeedsInput = needsInputStage is null
+                && task.Delivery?.DeliveryPhase is "MergeBlocked" or "ClosedUnmerged";
+
+            var targetStage = needsInputStage
+                ?? (rev.Slices.Count > 0 && rev.Slices[^1].Stages.Count > 0 ? rev.Slices[^1].Stages[^1] : null)
+                ?? (rev.Stages.Count > 0 ? rev.Stages[^1] : null);
+
+            if (targetStage is not null)
+            {
+                var humanState = deliveryOnlyNeedsInput
+                    ? TaskWorkflowAttemptState.Passed
+                    : TaskWorkflowAttemptState.ChangesRequested;
+                var humanAttempt = new TaskWorkflowAttempt(
+                    targetStage.Attempts.Count + 1,
+                    humanState,
+                    TaskWorkflowActor.Human,
+                    now,
+                    now,
+                    targetStage.Attempts.Count > 0 ? targetStage.Attempts[^1].CandidateRevision : null,
+                    trimmedGuidance,
+                    []);
+                var updatedRev = TaskWorkflowStateStore.UpdateStageInRevision(
+                    rev,
+                    targetStage.Id,
+                    stage => stage with { Attempts = [.. stage.Attempts, humanAttempt,], });
+                rev = updatedRev;
+                revisions = [.. revisions.Select(item => item.Revision == updatedRev.Revision ? updatedRev : item),];
+            }
+
+            var updatedDelivery = task.Delivery;
+            if (updatedDelivery is not null && task.NeedsDeliveryInput)
+            {
+                updatedDelivery = updatedDelivery.DeliveryPhase switch
+                {
+                    "ClosedUnmerged" => updatedDelivery with
+                    {
+                        PullRequestNumber = null,
+                        PullRequestUrl = null,
+                        IsDraft = true,
+                        State = "InProgress",
+                        DeliveryPhase = "InProgress",
+                        IntegrationReworkCount = 0,
+                        StatusMessage = "Resuming with owner guidance...",
+                        UpdatedAt = now,
+                    },
+                    "MergeBlocked" => updatedDelivery with
+                    {
+                        DeliveryPhase = "InProgress",
+                        IntegrationReworkCount = 0,
+                        StatusMessage = "Retrying delivery with owner guidance...",
+                        UpdatedAt = now,
+                    },
+                    _ => updatedDelivery with
+                    {
+                        DeliveryPhase = "ConflictRework",
+                        IntegrationReworkCount = 0,
+                        StatusMessage = "Resuming conflict resolution with owner guidance...",
+                        UpdatedAt = now,
+                    },
+                };
+            }
+
+            var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
+            var baseTask = task.LastControlAction == TaskControlAction.Start
+                ? task
+                : AddControlEvent(task, TaskControlAction.Start);
+            updatedTask = baseTask with
+            {
+                QueueOrder = order,
+                WorkflowRevisions = revisions,
+                Delivery = updatedDelivery,
+            };
+            var updatedTasks = data.Tasks.Select(item => item.Id == id ? updatedTask : item).ToArray();
+            await claim.CommitAsync(data with { Tasks = updatedTasks, }, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (workflowCoordinator is null)
+        {
+            return;
+        }
+
+        workflowCoordinator.NotifyWorkflowChanged(
+            location.ProjectStateId,
+            project,
+            id,
+            message: trimmedGuidance);
+        await workflowCoordinator.StartOrResumeAsync(
+            root,
+            location.ProjectStateId,
+            project,
+            id,
+            ValidateTaskAsync,
+            cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task ReconcileAfterRestartAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -926,6 +1070,24 @@ public sealed partial class TaskPreparationService
 
         foreach (var task in data.Tasks)
         {
+            if (!task.IsArchived
+                && workflowCoordinator?.IsRunning(location.ProjectStateId, task.Id) != true
+                && task.Delivery is { DeliveryPhase: "QueuedForIntegration" or "Integrating", } orphanedDelivery)
+            {
+                var interruptedDeliveryTask = task with
+                {
+                    Delivery = orphanedDelivery with
+                    {
+                        DeliveryPhase = "MergeBlocked",
+                        StatusMessage = "Delivery was interrupted when DevAgents restarted. Reply in Workflow to retry delivery.",
+                        UpdatedAt = now,
+                    },
+                };
+                updatedTasks.Add(interruptedDeliveryTask);
+                changed = true;
+                continue;
+            }
+
             var latestRevision = task.WorkflowRevisions is { Count: > 0, } revisions ? revisions[^1] : null;
             var runningStage = latestRevision is null ? null
                 : AllStages(latestRevision).FirstOrDefault(stage =>
@@ -992,6 +1154,19 @@ public sealed partial class TaskPreparationService
                 .ConfigureAwait(false);
             await using var lifetime = claim.ConfigureAwait(false);
             await claim.CommitAsync(claim.Data with { Tasks = updatedTasks.ToArray(), }, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (workflowCoordinator is not null)
+        {
+            try
+            {
+                await workflowCoordinator.ReconcileOpenPullRequestsAsync(
+                    location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            {
+                // Best-effort PR reconciliation during startup; manual Refresh remains available.
+            }
         }
 
         if (activity is null)

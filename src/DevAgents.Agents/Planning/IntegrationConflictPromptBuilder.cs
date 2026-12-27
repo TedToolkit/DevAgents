@@ -25,7 +25,8 @@ public static class IntegrationConflictPromptBuilder
         string? candidateDiff,
         string contextMap,
         ResolvedOutputLanguage outputLanguage,
-        string? reviewFindings = null)
+        string? reviewFindings = null,
+        string? ownerGuidance = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetBranch);
@@ -78,6 +79,13 @@ public static class IntegrationConflictPromptBuilder
                 .AppendLine(failureDigest.Trim());
         }
 
+        if (!string.IsNullOrWhiteSpace(ownerGuidance))
+        {
+            sb.AppendLine()
+                .AppendLine("## Owner Decision / Guidance (Must Follow)")
+                .AppendLine(ownerGuidance.Trim());
+        }
+
         if (!string.IsNullOrWhiteSpace(reviewFindings))
         {
             sb.AppendLine()
@@ -110,6 +118,71 @@ public static class IntegrationConflictPromptBuilder
                 .AppendLine("```diff")
                 .AppendLine(candidateDiff.Trim())
                 .AppendLine("```");
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    public static string BuildCiFailureFix(
+        TaskDefinition definition,
+        string targetBranch,
+        string commitSha,
+        string? failureDigest,
+        string contextMap,
+        ResolvedOutputLanguage outputLanguage,
+        string? ownerGuidance = null,
+        string? reviewFindings = null)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetBranch);
+        ArgumentException.ThrowIfNullOrWhiteSpace(commitSha);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contextMap);
+        ArgumentNullException.ThrowIfNull(outputLanguage);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("You are the Developer agent fixing a remote CI / verification check failure on this Task's branch.")
+            .AppendLine("1. Preserve all requirements and acceptance criteria of this Task.")
+            .AppendLine("2. Diagnose and fix the CI failure cleanly with minimal, focused changes.")
+            .AppendLine("3. If the failure is caused by an external requirement or ambiguity that cannot be resolved in code,")
+            .AppendLine("   return `outcome`: \"FunctionalConflict\" with a clear `conflictExplanation`.")
+            .AppendLine("4. Otherwise, fix the issue and return `outcome`: \"Resolved\" with a `commitMessage`.")
+            .AppendLine("Return ONLY valid JSON matching the requested schema.")
+            .AppendLine()
+            .AppendLine(CultureInfo.InvariantCulture,
+                $"Write `summary` and `conflictExplanation` in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
+            .AppendLine()
+            .AppendLine(contextMap.Trim())
+            .AppendLine()
+            .AppendLine("## Task Contract")
+            .AppendLine(CultureInfo.InvariantCulture, $"- Title: {definition.Title}")
+            .AppendLine(CultureInfo.InvariantCulture, $"- Objective: {definition.Objective}")
+            .AppendLine(CultureInfo.InvariantCulture, $"- Target Branch: `{targetBranch}` (`{commitSha}`)")
+            .AppendLine("- Acceptance Criteria:");
+
+        foreach (var item in definition.AcceptanceCriteria)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"  - `{item.Id}` [{item.Kind}]: {item.Outcome}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(failureDigest))
+        {
+            sb.AppendLine()
+                .AppendLine("## Remote CI Failure Digest")
+                .AppendLine(failureDigest.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(ownerGuidance))
+        {
+            sb.AppendLine()
+                .AppendLine("## Owner Decision / Guidance (Must Follow)")
+                .AppendLine(ownerGuidance.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(reviewFindings))
+        {
+            sb.AppendLine()
+                .AppendLine("## Verification / Review Notes")
+                .AppendLine(reviewFindings.Trim());
         }
 
         return sb.ToString().TrimEnd();
