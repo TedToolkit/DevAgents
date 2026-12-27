@@ -34,7 +34,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             ResolvedOutputLanguage outputLanguage,
             string wipPatchPath,
             string? initialFailureDigest,
-            List<(RuntimeKind Runtime, string SessionId, string WorkingDirectory)> trackedSessions,
+            AgentSessionArchiveScope sessionScope,
             CancellationToken cancellationToken)
     {
         var reworkRound = 0;
@@ -94,26 +94,14 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                     ? await _sliceExecutor.ExecuteInvestigationSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, implStage, contextMap, outputLanguage, pendingFailureDigest,
-                        resumeSliceSessionId, cancellationToken).ConfigureAwait(false)
+                        resumeSliceSessionId, cancellationToken, sessionScope).ConfigureAwait(false)
                     : await _sliceExecutor.ExecuteDocumentationSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, implStage, targetFiles, contextMap, outputLanguage,
                         passedSummaries, pendingFailureDigest, wipSummary, wipPatchPath, sliceProfile,
-                        resumeSliceSessionId, cancellationToken).ConfigureAwait(false);
+                        resumeSliceSessionId, cancellationToken, sessionScope).ConfigureAwait(false);
                 workflow = updatedWorkflow;
                 pendingFailureDigest = null;
-
-                var updatedImplStage = workflow.Slices.FirstOrDefault(s => s.Id == slice.Id)?.Stages
-                    .FirstOrDefault(s => s.Id == implStage.Id);
-                if (updatedImplStage is { Attempts.Count: > 0, })
-                {
-                    var latestSliceAttempt = updatedImplStage.Attempts[^1];
-                    if (latestSliceAttempt.Runtime is { } sliceRuntime
-                        && !string.IsNullOrWhiteSpace(latestSliceAttempt.SessionId))
-                    {
-                        trackedSessions.Add((sliceRuntime, latestSliceAttempt.SessionId, worktree.WorktreePath));
-                    }
-                }
 
                 if (!sliceSucceeded)
                 {
@@ -383,6 +371,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         string diffContent,
         ResolvedOutputLanguage outputLanguage,
         string? resumeSessionId,
+        AgentSessionArchiveScope sessionScope,
         CancellationToken cancellationToken)
     {
         var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Reviewer);
@@ -408,6 +397,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             permit, prompt, null, schema, null, roleAssignment, cancellationToken,
             resumeSessionId: resumeSessionId,
             archiveSessionAfterCompletion: false).ConfigureAwait(false);
+        sessionScope.Track(result, worktreePath);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {

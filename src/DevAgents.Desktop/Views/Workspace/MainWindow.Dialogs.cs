@@ -28,27 +28,6 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow
 {
-    private async void ClearChatClicked(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceViewModel { CanClearChat: true, } model)
-        {
-            return;
-        }
-
-        var scope = model.ChatScope;
-        var discussion = model.DiscussionScope;
-        var request = new ConfirmationRequest(Localization.Chat.ClearConfirmationTitle,
-            Localization.Chat.ClearConfirmationMessage(model.ChatScopeTitle), Localization.Chat.Clear,
-            Localization.Chat.Cancel, true);
-        if (!await ConfirmationDialog.ConfirmAsync(this, request).ConfigureAwait(true)
-            || model.ChatScope != scope || model.DiscussionScope != discussion)
-        {
-            return;
-        }
-
-        await model.ClearChatCommand.ExecuteAsync(null).ConfigureAwait(true);
-    }
-
     private async void OpenPublishedIssue(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ChatDecisionItem { Decision.Issue.Url: { } url, }, }

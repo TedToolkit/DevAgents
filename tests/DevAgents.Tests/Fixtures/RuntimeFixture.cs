@@ -74,6 +74,8 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 
     public List<string> ArchivedSessions { get; } = [];
 
+    public List<(string SessionId, string? ProfileDirectory)> ArchivedSessionDetails { get; } = [];
+
     public AgentRunResult Result { get; set; } = new(RuntimeKind.Codex, "model-a", "high", "session", "turn",
         AgentRunStatus.Completed, false, "response", [new AgentToolCall("passenger", "workspace", AgentRunStatus.Completed),], null);
 
@@ -153,6 +155,7 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
         string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
     {
         ArchivedSessions.Add(sessionId);
+        ArchivedSessionDetails.Add((sessionId, profileDirectory));
         return Task.CompletedTask;
     }
 }

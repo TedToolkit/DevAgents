@@ -12,4 +12,5 @@ namespace DevAgents.Agents.Chat;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(ChatReplyResponse))]
+[JsonSerializable(typeof(ChatReplyModeSwitchResponse))]
 internal sealed partial class ChatReplyJsonContext : JsonSerializerContext;

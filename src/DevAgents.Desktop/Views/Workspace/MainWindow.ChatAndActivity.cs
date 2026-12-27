@@ -44,6 +44,13 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (args.PropertyName == nameof(WorkspaceViewModel.IsChatSessionActive)
+            && model.IsChatSessionActive && !model.IsCurrentConversationWaiting)
+        {
+            Dispatcher.UIThread.Post(() => ChatPromptBox.Focus(), DispatcherPriority.Input);
+            return;
+        }
+
         if (args.PropertyName is nameof(WorkspaceViewModel.VisibleChatMessages)
             or nameof(WorkspaceViewModel.IsCurrentConversationWaiting)
             or nameof(WorkspaceViewModel.ActiveChatQuestionCard))
@@ -92,6 +99,19 @@ internal sealed partial class MainWindow
         }
 
         ScrollChatToBottom();
+    }
+
+    private void ChatPromptBoxKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel model
+            || args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None
+            || !model.SendChatCommand.CanExecute(null) || !model.CanSendChat)
+        {
+            return;
+        }
+
+        model.SendChatCommand.Execute(null);
+        args.Handled = true;
     }
 
     private void ScrollChatToBottom()

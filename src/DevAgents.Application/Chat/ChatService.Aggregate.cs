@@ -29,66 +29,157 @@ internal sealed partial class ChatService
     public async Task<AggregateChatSnapshot> ClearAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
+        IReadOnlyList<AgentSessionRef> sessionsToArchive = Array.Empty<AgentSessionRef>();
         var claim = await store.ClaimAggregateAsync(scope, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
-            await claim.WriteAsync(claim.Data with { VisibleFrom = claim.Data.Messages.Count, }, cancellationToken)
-                .ConfigureAwait(false);
+            sessionsToArchive = AgentSessionRef.FromMessages(claim.Data.VisibleMessages, store.GetAggregateWorkingDirectory());
+            if (claim.Data.VisibleFrom != claim.Data.Messages.Count)
+            {
+                await claim.WriteAsync(claim.Data with { VisibleFrom = claim.Data.Messages.Count, }, cancellationToken)
+                    .ConfigureAwait(false);
+            }
         }
 
+        await agents.ArchiveSessionsAsync(sessionsToArchive, CancellationToken.None).ConfigureAwait(false);
         return await ReadAggregateAsync(scope, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<AggregateChatSnapshot> SendAggregateAsync(AggregateChatScope scope, string text, CancellationToken cancellationToken)
+    public Task<AggregateChatSnapshot> SendAggregateAsync(AggregateChatScope scope, string text, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        return SendAggregateModeAsync(scope, ChatModeId.Ask, text, cancellationToken);
+    }
+
+    public async Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        await workspace.CheckAggregateChatTextAsync(text, cancellationToken).ConfigureAwait(false);
+        if (!Enum.IsDefined(mode) || !_modes.IsAllowed(scope, mode))
+        {
+            throw new InvalidOperationException($"Chat mode {mode} is not available in this aggregate scope.");
+        }
+
+        var definition = _modes.Find(mode) ?? throw new InvalidOperationException($"Unknown Chat mode {mode}.");
+        var trimmed = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        if (definition.InputRequirement == ChatModeInputRequirement.Required && trimmed is null)
+        {
+            throw new ArgumentException("A message is required for this Chat mode.", nameof(text));
+        }
+
+        var ownerText = trimmed ?? CanonicalDirectiveForMode(mode);
+        await workspace.CheckAggregateChatTextAsync(ownerText, cancellationToken).ConfigureAwait(false);
         var claim = await store.ClaimAggregateAsync(scope, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
-            await AppendAggregateAsync(claim, Message("Owner", text), cancellationToken).ConfigureAwait(false);
+            await AppendAggregateAsync(claim, Message("Owner", ownerText, modeId: mode, isPresetTrigger: trimmed is null),
+                cancellationToken).ConfigureAwait(false);
             try
             {
-                var context = await AggregateContextAsync(scope, cancellationToken).ConfigureAwait(false);
-                var history = JsonSerializer.Serialize(claim.Data.VisibleMessages.TakeLast(20).ToArray(),
-                    ChatJsonContext.Default.ChatMessageArray);
-                await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
-                var settingsScope = new WorkspaceSettingsScope(scope.WorkspacePath, NamespacePath: scope.GroupPath);
-                var outputLanguage = ResolveChatLanguage();
-                var prompt = ChatPromptBuilder.BuildAggregatePrompt(scope, context, history, outputLanguage);
-                await workspace.CheckAggregateChatTextAsync(prompt, cancellationToken).ConfigureAwait(false);
-                var roleAssignment = workspace.ResolveEffectiveAgentAssignment(settingsScope, AgentRole.Chat);
-                var result = await agents.AnalyzeAsync(store.GetAggregateWorkingDirectory(), prompt, null,
-                    ChatReplySchema.CreateSchema(), null,
-                    cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment).ConfigureAwait(false);
-                if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
+                if (mode == ChatModeId.RecentDigest)
                 {
-                    throw new InvalidOperationException("The interactive runtime did not return a complete response.");
+                    var digest = await BuildAggregateRecentDigestAsync(scope, cancellationToken).ConfigureAwait(false);
+                    await HandleAggregateDeterministicDigestAsync(claim, scope, mode, digest, trimmed,
+                        "Recent digest", cancellationToken).ConfigureAwait(false);
                 }
-
-                var (replyText, questions) = ChatReplyParser.Parse(result.FinalResponse);
-                await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);
-                await AppendAggregateAsync(claim, Message("Agent", replyText, result.RunId, questions), cancellationToken)
-                    .ConfigureAwait(false);
+                else if (mode == ChatModeId.AuditSettings)
+                {
+                    var settingsScope = ResolveAggregateSettingsScope(scope);
+                    var digest = await BuildScopeSettingsAuditDigestAsync(settingsScope, cancellationToken).ConfigureAwait(false);
+                    await HandleAggregateDeterministicDigestAsync(claim, scope, mode, digest, trimmed,
+                        "Deterministic Settings audit", cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await RunAggregateAiTurnAsync(claim, scope, mode, null, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException)
             {
                 await AppendAggregateAsync(claim, Message("Harness", "The Chat operation was interrupted. Retry the request.",
-                        actionEvent: new(ChatEventKind.Warning, "Response stopped")),
+                        actionEvent: new(ChatEventKind.Warning, "Response stopped"), modeId: mode),
                     CancellationToken.None).ConfigureAwait(false);
                 throw;
             }
             catch (Exception exception) when (IsExpectedFailure(exception))
             {
                 await AppendAggregateAsync(claim, Message("Harness", "The Chat operation could not complete. Check the runtime.",
-                        actionEvent: new(ChatEventKind.Failure, "Chat operation failed")),
+                        actionEvent: new(ChatEventKind.Failure, "Chat operation failed"), modeId: mode),
                     CancellationToken.None).ConfigureAwait(false);
                 throw;
             }
         }
 
         return await ReadAggregateAsync(scope, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RunAggregateAiTurnAsync(IAggregateChatClaim claim, AggregateChatScope scope, ChatModeId mode,
+        string? extraDirective, CancellationToken cancellationToken)
+    {
+        var context = await AggregateContextAsync(scope, cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(extraDirective))
+        {
+            context = $"{context}\n\n{extraDirective}";
+        }
+
+        var history = JsonSerializer.Serialize(claim.Data.VisibleMessages.TakeLast(20).ToArray(),
+            ChatJsonContext.Default.ChatMessageArray);
+        await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
+        var settingsScope = ResolveAggregateSettingsScope(scope);
+        var outputLanguage = ResolveChatLanguage();
+        var availableModes = _modes.GetAggregateModes(scope).Select(item => item.Id).ToArray();
+        var prompt = ChatPromptBuilder.BuildAggregatePrompt(scope, context, history, outputLanguage, mode, availableModes);
+        await workspace.CheckAggregateChatTextAsync(prompt, cancellationToken).ConfigureAwait(false);
+        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(settingsScope, AgentRole.Chat);
+        var workingDirectory = store.GetAggregateWorkingDirectory();
+        var (resumeSessionId, resumeRuntime, resumeProfile) = ResolveResumeSession(claim.Data.VisibleMessages);
+        var result = await agents.AnalyzeAsync(workingDirectory, prompt, null,
+            ChatReplySchema.CreateSchema(), null,
+            cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment,
+            resumeSessionId: resumeSessionId,
+            resumeSessionRuntime: resumeRuntime,
+            resumeSessionProfileDirectory: resumeProfile).ConfigureAwait(false);
+        if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
+        {
+            await agents.ArchiveSessionAsync(result, workingDirectory, CancellationToken.None).ConfigureAwait(false);
+            throw new InvalidOperationException("The interactive runtime did not return a complete response.");
+        }
+
+        var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(result.FinalResponse);
+        var validSwitch = FilterModeSwitch(mode, suggestedSwitch,
+            suggestedSwitch is not null && _modes.IsAllowed(scope, suggestedSwitch.TargetMode));
+        await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);
+        await AppendAggregateAsync(claim, Message("Agent", replyText, result.RunId, questions,
+            modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
+            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
+            profileDirectory: result.ProfileDirectory),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static WorkspaceSettingsScope ResolveAggregateSettingsScope(AggregateChatScope scope)
+    {
+        return new(scope.WorkspacePath, Provider: scope.Provider, Server: scope.Server, NamespacePath: scope.GroupPath);
+    }
+
+    private async Task HandleAggregateDeterministicDigestAsync(
+        IAggregateChatClaim claim,
+        AggregateChatScope scope,
+        ChatModeId mode,
+        string digest,
+        string? customText,
+        string aiContextHeading,
+        CancellationToken cancellationToken)
+    {
+        await AppendAggregateAsync(claim, Message("Harness", digest, modeId: mode), cancellationToken)
+            .ConfigureAwait(false);
+        if (customText is null)
+        {
+            return;
+        }
+
+        await RunAggregateAiTurnAsync(claim, scope, mode,
+                $"{aiContextHeading}:\n{digest}\n\nOwner request: {customText}", cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static Task AppendAggregateAsync(IAggregateChatClaim claim, ChatMessage message, in CancellationToken cancellationToken)

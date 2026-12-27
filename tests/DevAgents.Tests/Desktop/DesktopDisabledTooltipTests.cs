@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
@@ -81,7 +82,8 @@ internal sealed class DesktopDisabledTooltipTests
                 runtime,
                 new EngineeringToolsService(new StubPassenger()),
                 workspace.Service,
-                appearance);
+                appearance,
+                chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -91,13 +93,13 @@ internal sealed class DesktopDisabledTooltipTests
                 Dispatcher.UIThread.RunJobs();
 
                 var sendButton = window.FindControl<Button>("SendChatButton")!;
-                var clearButton = window.FindControl<Button>("ClearChatButton")!;
+                var closeButton = window.FindControl<Button>("CloseChatSessionButton")!;
                 var sendShowOnDisabled = ToolTip.GetShowOnDisabled(sendButton);
-                var clearShowOnDisabled = ToolTip.GetShowOnDisabled(clearButton);
+                var closeShowOnDisabled = ToolTip.GetShowOnDisabled(closeButton);
                 var sendDisabled = !sendButton.IsEnabled;
-                var clearDisabled = !clearButton.IsEnabled;
+                var closeDisabled = !closeButton.IsEnabled;
                 var sendTip = ToolTip.GetTip(sendButton) as string;
-                var clearTip = ToolTip.GetTip(clearButton) as string;
+                var closeTip = ToolTip.GetTip(closeButton) as string;
 
                 var split = new ChoiceSplitButton() { IsEnabled = false, };
                 window.Content = new StackPanel() { Children = { split, }, };
@@ -105,15 +107,14 @@ internal sealed class DesktopDisabledTooltipTests
                 var splitShowOnDisabled = ToolTip.GetShowOnDisabled(split);
 
                 await Assert.That(sendShowOnDisabled).IsTrue();
-                await Assert.That(clearShowOnDisabled).IsTrue();
+                await Assert.That(closeShowOnDisabled).IsTrue();
                 await Assert.That(splitShowOnDisabled).IsTrue();
                 await Assert.That(sendDisabled).IsTrue();
-                await Assert.That(clearDisabled).IsTrue();
+                await Assert.That(closeDisabled).IsTrue();
                 await Assert.That(sendTip).IsNotNull().And.IsNotEmpty();
-                await Assert.That(clearTip).IsNotNull().And.IsNotEmpty();
+                await Assert.That(closeTip).IsNotNull().And.IsNotEmpty();
                 await Assert.That(model.SendChatDisabledReason).IsNotNull().And.IsNotEmpty();
-                await Assert.That(model.ClearChatDisabledReason).IsNotNull().And.IsNotEmpty();
-                await Assert.That(model.PrepareIssueDisabledReason).IsNotNull().And.IsNotEmpty();
+                await Assert.That(model.CloseChatSessionDisabledReason).IsNotNull().And.IsNotEmpty();
                 return true;
             }
             finally
