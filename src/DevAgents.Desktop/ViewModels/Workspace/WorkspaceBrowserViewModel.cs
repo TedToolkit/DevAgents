@@ -129,6 +129,36 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             },
             () => _windowCancellation);
         ScopeSettings.PropertyChanged += OnScopeSettingsPropertyChanged;
+        Workflow = new(() => SelectedTask, () => ViewedTaskDefinition, () => IsTaskDetailOpen);
+        Workflow.PropertyChanged += OnForwardedChildPropertyChanged;
+        ReviewsModel = new(() => SelectedProject, () => _activeProjectPage, RefreshAggregateReviewFilter);
+        ReviewsModel.PropertyChanged += OnForwardedChildPropertyChanged;
+        IssueAnnotations = new(
+            _managedIssueService,
+            () => DetailIssue,
+            () => IssueDetailSource,
+            () => SelectedProject,
+            () => _activeProjectPage,
+            () => RootDirectory,
+            () => _switching,
+            SameWorkspacePath,
+            IsCurrentProjectPage,
+            updated =>
+            {
+                ManagedIssues = ManagedIssues.Select(item => item.Id == updated.Id ? updated : item).ToArray();
+                DetailIssue = DetailIssue?.Id == updated.Id ? updated : DetailIssue;
+            },
+            () => LoadTaskDataAsync());
+        IssueAnnotations.PropertyChanged += OnForwardedChildPropertyChanged;
+        IssuesModel = new(
+            () => SelectedIssue,
+            () => SelectedProject,
+            () => ProjectTasks,
+            () => PreparationRequests,
+            () => ProjectChatContext,
+            diagnostic => IssueAnnotationDiagnostic = diagnostic,
+            LoadIssueAnnotation);
+        IssuesModel.PropertyChanged += OnIssuesChildPropertyChanged;
         if (_taskService is not null)
         {
             PreparationQueue = _taskService.PreparationQueue;
@@ -150,7 +180,43 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     public ScopeSettingsViewModel ScopeSettings { get; }
 
+    public TaskWorkflowViewModel Workflow { get; }
+
+    public ProjectReviewsViewModel ReviewsModel { get; }
+
+    public IssueAnnotationsViewModel IssueAnnotations { get; }
+
+    public ProjectIssuesViewModel IssuesModel { get; }
+
     public event EventHandler? ContextChanging;
+
+    private void OnForwardedChildPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (string.IsNullOrEmpty(args.PropertyName))
+        {
+            return;
+        }
+
+        OnPropertyChanged(args.PropertyName);
+    }
+
+    private void OnIssuesChildPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (string.IsNullOrEmpty(args.PropertyName))
+        {
+            return;
+        }
+
+        OnPropertyChanged(args.PropertyName);
+        if (args.PropertyName == nameof(IsIssueDetailOpen))
+        {
+            OnPropertyChanged(nameof(ShowProjectOverview));
+        }
+        else if (args.PropertyName == nameof(DetailIssue))
+        {
+            OnPropertyChanged(nameof(CanEditIssueAnnotations));
+        }
+    }
 
     private void OnSetupPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -207,6 +273,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         Setup.PropertyChanged -= OnSetupPropertyChanged;
         Setup.Dispose();
         ScopeSettings.PropertyChanged -= OnScopeSettingsPropertyChanged;
+        Workflow.PropertyChanged -= OnForwardedChildPropertyChanged;
+        Workflow.Dispose();
+        ReviewsModel.PropertyChanged -= OnForwardedChildPropertyChanged;
+        IssueAnnotations.PropertyChanged -= OnForwardedChildPropertyChanged;
+        IssueAnnotations.Dispose();
+        IssuesModel.PropertyChanged -= OnIssuesChildPropertyChanged;
         if (_workflowReloadTimer is not null)
         {
             _workflowReloadTimer.Stop();

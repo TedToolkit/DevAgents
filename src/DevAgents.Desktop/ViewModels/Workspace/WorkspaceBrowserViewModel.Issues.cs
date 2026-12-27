@@ -5,54 +5,72 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Globalization;
-using System.Text;
-
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
-using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private long? _detailNativeId;
+    public IReadOnlyList<ManagedIssue> ManagedIssues
+    {
+        get
+        {
+            return IssuesModel.ManagedIssues;
+        }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TaskDetailSources))]
-    [NotifyPropertyChangedFor(nameof(TaskDetailAcceptance))]
-    public partial IReadOnlyList<ManagedIssue> ManagedIssues { get; set; } = [];
+        set
+        {
+            IssuesModel.ManagedIssues = value;
+        }
+    }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IssueChatContext))]
-    [NotifyPropertyChangedFor(nameof(CanOpenIssueChat))]
-    [NotifyPropertyChangedFor(nameof(ShowProjectOverview))]
-    public partial bool IsIssueDetailOpen { get; set; }
+    public bool IsIssueDetailOpen
+    {
+        get
+        {
+            return IssuesModel.IsIssueDetailOpen;
+        }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IssueChatContext))]
-    [NotifyPropertyChangedFor(nameof(CanOpenIssueChat))]
-    [NotifyPropertyChangedFor(nameof(IssueDetailReference))]
-    [NotifyPropertyChangedFor(nameof(IssueHistoryText))]
-    [NotifyPropertyChangedFor(nameof(CanEditIssueAnnotations))]
-    public partial ManagedIssue? DetailIssue { get; set; }
+        set
+        {
+            IssuesModel.IsIssueDetailOpen = value;
+        }
+    }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IssueDetailNativeReference))]
-    [NotifyPropertyChangedFor(nameof(IssueLinkedTasks))]
-    [NotifyPropertyChangedFor(nameof(IssueLinkedTaskText))]
-    [NotifyPropertyChangedFor(nameof(IssuePreparationRequests))]
-    [NotifyPropertyChangedFor(nameof(HasIssuePreparationRequests))]
-    public partial ObservedIssue? IssueDetailSource { get; set; }
+    public ManagedIssue? DetailIssue
+    {
+        get
+        {
+            return IssuesModel.DetailIssue;
+        }
+
+        set
+        {
+            IssuesModel.DetailIssue = value;
+        }
+    }
+
+    public ObservedIssue? IssueDetailSource
+    {
+        get
+        {
+            return IssuesModel.IssueDetailSource;
+        }
+
+        set
+        {
+            IssuesModel.IssueDetailSource = value;
+        }
+    }
 
     public bool CanOpenIssueDetail
     {
         get
         {
-            return SelectedIssue is not null;
+            return IssuesModel.CanOpenIssueDetail;
         }
     }
 
@@ -60,7 +78,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return IssueChatContext is not null;
+            return IssuesModel.CanOpenIssueChat;
         }
     }
 
@@ -68,7 +86,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return DetailIssue?.Reference ?? "—";
+            return IssuesModel.IssueDetailReference;
         }
     }
 
@@ -76,8 +94,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return IssueDetailSource is { Issue: { } issue, }
-                ? $"#{issue.Number.ToString(CultureInfo.InvariantCulture)}" : "—";
+            return IssuesModel.IssueDetailNativeReference;
         }
     }
 
@@ -85,8 +102,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return ProjectTasks.Where(task =>
-                task.Task.Current.Sources.Any(source => source.Source.IssueId == _detailNativeId)).ToArray();
+            return IssuesModel.IssueLinkedTasks;
         }
     }
 
@@ -94,8 +110,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return IssueDetailSource is { } issue ? PreparationRequests.Where(item =>
-                item.Request.Sources.Any(source => source.IssueId == issue.Issue.Id)).ToArray() : [];
+            return IssuesModel.IssuePreparationRequests;
         }
     }
 
@@ -103,7 +118,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return IssuePreparationRequests.Count > 0;
+            return IssuesModel.HasIssuePreparationRequests;
         }
     }
 
@@ -111,41 +126,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            var text = new StringBuilder();
-            foreach (var task in IssueLinkedTasks)
-            {
-                var status = TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(task));
-                text.AppendLine(CultureInfo.CurrentCulture,
-                    $"{task.Task.DisplayReference} · {status} · {task.Task.Current.Title}");
-                foreach (var source in task.Task.Current.Sources.Where(item => item.Source.IssueId == _detailNativeId))
-                {
-                    text.AppendLine(CultureInfo.CurrentCulture, $"  {Localization.Issues.SourceRevision}: {source.Source.Revision}");
-                    if (source.Definition is { } definition)
-                    {
-                        var revisionLabel = Localization.Tasks.DefinitionRevision;
-                        text.AppendLine(CultureInfo.CurrentCulture,
-                            $"  {Localization.Issues.Definition} #{definition.IssueId} · {revisionLabel} {definition.Version}");
-                    }
-
-                    foreach (var coverage in source.Coverage)
-                    {
-                        text.AppendLine(CultureInfo.CurrentCulture,
-                            $"  {coverage.RequirementId} → {string.Join(", ", coverage.CriterionIds)}");
-                        foreach (var criterion in task.Task.Current.AcceptanceCriteria.Where(item
-                            => coverage.CriterionIds.Contains(item.Id)))
-                        {
-                            text.AppendLine(CultureInfo.CurrentCulture, $"    {criterion.Id} · {criterion.Outcome}");
-                        }
-                    }
-                }
-
-                if (!string.IsNullOrWhiteSpace(task.Blocker))
-                {
-                    text.AppendLine(task.Blocker);
-                }
-            }
-
-            return text.ToString().TrimEnd();
+            return IssuesModel.IssueLinkedTaskText;
         }
     }
 
@@ -153,42 +134,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            if (DetailIssue is not { } issue)
-            {
-                return "";
-            }
-
-            var text = new StringBuilder();
-            foreach (var version in issue.Definitions.Reverse())
-            {
-                var provenance = version.Provenance;
-                text.AppendLine(CultureInfo.CurrentCulture,
-                    $"{Localization.Tasks.DefinitionRevision} {version.Version} · {provenance.CreatedAt.ToLocalTime():g}")
-                    .AppendLine(CultureInfo.CurrentCulture,
-                        $"{Localization.Issues.SourceRevision}: {version.Source.Revision} · {provenance.Branch}")
-                    .AppendLine(CultureInfo.CurrentCulture, $"{Localization.Tasks.PlanningCommit}: {provenance.TargetRevision}");
-                if (provenance.Imported)
-                {
-                    text.AppendLine(Localization.Issues.ImportedDefinition);
-                }
-                else
-                {
-                    text.AppendLine(CultureInfo.CurrentCulture, $"{provenance.Runtime} · {provenance.ModelId} · {provenance.RunId}");
-                }
-
-                if (!string.IsNullOrWhiteSpace(provenance.Guidance))
-                {
-                    text.AppendLine(provenance.Guidance);
-                }
-            }
-
-            text.AppendLine().AppendLine(Localization.Issues.NativeHistory);
-            foreach (var observation in issue.Observations.Reverse())
-            {
-                text.AppendLine(CultureInfo.CurrentCulture, $"{observation.Issue.UpdatedAt.ToLocalTime():g} · {observation.Revision}");
-            }
-
-            return text.ToString().TrimEnd();
+            return IssuesModel.IssueHistoryText;
         }
     }
 
@@ -196,8 +142,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return IsIssueDetailOpen && DetailIssue is { } issue && ProjectChatContext is { } context
-                ? context with { IssueId = issue.Id, } : null;
+            return IssuesModel.IssueChatContext;
         }
     }
 
@@ -226,12 +171,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ResetIssueDetail()
     {
-        _detailNativeId = null;
-        IsIssueDetailOpen = false;
-        DetailIssue = null;
-        IssueDetailSource = null;
-        IssueAnnotationDiagnostic = "";
-        LoadIssueAnnotation(true);
+        IssuesModel.ResetDetail();
     }
 
     internal async Task<bool> NavigateToManagedIssueAsync(int id)
@@ -253,9 +193,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void ShowIssueDetail(long nativeId)
     {
         ResetTaskDetail();
-        _detailNativeId = nativeId;
-        UpdateIssueDetail(true);
-        IsIssueDetailOpen = true;
+        IssuesModel.OpenDetail(nativeId);
         RecordNavigation();
     }
 
@@ -272,7 +210,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             issues =>
             {
                 ManagedIssues = issues;
-                UpdateIssueDetail(false);
+                IssuesModel.UpdateDetail(false);
                 if (string.IsNullOrWhiteSpace(Search))
                 {
                     return;
@@ -282,29 +220,13 @@ internal sealed partial class WorkspaceBrowserViewModel
             });
     }
 
-    private void UpdateIssueDetail(bool showCurrent)
-    {
-        if (_detailNativeId is not { } id)
-        {
-            return;
-        }
-
-        DetailIssue = ManagedIssues.FirstOrDefault(item => item.Source.Issue.Id == id);
-        IssueDetailSource = SelectedProject?.Issues.Issues.FirstOrDefault(item => item.Issue.Id == id) ?? DetailIssue?.Source;
-        LoadIssueAnnotation(showCurrent);
-        OnPropertyChanged(nameof(IssueLinkedTasks));
-        OnPropertyChanged(nameof(IssueLinkedTaskText));
-    }
-
     private void ClearManagedIssueData()
     {
-        ManagedIssues = [];
-        ResetIssueDetail();
+        IssuesModel.Clear();
     }
 
     private void RefreshIssueLocalization()
     {
-        OnPropertyChanged(nameof(IssueHistoryText));
-        OnPropertyChanged(nameof(IssueLinkedTaskText));
+        IssuesModel.RefreshLocalization();
     }
 }

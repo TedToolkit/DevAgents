@@ -166,7 +166,39 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         ApplicationDeveloperAgentRole = new(AgentRole.Developer, SaveApplicationAgentRoles);
         ApplicationReviewerAgentRole = new(AgentRole.Reviewer, SaveApplicationAgentRoles);
         _ = RefreshApplicationAgentRolesAsync();
+        ActivityFeed = new(
+            _activity,
+            Browser,
+            () => PendingDecisions,
+            MarkChatScopeUnread,
+            ClearSecondaryViews,
+            value => ShowChat = value,
+            value => ShowPendingDecisions = value);
+        ActivityFeed.PropertyChanged += OnActivityFeedPropertyChanged;
+        PropertyChanged += OnWorkspaceActivityDependencyChanged;
         InitializeActivityFeed();
+    }
+
+    public AgentActivityFeedViewModel ActivityFeed { get; }
+
+    private void OnActivityFeedPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (string.IsNullOrEmpty(args.PropertyName))
+        {
+            return;
+        }
+
+        OnPropertyChanged(args.PropertyName);
+    }
+
+    private void OnWorkspaceActivityDependencyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(PendingDecisions))
+        {
+            return;
+        }
+
+        _ = ActivityFeed.ReconcilePendingDecisionsAsync();
     }
 
     public bool HasActivePreparations
@@ -456,7 +488,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
     {
         _stopping = true;
         _chatGeneration++;
-        DetachActivityFeed();
+        PropertyChanged -= OnWorkspaceActivityDependencyChanged;
+        ActivityFeed.PropertyChanged -= OnActivityFeedPropertyChanged;
+        ActivityFeed.Dispose();
         var commands = new IAsyncRelayCommand[]
         {
             CheckConnectionCommand,

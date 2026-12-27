@@ -5,11 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Globalization;
-
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -18,83 +13,85 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleReviews))]
-    [NotifyPropertyChangedFor(nameof(HasVisibleReviews))]
-    public partial IReadOnlyList<ManagedReview> Reviews { get; set; } = [];
+    public IReadOnlyList<ManagedReview> Reviews
+    {
+        get
+        {
+            return ReviewsModel.Reviews;
+        }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ReviewNativeReference))]
-    public partial ManagedReview? SelectedReview { get; set; }
+        set
+        {
+            ReviewsModel.Reviews = value;
+        }
+    }
 
-    [ObservableProperty]
-    public partial string ReviewDiagnostic { get; set; } = "";
+    public ManagedReview? SelectedReview
+    {
+        get
+        {
+            return ReviewsModel.SelectedReview;
+        }
+
+        set
+        {
+            ReviewsModel.SelectedReview = value;
+        }
+    }
+
+    public string ReviewDiagnostic
+    {
+        get
+        {
+            return ReviewsModel.ReviewDiagnostic;
+        }
+
+        set
+        {
+            ReviewsModel.ReviewDiagnostic = value;
+        }
+    }
 
     public string ReviewNativeReference
     {
         get
         {
-            if (SelectedReview is not { } review)
-            {
-                return "";
-            }
-
-            var number = review.NativeNumber.ToString(CultureInfo.InvariantCulture);
-            return SelectedProject?.Registration.Identity.Provider == RepositoryPlatform.GitLab
-                ? $"MR !{number}" : $"PR #{number}";
+            return ReviewsModel.ReviewNativeReference;
         }
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleReviews))]
-    [NotifyPropertyChangedFor(nameof(HasVisibleReviews))]
-    public partial string ReviewSearch { get; set; } = "";
-
-    partial void OnReviewSearchChanged(string value)
+    public string ReviewSearch
     {
-        RefreshProjectReviewRows();
-        RefreshAggregateReviewFilter();
-    }
-
-    partial void OnReviewsChanged(IReadOnlyList<ManagedReview> value)
-    {
-        RefreshProjectReviewRows();
-    }
-
-    private void RefreshProjectReviewRows()
-    {
-        if (_activeProjectPage is not { } page)
+        get
         {
-            return;
+            return ReviewsModel.ReviewSearch;
         }
 
-        var reviews = page.Reviews.Value ?? [];
-        WorkspaceNavigationBuilder.Reconcile(page.VisibleReviews, string.IsNullOrWhiteSpace(ReviewSearch) ? reviews
-            : reviews.Where(item => MatchesReview(item, ReviewSearch)).ToArray());
+        set
+        {
+            ReviewsModel.ReviewSearch = value;
+        }
     }
 
     public IReadOnlyList<ManagedReview> VisibleReviews
     {
         get
         {
-            return _activeProjectPage?.VisibleReviews ?? [];
+            return ReviewsModel.VisibleReviews;
         }
-    }
-
-    private static bool MatchesReview(ManagedReview review, string query)
-    {
-        return review.Reference.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || review.NativeNumber.ToString(CultureInfo.InvariantCulture).Contains(query, StringComparison.Ordinal)
-            || review.NativeUrl.AbsoluteUri.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || review.CandidateRevisions.Any(revision => revision.Contains(query, StringComparison.OrdinalIgnoreCase));
     }
 
     public bool HasVisibleReviews
     {
         get
         {
-            return VisibleReviews.Count > 0;
+            return ReviewsModel.HasVisibleReviews;
         }
+    }
+
+    private void RefreshProjectReviewRows()
+    {
+        ReviewsModel.RefreshRows();
     }
 
     private Task LoadReviewDataAsync(bool reuse = false)
@@ -110,20 +107,17 @@ internal sealed partial class WorkspaceBrowserViewModel
             RetainEquivalentRows(previous,
                 await _managedIssueService.ReadReviewsAsync(selected.Registration.Identity, CancellationToken.None).ConfigureAwait(false),
                 item => item.Id, ProjectContentJsonContext.Default.ManagedReview), reuse,
-            reviews =>
-            {
-                var selectedId = SelectedReview?.Id;
-                Reviews = reviews;
-                SelectedReview = Reviews.FirstOrDefault(review => review.Id == selectedId);
-                ReviewDiagnostic = "";
-            });
+            reviews => ReviewsModel.ApplyLoaded(reviews));
     }
 
     private void ClearReviewData()
     {
-        Reviews = [];
-        SelectedReview = null;
-        ReviewDiagnostic = "";
+        ReviewsModel.Clear();
+    }
+
+    private static bool MatchesReview(ManagedReview review, string query)
+    {
+        return ProjectReviewsViewModel.MatchesReview(review, query);
     }
 
     private async Task<bool> NavigateToReviewAsync(int id)
