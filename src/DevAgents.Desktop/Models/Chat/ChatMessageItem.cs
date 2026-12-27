@@ -26,7 +26,9 @@ internal sealed record ChatMessageItem(
     IReadOnlyList<ChatQuestionAnswerItem>? StructuredAnswers = null,
     ChatModeSwitchSuggestionItem? ModeSwitchSuggestion = null,
     string? PresetTriggerText = null,
-    MaterialIconKind PresetTriggerIcon = MaterialIconKind.LightningBoltOutline)
+    MaterialIconKind PresetTriggerIcon = MaterialIconKind.LightningBoltOutline,
+    IReadOnlyList<ChatQuestionAnswerItem>? AnsweredItems = null,
+    string? AnsweredText = null)
 {
     public string DisplayAuthor
     {
@@ -275,11 +277,11 @@ internal sealed record ChatMessageItem(
         }
     }
 
-    public bool ShowInlineQuestionChin
+    public bool ShowExpandBar
     {
         get
         {
-            return QuestionChin is not null && !IsLongMessage;
+            return IsLongMessage || HasQuestionsInMessage;
         }
     }
 
@@ -287,7 +289,15 @@ internal sealed record ChatMessageItem(
     {
         get
         {
-            return HasQuestionsInMessage && IsLongMessage;
+            return HasQuestionsInMessage;
+        }
+    }
+
+    public bool HasAnsweredReply
+    {
+        get
+        {
+            return (AnsweredItems is { Count: > 0, }) || !string.IsNullOrWhiteSpace(AnsweredText);
         }
     }
 
@@ -314,7 +324,9 @@ internal sealed record ChatMessageItem(
         INotifyPropertyChanged? actionEventCard = null,
         ChatModeSwitchSuggestionItem? modeSwitchSuggestion = null,
         string? presetTriggerText = null,
-        MaterialIconKind presetTriggerIcon = MaterialIconKind.LightningBoltOutline)
+        MaterialIconKind presetTriggerIcon = MaterialIconKind.LightningBoltOutline,
+        IReadOnlyList<ChatQuestionAnswerItem>? answeredItems = null,
+        string? answeredText = null)
     {
         var isOwnerRaw = string.Equals(message.Author, "Owner", StringComparison.OrdinalIgnoreCase);
         var isPresetTrigger = isOwnerRaw && message.IsPresetTrigger && actionEventCard is null;
@@ -328,7 +340,7 @@ internal sealed record ChatMessageItem(
         var isAgent = !isOwner && !isPresetTrigger && !isHarness && actionEventCard is null;
         var structuredAnswers = isOwner ? ParseStructuredAnswers(message.Text) : null;
         return new(message, isOwner, isAgent, isHarness, isPresetTrigger, isPendingOptimistic, questionChin, actionEventCard,
-            structuredAnswers, modeSwitchSuggestion, presetTriggerText, presetTriggerIcon);
+            structuredAnswers, modeSwitchSuggestion, presetTriggerText, presetTriggerIcon, answeredItems, answeredText);
     }
 
     internal static string FormatModelDisplay(RuntimeKind runtime, string? modelId, string? reasoningEffort)

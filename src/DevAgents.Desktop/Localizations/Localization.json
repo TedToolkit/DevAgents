@@ -212,6 +212,9 @@
     "ExpandAndAnswer": "Expand & answer",
     "QuestionPendingBadge": "Needs answer",
     "QuestionAnsweredBadge": "Answered",
+    "YourAnswer": "Your answer",
+    "YourDecision": "Your decision",
+    "PendingInteractionPlaceholder": "Expand the highlighted card above to answer before chatting...",
     "ExpandMessageTip": "Open full content in a larger reader popup",
     "CopyMessage": "Copy",
     "CopiedMessage": "Copied",
@@ -1177,6 +1180,7 @@
     "ChatFirstQuestion": "Already on the first question.",
     "ChatLastQuestion": "Already on the last question.",
     "ChatNoActiveSession": "Start a Chat session first.",
-    "ChatPendingDecisions": "Approve or reject pending proposals before finishing this Chat session."
+    "ChatPendingDecisions": "Approve or reject pending proposals before finishing this Chat session.",
+    "ChatPendingInteraction": "Expand the pending card above to answer or decide before sending a message."
   }
 }

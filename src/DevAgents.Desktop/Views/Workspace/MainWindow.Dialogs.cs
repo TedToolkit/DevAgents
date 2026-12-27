@@ -28,6 +28,14 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow
 {
+    internal Control? ActiveOverlay
+    {
+        get
+        {
+            return _activeOverlay;
+        }
+    }
+
     private async void OpenPublishedIssue(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ChatDecisionItem { Decision.Issue.Url: { } url, }, }
@@ -56,26 +64,6 @@ internal sealed partial class MainWindow
         ShowOverlay(dialog);
     }
 
-    private void ReviseDecisionMenuClicked(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not MenuItem { DataContext: ChatDecisionItem item, } || DataContext is not WorkspaceViewModel viewModel)
-        {
-            return;
-        }
-
-        viewModel.ReviseDecisionCommand.Execute(item.Decision);
-    }
-
-    private void RejectDecisionMenuClicked(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not MenuItem { DataContext: ChatDecisionItem item, } || DataContext is not WorkspaceViewModel viewModel)
-        {
-            return;
-        }
-
-        viewModel.RejectDecisionCommand.Execute(item.Decision);
-    }
-
     private void ExpandChatDecisionClicked(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ChatDecisionItem item, }
@@ -87,9 +75,10 @@ internal sealed partial class MainWindow
         var decision = item.Decision;
         var dialog = new ChatMessageReaderDialog(
             item,
-            onApprove: () => viewModel.ApproveDecisionCommand.Execute(decision),
-            onReject: () => viewModel.RejectDecisionCommand.Execute(decision),
-            onRevise: () => viewModel.ReviseDecisionCommand.Execute(decision));
+            onApprove: () => viewModel.ApproveDecisionCommand.ExecuteAsync(decision),
+            onReject: () => viewModel.RejectDecisionCommand.ExecuteAsync(decision),
+            onRevise: () => viewModel.ReviseDecisionCommand.Execute(decision),
+            isBusy: viewModel.IsChatBusy);
         dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
         dialog.CloseRequested += (_, _) => _dialogs.DismissDialog();
         ShowOverlay(dialog);

@@ -920,23 +920,39 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(singleOwnerItem.HasStructuredAnswers).IsTrue();
             await Assert.That(singleOwnerItem.Answers.Count).IsEqualTo(1);
 
+            var shortWithQuestion = ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Pick one:", Questions: [singleQuestion,]),
+                questionChin: singleCard);
+            await Assert.That(shortWithQuestion.IsLongMessage).IsFalse();
+            await Assert.That(shortWithQuestion.ShowExpandBar).IsTrue();
+            await Assert.That(shortWithQuestion.HasPendingQuestion).IsTrue();
+            await Assert.That(shortWithQuestion.ShowQuestionStatusBadge).IsTrue();
+            await Assert.That(shortWithQuestion.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandAndAnswer);
+
             var longMarkdown = new string('x', 520);
             var longWithQuestion = ChatMessageItem.FromMessage(
                 new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", longMarkdown, Questions: [singleQuestion,]),
                 questionChin: singleCard);
             await Assert.That(longWithQuestion.IsLongMessage).IsTrue();
-            await Assert.That(longWithQuestion.ShowInlineQuestionChin).IsFalse();
+            await Assert.That(longWithQuestion.ShowExpandBar).IsTrue();
             await Assert.That(longWithQuestion.HasPendingQuestion).IsTrue();
             await Assert.That(longWithQuestion.ShowQuestionStatusBadge).IsTrue();
             await Assert.That(longWithQuestion.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandAndAnswer);
 
             var answeredLongMessage = ChatMessageItem.FromMessage(
                 new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", longMarkdown, Questions: [singleQuestion,]),
-                questionChin: null);
+                questionChin: null,
+                answeredItems: singleOwnerItem.Answers);
             await Assert.That(answeredLongMessage.IsAnsweredQuestion).IsTrue();
+            await Assert.That(answeredLongMessage.HasAnsweredReply).IsTrue();
             await Assert.That(answeredLongMessage.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandMessage);
 
-            var longDecision = new ChatDecisionItem(
+            var answeredDialog = new ChatMessageReaderDialog(answeredLongMessage);
+            await Assert.That(answeredDialog.FindControl<Border>("StatusBadge")!.IsVisible).IsTrue();
+            await Assert.That(answeredDialog.FindControl<Border>("AnsweredSummaryHost")!.IsVisible).IsTrue();
+            await Assert.That(answeredDialog.FindControl<ItemsControl>("AnsweredItemsList")!.IsVisible).IsTrue();
+
+            var pendingDecision = new ChatDecisionItem(
                 new ChatDecision(
                     Guid.NewGuid(),
                     1,
@@ -946,8 +962,31 @@ internal sealed class DesktopChatExperienceTests
                     "Title",
                     new string('d', 400)),
                 "owner/repo");
-            await Assert.That(longDecision.IsLongBody).IsTrue();
-            await Assert.That(longDecision.BodyMaxHeight).IsEqualTo(150);
+            await Assert.That(pendingDecision.IsLongBody).IsTrue();
+            await Assert.That(pendingDecision.BodyMaxHeight).IsEqualTo(150);
+            await Assert.That(pendingDecision.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandAndAnswer);
+            await Assert.That(pendingDecision.ExpandBadgeText).IsEqualTo(Localization.Chat.QuestionPendingBadge);
+
+            var completedDecision = new ChatDecisionItem(
+                pendingDecision.Decision with { State = ChatDecisionState.Completed, },
+                "owner/repo");
+            await Assert.That(completedDecision.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandMessage);
+            await Assert.That(completedDecision.ExpandBadgeText).IsEqualTo(completedDecision.Status);
+            await Assert.That(completedDecision.DecidedSummaryText).IsEqualTo(completedDecision.Status);
+
+            var decidedDialog = new ChatMessageReaderDialog(completedDecision);
+            await Assert.That(decidedDialog.FindControl<Border>("StatusBadge")!.IsVisible).IsTrue();
+            await Assert.That(decidedDialog.FindControl<Border>("AnsweredSummaryHost")!.IsVisible).IsTrue();
+            await Assert.That(decidedDialog.FindControl<Border>("DecisionActionBar")!.IsVisible).IsFalse();
+
+            chat.DelayedResult = null;
+            chat.Decision = completedDecision.Decision;
+            chat.Messages = [new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Please pick:", Questions: [singleQuestion,]),];
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.HasPendingChatInteraction).IsTrue();
+            await Assert.That(model.CanTypeChatInput).IsFalse();
+            await Assert.That(model.CanSendChat).IsFalse();
+            await Assert.That(model.ActiveChatPromptPlaceholder).IsEqualTo(Localization.Chat.PendingInteractionPlaceholder);
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

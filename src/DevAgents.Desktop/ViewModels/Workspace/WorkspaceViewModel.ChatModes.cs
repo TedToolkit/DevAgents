@@ -156,6 +156,11 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
+            if (HasPendingChatInteraction)
+            {
+                return Localization.Chat.PendingInteractionPlaceholder;
+            }
+
             return SelectedChatMode?.Placeholder ?? Localization.Chat.PromptPlaceholder;
         }
     }
@@ -163,6 +168,8 @@ internal sealed partial class WorkspaceViewModel
     private void NotifyChatLifecycleChanged()
     {
         OnPropertyChanged(nameof(HasPendingChatDecisions));
+        OnPropertyChanged(nameof(HasPendingChatInteraction));
+        OnPropertyChanged(nameof(CanTypeChatInput));
         OnPropertyChanged(nameof(IsChatSessionActive));
         OnPropertyChanged(nameof(ShowCloseChatSessionButton));
         OnPropertyChanged(nameof(ShowChatSessionLauncher));
@@ -172,6 +179,7 @@ internal sealed partial class WorkspaceViewModel
         OnPropertyChanged(nameof(CloseChatSessionDisabledReason));
         OnPropertyChanged(nameof(CanSendChat));
         OnPropertyChanged(nameof(SendChatDisabledReason));
+        OnPropertyChanged(nameof(ActiveChatPromptPlaceholder));
         OnPropertyChanged(nameof(ShowAuditBranchSelector));
     }
 

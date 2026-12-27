@@ -212,6 +212,9 @@
     "ExpandAndAnswer": "展开并回答",
     "QuestionPendingBadge": "待回答",
     "QuestionAnsweredBadge": "已回答",
+    "YourAnswer": "你的回答",
+    "YourDecision": "你的决定",
+    "PendingInteractionPlaceholder": "请先展开上方高亮卡片完成回答后再继续对话...",
     "ExpandMessageTip": "在宽屏弹窗中查看完整内容",
     "CopyMessage": "复制",
     "CopiedMessage": "已复制",
@@ -1177,6 +1180,7 @@
     "ChatFirstQuestion": "已经是第一个问题。",
     "ChatLastQuestion": "已经是最后一个问题。",
     "ChatNoActiveSession": "请先选择一种对话类型开始。",
-    "ChatPendingDecisions": "请先批准或驳回待审批提案，再结束当前对话。"
+    "ChatPendingDecisions": "请先批准或驳回待审批提案，再结束当前对话。",
+    "ChatPendingInteraction": "请先展开上方待处理卡片完成回答或确认后再发送消息。"
   }
 }

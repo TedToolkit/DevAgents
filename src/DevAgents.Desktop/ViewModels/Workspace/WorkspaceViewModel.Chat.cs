@@ -41,18 +41,24 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseChat))]
+    [NotifyPropertyChangedFor(nameof(HasPendingChatInteraction))]
+    [NotifyPropertyChangedFor(nameof(CanTypeChatInput))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(ShowRetryPreparationAction))]
     [NotifyPropertyChangedFor(nameof(PreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasPreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     public partial ChatContext? ChatScope { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseChat))]
+    [NotifyPropertyChangedFor(nameof(HasPendingChatInteraction))]
+    [NotifyPropertyChangedFor(nameof(CanTypeChatInput))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     public partial AggregateChatScope? DiscussionScope { get; set; }
 
     [ObservableProperty]
@@ -76,6 +82,11 @@ internal sealed partial class WorkspaceViewModel
     public partial IReadOnlyList<ChatMessageItem> VisibleChatMessages { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingChatInteraction))]
+    [NotifyPropertyChangedFor(nameof(CanTypeChatInput))]
+    [NotifyPropertyChangedFor(nameof(CanSendChat))]
+    [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     public partial ChatQuestionCardViewModel? ActiveChatQuestionCard { get; set; }
 
     [ObservableProperty]
@@ -129,6 +140,7 @@ internal sealed partial class WorkspaceViewModel
     public partial IReadOnlyList<ChatDecisionItem> PendingDecisions { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanTypeChatInput))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
@@ -153,6 +165,11 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRevisingProposal))]
+    [NotifyPropertyChangedFor(nameof(HasPendingChatInteraction))]
+    [NotifyPropertyChangedFor(nameof(CanTypeChatInput))]
+    [NotifyPropertyChangedFor(nameof(CanSendChat))]
+    [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     public partial string RevisionTargetTitle { get; set; } = "";
 
     partial void OnChatDecisionsChanged(IReadOnlyList<ChatDecisionItem> value)
@@ -208,11 +225,27 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
+    public bool HasPendingChatInteraction
+    {
+        get
+        {
+            return !IsRevisingProposal && (ActiveChatQuestionCard is not null || HasPendingChatDecisions);
+        }
+    }
+
+    public bool CanTypeChatInput
+    {
+        get
+        {
+            return CanUseChat && !IsChatBusy && !HasPendingChatInteraction;
+        }
+    }
+
     public bool CanSendChat
     {
         get
         {
-            return CanUseChat && !IsChatBusy
+            return CanTypeChatInput
                 && (!string.IsNullOrWhiteSpace(Prompt)
                     || (IsChatSessionActive && SelectedChatMode?.IsZeroTyping == true && !IsRevisingProposal));
         }
@@ -227,7 +260,14 @@ internal sealed partial class WorkspaceViewModel
                 return Localization.Disabled.ChatNoScope;
             }
 
-            return IsChatBusy ? Localization.Disabled.ChatBusy : Localization.Disabled.ChatEnterPrompt;
+            if (IsChatBusy)
+            {
+                return Localization.Disabled.ChatBusy;
+            }
+
+            return HasPendingChatInteraction
+                ? Localization.Disabled.ChatPendingInteraction
+                : Localization.Disabled.ChatEnterPrompt;
         }
     }
 
@@ -777,11 +817,32 @@ internal sealed partial class WorkspaceViewModel
             var modeSwitch = index == ChatMessages.Count - 1 && !waiting
                 ? BuildModeSwitchSuggestionViewModel(message.SuggestedModeSwitch)
                 : null;
+            IReadOnlyList<ChatQuestionAnswerItem>? answeredItems = null;
+            string? answeredText = null;
+            if (message.Questions is { Count: > 0, } && chin is null && index + 1 < ChatMessages.Count)
+            {
+                var nextMessage = ChatMessages[index + 1];
+                if (string.Equals(nextMessage.Author, "Owner", StringComparison.OrdinalIgnoreCase))
+                {
+                    var nextItem = CreateChatMessageItem(nextMessage);
+                    if (nextItem.HasStructuredAnswers)
+                    {
+                        answeredItems = nextItem.Answers;
+                    }
+                    else
+                    {
+                        answeredText = nextMessage.Text;
+                    }
+                }
+            }
+
             items.Add(CreateChatMessageItem(
                 message,
                 questionChin: chin,
                 actionEventCard: actionCard,
-                modeSwitchSuggestion: modeSwitch));
+                modeSwitchSuggestion: modeSwitch,
+                answeredItems: answeredItems,
+                answeredText: answeredText));
         }
 
         if (waiting && inFlight is not null)
@@ -959,7 +1020,9 @@ internal sealed partial class WorkspaceViewModel
         bool isPendingOptimistic = false,
         ChatQuestionCardViewModel? questionChin = null,
         ChatActionEventViewModel? actionEventCard = null,
-        ChatModeSwitchSuggestionItem? modeSwitchSuggestion = null)
+        ChatModeSwitchSuggestionItem? modeSwitchSuggestion = null,
+        IReadOnlyList<ChatQuestionAnswerItem>? answeredItems = null,
+        string? answeredText = null)
     {
         var presetLabel = message.IsPresetTrigger && message.ModeId is { } presetMode
             ? LocalizeChatModeLabel(presetMode)
@@ -974,6 +1037,8 @@ internal sealed partial class WorkspaceViewModel
             actionEventCard: actionEventCard,
             modeSwitchSuggestion: modeSwitchSuggestion,
             presetTriggerText: presetLabel,
-            presetTriggerIcon: presetIcon);
+            presetTriggerIcon: presetIcon,
+            answeredItems: answeredItems,
+            answeredText: answeredText);
     }
 }

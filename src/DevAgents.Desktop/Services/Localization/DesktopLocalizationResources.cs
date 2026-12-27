@@ -326,6 +326,9 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.ExpandMessageTip"] = Localization.Chat.ExpandMessageTip,
             ["Loc.Chat.QuestionPendingBadge"] = Localization.Chat.QuestionPendingBadge,
             ["Loc.Chat.QuestionAnsweredBadge"] = Localization.Chat.QuestionAnsweredBadge,
+            ["Loc.Chat.YourAnswer"] = Localization.Chat.YourAnswer,
+            ["Loc.Chat.YourDecision"] = Localization.Chat.YourDecision,
+            ["Loc.Chat.PendingInteractionPlaceholder"] = Localization.Chat.PendingInteractionPlaceholder,
             ["Loc.Chat.CopyMessage"] = Localization.Chat.CopyMessage,
             ["Loc.Chat.CopiedMessage"] = Localization.Chat.CopiedMessage,
             ["Loc.Chat.SendMessageTip"] = DesktopShortcuts.FormatTooltip(
@@ -698,6 +701,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Disabled.AiSuggestionsRunning"] = Localization.Disabled.AiSuggestionsRunning,
             ["Loc.Disabled.EditingTaskDefinition"] = Localization.Disabled.EditingTaskDefinition,
             ["Loc.Disabled.NoCustomShortcuts"] = Localization.Disabled.NoCustomShortcuts,
+            ["Loc.Disabled.ChatPendingInteraction"] = Localization.Disabled.ChatPendingInteraction,
             ["Loc.Diagnostics.FlyoutTitle"] = Localization.Diagnostics.FlyoutTitle,
             ["Loc.Diagnostics.TargetContextLabel"] = Localization.Diagnostics.TargetContextLabel,
             ["Loc.Diagnostics.CategoryLabel"] = Localization.Diagnostics.CategoryLabel,

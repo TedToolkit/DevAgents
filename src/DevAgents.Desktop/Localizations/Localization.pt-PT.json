@@ -212,6 +212,9 @@
     "ExpandAndAnswer": "Expandir e responder",
     "QuestionPendingBadge": "Por responder",
     "QuestionAnsweredBadge": "Respondido",
+    "YourAnswer": "A tua resposta",
+    "YourDecision": "A tua decisão",
+    "PendingInteractionPlaceholder": "Expande o cartão destacado acima para responder antes de conversar...",
     "ExpandMessageTip": "Abrir o conteúdo completo numa janela de leitura mais ampla",
     "CopyMessage": "Copiar",
     "CopiedMessage": "Copiado",
@@ -1177,6 +1180,7 @@
     "ChatFirstQuestion": "Already on the first question.",
     "ChatLastQuestion": "Already on the last question.",
     "ChatNoActiveSession": "Start a Chat session first.",
-    "ChatPendingDecisions": "Aprove ou rejeite as propostas pendentes antes de terminar esta sessão de chat."
+    "ChatPendingDecisions": "Aprove ou rejeite as propostas pendentes antes de terminar esta sessão de chat.",
+    "ChatPendingInteraction": "Expande o cartão pendente acima para responder ou decidir antes de enviar."
   }
 }

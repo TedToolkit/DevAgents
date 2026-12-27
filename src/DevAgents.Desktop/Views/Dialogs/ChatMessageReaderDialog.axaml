@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
+             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:views="using:DevAgents.Desktop.Views"
              x:Class="DevAgents.Desktop.Views.ChatMessageReaderDialog"
              Width="820"
@@ -57,7 +59,7 @@
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Border x:Name="AnsweredQuestionBadge"
+                        <Border x:Name="StatusBadge"
                                 Classes="badge"
                                 IsVisible="False"
                                 VerticalAlignment="Center"
@@ -66,7 +68,8 @@
                                 <icons:MaterialIcon Kind="CheckCircleOutline"
                                                     Width="13" Height="13"
                                                     Foreground="{DynamicResource AccentTextBrush}" />
-                                <TextBlock Text="{DynamicResource Loc.Chat.QuestionAnsweredBadge}"
+                                <TextBlock x:Name="StatusBadgeLabel"
+                                           Text="{DynamicResource Loc.Chat.QuestionAnsweredBadge}"
                                            FontSize="11.5" FontWeight="SemiBold"
                                            Foreground="{DynamicResource AccentTextBrush}" />
                             </StackPanel>
@@ -110,6 +113,46 @@
                 </ScrollViewer>
             </Border>
 
+            <Border x:Name="AnsweredSummaryHost"
+                    Grid.Row="2"
+                    IsVisible="False"
+                    MaxHeight="220"
+                    BorderBrush="{DynamicResource BorderDividerBrush}"
+                    BorderThickness="0,1,0,0"
+                    Background="{DynamicResource SurfaceRaisedBrush}"
+                    Padding="20,12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="8">
+                        <TextBlock x:Name="AnsweredSummaryTitle"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentTextBrush}" />
+                        <ItemsControl x:Name="AnsweredItemsList"
+                                      IsVisible="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:ChatQuestionAnswerItem">
+                                    <StackPanel Spacing="2" Margin="0,0,0,6">
+                                        <TextBlock Text="{Binding Question}"
+                                                   Classes="muted"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Answer}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="AnsweredFallbackText"
+                                   IsVisible="False"
+                                   FontSize="13"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
             <Border x:Name="DecisionActionBar"
                     Grid.Row="2"
                     IsVisible="False"
@@ -121,14 +164,14 @@
                     <Button x:Name="ApproveButton"
                             Classes="primary"
                             Content="{DynamicResource Loc.Chat.Approve}"
-                            Click="ApproveClicked" />
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
                     <Button x:Name="RejectButton"
                             Classes="danger"
                             Content="{DynamicResource Loc.Chat.Reject}"
-                            Click="RejectClicked" />
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
                     <Button x:Name="ReviseButton"
                             Content="{DynamicResource Loc.Chat.Revise}"
-                            Click="ReviseClicked" />
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
                 </WrapPanel>
             </Border>
         </Grid>

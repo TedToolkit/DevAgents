@@ -212,6 +212,9 @@
     "ExpandAndAnswer": "Erweitern & antworten",
     "QuestionPendingBadge": "Antwort offen",
     "QuestionAnsweredBadge": "Beantwortet",
+    "YourAnswer": "Deine Antwort",
+    "YourDecision": "Deine Entscheidung",
+    "PendingInteractionPlaceholder": "Erweitere zuerst die hervorgehobene Karte oben, um zu antworten...",
     "ExpandMessageTip": "Vollständigen Inhalt in einem größeren Lesefenster öffnen",
     "CopyMessage": "Kopieren",
     "CopiedMessage": "Kopiert",
@@ -1177,6 +1180,7 @@
     "ChatFirstQuestion": "Already on the first question.",
     "ChatLastQuestion": "Already on the last question.",
     "ChatNoActiveSession": "Start a Chat session first.",
-    "ChatPendingDecisions": "Genehmigen oder lehnen Sie ausstehende Vorschläge ab, bevor Sie diese Chat-Sitzung beenden."
+    "ChatPendingDecisions": "Genehmigen oder lehnen Sie ausstehende Vorschläge ab, bevor Sie diese Chat-Sitzung beenden.",
+    "ChatPendingInteraction": "Erweitere zuerst die ausstehende Karte oben, um zu antworten oder zu entscheiden."
   }
 }

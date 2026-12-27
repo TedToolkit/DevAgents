@@ -118,4 +118,33 @@ internal sealed record ChatDecisionItem(ChatDecision Decision, string Destinatio
             return IsLongBody ? 150 : double.PositiveInfinity;
         }
     }
+
+    public string ExpandButtonText
+    {
+        get
+        {
+            return CanDecide ? Localization.Chat.ExpandAndAnswer : Localization.Chat.ExpandMessage;
+        }
+    }
+
+    public string ExpandBadgeText
+    {
+        get
+        {
+            return CanDecide ? Localization.Chat.QuestionPendingBadge : Status;
+        }
+    }
+
+    public string DecidedSummaryText
+    {
+        get
+        {
+            if (CanDecide)
+            {
+                return "";
+            }
+
+            return HasDiagnostic ? $"{Status} — {Decision.Diagnostic}" : Status;
+        }
+    }
 }

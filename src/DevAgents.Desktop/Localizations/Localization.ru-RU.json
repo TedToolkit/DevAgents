@@ -212,6 +212,9 @@
     "ExpandAndAnswer": "Развернуть и ответить",
     "QuestionPendingBadge": "Нужен ответ",
     "QuestionAnsweredBadge": "Ответ дан",
+    "YourAnswer": "Ваш ответ",
+    "YourDecision": "Ваше решение",
+    "PendingInteractionPlaceholder": "Разверните выделенную карточку выше, чтобы ответить перед продолжением...",
     "ExpandMessageTip": "Открыть полный текст в широком окне чтения",
     "CopyMessage": "Копировать",
     "CopiedMessage": "Скопировано",
@@ -1177,6 +1180,7 @@
     "ChatFirstQuestion": "Already on the first question.",
     "ChatLastQuestion": "Already on the last question.",
     "ChatNoActiveSession": "Start a Chat session first.",
-    "ChatPendingDecisions": "Одобрите или отклоните ожидающие предложения перед завершением этой сессии чата."
+    "ChatPendingDecisions": "Одобрите или отклоните ожидающие предложения перед завершением этой сессии чата.",
+    "ChatPendingInteraction": "Разверните ожидающую карточку выше, чтобы ответить или принять решение."
   }
 }

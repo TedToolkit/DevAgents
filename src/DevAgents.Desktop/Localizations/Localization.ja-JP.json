@@ -212,6 +212,9 @@
     "ExpandAndAnswer": "展開して回答",
     "QuestionPendingBadge": "未回答",
     "QuestionAnsweredBadge": "回答済み",
+    "YourAnswer": "あなたの回答",
+    "YourDecision": "あなたの決定",
+    "PendingInteractionPlaceholder": "チャットを続ける前に上のハイライトされたカードを展開して回答してください...",
     "ExpandMessageTip": "広いポップアップで全文を表示します",
     "CopyMessage": "コピー",
     "CopiedMessage": "コピーしました",
@@ -1177,6 +1180,7 @@
     "ChatFirstQuestion": "Already on the first question.",
     "ChatLastQuestion": "Already on the last question.",
     "ChatNoActiveSession": "Start a Chat session first.",
-    "ChatPendingDecisions": "このチャットセッションを終了する前に、保留中の提案を承認または却下してください。"
+    "ChatPendingDecisions": "このチャットセッションを終了する前に、保留中の提案を承認または却下してください。",
+    "ChatPendingInteraction": "メッセージを送信する前に上の保留中カードを展開して回答または決定してください。"
   }
 }

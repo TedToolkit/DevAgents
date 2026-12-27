@@ -344,9 +344,12 @@ internal sealed class ChatServiceTests
                 var send = window.FindControl<Button>("SendChatButton")!;
                 await ((IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
-                var approve = window.GetVisualDescendants().OfType<SplitButton>()
-                    .Single(button => button.Name == "ApproveDecisionButton");
-                await ((IAsyncRelayCommand)approve.Command!).ExecuteAsync(approve.CommandParameter).ConfigureAwait(true);
+                var expand = window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "ExpandChatDecisionButton");
+                expand.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                var dialog = (ChatMessageReaderDialog)window.ActiveOverlay!;
+                var approve = dialog.FindControl<Button>("ApproveButton")!;
+                await ((IAsyncRelayCommand)approve.Command!).ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.ProjectTasks.Single().Task.Current.Revision).IsEqualTo(2);
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(original.Id);
@@ -392,12 +395,12 @@ internal sealed class ChatServiceTests
                 var initial = model.ChatDecisions.Single().Decision;
                 await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
 
-                var approveForRevise = window.GetVisualDescendants().OfType<SplitButton>()
-                    .Single(button => button.Name == "ApproveDecisionButton" && button.IsEffectivelyVisible);
-                var flyout = (MenuFlyout)approveForRevise.Flyout!;
-                var revise = flyout.Items.OfType<MenuItem>().Single(item => item.Name == "ReviseDecisionMenuItem");
-                revise.DataContext ??= approveForRevise.DataContext;
-                revise.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                var expandForRevise = window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "ExpandChatDecisionButton" && button.IsEffectivelyVisible);
+                expandForRevise.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                var reviseDialog = (ChatMessageReaderDialog)window.ActiveOverlay!;
+                var revise = reviseDialog.FindControl<Button>("ReviseButton")!;
+                revise.Command!.Execute(null);
                 fixture.Runtime.Result = fixture.Runtime.Result with
                 {
                     FinalResponse = """{"title":"Revised verification","body":"Include acceptance criteria.","existingIssueNumber":null}""",
@@ -409,9 +412,14 @@ internal sealed class ChatServiceTests
                 await Assert.That(proposal.Id).IsEqualTo(initial.Id);
                 await Assert.That(proposal.Revision).IsEqualTo(2);
                 await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
-                var approve = window.GetVisualDescendants().OfType<SplitButton>().Single(button =>
-                    button.Name == "ApproveDecisionButton" && button.IsEffectivelyVisible);
-                await ((IAsyncRelayCommand)approve.Command!).ExecuteAsync(approve.CommandParameter).ConfigureAwait(true);
+                var expandForApprove = window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "ExpandChatDecisionButton"
+                        && button.IsEffectivelyVisible
+                        && button.DataContext is DevAgents.Desktop.Models.ChatDecisionItem { CanDecide: true, });
+                expandForApprove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                var approveDialog = (ChatMessageReaderDialog)window.ActiveOverlay!;
+                var approve = approveDialog.FindControl<Button>("ApproveButton")!;
+                await ((IAsyncRelayCommand)approve.Command!).ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(fixture.Publisher.Writes).IsEqualTo(1);
                 await Assert.That(fixture.Publisher.Body).IsEqualTo(proposal.Markdown);

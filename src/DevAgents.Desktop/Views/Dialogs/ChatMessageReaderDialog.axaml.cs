@@ -22,12 +22,6 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
 {
     private readonly string _rawMarkdown = "";
 
-    private readonly Action? _onApprove;
-
-    private readonly Action? _onReject;
-
-    private readonly Action? _onRevise;
-
     public ChatMessageReaderDialog()
     {
         InitializeComponent();
@@ -44,7 +38,11 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
             : item.TimestampLabel;
         HeaderSubtitle.IsVisible = !string.IsNullOrWhiteSpace(HeaderSubtitle.Text);
         ReaderMarkdownView.Markdown = _rawMarkdown;
-        AnsweredQuestionBadge.IsVisible = item.IsAnsweredQuestion;
+
+        if (item.IsAnsweredQuestion)
+        {
+            ShowAnsweredMessageSummary(item);
+        }
 
         if (item.QuestionChin is { } questionCard)
         {
@@ -76,15 +74,13 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
 
     public ChatMessageReaderDialog(
         ChatDecisionItem item,
-        Action? onApprove = null,
-        Action? onReject = null,
-        Action? onRevise = null)
+        Func<Task>? onApprove = null,
+        Func<Task>? onReject = null,
+        Action? onRevise = null,
+        bool isBusy = false)
         : this()
     {
         ArgumentNullException.ThrowIfNull(item);
-        _onApprove = onApprove;
-        _onReject = onReject;
-        _onRevise = onRevise;
         _rawMarkdown = item.Decision.Markdown;
         HeaderTitle.Text = item.Decision.Title;
         HeaderSubtitle.Text = $"{item.Status} · {item.Version} · {item.Destination}";
@@ -92,7 +88,19 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
 
         DecisionIcon.IsVisible = true;
         FallbackIcon.IsVisible = false;
-        DecisionActionBar.IsVisible = item.CanDecide;
+
+        if (item.CanDecide)
+        {
+            ConfigureDecisionActions(onApprove, onReject, onRevise, isBusy);
+            return;
+        }
+
+        StatusBadgeLabel.Text = item.Status;
+        StatusBadge.IsVisible = true;
+        AnsweredSummaryTitle.Text = Localization.Chat.YourDecision;
+        AnsweredFallbackText.Text = item.DecidedSummaryText;
+        AnsweredFallbackText.IsVisible = !string.IsNullOrWhiteSpace(item.DecidedSummaryText);
+        AnsweredSummaryHost.IsVisible = true;
     }
 
     public event EventHandler? CloseRequested;
@@ -140,21 +148,53 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    private void ApproveClicked(object? sender, RoutedEventArgs args)
+    private void ShowAnsweredMessageSummary(ChatMessageItem item)
     {
-        CloseRequested?.Invoke(this, EventArgs.Empty);
-        _onApprove?.Invoke();
+        StatusBadgeLabel.Text = Localization.Chat.QuestionAnsweredBadge;
+        StatusBadge.IsVisible = true;
+        if (!item.HasAnsweredReply)
+        {
+            return;
+        }
+
+        AnsweredSummaryTitle.Text = Localization.Chat.YourAnswer;
+        if (item.AnsweredItems is { Count: > 0, } answeredItems)
+        {
+            AnsweredItemsList.ItemsSource = answeredItems;
+            AnsweredItemsList.IsVisible = true;
+        }
+        else if (!string.IsNullOrWhiteSpace(item.AnsweredText))
+        {
+            AnsweredFallbackText.Text = item.AnsweredText;
+            AnsweredFallbackText.IsVisible = true;
+        }
+
+        AnsweredSummaryHost.IsVisible = true;
     }
 
-    private void RejectClicked(object? sender, RoutedEventArgs args)
+    private void ConfigureDecisionActions(
+        Func<Task>? onApprove,
+        Func<Task>? onReject,
+        Action? onRevise,
+        bool isBusy)
     {
-        CloseRequested?.Invoke(this, EventArgs.Empty);
-        _onReject?.Invoke();
+        ApproveButton.Command = CreateCloseAndInvokeCommand(onApprove);
+        RejectButton.Command = CreateCloseAndInvokeCommand(onReject);
+        ReviseButton.Command = new RelayCommand(() =>
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+            onRevise?.Invoke();
+        });
+        DecisionActionBar.IsEnabled = !isBusy;
+        DecisionActionBar.IsVisible = true;
     }
 
-    private void ReviseClicked(object? sender, RoutedEventArgs args)
+    private AsyncRelayCommand CreateCloseAndInvokeCommand(Func<Task>? callback)
     {
-        CloseRequested?.Invoke(this, EventArgs.Empty);
-        _onRevise?.Invoke();
+        return new(async () =>
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+            await (callback?.Invoke() ?? Task.CompletedTask).ConfigureAwait(true);
+        });
     }
 }

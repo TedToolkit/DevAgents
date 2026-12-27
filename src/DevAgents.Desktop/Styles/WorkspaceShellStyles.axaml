@@ -375,6 +375,39 @@
             <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
         </Style>
+        <Style Selector="Button.chatExpandAction">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="MinHeight" Value="30" />
+        </Style>
+        <Style Selector="Button.chatExpandAction:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+        </Style>
+        <Style Selector="Button.chatExpandAction.pending">
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.chatExpandAction.pending:pointerover">
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.chatExpandAction.pending:pressed">
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.chatExpandAction.pending Border.chatExpandBadge">
+            <Setter Property="Background" Value="#33FFFFFF" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.chatExpandAction.pending TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.chatExpandAction.pending icons|MaterialIcon">
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+        </Style>
         <Style Selector="SplitButton.primary">
             <Setter Property="Transitions" Value="{x:Null}" />
             <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />

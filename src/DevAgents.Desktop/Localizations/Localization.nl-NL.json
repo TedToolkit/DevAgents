@@ -212,6 +212,9 @@
     "ExpandAndAnswer": "Uitvouwen & antwoorden",
     "QuestionPendingBadge": "Antwoord nodig",
     "QuestionAnsweredBadge": "Beantwoord",
+    "YourAnswer": "Jouw antwoord",
+    "YourDecision": "Jouw beslissing",
+    "PendingInteractionPlaceholder": "Vouw de gemarkeerde kaart hierboven uit om te antwoorden voordat je chat...",
     "ExpandMessageTip": "Volledige inhoud openen in een groter leesvenster",
     "CopyMessage": "Kopiëren",
     "CopiedMessage": "Gekopieerd",
@@ -1177,6 +1180,7 @@
     "ChatFirstQuestion": "Already on the first question.",
     "ChatLastQuestion": "Already on the last question.",
     "ChatNoActiveSession": "Start a Chat session first.",
-    "ChatPendingDecisions": "Keur openstaande voorstellen goed of wijs ze af voordat je deze chatsessie beëindigt."
+    "ChatPendingDecisions": "Keur openstaande voorstellen goed of wijs ze af voordat je deze chatsessie beëindigt.",
+    "ChatPendingInteraction": "Vouw de openstaande kaart hierboven uit om te antwoorden of te beslissen."
   }
 }
