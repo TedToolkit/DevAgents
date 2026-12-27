@@ -14,6 +14,7 @@ using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
@@ -21,6 +22,7 @@ using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
@@ -31,10 +33,12 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     TaskPreparationService tasks, IAgentExecutionGateway agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
     TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null,
     IAgentActivityService? activity = null, IAppearanceService? appearance = null, IChatModeRegistry? modeRegistry = null,
-    ILogger<ChatService>? logger = null)
+    ILogger<ChatService>? logger = null, IOptions<ChatPublicationOptions>? publicationOptions = null)
     : IChatService
 {
     private readonly IChatModeRegistry _modes = modeRegistry ?? new ChatModeRegistry();
+
+    private readonly ChatPublicationOptions _publicationOptions = publicationOptions?.Value ?? new();
 
     private readonly ConcurrentDictionary<(string Root, Guid ProjectStateId, RepositoryIdentity Identity),
         IReadOnlyList<ActiveChatSessionSummary>> _activeSessionCache = [];
@@ -317,10 +321,12 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private ChatMessage Message(string author, string text, string? runId = null, IReadOnlyList<ChatQuestion>? questions = null,
         ChatActionEvent? actionEvent = null, ChatModeId? modeId = null, ChatModeSwitchSuggestion? suggestedModeSwitch = null,
         bool isPresetTrigger = false, RuntimeKind? runtime = null, string? modelId = null, string? reasoningEffort = null,
-        AgentTokenUsage? tokenUsage = null, string? sessionId = null, string? profileDirectory = null)
+        AgentTokenUsage? tokenUsage = null, string? sessionId = null, string? profileDirectory = null,
+        BranchAuditPlan? auditPlan = null)
     {
         return new(Guid.NewGuid(), time.GetUtcNow(), author, text, runId, questions, actionEvent, modeId,
-            suggestedModeSwitch, isPresetTrigger, runtime, modelId, reasoningEffort, tokenUsage, sessionId, profileDirectory);
+            suggestedModeSwitch, isPresetTrigger, runtime, modelId, reasoningEffort, tokenUsage, sessionId, profileDirectory,
+            auditPlan);
     }
 
     private static string RecentHistory(IChatProjectClaim claim, ChatContext scope)

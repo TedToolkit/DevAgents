@@ -41,4 +41,8 @@ namespace DevAgents.Application.Chat;
 [JsonSerializable(typeof(IssueAuthorProposal))]
 [JsonSerializable(typeof(IssueDefinition))]
 [JsonSerializable(typeof(NativeIssueDiscussion))]
+[JsonSerializable(typeof(BranchAuditPlan))]
+[JsonSerializable(typeof(BranchAuditCandidate))]
+[JsonSerializable(typeof(BranchAuditCategory))]
+[JsonSerializable(typeof(BranchAuditSeverity))]
 internal sealed partial class ChatJsonContext : JsonSerializerContext;

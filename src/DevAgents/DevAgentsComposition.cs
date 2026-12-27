@@ -19,6 +19,7 @@ using DevAgents.Infrastructure.Appearance;
 using DevAgents.Infrastructure.Desktop;
 using DevAgents.Infrastructure.Diagnostics;
 using DevAgents.Infrastructure.Workspaces;
+using DevAgents.Infrastructure.Workspaces.Providers;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -84,6 +85,7 @@ internal static class DevAgentsComposition
         services.Configure<ProviderClientOptions>(config.GetSection(ProviderClientOptions.SECTION_NAME));
         services.Configure<AgentRuntimeOptions>(config.GetSection(AgentRuntimeOptions.SECTION_NAME));
         services.Configure<FileLockOptions>(config.GetSection(FileLockOptions.SECTION_NAME));
+        services.Configure<ChatPublicationOptions>(config.GetSection(ChatPublicationOptions.SECTION_NAME));
         services.AddSingleton(runtime);
         services.AddSingleton(gemini ?? new());
         services.AddSingleton(preferences);
@@ -110,6 +112,12 @@ internal static class DevAgentsComposition
             logging.AddProvider(new FileLoggerProvider(Path.Combine(stateRoot, "logs")));
         });
         services.AddDevAgentsModule();
+        var chatPublication = config.GetSection(ChatPublicationOptions.SECTION_NAME).Get<ChatPublicationOptions>();
+        if (chatPublication?.SimulateIssuePublication == true)
+        {
+            services.AddSingleton<DevAgents.Application.Projects.IGitHubIssuePublisher, SimulatedGitHubIssuePublisher>();
+        }
+
         if (previewTasks)
         {
             services.AddSingleton<TaskPreviewStore>();

@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 
 namespace DevAgents.Desktop.Models;
 
@@ -59,6 +60,30 @@ internal sealed record ChatDecisionItem(ChatDecision Decision, string Destinatio
         get
         {
             return Decision.Issue is not null;
+        }
+    }
+
+    public bool IsSimulatedIssue
+    {
+        get
+        {
+            return string.Equals(Decision.Issue?.Url.Host, ChatPublicationOptions.DRY_RUN_ISSUE_HOST, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    public bool ShowOpenOnGitHub
+    {
+        get
+        {
+            return HasIssue && !IsSimulatedIssue;
+        }
+    }
+
+    public bool ShowIssueUrl
+    {
+        get
+        {
+            return HasIssue && !IsSimulatedIssue;
         }
     }
 

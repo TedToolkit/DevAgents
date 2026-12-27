@@ -443,9 +443,12 @@ internal sealed partial class WorkspaceViewModel
         RebuildActiveChatSessionItems();
 
         var completed = false;
+        var targetBranch = mode == ChatModeId.AuditBranch && !string.IsNullOrWhiteSpace(SelectedAuditBranch)
+            ? SelectedAuditBranch.Trim()
+            : null;
         try
         {
-            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token)
+            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token, targetBranch)
                 .ConfigureAwait(true);
             _chatStore.ProjectCache[key] = snapshot;
             completed = true;
@@ -620,7 +623,8 @@ internal sealed partial class WorkspaceViewModel
             await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
         }
         else if (ChatDecisions.Any(item => item.Decision.Id == decision.Id && item.Decision.Revision == decision.Revision
-            && item.Decision is { State: ChatDecisionState.Completed, Issue: not null, }))
+            && item.Decision is { State: ChatDecisionState.Completed, Issue: not null, }
+            && !item.IsSimulatedIssue))
         {
             await Browser.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
         }

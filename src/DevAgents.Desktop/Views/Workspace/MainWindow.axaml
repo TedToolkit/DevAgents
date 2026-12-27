@@ -427,11 +427,11 @@
                                                            Background="Transparent"
                                                            ToolTip.Tip="{Binding TrailingIconTooltip}">
                                                         <icons:MaterialIcon Kind="LightningBoltOutline" Width="15" Height="15"
-                                                                            IsVisible="{Binding IsZeroTyping}"
+                                                                            IsVisible="{Binding AutoRunOnSelect}"
                                                                             Foreground="{DynamicResource AccentTextBrush}"
                                                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                         <icons:MaterialIcon Kind="ChevronRight" Width="16" Height="16"
-                                                                            IsVisible="{Binding !IsZeroTyping}"
+                                                                            IsVisible="{Binding !AutoRunOnSelect}"
                                                                             Foreground="{DynamicResource TextMutedBrush}"
                                                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     </Panel>
@@ -535,16 +535,16 @@
                                                     <TextBlock Text="{Binding Destination}" Classes="muted" TextWrapping="Wrap" />
                                                     <SelectableTextBlock Text="{Binding Decision.Destination}" IsVisible="{Binding HasDistinctDestination}"
                                                                          TextWrapping="Wrap" FontSize="12" />
-                                                    <ScrollViewer MaxHeight="210" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                                                    <ScrollViewer MaxHeight="170" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                                                                   Background="{DynamicResource SurfaceInsetBrush}" Padding="8">
                                                         <SelectableTextBlock x:Name="DecisionMarkdownPreview" Text="{Binding Decision.Markdown}"
                                                                              TextWrapping="Wrap" FontSize="12" />
                                                     </ScrollViewer>
                                                     <TextBlock Text="{Binding Decision.Diagnostic}" IsVisible="{Binding HasDiagnostic}" TextWrapping="Wrap" />
-                                                    <SelectableTextBlock Text="{Binding Decision.Issue.Url}" IsVisible="{Binding HasIssue}"
+                                                    <SelectableTextBlock Text="{Binding Decision.Issue.Url}" IsVisible="{Binding ShowIssueUrl}"
                                                                          Foreground="{DynamicResource LinkBrush}" TextWrapping="Wrap" />
                                                     <Button x:Name="OpenPublishedIssueButton" Content="{DynamicResource Loc.Issues.OpenOnGitHub}"
-                                                            IsVisible="{Binding HasIssue}" HorizontalAlignment="Left" Click="OpenPublishedIssue" />
+                                                            IsVisible="{Binding ShowOpenOnGitHub}" HorizontalAlignment="Left" Click="OpenPublishedIssue" />
                                                     <WrapPanel IsEnabled="{Binding !$parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).IsChatBusy}">
                                                         <Button x:Name="ApproveDecisionButton" Classes="primary" Content="{DynamicResource Loc.Chat.Approve}"
                                                                 IsVisible="{Binding CanDecide}"
@@ -823,6 +823,28 @@
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
                         <Border Classes="composer">
                         <StackPanel Spacing="5">
+                        <Grid x:Name="AuditBranchSelectorBar"
+                              IsVisible="{Binding ShowAuditBranchSelector}"
+                              ColumnDefinitions="Auto,*"
+                              ColumnSpacing="6"
+                              Margin="2,2,2,2">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
+                                                    Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Chat.AuditTargetBranch}"
+                                           Classes="muted" FontSize="11.5" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1"
+                                      x:Name="AuditBranchComboBox"
+                                      ItemsSource="{Binding AvailableAuditBranches}"
+                                      SelectedItem="{Binding SelectedAuditBranch, Mode=TwoWay}"
+                                      IsEnabled="{Binding !IsChatBusy}"
+                                      HorizontalAlignment="Stretch"
+                                      FontSize="12"
+                                      Padding="8,3"
+                                      MinHeight="26" />
+                        </Grid>
                         <TextBox x:Name="ChatPromptBox" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
                                  TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
                                  PlaceholderText="{Binding ActiveChatPromptPlaceholder}"
