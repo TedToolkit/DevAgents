@@ -242,7 +242,7 @@ jobs:
                     "DevAgents-linux-x64.tar.gz"
                     "DevAgents-macos-arm64.dmg"
                     "DevAgents-macos-x64.dmg"
-                    COPYING COPYING.LESSER)
+                    LICENSE)
           for asset in "${required[@]}"; do
             test -s "release/$asset"
           done
