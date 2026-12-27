@@ -12,6 +12,15 @@ namespace DevAgents.Infrastructure.Agents;
 
 internal static class AcpProtocolModels
 {
+    internal static string? ReadString(in JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object
+            && element.TryGetProperty(property, out var value)
+            && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
     internal sealed record JsonRpcRequest<TParams>(
         [property: JsonPropertyName("jsonrpc")] string JsonRpc,
         [property: JsonPropertyName("id")] int Id,
@@ -53,12 +62,7 @@ internal static class AcpProtocolModels
     internal sealed record McpServerStdio(
         [property: JsonPropertyName("name")] string Name,
         [property: JsonPropertyName("command")] string Command,
-        [property: JsonPropertyName("args")] IReadOnlyList<string> Args,
-        [property: JsonPropertyName("env")] IReadOnlyList<EnvVariable>? Env = null);
-
-    internal sealed record EnvVariable(
-        [property: JsonPropertyName("name")] string Name,
-        [property: JsonPropertyName("value")] string Value);
+        [property: JsonPropertyName("args")] IReadOnlyList<string> Args);
 
     internal sealed record SessionNewParams(
         [property: JsonPropertyName("cwd")] string Cwd,

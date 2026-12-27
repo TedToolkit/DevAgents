@@ -554,19 +554,22 @@
                                                                         Command="{Binding ApplyAcpPresetCommand}"
                                                                         CommandParameter="custom" />
                                                             </StackPanel>
-                                                            <controls:CommandBlock Label="Terminal" Command="npm install -g pi-acp" />
-                                                            <StackPanel Spacing="4">
-                                                                <TextBlock Text="{DynamicResource Loc.Agents.AcpDisplayName}" FontSize="12" FontWeight="SemiBold" />
-                                                                <TextBox x:Name="AcpDisplayNameInput"
-                                                                         Text="{Binding AcpDisplayName}"
-                                                                         AutomationProperties.Name="{DynamicResource Loc.Agents.AcpDisplayName}" />
-                                                            </StackPanel>
-                                                            <StackPanel Spacing="4">
-                                                                <TextBlock Text="{DynamicResource Loc.Agents.AcpCommand}" FontSize="12" FontWeight="SemiBold" />
-                                                                <TextBox x:Name="AcpExecutableInput"
-                                                                         Text="{Binding AcpExecutable}"
-                                                                         AutomationProperties.Name="{DynamicResource Loc.Agents.AcpCommand}" />
-                                                            </StackPanel>
+                                                            <controls:CommandBlock Label="Terminal" Command="npm install -g pi-acp"
+                                                                                   IsVisible="{Binding IsAcpPiPreset}" />
+                                                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                                                <StackPanel Spacing="4">
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.AcpDisplayName}" FontSize="12" FontWeight="SemiBold" />
+                                                                    <TextBox x:Name="AcpDisplayNameInput"
+                                                                             Text="{Binding AcpDisplayName}"
+                                                                             AutomationProperties.Name="{DynamicResource Loc.Agents.AcpDisplayName}" />
+                                                                </StackPanel>
+                                                                <StackPanel Grid.Column="1" Spacing="4">
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.AcpCommand}" FontSize="12" FontWeight="SemiBold" />
+                                                                    <TextBox x:Name="AcpExecutableInput"
+                                                                             Text="{Binding AcpExecutable}"
+                                                                             AutomationProperties.Name="{DynamicResource Loc.Agents.AcpCommand}" />
+                                                                </StackPanel>
+                                                            </Grid>
                                                             <StackPanel Spacing="4">
                                                                 <TextBlock Text="{DynamicResource Loc.Agents.AcpArguments}" FontSize="12" FontWeight="SemiBold" />
                                                                 <TextBox x:Name="AcpArgumentsInput"
@@ -574,8 +577,10 @@
                                                                          AutomationProperties.Name="{DynamicResource Loc.Agents.AcpArguments}" />
                                                             </StackPanel>
                                                             <CheckBox x:Name="AcpAckCheckBox"
-                                                                      IsChecked="{Binding AcpUserManagedAcknowledged}"
-                                                                      Content="{DynamicResource Loc.Agents.AcpUserManagedAck}" />
+                                                                      IsChecked="{Binding AcpUserManagedAcknowledged}">
+                                                                <TextBlock Text="{DynamicResource Loc.Agents.AcpUserManagedAck}"
+                                                                           TextWrapping="Wrap" FontSize="12" />
+                                                            </CheckBox>
                                                             <controls:NoticeBanner Message="{Binding AcpFormError}" IconKind="AlertCircleOutline" />
                                                             <Grid ColumnDefinitions="*,Auto">
                                                                 <Button Classes="breadcrumb" Tag="https://agentclientprotocol.com" Click="OpenDocsClicked" VerticalAlignment="Center">

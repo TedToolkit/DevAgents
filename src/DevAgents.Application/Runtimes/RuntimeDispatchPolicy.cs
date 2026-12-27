@@ -30,22 +30,22 @@ public static class RuntimeDispatchPolicy
             return snapshot.Diagnostic ?? FormatMissingConnectionDiagnostic(snapshot.Runtime, billingMode);
         }
 
+        if (preference.Runtime != snapshot.Runtime)
+        {
+            return "The selected runtime is unavailable.";
+        }
+
+        var selectionError = ValidateSelection(snapshot, preference);
+        if (selectionError is not null)
+        {
+            return selectionError;
+        }
+
         if (billingMode == RuntimeBillingMode.UserManaged)
         {
             if (resolvedProfile is not { UserManagedBillingAcknowledged: true, })
             {
                 return "User-managed external runtime requires explicit billing and authentication acknowledgment.";
-            }
-
-            if (preference.Runtime != snapshot.Runtime)
-            {
-                return "The selected runtime is unavailable.";
-            }
-
-            var externalSelectionError = ValidateSelection(snapshot, preference);
-            if (externalSelectionError is not null)
-            {
-                return externalSelectionError;
             }
 
             if (snapshot.EffectiveCapabilities.SupportsNativeMcp && !snapshot.PassengerAvailable)
@@ -58,21 +58,9 @@ public static class RuntimeDispatchPolicy
                 return null;
             }
         }
-
-        if (!snapshot.PassengerAvailable)
+        else if (!snapshot.PassengerAvailable)
         {
             return "Passenger is required for engineering execution.";
-        }
-
-        if (preference.Runtime != snapshot.Runtime)
-        {
-            return "The selected runtime is unavailable.";
-        }
-
-        var selectionError = ValidateSelection(snapshot, preference);
-        if (selectionError is not null)
-        {
-            return selectionError;
         }
 
         var canUseCredits = preference.AllowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, };

@@ -44,16 +44,9 @@ public sealed class AcpAgentRuntime(
 
     private readonly AgentRuntimeOptions _runtimeOptions = runtimeOptions?.Value ?? new();
 
-    public event EventHandler? CapabilitiesChanged
-    {
-        add
-        {
-        }
-
-        remove
-        {
-        }
-    }
+#pragma warning disable CS0067
+    public event EventHandler? CapabilitiesChanged;
+#pragma warning restore CS0067
 
     public RuntimeKind Kind
     {
@@ -77,10 +70,7 @@ public sealed class AcpAgentRuntime(
         ArgumentNullException.ThrowIfNull(profile);
         if (string.IsNullOrWhiteSpace(profile.Executable))
         {
-            return Unavailable(
-                RuntimeConnection.MissingRuntime,
-                "External ACP command is not configured.",
-                profile);
+            return Unavailable(RuntimeConnection.MissingRuntime, "External ACP command is not configured.", profile);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -88,34 +78,16 @@ public sealed class AcpAgentRuntime(
         try
         {
             using var process = StartProcess(profile, workingDirectory, credentialVariable);
-            _ = process.StandardError.ReadToEndAsync(CancellationToken.None);
             var rpc = new AcpJsonRpcClient(process.StandardOutput, process.StandardInput);
             await using var rpcLifetime = rpc.ConfigureAwait(false);
             try
             {
-                var initResult = await rpc.SendRequestAsync(
-                    "initialize",
-                    CreateInitializeParams(),
-                    AcpJsonContext.Default.JsonRpcRequestInitializeParams,
-                    timeout.Token).ConfigureAwait(false);
-
-                var (agentName, agentVersion, supportsMcp, supportsLoadSession) = ParseInitializeResult(initResult);
+                var initResult = await InitializeAsync(rpc, timeout.Token).ConfigureAwait(false);
+                var (agentName, agentVersion, supportsMcp, _) = ParseInitializeResult(initResult);
                 var models = ExtractModels(initResult);
                 if (models.Count == 0)
                 {
-                    try
-                    {
-                        var sessionResult = await rpc.SendRequestAsync(
-                            "session/new",
-                            new AcpProtocolModels.SessionNewParams(Path.GetFullPath(workingDirectory), []),
-                            AcpJsonContext.Default.JsonRpcRequestSessionNewParams,
-                            timeout.Token).ConfigureAwait(false);
-                        models = ExtractModels(sessionResult);
-                    }
-                    catch (Exception exception) when (IsExecutionFailure(exception))
-                    {
-                        // Model discovery via session/new is best-effort.
-                    }
+                    models = await TryDiscoverSessionModelsAsync(rpc, workingDirectory, timeout.Token).ConfigureAwait(false);
                 }
 
                 var displayName = !string.IsNullOrWhiteSpace(profile.DisplayName)
@@ -129,13 +101,11 @@ public sealed class AcpAgentRuntime(
                     SupportsNativeStructuredOutput: false,
                     SupportsNativeMcp: supportsMcp,
                     SandboxEnforcement: RuntimeSandboxLevel.HarnessOnly);
-                var passengerAvailable = FindPassenger() is not null;
-                _ = supportsLoadSession;
 
                 return new(
                     RuntimeKind.Acp,
                     RuntimeConnection.Connected,
-                    passengerAvailable,
+                    FindPassenger() is not null,
                     $"acp:{profile.Id:N}",
                     plan,
                     ObservationState.Current,
@@ -203,19 +173,12 @@ public sealed class AcpAgentRuntime(
         IProgress<AgentRunEvent>? progress,
         CancellationToken cancellationToken)
     {
+        var toolCalls = new List<AgentToolCall>();
         var profile = request.Profile;
         if (profile is null || string.IsNullOrWhiteSpace(profile.Executable))
         {
-            return new AgentRunResult(
-                RuntimeKind.Acp,
-                request.Preference.ModelId,
-                request.Preference.ReasoningEffort,
-                null,
-                null,
-                AgentRunStatus.Failed,
-                false,
-                null,
-                [],
+            return CreateRunResult(
+                request, null, AgentRunStatus.Failed, false, null, toolCalls,
                 "External ACP profile executable is missing.");
         }
 
@@ -223,7 +186,6 @@ public sealed class AcpAgentRuntime(
         timeout.CancelAfter(_runtimeOptions.ExecutionTimeout);
 
         var fullWorkingDirectory = Path.GetFullPath(request.WorkingDirectory);
-        var toolCalls = new List<AgentToolCall>();
         var responseBuffer = new StringBuilder();
         string? deniedDiagnostic = null;
         string? sessionId = null;
@@ -231,7 +193,6 @@ public sealed class AcpAgentRuntime(
         try
         {
             using var process = StartProcess(profile, fullWorkingDirectory, request.CredentialVariable);
-            _ = process.StandardError.ReadToEndAsync(CancellationToken.None);
             var rpc = new AcpJsonRpcClient(process.StandardOutput, process.StandardInput);
             await using var rpcLifetime = rpc.ConfigureAwait(false);
             try
@@ -245,8 +206,10 @@ public sealed class AcpAgentRuntime(
                         request.AllowedEffects,
                         fullWorkingDirectory,
                         permissionParams);
-                    var callStatus = allowed ? AgentRunStatus.Completed : AgentRunStatus.Failed;
-                    var call = new AgentToolCall(toolName, target, callStatus);
+                    var call = new AgentToolCall(
+                        toolName,
+                        target,
+                        allowed ? AgentRunStatus.Completed : AgentRunStatus.Failed);
                     lock (toolCalls)
                     {
                         toolCalls.Add(call);
@@ -264,53 +227,19 @@ public sealed class AcpAgentRuntime(
                     return Task.FromResult(response);
                 };
 
-                var initResult = await rpc.SendRequestAsync(
-                    "initialize",
-                    CreateInitializeParams(),
-                    AcpJsonContext.Default.JsonRpcRequestInitializeParams,
-                    timeout.Token).ConfigureAwait(false);
+                var initResult = await InitializeAsync(rpc, timeout.Token).ConfigureAwait(false);
                 var (_, _, supportsMcp, supportsLoadSession) = ParseInitializeResult(initResult);
-
-                var mcpServers = BuildMcpServers(supportsMcp, fullWorkingDirectory);
-                if (!string.IsNullOrWhiteSpace(request.ResumeSessionId) && supportsLoadSession)
-                {
-                    await rpc.SendRequestAsync(
-                        "session/load",
-                        new AcpProtocolModels.SessionLoadParams(request.ResumeSessionId, fullWorkingDirectory, mcpServers),
-                        AcpJsonContext.Default.JsonRpcRequestSessionLoadParams,
-                        timeout.Token).ConfigureAwait(false);
-                    sessionId = request.ResumeSessionId;
-                }
-                else
-                {
-                    var sessionResult = await rpc.SendRequestAsync(
-                        "session/new",
-                        new AcpProtocolModels.SessionNewParams(fullWorkingDirectory, mcpServers),
-                        AcpJsonContext.Default.JsonRpcRequestSessionNewParams,
-                        timeout.Token).ConfigureAwait(false);
-                    sessionId = ReadString(sessionResult, "sessionId");
-                }
-
+                sessionId = await OpenOrLoadSessionAsync(
+                    rpc, request, fullWorkingDirectory, supportsMcp, supportsLoadSession, timeout.Token)
+                    .ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(sessionId))
                 {
-                    return FailedResult(request, null, toolCalls, "ACP agent did not return a sessionId.");
+                    return CreateRunResult(
+                        request, null, AgentRunStatus.Failed, false, null, toolCalls,
+                        "ACP agent did not return a sessionId.");
                 }
 
-                if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
-                {
-                    try
-                    {
-                        await rpc.SendRequestAsync(
-                            "session/set_model",
-                            new AcpProtocolModels.SessionSetModelParams(sessionId, request.Preference.ModelId),
-                            AcpJsonContext.Default.JsonRpcRequestSessionSetModelParams,
-                            timeout.Token).ConfigureAwait(false);
-                    }
-                    catch (Exception exception) when (IsExecutionFailure(exception))
-                    {
-                        // Optional method in ACP; continue if agent rejects dynamic model switching.
-                    }
-                }
+                await TrySetModelAsync(rpc, sessionId, request.Preference.ModelId, timeout.Token).ConfigureAwait(false);
 
                 var effectivePrompt = request.OutputSchema is { } schema
                     ? AcpSchemaValidator.BuildPromptWithSchema(request.Prompt, schema)
@@ -318,24 +247,18 @@ public sealed class AcpAgentRuntime(
 
                 var promptResult = await rpc.SendRequestAsync(
                     "session/prompt",
-                    new AcpProtocolModels.SessionPromptParams(sessionId, [new AcpProtocolModels.PromptBlock("text", effectivePrompt),]),
+                    new AcpProtocolModels.SessionPromptParams(
+                        sessionId,
+                        [new AcpProtocolModels.PromptBlock("text", effectivePrompt),]),
                     AcpJsonContext.Default.JsonRpcRequestSessionPromptParams,
                     timeout.Token).ConfigureAwait(false);
 
                 var observedDenial = Volatile.Read(ref deniedDiagnostic);
-                var stopReason = ReadString(promptResult, "stopReason");
+                var stopReason = AcpProtocolModels.ReadString(promptResult, "stopReason");
                 if (string.Equals(stopReason, "cancelled", StringComparison.OrdinalIgnoreCase))
                 {
-                    return new AgentRunResult(
-                        RuntimeKind.Acp,
-                        request.Preference.ModelId,
-                        request.Preference.ReasoningEffort,
-                        sessionId,
-                        null,
-                        AgentRunStatus.Canceled,
-                        true,
-                        responseBuffer.ToString(),
-                        SnapshotToolCalls(toolCalls),
+                    return CreateRunResult(
+                        request, sessionId, AgentRunStatus.Canceled, true, responseBuffer.ToString(), toolCalls,
                         observedDenial ?? "ACP session was canceled.");
                 }
 
@@ -345,7 +268,9 @@ public sealed class AcpAgentRuntime(
                     if (!AcpSchemaValidator.TryExtractAndValidateJson(
                         finalText, requiredSchema, out var normalizedJson, out var schemaError))
                     {
-                        return FailedResult(request, sessionId, toolCalls, schemaError ?? "Invalid structured output.");
+                        return CreateRunResult(
+                            request, sessionId, AgentRunStatus.Failed, false, null, toolCalls,
+                            schemaError ?? "Invalid structured output.");
                     }
 
                     finalText = normalizedJson;
@@ -353,49 +278,18 @@ public sealed class AcpAgentRuntime(
 
                 if (!writable && observedDenial is not null && string.IsNullOrWhiteSpace(finalText))
                 {
-                    return FailedResult(request, sessionId, toolCalls, observedDenial);
+                    return CreateRunResult(
+                        request, sessionId, AgentRunStatus.Failed, false, null, toolCalls, observedDenial);
                 }
 
-                return new AgentRunResult(
-                    RuntimeKind.Acp,
-                    request.Preference.ModelId,
-                    request.Preference.ReasoningEffort,
-                    sessionId,
-                    null,
-                    AgentRunStatus.Completed,
-                    false,
-                    finalText,
-                    SnapshotToolCalls(toolCalls),
-                    observedDenial);
+                return CreateRunResult(
+                    request, sessionId, AgentRunStatus.Completed, false, finalText, toolCalls, observedDenial);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                if (!string.IsNullOrWhiteSpace(sessionId))
-                {
-                    try
-                    {
-                        await rpc.SendNotificationAsync(
-                            "session/cancel",
-                            new AcpProtocolModels.SessionCancelParams(sessionId),
-                            AcpJsonContext.Default.JsonRpcNotificationSessionCancelParams,
-                            CancellationToken.None).ConfigureAwait(false);
-                    }
-                    catch (Exception exception) when (IsExecutionFailure(exception))
-                    {
-                        // Best-effort cancel notification before process termination.
-                    }
-                }
-
-                return new AgentRunResult(
-                    RuntimeKind.Acp,
-                    request.Preference.ModelId,
-                    request.Preference.ReasoningEffort,
-                    sessionId,
-                    null,
-                    AgentRunStatus.Canceled,
-                    true,
-                    responseBuffer.ToString(),
-                    SnapshotToolCalls(toolCalls),
+                await TryCancelSessionAsync(rpc, sessionId).ConfigureAwait(false);
+                return CreateRunResult(
+                    request, sessionId, AgentRunStatus.Canceled, true, responseBuffer.ToString(), toolCalls,
                     "ACP execution was canceled.");
             }
             finally
@@ -405,21 +299,113 @@ public sealed class AcpAgentRuntime(
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new AgentRunResult(
-                RuntimeKind.Acp,
-                request.Preference.ModelId,
-                request.Preference.ReasoningEffort,
-                sessionId,
-                null,
-                AgentRunStatus.Interrupted,
-                true,
-                responseBuffer.ToString(),
-                SnapshotToolCalls(toolCalls),
+            return CreateRunResult(
+                request, sessionId, AgentRunStatus.Interrupted, true, responseBuffer.ToString(), toolCalls,
                 "ACP execution timed out.");
         }
         catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception))
         {
-            return FailedResult(request, sessionId, toolCalls, exception.Message);
+            return CreateRunResult(request, sessionId, AgentRunStatus.Failed, false, null, toolCalls, exception.Message);
+        }
+    }
+
+    private static Task<JsonElement> InitializeAsync(AcpJsonRpcClient rpc, in CancellationToken cancellationToken)
+    {
+        return rpc.SendRequestAsync(
+            "initialize",
+            new AcpProtocolModels.InitializeParams(
+                PROTOCOL_VERSION,
+                new AcpProtocolModels.ClientCapabilities(new AcpProtocolModels.FsCapabilities(false, false), false),
+                new AcpProtocolModels.ClientInfo("DevAgents", "1.0.0")),
+            AcpJsonContext.Default.JsonRpcRequestInitializeParams,
+            cancellationToken);
+    }
+
+    private static async Task<List<RuntimeModel>> TryDiscoverSessionModelsAsync(
+        AcpJsonRpcClient rpc, string workingDirectory, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var sessionResult = await rpc.SendRequestAsync(
+                "session/new",
+                new AcpProtocolModels.SessionNewParams(Path.GetFullPath(workingDirectory), []),
+                AcpJsonContext.Default.JsonRpcRequestSessionNewParams,
+                cancellationToken).ConfigureAwait(false);
+            return ExtractModels(sessionResult);
+        }
+        catch (Exception exception) when (IsExecutionFailure(exception))
+        {
+            return [];
+        }
+    }
+
+    private async Task<string?> OpenOrLoadSessionAsync(
+        AcpJsonRpcClient rpc,
+        AgentRunRequest request,
+        string fullWorkingDirectory,
+        bool supportsMcp,
+        bool supportsLoadSession,
+        CancellationToken cancellationToken)
+    {
+        var mcpServers = BuildMcpServers(supportsMcp, fullWorkingDirectory);
+        if (!string.IsNullOrWhiteSpace(request.ResumeSessionId) && supportsLoadSession)
+        {
+            await rpc.SendRequestAsync(
+                "session/load",
+                new AcpProtocolModels.SessionLoadParams(request.ResumeSessionId, fullWorkingDirectory, mcpServers),
+                AcpJsonContext.Default.JsonRpcRequestSessionLoadParams,
+                cancellationToken).ConfigureAwait(false);
+            return request.ResumeSessionId;
+        }
+
+        var sessionResult = await rpc.SendRequestAsync(
+            "session/new",
+            new AcpProtocolModels.SessionNewParams(fullWorkingDirectory, mcpServers),
+            AcpJsonContext.Default.JsonRpcRequestSessionNewParams,
+            cancellationToken).ConfigureAwait(false);
+        return AcpProtocolModels.ReadString(sessionResult, "sessionId");
+    }
+
+    private static async Task TrySetModelAsync(
+        AcpJsonRpcClient rpc, string sessionId, string? modelId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(modelId))
+        {
+            return;
+        }
+
+        try
+        {
+            await rpc.SendRequestAsync(
+                "session/set_model",
+                new AcpProtocolModels.SessionSetModelParams(sessionId, modelId),
+                AcpJsonContext.Default.JsonRpcRequestSessionSetModelParams,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsExecutionFailure(exception))
+        {
+            // Optional method in ACP; continue if agent rejects dynamic model switching.
+        }
+    }
+
+    private static async Task TryCancelSessionAsync(AcpJsonRpcClient rpc, string? sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return;
+        }
+
+        try
+        {
+            await rpc.SendNotificationAsync(
+                "session/cancel",
+                new AcpProtocolModels.SessionCancelParams(sessionId),
+                AcpJsonContext.Default.JsonRpcNotificationSessionCancelParams,
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsExecutionFailure(exception))
+        {
+            // Best-effort cancel notification before process termination.
         }
     }
 
@@ -434,7 +420,8 @@ public sealed class AcpAgentRuntime(
             return;
         }
 
-        var updateKind = ReadString(update, "sessionUpdate") ?? ReadString(update, "type");
+        var updateKind = AcpProtocolModels.ReadString(update, "sessionUpdate")
+            ?? AcpProtocolModels.ReadString(update, "type");
         if (string.Equals(updateKind, "agent_message_chunk", StringComparison.Ordinal))
         {
             var text = ExtractChunkText(update);
@@ -446,7 +433,9 @@ public sealed class AcpAgentRuntime(
         }
         else if (string.Equals(updateKind, "tool_call", StringComparison.Ordinal))
         {
-            var title = ReadString(update, "title") ?? ReadString(update, "kind") ?? "tool";
+            var title = AcpProtocolModels.ReadString(update, "title")
+                ?? AcpProtocolModels.ReadString(update, "kind")
+                ?? "tool";
             var call = new AgentToolCall(title, title, AgentRunStatus.Completed);
             lock (toolCalls)
             {
@@ -463,7 +452,7 @@ public sealed class AcpAgentRuntime(
         {
             if (content.ValueKind == JsonValueKind.Object)
             {
-                return ReadString(content, "text");
+                return AcpProtocolModels.ReadString(content, "text");
             }
 
             if (content.ValueKind == JsonValueKind.String)
@@ -472,63 +461,41 @@ public sealed class AcpAgentRuntime(
             }
         }
 
-        return ReadString(update, "text");
+        return AcpProtocolModels.ReadString(update, "text");
     }
 
     private AcpProtocolModels.McpServerStdio[] BuildMcpServers(bool supportsMcp, string workingDirectory)
     {
-        if (!supportsMcp)
+        if (!supportsMcp || FindPassenger() is not { } passenger || string.IsNullOrWhiteSpace(passenger))
         {
             return Array.Empty<AcpProtocolModels.McpServerStdio>();
         }
 
-        var passenger = FindPassenger();
-        if (string.IsNullOrWhiteSpace(passenger))
-        {
-            return Array.Empty<AcpProtocolModels.McpServerStdio>();
-        }
-
-        return
-        [
-            new AcpProtocolModels.McpServerStdio(
-                "passenger",
-                passenger,
-                ["mcp", "--workspace", workingDirectory,]),
-        ];
-    }
-
-    private static AcpProtocolModels.InitializeParams CreateInitializeParams()
-    {
-        return new(
-            PROTOCOL_VERSION,
-            new AcpProtocolModels.ClientCapabilities(new AcpProtocolModels.FsCapabilities(false, false), false),
-            new AcpProtocolModels.ClientInfo("DevAgents", "1.0.0"));
+        return [new AcpProtocolModels.McpServerStdio("passenger", passenger, ["mcp", "--workspace", workingDirectory,]),];
     }
 
     private static (string? AgentName, string? AgentVersion, bool SupportsMcp, bool SupportsLoadSession)
         ParseInitializeResult(in JsonElement initResult)
     {
+        if (initResult.ValueKind != JsonValueKind.Object)
+        {
+            return (null, null, false, false);
+        }
+
         string? name = null;
         string? version = null;
-        if (initResult.ValueKind == JsonValueKind.Object
-            && initResult.TryGetProperty("agentInfo", out var agentInfo)
-            && agentInfo.ValueKind == JsonValueKind.Object)
+        if (initResult.TryGetProperty("agentInfo", out var agentInfo) && agentInfo.ValueKind == JsonValueKind.Object)
         {
-            name = ReadString(agentInfo, "name");
-            version = ReadString(agentInfo, "version");
+            name = AcpProtocolModels.ReadString(agentInfo, "name");
+            version = AcpProtocolModels.ReadString(agentInfo, "version");
         }
 
         var supportsMcp = false;
         var supportsLoadSession = false;
-        if (initResult.ValueKind == JsonValueKind.Object
-            && initResult.TryGetProperty("agentCapabilities", out var caps)
-            && caps.ValueKind == JsonValueKind.Object)
+        if (initResult.TryGetProperty("agentCapabilities", out var caps) && caps.ValueKind == JsonValueKind.Object)
         {
-            if (caps.TryGetProperty("loadSession", out var loadProp) && loadProp.ValueKind == JsonValueKind.True)
-            {
-                supportsLoadSession = true;
-            }
-
+            supportsLoadSession = caps.TryGetProperty("loadSession", out var loadProp)
+                && loadProp.ValueKind == JsonValueKind.True;
             if (caps.TryGetProperty("mcpCapabilities", out var mcpProp) && mcpProp.ValueKind == JsonValueKind.Object)
             {
                 supportsMcp = (mcpProp.TryGetProperty("stdio", out var stdioProp) && stdioProp.ValueKind == JsonValueKind.True)
@@ -541,28 +508,25 @@ public sealed class AcpAgentRuntime(
 
     private static List<RuntimeModel> ExtractModels(in JsonElement element)
     {
-        if (element.ValueKind != JsonValueKind.Object)
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty("models", out var modelsProp))
         {
             return [];
         }
 
-        JsonElement listElement = default;
         string? currentModelId = null;
-        if (element.TryGetProperty("models", out var modelsProp))
+        var listElement = default(JsonElement);
+        if (modelsProp.ValueKind == JsonValueKind.Object)
         {
-            if (modelsProp.ValueKind == JsonValueKind.Object)
+            currentModelId = AcpProtocolModels.ReadString(modelsProp, "currentModelId");
+            if (modelsProp.TryGetProperty("availableModels", out var availableProp)
+                && availableProp.ValueKind == JsonValueKind.Array)
             {
-                currentModelId = ReadString(modelsProp, "currentModelId");
-                if (modelsProp.TryGetProperty("availableModels", out var availableProp)
-                    && availableProp.ValueKind == JsonValueKind.Array)
-                {
-                    listElement = availableProp;
-                }
+                listElement = availableProp;
             }
-            else if (modelsProp.ValueKind == JsonValueKind.Array)
-            {
-                listElement = modelsProp;
-            }
+        }
+        else if (modelsProp.ValueKind == JsonValueKind.Array)
+        {
+            listElement = modelsProp;
         }
 
         if (listElement.ValueKind != JsonValueKind.Array)
@@ -573,20 +537,14 @@ public sealed class AcpAgentRuntime(
         var models = new List<RuntimeModel>();
         foreach (var item in listElement.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            var id = ReadString(item, "modelId") ?? ReadString(item, "id");
+            var id = AcpProtocolModels.ReadString(item, "modelId") ?? AcpProtocolModels.ReadString(item, "id");
             if (string.IsNullOrWhiteSpace(id))
             {
                 continue;
             }
 
-            var name = ReadString(item, "name") ?? id;
-            var isDefault = string.Equals(id, currentModelId, StringComparison.Ordinal);
-            models.Add(new RuntimeModel(id, name, [], null, isDefault));
+            var name = AcpProtocolModels.ReadString(item, "name") ?? id;
+            models.Add(new RuntimeModel(id, name, [], null, string.Equals(id, currentModelId, StringComparison.Ordinal)));
         }
 
         if (models.Count > 0 && models.All(item => !item.IsDefault))
@@ -631,8 +589,10 @@ public sealed class AcpAgentRuntime(
             startInfo.Environment.Remove(credentialVariable);
         }
 
-        return Process.Start(startInfo)
+        var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Could not start ACP executable '{profile.Executable}'.");
+        _ = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        return process;
     }
 
     private static void TerminateProcess(Process process)
@@ -650,37 +610,32 @@ public sealed class AcpAgentRuntime(
         }
     }
 
-    private static AgentRunResult FailedResult(
-        AgentRunRequest request, string? sessionId, List<AgentToolCall> toolCalls, string diagnostic)
+    private static AgentRunResult CreateRunResult(
+        AgentRunRequest request,
+        string? sessionId,
+        AgentRunStatus status,
+        bool isPartial,
+        string? finalResponse,
+        List<AgentToolCall> toolCalls,
+        string? diagnostic)
     {
+        AgentToolCall[] snapshot;
+        lock (toolCalls)
+        {
+            snapshot = toolCalls.ToArray();
+        }
+
         return new(
             RuntimeKind.Acp,
             request.Preference.ModelId,
             request.Preference.ReasoningEffort,
             sessionId,
             null,
-            AgentRunStatus.Failed,
-            false,
-            null,
-            SnapshotToolCalls(toolCalls),
+            status,
+            isPartial,
+            finalResponse,
+            snapshot,
             diagnostic);
-    }
-
-    private static AgentToolCall[] SnapshotToolCalls(List<AgentToolCall> toolCalls)
-    {
-        lock (toolCalls)
-        {
-            return toolCalls.ToArray();
-        }
-    }
-
-    private static string? ReadString(in JsonElement element, string property)
-    {
-        return element.ValueKind == JsonValueKind.Object
-            && element.TryGetProperty(property, out var value)
-            && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
     }
 
     private string? FindPassenger()

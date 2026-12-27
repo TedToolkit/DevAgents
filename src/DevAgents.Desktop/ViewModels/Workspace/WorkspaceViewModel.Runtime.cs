@@ -160,7 +160,16 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveAcpProfile))]
+    [NotifyPropertyChangedFor(nameof(IsAcpPiPreset))]
     public partial string AcpExecutable { get; set; } = "pi-acp";
+
+    public bool IsAcpPiPreset
+    {
+        get
+        {
+            return string.Equals(AcpExecutable.Trim(), "pi-acp", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     [ObservableProperty]
     public partial string AcpArguments { get; set; } = "";

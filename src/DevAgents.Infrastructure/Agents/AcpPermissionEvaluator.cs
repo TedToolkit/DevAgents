@@ -13,6 +13,17 @@ namespace DevAgents.Infrastructure.Agents;
 
 internal static class AcpPermissionEvaluator
 {
+    private enum ToolKindCategory
+    {
+        Unknown = 0,
+
+        ReadOnly = 1,
+
+        FileMutation = 2,
+
+        Command = 3,
+    }
+
     public static (AcpProtocolModels.PermissionResponse Response, bool Allowed, string ToolName, string Target) Evaluate(
         bool writable,
         AgentEffect allowedEffects,
@@ -22,26 +33,17 @@ internal static class AcpPermissionEvaluator
         var toolCall = permissionParams.TryGetProperty("toolCall", out var callElement)
             ? callElement
             : default;
-        var kind = ReadString(toolCall, "kind") ?? "unknown";
-        var title = ReadString(toolCall, "title") ?? kind;
-        var target = ExtractFirstPath(toolCall) ?? title;
+        var kind = AcpProtocolModels.ReadString(toolCall, "kind") ?? "unknown";
+        var title = AcpProtocolModels.ReadString(toolCall, "title") ?? kind;
+        var paths = ExtractToolPaths(toolCall);
+        var target = paths.Count > 0 ? paths[0] : title;
 
-        var isAllowed = IsPermitted(writable, allowedEffects, workingDirectory, kind, toolCall);
+        var isAllowed = IsPermitted(writable, allowedEffects, workingDirectory, kind, paths);
         var optionId = SelectOptionId(permissionParams, isAllowed);
-        if (optionId is not null)
-        {
-            return (
-                new AcpProtocolModels.PermissionResponse(new AcpProtocolModels.PermissionOutcome("selected", optionId)),
-                isAllowed,
-                title,
-                target);
-        }
-
-        return (
-            new AcpProtocolModels.PermissionResponse(new AcpProtocolModels.PermissionOutcome("cancelled")),
-            false,
-            title,
-            target);
+        var outcome = optionId is not null
+            ? new AcpProtocolModels.PermissionOutcome("selected", optionId)
+            : new AcpProtocolModels.PermissionOutcome("cancelled");
+        return (new AcpProtocolModels.PermissionResponse(outcome), isAllowed && optionId is not null, title, target);
     }
 
     private static bool IsPermitted(
@@ -49,132 +51,100 @@ internal static class AcpPermissionEvaluator
         AgentEffect allowedEffects,
         string workingDirectory,
         string kind,
-        in JsonElement toolCall)
+        IReadOnlyList<string> paths)
     {
-        if (IsReadOnlyKind(kind))
+        return ClassifyKind(kind) switch
         {
-            return IsWithinWorkingDirectoryIfPresent(workingDirectory, toolCall);
-        }
-
-        if (!writable)
-        {
-            return false;
-        }
-
-        if (IsFileMutationKind(kind))
-        {
-            var canWriteFiles = (allowedEffects & (AgentEffect.WriteWorktreeCode | AgentEffect.WriteWorktreeTests)) != 0;
-            return canWriteFiles && IsWithinWorkingDirectoryIfPresent(workingDirectory, toolCall);
-        }
-
-        return IsCommandKind(kind)
-            && (allowedEffects & (AgentEffect.RunVerificationScript | AgentEffect.WriteWorktreeCode)) != 0;
-    }
-
-    private static bool IsReadOnlyKind(string kind)
-    {
-        return kind.ToUpperInvariant() switch
-        {
-            "READ" or "SEARCH" or "FETCH" or "THINK" or "INSPECT" => true,
+            ToolKindCategory.ReadOnly => ArePathsInsideRoot(workingDirectory, paths),
+            ToolKindCategory.FileMutation => writable
+                && (allowedEffects & (AgentEffect.WriteWorktreeCode | AgentEffect.WriteWorktreeTests)) != 0
+                && ArePathsInsideRoot(workingDirectory, paths),
+            ToolKindCategory.Command => writable
+                && (allowedEffects & (AgentEffect.RunVerificationScript | AgentEffect.WriteWorktreeCode)) != 0,
             _ => false,
         };
     }
 
-    private static bool IsFileMutationKind(string kind)
+    private static ToolKindCategory ClassifyKind(string kind)
     {
         return kind.ToUpperInvariant() switch
         {
-            "EDIT" or "WRITE" or "DELETE" or "MOVE" => true,
-            _ => false,
+            "READ" or "SEARCH" or "FETCH" or "THINK" or "INSPECT" => ToolKindCategory.ReadOnly,
+            "EDIT" or "WRITE" or "DELETE" or "MOVE" => ToolKindCategory.FileMutation,
+            "EXECUTE" or "BASH" or "TERMINAL" or "COMMAND" => ToolKindCategory.Command,
+            _ => ToolKindCategory.Unknown,
         };
     }
 
-    private static bool IsCommandKind(string kind)
+    private static List<string> ExtractToolPaths(in JsonElement toolCall)
     {
-        return kind.ToUpperInvariant() switch
-        {
-            "EXECUTE" or "BASH" or "TERMINAL" or "COMMAND" => true,
-            _ => false,
-        };
-    }
-
-    private static bool IsWithinWorkingDirectoryIfPresent(string workingDirectory, in JsonElement toolCall)
-    {
-        var canonicalRoot = Path.GetFullPath(workingDirectory)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
+        var paths = new List<string>();
         if (toolCall.ValueKind != JsonValueKind.Object)
         {
-            return true;
+            return paths;
         }
 
         if (toolCall.TryGetProperty("locations", out var locations) && locations.ValueKind == JsonValueKind.Array)
         {
             foreach (var location in locations.EnumerateArray())
             {
-                var path = ReadString(location, "path");
-                if (!string.IsNullOrWhiteSpace(path) && !IsPathInsideRoot(path, canonicalRoot, comparison))
+                var path = AcpProtocolModels.ReadString(location, "path");
+                if (!string.IsNullOrWhiteSpace(path))
                 {
-                    return false;
+                    paths.Add(path);
                 }
             }
         }
 
         if (toolCall.TryGetProperty("rawInput", out var rawInput) && rawInput.ValueKind == JsonValueKind.Object)
         {
-            var path = ReadString(rawInput, "path") ?? ReadString(rawInput, "file_path") ?? ReadString(rawInput, "filePath");
-            if (!string.IsNullOrWhiteSpace(path) && !IsPathInsideRoot(path, canonicalRoot, comparison))
+            var rawPath = AcpProtocolModels.ReadString(rawInput, "path")
+                ?? AcpProtocolModels.ReadString(rawInput, "file_path")
+                ?? AcpProtocolModels.ReadString(rawInput, "filePath");
+            if (!string.IsNullOrWhiteSpace(rawPath))
+            {
+                paths.Add(rawPath);
+            }
+        }
+
+        return paths;
+    }
+
+    private static bool ArePathsInsideRoot(string workingDirectory, IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0)
+        {
+            return true;
+        }
+
+        var canonicalRoot = Path.GetFullPath(workingDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        foreach (var candidatePath in paths)
+        {
+            try
+            {
+                var combined = Path.IsPathRooted(candidatePath)
+                    ? candidatePath
+                    : Path.Combine(canonicalRoot, candidatePath);
+                var full = Path.GetFullPath(combined)
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (!string.Equals(full, canonicalRoot, comparison)
+                    && !full.StartsWith(canonicalRoot + Path.DirectorySeparatorChar, comparison))
+                {
+                    return false;
+                }
+            }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             {
                 return false;
             }
         }
 
         return true;
-    }
-
-    private static bool IsPathInsideRoot(string candidatePath, string canonicalRoot, StringComparison comparison)
-    {
-        try
-        {
-            var combined = Path.IsPathRooted(candidatePath)
-                ? candidatePath
-                : Path.Combine(canonicalRoot, candidatePath);
-            var full = Path.GetFullPath(combined)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            return string.Equals(full, canonicalRoot, comparison)
-                || full.StartsWith(canonicalRoot + Path.DirectorySeparatorChar, comparison);
-        }
-        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
-    }
-
-    private static string? ExtractFirstPath(in JsonElement toolCall)
-    {
-        if (toolCall.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        if (toolCall.TryGetProperty("locations", out var locations) && locations.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var location in locations.EnumerateArray())
-            {
-                var path = ReadString(location, "path");
-                if (!string.IsNullOrWhiteSpace(path))
-                {
-                    return path;
-                }
-            }
-        }
-
-        return toolCall.TryGetProperty("rawInput", out var rawInput) && rawInput.ValueKind == JsonValueKind.Object
-            ? ReadString(rawInput, "path") ?? ReadString(rawInput, "file_path") ?? ReadString(rawInput, "filePath")
-            : null;
     }
 
     private static string? SelectOptionId(in JsonElement permissionParams, bool allow)
@@ -190,8 +160,8 @@ internal static class AcpPermissionEvaluator
 
         foreach (var option in options.EnumerateArray())
         {
-            var kind = ReadString(option, "kind");
-            var optionId = ReadString(option, "optionId");
+            var kind = AcpProtocolModels.ReadString(option, "kind");
+            var optionId = AcpProtocolModels.ReadString(option, "optionId");
             if (string.IsNullOrWhiteSpace(optionId))
             {
                 continue;
@@ -209,14 +179,5 @@ internal static class AcpPermissionEvaluator
         }
 
         return fallback;
-    }
-
-    private static string? ReadString(in JsonElement element, string property)
-    {
-        return element.ValueKind == JsonValueKind.Object
-            && element.TryGetProperty(property, out var value)
-            && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
     }
 }
