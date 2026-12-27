@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
@@ -140,7 +141,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         SelectedTask = null;
         SelectedPreparation = null;
         ReviewSearch = "";
-        SelectedProjectTab = 2;
+        SelectedProjectTab = ProjectTabIndex.REVIEWS;
         SelectedReview = null;
         SelectedReview = review;
         return true;

@@ -5,9 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using DevAgents.Application.Contracts.Dtos;
-
-namespace DevAgents.Application.Contracts.Services;
+namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed class DesktopPreferenceChangedEventArgs(DesktopPreferenceState state) : EventArgs
 {

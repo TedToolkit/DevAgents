@@ -224,7 +224,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             MarkTaskStartedLocally(key, isRunning: false);
             if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
             {
-                TaskDetailTab = 4;
+                TaskDetailTab = TaskDetailTabIndex.WORKFLOW;
             }
         }
 
@@ -243,7 +243,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                     MarkTaskStartedLocally(key, isRunning: true);
                     if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
                     {
-                        TaskDetailTab = 4;
+                        TaskDetailTab = TaskDetailTabIndex.WORKFLOW;
                     }
                 }
             }

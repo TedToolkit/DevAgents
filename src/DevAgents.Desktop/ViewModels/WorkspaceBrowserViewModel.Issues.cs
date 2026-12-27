@@ -245,7 +245,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
-        SelectedProjectTab = 0;
+        SelectedProjectTab = ProjectTabIndex.ISSUES;
         ShowIssueDetail(issue.Source.Issue.Id);
         return true;
     }

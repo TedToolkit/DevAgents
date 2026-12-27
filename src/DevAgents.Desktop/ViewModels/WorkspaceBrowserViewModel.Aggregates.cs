@@ -642,9 +642,9 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        if (SelectedProjectTab > 3)
+        if (SelectedProjectTab > ProjectTabIndex.SETTINGS)
         {
-            RunWithoutNavigationHistory(() => SelectedProjectTab = 0);
+            RunWithoutNavigationHistory(() => SelectedProjectTab = ProjectTabIndex.ISSUES);
             ReplaceCurrentNavigation();
         }
 
@@ -881,7 +881,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             SelectedIssue = SelectedProject?.Issues.Issues.FirstOrDefault(item => IssueIdentity(item) == IssueIdentity(issue));
-            SelectedProjectTab = 0;
+            SelectedProjectTab = ProjectTabIndex.ISSUES;
             OpenIssueDetail();
         });
     }
@@ -895,7 +895,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             _openingDirectTask = true;
             try
             {
-                SelectedProjectTab = 1;
+                SelectedProjectTab = ProjectTabIndex.TASKS;
                 OpenTaskDetail(immediate);
 
                 if (!await OpenScopeProjectAsync(project).ConfigureAwait(true)
@@ -904,7 +904,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                     return;
                 }
 
-                SelectedProjectTab = 1;
+                SelectedProjectTab = ProjectTabIndex.TASKS;
                 var existing = ProjectTasks.FirstOrDefault(item => item.Task.Id == previewTask.Id);
                 OpenTaskDetail(existing ?? immediate);
             }

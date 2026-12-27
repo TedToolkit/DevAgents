@@ -702,12 +702,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             await _settingsSave.ConfigureAwait(true);
         }
 
-        if (!string.IsNullOrEmpty(Status) || !HasConnectedProject || SelectedProjectTab < 3)
+        if (!string.IsNullOrEmpty(Status) || !HasConnectedProject || SelectedProjectTab < ProjectTabIndex.SETTINGS)
         {
             return;
         }
 
-        RunWithoutNavigationHistory(() => SelectedProjectTab = 0);
+        RunWithoutNavigationHistory(() => SelectedProjectTab = ProjectTabIndex.ISSUES);
         ReplaceCurrentNavigation();
     }
 
@@ -1842,13 +1842,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         EnsureConnectedProjectTab();
         if (oldValue?.Issues.State == IssueSyncState.Disconnected && value is not null && HasConnectedProject)
         {
-            if (SelectedProjectTab == 3)
+            if (SelectedProjectTab == ProjectTabIndex.SETTINGS)
             {
-                RunWithoutNavigationHistory(() => SelectedProjectTab = 0);
+                RunWithoutNavigationHistory(() => SelectedProjectTab = ProjectTabIndex.ISSUES);
                 ReplaceCurrentNavigation();
             }
 
-            _ = RefreshSelectedIfDueAsync(value.Registration.Identity);
+            _backgroundScope.Run(_ => RefreshSelectedIfDueAsync(value.Registration.Identity));
         }
 
         QueueProjectPresentation(scopeChanged || !ReferenceEquals(oldValue?.Issues.Issues, value?.Issues.Issues)
@@ -1866,11 +1866,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 page.ContentObservationTime = value?.Issues.FinishedAt;
             }
 
-            _ = LoadTaskDataAsync(reuse);
+            _backgroundScope.Run(_ => LoadTaskDataAsync(reuse));
             if (value?.IsStartupPreview != true)
             {
-                _ = LoadManagedIssueDataAsync(reuse);
-                _ = LoadReviewDataAsync(reuse);
+                _backgroundScope.Run(_ => LoadManagedIssueDataAsync(reuse));
+                _backgroundScope.Run(_ => LoadReviewDataAsync(reuse));
             }
         }
         else if (value?.IsStartupPreview != true && !IsProjectRefreshing
@@ -1882,9 +1882,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 page.ContentObservationTime = value?.Issues.FinishedAt;
             }
 
-            _ = LoadTaskDataAsync();
-            _ = LoadManagedIssueDataAsync();
-            _ = LoadReviewDataAsync();
+            _backgroundScope.Run(_ => LoadTaskDataAsync());
+            _backgroundScope.Run(_ => LoadManagedIssueDataAsync());
+            _backgroundScope.Run(_ => LoadReviewDataAsync());
         }
     }
 
@@ -2168,12 +2168,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 changed = true;
             }
 
-            if (SelectedProjectTab is < 0 or >= 3)
+            if (SelectedProjectTab is < 0 or >= ProjectTabIndex.SETTINGS)
             {
                 return;
             }
 
-            SelectedProjectTab = 3;
+            SelectedProjectTab = ProjectTabIndex.SETTINGS;
             changed = true;
         });
 

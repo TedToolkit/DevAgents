@@ -5,9 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using DevAgents.Application.Contracts.Dtos;
-
-namespace DevAgents.Application.Contracts.Services;
+namespace DevAgents.Application.Contracts.Dtos;
 
 /// <summary>Event arguments raised when the Agent activity broadcast feed changes.</summary>
 /// <param name="state"></param>

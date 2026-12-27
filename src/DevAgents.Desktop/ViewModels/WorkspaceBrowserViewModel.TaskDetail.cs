@@ -1034,7 +1034,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        if (SelectedProjectTab == 1)
+        if (SelectedProjectTab == ProjectTabIndex.TASKS)
         {
             ShowTaskDetail(newValue);
         }
@@ -1056,7 +1056,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             ResetIssueDetail();
         }
 
-        SelectedProjectTab = 1;
+        SelectedProjectTab = ProjectTabIndex.TASKS;
         if (ReferenceEquals(SelectedTask, task))
         {
             ShowTaskDetail(task);
@@ -1198,7 +1198,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (registration is not null && SelectedProject is { } project && project.Registration == registration
             && project.Issues.Issues.Any(item => item.Issue.Id == source.Source.Source.IssueId))
         {
-            SelectedProjectTab = 0;
+            SelectedProjectTab = ProjectTabIndex.ISSUES;
             ShowIssueDetail(source.Source.Source.IssueId);
         }
     }

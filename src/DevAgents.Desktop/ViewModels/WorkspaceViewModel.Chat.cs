@@ -515,11 +515,12 @@ internal sealed partial class WorkspaceViewModel
             OnPropertyChanged(nameof(CanOpenIssueChat));
             var previous = _selectedChatIssue;
             _selectedChatIssue = Browser.IssueChatContext?.IssueId;
-            if (Browser.SelectedProjectTab == 0 && Browser.IssueChatContext is { } context && previous != _selectedChatIssue)
+            if (Browser.SelectedProjectTab == ProjectTabIndex.ISSUES && Browser.IssueChatContext is { } context
+                && previous != _selectedChatIssue)
             {
                 SelectChatScope(context);
             }
-            else if (Browser.SelectedProjectTab == 0 && _selectedChatIssue is null && ChatScope?.IssueId is not null)
+            else if (Browser.SelectedProjectTab == ProjectTabIndex.ISSUES && _selectedChatIssue is null && ChatScope?.IssueId is not null)
             {
                 SelectChatForProjectTab();
             }
@@ -530,7 +531,7 @@ internal sealed partial class WorkspaceViewModel
             SelectChatForProjectTab();
         }
 
-        if (property == nameof(Browser.SelectedReview) && (Browser.SelectedProjectTab == 2 || ShowReviews))
+        if (property == nameof(Browser.SelectedReview) && (Browser.SelectedProjectTab == ProjectTabIndex.REVIEWS || ShowReviews))
         {
             SelectChatForProjectTab();
         }
@@ -540,7 +541,7 @@ internal sealed partial class WorkspaceViewModel
             OnPropertyChanged(nameof(CanOpenTaskChat));
             var previous = _selectedChatTask;
             _selectedChatTask = Browser.SelectedTask?.Task.Id;
-            if (!Browser.IsRestoringTaskSelection && Browser.SelectedProjectTab == 1
+            if (!Browser.IsRestoringTaskSelection && Browser.SelectedProjectTab == ProjectTabIndex.TASKS
                 && _selectedChatTask is not null && previous != _selectedChatTask)
             {
                 OpenTaskChat();
@@ -560,7 +561,7 @@ internal sealed partial class WorkspaceViewModel
             OnPropertyChanged(nameof(HasChatContent));
             var previous = _selectedChatPreparation;
             _selectedChatPreparation = Browser.SelectedPreparation?.Request.Id;
-            if (!Browser.IsRestoringTaskSelection && Browser.SelectedProjectTab == 1
+            if (!Browser.IsRestoringTaskSelection && Browser.SelectedProjectTab == ProjectTabIndex.TASKS
                 && _selectedChatPreparation is not null && previous != _selectedChatPreparation)
             {
                 OpenPreparationChat();

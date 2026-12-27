@@ -93,7 +93,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (context.ReviewId is { } reviewId)
         {
-            SelectedProjectTab = 2;
+            SelectedProjectTab = ProjectTabIndex.REVIEWS;
             await LoadReviewDataAsync().ConfigureAwait(true);
             if (ProjectChatContext?.Project != context.Project)
             {
@@ -188,7 +188,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 SelectedEntry = null;
                 SelectedGroup = null;
                 SelectedProject = null;
-                SelectedProjectTab = 0;
+                SelectedProjectTab = ProjectTabIndex.ISSUES;
             }
         }
 
@@ -1026,7 +1026,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         ResetIssueDetail();
         ResetTaskDetail();
         ShowApplicationHome();
-        SelectedProjectTab = 1;
+        SelectedProjectTab = ProjectTabIndex.TASKS;
         _resettingTaskFilters = true;
         try
         {
@@ -1050,7 +1050,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         ResetIssueDetail();
         ResetTaskDetail();
         ShowApplicationHome();
-        SelectedProjectTab = 1;
+        SelectedProjectTab = ProjectTabIndex.TASKS;
         _resettingTaskFilters = true;
         try
         {
@@ -1074,7 +1074,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         ResetIssueDetail();
         ResetTaskDetail();
         ShowApplicationHome();
-        SelectedProjectTab = 1;
+        SelectedProjectTab = ProjectTabIndex.TASKS;
         _resettingTaskFilters = true;
         try
         {
