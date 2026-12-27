@@ -108,7 +108,7 @@ public static class AgentExecutionGatewayExtensions
                 continue;
             }
 
-            var normalized = session with { SessionId = session.SessionId.Trim(), };
+            var normalized = session.Normalized();
             if (!seen.Add(normalized))
             {
                 continue;

@@ -93,14 +93,6 @@ internal sealed partial class WorkspaceViewModel
         ShowPendingDecisions = !ShowPendingDecisions;
     }
 
-#pragma warning disable RCS1231 // Generated command signatures require value parameters.
-    [RelayCommand]
-    private Task ClearChatAsync(CancellationToken cancellationToken)
-    {
-        return CloseChatSessionAsync(cancellationToken);
-    }
-#pragma warning restore RCS1231
-
     private void PublishActiveChatFieldSuggestions()
     {
         ActiveChatFieldSuggestions = ChatScope is { } scope && _chatStore.FieldSuggestions.TryGetValue(scope, out var list)

@@ -79,28 +79,16 @@ internal sealed partial class ChatService
                 if (mode == ChatModeId.RecentDigest)
                 {
                     var digest = await BuildAggregateRecentDigestAsync(scope, cancellationToken).ConfigureAwait(false);
-                    await AppendAggregateAsync(claim, Message("Harness", digest, modeId: mode), cancellationToken)
-                        .ConfigureAwait(false);
-                    if (trimmed is not null)
-                    {
-                        await RunAggregateAiTurnAsync(claim, scope, mode,
-                                $"Recent digest:\n{digest}\n\nOwner request: {trimmed}", cancellationToken)
-                            .ConfigureAwait(false);
-                    }
+                    await HandleAggregateDeterministicDigestAsync(claim, scope, mode, digest, trimmed,
+                        "Recent digest", cancellationToken).ConfigureAwait(false);
                 }
                 else if (mode == ChatModeId.AuditSettings)
                 {
                     var settingsScope = new WorkspaceSettingsScope(scope.WorkspacePath,
                         Server: scope.Server, NamespacePath: scope.GroupPath);
                     var digest = await BuildScopeSettingsAuditDigestAsync(settingsScope, cancellationToken).ConfigureAwait(false);
-                    await AppendAggregateAsync(claim, Message("Harness", digest, modeId: mode), cancellationToken)
-                        .ConfigureAwait(false);
-                    if (trimmed is not null)
-                    {
-                        await RunAggregateAiTurnAsync(claim, scope, mode,
-                                $"Deterministic Settings audit:\n{digest}\n\nOwner request: {trimmed}", cancellationToken)
-                            .ConfigureAwait(false);
-                    }
+                    await HandleAggregateDeterministicDigestAsync(claim, scope, mode, digest, trimmed,
+                        "Deterministic Settings audit", cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
@@ -155,12 +143,34 @@ internal sealed partial class ChatService
         }
 
         var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(result.FinalResponse);
-        var validSwitch = FilterAggregateModeSwitch(scope, mode, suggestedSwitch);
+        var validSwitch = FilterModeSwitch(mode, suggestedSwitch,
+            suggestedSwitch is not null && _modes.IsAllowed(scope, suggestedSwitch.TargetMode));
         await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);
         await AppendAggregateAsync(claim, Message("Agent", replyText, result.RunId, questions,
             modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
             reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task HandleAggregateDeterministicDigestAsync(
+        IAggregateChatClaim claim,
+        AggregateChatScope scope,
+        ChatModeId mode,
+        string digest,
+        string? customText,
+        string aiContextHeading,
+        CancellationToken cancellationToken)
+    {
+        await AppendAggregateAsync(claim, Message("Harness", digest, modeId: mode), cancellationToken)
+            .ConfigureAwait(false);
+        if (customText is null)
+        {
+            return;
+        }
+
+        await RunAggregateAiTurnAsync(claim, scope, mode,
+                $"{aiContextHeading}:\n{digest}\n\nOwner request: {customText}", cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static Task AppendAggregateAsync(IAggregateChatClaim claim, ChatMessage message, in CancellationToken cancellationToken)

@@ -22,11 +22,7 @@ internal sealed partial class WorkspaceViewModel
         ChatModeInputRequirement.Required,
         ChatModeExecutionKind.AiConversational,
         IsDefault: true,
-        ShowAsQuickPreset: false,
-        IconKey: "MessageTextOutline",
-        SlashCommand: "/ask",
-        ContextRecipeSummary: "Read-only Q&A",
-        PreferredRole: AgentRole.Chat);
+        ShowAsQuickPreset: false);
 
     [ObservableProperty]
     public partial IReadOnlyList<ChatModeOptionItem> AvailableChatModes { get; set; } = [];
@@ -124,7 +120,7 @@ internal sealed partial class WorkspaceViewModel
 
     private void RefreshChatModesForCurrentScope()
     {
-        var definitions = FilterByLiveState(ResolveScopeModeDefinitions());
+        var definitions = ResolveEffectiveScopeModeDefinitions();
         var key = CurrentConversationKey;
         ChatModeId? savedId = key.IsValid && _chatStore.ActiveSessions.TryGetValue(key, out var activeId)
             ? activeId
@@ -166,6 +162,11 @@ internal sealed partial class WorkspaceViewModel
         AvailableChatModes = options;
         SelectedChatMode = options.FirstOrDefault(item => item.IsSelected) ?? options[0];
         NotifyChatLifecycleChanged();
+    }
+
+    private IReadOnlyList<ChatModeDefinition> ResolveEffectiveScopeModeDefinitions()
+    {
+        return FilterByLiveState(ResolveScopeModeDefinitions());
     }
 
     private IReadOnlyList<ChatModeDefinition> FilterByLiveState(IReadOnlyList<ChatModeDefinition> definitions)
@@ -213,7 +214,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        var definitions = ResolveScopeModeDefinitions();
+        var definitions = ResolveEffectiveScopeModeDefinitions();
         if (!definitions.Any(item => item.Id == modeId))
         {
             return;
@@ -290,7 +291,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        var definitions = ResolveScopeModeDefinitions();
+        var definitions = ResolveEffectiveScopeModeDefinitions();
         if (!definitions.Any(item => item.Id == suggestion.TargetMode))
         {
             return;
@@ -405,7 +406,7 @@ internal sealed partial class WorkspaceViewModel
             return null;
         }
 
-        var definitions = ResolveScopeModeDefinitions();
+        var definitions = ResolveEffectiveScopeModeDefinitions();
         if (!definitions.Any(item => item.Id == suggestion.TargetMode))
         {
             return null;

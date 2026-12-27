@@ -49,12 +49,9 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(ShowReviseTaskAction))]
     [NotifyPropertyChangedFor(nameof(ShowClarifyPreparationAction))]
     [NotifyPropertyChangedFor(nameof(ShowRetryPreparationAction))]
-    [NotifyPropertyChangedFor(nameof(ChatScopeRoleHint))]
     [NotifyPropertyChangedFor(nameof(PreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasPreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
-    [NotifyPropertyChangedFor(nameof(CanClearChat))]
-    [NotifyPropertyChangedFor(nameof(ClearChatDisabledReason))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
     [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
     [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
@@ -64,8 +61,6 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseChat))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
-    [NotifyPropertyChangedFor(nameof(CanClearChat))]
-    [NotifyPropertyChangedFor(nameof(ClearChatDisabledReason))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
     [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
     [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
@@ -92,8 +87,6 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
-    [NotifyPropertyChangedFor(nameof(CanClearChat))]
-    [NotifyPropertyChangedFor(nameof(ClearChatDisabledReason))]
     public partial IReadOnlyList<ChatMessage> ChatMessages { get; set; } = [];
 
     [ObservableProperty]
@@ -126,8 +119,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanReviseTask))]
     [NotifyPropertyChangedFor(nameof(CanClarifyPreparation))]
     [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
-    [NotifyPropertyChangedFor(nameof(CanClearChat))]
-    [NotifyPropertyChangedFor(nameof(ClearChatDisabledReason))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
     [NotifyPropertyChangedFor(nameof(PrepareIssueDisabledReason))]
     [NotifyPropertyChangedFor(nameof(ReviseTaskDisabledReason))]
@@ -200,27 +191,6 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool CanClearChat
-    {
-        get
-        {
-            return CanUseChat && !IsChatBusy && (ChatMessages.Count > 0 || ActiveChatFieldSuggestions.Count > 0);
-        }
-    }
-
-    public string ClearChatDisabledReason
-    {
-        get
-        {
-            if (!CanUseChat)
-            {
-                return Localization.Disabled.ChatNoScope;
-            }
-
-            return IsChatBusy ? Localization.Disabled.ChatBusy : Localization.Disabled.ChatAlreadyEmpty;
-        }
-    }
-
     public bool ShowPrepareIssueAction
     {
         get
@@ -250,32 +220,6 @@ internal sealed partial class WorkspaceViewModel
         get
         {
             return Browser.CanRetryPreparation && ChatScope?.PreparationId is not null;
-        }
-    }
-
-    public string ChatScopeRoleHint
-    {
-        get
-        {
-            return ChatScope switch
-            {
-                { IssueId: not null, } => Localization.Chat.RoleIssue,
-                { TaskId: not null, } => Localization.Chat.RoleTask,
-                { PreparationId: not null, } => Localization.Chat.RolePreparation,
-                { ReviewId: not null, } => Localization.Chat.RoleReview,
-                { Tab: ChatTabKind.Tasks, } => Localization.Chat.RoleTasksTab,
-                { Tab: ChatTabKind.Reviews, } => Localization.Chat.RoleReviewsTab,
-                { Tab: ChatTabKind.Settings, } => Localization.Chat.RoleSettingsTab,
-                { Tab: ChatTabKind.Setup, } => Localization.Chat.RoleSetupTab,
-                not null => Localization.Chat.RoleProject,
-                _ when DiscussionScope is { Tab: ChatTabKind.Tasks, } => Localization.Chat.RoleTasksTab,
-                _ when DiscussionScope is { Tab: ChatTabKind.Reviews, } => Localization.Chat.RoleReviewsTab,
-                _ when DiscussionScope is { Tab: ChatTabKind.Settings, } => Localization.Chat.RoleSettingsTab,
-                _ when DiscussionScope is { WorkspacePath: null, } => Localization.Chat.RoleGlobal,
-                _ when DiscussionScope is { GroupPath: not null, } => Localization.Chat.RoleGroup,
-                _ when DiscussionScope is not null => Localization.Chat.RoleWorkspace,
-                _ => "",
-            };
         }
     }
 
@@ -851,12 +795,10 @@ internal sealed partial class WorkspaceViewModel
         RefreshChatScopeTitle();
         RefreshChatModesForCurrentScope();
         RefreshConversationPresentation();
-        OnPropertyChanged(nameof(ChatScopeRoleHint));
         OnPropertyChanged(nameof(ChatEmptyHint));
         ChatDecisions = ChatDecisions.Select(item => ToDecisionItem(item.Decision)).ToArray();
         PendingDecisions = PendingDecisions.Select(item => ToDecisionItem(item.Decision)).ToArray();
         OnPropertyChanged(nameof(InteractiveStatus));
-        OnPropertyChanged(nameof(ClearChatDisabledReason));
         OnPropertyChanged(nameof(SendChatDisabledReason));
         OnPropertyChanged(nameof(PrepareIssueDisabledReason));
         OnPropertyChanged(nameof(ReviseTaskDisabledReason));
@@ -892,7 +834,6 @@ internal sealed partial class WorkspaceViewModel
         }
 
         var items = new List<ChatMessageItem>(ChatMessages.Count + 1);
-        ChatModeId? previousMode = null;
         for (var index = 0; index < ChatMessages.Count; index++)
         {
             var message = ChatMessages[index];
@@ -905,35 +846,14 @@ internal sealed partial class WorkspaceViewModel
                     _chatStore.ExpandedActionEventIds.Contains(message.Id),
                     (id, expanded) => _chatStore.SetActionEventExpanded(id, expanded))
                 : null;
-            string? modeBadge = null;
-            if (message.ModeId is { } msgMode
-                && (msgMode != ChatModeId.Ask || (previousMode is not null && previousMode != msgMode)))
-            {
-                modeBadge = LocalizeChatModeLabel(msgMode);
-            }
-
-            if (message.ModeId is not null)
-            {
-                previousMode = message.ModeId;
-            }
-
             var modeSwitch = index == ChatMessages.Count - 1 && !waiting
                 ? BuildModeSwitchSuggestionViewModel(message.SuggestedModeSwitch)
                 : null;
-            var presetLabel = message.IsPresetTrigger && message.ModeId is { } presetMode
-                ? LocalizeChatModeLabel(presetMode)
-                : null;
-            var presetIcon = message.IsPresetTrigger && message.ModeId is { } triggerMode
-                ? IconForChatMode(triggerMode)
-                : MaterialIconKind.LightningBoltOutline;
-            items.Add(ChatMessageItem.FromMessage(
+            items.Add(CreateChatMessageItem(
                 message,
                 questionChin: chin,
                 actionEventCard: actionCard,
-                modeBadgeLabel: modeBadge,
-                modeSwitchSuggestion: modeSwitch,
-                presetTriggerText: presetLabel,
-                presetTriggerIcon: presetIcon));
+                modeSwitchSuggestion: modeSwitch));
         }
 
         if (waiting && inFlight is not null)
@@ -942,7 +862,7 @@ internal sealed partial class WorkspaceViewModel
             if (last is null || !string.Equals(last.Author, "Owner", StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(last.Text, inFlight.OptimisticOwnerMessage.Text, StringComparison.Ordinal))
             {
-                items.Add(ChatMessageItem.FromMessage(inFlight.OptimisticOwnerMessage, isPendingOptimistic: true));
+                items.Add(CreateChatMessageItem(inFlight.OptimisticOwnerMessage, isPendingOptimistic: true));
             }
         }
 
@@ -951,5 +871,28 @@ internal sealed partial class WorkspaceViewModel
         HasStoppedChatTurn = !waiting && key.IsValid && _chatStore.Stopped.ContainsKey(key);
         ActiveChatQuestionCard = activeCard;
         NotifyChatLifecycleChanged();
+    }
+
+    private static ChatMessageItem CreateChatMessageItem(
+        ChatMessage message,
+        bool isPendingOptimistic = false,
+        ChatQuestionCardViewModel? questionChin = null,
+        ChatActionEventViewModel? actionEventCard = null,
+        ChatModeSwitchSuggestionItem? modeSwitchSuggestion = null)
+    {
+        var presetLabel = message.IsPresetTrigger && message.ModeId is { } presetMode
+            ? LocalizeChatModeLabel(presetMode)
+            : null;
+        var presetIcon = message.IsPresetTrigger && message.ModeId is { } triggerMode
+            ? IconForChatMode(triggerMode)
+            : MaterialIconKind.LightningBoltOutline;
+        return ChatMessageItem.FromMessage(
+            message,
+            isPendingOptimistic: isPendingOptimistic,
+            questionChin: questionChin,
+            actionEventCard: actionEventCard,
+            modeSwitchSuggestion: modeSwitchSuggestion,
+            presetTriggerText: presetLabel,
+            presetTriggerIcon: presetIcon);
     }
 }

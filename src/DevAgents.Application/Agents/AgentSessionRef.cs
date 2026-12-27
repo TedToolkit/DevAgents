@@ -23,6 +23,11 @@ public readonly record struct AgentSessionRef(
         }
     }
 
+    public AgentSessionRef Normalized()
+    {
+        return this with { SessionId = SessionId.Trim(), };
+    }
+
     public static AgentSessionRef? TryCreate(
         RuntimeKind? runtime,
         string? sessionId,
@@ -56,15 +61,10 @@ public readonly record struct AgentSessionRef(
             return [];
         }
 
-        var results = new List<AgentSessionRef>();
-        foreach (var message in messages)
-        {
-            if (TryCreate(message.Runtime, message.SessionId, workingDirectory, profileDirectory) is { } session)
-            {
-                results.Add(session);
-            }
-        }
-
-        return results;
+        return messages
+            .Select(message => TryCreate(message.Runtime, message.SessionId, workingDirectory, profileDirectory))
+            .Where(session => session is not null)
+            .Select(session => session!.Value)
+            .ToArray();
     }
 }

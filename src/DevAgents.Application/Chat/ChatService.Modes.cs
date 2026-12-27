@@ -86,19 +86,35 @@ internal sealed partial class ChatService
         switch (mode)
         {
             case ChatModeId.RecentDigest:
-                await HandleProjectRecentDigestAsync(claim, context, mode, customText, cancellationToken).ConfigureAwait(false);
+                var recentDigest = await BuildProjectRecentDigestAsync(claim, context, cancellationToken).ConfigureAwait(false);
+                await HandleDeterministicDigestAsync(claim, context, mode, recentDigest, customText,
+                    "Deterministic recent digest", cancellationToken).ConfigureAwait(false);
                 break;
 
             case ChatModeId.ExplainBlockers:
-                await HandleExplainBlockersAsync(claim, context, mode, customText, cancellationToken).ConfigureAwait(false);
+                var blockerDigest = await BuildTaskBlockersDigestAsync(claim, context, cancellationToken).ConfigureAwait(false);
+                var suggestion = customText is null
+                    ? FilterModeSwitch(mode, new(
+                        ChatModeId.ReviseTask,
+                        "Propose a Task Definition revision if scope or criteria need adjustment.",
+                        null), _modes.IsAllowed(context, ChatModeId.ReviseTask))
+                    : null;
+                await HandleDeterministicDigestAsync(claim, context, mode, blockerDigest, customText,
+                    "Deterministic Task blocker summary", cancellationToken, suggestion).ConfigureAwait(false);
                 break;
 
             case ChatModeId.AuditSetup:
-                await HandleAuditSetupAsync(claim, context, mode, customText, cancellationToken).ConfigureAwait(false);
+                var setupDigest = await BuildSetupAuditDigestAsync(context, cancellationToken).ConfigureAwait(false);
+                await HandleDeterministicDigestAsync(claim, context, mode, setupDigest, customText,
+                    "Deterministic Setup audit", cancellationToken).ConfigureAwait(false);
                 break;
 
             case ChatModeId.AuditSettings:
-                await HandleProjectAuditSettingsAsync(claim, context, mode, customText, cancellationToken).ConfigureAwait(false);
+                var settingsScope = new WorkspaceSettingsScope(workspace.State.Root, ProjectStateId: context.WorkspaceId);
+                var settingsDigest = await BuildScopeSettingsAuditDigestAsync(settingsScope, cancellationToken)
+                    .ConfigureAwait(false);
+                await HandleDeterministicDigestAsync(claim, context, mode, settingsDigest, customText,
+                    "Deterministic Settings audit", cancellationToken).ConfigureAwait(false);
                 break;
 
             case ChatModeId.DraftIssue:
@@ -128,33 +144,17 @@ internal sealed partial class ChatService
         }
     }
 
-    private async Task HandleProjectRecentDigestAsync(IChatProjectClaim claim, ChatContext context, ChatModeId mode,
-        string? customText, CancellationToken cancellationToken)
+    private async Task HandleDeterministicDigestAsync(
+        IChatProjectClaim claim,
+        ChatContext context,
+        ChatModeId mode,
+        string digest,
+        string? customText,
+        string aiContextHeading,
+        CancellationToken cancellationToken,
+        ChatModeSwitchSuggestion? suggestion = null)
     {
-        var digest = await BuildProjectRecentDigestAsync(claim, context, cancellationToken).ConfigureAwait(false);
         await workspace.CheckChatTextAsync(context, digest, cancellationToken).ConfigureAwait(false);
-        await AppendAsync(claim, context, Message("Harness", digest, modeId: mode), cancellationToken).ConfigureAwait(false);
-
-        if (customText is null)
-        {
-            return;
-        }
-
-        await DiscussWithModeAsync(claim, context, customText, mode,
-            $"Deterministic recent digest:\n{digest}", cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task HandleExplainBlockersAsync(IChatProjectClaim claim, ChatContext context, ChatModeId mode,
-        string? customText, CancellationToken cancellationToken)
-    {
-        var digest = await BuildTaskBlockersDigestAsync(claim, context, cancellationToken).ConfigureAwait(false);
-        await workspace.CheckChatTextAsync(context, digest, cancellationToken).ConfigureAwait(false);
-        var suggestion = customText is null
-            ? FilterProjectModeSwitch(context, mode, new(
-                ChatModeId.ReviseTask,
-                "Propose a Task Definition revision if scope or criteria need adjustment.",
-                null))
-            : null;
         await AppendAsync(claim, context, Message(
                 "Harness",
                 digest,
@@ -168,40 +168,7 @@ internal sealed partial class ChatService
         }
 
         await DiscussWithModeAsync(claim, context, customText, mode,
-            $"Deterministic Task blocker summary:\n{digest}", cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task HandleAuditSetupAsync(IChatProjectClaim claim, ChatContext context, ChatModeId mode,
-        string? customText, CancellationToken cancellationToken)
-    {
-        var digest = await BuildSetupAuditDigestAsync(context, cancellationToken).ConfigureAwait(false);
-        await workspace.CheckChatTextAsync(context, digest, cancellationToken).ConfigureAwait(false);
-        await AppendAsync(claim, context, Message("Harness", digest, modeId: mode), cancellationToken).ConfigureAwait(false);
-
-        if (customText is null)
-        {
-            return;
-        }
-
-        await DiscussWithModeAsync(claim, context, customText, mode,
-            $"Deterministic Setup audit:\n{digest}", cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task HandleProjectAuditSettingsAsync(IChatProjectClaim claim, ChatContext context, ChatModeId mode,
-        string? customText, CancellationToken cancellationToken)
-    {
-        var settingsScope = new WorkspaceSettingsScope(workspace.State.Root, ProjectStateId: context.WorkspaceId);
-        var digest = await BuildScopeSettingsAuditDigestAsync(settingsScope, cancellationToken).ConfigureAwait(false);
-        await workspace.CheckChatTextAsync(context, digest, cancellationToken).ConfigureAwait(false);
-        await AppendAsync(claim, context, Message("Harness", digest, modeId: mode), cancellationToken).ConfigureAwait(false);
-
-        if (customText is null)
-        {
-            return;
-        }
-
-        await DiscussWithModeAsync(claim, context, customText, mode,
-            $"Deterministic Settings audit:\n{digest}", cancellationToken).ConfigureAwait(false);
+            $"{aiContextHeading}:\n{digest}", cancellationToken).ConfigureAwait(false);
     }
 
     private async Task DiscussWithModeAsync(IChatProjectClaim claim, ChatContext context, string ownerText, ChatModeId mode,
@@ -234,7 +201,8 @@ internal sealed partial class ChatService
         }
 
         var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(response);
-        var validSwitch = FilterProjectModeSwitch(context, mode, suggestedSwitch);
+        var validSwitch = FilterModeSwitch(mode, suggestedSwitch,
+            suggestedSwitch is not null && _modes.IsAllowed(context, suggestedSwitch.TargetMode));
         await workspace.CheckChatTextAsync(context, replyText, cancellationToken).ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Agent", replyText, result.RunId, questions,
             modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
@@ -530,23 +498,10 @@ internal sealed partial class ChatService
             && target.ProjectName.StartsWith(scope.GroupPath + "/", StringComparison.OrdinalIgnoreCase);
     }
 
-    private ChatModeSwitchSuggestion? FilterProjectModeSwitch(ChatContext context, ChatModeId currentMode,
-        ChatModeSwitchSuggestion? suggestion)
+    private static ChatModeSwitchSuggestion? FilterModeSwitch(
+        ChatModeId currentMode, ChatModeSwitchSuggestion? suggestion, bool isAllowed)
     {
-        if (suggestion is null || suggestion.TargetMode == currentMode || suggestion.TargetMode == ChatModeId.Ask
-            || !_modes.IsAllowed(context, suggestion.TargetMode))
-        {
-            return null;
-        }
-
-        return suggestion;
-    }
-
-    private ChatModeSwitchSuggestion? FilterAggregateModeSwitch(AggregateChatScope scope, ChatModeId currentMode,
-        ChatModeSwitchSuggestion? suggestion)
-    {
-        if (suggestion is null || suggestion.TargetMode == currentMode || suggestion.TargetMode == ChatModeId.Ask
-            || !_modes.IsAllowed(scope, suggestion.TargetMode))
+        if (suggestion is null || suggestion.TargetMode == currentMode || suggestion.TargetMode == ChatModeId.Ask || !isAllowed)
         {
             return null;
         }

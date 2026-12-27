@@ -15,16 +15,6 @@ public sealed class AgentSessionArchiveScope(IAgentExecutionGateway gateway) : I
 
     private readonly List<AgentSessionRef> _sessions = [];
 
-    public void Track(in AgentSessionRef session)
-    {
-        if (!session.IsValid)
-        {
-            return;
-        }
-
-        _sessions.Add(session with { SessionId = session.SessionId.Trim(), });
-    }
-
     public void Track(
         RuntimeKind? runtime,
         string? sessionId,
@@ -50,14 +40,6 @@ public sealed class AgentSessionArchiveScope(IAgentExecutionGateway gateway) : I
         }
 
         _sessions.Add(session);
-    }
-
-    public void TrackMessages(
-        IEnumerable<ChatMessage> messages,
-        string? workingDirectory,
-        string? profileDirectory = null)
-    {
-        _sessions.AddRange(AgentSessionRef.FromMessages(messages, workingDirectory, profileDirectory));
     }
 
     public ValueTask DisposeAsync()

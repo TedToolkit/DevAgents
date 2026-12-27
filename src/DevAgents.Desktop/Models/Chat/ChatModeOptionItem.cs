@@ -43,14 +43,6 @@ internal sealed record ChatModeOptionItem(
         }
     }
 
-    public string SlashCommand
-    {
-        get
-        {
-            return Definition.SlashCommand;
-        }
-    }
-
     public string TrailingIconTooltip
     {
         get

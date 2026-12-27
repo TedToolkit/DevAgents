@@ -24,7 +24,6 @@ internal sealed record ChatMessageItem(
     INotifyPropertyChanged? QuestionChin = null,
     INotifyPropertyChanged? ActionEventCard = null,
     IReadOnlyList<ChatQuestionAnswerItem>? StructuredAnswers = null,
-    string? ModeBadgeLabel = null,
     ChatModeSwitchSuggestionItem? ModeSwitchSuggestion = null,
     string? PresetTriggerText = null,
     MaterialIconKind PresetTriggerIcon = MaterialIconKind.LightningBoltOutline)
@@ -228,14 +227,6 @@ internal sealed record ChatMessageItem(
         }
     }
 
-    public bool HasModeBadge
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(ModeBadgeLabel);
-        }
-    }
-
     public bool HasModeSwitchSuggestion
     {
         get
@@ -249,7 +240,6 @@ internal sealed record ChatMessageItem(
         bool isPendingOptimistic = false,
         INotifyPropertyChanged? questionChin = null,
         INotifyPropertyChanged? actionEventCard = null,
-        string? modeBadgeLabel = null,
         ChatModeSwitchSuggestionItem? modeSwitchSuggestion = null,
         string? presetTriggerText = null,
         MaterialIconKind presetTriggerIcon = MaterialIconKind.LightningBoltOutline)
@@ -266,7 +256,7 @@ internal sealed record ChatMessageItem(
         var isAgent = !isOwner && !isPresetTrigger && !isHarness && actionEventCard is null;
         var structuredAnswers = isOwner ? ParseStructuredAnswers(message.Text) : null;
         return new(message, isOwner, isAgent, isHarness, isPresetTrigger, isPendingOptimistic, questionChin, actionEventCard,
-            structuredAnswers, modeBadgeLabel, modeSwitchSuggestion, presetTriggerText, presetTriggerIcon);
+            structuredAnswers, modeSwitchSuggestion, presetTriggerText, presetTriggerIcon);
     }
 
     private static string FormatModelDisplay(ChatMessage message)

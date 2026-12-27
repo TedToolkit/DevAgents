@@ -12,8 +12,4 @@ public sealed record ChatModeDefinition(
     ChatModeInputRequirement InputRequirement,
     ChatModeExecutionKind ExecutionKind,
     bool IsDefault,
-    bool ShowAsQuickPreset,
-    string IconKey,
-    string SlashCommand,
-    string ContextRecipeSummary,
-    AgentRole? PreferredRole = null);
+    bool ShowAsQuickPreset);
