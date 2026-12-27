@@ -17,7 +17,7 @@ public sealed partial class WorkspaceService
         ProjectSetupConfiguration configuration, CancellationToken cancellationToken, string? branch = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        if (setupStore is null)
+        if (!_setup.IsAvailable)
         {
             throw new InvalidOperationException("Project setup storage is unavailable.");
         }
@@ -41,11 +41,8 @@ public sealed partial class WorkspaceService
             ReleaseGate();
         }
 
-        await setupStore.WriteAsync(checkout, configuration, cancellationToken).ConfigureAwait(false);
-        var saved = await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false) ?? configuration;
-        var (defaultBranch, defaultRevision) = ResolveDefaultBranchTarget(registration, existingSetup, guidance);
-        var defaultInspected = await git.InspectProjectSetupAsync(checkout, defaultBranch, defaultRevision, saved,
-            cancellationToken, defaultBranch, registration.RemoteName).ConfigureAwait(false);
+        var (defaultInspected, defaultBranch) = await _setup.WriteAndInspectDefaultAsync(
+            checkout, registration, existingSetup, guidance, configuration, cancellationToken).ConfigureAwait(false);
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -75,7 +72,7 @@ public sealed partial class WorkspaceService
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(identity);
-        if (setupStore is null)
+        if (!_setup.IsAvailable)
         {
             throw new InvalidOperationException("Project setup storage is unavailable.");
         }
@@ -101,107 +98,36 @@ public sealed partial class WorkspaceService
             ReleaseGate();
         }
 
-        var saved = await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false);
-        var (defaultBranch, defaultRevision) = ResolveDefaultBranchTarget(registration, existingSetup, guidance);
-        var targetBranch = string.IsNullOrWhiteSpace(branch) ? defaultBranch : branch.Trim();
-
-        if (string.Equals(targetBranch, defaultBranch, StringComparison.Ordinal))
-        {
-            return await git.InspectProjectSetupAsync(checkout, targetBranch, defaultRevision, saved,
-                cancellationToken, defaultBranch, registration.RemoteName).ConfigureAwait(false);
-        }
-
-        string? remoteRevision = null;
-        var secret = await _connections.ReadCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
-        if (secret?.Token is { Length: > 0, } token)
-        {
-            try
+        return await _setup.InspectBranchAsync(checkout, registration, existingSetup, guidance, branch,
+            async (targetBranch, ct) =>
             {
-                remoteRevision = await Provider(identity.Provider)
-                    .GetTargetRevisionAsync(identity.ApiBaseUri, identity.RepositoryId, targetBranch, token, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
-            {
-                remoteRevision = null;
-            }
-            catch (InvalidOperationException exception) when (exception is not ProviderReadException)
-            {
-                remoteRevision = null;
-            }
-
-            if (!string.IsNullOrWhiteSpace(remoteRevision))
-            {
-                var remoteInspected = await git.InspectProjectSetupAsync(checkout, targetBranch, remoteRevision, saved,
-                    cancellationToken, defaultBranch, registration.RemoteName).ConfigureAwait(false);
-                if (!remoteInspected.RevisionAvailable && !string.IsNullOrWhiteSpace(registration.LastKnownFullName))
+                var secret = await _connections.ReadCredentialAsync(connection, ct).ConfigureAwait(false);
+                if (secret?.Token is not { Length: > 0, } token)
                 {
-                    var fetchUri = ProviderEndpoints.RepositoryFetchUri(identity, registration.LastKnownFullName);
-                    if (await git.FetchRevisionAsync(checkout, fetchUri, remoteRevision, identity.Provider, token, cancellationToken)
-                        .ConfigureAwait(false))
-                    {
-                        remoteInspected = await git.InspectProjectSetupAsync(checkout, targetBranch, remoteRevision, saved,
-                            cancellationToken, defaultBranch, registration.RemoteName).ConfigureAwait(false);
-                    }
+                    return (null, null);
                 }
 
-                return remoteInspected;
-            }
-        }
-
-        var localRevision = await git.ResolveLocalBranchRevisionAsync(checkout, targetBranch, registration.RemoteName,
-            cancellationToken).ConfigureAwait(false);
-        return await git.InspectProjectSetupAsync(checkout, targetBranch, localRevision ?? "", saved,
-            cancellationToken, defaultBranch, registration.RemoteName).ConfigureAwait(false);
+                try
+                {
+                    var remoteRevision = await Provider(identity.Provider)
+                        .GetTargetRevisionAsync(identity.ApiBaseUri, identity.RepositoryId, targetBranch, token, ct)
+                        .ConfigureAwait(false);
+                    return (token, remoteRevision);
+                }
+                catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
+                {
+                    return (token, null);
+                }
+                catch (InvalidOperationException exception) when (exception is not ProviderReadException)
+                {
+                    return (token, null);
+                }
+            }, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<ProjectSetupObservation?> InspectUnavailableSetupAsync(string? checkout, string branch, string remoteName,
-        CancellationToken cancellationToken)
+    private Task<ProjectSetupObservation?> InspectUnavailableSetupAsync(string? checkout, string branch, string remoteName,
+        in CancellationToken cancellationToken)
     {
-        if (setupStore is null || string.IsNullOrWhiteSpace(checkout))
-        {
-            return null;
-        }
-
-        ProjectSetupConfiguration? savedSetup = null;
-        try
-        {
-            savedSetup = await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or System.Text.Json.JsonException)
-        {
-            savedSetup = null;
-        }
-
-        try
-        {
-            return await git.InspectProjectSetupAsync(checkout, branch, "", savedSetup, cancellationToken, branch, remoteName)
-                .ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException
-            or InvalidDataException)
-        {
-            return null;
-        }
-    }
-
-    private static (string Branch, string Revision) ResolveDefaultBranchTarget(
-        ProjectRegistration registration, ProjectSetupObservation? existingSetup, GuidanceObservation? guidance)
-    {
-        var defaultBranch = !string.IsNullOrWhiteSpace(registration.LastKnownDefaultBranch)
-            ? registration.LastKnownDefaultBranch
-            : existingSetup?.DefaultBranch ?? existingSetup?.Branch ?? "";
-
-        var defaultRevision = "";
-        if (string.Equals(existingSetup?.Branch, defaultBranch, StringComparison.Ordinal))
-        {
-            defaultRevision = existingSetup?.Revision ?? "";
-        }
-        else if (string.Equals(guidance?.Branch, defaultBranch, StringComparison.Ordinal))
-        {
-            defaultRevision = guidance?.Revision ?? "";
-        }
-
-        return (defaultBranch, defaultRevision);
+        return _setup.InspectUnavailableAsync(checkout, branch, remoteName, cancellationToken);
     }
 }
