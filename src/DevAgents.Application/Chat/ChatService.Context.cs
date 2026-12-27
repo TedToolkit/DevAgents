@@ -55,10 +55,13 @@ internal sealed partial class ChatService
     {
         context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         RequireContext(context);
+        var location = TaskPreparationService.ProjectLocation(workspace.State, context.Project);
+        IReadOnlyList<AgentSessionRef> sessionsToArchive = Array.Empty<AgentSessionRef>();
         var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
             RequireContext(context);
+            sessionsToArchive = AgentSessionRef.FromMessages(claim.Data.Conversation(context), location.Checkout);
             var cleared = claim.Data.ClearConversation(context);
             if (!ReferenceEquals(cleared, claim.Data))
             {
@@ -67,6 +70,7 @@ internal sealed partial class ChatService
             }
         }
 
+        await agents.ArchiveSessionsAsync(sessionsToArchive, CancellationToken.None).ConfigureAwait(false);
         return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
@@ -129,39 +133,9 @@ internal sealed partial class ChatService
         return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task DiscussAsync(IChatProjectClaim claim, ChatContext context, string ownerText, CancellationToken cancellationToken)
+    private Task DiscussAsync(IChatProjectClaim claim, ChatContext context, string ownerText, in CancellationToken cancellationToken)
     {
-        var scope = await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false);
-        var evidence = scope.Sources.Count == 0 && scope.Discussion is null
-            ? await CaptureLocalAsync(context, scope, cancellationToken).ConfigureAwait(false)
-            : await CaptureAsync(context, scope, cancellationToken).ConfigureAwait(false);
-        var history = RecentHistory(claim, context);
-        var references = await ReferenceContextAsync(context, ownerText, cancellationToken).ConfigureAwait(false);
-        await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
-        var outputLanguage = ResolveChatLanguage();
-        var prompt = ChatPromptBuilder.BuildProjectPrompt(context, evidence.Text, references, history, outputLanguage);
-        await workspace.CheckChatTextAsync(context, prompt, cancellationToken).ConfigureAwait(false);
-        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Chat);
-        var result = await agents.AnalyzeAsync(evidence.Project.Directory, prompt, null,
-            ChatReplySchema.CreateSchema(), null, cancellationToken,
-            usesInteractiveSlot: true, roleAssignment: roleAssignment).ConfigureAwait(false);
-        var response = result.FinalResponse;
-        if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(response))
-        {
-            throw new InvalidOperationException("The interactive runtime did not return a complete response.");
-        }
-
-        var (replyText, questions) = ChatReplyParser.Parse(response);
-        await workspace.CheckChatTextAsync(context, replyText, cancellationToken).ConfigureAwait(false);
-        await AppendAsync(claim, context, Message("Agent", replyText, result.RunId, questions), cancellationToken).ConfigureAwait(false);
-        await AgentActivityPublisher.TryPublishAsync(
-            activity,
-            AgentActivityRole.Architect,
-            AgentActivityEventKind.ChatReplyReceived,
-            AgentActivityAttention.Informational,
-            CreateChatTarget(context, openChat: true),
-            time,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+        return DiscussWithModeAsync(claim, context, ownerText, ChatModeId.Ask, extraDirective: null, cancellationToken);
     }
 
     private async Task<CapturedEvidence> CaptureLocalAsync(ChatContext context, ScopeInput scope, CancellationToken cancellationToken)
@@ -275,7 +249,7 @@ internal sealed partial class ChatService
 
             case ChatTabKind.Settings:
                 var settings = await workspace.ReadScopeSettingsAsync(
-                    new WorkspaceSettingsScope(workspace.State.Root, ProjectIdentity: context.Project),
+                    ResolveProjectSettingsScope(context.Project),
                     cancellationToken).ConfigureAwait(false);
                 return new(null, [],
                     $"Effective settings: {JsonSerializer.Serialize(settings.Effective, ChatJsonContext.Default.WorkspaceScopeOverrides)}\n"

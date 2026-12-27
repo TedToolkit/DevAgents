@@ -8,7 +8,9 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
@@ -415,11 +417,213 @@ internal sealed class DesktopChatExperienceTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task ChatModesUpdatePerScopePersistPerConversationAndSupportZeroTypingAndSlashPickerAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new ChatModeRegistry());
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            await Assert.That(model.ShowChatSessionLauncher).IsTrue();
+            await Assert.That(model.IsChatSessionActive).IsFalse();
+            await Assert.That(model.AvailableChatModes.Select(item => item.Id).ToArray())
+                .IsEquivalentTo([ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.Ask, ChatModeId.DraftIssue,]);
+            await Assert.That(model.AvailableChatModes.All(item => !string.IsNullOrWhiteSpace(item.TrailingIconTooltip))).IsTrue();
+            await Assert.That(model.CanSendChat).IsFalse();
+
+            var presetItem = DevAgents.Desktop.Models.ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Triage", ModeId: ChatModeId.BacklogTriage, IsPresetTrigger: true),
+                presetTriggerText: "Backlog Triage");
+            await Assert.That(presetItem.IsPresetTrigger).IsTrue();
+            await Assert.That(presetItem.IsOwner).IsFalse();
+            await Assert.That(presetItem.PresetTriggerLabel).IsEqualTo("Backlog Triage");
+
+            var agentItem = DevAgents.Desktop.Models.ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Done", Runtime: RuntimeKind.Codex,
+                    ModelId: "gpt-5.4", ReasoningEffort: "medium", TokenUsage: new(1000, 200, TotalTokens: 1200)));
+            await Assert.That(agentItem.HasRuntime).IsTrue();
+            await Assert.That(agentItem.ModelDisplayText).IsEqualTo("gpt-5.4 · medium");
+            await Assert.That(agentItem.HasTokens).IsTrue();
+            await Assert.That(agentItem.TokenText).IsEqualTo("1.2k");
+
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.RecentDigest).ConfigureAwait(true);
+            await Assert.That(model.IsChatSessionActive).IsTrue();
+            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.RecentDigest);
+            await Assert.That(chat.SentMode).IsEqualTo(ChatModeId.RecentDigest);
+            await Assert.That(chat.Messages.Count).IsEqualTo(1);
+
+            model.Browser.SelectedProjectTab = 4;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ShowChatSessionLauncher).IsTrue();
+            await Assert.That(model.AvailableChatModes.Select(item => item.Id).ToArray())
+                .IsEquivalentTo([ChatModeId.AuditSetup, ChatModeId.Ask,]);
+
+            model.Browser.SelectedProjectTab = 0;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.IsChatSessionActive).IsTrue();
+            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.RecentDigest);
+
+            model.ApplySuggestedModeSwitchCommand.Execute(
+                new ChatModeSwitchSuggestion(ChatModeId.DraftIssue, "Ready to draft", "Draft an issue for CI"));
+            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.DraftIssue);
+            await Assert.That(model.Prompt).IsEqualTo("Draft an issue for CI");
+
+            await model.CloseChatSessionCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.IsChatSessionActive).IsFalse();
+            await Assert.That(model.ShowChatSessionLauncher).IsTrue();
+            await Assert.That(model.Prompt).IsEqualTo("");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task PendingDecisionBlocksFinishAndSingleModeEmptySessionHidesCloseButtonAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new ChatModeRegistry());
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            var scope = model.ChatScope!;
+            chat.Decision = new(
+                Guid.NewGuid(),
+                1,
+                scope,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Pending,
+                "Draft issue",
+                "Body");
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+
+            await Assert.That(model.HasPendingChatDecisions).IsTrue();
+            await Assert.That(model.IsChatSessionActive).IsTrue();
+            await Assert.That(model.CanCloseChatSession).IsFalse();
+            await Assert.That(model.CloseChatSessionDisabledReason)
+                .IsEqualTo(DevAgents.Desktop.Localization.Disabled.ChatPendingDecisions);
+
+            chat.Decision = new(
+                Guid.NewGuid(),
+                1,
+                scope,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Failed,
+                "Failed issue",
+                "Body");
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+
+            await Assert.That(model.HasPendingChatDecisions).IsTrue();
+            await Assert.That(model.IsChatSessionActive).IsTrue();
+            await Assert.That(model.CanCloseChatSession).IsFalse();
+
+            var singleModeChat = new DesktopChatFixture();
+            var singleModeModel = new WorkspaceViewModel(
+                singleModeChat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new SingleModeRegistry());
+            await singleModeModel.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            singleModeModel.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            singleModeChat.Decision = new(
+                Guid.NewGuid(),
+                1,
+                singleModeModel.ChatScope!,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Completed,
+                "Scope",
+                "Body");
+
+            await Assert.That(singleModeModel.AvailableChatModes.Count).IsEqualTo(1);
+            await Assert.That(singleModeModel.IsChatSessionActive).IsTrue();
+            await Assert.That(singleModeModel.ShowCloseChatSessionButton).IsFalse();
+            await Assert.That(singleModeModel.CanCloseChatSession).IsFalse();
+
+            singleModeModel.Prompt = "Hello";
+            await singleModeModel.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(singleModeModel.ShowCloseChatSessionButton).IsTrue();
+            await Assert.That(singleModeModel.CanCloseChatSession).IsTrue();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()
         {
             return "Passenger";
+        }
+    }
+
+    private sealed class SingleModeRegistry : IChatModeRegistry
+    {
+        private static readonly ChatModeDefinition _ask = new(
+            ChatModeId.Ask,
+            ChatModeInputRequirement.Required,
+            ChatModeExecutionKind.AiConversational,
+            IsDefault: true,
+            ShowAsQuickPreset: false);
+
+        public IReadOnlyList<ChatModeDefinition> GetModes(ChatContext context)
+        {
+            return [_ask,];
+        }
+
+        public IReadOnlyList<ChatModeDefinition> GetAggregateModes(AggregateChatScope scope)
+        {
+            return [_ask,];
+        }
+
+        public ChatModeDefinition ResolveDefault(ChatContext context)
+        {
+            return _ask;
+        }
+
+        public ChatModeDefinition ResolveDefault(AggregateChatScope scope)
+        {
+            return _ask;
+        }
+
+        public ChatModeDefinition? Find(ChatModeId id)
+        {
+            return id == ChatModeId.Ask ? _ask : null;
+        }
+
+        public bool IsAllowed(ChatContext context, ChatModeId mode)
+        {
+            return mode == ChatModeId.Ask;
+        }
+
+        public bool IsAllowed(AggregateChatScope scope, ChatModeId mode)
+        {
+            return mode == ChatModeId.Ask;
         }
     }
 }

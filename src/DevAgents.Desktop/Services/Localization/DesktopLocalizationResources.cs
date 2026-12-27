@@ -314,6 +314,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.PreviousQuestion"] = Localization.Chat.PreviousQuestion,
             ["Loc.Chat.NextQuestion"] = Localization.Chat.NextQuestion,
             ["Loc.Chat.ToggleActionDetails"] = Localization.Chat.ToggleActionDetails,
+            ["Loc.Chat.FinishSessionTip"] = Localization.Chat.FinishSessionTip,
             ["Loc.Chat.SendMessageTip"] = DesktopShortcuts.FormatTooltip(
                 Localization.Chat.SendMessage,
                 DesktopShortcutId.SendChat,
@@ -632,6 +633,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Disabled.WorkspaceBusy"] = Localization.Disabled.WorkspaceBusy,
             ["Loc.Disabled.OperationInProgress"] = Localization.Disabled.OperationInProgress,
             ["Loc.Disabled.ChatNoScope"] = Localization.Disabled.ChatNoScope,
+            ["Loc.Disabled.ChatNoActiveSession"] = Localization.Disabled.ChatNoActiveSession,
             ["Loc.Disabled.ChatBusy"] = Localization.Disabled.ChatBusy,
             ["Loc.Disabled.ChatAlreadyEmpty"] = Localization.Disabled.ChatAlreadyEmpty,
             ["Loc.Disabled.ChatEnterPrompt"] = Localization.Disabled.ChatEnterPrompt,

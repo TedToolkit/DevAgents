@@ -46,19 +46,27 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
         if (run.Status != AgentRunStatus.Completed || run.IsPartial || string.IsNullOrWhiteSpace(run.FinalResponse)
             || !run.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed))
         {
+            await agents.ArchiveSessionAsync(run, project.Directory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidDataException("Issue authoring requires a complete structured result with scoped inspection.");
         }
 
-        var proposal = JsonSerializer.Deserialize(run.FinalResponse, ChatJsonContext.Default.IssueAuthorProposal)
-            ?? throw new InvalidDataException("The Issue author returned no proposal.");
+        var proposal = JsonSerializer.Deserialize(run.FinalResponse, ChatJsonContext.Default.IssueAuthorProposal);
+        if (proposal is null)
+        {
+            await agents.ArchiveSessionAsync(run, project.Directory, CancellationToken.None).ConfigureAwait(false);
+            throw new InvalidDataException("The Issue author returned no proposal.");
+        }
+
         if (proposal.ExistingIssueNumber is null
             && (string.IsNullOrWhiteSpace(proposal.Title) || string.IsNullOrWhiteSpace(proposal.Body)))
         {
+            await agents.ArchiveSessionAsync(run, project.Directory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidDataException("The Issue author returned an empty title or body.");
         }
 
         if (ContainsReservedMarker(proposal.Title) || ContainsReservedMarker(proposal.Body))
         {
+            await agents.ArchiveSessionAsync(run, project.Directory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidDataException("The Issue author returned a reserved operation marker.");
         }
 

@@ -24,4 +24,6 @@ public sealed record AgentExecutionRequest(
     string? ResumeSessionId = null,
     TimeSpan? StallTimeout = null,
     bool IsInteractive = true,
-    bool? ArchiveSessionAfterCompletion = null);
+    bool? ArchiveSessionAfterCompletion = null,
+    RuntimeKind? ResumeSessionRuntime = null,
+    string? ResumeSessionProfileDirectory = null);

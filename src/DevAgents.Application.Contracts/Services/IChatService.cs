@@ -15,6 +15,9 @@ public interface IChatService
 
     Task<AggregateChatSnapshot> SendAggregateAsync(AggregateChatScope scope, string text, CancellationToken cancellationToken);
 
+    Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
+        CancellationToken cancellationToken);
+
     Task<AggregateChatSnapshot> ClearAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken);
 
     Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken);
@@ -22,6 +25,9 @@ public interface IChatService
     Task<ChatSnapshot> ClearAsync(ChatContext context, CancellationToken cancellationToken);
 
     Task<ChatSnapshot> SendAsync(ChatContext context, string text, ChatIntent intent, Guid? proposalId, int? expectedRevision,
+        CancellationToken cancellationToken);
+
+    Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId, int? expectedRevision,
         CancellationToken cancellationToken);
 
     Task<ChatSnapshot> DecideAsync(ChatContext context, Guid proposalId, int revision, bool approve, CancellationToken cancellationToken);

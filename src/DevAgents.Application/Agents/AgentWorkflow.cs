@@ -233,11 +233,15 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
     private static AgentRunRequest BuildRuntimeRequest(
         AgentRunRequest prepared, AgentExecutionRequest request, TimeSpan? effectiveStall)
     {
+        var canResume = !string.IsNullOrWhiteSpace(request.ResumeSessionId)
+            && (request.ResumeSessionRuntime is null || request.ResumeSessionRuntime == prepared.Preference.Runtime)
+            && (request.ResumeSessionProfileDirectory is null
+                || string.Equals(request.ResumeSessionProfileDirectory, prepared.ProfileDirectory, StringComparison.OrdinalIgnoreCase));
         return prepared with
         {
             IsInteractive = request.IsInteractive,
             AllowedEffects = request.Permit?.GrantedEffects ?? prepared.AllowedEffects,
-            ResumeSessionId = request.ResumeSessionId,
+            ResumeSessionId = canResume ? request.ResumeSessionId : null,
             StallTimeout = effectiveStall,
             ArchiveSessionAfterCompletion = request.ArchiveSessionAfterCompletion ?? !request.IsInteractive,
         };
@@ -278,16 +282,23 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
 
         try
         {
-            return request.Permit?.AllowsWrite == true
+            var result = request.Permit?.AllowsWrite == true
                 ? await runtime.RunWritableAsync(runRequest, trackedProgress, effectiveToken).ConfigureAwait(false)
                 : await runtime.RunReadOnlyAsync(runRequest, trackedProgress, effectiveToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(result.ProfileDirectory) && !string.IsNullOrWhiteSpace(runRequest.ProfileDirectory))
+            {
+                result = result with { ProfileDirectory = runRequest.ProfileDirectory, };
+            }
+
+            return result;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested
             && stallCts?.IsCancellationRequested == true)
         {
             return new AgentRunResult(runRequest.Preference.Runtime, runRequest.Preference.ModelId,
                 runRequest.Preference.ReasoningEffort, null, null, AgentRunStatus.Interrupted, true, null, [],
-                "The stage execution stalled without progress and was interrupted.");
+                "The stage execution stalled without progress and was interrupted.",
+                ProfileDirectory: runRequest.ProfileDirectory);
         }
     }
 

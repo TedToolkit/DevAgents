@@ -7,4 +7,7 @@
 
 namespace DevAgents.Agents.Chat;
 
-internal sealed record ChatReplyResponse(string? Reply, IReadOnlyList<ChatReplyQuestionResponse>? Questions);
+internal sealed record ChatReplyResponse(
+    string? Reply,
+    IReadOnlyList<ChatReplyQuestionResponse>? Questions,
+    ChatReplyModeSwitchResponse? SuggestedModeSwitch = null);

@@ -93,53 +93,6 @@ internal sealed partial class WorkspaceViewModel
         ShowPendingDecisions = !ShowPendingDecisions;
     }
 
-    [RelayCommand]
-    private async Task ClearChatAsync(CancellationToken cancellationToken)
-    {
-        if (!CanClearChat)
-        {
-            return;
-        }
-
-        if (DiscussionScope is { } discussion)
-        {
-            await RunAggregateChatActionAsync(discussion, token => _chat.ClearAggregateAsync(discussion, token), cancellationToken)
-                .ConfigureAwait(true);
-            var aggKey = ChatConversationKey.FromAggregate(discussion);
-            _chatStore.Drafts.Remove(aggKey);
-            _chatStore.AggregateCache.Remove(aggKey);
-            _chatStore.Stopped.Remove(aggKey);
-            if (DiscussionScope == discussion)
-            {
-                Prompt = "";
-                RefreshConversationPresentation();
-            }
-
-            return;
-        }
-
-        if (ChatScope is not { } scope)
-        {
-            return;
-        }
-
-        if (!await RunChatActionAsync(scope, token => _chat.ClearAsync(scope, token), cancellationToken).ConfigureAwait(true)
-            || ChatScope != scope)
-        {
-            return;
-        }
-
-        var key = ChatConversationKey.FromProject(scope);
-        _chatStore.Drafts.Remove(key);
-        _chatStore.ProjectCache.Remove(key);
-        _chatStore.Stopped.Remove(key);
-        Prompt = "";
-        CancelRevision();
-        _chatStore.FieldSuggestions.Remove(scope);
-        PublishActiveChatFieldSuggestions();
-        RefreshConversationPresentation();
-    }
-
     private void PublishActiveChatFieldSuggestions()
     {
         ActiveChatFieldSuggestions = ChatScope is { } scope && _chatStore.FieldSuggestions.TryGetValue(scope, out var list)
@@ -322,9 +275,6 @@ internal sealed partial class WorkspaceViewModel
         }
 
         SendChatCommand.Cancel();
-        PrepareIssueCommand.Cancel();
-        ReviseTaskCommand.Cancel();
-        ClarifyPreparationCommand.Cancel();
     }
 
     internal void CancelInFlightChat(in ChatConversationKey key)
@@ -358,7 +308,9 @@ internal sealed partial class WorkspaceViewModel
             RevisionTargetTitle = $"{target.Title} · r{target.Revision.ToString(CultureInfo.CurrentCulture)}";
         }
 
-        await SendChatTextAsync(Localization.Chat.ContinuePrompt, stopped.Intent, cancellationToken).ConfigureAwait(true);
+        var resumeMode = stopped.ModeId ?? ChatModeId.Ask;
+        await SendModeProjectOrAggregateAsync(Localization.Chat.ContinuePrompt, resumeMode, cancellationToken, stopped.RevisionTarget)
+            .ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -388,61 +340,68 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        var intent = card.IsPreparationClarification ? ChatIntent.ClarifyPreparation : ChatIntent.Discuss;
-        await SendChatTextAsync(answer, intent, cancellationToken).ConfigureAwait(true);
+        var mode = card.IsPreparationClarification ? ChatModeId.ClarifyPreparation : (SelectedChatMode?.Id ?? ChatModeId.Ask);
+        await SendModeProjectOrAggregateAsync(answer, mode, cancellationToken).ConfigureAwait(true);
     }
 
 #pragma warning disable RCS1231 // Generated command signatures require value parameters.
     [RelayCommand]
     private Task SendChatAsync(CancellationToken cancellationToken)
     {
-        return SendChatIntentAsync(_revisionTarget is null ? ChatIntent.Discuss : ChatIntent.ReviseProposal, cancellationToken);
-    }
+        if (_revisionTarget is { } proposal)
+        {
+            return string.IsNullOrWhiteSpace(Prompt)
+                ? Task.CompletedTask
+                : SendModeProjectOrAggregateAsync(Prompt, ResolveRevisionMode(proposal), cancellationToken, proposal);
+        }
 
-    [RelayCommand]
-    private Task PrepareIssueAsync(CancellationToken cancellationToken)
-    {
-        return SendChatIntentAsync(ChatIntent.PrepareIssue, cancellationToken);
-    }
-
-    [RelayCommand]
-    private Task ReviseTaskAsync(CancellationToken cancellationToken)
-    {
-        return SendChatIntentAsync(ChatIntent.ReviseTask, cancellationToken);
-    }
-
-    [RelayCommand]
-    private Task ClarifyPreparationAsync(CancellationToken cancellationToken)
-    {
-        return SendChatIntentAsync(ChatIntent.ClarifyPreparation, cancellationToken);
+        return SendActiveModeChatAsync(Prompt, cancellationToken);
     }
 #pragma warning restore RCS1231
 
-    private Task SendChatIntentAsync(ChatIntent intent, in CancellationToken cancellationToken)
+    private ChatModeId ResolveRevisionMode(ChatDecision target)
     {
-        if (!CanSendChat)
+        if (target.Kind == ChatDecisionKind.ReviseTask)
+        {
+            return ChatModeId.ReviseTask;
+        }
+
+        if (ChatScope is { IssueId: null, TaskId: null, PreparationId: null, ReviewId: null, })
+        {
+            return ChatModeId.DraftIssue;
+        }
+
+        return ChatModeId.FollowUpIssue;
+    }
+
+    private Task SendActiveModeChatAsync(string? text, in CancellationToken cancellationToken)
+    {
+        if (!CanUseChat || IsChatBusy)
         {
             return Task.CompletedTask;
         }
 
-        return SendChatTextAsync(Prompt, intent, cancellationToken);
+        var mode = SelectedChatMode?.Id ?? ChatModeId.Ask;
+        var definition = SelectedChatMode?.Definition;
+        if (definition?.InputRequirement == ChatModeInputRequirement.Required && string.IsNullOrWhiteSpace(text))
+        {
+            return Task.CompletedTask;
+        }
+
+        return SendModeProjectOrAggregateAsync(text, mode, cancellationToken);
     }
 
-    private async Task SendChatTextAsync(string text, ChatIntent intent, CancellationToken cancellationToken)
+    private async Task SendModeProjectOrAggregateAsync(
+        string? text, ChatModeId mode, CancellationToken cancellationToken, ChatDecision? proposal = null)
     {
-        if (!CanUseChat || IsChatBusy || string.IsNullOrWhiteSpace(text))
+        if (!CanUseChat || IsChatBusy)
         {
             return;
         }
 
-        if (DiscussionScope is { } discussion && intent == ChatIntent.Discuss)
+        if (DiscussionScope is { } discussion)
         {
-            if (Prompt != text)
-            {
-                Prompt = text;
-            }
-
-            await SendAggregateChatAsync(discussion, cancellationToken).ConfigureAwait(true);
+            await SendAggregateChatAsync(discussion, cancellationToken, mode, text).ConfigureAwait(true);
             return;
         }
 
@@ -457,11 +416,13 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        _chatStore.ActiveSessions[key] = mode;
         _chatStore.Stopped.Remove(key);
-
-        var proposal = _revisionTarget;
+        var isPreset = string.IsNullOrWhiteSpace(text);
+        var displayText = isPreset ? LocalizeChatModeLabel(mode) : text!.Trim();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", text);
+        var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", displayText,
+            ModeId: mode, IsPresetTrigger: isPreset);
         _chatStore.InFlight[key] = new(
             cts,
             optimistic,
@@ -470,7 +431,7 @@ internal sealed partial class WorkspaceViewModel
             AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(scope.Project)),
             IconForContext(scope));
 
-        if (Prompt == text)
+        if (!string.IsNullOrEmpty(Prompt) && (Prompt == text || string.IsNullOrWhiteSpace(text)))
         {
             Prompt = "";
         }
@@ -484,7 +445,7 @@ internal sealed partial class WorkspaceViewModel
         var completed = false;
         try
         {
-            var snapshot = await _chat.SendAsync(scope, text, intent, proposal?.Id, proposal?.Revision, cts.Token)
+            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token)
                 .ConfigureAwait(true);
             _chatStore.ProjectCache[key] = snapshot;
             completed = true;
@@ -501,7 +462,7 @@ internal sealed partial class WorkspaceViewModel
                 MarkChatKeyUnread(key);
             }
 
-            if (intent == ChatIntent.ClarifyPreparation)
+            if (mode == ChatModeId.ClarifyPreparation)
             {
                 await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
             }
@@ -510,7 +471,7 @@ internal sealed partial class WorkspaceViewModel
         {
             if (cts.IsCancellationRequested)
             {
-                _chatStore.Stopped[key] = new(text, intent, proposal, DateTimeOffset.UtcNow);
+                _chatStore.Stopped[key] = new(displayText, ChatIntent.Discuss, proposal, DateTimeOffset.UtcNow, mode);
                 if (CurrentConversationKey == key)
                 {
                     ChatDiagnostic = "";
@@ -525,7 +486,10 @@ internal sealed partial class WorkspaceViewModel
                     RunStatus = Localization.Common.Failed;
                 }
 
-                RestoreUnsentPromptOnFailure(key, text);
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    RestoreUnsentPromptOnFailure(key, text);
+                }
             }
         }
         finally
@@ -538,16 +502,16 @@ internal sealed partial class WorkspaceViewModel
                 RefreshConversationPresentation();
                 if (!completed && !_stopping)
                 {
-                    await RefreshChatAsync(CancellationToken.None).ConfigureAwait(true);
+                    RefreshActiveAgentWork();
                 }
             }
 
-            RefreshActiveAgentWork();
-            RebuildActiveChatSessionItems();
-            if (!completed)
+            if (completed || _stopping)
             {
-                _backgroundScope.Run(RefreshActiveChatSessionsAsync);
+                RefreshActiveAgentWork();
             }
+
+            RebuildActiveChatSessionItems();
         }
     }
 

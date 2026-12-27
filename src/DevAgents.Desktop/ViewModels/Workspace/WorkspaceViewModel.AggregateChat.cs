@@ -75,7 +75,8 @@ internal sealed partial class WorkspaceViewModel
             ? RunChatActionCoreAsync(action, ApplyAggregateSnapshot, cancellationToken) : Task.FromResult(false);
     }
 
-    private async Task SendAggregateChatAsync(AggregateChatScope scope, CancellationToken cancellationToken)
+    private async Task SendAggregateChatAsync(AggregateChatScope scope, CancellationToken cancellationToken,
+        ChatModeId? modeOverride = null, string? textOverride = null)
     {
         var key = ChatConversationKey.FromAggregate(scope);
         if (_chatStore.InFlight.ContainsKey(key))
@@ -83,16 +84,24 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        var mode = modeOverride ?? SelectedChatMode?.Id ?? ChatModeId.Ask;
+        _chatStore.ActiveSessions[key] = mode;
         _chatStore.Stopped.Remove(key);
-
-        var text = Prompt;
+        var rawText = textOverride ?? Prompt;
+        var isPreset = string.IsNullOrWhiteSpace(rawText);
+        var displayText = isPreset ? LocalizeChatModeLabel(mode) : rawText!.Trim();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", text);
+        var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", displayText,
+            ModeId: mode, IsPresetTrigger: isPreset);
         var scopeTitle = DescribeAggregateTitle(scope);
         var label = DescribeAggregateProjectLabel(scope);
         _chatStore.InFlight[key] = new(cts, optimistic, DateTimeOffset.UtcNow,
             scopeTitle, label, MaterialIconKind.ForumOutline);
-        Prompt = "";
+        if (textOverride is null || Prompt == textOverride)
+        {
+            Prompt = "";
+        }
+
         _chatStore.Drafts.Remove(key);
         SyncCurrentConversationBusyState();
         RefreshConversationPresentation();
@@ -102,7 +111,7 @@ internal sealed partial class WorkspaceViewModel
         var completed = false;
         try
         {
-            var snapshot = await _chat.SendAggregateAsync(scope, text, cts.Token).ConfigureAwait(true);
+            var snapshot = await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token).ConfigureAwait(true);
             _chatStore.AggregateCache[key] = snapshot;
             completed = true;
             if (CurrentConversationKey == key)
@@ -121,7 +130,7 @@ internal sealed partial class WorkspaceViewModel
         {
             if (cts.IsCancellationRequested)
             {
-                _chatStore.Stopped[key] = new(text, ChatIntent.Discuss, null, DateTimeOffset.UtcNow);
+                _chatStore.Stopped[key] = new(displayText, ChatIntent.Discuss, null, DateTimeOffset.UtcNow, mode);
                 if (CurrentConversationKey == key)
                 {
                     ChatDiagnostic = "";
@@ -136,7 +145,10 @@ internal sealed partial class WorkspaceViewModel
                     RunStatus = Localization.Common.Failed;
                 }
 
-                RestoreUnsentPromptOnFailure(key, text);
+                if (!string.IsNullOrWhiteSpace(rawText))
+                {
+                    RestoreUnsentPromptOnFailure(key, rawText);
+                }
             }
         }
         finally
