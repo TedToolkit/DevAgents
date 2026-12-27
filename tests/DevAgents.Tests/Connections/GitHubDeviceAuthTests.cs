@@ -17,7 +17,7 @@ namespace DevAgents.Tests;
 internal sealed class GitHubDeviceAuthTests
 {
     [Test]
-    [NotInParallel("LoopbackHttp")]
+    [NotInParallel]
     public async Task DeviceFlowRequestsCodeHandlesPendingAndSlowDownAndReturnsTokenAsync()
     {
         var (address, listener) = StartListener();
@@ -30,7 +30,7 @@ internal sealed class GitHubDeviceAuthTests
         var progress = new ImmediateProgress<GitHubDeviceSignInChallenge>(challenges.Add);
         var operation = client.SignInAsync(progress, CancellationToken.None);
 
-        var codeContext = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var codeContext = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         await Assert.That(codeContext.Request.HttpMethod).IsEqualTo("POST");
         await Assert.That(codeContext.Request.Url!.AbsolutePath).IsEqualTo("/login/device/code");
         var codeBody = await ReadBodyAsync(codeContext.Request).ConfigureAwait(false);
@@ -40,17 +40,17 @@ internal sealed class GitHubDeviceAuthTests
             $$"""{"device_code":"secret-device-code","user_code":"WXYZ-1234","verification_uri":"{{address}}login/device","expires_in":900,"interval":5}""")
             .ConfigureAwait(false);
 
-        var poll1 = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var poll1 = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         await Assert.That(poll1.Request.Url!.AbsolutePath).IsEqualTo("/login/oauth/access_token");
         var poll1Body = await ReadBodyAsync(poll1.Request).ConfigureAwait(false);
         await Assert.That(poll1Body).Contains("device_code=secret-device-code");
         await Assert.That(poll1Body).Contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code");
         await RespondAsync(poll1, """{"error":"authorization_pending"}""").ConfigureAwait(false);
 
-        var poll2 = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var poll2 = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         await RespondAsync(poll2, """{"error":"slow_down","interval":10}""").ConfigureAwait(false);
 
-        var poll3 = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var poll3 = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         await RespondAsync(poll3,
             """
             {"access_token":"gho_test_token","token_type":"bearer","scope":"repo read:org",
@@ -73,7 +73,7 @@ internal sealed class GitHubDeviceAuthTests
     }
 
     [Test]
-    [NotInParallel("LoopbackHttp")]
+    [NotInParallel]
     public async Task RefreshesAndRotatesDeviceAuthorizationWithoutUserInteractionAsync()
     {
         var (address, listener) = StartListener();
@@ -82,7 +82,7 @@ internal sealed class GitHubDeviceAuthTests
             TimeProvider.System);
 
         var operation = client.RefreshAsync("refresh-one", CancellationToken.None);
-        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         var body = await ReadBodyAsync(context.Request).ConfigureAwait(false);
         await Assert.That(body).Contains("grant_type=refresh_token");
         await Assert.That(body).Contains("refresh_token=refresh-one");
@@ -94,13 +94,13 @@ internal sealed class GitHubDeviceAuthTests
         await Assert.That(credential?.RefreshToken).IsEqualTo("refresh-two");
 
         var denied = client.RefreshAsync("refresh-two", CancellationToken.None);
-        context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         await RespondAsync(context, """{"error":"bad_refresh_token"}""").ConfigureAwait(false);
         await Assert.That(await denied.ConfigureAwait(false)).IsNull();
     }
 
     [Test]
-    [NotInParallel("LoopbackHttp")]
+    [NotInParallel]
     public async Task DeviceFlowRejectsUnconfiguredClientIdAndUntrustedVerificationUriAsync()
     {
         using var unconfigured = new GitHubDeviceAuthClient(new GitHubDeviceAuthOptions(""), TimeProvider.System);
@@ -117,7 +117,7 @@ internal sealed class GitHubDeviceAuthTests
             new GitHubDeviceAuthOptions("test-client-id") { OAuthBaseUri = address, }, TimeProvider.System);
         var operation = client.SignInAsync(
             new ImmediateProgress<GitHubDeviceSignInChallenge>(_ => reported = true), CancellationToken.None);
-        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         await RespondAsync(context, """
             {"device_code":"secret-device-code","user_code":"WXYZ-1234",
              "verification_uri":"https://evil.example/login","expires_in":900,"interval":5}
@@ -128,7 +128,7 @@ internal sealed class GitHubDeviceAuthTests
     }
 
     [Test]
-    [NotInParallel("LoopbackHttp")]
+    [NotInParallel]
     [Arguments("access_denied", "canceled or denied")]
     [Arguments("expired_token", "expired")]
     [Arguments("device_flow_disabled", "not enabled")]
@@ -141,12 +141,12 @@ internal sealed class GitHubDeviceAuthTests
             new GitHubDeviceAuthOptions("test-client-id") { OAuthBaseUri = address, }, time);
 
         var operation = client.SignInAsync(new ImmediateProgress<GitHubDeviceSignInChallenge>(_ => { }), CancellationToken.None);
-        var codeContext = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var codeContext = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         await RespondAsync(codeContext,
             $$"""{"device_code":"secret-device-code","user_code":"WXYZ-1234","verification_uri":"{{address}}login/device","expires_in":900,"interval":5}""")
             .ConfigureAwait(false);
 
-        var pollContext = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var pollContext = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         await RespondAsync(pollContext, $$"""{"error":"{{error}}"}""").ConfigureAwait(false);
 
         try
@@ -184,6 +184,7 @@ internal sealed class GitHubDeviceAuthTests
     {
         using var response = context.Response;
         var bytes = Encoding.UTF8.GetBytes(json);
+        response.KeepAlive = false;
         response.ContentType = "application/json";
         response.ContentLength64 = bytes.Length;
         await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);

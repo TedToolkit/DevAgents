@@ -15,7 +15,7 @@ using DevAgents.Infrastructure.EngineeringTools;
 namespace DevAgents.Tests;
 
 /// <summary>Exercises isolated PowerShell protocol subprocesses on constrained CI runners.</summary>
-[NotInParallel("CodexProtocol")]
+[NotInParallel]
 internal sealed class CodexProtocolTests
 {
     [Test]

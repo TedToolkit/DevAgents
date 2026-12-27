@@ -10,8 +10,8 @@ using System.Text.Json;
 
 namespace DevAgents.Tests.VerificationScriptTests;
 
-/// <summary>Runs nested PowerShell process tests serially under a dedicated key to limit native process contention.</summary>
-[NotInParallel("VerificationScript")]
+/// <summary>Runs nested PowerShell process tests serially to limit native process contention.</summary>
+[NotInParallel]
 internal sealed class InvocationTests
 {
     /// <summary>Verifies the default mode, repository-relative paths and native command sequence.</summary>
