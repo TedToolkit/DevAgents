@@ -63,5 +63,6 @@ internal sealed partial class RuntimeBrandLogo : UserControl
         CodexMark.IsVisible = Runtime == RuntimeKind.Codex;
         ClaudeMark.IsVisible = Runtime == RuntimeKind.ClaudeCode;
         GeminiMark.IsVisible = Runtime is RuntimeKind.Gemini or RuntimeKind.Antigravity;
+        AcpMark.IsVisible = Runtime == RuntimeKind.Acp;
     }
 }

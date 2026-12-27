@@ -75,4 +75,45 @@ internal sealed class RuntimeDispatchPolicyTests
         var reason = RuntimeDispatchPolicy.Evaluate(snapshot, new RuntimePreference(RuntimeKind.Codex, model, effort), true);
         await Assert.That(reason is null).IsEqualTo(allowed);
     }
+
+    /// <summary>User-managed external runtimes require explicit acknowledgment and skip first-party quota gating.</summary>
+    [Test]
+    [Arguments(false, false, true, false)]
+    [Arguments(true, false, true, true)]
+    [Arguments(true, false, false, true)]
+    [Arguments(true, true, false, true)]
+    public async Task UserManagedExternalRuntimeRequiresExplicitAcknowledgmentAsync(
+        bool acknowledged, bool passengerAvailable, bool interactive, bool allowed)
+    {
+        var profileId = Guid.NewGuid();
+        var profile = new RuntimeAccountProfile(
+            profileId,
+            RuntimeKind.Acp,
+            BillingMode: RuntimeBillingMode.UserManaged,
+            DisplayName: "Pi",
+            Executable: "pi-acp",
+            UserManagedBillingAcknowledged: acknowledged);
+        var snapshot = new RuntimeSnapshot(
+            RuntimeKind.Acp,
+            RuntimeConnection.Connected,
+            passengerAvailable,
+            $"acp:{profileId:N}",
+            "pi-acp",
+            ObservationState.Current,
+            RuntimeFixture.ObservedAt,
+            [],
+            new RuntimeUsage(ObservationState.Unknown, null, [], null, false),
+            null,
+            profileId,
+            "Pi",
+            true,
+            RuntimeBillingMode.UserManaged,
+            RuntimeCapabilities.ExternalAcpDefault);
+        var preference = new RuntimePreference(
+            RuntimeKind.Acp,
+            SelectedProfileId: profileId,
+            Profiles: [profile,]);
+        var reason = RuntimeDispatchPolicy.Evaluate(snapshot, preference, interactive, profile: profile);
+        await Assert.That(reason is null).IsEqualTo(allowed);
+    }
 }

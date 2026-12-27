@@ -24,6 +24,13 @@ public interface IAgentRuntime
         return InspectAsync(workingDirectory, credentialVariable, cancellationToken);
     }
 
+    Task<RuntimeSnapshot> InspectAsync(
+        RuntimeAccountProfile profile, string workingDirectory, string? credentialVariable, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return InspectAsync(workingDirectory, credentialVariable, profile.ProfileDirectory, cancellationToken);
+    }
+
     Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, CancellationToken cancellationToken);
 
     Task<RuntimeSnapshot> SignInAsync(IProgress<Uri> browser, string? profileDirectory, CancellationToken cancellationToken)

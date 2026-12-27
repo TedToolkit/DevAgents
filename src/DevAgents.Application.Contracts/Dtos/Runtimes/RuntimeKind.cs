@@ -16,4 +16,6 @@ public enum RuntimeKind
     Antigravity = 2,
 
     Gemini = 3,
+
+    Acp = 4,
 }

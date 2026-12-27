@@ -84,7 +84,8 @@ internal sealed class DependencyRegistrationTests
         var runtimes = provider.GetServices<IAgentRuntime>().Select(item => item.Kind).ToArray();
         await Assert.That(runtimes).Contains(RuntimeKind.Codex);
         await Assert.That(runtimes).Contains(RuntimeKind.Gemini);
-        await Assert.That(runtimes.Length).IsEqualTo(2);
+        await Assert.That(runtimes).Contains(RuntimeKind.Acp);
+        await Assert.That(runtimes.Length).IsEqualTo(3);
         await Assert.That(provider.GetRequiredService<CommandLineApplication>()).IsNotNull();
         var runtime = provider.GetRequiredService<IRuntimeService>();
         await Assert.That(ReferenceEquals(runtime, provider.GetRequiredService<RuntimeService>())).IsTrue();

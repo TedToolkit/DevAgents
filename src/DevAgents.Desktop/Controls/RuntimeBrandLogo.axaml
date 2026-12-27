@@ -31,5 +31,13 @@
               VerticalAlignment="Center"
               Fill="{Binding IconBrush, RelativeSource={RelativeSource AncestorType=controls:RuntimeBrandLogo}}"
               Data="M12 1 C12 7.5 16.5 12 23 12 C16.5 12 12 16.5 12 23 C12 16.5 7.5 12 1 12 C7.5 12 12 7.5 12 1 Z" />
+        <!-- External ACP terminal plug mark -->
+        <Path x:Name="AcpMark"
+              IsVisible="False"
+              Stretch="Uniform"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              Fill="{Binding IconBrush, RelativeSource={RelativeSource AncestorType=controls:RuntimeBrandLogo}}"
+              Data="M4 5C2.9 5 2 5.9 2 7V17C2 18.1 2.9 19 4 19H20C21.1 19 22 18.1 22 17V7C22 5.9 21.1 5 20 5H4ZM4 7H20V17H4V7ZM6.5 9.5L9.5 12L6.5 14.5L7.8 15.8L12.1 12L7.8 8.2L6.5 9.5ZM12.5 14.5V16H17.5V14.5H12.5Z" />
     </Grid>
 </UserControl>

@@ -231,6 +231,18 @@ internal sealed partial class RuntimeSettingsView : UserControl
         await NavigationLinks.OpenExternalUrlAsync(this, url).ConfigureAwait(true);
     }
 
+    private void EditAiClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not Button { DataContext: ConnectedAiItem item, })
+        {
+            return;
+        }
+
+        viewModel.BeginEditAcpProfileCommand.Execute(item.ProfileId);
+        ConnectAiButton.Flyout?.ShowAt(ConnectAiButton);
+    }
+
     private async void RemoveAiClicked(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel

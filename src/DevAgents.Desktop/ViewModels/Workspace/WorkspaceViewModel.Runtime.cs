@@ -36,6 +36,7 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRefreshRuntime))]
+    [NotifyPropertyChangedFor(nameof(CanSaveAcpProfile))]
     public partial bool IsRuntimeBusy { get; set; }
 
     [ObservableProperty]
@@ -115,6 +116,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(IsConnectCodex))]
     [NotifyPropertyChangedFor(nameof(IsConnectGemini))]
     [NotifyPropertyChangedFor(nameof(IsConnectClaude))]
+    [NotifyPropertyChangedFor(nameof(IsConnectAcp))]
     public partial RuntimeKind ConnectDialogProvider { get; set; } = RuntimeKind.Codex;
 
     public bool IsConnectCodex
@@ -138,6 +140,64 @@ internal sealed partial class WorkspaceViewModel
         get
         {
             return ConnectDialogProvider == RuntimeKind.ClaudeCode;
+        }
+    }
+
+    public bool IsConnectAcp
+    {
+        get
+        {
+            return ConnectDialogProvider == RuntimeKind.Acp;
+        }
+    }
+
+    [ObservableProperty]
+    public partial Guid? EditingAcpProfileId { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveAcpProfile))]
+    public partial string AcpDisplayName { get; set; } = "Pi";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveAcpProfile))]
+    [NotifyPropertyChangedFor(nameof(IsAcpPiPreset))]
+    public partial string AcpExecutable { get; set; } = "pi-acp";
+
+    public bool IsAcpPiPreset
+    {
+        get
+        {
+            return string.Equals(AcpExecutable.Trim(), "pi-acp", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [ObservableProperty]
+    public partial string AcpArguments { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveAcpProfile))]
+    public partial bool AcpUserManagedAcknowledged { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAcpFormError))]
+    public partial string? AcpFormError { get; set; }
+
+    public bool HasAcpFormError
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(AcpFormError);
+        }
+    }
+
+    public bool CanSaveAcpProfile
+    {
+        get
+        {
+            return !IsRuntimeBusy
+                && !string.IsNullOrWhiteSpace(AcpDisplayName)
+                && !string.IsNullOrWhiteSpace(AcpExecutable)
+                && AcpUserManagedAcknowledged;
         }
     }
 
@@ -376,6 +436,114 @@ internal sealed partial class WorkspaceViewModel
     private void ChooseConnectProvider(RuntimeKind runtime)
     {
         ConnectDialogProvider = runtime;
+        AcpFormError = null;
+    }
+
+    [RelayCommand]
+    private void ApplyAcpPreset(string preset)
+    {
+        var isPi = string.Equals(preset, "pi", StringComparison.OrdinalIgnoreCase);
+        EditingAcpProfileId = null;
+        AcpFormError = null;
+        AcpDisplayName = isPi ? "Pi" : "";
+        AcpExecutable = isPi ? "pi-acp" : "";
+        AcpArguments = "";
+    }
+
+    [RelayCommand]
+    private void BeginEditAcpProfile(Guid profileId)
+    {
+        var profile = _runtime.State.Preference.Profiles?.FirstOrDefault(item => item.Id == profileId);
+        if (profile is null || profile.Runtime != RuntimeKind.Acp)
+        {
+            return;
+        }
+
+        ConnectDialogProvider = RuntimeKind.Acp;
+        EditingAcpProfileId = profile.Id;
+        AcpDisplayName = profile.DisplayName ?? "";
+        AcpExecutable = profile.Executable ?? "";
+        AcpArguments = profile.Arguments is { Count: > 0, }
+            ? string.Join(' ', profile.Arguments)
+            : "";
+        AcpUserManagedAcknowledged = profile.UserManagedBillingAcknowledged;
+        AcpFormError = null;
+    }
+
+    [RelayCommand]
+    private async Task SaveAcpProfileAsync(CancellationToken cancellationToken)
+    {
+        AcpFormError = null;
+        if (!CanSaveAcpProfile)
+        {
+            AcpFormError = Localization.Agents.AcpUserManagedAck;
+            return;
+        }
+
+        IsRuntimeBusy = true;
+        try
+        {
+            var args = ParseCommandArguments(AcpArguments);
+            var profile = new RuntimeAccountProfile(
+                EditingAcpProfileId ?? Guid.Empty,
+                RuntimeKind.Acp,
+                BillingMode: RuntimeBillingMode.UserManaged,
+                DisplayName: AcpDisplayName.Trim(),
+                Executable: AcpExecutable.Trim(),
+                Arguments: args,
+                UserManagedBillingAcknowledged: AcpUserManagedAcknowledged);
+            var state = await _runtime.SaveExternalProfileAsync(profile, cancellationToken).ConfigureAwait(true);
+            ApplyState(state);
+            EditingAcpProfileId = null;
+        }
+        catch (Exception exception) when (IsRuntimeCheckFailure(exception))
+        {
+            AcpFormError = exception.Message;
+        }
+        finally
+        {
+            IsRuntimeBusy = false;
+        }
+    }
+
+    private static string[] ParseCommandArguments(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return Array.Empty<string>();
+        }
+
+        var args = new List<string>();
+        var current = new System.Text.StringBuilder();
+        var inQuotes = false;
+        foreach (var ch in raw.Trim())
+        {
+            if (ch == '"')
+            {
+                inQuotes = !inQuotes;
+                continue;
+            }
+
+            if (char.IsWhiteSpace(ch) && !inQuotes)
+            {
+                if (current.Length > 0)
+                {
+                    args.Add(current.ToString());
+                    current.Clear();
+                }
+
+                continue;
+            }
+
+            current.Append(ch);
+        }
+
+        if (current.Length > 0)
+        {
+            args.Add(current.ToString());
+        }
+
+        return args.ToArray();
     }
 
     [RelayCommand]

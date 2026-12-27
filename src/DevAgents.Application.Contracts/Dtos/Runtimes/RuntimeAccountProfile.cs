@@ -14,4 +14,9 @@ public sealed record RuntimeAccountProfile(
     bool IsDefaultProfile = false,
     string? AccountName = null,
     string? Plan = null,
-    bool? AllowCreditsOverage = null);
+    bool? AllowCreditsOverage = null,
+    RuntimeBillingMode BillingMode = RuntimeBillingMode.SubscriptionManaged,
+    string? DisplayName = null,
+    string? Executable = null,
+    IReadOnlyList<string>? Arguments = null,
+    bool UserManagedBillingAcknowledged = false);

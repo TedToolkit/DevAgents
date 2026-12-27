@@ -34,5 +34,8 @@ public interface IRuntimeService
     Task<RuntimeSettingsState> SetProfileCreditsOverageAsync(
         Guid profileId, bool allowCreditsOverage, CancellationToken cancellationToken);
 
+    Task<RuntimeSettingsState> SaveExternalProfileAsync(
+        RuntimeAccountProfile profile, CancellationToken cancellationToken);
+
     Task MonitorAsync(CancellationToken cancellationToken);
 }

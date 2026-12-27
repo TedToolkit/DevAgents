@@ -22,6 +22,7 @@ internal static class RuntimeUsagePresenter
             RuntimeKind.ClaudeCode => Localization.Agents.ClaudeCode,
             RuntimeKind.Gemini => Localization.Agents.Gemini,
             RuntimeKind.Antigravity => Localization.Agents.Antigravity,
+            RuntimeKind.Acp => Localization.Agents.Acp,
             _ => kind.ToString(),
         };
     }
@@ -30,10 +31,15 @@ internal static class RuntimeUsagePresenter
     {
         return snapshot.Connection switch
         {
-            RuntimeConnection.Unknown => snapshot.Runtime == RuntimeKind.Gemini
-                ? Localization.Agents.CheckingGemini
-                : Localization.Agents.CheckingCodex,
-            RuntimeConnection.Connected => Localization.Agents.ConnectedPlan(snapshot.Plan ?? Localization.Agents.UnknownPlan),
+            RuntimeConnection.Unknown => snapshot.Runtime switch
+            {
+                RuntimeKind.Gemini => Localization.Agents.CheckingGemini,
+                RuntimeKind.Acp => Localization.Agents.CheckingAcp,
+                _ => Localization.Agents.CheckingCodex,
+            },
+            RuntimeConnection.Connected => snapshot.BillingMode == RuntimeBillingMode.UserManaged
+                ? Localization.Agents.ConnectedPlan(snapshot.Plan ?? Localization.Agents.UserManagedBadge)
+                : Localization.Agents.ConnectedPlan(snapshot.Plan ?? Localization.Agents.UnknownPlan),
             RuntimeConnection.SignInRequired => Localization.Agents.SignInRequired,
             RuntimeConnection.UnsupportedAuthentication => Localization.Agents.UnsupportedAuth,
             RuntimeConnection.MissingRuntime => Localization.Agents.RuntimeUnavailable,
@@ -63,17 +69,15 @@ internal static class RuntimeUsagePresenter
             }
 
             var profileId = snapshot.ProfileId ?? profile?.Id ?? Guid.Empty;
+            var billingMode = profile?.BillingMode ?? snapshot.BillingMode;
             var defaultName = FormatRuntimeName(snapshot.Runtime);
-            var subtitle = string.IsNullOrWhiteSpace(snapshot.Plan)
-                ? defaultName
-                : $"{defaultName} · {snapshot.Plan}";
-            var displayName = string.IsNullOrWhiteSpace(snapshot.AccountName)
-                ? defaultName
-                : snapshot.AccountName.Trim();
+            var subtitle = FormatAiSubtitle(billingMode, defaultName, snapshot.Plan);
+            var displayName = FormatAiDisplayName(profile?.DisplayName, snapshot.AccountName, defaultName);
 
             var isChecking = checkingProfiles.Contains(profileId)
                 || snapshot.Connection == RuntimeConnection.Unknown
-                || (snapshot.Runtime == RuntimeKind.Gemini ? isCheckingGemini : isCheckingCodex);
+                || (snapshot.Runtime == RuntimeKind.Gemini && isCheckingGemini)
+                || (snapshot.Runtime == RuntimeKind.Codex && isCheckingCodex);
             var isConnected = snapshot.Connection == RuntimeConnection.Connected;
             var allowCreditsOverage = profile?.AllowCreditsOverage ?? preference.AllowCreditsOverage;
             items.Add(new(
@@ -85,7 +89,8 @@ internal static class RuntimeUsagePresenter
                 isConnected,
                 isChecking,
                 !isRuntimeBusy && !isChecking,
-                allowCreditsOverage));
+                allowCreditsOverage,
+                billingMode));
         }
 
         return items;
@@ -190,6 +195,19 @@ internal static class RuntimeUsagePresenter
 
             if (snapshot.Usage.Windows.Count == 0)
             {
+                if (!snapshot.EffectiveCapabilities.SupportsQuotaTelemetry)
+                {
+                    sections.Add(new(
+                        snapshot.Runtime,
+                        snapshot.AccountName ?? title,
+                        accountSubtitle,
+                        [],
+                        Localization.Agents.UserManagedNoQuota,
+                        UsageIndicatorState.Normal,
+                        Localization.Agents.UserManagedBadge));
+                    continue;
+                }
+
                 var emptyState = ResolveUsageState(
                     snapshot.Usage, snapshot.Usage.Windows, isMultiBucket: false, effectiveOverage);
                 sections.Add(new(
@@ -326,6 +344,24 @@ internal static class RuntimeUsagePresenter
         bool isMultiBucket,
         bool allowCreditsOverage)
     {
+        if (!snapshot.EffectiveCapabilities.SupportsQuotaTelemetry)
+        {
+            var name = !string.IsNullOrWhiteSpace(snapshot.AccountName)
+                ? snapshot.AccountName.Trim()
+                : FormatRuntimeName(iconRuntime);
+            return new(
+                iconRuntime,
+                IsConnected: true,
+                IsStale: false,
+                IsSplit: false,
+                PrimaryPercent: null,
+                SecondaryPercent: null,
+                ProfileId: snapshot.ProfileId,
+                IsLoading: false,
+                State: UsageIndicatorState.Normal,
+                Tooltip: $"{name} · {Localization.Agents.UserManagedBadge}");
+        }
+
         var layout = UsageRingLayout.FromBucketWindows(windows);
         var state = ResolveUsageState(snapshot.Usage, windows, isMultiBucket, allowCreditsOverage);
 
@@ -518,5 +554,29 @@ internal static class RuntimeUsagePresenter
         }
 
         return Localization.Agents.ResetsIn(formatted);
+    }
+
+    private static string FormatAiSubtitle(RuntimeBillingMode billingMode, string defaultName, string? plan)
+    {
+        if (billingMode == RuntimeBillingMode.UserManaged)
+        {
+            return $"{Localization.Agents.ExternalAgent} · {Localization.Agents.UserManagedBadge}";
+        }
+
+        return string.IsNullOrWhiteSpace(plan)
+            ? defaultName
+            : $"{defaultName} · {plan}";
+    }
+
+    private static string FormatAiDisplayName(string? profileDisplayName, string? accountName, string defaultName)
+    {
+        if (!string.IsNullOrWhiteSpace(profileDisplayName))
+        {
+            return profileDisplayName.Trim();
+        }
+
+        return !string.IsNullOrWhiteSpace(accountName)
+            ? accountName.Trim()
+            : defaultName;
     }
 }

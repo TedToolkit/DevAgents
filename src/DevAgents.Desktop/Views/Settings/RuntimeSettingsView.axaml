@@ -382,6 +382,15 @@
                                                         <views:AccountStatusRow.TrailingActions>
                                                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                                 <Button Classes="breadcrumb" Padding="6"
+                                                                        IsVisible="{Binding CanEdit}"
+                                                                        IsEnabled="{Binding !$parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).IsRuntimeBusy}"
+                                                                        Click="EditAiClicked"
+                                                                        ToolTip.Tip="{DynamicResource Loc.Agents.AcpEdit}"
+                                                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.RuntimeBusy}"
+                                                                        AutomationProperties.Name="{DynamicResource Loc.Agents.AcpEdit}">
+                                                                    <icons:MaterialIcon Kind="PencilOutline" Width="18" Height="18" />
+                                                                </Button>
+                                                                <Button Classes="breadcrumb" Padding="6"
                                                                         IsEnabled="{Binding CanRefresh}"
                                                                         Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RefreshAiProfileCommand}"
                                                                         CommandParameter="{Binding ProfileId}"
@@ -399,7 +408,8 @@
                                                             </StackPanel>
                                                         </views:AccountStatusRow.TrailingActions>
                                                     </views:AccountStatusRow>
-                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="52,0,8,4">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="52,0,8,4"
+                                                          IsVisible="{Binding ShowCreditsOverage}">
                                                         <StackPanel VerticalAlignment="Center" Spacing="1">
                                                             <TextBlock Text="{DynamicResource Loc.Agents.AllowCreditsOverage}" FontSize="12" FontWeight="Medium" />
                                                             <TextBlock Text="{DynamicResource Loc.Agents.AllowCreditsOverageDescription}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
@@ -435,7 +445,7 @@
                                                                 <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
                                                             </Button>
                                                         </Grid>
-                                                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                                        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6">
                                                             <Button Classes="nav" Classes.active="{Binding IsConnectCodex}"
                                                                     Command="{Binding ChooseConnectProviderCommand}"
                                                                     CommandParameter="{x:Static dto:RuntimeKind.Codex}" Padding="8,7">
@@ -458,6 +468,14 @@
                                                                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                                                                     <controls:RuntimeBrandLogo Runtime="ClaudeCode" Width="15" Height="15" />
                                                                     <TextBlock Text="Claude" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </Button>
+                                                            <Button Grid.Column="3" Classes="nav" Classes.active="{Binding IsConnectAcp}"
+                                                                    Command="{Binding ChooseConnectProviderCommand}"
+                                                                    CommandParameter="{x:Static dto:RuntimeKind.Acp}" Padding="8,7">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                                                    <controls:RuntimeBrandLogo Runtime="Acp" Width="15" Height="15" />
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.Acp}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                                 </StackPanel>
                                                             </Button>
                                                         </Grid>
@@ -522,6 +540,63 @@
                                                                     <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
                                                                 </StackPanel>
                                                             </Button>
+                                                        </StackPanel>
+                                                        <!-- ACP -->
+                                                        <StackPanel Spacing="10" IsVisible="{Binding IsConnectAcp}">
+                                                            <TextBlock Text="{DynamicResource Loc.Agents.AcpSetupHint}" Classes="muted" TextWrapping="Wrap" />
+                                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                <Button x:Name="AcpPresetPiButton"
+                                                                        Content="{DynamicResource Loc.Agents.AcpPresetPi}"
+                                                                        Command="{Binding ApplyAcpPresetCommand}"
+                                                                        CommandParameter="pi" />
+                                                                <Button x:Name="AcpPresetCustomButton"
+                                                                        Content="{DynamicResource Loc.Agents.AcpPresetCustom}"
+                                                                        Command="{Binding ApplyAcpPresetCommand}"
+                                                                        CommandParameter="custom" />
+                                                            </StackPanel>
+                                                            <controls:CommandBlock Label="Terminal" Command="npm install -g @earendil-works/pi-coding-agent pi-acp"
+                                                                                   IsVisible="{Binding IsAcpPiPreset}" />
+                                                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                                                <StackPanel Spacing="4">
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.AcpDisplayName}" FontSize="12" FontWeight="SemiBold" />
+                                                                    <TextBox x:Name="AcpDisplayNameInput"
+                                                                             Text="{Binding AcpDisplayName}"
+                                                                             AutomationProperties.Name="{DynamicResource Loc.Agents.AcpDisplayName}" />
+                                                                </StackPanel>
+                                                                <StackPanel Grid.Column="1" Spacing="4">
+                                                                    <TextBlock Text="{DynamicResource Loc.Agents.AcpCommand}" FontSize="12" FontWeight="SemiBold" />
+                                                                    <TextBox x:Name="AcpExecutableInput"
+                                                                             Text="{Binding AcpExecutable}"
+                                                                             AutomationProperties.Name="{DynamicResource Loc.Agents.AcpCommand}" />
+                                                                </StackPanel>
+                                                            </Grid>
+                                                            <StackPanel Spacing="4">
+                                                                <TextBlock Text="{DynamicResource Loc.Agents.AcpArguments}" FontSize="12" FontWeight="SemiBold" />
+                                                                <TextBox x:Name="AcpArgumentsInput"
+                                                                         Text="{Binding AcpArguments}"
+                                                                         AutomationProperties.Name="{DynamicResource Loc.Agents.AcpArguments}" />
+                                                            </StackPanel>
+                                                            <CheckBox x:Name="AcpAckCheckBox"
+                                                                      IsChecked="{Binding AcpUserManagedAcknowledged}">
+                                                                <TextBlock Text="{DynamicResource Loc.Agents.AcpUserManagedAck}"
+                                                                           TextWrapping="Wrap" FontSize="12" />
+                                                            </CheckBox>
+                                                            <controls:NoticeBanner Message="{Binding AcpFormError}" IconKind="AlertCircleOutline" />
+                                                            <Grid ColumnDefinitions="*,Auto">
+                                                                <Button Classes="breadcrumb" Tag="https://agentclientprotocol.com" Click="OpenDocsClicked" VerticalAlignment="Center">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                        <TextBlock Text="{DynamicResource Loc.Agents.AcpDocs}" />
+                                                                        <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                                <Button x:Name="SaveAcpProfileButton"
+                                                                        Grid.Column="1"
+                                                                        Classes="primary"
+                                                                        Content="{DynamicResource Loc.Agents.AcpSaveAndConnect}"
+                                                                        Command="{Binding SaveAcpProfileCommand}"
+                                                                        IsEnabled="{Binding CanSaveAcpProfile}"
+                                                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Agents.AcpUserManagedAck}" />
+                                                            </Grid>
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Border>
