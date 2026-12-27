@@ -20,6 +20,8 @@ using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 
+using Microsoft.Extensions.Logging;
+
 using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Application.Chat;
@@ -137,6 +139,12 @@ internal sealed partial class ChatService
     {
         return DiscussWithModeAsync(claim, context, ownerText, ChatModeId.Ask, extraDirective: null, cancellationToken);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Chat reply completed for {ObjectKind} ({ObjectId}), run {RunId}.")]
+    private static partial void LogChatReplyCompleted(ILogger logger, string objectKind, int objectId, string runId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Chat reply incomplete for {ObjectKind} ({ObjectId}): {Status}.")]
+    private static partial void LogChatReplyIncomplete(ILogger logger, string objectKind, int objectId, string status);
 
     private async Task<CapturedEvidence> CaptureLocalAsync(ChatContext context, ScopeInput scope, CancellationToken cancellationToken)
     {

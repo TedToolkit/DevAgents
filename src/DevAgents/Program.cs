@@ -8,6 +8,7 @@
 using System.Runtime.CompilerServices;
 
 using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Diagnostics;
 using DevAgents.Application.EntryPoints;
 using DevAgents.Desktop;
 using DevAgents.Infrastructure.Updates;
@@ -37,6 +38,7 @@ internal static partial class Program
         WindowsInstallationHooks.RunStartupHooks(args);
         using var provider = CreateProvider();
         var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Program).FullName!);
+        using var exceptionHook = AttachGlobalExceptionLogging(logger);
         var version = args is ["--version"];
         var commandLine = version || CommandLineApplication.CanHandle(args);
         LogStarting(logger, commandLine ? "CLI" : "Desktop");
@@ -124,4 +126,38 @@ internal static partial class Program
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Activated existing DevAgents Desktop instance.")]
     private static partial void LogActivatedExistingInstance(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Unhandled exception ({Source}, terminating={IsTerminating}): {Detail}")]
+    private static partial void LogUnhandledExceptionDetail(ILogger logger, string source, bool isTerminating, string detail);
+
+    private static GlobalExceptionHook AttachGlobalExceptionLogging(ILogger logger)
+    {
+        UnhandledExceptionEventHandler onUnhandled = (_, eventArgs) =>
+        {
+            var detail = eventArgs.ExceptionObject is Exception ex
+                ? DiagnosticTextSanitizer.Sanitize(ex.ToString(), 16_384)
+                : DiagnosticTextSanitizer.Sanitize(eventArgs.ExceptionObject?.ToString(), 4096);
+            LogUnhandledExceptionDetail(logger, "AppDomain", eventArgs.IsTerminating, detail);
+        };
+        EventHandler<UnobservedTaskExceptionEventArgs> onUnobserved = (_, eventArgs) =>
+        {
+            var detail = DiagnosticTextSanitizer.Sanitize(eventArgs.Exception.ToString(), 16_384);
+            LogUnhandledExceptionDetail(logger, "TaskScheduler", isTerminating: false, detail);
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += onUnhandled;
+        TaskScheduler.UnobservedTaskException += onUnobserved;
+        return new(onUnhandled, onUnobserved);
+    }
+
+    private sealed class GlobalExceptionHook(
+        UnhandledExceptionEventHandler onUnhandled,
+        EventHandler<UnobservedTaskExceptionEventArgs> onUnobserved) : IDisposable
+    {
+        public void Dispose()
+        {
+            AppDomain.CurrentDomain.UnhandledException -= onUnhandled;
+            TaskScheduler.UnobservedTaskException -= onUnobserved;
+        }
+    }
 }

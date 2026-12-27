@@ -8,6 +8,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Threading;
 
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Services;
@@ -15,10 +16,11 @@ using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace DevAgents.Desktop;
 
-public static class DesktopLauncher
+public static partial class DesktopLauncher
 {
     public static int Run(IServiceProvider provider, string[] args)
     {
@@ -29,12 +31,20 @@ public static class DesktopLauncher
     {
         var appearance = provider.GetRequiredService<IAppearanceService>();
         var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
+        var logger = provider.GetService<ILoggerFactory>()?.CreateLogger(typeof(DesktopLauncher).FullName!);
         using var lifetime = new ClassicDesktopStyleApplicationLifetime()
         {
             Args = args,
             ShutdownMode = ShutdownMode.OnExplicitShutdown,
         };
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
+        DispatcherUnhandledExceptionEventHandler? uiExceptionHandler = null;
+        if (logger is not null)
+        {
+            uiExceptionHandler = (_, eventArgs) => LogUnhandledUiException(logger, eventArgs.Exception);
+            Dispatcher.UIThread.UnhandledException += uiExceptionHandler;
+        }
+
         DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State);
 
         var mainWindow = new MainWindow() { DataContext = viewModel, };
@@ -53,6 +63,11 @@ public static class DesktopLauncher
 
         mainWindow.Closed += (_, _) =>
         {
+            if (uiExceptionHandler is not null)
+            {
+                Dispatcher.UIThread.UnhandledException -= uiExceptionHandler;
+            }
+
             tray.Dispose();
             lifetime.Shutdown();
         };
@@ -60,4 +75,7 @@ public static class DesktopLauncher
         lifetime.MainWindow = mainWindow;
         return lifetime.Start(args);
     }
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Unhandled UI dispatcher exception.")]
+    private static partial void LogUnhandledUiException(ILogger logger, Exception exception);
 }

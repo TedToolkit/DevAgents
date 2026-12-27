@@ -17,13 +17,16 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 
+using Microsoft.Extensions.Logging;
+
 using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Application.Issues;
 
 [Singleton]
-public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssueRepository store, ITaskRepository tasks,
-    IAgentExecutionGateway agents, TimeProvider time, IAgentActivityService? activity = null) : IManagedIssueService
+public sealed partial class ManagedIssueService(WorkspaceService workspace, IManagedIssueRepository store, ITaskRepository tasks,
+    IAgentExecutionGateway agents, TimeProvider time, IAgentActivityService? activity = null,
+    ILogger<ManagedIssueService>? logger = null) : IManagedIssueService
 {
     [Singleton<IManagedIssueService>]
     internal static IManagedIssueService AsContract(ManagedIssueService service)
@@ -33,7 +36,7 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssu
 
     internal ManagedIssueService ForWorkspace(WorkspaceService catalog)
     {
-        return new(catalog, store, tasks, agents, time, activity);
+        return new(catalog, store, tasks, agents, time, activity, logger);
     }
 
     public async Task<IReadOnlyList<ManagedIssue>> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
@@ -195,6 +198,11 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssu
 
         try
         {
+            if (logger is not null)
+            {
+                LogIssueAnalysisStarted(logger, issueId);
+            }
+
             var definition = await AnalyzeDefinitionAsync(scope, issue, capture.Source, capture.Project.Directory,
                 capture.Project.Branch, capture.Project.TargetRevision, capture.Project.Guidance, guidance,
                 capture.Project.Discussion!, cancellationToken, setup: capture.Project.Setup)
@@ -217,12 +225,22 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssu
                 return true;
             }, cancellationToken, discussionIssueId: issue.Source.Issue.Id).ConfigureAwait(false);
             var analyzed = claim.Data.Issues.Single(item => item.Id == issueId);
+            if (logger is not null)
+            {
+                LogIssueAnalysisCompleted(logger, issueId);
+            }
+
             await PublishIssueAnalysisActivityAsync(location.ProjectStateId, project, analyzed, cancellationToken)
                 .ConfigureAwait(false);
             return analyzed;
         }
         catch (Exception exception) when (AnalysisFailure(exception))
         {
+            if (logger is not null)
+            {
+                LogIssueAnalysisFailed(logger, exception, issueId);
+            }
+
             await MarkFailureAsync(claim, issue, exception.Message, cancellationToken).ConfigureAwait(false);
             var failed = claim.Data.Issues.Single(item => item.Id == issueId);
             await PublishIssueAnalysisActivityAsync(location.ProjectStateId, project, failed, cancellationToken)
@@ -589,7 +607,13 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssu
         var result = await agents.AnalyzeAsync(directory, prompt, null, schema, null, cancellationToken,
                 usesInteractiveSlot, priority: usesInteractiveSlot
                     ? Agents.AgentExecutionPriority.Interactive
-                    : Agents.AgentExecutionPriority.UserAction)
+                    : Agents.AgentExecutionPriority.UserAction,
+                diagnosticContext: new Diagnostics.AgentDiagnosticContext(
+                    Source: "IssueAnalysis",
+                    ObjectKind: "Issue",
+                    ObjectId: issue.Id,
+                    Stage: "AnalyzeDefinition",
+                    Role: nameof(AgentRole.Prepare)))
             .ConfigureAwait(false);
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse)
             || !result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed))
@@ -680,4 +704,13 @@ public sealed class ManagedIssueService(WorkspaceService workspace, IManagedIssu
         return ChatProjectData.Digest(string.Join("\n", guidance.OrderBy(item => item.Key, StringComparer.Ordinal)
             .Select(item => $"{item.Key.Length}:{item.Key}{item.Value.Length}:{item.Value}")));
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Analyzing Issue #{IssueId} definition.")]
+    private static partial void LogIssueAnalysisStarted(ILogger logger, int issueId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Completed Issue #{IssueId} definition analysis.")]
+    private static partial void LogIssueAnalysisCompleted(ILogger logger, int issueId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Issue #{IssueId} definition analysis failed.")]
+    private static partial void LogIssueAnalysisFailed(ILogger logger, Exception exception, int issueId);
 }

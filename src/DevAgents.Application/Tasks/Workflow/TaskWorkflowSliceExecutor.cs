@@ -12,6 +12,7 @@ using DevAgents.Agents.Planning;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Diagnostics;
 using DevAgents.Application.Workspaces;
 
 namespace DevAgents.Application.Tasks;
@@ -72,7 +73,14 @@ internal sealed class TaskWorkflowSliceExecutor(
             var redResult = await agents.ExecuteStageAsync(
                 redPermit, redPrompt, null, null, null,
                 redRole,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                diagnosticContext: new AgentDiagnosticContext(
+                    Source: "TaskWorkflow",
+                    ProjectStateId: projectStateId,
+                    ObjectKind: "Task",
+                    ObjectId: task.Id,
+                    Stage: redStage.Title,
+                    Role: nameof(AgentRole.TestEngineer))).ConfigureAwait(false);
             if (redResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
             {
                 throw new OperationCanceledException(cancellationToken);
@@ -169,7 +177,14 @@ internal sealed class TaskWorkflowSliceExecutor(
         var greenResult = await agents.ExecuteStageAsync(
             greenPermit, greenPrompt, null, null, null,
             greenRole,
-            cancellationToken, resumeSessionId: redSessionId)
+            cancellationToken, resumeSessionId: redSessionId,
+            diagnosticContext: new AgentDiagnosticContext(
+                Source: "TaskWorkflow",
+                ProjectStateId: projectStateId,
+                ObjectKind: "Task",
+                ObjectId: task.Id,
+                Stage: greenStage.Title,
+                Role: nameof(AgentRole.Developer)))
             .ConfigureAwait(false);
         if (greenResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {
@@ -268,7 +283,14 @@ internal sealed class TaskWorkflowSliceExecutor(
             permit, prompt, null, null, null,
             roleAssignment,
             cancellationToken, resumeSessionId: resumeSessionId,
-            archiveSessionAfterCompletion: false).ConfigureAwait(false);
+            archiveSessionAfterCompletion: false,
+            diagnosticContext: new AgentDiagnosticContext(
+                Source: "TaskWorkflow",
+                ProjectStateId: projectStateId,
+                ObjectKind: "Task",
+                ObjectId: task.Id,
+                Stage: stage.Title,
+                Role: nameof(AgentRole.Developer))).ConfigureAwait(false);
         sessionScope?.Track(result, worktreePath);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
@@ -343,7 +365,14 @@ internal sealed class TaskWorkflowSliceExecutor(
         var result = await agents.ExecuteStageAsync(
             permit, prompt, progress, null, null, roleAssignment, cancellationToken,
             resumeSessionId: resumeSessionId,
-            archiveSessionAfterCompletion: false).ConfigureAwait(false);
+            archiveSessionAfterCompletion: false,
+            diagnosticContext: new AgentDiagnosticContext(
+                Source: "TaskWorkflow",
+                ProjectStateId: projectStateId,
+                ObjectKind: "Task",
+                ObjectId: task.Id,
+                Stage: stage.Title,
+                Role: nameof(AgentRole.Developer))).ConfigureAwait(false);
         sessionScope?.Track(result, worktreePath);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)

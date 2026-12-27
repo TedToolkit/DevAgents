@@ -128,6 +128,11 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 BaseCommitSha: baseCommitSha,
                 DeliveryPhase: TaskDeliveryPhases.DRAFT_CREATED,
                 AssignedSourceIssueIds: assignedIssueIds);
+            if (logger is not null)
+            {
+                LogDraftPrEnsured(logger, task.Id, pr.Number, branchName);
+            }
+
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
         }
@@ -399,6 +404,9 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
     {
         return task.Current.DeliveryMode ?? workspace.ResolveEffectiveDefaultDeliveryMode(project);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Task &{TaskId} draft PR #{PullRequestNumber} ensured on branch {Branch}.")]
+    private static partial void LogDraftPrEnsured(ILogger logger, int taskId, long pullRequestNumber, string branch);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Skipped remote Draft PR sync for Task &{TaskId}: {Message}")]
     private static partial void LogDraftPrSkipped(ILogger logger, Exception exception, int taskId, string message);

@@ -20,6 +20,8 @@ using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 
+using Microsoft.Extensions.Logging;
+
 using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Application.Chat;
@@ -28,7 +30,8 @@ namespace DevAgents.Application.Chat;
 internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskRepository taskStore,
     TaskPreparationService tasks, IAgentExecutionGateway agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
     TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null,
-    IAgentActivityService? activity = null, IAppearanceService? appearance = null, IChatModeRegistry? modeRegistry = null)
+    IAgentActivityService? activity = null, IAppearanceService? appearance = null, IChatModeRegistry? modeRegistry = null,
+    ILogger<ChatService>? logger = null)
     : IChatService
 {
     private readonly IChatModeRegistry _modes = modeRegistry ?? new ChatModeRegistry();

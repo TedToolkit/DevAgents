@@ -19,6 +19,7 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
@@ -52,6 +53,10 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private readonly IChatModeRegistry? _chatModes;
 
+    private readonly IDiagnosticsService? _diagnostics;
+
+    private readonly ILogger<WorkspaceViewModel>? _logger;
+
     private readonly WorkspaceServiceOptions _workspaceOptions;
 
     private readonly AgentRuntimeOptions _runtimeOptions;
@@ -78,7 +83,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         IOptions<AgentRuntimeOptions>? runtimeOptions = null,
         IDesktopPreferenceService? desktopPreferences = null,
         IAgentActivityService? activity = null,
-        IChatModeRegistry? chatModes = null)
+        IChatModeRegistry? chatModes = null,
+        IDiagnosticsService? diagnostics = null,
+        ILogger<WorkspaceViewModel>? logger = null)
     {
         _chat = chat;
         _runtime = runtime;
@@ -89,6 +96,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _updates = updates;
         _activity = activity;
         _chatModes = chatModes;
+        _diagnostics = diagnostics;
+        _logger = logger;
         _workspaceOptions = workspaceOptions?.Value ?? new();
         _runtimeOptions = runtimeOptions?.Value ?? new();
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;

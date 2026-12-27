@@ -202,6 +202,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             _active.TryRemove(key, out _);
             entry.Dispose();
         }
+        else if (_logger?.IsEnabled(LogLevel.Information) == true)
+        {
+            var projectName = project.ToString();
+            LogTaskEnqueued(_logger, taskId, projectName);
+        }
 
         return Task.CompletedTask;
     }
@@ -219,6 +224,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         if (!_reconciledProjects.TryAdd((projectStateId, checkout), 0))
         {
             return;
+        }
+
+        if (_logger?.IsEnabled(LogLevel.Information) == true)
+        {
+            var projectName = project.ToString();
+            LogReconcilingOrphanedRuns(_logger, projectName);
         }
 
         await _stateStore.ReconcileOrphanedProjectRunsAsync(
@@ -239,6 +250,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             return;
         }
 
+        if (_logger is not null)
+        {
+            LogTaskControlRequested(_logger, "Pause", taskId);
+        }
+
         await entry.Cancellation.CancelAsync().ConfigureAwait(false);
         await entry.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -249,6 +265,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         CancellationToken cancellationToken)
 #pragma warning restore RCS1231
     {
+        if (_logger is not null)
+        {
+            LogTaskControlRequested(_logger, "Cancel", taskId);
+        }
+
         var key = (projectStateId, taskId);
         if (_active.TryGetValue(key, out var entry))
         {
@@ -347,6 +368,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
             _ = Task.Run(async () =>
             {
+                using var scope = _logger?.BeginScope($"Task:&{item.TaskId}");
                 try
                 {
                     await RunTaskLoopAsync(
@@ -805,6 +827,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
     private void RaiseStateChanged(
         Guid projectStateId, RepositoryIdentity project, int taskId, string? stageTitle, string? message)
     {
+        if (_logger is not null && !string.IsNullOrWhiteSpace(stageTitle))
+        {
+            LogWorkflowStageTransition(_logger, taskId, stageTitle, message ?? "");
+        }
+
         RaiseWorkflowChanged(projectStateId, project, taskId, stageTitle, message, TaskWorkflowChangeKind.StateChanged);
     }
 
@@ -851,6 +878,18 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             Cancellation.Dispose();
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Task &{TaskId} enqueued for workflow execution ({Project}).")]
+    private static partial void LogTaskEnqueued(ILogger logger, int taskId, string project);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Reconciling orphaned workflow runs for {Project}.")]
+    private static partial void LogReconcilingOrphanedRuns(ILogger logger, string project);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Action} requested for Task &{TaskId}.")]
+    private static partial void LogTaskControlRequested(ILogger logger, string action, int taskId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Task &{TaskId} [{StageTitle}]: {Message}")]
+    private static partial void LogWorkflowStageTransition(ILogger logger, int taskId, string stageTitle, string message);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Task &{TaskId} workflow execution failed: {Message}")]
     private static partial void LogWorkflowExecutionFailed(ILogger logger, Exception exception, int taskId, string message);

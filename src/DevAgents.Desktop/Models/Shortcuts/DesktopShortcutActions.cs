@@ -19,4 +19,5 @@ internal sealed record DesktopShortcutActions(
     Action ToggleShortcuts,
     Action CloseWindow,
     Action ExitApplication,
-    Func<bool> DismissOverlayOrDetail);
+    Func<bool> DismissOverlayOrDetail,
+    Action? CaptureDiagnosticSnapshot = null);

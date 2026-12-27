@@ -205,7 +205,8 @@ internal sealed partial class MainWindow
 
                 viewModel.Browser.CloseIssueDetailCommand.Execute(null);
                 return true;
-            });
+            },
+            CaptureDiagnosticSnapshot: OpenDiagnosticsFlyout);
 
         if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None
             && _activeConfirmation is null && isTextInput)

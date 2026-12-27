@@ -261,6 +261,11 @@ internal static class DesktopLocalizationResources
                 Localization.Menu.ApplicationSettings,
                 DesktopShortcutId.OpenSettings,
                 shortcutOverrides),
+            ["Loc.Menu.CaptureDiagnostics"] = Localization.Menu.CaptureDiagnostics,
+            ["Loc.Menu.CaptureDiagnosticsTip"] = DesktopShortcuts.FormatTooltip(
+                Localization.Menu.CaptureDiagnostics,
+                DesktopShortcutId.CaptureDiagnosticSnapshot,
+                shortcutOverrides),
             ["Loc.Menu.Tasks"] = Localization.Menu.Tasks,
             ["Loc.Menu.Reviews"] = Localization.Menu.Reviews,
             ["Loc.Menu.Repository"] = Localization.Menu.Repository,
@@ -685,6 +690,18 @@ internal static class DesktopLocalizationResources
             ["Loc.Disabled.AiSuggestionsRunning"] = Localization.Disabled.AiSuggestionsRunning,
             ["Loc.Disabled.EditingTaskDefinition"] = Localization.Disabled.EditingTaskDefinition,
             ["Loc.Disabled.NoCustomShortcuts"] = Localization.Disabled.NoCustomShortcuts,
+            ["Loc.Diagnostics.FlyoutTitle"] = Localization.Diagnostics.FlyoutTitle,
+            ["Loc.Diagnostics.TargetContextLabel"] = Localization.Diagnostics.TargetContextLabel,
+            ["Loc.Diagnostics.CategoryLabel"] = Localization.Diagnostics.CategoryLabel,
+            ["Loc.Diagnostics.CategoryBug"] = Localization.Diagnostics.CategoryBug,
+            ["Loc.Diagnostics.CategoryAiQuality"] = Localization.Diagnostics.CategoryAiQuality,
+            ["Loc.Diagnostics.CategoryUiUx"] = Localization.Diagnostics.CategoryUiUx,
+            ["Loc.Diagnostics.CategoryPerformance"] = Localization.Diagnostics.CategoryPerformance,
+            ["Loc.Diagnostics.CategoryOther"] = Localization.Diagnostics.CategoryOther,
+            ["Loc.Diagnostics.NotePlaceholder"] = Localization.Diagnostics.NotePlaceholder,
+            ["Loc.Diagnostics.CaptureAndCopy"] = Localization.Diagnostics.CaptureAndCopy,
+            ["Loc.Diagnostics.OpenSnapshot"] = Localization.Diagnostics.OpenSnapshot,
+            ["Loc.Diagnostics.OpenLogs"] = Localization.Diagnostics.OpenLogs,
         };
     }
 }

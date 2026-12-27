@@ -3,7 +3,21 @@
     "Title": "メッセージ",
     "Error": "エラー",
     "Warning": "警告",
-    "Info": "情報"
+    "Info": "情報",
+    "FlyoutTitle": "診断スナップショットをキャプチャ",
+    "TargetContextLabel": "現在の対象コンテキスト",
+    "EmptyContext": "アプリホーム",
+    "CategoryLabel": "カテゴリ",
+    "CategoryBug": "バグ",
+    "CategoryAiQuality": "AI品質",
+    "CategoryUiUx": "UI / UX",
+    "CategoryPerformance": "パフォーマンス",
+    "CategoryOther": "その他",
+    "NotePlaceholder": "任意のメモ：何が問題でしたか？",
+    "CaptureAndCopy": "キャプチャしてAI用にコピー",
+    "CaptureFailed": "スナップショットのキャプチャに失敗しました: {0}",
+    "OpenSnapshot": "スナップショットを開く",
+    "OpenLogs": "ログを開く"
   },
   "Common": {
     "AppName": "DevAgents",
@@ -40,7 +54,8 @@
     "Tasks": "タスク",
     "Reviews": "レビュー",
     "Repository": "リポジトリ",
-    "RecentWorkspaces": "最近のワークスペース"
+    "RecentWorkspaces": "最近のワークスペース",
+    "CaptureDiagnostics": "診断スナップショットをキャプチャ"
   },
   "Nav": {
     "Tasks": "タスク",
@@ -1041,7 +1056,8 @@
     "PressKeys": "キーを押してください…",
     "ConflictMessage": "{{shortcut}} はすでに {{action}} に割り当てられています。",
     "ResetAll": "すべて既定に戻す",
-    "Unassigned": "未割り当て"
+    "Unassigned": "未割り当て",
+    "CaptureDiagnosticSnapshot": "診断スナップショットをキャプチャ"
   },
   "Activity": {
     "Title": "Agent activity",

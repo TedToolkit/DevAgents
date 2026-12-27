@@ -9,6 +9,7 @@ using System.Text.Json;
 
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Diagnostics;
 
 namespace DevAgents.Application.Agents;
 
@@ -28,7 +29,8 @@ public static class AgentExecutionGatewayExtensions
         AgentExecutionPriority? priority = null,
         string? resumeSessionId = null,
         RuntimeKind? resumeSessionRuntime = null,
-        string? resumeSessionProfileDirectory = null)
+        string? resumeSessionProfileDirectory = null,
+        AgentDiagnosticContext? diagnosticContext = null)
     {
         ArgumentNullException.ThrowIfNull(gateway);
         var effectivePriority = priority ?? (usesInteractiveSlot
@@ -46,7 +48,8 @@ public static class AgentExecutionGatewayExtensions
                 ResumeSessionId: resumeSessionId,
                 IsInteractive: usesInteractiveSlot,
                 ResumeSessionRuntime: resumeSessionRuntime,
-                ResumeSessionProfileDirectory: resumeSessionProfileDirectory),
+                ResumeSessionProfileDirectory: resumeSessionProfileDirectory,
+                DiagnosticContext: diagnosticContext),
             cancellationToken);
     }
 
@@ -61,7 +64,8 @@ public static class AgentExecutionGatewayExtensions
         CancellationToken cancellationToken,
         string? resumeSessionId = null,
         TimeSpan? stallTimeout = null,
-        bool? archiveSessionAfterCompletion = null)
+        bool? archiveSessionAfterCompletion = null,
+        AgentDiagnosticContext? diagnosticContext = null)
 #pragma warning restore RCS1231
     {
         ArgumentNullException.ThrowIfNull(gateway);
@@ -79,7 +83,8 @@ public static class AgentExecutionGatewayExtensions
                 resumeSessionId,
                 stallTimeout,
                 IsInteractive: false,
-                ArchiveSessionAfterCompletion: archiveSessionAfterCompletion),
+                ArchiveSessionAfterCompletion: archiveSessionAfterCompletion,
+                DiagnosticContext: diagnosticContext),
             cancellationToken);
     }
 

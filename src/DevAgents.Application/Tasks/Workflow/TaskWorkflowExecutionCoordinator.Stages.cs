@@ -14,6 +14,7 @@ using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Diagnostics;
 using DevAgents.Application.Projects;
 
 namespace DevAgents.Application.Tasks;
@@ -204,7 +205,14 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         var progress = CreateThrottledProgress(projectStateId, project, task.Id, planningStage.Title);
 
         var result = await _agents.ExecuteStageAsync(
-            permit, prompt, progress, schema, null, roleAssignment, cancellationToken).ConfigureAwait(false);
+            permit, prompt, progress, schema, null, roleAssignment, cancellationToken,
+            diagnosticContext: new AgentDiagnosticContext(
+                Source: "TaskWorkflow",
+                ProjectStateId: projectStateId,
+                ObjectKind: "Task",
+                ObjectId: task.Id,
+                Stage: planningStage.Title,
+                Role: nameof(AgentRole.Planning))).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {
@@ -397,7 +405,14 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         var result = await _agents.ExecuteStageAsync(
             permit, prompt, null, schema, null, roleAssignment, cancellationToken,
             resumeSessionId: resumeSessionId,
-            archiveSessionAfterCompletion: false).ConfigureAwait(false);
+            archiveSessionAfterCompletion: false,
+            diagnosticContext: new AgentDiagnosticContext(
+                Source: "TaskWorkflow",
+                ProjectStateId: projectStateId,
+                ObjectKind: "Task",
+                ObjectId: task.Id,
+                Stage: reviewStage.Title,
+                Role: nameof(AgentRole.Reviewer))).ConfigureAwait(false);
         sessionScope.Track(result, worktreePath);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)

@@ -3,7 +3,21 @@
     "Title": "Messages",
     "Error": "Error",
     "Warning": "Warning",
-    "Info": "Info"
+    "Info": "Info",
+    "FlyoutTitle": "Capture diagnostic snapshot",
+    "TargetContextLabel": "Current target context",
+    "EmptyContext": "Application home",
+    "CategoryLabel": "Category",
+    "CategoryBug": "Bug",
+    "CategoryAiQuality": "AI Quality",
+    "CategoryUiUx": "UI / UX",
+    "CategoryPerformance": "Performance",
+    "CategoryOther": "Other",
+    "NotePlaceholder": "Optional note: what went wrong or what did you expect?",
+    "CaptureAndCopy": "Capture & Copy for AI",
+    "CaptureFailed": "Failed to capture snapshot: {0}",
+    "OpenSnapshot": "Open Snapshot",
+    "OpenLogs": "Open Logs"
   },
   "Common": {
     "AppName": "DevAgents",
@@ -40,7 +54,8 @@
     "Tasks": "Tasks",
     "Reviews": "Reviews",
     "Repository": "Repository",
-    "RecentWorkspaces": "Recent Workspaces"
+    "RecentWorkspaces": "Recent Workspaces",
+    "CaptureDiagnostics": "Capture diagnostic snapshot"
   },
   "Nav": {
     "Tasks": "Tasks",
@@ -1041,7 +1056,8 @@
     "PressKeys": "Press keys…",
     "ConflictMessage": "{{shortcut}} is already assigned to {{action}}.",
     "ResetAll": "Reset all defaults",
-    "Unassigned": "Unassigned"
+    "Unassigned": "Unassigned",
+    "CaptureDiagnosticSnapshot": "Capture diagnostic snapshot"
   },
   "Activity": {
     "Title": "Agent activity",

@@ -9,6 +9,7 @@ using System.Text.Json;
 
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Diagnostics;
 
 namespace DevAgents.Application.Agents;
 
@@ -26,4 +27,5 @@ public sealed record AgentExecutionRequest(
     bool IsInteractive = true,
     bool? ArchiveSessionAfterCompletion = null,
     RuntimeKind? ResumeSessionRuntime = null,
-    string? ResumeSessionProfileDirectory = null);
+    string? ResumeSessionProfileDirectory = null,
+    AgentDiagnosticContext? DiagnosticContext = null);

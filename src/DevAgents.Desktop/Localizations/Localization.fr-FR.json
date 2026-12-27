@@ -3,7 +3,21 @@
     "Title": "Messages",
     "Error": "Erreur",
     "Warning": "Avertissement",
-    "Info": "Information"
+    "Info": "Information",
+    "FlyoutTitle": "Capturer un instantané de diagnostic",
+    "TargetContextLabel": "Contexte cible actuel",
+    "EmptyContext": "Accueil de l'application",
+    "CategoryLabel": "Catégorie",
+    "CategoryBug": "Bogue",
+    "CategoryAiQuality": "Qualité IA",
+    "CategoryUiUx": "UI / UX",
+    "CategoryPerformance": "Performance",
+    "CategoryOther": "Autre",
+    "NotePlaceholder": "Note facultative : qu'est-ce qui n'a pas fonctionné ?",
+    "CaptureAndCopy": "Capturer et copier pour l'IA",
+    "CaptureFailed": "Échec de la capture : {0}",
+    "OpenSnapshot": "Ouvrir l'instantané",
+    "OpenLogs": "Ouvrir les journaux"
   },
   "Common": {
     "AppName": "DevAgents",
@@ -40,7 +54,8 @@
     "Tasks": "Tâches",
     "Reviews": "Revues",
     "Repository": "Dépôt",
-    "RecentWorkspaces": "Espaces de travail récents"
+    "RecentWorkspaces": "Espaces de travail récents",
+    "CaptureDiagnostics": "Capturer un instantané de diagnostic"
   },
   "Nav": {
     "Tasks": "Tâches",
@@ -1041,7 +1056,8 @@
     "PressKeys": "Appuyez sur une touche…",
     "ConflictMessage": "{{shortcut}} est déjà attribué à {{action}}.",
     "ResetAll": "Tout réinitialiser",
-    "Unassigned": "Non attribué"
+    "Unassigned": "Non attribué",
+    "CaptureDiagnosticSnapshot": "Capturer un instantané de diagnostic"
   },
   "Activity": {
     "Title": "Agent activity",

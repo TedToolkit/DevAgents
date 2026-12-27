@@ -8,6 +8,8 @@
 using System.Globalization;
 using System.Text;
 
+using DevAgents.Application.Diagnostics;
+
 using Microsoft.Extensions.Logging;
 
 namespace DevAgents;
@@ -18,10 +20,15 @@ internal sealed class FileLoggerProvider : ILoggerProvider
 
     private readonly Lock _gate = new();
 
-    public FileLoggerProvider(string directory)
+    private readonly AsyncLocal<ScopeNode?> _currentScope = new();
+
+    private readonly TimeProvider _time;
+
+    public FileLoggerProvider(string directory, TimeProvider? time = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         _directory = directory;
+        _time = time ?? TimeProvider.System;
         CleanupOldLogs();
     }
 
@@ -38,20 +45,26 @@ internal sealed class FileLoggerProvider : ILoggerProvider
     {
         try
         {
-            var now = DateTimeOffset.Now;
+            var now = _time.GetLocalNow();
             var fileName = $"devagents-{now:yyyyMMdd}.log";
             var path = Path.Combine(_directory, fileName);
+            var scopePrefix = FormatScopes();
+            var sanitizedMessage = DiagnosticTextSanitizer.Sanitize(message, 8192);
             var line = new StringBuilder()
                 .Append(now.ToString("yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture))
                 .Append(" [")
                 .Append(level.ToString())
                 .Append("] ")
-                .Append(category)
-                .Append(": ")
-                .Append(message);
+                .Append(category);
+            if (!string.IsNullOrEmpty(scopePrefix))
+            {
+                line.Append(" [").Append(scopePrefix).Append(']');
+            }
+
+            line.Append(": ").Append(sanitizedMessage);
             if (exception is not null)
             {
-                line.AppendLine().Append(exception);
+                line.AppendLine().Append(DiagnosticTextSanitizer.Sanitize(exception.ToString(), 16_384));
             }
 
             line.AppendLine();
@@ -67,6 +80,42 @@ internal sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
+    private ScopePop PushScope<TState>(TState state)
+        where TState : notnull
+    {
+        var previous = _currentScope.Value;
+        _currentScope.Value = new(state.ToString() ?? "", previous);
+        return new(this, previous);
+    }
+
+    private string FormatScopes()
+    {
+        var current = _currentScope.Value;
+        if (current is null)
+        {
+            return "";
+        }
+
+        var parts = new List<string>();
+        while (current is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(current.Text))
+            {
+                parts.Add(DiagnosticTextSanitizer.Sanitize(current.Text, 256));
+            }
+
+            current = current.Parent;
+        }
+
+        if (parts.Count == 0)
+        {
+            return "";
+        }
+
+        parts.Reverse();
+        return string.Join(" | ", parts);
+    }
+
     private void CleanupOldLogs()
     {
         try
@@ -76,7 +125,7 @@ internal sealed class FileLoggerProvider : ILoggerProvider
                 return;
             }
 
-            var cutoff = DateTimeOffset.Now.AddDays(-7);
+            var cutoff = _time.GetUtcNow().AddDays(-7);
             foreach (var file in Directory.EnumerateFiles(_directory, "devagents-*.log"))
             {
                 if (File.GetLastWriteTimeUtc(file) < cutoff.UtcDateTime)
@@ -93,10 +142,10 @@ internal sealed class FileLoggerProvider : ILoggerProvider
 
     private sealed class FileLogger(FileLoggerProvider provider, string category) : ILogger
     {
-        public IDisposable? BeginScope<TState>(TState state)
+        public IDisposable BeginScope<TState>(TState state)
             where TState : notnull
         {
-            return null;
+            return provider.PushScope(state);
         }
 
         public bool IsEnabled(LogLevel logLevel)
@@ -120,6 +169,24 @@ internal sealed class FileLoggerProvider : ILoggerProvider
             }
 
             provider.WriteLine(category, logLevel, text, exception);
+        }
+    }
+
+    private sealed record ScopeNode(string Text, ScopeNode? Parent);
+
+    private sealed class ScopePop(FileLoggerProvider provider, ScopeNode? previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            provider._currentScope.Value = previous;
         }
     }
 }
