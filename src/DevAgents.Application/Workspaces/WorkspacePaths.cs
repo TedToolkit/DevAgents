@@ -86,6 +86,11 @@ public static class WorkspacePaths
         return string.Equals(ResolvePhysical(Path.GetFullPath(first)), ResolvePhysical(Path.GetFullPath(second)), comparison);
     }
 
+    internal static string NormalizeScopePath(string path)
+    {
+        return Path.TrimEndingDirectorySeparator(ResolvePhysical(Path.GetFullPath(path)));
+    }
+
     private static string ResolvePhysical(string path, int depth = 0)
     {
         if (depth > 64)

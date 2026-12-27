@@ -288,7 +288,7 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
             return "application";
         }
 
-        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        path = WorkspacePaths.NormalizeScopePath(path);
         if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
         {
             path = path.ToUpperInvariant();
