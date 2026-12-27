@@ -33,7 +33,13 @@ internal sealed class AppearancePreferenceStoreTests
 
             foreach (var palette in Enum.GetValues<AppearancePalette>())
             {
-                var preference = new AppearancePreference(AppearanceLanguage.English, AppearanceTheme.Light, palette);
+                var custom = palette == AppearancePalette.Custom
+                    ? new CustomThemePalette(
+                        AppearancePalette.Nord,
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["ActionPrimaryBrush"] = "#123456", },
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["IconCategoryAiBrush"] = "#ABCDEF", })
+                    : null;
+                var preference = new AppearancePreference(AppearanceLanguage.English, AppearanceTheme.Light, palette, custom);
                 store.Write(preference);
                 await Assert.That(new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)).Read()).IsEqualTo(preference);
             }
@@ -61,6 +67,9 @@ internal sealed class AppearancePreferenceStoreTests
     [Arguments("{\"language\":999,\"theme\":0}")]
     [Arguments("{\"language\":\"English\",\"theme\":\"Sepia\"}")]
     [Arguments("{\"language\":\"English\",\"theme\":\"Light\",\"palette\":\"Neon\"}")]
+    [Arguments("{\"language\":\"English\",\"theme\":\"Light\",\"palette\":\"Custom\",\"customTheme\":{\"basePalette\":\"Custom\"}}")]
+    [Arguments("{\"language\":\"English\",\"theme\":\"Light\",\"palette\":\"Custom\","
+        + "\"customTheme\":{\"basePalette\":\"Slate\",\"light\":{\"SurfacePanelBrush\":\"not-a-color\"}}}")]
     public async Task InvalidPreferencesAreRejectedAsync(string content)
     {
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json");

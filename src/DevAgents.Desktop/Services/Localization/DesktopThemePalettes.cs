@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -933,11 +935,99 @@ internal static class DesktopThemePalettes
                     BrandAcp: "#BB9AF7")),
     };
 
-    public static void Apply(Avalonia.Application application, AppearancePalette palette)
+    private static readonly HashSet<string> _knownBrushKeys = new(StringComparer.Ordinal)
+    {
+        "SurfacePanelBrush",
+        "SurfaceCanvasBrush",
+        "SurfaceRaisedBrush",
+        "SurfaceInsetBrush",
+        "SurfaceBadgeBrush",
+        "SurfaceHoverBrush",
+        "SurfaceFooterBrush",
+        "SurfaceSelectedBrush",
+        "InputSurfaceBrush",
+        "InputSurfaceHoverBrush",
+        "InputSurfaceDisabledBrush",
+        "InputBorderBrush",
+        "InputBorderHoverBrush",
+        "InputBorderFocusBrush",
+        "PopupSurfaceBrush",
+        "PopupBorderBrush",
+        "BorderSelectionBrush",
+        "BorderOutlineBrush",
+        "BorderDividerBrush",
+        "GraphEdgeBrush",
+        "TextMutedBrush",
+        "TextSecondaryBrush",
+        "TextPrimaryBrush",
+        "TextHeadingBrush",
+        "TextDangerBrush",
+        "ActionPrimaryBrush",
+        "ActionPrimaryHoverBrush",
+        "ActionDangerBrush",
+        "ActionDangerHoverBrush",
+        "ActionForegroundBrush",
+        "PrimarySplitDividerBrush",
+        "LinkBrush",
+        "AccentTextBrush",
+        "TextSelectionBrush",
+        "TextSelectionForegroundBrush",
+        "AnnotationHighlightBrush",
+        "AnnotationQuoteBorderBrush",
+        "StatusInfoBrush",
+        "StatusSuccessBrush",
+        "StatusWarningBrush",
+        "StatusDangerBrush",
+        "StatusNeutralBrush",
+        "StatusCreditsBrush",
+        "ActivityStateInfoSurfaceBrush",
+        "ActivityStateInfoBorderBrush",
+        "ActivityStateSuccessSurfaceBrush",
+        "ActivityStateSuccessBorderBrush",
+        "ActivityStateWarningSurfaceBrush",
+        "ActivityStateWarningBorderBrush",
+        "ActivityStateDangerSurfaceBrush",
+        "ActivityStateDangerBorderBrush",
+        "UsageTrackBrush",
+        "UsageUnavailableBrush",
+        "UsageWashBrush",
+        "UsageCreditsTrackBrush",
+        "UsageCutoutBrush",
+        "IconCategoryWorkspaceBrush",
+        "IconCategoryCodeBrush",
+        "IconCategoryExecutionBrush",
+        "IconCategoryAiBrush",
+        "IconCategoryGitBrush",
+        "IconCategoryDangerBrush",
+        "BrandCodexBrush",
+        "BrandClaudeBrush",
+        "BrandGeminiBrush",
+        "BrandAcpBrush",
+    };
+
+    public static IReadOnlySet<string> KnownBrushKeys
+    {
+        get
+        {
+            return _knownBrushKeys;
+        }
+    }
+
+    public static void Apply(
+        Avalonia.Application application,
+        AppearancePalette palette,
+        CustomThemePalette? customTheme = null)
     {
         ArgumentNullException.ThrowIfNull(application);
-        var definition = Resolve(palette);
-        var dictionary = BuildResourceDictionary(definition);
+        var effectiveBase = palette == AppearancePalette.Custom
+            ? NormalizeBasePalette(customTheme?.BasePalette)
+            : palette;
+        var definition = Resolve(effectiveBase);
+        var lightOverrides = palette == AppearancePalette.Custom ? customTheme?.Light : null;
+        var darkOverrides = palette == AppearancePalette.Custom ? customTheme?.Dark : null;
+        var lightTokens = ResolveVariantTokens(definition.Light, lightOverrides);
+        var darkTokens = ResolveVariantTokens(definition.Dark, darkOverrides);
+        var dictionary = BuildResourceDictionary(lightTokens, darkTokens);
 
         var merged = application.Resources.MergedDictionaries;
         var replaced = false;
@@ -961,38 +1051,176 @@ internal static class DesktopThemePalettes
         var sukiTheme = application.Styles.OfType<SukiTheme>().FirstOrDefault();
         if (sukiTheme is not null)
         {
-            var colorTheme = sukiTheme.ColorThemes.FirstOrDefault(
-                item => string.Equals(item.DisplayName, definition.SukiName, StringComparison.Ordinal));
-            if (colorTheme is null)
+            if (palette == AppearancePalette.Custom)
             {
-                colorTheme = new(
-                    definition.SukiName,
-                    Color.Parse(definition.SukiPrimary),
-                    Color.Parse(definition.SukiAccent));
-                sukiTheme.AddColorTheme(colorTheme);
+                var isDark = application.ActualThemeVariant == ThemeVariant.Dark;
+                var activeTokens = isDark ? darkTokens : lightTokens;
+                var primary = Color.Parse(activeTokens["ActionPrimaryBrush"]);
+                var accent = Color.Parse(activeTokens["IconCategoryAiBrush"]);
+                sukiTheme.ChangeColorTheme(new SukiColorTheme("DevAgents.Custom", primary, accent));
             }
-
-            if (!ReferenceEquals(sukiTheme.ActiveColorTheme, colorTheme))
+            else
             {
-                sukiTheme.ChangeColorTheme(colorTheme);
+                var colorTheme = sukiTheme.ColorThemes.FirstOrDefault(
+                    item => string.Equals(item.DisplayName, definition.SukiName, StringComparison.Ordinal));
+                if (colorTheme is null)
+                {
+                    colorTheme = new(
+                        definition.SukiName,
+                        Color.Parse(definition.SukiPrimary),
+                        Color.Parse(definition.SukiAccent));
+                    sukiTheme.AddColorTheme(colorTheme);
+                }
+
+                if (!ReferenceEquals(sukiTheme.ActiveColorTheme, colorTheme))
+                {
+                    sukiTheme.ChangeColorTheme(colorTheme);
+                }
             }
         }
 
         ThemeBrushes.Sync(application);
     }
 
-    public static ThemePalettePreview GetPreview(AppearancePalette palette, bool isDark)
+    public static ThemePalettePreview GetPreview(
+        AppearancePalette palette,
+        bool isDark,
+        CustomThemePalette? customTheme = null)
     {
-        var definition = Resolve(palette);
-        var variant = isDark ? definition.Dark : definition.Light;
+        var tokens = ResolveTokens(palette, isDark, customTheme);
         return new(
-            new SolidColorBrush(Color.Parse(variant.SurfaceCanvas)),
-            new SolidColorBrush(Color.Parse(variant.SurfacePanel)),
-            new SolidColorBrush(Color.Parse(variant.ActionPrimary)),
-            new SolidColorBrush(Color.Parse(variant.IconCategoryWorkspace)),
-            new SolidColorBrush(Color.Parse(variant.IconCategoryExecution)),
-            new SolidColorBrush(Color.Parse(variant.IconCategoryAi)),
-            new SolidColorBrush(Color.Parse(variant.IconCategoryGit)));
+            new SolidColorBrush(Color.Parse(tokens["SurfaceCanvasBrush"])),
+            new SolidColorBrush(Color.Parse(tokens["SurfacePanelBrush"])),
+            new SolidColorBrush(Color.Parse(tokens["ActionPrimaryBrush"])),
+            new SolidColorBrush(Color.Parse(tokens["IconCategoryWorkspaceBrush"])),
+            new SolidColorBrush(Color.Parse(tokens["IconCategoryExecutionBrush"])),
+            new SolidColorBrush(Color.Parse(tokens["IconCategoryAiBrush"])),
+            new SolidColorBrush(Color.Parse(tokens["IconCategoryGitBrush"])));
+    }
+
+    public static Dictionary<string, string> ResolveTokens(
+        AppearancePalette palette,
+        bool isDark,
+        CustomThemePalette? customTheme = null)
+    {
+        var effectiveBase = palette == AppearancePalette.Custom
+            ? NormalizeBasePalette(customTheme?.BasePalette)
+            : palette;
+        var definition = Resolve(effectiveBase);
+        var variant = isDark ? definition.Dark : definition.Light;
+        IReadOnlyDictionary<string, string>? overrides = null;
+        if (palette == AppearancePalette.Custom)
+        {
+            overrides = isDark ? customTheme?.Dark : customTheme?.Light;
+        }
+
+        return ResolveVariantTokens(variant, overrides);
+    }
+
+    public static string ExportCustomThemeJson(AppearancePalette activePalette, CustomThemePalette? customTheme)
+    {
+        var effectiveBase = activePalette == AppearancePalette.Custom
+            ? NormalizeBasePalette(customTheme?.BasePalette)
+            : NormalizeBasePalette(activePalette);
+        var light = ResolveTokens(AppearancePalette.Custom, isDark: false, new(
+            effectiveBase,
+            activePalette == AppearancePalette.Custom ? customTheme?.Light : null,
+            null));
+        var dark = ResolveTokens(AppearancePalette.Custom, isDark: true, new(
+            effectiveBase,
+            null,
+            activePalette == AppearancePalette.Custom ? customTheme?.Dark : null));
+        var exported = new CustomThemePalette(effectiveBase, light, dark);
+        return JsonSerializer.Serialize(exported, DesktopThemeJsonContext.Default.CustomThemePalette);
+    }
+
+    public static bool TryImportCustomThemeJson(string json, out CustomThemePalette? imported, out string? error)
+    {
+        imported = null;
+        error = null;
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            error = "Theme JSON is empty.";
+            return false;
+        }
+
+        CustomThemePalette? parsed;
+        try
+        {
+            parsed = JsonSerializer.Deserialize(json, DesktopThemeJsonContext.Default.CustomThemePalette);
+        }
+        catch (JsonException exception)
+        {
+            error = exception.Message;
+            return false;
+        }
+
+        if (parsed is null || !CustomThemePalette.IsValid(parsed))
+        {
+            error = "Invalid custom theme format.";
+            return false;
+        }
+
+        var basePalette = NormalizeBasePalette(parsed.BasePalette);
+        var definition = Resolve(basePalette);
+        var lightDiff = FilterAndNormalizeOverrides(definition.Light, parsed.Light, out var lightError);
+        if (lightError is not null)
+        {
+            error = lightError;
+            return false;
+        }
+
+        var darkDiff = FilterAndNormalizeOverrides(definition.Dark, parsed.Dark, out var darkError);
+        if (darkError is not null)
+        {
+            error = darkError;
+            return false;
+        }
+
+        imported = new(basePalette, lightDiff, darkDiff);
+        return true;
+    }
+
+    private static AppearancePalette NormalizeBasePalette(AppearancePalette? palette)
+    {
+        return palette is { } value && value != AppearancePalette.Custom && _palettes.ContainsKey(value)
+            ? value
+            : AppearancePalette.Slate;
+    }
+
+    private static Dictionary<string, string>? FilterAndNormalizeOverrides(
+        PaletteVariant baseVariant,
+        IReadOnlyDictionary<string, string>? overrides,
+        out string? error)
+    {
+        error = null;
+        if (overrides is null || overrides.Count == 0)
+        {
+            return null;
+        }
+
+        var baseTokens = ResolveVariantTokens(baseVariant, null);
+        Dictionary<string, string>? diff = null;
+        foreach (var pair in overrides)
+        {
+            if (!_knownBrushKeys.Contains(pair.Key))
+            {
+                error = $"Unknown theme token '{pair.Key}'.";
+                return null;
+            }
+
+            var normalized = pair.Value.Trim().ToUpperInvariant();
+            if (baseTokens.TryGetValue(pair.Key, out var baseHex)
+                && string.Equals(baseHex, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            diff ??= new(StringComparer.Ordinal);
+            diff[pair.Key] = normalized;
+        }
+
+        return diff;
     }
 
     private static PaletteDefinition Resolve(AppearancePalette palette)
@@ -1002,98 +1230,112 @@ internal static class DesktopThemePalettes
             : _palettes[AppearancePalette.Slate];
     }
 
-    private static ResourceDictionary BuildResourceDictionary(PaletteDefinition definition)
+    private static ResourceDictionary BuildResourceDictionary(
+        Dictionary<string, string> lightTokens,
+        Dictionary<string, string> darkTokens)
     {
         var root = new ResourceDictionary() { [MARKER_KEY] = true, };
-        root.ThemeDictionaries[ThemeVariant.Light] = BuildVariantDictionary(definition.Light);
-        root.ThemeDictionaries[ThemeVariant.Dark] = BuildVariantDictionary(definition.Dark);
+        root.ThemeDictionaries[ThemeVariant.Light] = BuildVariantDictionary(lightTokens);
+        root.ThemeDictionaries[ThemeVariant.Dark] = BuildVariantDictionary(darkTokens);
         return root;
     }
 
-    private static ResourceDictionary BuildVariantDictionary(PaletteVariant variant)
+    private static ResourceDictionary BuildVariantDictionary(Dictionary<string, string> tokens)
     {
         var dictionary = new ResourceDictionary();
-        AddBrush("SurfacePanelBrush", variant.SurfacePanel);
-        AddBrush("SurfaceCanvasBrush", variant.SurfaceCanvas);
-        AddBrush("SurfaceRaisedBrush", variant.SurfaceRaised);
-        AddBrush("SurfaceInsetBrush", variant.SurfaceInset);
-        AddBrush("SurfaceBadgeBrush", variant.SurfaceBadge);
-        AddBrush("SurfaceHoverBrush", variant.SurfaceHover);
-        AddBrush("SurfaceFooterBrush", variant.SurfaceFooter);
-        AddBrush("SurfaceSelectedBrush", variant.SurfaceSelected);
-
-        AddBrush("InputSurfaceBrush", variant.InputSurface);
-        AddBrush("InputSurfaceHoverBrush", variant.InputSurfaceHover);
-        AddBrush("InputSurfaceDisabledBrush", variant.InputSurfaceDisabled);
-        AddBrush("InputBorderBrush", variant.InputBorder);
-        AddBrush("InputBorderHoverBrush", variant.InputBorderHover);
-        AddBrush("InputBorderFocusBrush", variant.InputBorderFocus);
-
-        AddBrush("PopupSurfaceBrush", variant.PopupSurface);
-        AddBrush("PopupBorderBrush", variant.PopupBorder);
-
-        AddBrush("BorderSelectionBrush", variant.BorderSelection);
-        AddBrush("BorderOutlineBrush", variant.BorderOutline);
-        AddBrush("BorderDividerBrush", variant.BorderDivider);
-        AddBrush("GraphEdgeBrush", variant.GraphEdge);
-
-        AddBrush("TextMutedBrush", variant.TextMuted);
-        AddBrush("TextSecondaryBrush", variant.TextSecondary);
-        AddBrush("TextPrimaryBrush", variant.TextPrimary);
-        AddBrush("TextHeadingBrush", variant.TextHeading);
-        AddBrush("TextDangerBrush", variant.TextDanger);
-
-        AddBrush("ActionPrimaryBrush", variant.ActionPrimary);
-        AddBrush("ActionPrimaryHoverBrush", variant.ActionPrimaryHover);
-        AddBrush("ActionDangerBrush", variant.ActionDanger);
-        AddBrush("ActionDangerHoverBrush", variant.ActionDangerHover);
-        AddBrush("ActionForegroundBrush", variant.ActionForeground);
-        AddBrush("PrimarySplitDividerBrush", variant.PrimarySplitDivider);
-        AddBrush("LinkBrush", variant.Link);
-        AddBrush("AccentTextBrush", variant.AccentText);
-
-        AddBrush("TextSelectionBrush", variant.TextSelection);
-        AddBrush("TextSelectionForegroundBrush", variant.TextSelectionForeground);
-        AddBrush("AnnotationHighlightBrush", variant.AnnotationHighlight);
-        AddBrush("AnnotationQuoteBorderBrush", variant.AnnotationQuoteBorder);
-
-        AddBrush("StatusInfoBrush", variant.StatusInfo);
-        AddBrush("StatusSuccessBrush", variant.StatusSuccess);
-        AddBrush("StatusWarningBrush", variant.StatusWarning);
-        AddBrush("StatusDangerBrush", variant.StatusDanger);
-        AddBrush("StatusNeutralBrush", variant.StatusNeutral);
-        AddBrush("StatusCreditsBrush", variant.StatusCredits);
-        AddBrush("ActivityStateInfoSurfaceBrush", variant.ActivityStateInfoSurface);
-        AddBrush("ActivityStateInfoBorderBrush", variant.ActivityStateInfoBorder);
-        AddBrush("ActivityStateSuccessSurfaceBrush", variant.ActivityStateSuccessSurface);
-        AddBrush("ActivityStateSuccessBorderBrush", variant.ActivityStateSuccessBorder);
-        AddBrush("ActivityStateWarningSurfaceBrush", variant.ActivityStateWarningSurface);
-        AddBrush("ActivityStateWarningBorderBrush", variant.ActivityStateWarningBorder);
-        AddBrush("ActivityStateDangerSurfaceBrush", variant.ActivityStateDangerSurface);
-        AddBrush("ActivityStateDangerBorderBrush", variant.ActivityStateDangerBorder);
-
-        AddBrush("UsageTrackBrush", variant.UsageTrack);
-        AddBrush("UsageUnavailableBrush", variant.UsageUnavailable);
-        AddBrush("UsageWashBrush", variant.UsageWash);
-        AddBrush("UsageCreditsTrackBrush", variant.UsageCreditsTrack);
-        AddBrush("UsageCutoutBrush", variant.UsageCutout);
-
-        AddBrush("IconCategoryWorkspaceBrush", variant.IconCategoryWorkspace);
-        AddBrush("IconCategoryCodeBrush", variant.IconCategoryCode);
-        AddBrush("IconCategoryExecutionBrush", variant.IconCategoryExecution);
-        AddBrush("IconCategoryAiBrush", variant.IconCategoryAi);
-        AddBrush("IconCategoryGitBrush", variant.IconCategoryGit);
-        AddBrush("IconCategoryDangerBrush", variant.IconCategoryDanger);
-
-        AddBrush("BrandCodexBrush", variant.BrandCodex);
-        AddBrush("BrandClaudeBrush", variant.BrandClaude);
-        AddBrush("BrandGeminiBrush", variant.BrandGemini);
-        AddBrush("BrandAcpBrush", variant.BrandAcp);
-        return dictionary;
-
-        void AddBrush(string key, string hex)
+        foreach (var pair in tokens)
         {
-            dictionary[key] = new SolidColorBrush(Color.Parse(hex));
+            dictionary[pair.Key] = new SolidColorBrush(Color.Parse(pair.Value));
         }
+
+        return dictionary;
+    }
+
+    private static Dictionary<string, string> ResolveVariantTokens(
+        PaletteVariant variant,
+        IReadOnlyDictionary<string, string>? overrides)
+    {
+        var tokens = new Dictionary<string, string>(66, StringComparer.Ordinal)
+        {
+            ["SurfacePanelBrush"] = variant.SurfacePanel,
+            ["SurfaceCanvasBrush"] = variant.SurfaceCanvas,
+            ["SurfaceRaisedBrush"] = variant.SurfaceRaised,
+            ["SurfaceInsetBrush"] = variant.SurfaceInset,
+            ["SurfaceBadgeBrush"] = variant.SurfaceBadge,
+            ["SurfaceHoverBrush"] = variant.SurfaceHover,
+            ["SurfaceFooterBrush"] = variant.SurfaceFooter,
+            ["SurfaceSelectedBrush"] = variant.SurfaceSelected,
+            ["InputSurfaceBrush"] = variant.InputSurface,
+            ["InputSurfaceHoverBrush"] = variant.InputSurfaceHover,
+            ["InputSurfaceDisabledBrush"] = variant.InputSurfaceDisabled,
+            ["InputBorderBrush"] = variant.InputBorder,
+            ["InputBorderHoverBrush"] = variant.InputBorderHover,
+            ["InputBorderFocusBrush"] = variant.InputBorderFocus,
+            ["PopupSurfaceBrush"] = variant.PopupSurface,
+            ["PopupBorderBrush"] = variant.PopupBorder,
+            ["BorderSelectionBrush"] = variant.BorderSelection,
+            ["BorderOutlineBrush"] = variant.BorderOutline,
+            ["BorderDividerBrush"] = variant.BorderDivider,
+            ["GraphEdgeBrush"] = variant.GraphEdge,
+            ["TextMutedBrush"] = variant.TextMuted,
+            ["TextSecondaryBrush"] = variant.TextSecondary,
+            ["TextPrimaryBrush"] = variant.TextPrimary,
+            ["TextHeadingBrush"] = variant.TextHeading,
+            ["TextDangerBrush"] = variant.TextDanger,
+            ["ActionPrimaryBrush"] = variant.ActionPrimary,
+            ["ActionPrimaryHoverBrush"] = variant.ActionPrimaryHover,
+            ["ActionDangerBrush"] = variant.ActionDanger,
+            ["ActionDangerHoverBrush"] = variant.ActionDangerHover,
+            ["ActionForegroundBrush"] = variant.ActionForeground,
+            ["PrimarySplitDividerBrush"] = variant.PrimarySplitDivider,
+            ["LinkBrush"] = variant.Link,
+            ["AccentTextBrush"] = variant.AccentText,
+            ["TextSelectionBrush"] = variant.TextSelection,
+            ["TextSelectionForegroundBrush"] = variant.TextSelectionForeground,
+            ["AnnotationHighlightBrush"] = variant.AnnotationHighlight,
+            ["AnnotationQuoteBorderBrush"] = variant.AnnotationQuoteBorder,
+            ["StatusInfoBrush"] = variant.StatusInfo,
+            ["StatusSuccessBrush"] = variant.StatusSuccess,
+            ["StatusWarningBrush"] = variant.StatusWarning,
+            ["StatusDangerBrush"] = variant.StatusDanger,
+            ["StatusNeutralBrush"] = variant.StatusNeutral,
+            ["StatusCreditsBrush"] = variant.StatusCredits,
+            ["ActivityStateInfoSurfaceBrush"] = variant.ActivityStateInfoSurface,
+            ["ActivityStateInfoBorderBrush"] = variant.ActivityStateInfoBorder,
+            ["ActivityStateSuccessSurfaceBrush"] = variant.ActivityStateSuccessSurface,
+            ["ActivityStateSuccessBorderBrush"] = variant.ActivityStateSuccessBorder,
+            ["ActivityStateWarningSurfaceBrush"] = variant.ActivityStateWarningSurface,
+            ["ActivityStateWarningBorderBrush"] = variant.ActivityStateWarningBorder,
+            ["ActivityStateDangerSurfaceBrush"] = variant.ActivityStateDangerSurface,
+            ["ActivityStateDangerBorderBrush"] = variant.ActivityStateDangerBorder,
+            ["UsageTrackBrush"] = variant.UsageTrack,
+            ["UsageUnavailableBrush"] = variant.UsageUnavailable,
+            ["UsageWashBrush"] = variant.UsageWash,
+            ["UsageCreditsTrackBrush"] = variant.UsageCreditsTrack,
+            ["UsageCutoutBrush"] = variant.UsageCutout,
+            ["IconCategoryWorkspaceBrush"] = variant.IconCategoryWorkspace,
+            ["IconCategoryCodeBrush"] = variant.IconCategoryCode,
+            ["IconCategoryExecutionBrush"] = variant.IconCategoryExecution,
+            ["IconCategoryAiBrush"] = variant.IconCategoryAi,
+            ["IconCategoryGitBrush"] = variant.IconCategoryGit,
+            ["IconCategoryDangerBrush"] = variant.IconCategoryDanger,
+            ["BrandCodexBrush"] = variant.BrandCodex,
+            ["BrandClaudeBrush"] = variant.BrandClaude,
+            ["BrandGeminiBrush"] = variant.BrandGemini,
+            ["BrandAcpBrush"] = variant.BrandAcp,
+        };
+
+        if (overrides is not null)
+        {
+            foreach (var pair in overrides)
+            {
+                if (_knownBrushKeys.Contains(pair.Key) && CustomThemePalette.IsValidHexColor(pair.Value))
+                {
+                    tokens[pair.Key] = pair.Value.Trim().ToUpperInvariant();
+                }
+            }
+        }
+
+        return tokens;
     }
 }

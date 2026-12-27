@@ -20,4 +20,6 @@ public enum AppearancePalette
     WarmPaper = 4,
 
     TokyoNight = 5,
+
+    Custom = 6,
 }

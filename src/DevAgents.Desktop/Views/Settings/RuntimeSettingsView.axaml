@@ -102,25 +102,27 @@
                         <StackPanel x:Name="GeneralPanel" Spacing="18">
                             <StackPanel Spacing="8">
                                 <TextBlock x:Name="AppearanceHeading" Text="{DynamicResource Loc.Appearance.Title}" Classes="section" />
-                                <StackPanel Spacing="10" IsEnabled="{Binding !IsAppearanceBusy}">
-                                    <views:SettingRow Label="{DynamicResource Loc.Appearance.Language}"
-                                                      Description="{DynamicResource Loc.Appearance.LanguageDescription}"
-                                                      EditorWidth="210">
-                                        <views:SettingRow.Editor>
-                                            <ComboBox x:Name="LanguageSelector" ItemsSource="{Binding LanguageOptions}"
-                                                      SelectedItem="{Binding SelectedLanguage}" HorizontalAlignment="Stretch"
-                                                      AutomationProperties.Name="{DynamicResource Loc.Appearance.Language}" />
-                                        </views:SettingRow.Editor>
-                                    </views:SettingRow>
-                                    <views:SettingRow Label="{DynamicResource Loc.Appearance.Theme}"
-                                                      Description="{DynamicResource Loc.Appearance.ThemeDescription}"
-                                                      EditorWidth="210">
-                                        <views:SettingRow.Editor>
-                                            <ComboBox x:Name="ThemeSelector" ItemsSource="{Binding ThemeOptions}"
-                                                      SelectedItem="{Binding SelectedTheme}" HorizontalAlignment="Stretch"
-                                                      AutomationProperties.Name="{DynamicResource Loc.Appearance.Theme}" />
-                                        </views:SettingRow.Editor>
-                                    </views:SettingRow>
+                                <StackPanel Spacing="10">
+                                    <StackPanel Spacing="10" IsEnabled="{Binding !IsAppearanceBusy}">
+                                        <views:SettingRow Label="{DynamicResource Loc.Appearance.Language}"
+                                                          Description="{DynamicResource Loc.Appearance.LanguageDescription}"
+                                                          EditorWidth="210">
+                                            <views:SettingRow.Editor>
+                                                <ComboBox x:Name="LanguageSelector" ItemsSource="{Binding LanguageOptions}"
+                                                          SelectedItem="{Binding SelectedLanguage}" HorizontalAlignment="Stretch"
+                                                          AutomationProperties.Name="{DynamicResource Loc.Appearance.Language}" />
+                                            </views:SettingRow.Editor>
+                                        </views:SettingRow>
+                                        <views:SettingRow Label="{DynamicResource Loc.Appearance.Theme}"
+                                                          Description="{DynamicResource Loc.Appearance.ThemeDescription}"
+                                                          EditorWidth="210">
+                                            <views:SettingRow.Editor>
+                                                <ComboBox x:Name="ThemeSelector" ItemsSource="{Binding ThemeOptions}"
+                                                          SelectedItem="{Binding SelectedTheme}" HorizontalAlignment="Stretch"
+                                                          AutomationProperties.Name="{DynamicResource Loc.Appearance.Theme}" />
+                                            </views:SettingRow.Editor>
+                                        </views:SettingRow>
+                                    </StackPanel>
                                     <StackPanel Spacing="8" Margin="0,4,0,0">
                                         <StackPanel Spacing="2">
                                             <TextBlock Text="{DynamicResource Loc.Appearance.Palette}" FontWeight="SemiBold" />
@@ -178,6 +180,193 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </StackPanel>
+                                    <Border x:Name="CustomThemeEditorPanel"
+                                            Classes="panel"
+                                            Padding="14"
+                                            Margin="0,2,0,0"
+                                            IsVisible="{Binding IsCustomPaletteSelected}">
+                                        <StackPanel Spacing="12">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                <TextBlock Text="{DynamicResource Loc.Appearance.CustomThemeTitle}"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                                <Border Grid.Column="1" Classes="viewToggleGroup" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal" Spacing="2">
+                                                        <Button x:Name="CustomEditLightButton"
+                                                                Classes="viewOption"
+                                                                Classes.active="{Binding IsEditingCustomLight}"
+                                                                Padding="8,3" CornerRadius="5"
+                                                                Command="{Binding SetCustomEditingVariantCommand}"
+                                                                CommandParameter="{x:False}">
+                                                            <TextBlock Text="{DynamicResource Loc.Appearance.ThemeLight}" FontSize="11.5" />
+                                                        </Button>
+                                                        <Button x:Name="CustomEditDarkButton"
+                                                                Classes="viewOption"
+                                                                Classes.active="{Binding IsEditingCustomDark}"
+                                                                Padding="8,3" CornerRadius="5"
+                                                                Command="{Binding SetCustomEditingVariantCommand}"
+                                                                CommandParameter="{x:True}">
+                                                            <TextBlock Text="{DynamicResource Loc.Appearance.ThemeDark}" FontSize="11.5" />
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Border>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <Button x:Name="ExportCustomThemeButton"
+                                                            Classes="breadcrumb"
+                                                            Padding="7,4"
+                                                            Click="ExportCustomThemeClicked">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <icons:MaterialIcon Kind="Export" Width="14" Height="14" />
+                                                            <TextBlock Text="{DynamicResource Loc.Appearance.CustomExport}" FontSize="11.5" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button x:Name="ImportCustomThemeButton"
+                                                            Classes="breadcrumb"
+                                                            Padding="7,4"
+                                                            Click="ImportCustomThemeClicked">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <icons:MaterialIcon Kind="Import" Width="14" Height="14" />
+                                                            <TextBlock Text="{DynamicResource Loc.Appearance.CustomImport}" FontSize="11.5" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                                <TextBlock Text="{DynamicResource Loc.Appearance.CustomBasePalette}"
+                                                           Classes="muted"
+                                                           VerticalAlignment="Center" />
+                                                <ComboBox Grid.Column="1"
+                                                          x:Name="CustomBasePaletteSelector"
+                                                          ItemsSource="{Binding CustomBasePaletteOptions}"
+                                                          SelectedItem="{Binding SelectedCustomBasePalette}"
+                                                          MinHeight="30"
+                                                          Padding="8,4"
+                                                          HorizontalAlignment="Stretch" />
+                                                <Button Grid.Column="2"
+                                                        x:Name="ResetCustomThemeButton"
+                                                        Classes="breadcrumb"
+                                                        Padding="8,4"
+                                                        Command="{Binding ResetCustomThemeCommand}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <icons:MaterialIcon Kind="Restore" Width="14" Height="14" />
+                                                        <TextBlock Text="{DynamicResource Loc.Appearance.CustomReset}" FontSize="11.5" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                            <ItemsControl ItemsSource="{Binding CustomColorGroups}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:CustomThemeColorGroup">
+                                                        <StackPanel Spacing="6" Margin="0,2,0,6">
+                                                            <TextBlock Text="{Binding Title}"
+                                                                       FontSize="12" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                            <ItemsControl ItemsSource="{Binding Items}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <UniformGrid Columns="2" />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="vm:CustomThemeColorItem">
+                                                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto"
+                                                                              ColumnSpacing="7"
+                                                                              Margin="0,0,10,6">
+                                                                            <Button Width="24" Height="24"
+                                                                                    Padding="0"
+                                                                                    MinWidth="0" MinHeight="0"
+                                                                                    CornerRadius="6"
+                                                                                    Background="{Binding SwatchBrush}"
+                                                                                    BorderBrush="{DynamicResource BorderOutlineBrush}"
+                                                                                    BorderThickness="1"
+                                                                                    AutomationProperties.Name="{Binding Label}">
+                                                                                <Button.Flyout>
+                                                                                    <controls:WorkspaceFlyout Placement="BottomEdgeAlignedLeft"
+                                                                                                              Closed="CustomColorFlyoutClosed">
+                                                                                        <StackPanel Width="240" Spacing="10">
+                                                                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                                                                <Border Width="22" Height="22" CornerRadius="5"
+                                                                                                        Background="{Binding SwatchBrush}"
+                                                                                                        BorderBrush="{DynamicResource BorderOutlineBrush}"
+                                                                                                        BorderThickness="1" />
+                                                                                                <TextBlock Grid.Column="1" Text="{Binding Label}"
+                                                                                                           FontWeight="SemiBold"
+                                                                                                           VerticalAlignment="Center"
+                                                                                                           TextTrimming="CharacterEllipsis" />
+                                                                                                <TextBlock Grid.Column="2" Text="{Binding HexText}"
+                                                                                                           FontSize="11.5"
+                                                                                                           FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                                                                           VerticalAlignment="Center" />
+                                                                                            </Grid>
+                                                                                            <StackPanel Spacing="4">
+                                                                                                <Grid ColumnDefinitions="56,*" ColumnSpacing="8">
+                                                                                                    <TextBlock Text="{DynamicResource Loc.Appearance.ColorHue}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                                                                                    <Slider Grid.Column="1" Minimum="0" Maximum="360" Value="{Binding Hue, Mode=TwoWay}" />
+                                                                                                </Grid>
+                                                                                                <Grid ColumnDefinitions="56,*" ColumnSpacing="8">
+                                                                                                    <TextBlock Text="{DynamicResource Loc.Appearance.ColorSaturation}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                                                                                    <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Saturation, Mode=TwoWay}" />
+                                                                                                </Grid>
+                                                                                                <Grid ColumnDefinitions="56,*" ColumnSpacing="8">
+                                                                                                    <TextBlock Text="{DynamicResource Loc.Appearance.ColorLightness}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                                                                                    <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding Lightness, Mode=TwoWay}" />
+                                                                                                </Grid>
+                                                                                            </StackPanel>
+                                                                                            <ItemsControl ItemsSource="{Binding QuickSwatchBrushes}">
+                                                                                                <ItemsControl.ItemsPanel>
+                                                                                                    <ItemsPanelTemplate>
+                                                                                                        <WrapPanel ItemSpacing="6" LineSpacing="6" />
+                                                                                                    </ItemsPanelTemplate>
+                                                                                                </ItemsControl.ItemsPanel>
+                                                                                                <ItemsControl.ItemTemplate>
+                                                                                                    <DataTemplate x:DataType="SolidColorBrush">
+                                                                                                        <Button Width="20" Height="20"
+                                                                                                                Padding="0" MinWidth="0" MinHeight="0"
+                                                                                                                CornerRadius="5"
+                                                                                                                Background="{Binding .}"
+                                                                                                                BorderBrush="{DynamicResource BorderOutlineBrush}"
+                                                                                                                BorderThickness="1"
+                                                                                                                Command="{Binding $parent[ItemsControl].((vm:CustomThemeColorItem)DataContext).ApplyQuickSwatchCommand}"
+                                                                                                                CommandParameter="{Binding .}" />
+                                                                                                    </DataTemplate>
+                                                                                                </ItemsControl.ItemTemplate>
+                                                                                            </ItemsControl>
+                                                                                        </StackPanel>
+                                                                                    </controls:WorkspaceFlyout>
+                                                                                </Button.Flyout>
+                                                                            </Button>
+                                                                            <TextBlock Grid.Column="1"
+                                                                                       Text="{Binding Label}"
+                                                                                       FontSize="12"
+                                                                                       TextTrimming="CharacterEllipsis"
+                                                                                       VerticalAlignment="Center" />
+                                                                            <TextBox Grid.Column="2"
+                                                                                     Text="{Binding HexText, Mode=TwoWay}"
+                                                                                     Width="84"
+                                                                                     MinHeight="28"
+                                                                                     Padding="6,3"
+                                                                                     FontSize="11.5"
+                                                                                     FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                     LostFocus="CustomColorHexLostFocus"
+                                                                                     KeyDown="CustomColorHexKeyDown" />
+                                                                            <Button Grid.Column="3"
+                                                                                    Classes="breadcrumb"
+                                                                                    Padding="3"
+                                                                                    IsVisible="{Binding IsOverridden}"
+                                                                                    ToolTip.Tip="{DynamicResource Loc.Appearance.CustomResetColor}"
+                                                                                    Command="{Binding ResetCommand}">
+                                                                                <icons:MaterialIcon Kind="Restore" Width="14" Height="14" />
+                                                                            </Button>
+                                                                        </Grid>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
                                     <controls:NoticeBanner Message="{Binding AppearanceStatus}" IconKind="InformationOutline" />
                                 </StackPanel>
                             </StackPanel>

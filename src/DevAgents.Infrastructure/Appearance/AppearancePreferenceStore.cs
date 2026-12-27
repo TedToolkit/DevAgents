@@ -58,7 +58,8 @@ public sealed class AppearancePreferenceStore(AppearancePreferenceStoreOptions o
     {
         if (Enum.IsDefined(preference.Language)
             && Enum.IsDefined(preference.Theme)
-            && Enum.IsDefined(preference.Palette))
+            && Enum.IsDefined(preference.Palette)
+            && CustomThemePalette.IsValid(preference.CustomTheme))
         {
             return;
         }

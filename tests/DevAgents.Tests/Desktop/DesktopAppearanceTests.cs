@@ -70,7 +70,7 @@ internal sealed class DesktopAppearanceTests
                     var paletteSelector = settings.FindControl<ItemsControl>("PaletteSelector")!;
                     await Assert.That(languageSelector.ItemCount).IsEqualTo(11);
                     await Assert.That(themeSelector.ItemCount).IsEqualTo(3);
-                    await Assert.That(paletteSelector.ItemCount).IsEqualTo(6);
+                    await Assert.That(paletteSelector.ItemCount).IsEqualTo(7);
                     await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
 
                     var generalPanel = settings.FindControl<Control>("GeneralPanel")!;
@@ -478,10 +478,13 @@ internal sealed class DesktopAppearanceTests
                 "BrandAcpBrush",
             ];
 
+            var builtInPalettes = Enum.GetValues<AppearancePalette>()
+                .Where(palette => palette != AppearancePalette.Custom)
+                .ToArray();
             var seenCanvasColors = new HashSet<Avalonia.Media.Color>();
             try
             {
-                foreach (var palette in Enum.GetValues<AppearancePalette>())
+                foreach (var palette in builtInPalettes)
                 {
                     app.RequestedThemeVariant = ThemeVariant.Light;
                     DesktopThemePalettes.Apply(app, palette);
@@ -519,7 +522,7 @@ internal sealed class DesktopAppearanceTests
                     }
                 }
 
-                if (seenCanvasColors.Count != Enum.GetValues<AppearancePalette>().Length)
+                if (seenCanvasColors.Count != builtInPalettes.Length)
                 {
                     throw new InvalidOperationException("Expected every built-in palette to define a distinct canvas color.");
                 }
@@ -533,6 +536,108 @@ internal sealed class DesktopAppearanceTests
 
             return Task.FromResult(true);
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task CustomThemePaletteOverridesExportImportAndResetWorkAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-custom-theme-{Guid.NewGuid():N}");
+        var path = Path.Combine(root, "appearance.json");
+        try
+        {
+            await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+            {
+                var store = new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path));
+                using var appearance = new AppearanceService(store, new AppearanceFixture());
+                using var runtime = new RuntimeFixture().CreateService();
+                var tools = new EngineeringToolsService(new StubPassenger());
+                using var workspaceFixture = new WorkspaceFixture();
+                var model = new WorkspaceViewModel(
+                    new DesktopChatFixture(),
+                    runtime,
+                    tools,
+                    workspaceFixture.Service,
+                    appearance);
+                var settings = new RuntimeSettingsView() { DataContext = model, };
+                var window = new Window() { Content = settings, };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                try
+                {
+                    model.SelectPaletteCommand.Execute(AppearancePalette.Custom);
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.IsCustomPaletteSelected).IsTrue();
+
+                    model.SetCustomEditingVariantCommand.Execute(false);
+                    var panelItem = model.CustomColorGroups
+                        .SelectMany(group => group.Items)
+                        .First(item => item.Key == "SurfacePanelBrush");
+                    panelItem.HexText = "#112233";
+                    panelItem.CommitHexText();
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+
+                    var app = Avalonia.Application.Current!;
+                    app.TryGetResource("SurfacePanelBrush", ThemeVariant.Light, out var lightPanel);
+                    await Assert.That(((Avalonia.Media.ISolidColorBrush)lightPanel!).Color)
+                        .IsEqualTo(Avalonia.Media.Color.Parse("#112233"));
+
+                    model.SetCustomEditingVariantCommand.Execute(true);
+                    var aiItem = model.CustomColorGroups
+                        .SelectMany(group => group.Items)
+                        .First(item => item.Key == "IconCategoryAiBrush");
+                    aiItem.HexText = "#AABBCC";
+                    aiItem.CommitHexText();
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+
+                    model.SelectedTheme = model.ThemeOptions[2];
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(ThemeBrushes.IconCategoryAi.Color)
+                        .IsEqualTo(Avalonia.Media.Color.Parse("#AABBCC"));
+
+                    var exportedJson = model.ExportCustomThemeJson();
+                    await Assert.That(exportedJson).Contains("#112233");
+                    await Assert.That(exportedJson).Contains("#AABBCC");
+
+                    model.ResetCustomThemeCommand.Execute(null);
+                    await Task.Delay(50).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(ThemeBrushes.IconCategoryAi.Color)
+                        .IsNotEqualTo(Avalonia.Media.Color.Parse("#AABBCC"));
+
+                    var invalidImported = await model.ImportCustomThemeJsonAsync("{\"basePalette\":\"Custom\"}").ConfigureAwait(true);
+                    await Assert.That(invalidImported).IsFalse();
+
+                    var imported = await model.ImportCustomThemeJsonAsync(exportedJson).ConfigureAwait(true);
+                    await Assert.That(imported).IsTrue();
+                    await Assert.That(ThemeBrushes.IconCategoryAi.Color)
+                        .IsEqualTo(Avalonia.Media.Color.Parse("#AABBCC"));
+
+                    await model.StopAsync().ConfigureAwait(true);
+                }
+                finally
+                {
+                    window.Close();
+                    Avalonia.Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+                    DesktopThemePalettes.Apply(Avalonia.Application.Current!, AppearancePalette.Slate);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                return true;
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
     }
 
     [Test]

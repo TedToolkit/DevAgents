@@ -283,7 +283,39 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public partial IReadOnlyList<AppearancePaletteOption> PaletteOptions { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCustomPaletteSelected))]
     public partial AppearancePalette SelectedPalette { get; set; } = AppearancePalette.Slate;
+
+    public bool IsCustomPaletteSelected
+    {
+        get
+        {
+            return SelectedPalette == AppearancePalette.Custom;
+        }
+    }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<LocalizedOption<AppearancePalette>> CustomBasePaletteOptions { get; set; } = [];
+
+    [ObservableProperty]
+    public partial LocalizedOption<AppearancePalette>? SelectedCustomBasePalette { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditingCustomLight))]
+    public partial bool IsEditingCustomDark { get; set; }
+
+    public bool IsEditingCustomLight
+    {
+        get
+        {
+            return !IsEditingCustomDark;
+        }
+    }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<CustomThemeColorGroup> CustomColorGroups { get; set; } = [];
+
+    private CustomThemePalette? _customTheme;
 
     [ObservableProperty]
     public partial bool IsAppearanceBusy { get; set; }
@@ -444,7 +476,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             _appearanceSave = SaveAppearancePreferenceAsync(
                 value.Value,
                 SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
-                SelectedPalette);
+                SelectedPalette,
+                _customTheme);
         }
     }
 
@@ -455,8 +488,25 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             _appearanceSave = SaveAppearancePreferenceAsync(
                 SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
                 value.Value,
-                SelectedPalette);
+                SelectedPalette,
+                _customTheme);
         }
+    }
+
+    partial void OnSelectedCustomBasePaletteChanged(LocalizedOption<AppearancePalette>? value)
+    {
+        if (_applyingAppearance || value is null || value.Value == AppearancePalette.Custom)
+        {
+            return;
+        }
+
+        var current = _customTheme ?? new CustomThemePalette();
+        _customTheme = current with { BasePalette = value.Value, };
+        _appearanceSave = SaveAppearancePreferenceAsync(
+            SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
+            SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
+            AppearancePalette.Custom,
+            _customTheme);
     }
 
     [RelayCommand]
@@ -467,10 +517,44 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (palette == AppearancePalette.Custom)
+        {
+            _customTheme ??= new(
+                SelectedPalette != AppearancePalette.Custom ? SelectedPalette : AppearancePalette.Slate);
+            IsEditingCustomDark = ResolveIsDark(SelectedTheme?.Value ?? _appearance.State.Preference.Theme);
+        }
+
         _appearanceSave = SaveAppearancePreferenceAsync(
             SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
             SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
-            palette);
+            palette,
+            _customTheme);
+    }
+
+    [RelayCommand]
+    private void SetCustomEditingVariant(bool isDark)
+    {
+        if (IsEditingCustomDark == isDark)
+        {
+            return;
+        }
+
+        IsEditingCustomDark = isDark;
+        RebuildCustomColorGroups();
+    }
+
+    [RelayCommand]
+    private void ResetCustomTheme()
+    {
+        var current = _customTheme ?? new();
+        _customTheme = IsEditingCustomDark
+            ? current with { Dark = null, }
+            : current with { Light = null, };
+        _appearanceSave = SaveAppearancePreferenceAsync(
+            SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
+            SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
+            AppearancePalette.Custom,
+            _customTheme);
     }
 
     public async Task MonitorAsync(CancellationToken cancellationToken)
@@ -618,11 +702,26 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             ThemeOptions = themes;
             SelectedTheme = themes.FirstOrDefault(item => item.Value == state.Preference.Theme);
 
-            var isDark = state.Preference.Theme == AppearanceTheme.Dark
-                || (state.Preference.Theme == AppearanceTheme.System
-                    && Avalonia.Application.Current?.ActualThemeVariant == ThemeVariant.Dark);
-            PaletteOptions = BuildPaletteOptions(state.Preference.Palette, isDark);
+            _customTheme = state.Preference.CustomTheme;
+            var isDark = ResolveIsDark(state.Preference.Theme);
+            PaletteOptions = BuildPaletteOptions(state.Preference.Palette, isDark, _customTheme);
             SelectedPalette = state.Preference.Palette;
+
+            var basePalettes = new LocalizedOption<AppearancePalette>[]
+            {
+                new(AppearancePalette.Slate, Localization.Appearance.PaletteSlate),
+                new(AppearancePalette.Neutral, Localization.Appearance.PaletteNeutral),
+                new(AppearancePalette.Catppuccin, Localization.Appearance.PaletteCatppuccin),
+                new(AppearancePalette.Nord, Localization.Appearance.PaletteNord),
+                new(AppearancePalette.WarmPaper, Localization.Appearance.PaletteWarmPaper),
+                new(AppearancePalette.TokyoNight, Localization.Appearance.PaletteTokyoNight),
+            };
+            CustomBasePaletteOptions = basePalettes;
+            var basePalette = _customTheme?.BasePalette is { } configured && configured != AppearancePalette.Custom
+                ? configured
+                : AppearancePalette.Slate;
+            SelectedCustomBasePalette = basePalettes.FirstOrDefault(item => item.Value == basePalette);
+            RebuildCustomColorGroups();
 
             AppearanceStatus = LocalizeAppearanceError(state.PreferenceError);
         }
@@ -664,7 +763,49 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         };
     }
 
-    private static AppearancePaletteOption[] BuildPaletteOptions(AppearancePalette selected, bool isDark)
+    public string ExportCustomThemeJson()
+    {
+        return DesktopThemePalettes.ExportCustomThemeJson(SelectedPalette, _customTheme);
+    }
+
+    public async Task<bool> ImportCustomThemeJsonAsync(string json)
+    {
+        if (!DesktopThemePalettes.TryImportCustomThemeJson(json, out var imported, out var error) || imported is null)
+        {
+            AppearanceStatus = Localization.Appearance.CustomImportInvalid.Replace(
+                "{0}",
+                error ?? "Invalid JSON",
+                StringComparison.Ordinal);
+            return false;
+        }
+
+        _customTheme = imported;
+        await SaveAppearancePreferenceAsync(
+                SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
+                SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
+                AppearancePalette.Custom,
+                _customTheme)
+            .ConfigureAwait(true);
+        AppearanceStatus = Localization.Appearance.CustomImportSuccess;
+        return true;
+    }
+
+    public void ReportCustomThemeExported()
+    {
+        AppearanceStatus = Localization.Appearance.CustomExportSuccess;
+    }
+
+    private static bool ResolveIsDark(AppearanceTheme theme)
+    {
+        return theme == AppearanceTheme.Dark
+            || (theme == AppearanceTheme.System
+                && Avalonia.Application.Current?.ActualThemeVariant == ThemeVariant.Dark);
+    }
+
+    private static AppearancePaletteOption[] BuildPaletteOptions(
+        AppearancePalette selected,
+        bool isDark,
+        CustomThemePalette? customTheme)
     {
         return new AppearancePaletteOption[]
         {
@@ -674,11 +815,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             CreateOption(AppearancePalette.Nord, Localization.Appearance.PaletteNord),
             CreateOption(AppearancePalette.WarmPaper, Localization.Appearance.PaletteWarmPaper),
             CreateOption(AppearancePalette.TokyoNight, Localization.Appearance.PaletteTokyoNight),
+            CreateOption(AppearancePalette.Custom, Localization.Appearance.PaletteCustom),
         };
 
         AppearancePaletteOption CreateOption(AppearancePalette palette, string label)
         {
-            var preview = DesktopThemePalettes.GetPreview(palette, isDark);
+            var preview = DesktopThemePalettes.GetPreview(palette, isDark, customTheme);
             return new(
                 palette,
                 label,
@@ -693,16 +835,113 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void RebuildCustomColorGroups()
+    {
+        var basePalette = _customTheme?.BasePalette is { } configured && configured != AppearancePalette.Custom
+            ? configured
+            : AppearancePalette.Slate;
+        var baseTokens = DesktopThemePalettes.ResolveTokens(basePalette, IsEditingCustomDark);
+        var activeTokens = DesktopThemePalettes.ResolveTokens(AppearancePalette.Custom, IsEditingCustomDark, _customTheme);
+
+        CustomColorGroups =
+        [
+            new(Localization.Appearance.CustomGroupSurfaces,
+                [
+                    CreateColorItem("SurfaceCanvasBrush", Localization.Appearance.ColorCanvas),
+                    CreateColorItem("SurfacePanelBrush", Localization.Appearance.ColorPanel),
+                    CreateColorItem("SurfaceRaisedBrush", Localization.Appearance.ColorRaised),
+                    CreateColorItem("BorderOutlineBrush", Localization.Appearance.ColorBorder),
+                    CreateColorItem("TextPrimaryBrush", Localization.Appearance.ColorText),
+                ]),
+            new(Localization.Appearance.CustomGroupAccents,
+                [
+                    CreateColorItem("ActionPrimaryBrush", Localization.Appearance.ColorPrimary),
+                    CreateColorItem("LinkBrush", Localization.Appearance.ColorLink),
+                    CreateColorItem("StatusInfoBrush", Localization.Appearance.ColorStatusInfo),
+                    CreateColorItem("StatusSuccessBrush", Localization.Appearance.ColorStatusSuccess),
+                    CreateColorItem("StatusWarningBrush", Localization.Appearance.ColorStatusWarning),
+                    CreateColorItem("StatusDangerBrush", Localization.Appearance.ColorStatusDanger),
+                ]),
+            new(Localization.Appearance.CustomGroupIcons,
+                [
+                    CreateColorItem("IconCategoryWorkspaceBrush", Localization.Appearance.ColorIconWorkspace),
+                    CreateColorItem("IconCategoryCodeBrush", Localization.Appearance.ColorIconCode),
+                    CreateColorItem("IconCategoryExecutionBrush", Localization.Appearance.ColorIconExecution),
+                    CreateColorItem("IconCategoryAiBrush", Localization.Appearance.ColorIconAi),
+                    CreateColorItem("IconCategoryGitBrush", Localization.Appearance.ColorIconGit),
+                    CreateColorItem("IconCategoryDangerBrush", Localization.Appearance.ColorIconDanger),
+                ]),
+            new(Localization.Appearance.CustomGroupBrands,
+                [
+                    CreateColorItem("BrandCodexBrush", Localization.Agents.Codex),
+                    CreateColorItem("BrandClaudeBrush", "Claude"),
+                    CreateColorItem("BrandGeminiBrush", Localization.Agents.Gemini),
+                    CreateColorItem("BrandAcpBrush", Localization.Agents.Acp),
+                ]),
+        ];
+
+        CustomThemeColorItem CreateColorItem(string key, string label)
+        {
+            return new(key, label, baseTokens[key], activeTokens[key], ApplyCustomColorOverride);
+        }
+    }
+
+    private void ApplyCustomColorOverride(string key, string? hex, bool persist)
+    {
+        var current = _customTheme ?? new(
+            SelectedCustomBasePalette?.Value ?? AppearancePalette.Slate);
+        var source = IsEditingCustomDark ? current.Dark : current.Light;
+        var updated = source is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : new Dictionary<string, string>(source, StringComparer.Ordinal);
+
+        if (string.IsNullOrWhiteSpace(hex))
+        {
+            updated.Remove(key);
+        }
+        else
+        {
+            updated[key] = hex;
+        }
+
+        var normalized = updated.Count == 0 ? null : updated;
+        _customTheme = IsEditingCustomDark
+            ? current with { Dark = normalized, }
+            : current with { Light = normalized, };
+
+        if (Avalonia.Application.Current is { } app)
+        {
+            DesktopThemePalettes.Apply(app, AppearancePalette.Custom, _customTheme);
+        }
+
+        PaletteOptions = BuildPaletteOptions(
+            SelectedPalette,
+            ResolveIsDark(SelectedTheme?.Value ?? _appearance.State.Preference.Theme),
+            _customTheme);
+
+        if (!persist)
+        {
+            return;
+        }
+
+        _appearanceSave = SaveAppearancePreferenceAsync(
+            SelectedLanguage?.Value ?? _appearance.State.Preference.Language,
+            SelectedTheme?.Value ?? _appearance.State.Preference.Theme,
+            AppearancePalette.Custom,
+            _customTheme);
+    }
+
     private async Task SaveAppearancePreferenceAsync(
         AppearanceLanguage language,
         AppearanceTheme theme,
-        AppearancePalette palette)
+        AppearancePalette palette,
+        CustomThemePalette? customTheme)
     {
         IsAppearanceBusy = true;
         try
         {
             var state = await _appearance.SetPreferenceAsync(
-                    new AppearancePreference(language, theme, palette),
+                    new AppearancePreference(language, theme, palette, customTheme),
                     CancellationToken.None)
                 .ConfigureAwait(true);
             ApplyAppearanceState(state);

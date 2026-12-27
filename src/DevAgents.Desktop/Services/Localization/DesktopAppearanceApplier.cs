@@ -57,6 +57,6 @@ internal static class DesktopAppearanceApplier
             application.RequestedThemeVariant = variant;
         }
 
-        DesktopThemePalettes.Apply(application, state.Preference.Palette);
+        DesktopThemePalettes.Apply(application, state.Preference.Palette, state.Preference.CustomTheme);
     }
 }

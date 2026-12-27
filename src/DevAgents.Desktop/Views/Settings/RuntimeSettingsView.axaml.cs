@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -276,5 +277,107 @@ internal sealed partial class RuntimeSettingsView : UserControl
         }
 
         await viewModel.SetProfileCreditsOverageAsync(item.ProfileId, isChecked).ConfigureAwait(true);
+    }
+
+    private void CustomColorHexLostFocus(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not TextBox { DataContext: CustomThemeColorItem item, })
+        {
+            return;
+        }
+
+        item.CommitHexText();
+    }
+
+    private void CustomColorHexKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || sender is not TextBox { DataContext: CustomThemeColorItem item, })
+        {
+            return;
+        }
+
+        item.CommitHexText();
+        args.Handled = true;
+    }
+
+    private void CustomColorFlyoutClosed(object? sender, EventArgs args)
+    {
+        if (sender is not Flyout { Target.DataContext: CustomThemeColorItem item, })
+        {
+            return;
+        }
+
+        item.CommitPending();
+    }
+
+    private async void ExportCustomThemeClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanSave: true, } storage)
+        {
+            return;
+        }
+
+        var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions()
+        {
+            Title = Localization.Appearance.CustomExport,
+            SuggestedFileName = "devagents-theme.json",
+            DefaultExtension = "json",
+            FileTypeChoices =
+            [
+                new FilePickerFileType("JSON") { Patterns = ["*.json",], },
+            ],
+        }).ConfigureAwait(true);
+        if (file is null)
+        {
+            return;
+        }
+
+        var json = viewModel.ExportCustomThemeJson();
+        var stream = await file.OpenWriteAsync().ConfigureAwait(true);
+        await using (stream.ConfigureAwait(true))
+        {
+            var writer = new StreamWriter(stream);
+            await using (writer.ConfigureAwait(true))
+            {
+                await writer.WriteAsync(json).ConfigureAwait(true);
+                await writer.FlushAsync().ConfigureAwait(true);
+            }
+        }
+
+        viewModel.ReportCustomThemeExported();
+    }
+
+    private async void ImportCustomThemeClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true, } storage)
+        {
+            return;
+        }
+
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions()
+        {
+            Title = Localization.Appearance.CustomImport,
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("JSON") { Patterns = ["*.json",], },
+            ],
+        }).ConfigureAwait(true);
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        var stream = await files[0].OpenReadAsync().ConfigureAwait(true);
+        string json;
+        await using (stream.ConfigureAwait(true))
+        {
+            using var reader = new StreamReader(stream);
+            json = await reader.ReadToEndAsync().ConfigureAwait(true);
+        }
+
+        await viewModel.ImportCustomThemeJsonAsync(json).ConfigureAwait(true);
     }
 }

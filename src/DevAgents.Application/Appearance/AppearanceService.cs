@@ -66,7 +66,8 @@ public sealed class AppearanceService : IAppearanceService, IDisposable
         {
             if (!Enum.IsDefined(preference.Language)
                 || !Enum.IsDefined(preference.Theme)
-                || !Enum.IsDefined(preference.Palette))
+                || !Enum.IsDefined(preference.Palette)
+                || !CustomThemePalette.IsValid(preference.CustomTheme))
             {
                 return Publish(CreateState(_state.Preference, "The selected appearance preference is invalid."));
             }
