@@ -1,0 +1,332 @@
+// -----------------------------------------------------------------------
+// <copyright file="AcpRuntimeTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+using DevAgents.Application.Agents;
+using DevAgents.Application.Authorization;
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.EngineeringTools;
+using DevAgents.Application.Runtimes;
+using DevAgents.Infrastructure.Agents;
+
+namespace DevAgents.Tests;
+
+internal sealed class AcpRuntimeTests
+{
+    [Test]
+    public async Task PermissionEvaluatorEnforcesReadOnlyAndWorktreeConfinementAsync()
+    {
+        var worktree = Path.Combine(Path.GetTempPath(), $"acp-wt-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(worktree);
+        try
+        {
+            using var readDoc = JsonDocument.Parse($$"""
+                {
+                  "toolCall": {
+                    "kind": "read",
+                    "title": "Read README",
+                    "locations": [{ "path": "{{worktree.Replace("\\", "\\\\", StringComparison.Ordinal)}}\\README.md" }]
+                  },
+                  "options": [
+                    { "optionId": "allow", "kind": "allow_once" },
+                    { "optionId": "deny", "kind": "reject_once" }
+                  ]
+                }
+                """);
+            var readDecision = AcpPermissionEvaluator.Evaluate(
+                writable: false,
+                AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode,
+                worktree,
+                readDoc.RootElement);
+            await Assert.That(readDecision.Allowed).IsTrue();
+            await Assert.That(readDecision.Response.Outcome.OptionId).IsEqualTo("allow");
+
+            using var editDoc = JsonDocument.Parse($$"""
+                {
+                  "toolCall": {
+                    "kind": "edit",
+                    "title": "Edit file",
+                    "locations": [{ "path": "{{worktree.Replace("\\", "\\\\", StringComparison.Ordinal)}}\\Program.cs" }]
+                  },
+                  "options": [
+                    { "optionId": "allow", "kind": "allow_once" },
+                    { "optionId": "deny", "kind": "reject_once" }
+                  ]
+                }
+                """);
+            var readOnlyEdit = AcpPermissionEvaluator.Evaluate(
+                writable: false,
+                AgentEffect.ReadRepositoryRevision,
+                worktree,
+                editDoc.RootElement);
+            await Assert.That(readOnlyEdit.Allowed).IsFalse();
+            await Assert.That(readOnlyEdit.Response.Outcome.OptionId).IsEqualTo("deny");
+
+            var writableEdit = AcpPermissionEvaluator.Evaluate(
+                writable: true,
+                AgentEffect.WriteWorktreeCode | AgentEffect.RunVerificationScript,
+                worktree,
+                editDoc.RootElement);
+            await Assert.That(writableEdit.Allowed).IsTrue();
+            await Assert.That(writableEdit.Response.Outcome.OptionId).IsEqualTo("allow");
+
+            var escapedPath = Path.GetFullPath(Path.Combine(worktree, "..", "outside.txt"))
+                .Replace("\\", "\\\\", StringComparison.Ordinal);
+            using var escapeDoc = JsonDocument.Parse($$"""
+                {
+                  "toolCall": {
+                    "kind": "edit",
+                    "title": "Escape worktree",
+                    "locations": [{ "path": "{{escapedPath}}" }]
+                  },
+                  "options": [
+                    { "optionId": "allow", "kind": "allow_once" },
+                    { "optionId": "deny", "kind": "reject_once" }
+                  ]
+                }
+                """);
+            var escapeDecision = AcpPermissionEvaluator.Evaluate(
+                writable: true,
+                AgentEffect.WriteWorktreeCode,
+                worktree,
+                escapeDoc.RootElement);
+            await Assert.That(escapeDecision.Allowed).IsFalse();
+            await Assert.That(escapeDecision.Response.Outcome.OptionId).IsEqualTo("deny");
+        }
+        finally
+        {
+            if (Directory.Exists(worktree))
+            {
+                Directory.Delete(worktree, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task SchemaValidatorParsesFencedAndRejectsMissingRequiredFieldsAsync()
+    {
+        using var schemaDoc = JsonDocument.Parse("""
+            {
+              "type": "object",
+              "required": ["summary", "approved"]
+            }
+            """);
+
+        const string fenced = "```json\n{\"summary\":\"Ready\",\"approved\":true}\n```";
+        var valid = AcpSchemaValidator.TryExtractAndValidateJson(
+            fenced, schemaDoc.RootElement, out var normalized, out var validError);
+        await Assert.That(valid).IsTrue();
+        await Assert.That(validError).IsNull();
+        await Assert.That(normalized).Contains("\"summary\":\"Ready\"");
+
+        const string missingField = "{\"summary\":\"Incomplete\"}";
+        var invalid = AcpSchemaValidator.TryExtractAndValidateJson(
+            missingField, schemaDoc.RootElement, out _, out var missingError);
+        await Assert.That(invalid).IsFalse();
+        await Assert.That(missingError!).Contains("approved");
+    }
+
+    [Test]
+    public async Task AcpRuntimeInspectsAndRunsScopedStagesOverStdioAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"acp-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var scriptPath = Path.Combine(tempDir, "fake-acp.ps1");
+        await File.WriteAllTextAsync(scriptPath, """
+            $ErrorActionPreference = 'Stop'
+            $hasToken = -not [string]::IsNullOrEmpty($env:GITHUB_TOKEN)
+            while ($null -ne ($line = [Console]::In.ReadLine())) {
+                if ([string]::IsNullOrWhiteSpace($line)) { continue }
+                $msg = $line | ConvertFrom-Json
+                switch ($msg.method) {
+                    'initialize' {
+                        $resp = @{
+                            jsonrpc = '2.0'
+                            id = $msg.id
+                            result = @{
+                                protocolVersion = 1
+                                agentInfo = @{ name = 'pi-acp-fixture'; version = '0.1.0' }
+                                agentCapabilities = @{
+                                    loadSession = $true
+                                    mcpCapabilities = @{ stdio = $true }
+                                }
+                            }
+                        } | ConvertTo-Json -Depth 8 -Compress
+                        [Console]::Out.WriteLine($resp)
+                        [Console]::Out.Flush()
+                    }
+                    'session/new' {
+                        $resp = @{
+                            jsonrpc = '2.0'
+                            id = $msg.id
+                            result = @{
+                                sessionId = 'acp-session-1'
+                                models = @{
+                                    currentModelId = 'pi-default'
+                                    availableModels = @(
+                                        @{ modelId = 'pi-default'; name = 'Pi Default' }
+                                    )
+                                }
+                            }
+                        } | ConvertTo-Json -Depth 8 -Compress
+                        [Console]::Out.WriteLine($resp)
+                        [Console]::Out.Flush()
+                    }
+                    'session/set_model' {
+                        $resp = @{
+                            jsonrpc = '2.0'
+                            id = $msg.id
+                            result = @{}
+                        } | ConvertTo-Json -Depth 4 -Compress
+                        [Console]::Out.WriteLine($resp)
+                        [Console]::Out.Flush()
+                    }
+                    'session/prompt' {
+                        $promptText = $msg.params.prompt[0].text
+                        $isWrite = $promptText -like '*WRITE*'
+                        $kind = if ($isWrite) { 'edit' } else { 'edit' }
+                        $permReq = @{
+                            jsonrpc = '2.0'
+                            id = 9001
+                            method = 'session/request_permission'
+                            params = @{
+                                sessionId = 'acp-session-1'
+                                toolCall = @{
+                                    kind = $kind
+                                    title = 'Modify source'
+                                    locations = @(@{ path = 'src/App.cs' })
+                                }
+                                options = @(
+                                    @{ optionId = 'allow_once'; kind = 'allow_once' }
+                                    @{ optionId = 'reject_once'; kind = 'reject_once' }
+                                )
+                            }
+                        } | ConvertTo-Json -Depth 8 -Compress
+                        [Console]::Out.WriteLine($permReq)
+                        [Console]::Out.Flush()
+                        $permReplyLine = [Console]::In.ReadLine()
+                        $permReply = $permReplyLine | ConvertFrom-Json
+                        $outcomeId = $permReply.result.outcome.optionId
+                        $payload = ('{"hasToken":' + $hasToken.ToString().ToLowerInvariant() + ',"permission":"' + $outcomeId + '"}')
+                        $updateMsg = @{
+                            jsonrpc = '2.0'
+                            method = 'session/update'
+                            params = @{
+                                sessionId = 'acp-session-1'
+                                update = @{
+                                    sessionUpdate = 'agent_message_chunk'
+                                    content = @{ type = 'text'; text = $payload }
+                                }
+                            }
+                        } | ConvertTo-Json -Depth 8 -Compress
+                        [Console]::Out.WriteLine($updateMsg)
+                        $promptResp = @{
+                            jsonrpc = '2.0'
+                            id = $msg.id
+                            result = @{ stopReason = 'end_turn' }
+                        } | ConvertTo-Json -Depth 6 -Compress
+                        [Console]::Out.WriteLine($promptResp)
+                        [Console]::Out.Flush()
+                    }
+                    default {
+                        if ($null -ne $msg.id) {
+                            $errResp = @{
+                                jsonrpc = '2.0'
+                                id = $msg.id
+                                error = @{ code = -32601; message = "Method not found" }
+                            } | ConvertTo-Json -Depth 4 -Compress
+                            [Console]::Out.WriteLine($errResp)
+                            [Console]::Out.Flush()
+                        }
+                    }
+                }
+            }
+            """).ConfigureAwait(false);
+
+        var previousToken = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
+        Environment.SetEnvironmentVariable("GITHUB_TOKEN", "ghp_secret_must_be_scrubbed");
+        try
+        {
+            var profile = new RuntimeAccountProfile(
+                Guid.NewGuid(),
+                RuntimeKind.Acp,
+                BillingMode: RuntimeBillingMode.UserManaged,
+                DisplayName: "Pi",
+                Executable: "pwsh",
+                Arguments: ["-NoProfile", "-NonInteractive", "-File", scriptPath,],
+                UserManagedBillingAcknowledged: true);
+            var runtime = new AcpAgentRuntime(
+                new AcpRuntimeOptions(),
+                new RuntimeTestClock(RuntimeFixture.ObservedAt),
+                new StubPassenger());
+
+            using var runTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var snapshot = await runtime.InspectAsync(profile, tempDir, null, runTimeout.Token)
+                .ConfigureAwait(false);
+            await Assert.That(snapshot.Connection).IsEqualTo(RuntimeConnection.Connected);
+            await Assert.That(snapshot.AccountName).IsEqualTo("Pi");
+            await Assert.That(snapshot.Plan).IsEqualTo("pi-acp-fixture 0.1.0");
+            await Assert.That(snapshot.Models.Count).IsEqualTo(1);
+            await Assert.That(snapshot.Models[0].Id).IsEqualTo("pi-default");
+            await Assert.That(snapshot.EffectiveCapabilities.SupportsQuotaTelemetry).IsFalse();
+            await Assert.That(snapshot.EffectiveCapabilities.SupportsNativeMcp).IsTrue();
+
+            using var schemaDoc = JsonDocument.Parse("""{"type":"object","required":["hasToken","permission"]}""");
+            var events = new List<AgentRunEvent>();
+            var progress = new SynchronousProgress<AgentRunEvent>(events.Add);
+
+            var readOnlyRequest = new AgentRunRequest(
+                tempDir,
+                "Analyze repo",
+                new RuntimePreference(RuntimeKind.Acp, "pi-default", SelectedProfileId: profile.Id),
+                $"acp:{profile.Id:N}",
+                IsInteractive: false,
+                OutputSchema: schemaDoc.RootElement.Clone(),
+                AllowedEffects: AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode,
+                Profile: profile);
+            var readOnlyResult = await runtime.RunReadOnlyAsync(readOnlyRequest, progress, runTimeout.Token)
+                .ConfigureAwait(false);
+            await Assert.That(readOnlyResult.Status).IsEqualTo(AgentRunStatus.Completed);
+            await Assert.That(readOnlyResult.FinalResponse).IsEqualTo("{\"hasToken\":false,\"permission\":\"reject_once\"}");
+            await Assert.That(events.Any(evt => evt.Text is not null)).IsTrue();
+
+            var writableRequest = readOnlyRequest with
+            {
+                Prompt = "WRITE change",
+                AllowedEffects = AgentEffect.WriteWorktreeCode | AgentEffect.RunVerificationScript,
+            };
+            var writableResult = await runtime.RunWritableAsync(writableRequest, null, runTimeout.Token)
+                .ConfigureAwait(false);
+            await Assert.That(writableResult.Status).IsEqualTo(AgentRunStatus.Completed);
+            await Assert.That(writableResult.FinalResponse).IsEqualTo("{\"hasToken\":false,\"permission\":\"allow_once\"}");
+
+            var missingSnapshot = await runtime.InspectAsync(
+                profile with { Executable = "nonexistent-acp-binary-xyz", },
+                tempDir,
+                null,
+                CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(missingSnapshot.Connection).IsEqualTo(RuntimeConnection.MissingRuntime);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GITHUB_TOKEN", previousToken);
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
+    }
+}
