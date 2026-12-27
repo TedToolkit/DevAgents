@@ -299,7 +299,14 @@ internal sealed class AcpRuntimeTests
             Environment.SetEnvironmentVariable("GITHUB_TOKEN", previousToken);
             if (Directory.Exists(tempDir))
             {
-                Directory.Delete(tempDir, true);
+                try
+                {
+                    Directory.Delete(tempDir, true);
+                }
+                catch (IOException)
+                {
+                    // Best-effort temp directory cleanup if Windows AV/process handle lingers briefly.
+                }
             }
         }
     }

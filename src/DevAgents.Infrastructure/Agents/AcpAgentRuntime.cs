@@ -604,6 +604,7 @@ public sealed class AcpAgentRuntime(
             if (!process.HasExited)
             {
                 process.Kill(entireProcessTree: true);
+                process.WaitForExit(1000);
             }
         }
         catch (InvalidOperationException)
