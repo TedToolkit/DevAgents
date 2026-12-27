@@ -48,6 +48,11 @@ internal sealed partial class RuntimeSettingsView : UserControl
         SelectSection(RuntimeSettingsSection.Ai);
     }
 
+    public void SelectAgents()
+    {
+        SelectSection(RuntimeSettingsSection.Agents);
+    }
+
     public void SelectConnections()
     {
         SelectSection(RuntimeSettingsSection.Connections);
@@ -64,6 +69,7 @@ internal sealed partial class RuntimeSettingsView : UserControl
         {
             RuntimeSettingsSection.Shortcuts => ((Control)ShortcutsPanel, ShortcutsNavButton),
             RuntimeSettingsSection.Ai => (AiPanel, AiNavButton),
+            RuntimeSettingsSection.Agents => (AgentsPanel, AgentsNavButton),
             RuntimeSettingsSection.Connections => (ConnectionsPanel, ConnectionsNavButton),
             _ => (GeneralPanel, GeneralNavButton),
         };
@@ -117,11 +123,13 @@ internal sealed partial class RuntimeSettingsView : UserControl
         GeneralPanel.IsVisible = ReferenceEquals(panel, GeneralPanel);
         ShortcutsPanel.IsVisible = ReferenceEquals(panel, ShortcutsPanel);
         AiPanel.IsVisible = ReferenceEquals(panel, AiPanel);
+        AgentsPanel.IsVisible = ReferenceEquals(panel, AgentsPanel);
         ConnectionsPanel.IsVisible = ReferenceEquals(panel, ConnectionsPanel);
 
         GeneralNavButton.Classes.Set("active", ReferenceEquals(activeNav, GeneralNavButton));
         ShortcutsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ShortcutsNavButton));
         AiNavButton.Classes.Set("active", ReferenceEquals(activeNav, AiNavButton));
+        AgentsNavButton.Classes.Set("active", ReferenceEquals(activeNav, AgentsNavButton));
         ConnectionsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ConnectionsNavButton));
     }
 
@@ -138,6 +146,11 @@ internal sealed partial class RuntimeSettingsView : UserControl
     private void AiNavClicked(object? sender, RoutedEventArgs args)
     {
         SelectAi();
+    }
+
+    private void AgentsNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectAgents();
     }
 
     private void ConnectionsNavClicked(object? sender, RoutedEventArgs args)
@@ -239,5 +252,17 @@ internal sealed partial class RuntimeSettingsView : UserControl
         }
 
         await viewModel.RemoveAiProfileAsync(item.ProfileId).ConfigureAwait(true);
+    }
+
+    private async void ProfileCreditsOverageChanged(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || sender is not ToggleSwitch { DataContext: ConnectedAiItem item, IsChecked: { } isChecked, }
+            || isChecked == item.AllowCreditsOverage)
+        {
+            return;
+        }
+
+        await viewModel.SetProfileCreditsOverageAsync(item.ProfileId, isChecked).ConfigureAwait(true);
     }
 }

@@ -3,7 +3,7 @@
              xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskStatusDiagramView"
-             Width="608">
+             Width="660">
     <StackPanel Spacing="10">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Text="{DynamicResource Loc.Tasks.StatusFlow}" FontWeight="SemiBold"
@@ -11,9 +11,9 @@
             <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Tasks.StatusFlowHint}" Classes="muted"
                        VerticalAlignment="Center" />
         </Grid>
-        <Grid Width="608" Height="260">
+        <Grid Width="660" Height="284">
             <controls:TaskStatusDiagramEdges x:Name="DiagramEdges" IsHitTestVisible="False" />
-            <Canvas x:Name="NodeCanvas" Width="608" Height="260" />
+            <Canvas x:Name="NodeCanvas" Width="660" Height="284" />
         </Grid>
         <Border Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                 BorderThickness="1" CornerRadius="8" Padding="10,8">

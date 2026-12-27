@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia.Threading;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -14,6 +16,8 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
+    private DispatcherTimer? _workflowDurationTimer;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWorkflowGroups))]
     public partial IReadOnlyList<TaskWorkflowGroup> WorkflowGroups { get; set; } = [];
@@ -23,7 +27,26 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial IReadOnlyList<TaskWorkflowRevision> WorkflowHistory { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveWorkflowProfile))]
     public partial TaskWorkflowRevision? ViewedWorkflow { get; set; }
+
+    public TaskWorkflowProfile? ActiveWorkflowProfile
+    {
+        get
+        {
+            if (ViewedWorkflow is { } viewed)
+            {
+                return viewed.Profile;
+            }
+
+            return SelectedTask?.Task.Current.Kind switch
+            {
+                "Documentation" => TaskWorkflowProfile.Documentation,
+                "Research" or "Investigation" or "Audit" => TaskWorkflowProfile.Investigation,
+                _ => SelectedTask is not null ? TaskWorkflowProfile.CodeTdd : null,
+            };
+        }
+    }
 
     public bool HasWorkflowHistory
     {
@@ -58,6 +81,50 @@ internal sealed partial class WorkspaceBrowserViewModel
         var latest = history.Length > 0 ? history[^1] : null;
         ViewedWorkflow = wasLatest ? latest : history.FirstOrDefault(item => item.Revision == previous!.Revision) ?? latest;
         BuildWorkflowGroups(ViewedWorkflow);
+        UpdateWorkflowDurationTimer(ViewedWorkflow);
+    }
+
+    private void UpdateWorkflowDurationTimer(TaskWorkflowRevision? workflow)
+    {
+        var hasRunning = workflow?.Stages
+            .Concat(workflow.Slices.SelectMany(slice => slice.Stages))
+            .SelectMany(stage => stage.Attempts)
+            .Any(attempt => attempt.State == TaskWorkflowAttemptState.Running && attempt.FinishedAt is null) == true;
+        if (!hasRunning)
+        {
+            _workflowDurationTimer?.Stop();
+            return;
+        }
+
+        if (_workflowDurationTimer is null)
+        {
+            _workflowDurationTimer = new() { Interval = TimeSpan.FromSeconds(1), };
+            _workflowDurationTimer.Tick += (_, _) =>
+            {
+                if (!IsTaskDetailOpen || ViewedWorkflow is null)
+                {
+                    StopWorkflowDurationTimer();
+                    return;
+                }
+
+                foreach (var group in WorkflowGroups)
+                {
+                    group.RefreshLiveDuration();
+                }
+            };
+        }
+
+        if (_workflowDurationTimer.IsEnabled)
+        {
+            return;
+        }
+
+        _workflowDurationTimer.Start();
+    }
+
+    internal void StopWorkflowDurationTimer()
+    {
+        _workflowDurationTimer?.Stop();
     }
 
     [RelayCommand]
@@ -88,18 +155,49 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (before.Length > 0)
         {
             groups.Add(new(0, Localization.Tasks.PlanningStages, Localization.Tasks.PlanningStagesDescription,
-                before.Select(stage => new TaskWorkflowStageItem(stage)).ToArray()));
+                before.Select(stage => new TaskWorkflowStageItem(stage, profile: workflow.Profile)).ToArray()));
         }
 
         groups.AddRange(workflow.Slices.Select(slice =>
             new TaskWorkflowGroup(slice.Id, slice.Title, slice.Objective,
-                slice.Stages.Select(stage => new TaskWorkflowStageItem(stage)).ToArray())));
+                slice.Stages.Select(stage => new TaskWorkflowStageItem(
+                    stage, profile: slice.Profile ?? workflow.Profile, sliceContext: slice.Title)).ToArray())));
 
         var after = workflow.Stages.Skip(before.Length).ToArray();
-        if (after.Length > 0)
+        var verifyAndReview = after
+            .Where(stage => stage.Kind is TaskWorkflowStageKind.Verification or TaskWorkflowStageKind.Review)
+            .ToArray();
+        if (verifyAndReview.Length > 0)
         {
-            groups.Add(new(-1, Localization.Tasks.VerificationStages, Localization.Tasks.VerificationStagesDescription,
-                after.Select(stage => new TaskWorkflowStageItem(stage)).ToArray()));
+            var upstreamStages = before.Concat(workflow.Slices.SelectMany(slice => slice.Stages)).ToArray();
+            var upstreamRunning = upstreamStages.Any(stage =>
+                stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running);
+            var latestUpstreamActivity = upstreamStages
+                .SelectMany(stage => stage.Attempts)
+                .Select(attempt => attempt.FinishedAt ?? attempt.StartedAt)
+                .DefaultIfEmpty(DateTimeOffset.MinValue)
+                .Max();
+
+            groups.Add(new(-1, Localization.Tasks.VerificationAndReviewStages, Localization.Tasks.VerificationStagesDescription,
+                verifyAndReview.Select(stage =>
+                {
+                    var latestDownstream = stage.Attempts.Count > 0
+                        ? stage.Attempts[^1].FinishedAt ?? stage.Attempts[^1].StartedAt
+                        : DateTimeOffset.MinValue;
+                    var pendingRework = stage.Attempts.Count > 0
+                        && stage.Attempts[^1].State is TaskWorkflowAttemptState.Failed
+                            or TaskWorkflowAttemptState.Interrupted
+                            or TaskWorkflowAttemptState.ChangesRequested
+                        && (upstreamRunning || latestUpstreamActivity > latestDownstream);
+                    return new TaskWorkflowStageItem(stage, pendingRework, workflow.Profile);
+                }).ToArray()));
+        }
+
+        var delivery = after.Where(stage => stage.Kind == TaskWorkflowStageKind.Delivery).ToArray();
+        if (delivery.Length > 0)
+        {
+            groups.Add(new(-2, Localization.Tasks.Delivery, Localization.Tasks.StageDescDelivery,
+                delivery.Select(stage => new TaskWorkflowStageItem(stage, profile: workflow.Profile)).ToArray()));
         }
 
         var selectedId = SelectedWorkflowStage?.Stage.Id;

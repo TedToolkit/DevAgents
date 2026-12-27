@@ -33,7 +33,7 @@ internal sealed class AllowsTests
     /// <summary>Even overlapping grants cannot authorize a credential or an unsupported effect.</summary>
     [Test]
     [Arguments(AgentEffect.HostCredentialAccess)]
-    [Arguments((AgentEffect)64)]
+    [Arguments((AgentEffect)(1 << 20))]
     public async Task HardDenialAsync(AgentEffect effect)
     {
         await Assert.That(AgentEffectPolicy.Allows(effect, effect, effect, effect)).IsFalse();

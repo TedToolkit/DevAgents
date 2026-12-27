@@ -398,10 +398,120 @@ public sealed class VerifiedTaskAdmission
 
     private static bool PreservesRevisionPrefix(PreparedTask previous, PreparedTask next)
     {
-        return previous.Id == next.Id && previous.LegacyId == next.LegacyId
-            && PreservesPrefix(previous.Revisions, next.Revisions, definition => DefinitionDigest(definition))
-            && (previous.ControlHistory ?? []).SequenceEqual((next.ControlHistory ?? []).Take(previous.ControlHistory?.Count ?? 0))
-            && PreservesPrefix(previous.WorkflowRevisions ?? [], next.WorkflowRevisions ?? [], WorkflowDigest);
+        if (previous.Id != next.Id || previous.LegacyId != next.LegacyId)
+        {
+            return false;
+        }
+
+        if (!PreservesPrefix(previous.Revisions, next.Revisions, definition => DefinitionDigest(definition))
+            || !(previous.ControlHistory ?? []).SequenceEqual((next.ControlHistory ?? []).Take(previous.ControlHistory?.Count ?? 0)))
+        {
+            return false;
+        }
+
+        return PreservesWorkflowHistory(previous.WorkflowRevisions ?? [], next.WorkflowRevisions ?? []);
+    }
+
+    private static bool PreservesWorkflowHistory(
+        IReadOnlyList<TaskWorkflowRevision> previous, IReadOnlyList<TaskWorkflowRevision> next)
+    {
+        if (previous.Count > next.Count)
+        {
+            return false;
+        }
+
+        if (previous.Count == 0)
+        {
+            return true;
+        }
+
+        for (var i = 0; i < previous.Count - 1; i++)
+        {
+            if (WorkflowDigest(previous[i]) != WorkflowDigest(next[i]))
+            {
+                return false;
+            }
+        }
+
+        var prevLatest = previous[^1];
+        var nextAtIndex = next[previous.Count - 1];
+        return WorkflowDigest(prevLatest) == WorkflowDigest(nextAtIndex)
+            || IsValidWorkflowProgression(prevLatest, nextAtIndex);
+    }
+
+    private static bool IsValidWorkflowProgression(TaskWorkflowRevision previous, TaskWorkflowRevision next)
+    {
+        if (previous.Revision != next.Revision || previous.DefinitionRevision != next.DefinitionRevision)
+        {
+            return false;
+        }
+
+        foreach (var prevStage in previous.Stages)
+        {
+            var nextStage = next.Stages.FirstOrDefault(item => item.Id == prevStage.Id);
+            if (nextStage is null || nextStage.Kind != prevStage.Kind
+                || !PreservesStageAttempts(prevStage.Attempts, nextStage.Attempts))
+            {
+                return false;
+            }
+        }
+
+        foreach (var prevSlice in previous.Slices)
+        {
+            var nextSlice = next.Slices.FirstOrDefault(item => item.Id == prevSlice.Id);
+            if (nextSlice is null || !prevSlice.CriterionIds.SequenceEqual(nextSlice.CriterionIds))
+            {
+                return false;
+            }
+
+            foreach (var prevStage in prevSlice.Stages)
+            {
+                var nextStage = nextSlice.Stages.FirstOrDefault(item => item.Id == prevStage.Id);
+                if (nextStage is null || nextStage.Kind != prevStage.Kind
+                    || !PreservesStageAttempts(prevStage.Attempts, nextStage.Attempts))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool PreservesStageAttempts(
+        IReadOnlyList<TaskWorkflowAttempt> previous, IReadOnlyList<TaskWorkflowAttempt> next)
+    {
+        if (previous.Count > next.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < previous.Count; i++)
+        {
+            var prev = previous[i];
+            var curr = next[i];
+            if (prev.State != TaskWorkflowAttemptState.Running)
+            {
+                if (AttemptDigest(prev) != AttemptDigest(curr))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (prev.Number != curr.Number || prev.Actor != curr.Actor || prev.StartedAt != curr.StartedAt)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string AttemptDigest(TaskWorkflowAttempt attempt)
+    {
+        return Digest(JsonSerializer.SerializeToUtf8Bytes(attempt, PlannerJsonContext.Default.TaskWorkflowAttempt));
     }
 
     private static string WorkflowDigest(TaskWorkflowRevision workflow)

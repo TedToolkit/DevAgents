@@ -496,4 +496,20 @@ internal sealed class WorkspaceOpeningTests
         await Assert.That(service.State.Projects[0].Issues.State).IsEqualTo(IssueSyncState.Fresh);
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
+
+    [Test]
+    public async Task CatalogSynchronizationClampsPastDueNextSynchronizationAtToPreviewCooldownAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var root = fixture.Service.State.Root!;
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        // When sync fails or returns stale due time, SynchronizeCatalogAsync must still schedule a future cooldown.
+        fixture.Failure = new("Temporary failure.", false, true);
+        var before = DateTimeOffset.UtcNow;
+        var preview = await fixture.Service.SynchronizeCatalogAsync(root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(preview.NextSynchronizationAt).IsNotNull();
+        await Assert.That(preview.NextSynchronizationAt > before).IsTrue();
+    }
 }

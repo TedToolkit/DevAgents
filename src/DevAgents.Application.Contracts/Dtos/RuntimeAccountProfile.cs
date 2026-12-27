@@ -13,4 +13,5 @@ public sealed record RuntimeAccountProfile(
     string? ProfileDirectory = null,
     bool IsDefaultProfile = false,
     string? AccountName = null,
-    string? Plan = null);
+    string? Plan = null,
+    bool? AllowCreditsOverage = null);

@@ -147,7 +147,7 @@
                                         </StackPanel>
                                         <icons:MaterialIcon Kind="AlertCircleOutline" Width="12" Height="12"
                                                             Foreground="{DynamicResource StatusWarningBrush}"
-                                                            IsVisible="{Binding IsExhausted}"
+                                                            IsVisible="{Binding ShowExhaustedBadgeOnly}"
                                                             HorizontalAlignment="Right" VerticalAlignment="Top"
                                                             Margin="0,-2,-3,0" />
                                         <icons:MaterialIcon Kind="AlertOutline" Width="12" Height="12"
@@ -174,15 +174,5 @@
             </WrapPanel>
             <Canvas x:Name="DragOverlay" IsHitTestVisible="False" ClipToBounds="False" ZIndex="20" />
         </Panel>
-        <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right"
-                    IsVisible="{Binding HasUnavailableSelection}">
-            <icons:MaterialIcon Kind="AlertCircleOutline" Width="13" Height="13"
-                                Foreground="{DynamicResource StatusWarningBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-            <TextBlock x:Name="UnavailableSelectionWarningText"
-                       Text="{Binding UnavailableSelectionDiagnostic}"
-                       Foreground="{DynamicResource StatusWarningBrush}"
-                       FontSize="11"
-                       TextWrapping="Wrap" />
-        </StackPanel>
     </StackPanel>
 </UserControl>

@@ -18,7 +18,7 @@
                 </StackPanel>
             </Button>
             <Border Grid.Column="1" BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1,0,0,0">
-                <Button x:Name="TaskActionsMenuButton" Classes="taskAction" Padding="3,4" IsEnabled="{Binding !#Action.Browser.TaskBusy}"
+                <Button x:Name="TaskActionsMenuButton" Classes="taskAction" Padding="3,4"
                         ToolTip.Tip="{DynamicResource Loc.Tasks.CancelTask}"
                         services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.TaskActionInProgress}">
                     <icons:MaterialIcon Kind="ChevronDown" Width="15" Height="15" />

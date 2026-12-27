@@ -117,6 +117,11 @@ public sealed partial class WorkspaceService
             var next = _slots.Values.Select(slot => slot.Observation.Issues.State == IssueSyncState.Disconnected
                 ? now.AddSeconds(EffectiveInterval(slot.Observation.Registration)) : slot.Due)
                 .DefaultIfEmpty(now.Add(_workspaceOptions.IdleSyncFallbackInterval)).Min();
+            if (next <= now)
+            {
+                next = now.Add(_workspaceOptions.PreviewRefreshInterval);
+            }
+
             return preview with { NextSynchronizationAt = next, };
         }
         finally

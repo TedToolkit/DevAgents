@@ -26,7 +26,7 @@ namespace DevAgents.Application.Chat;
 
 [Singleton<IChatService>]
 internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskRepository taskStore,
-    TaskPreparationService tasks, AgentWorkflow agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
+    TaskPreparationService tasks, IAgentExecutionGateway agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
     TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null,
     IAgentActivityService? activity = null, IAppearanceService? appearance = null)
     : IChatService

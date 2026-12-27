@@ -451,21 +451,24 @@ internal sealed class ManualTaskAndValidationTests
     }
 
     [Test]
-    public async Task ReadinessWarningHidesDuplicateIconOnNeedsConfirmationAndAllowsEditingRelatedWorkAndCancelledFilterAsync()
+    public async Task ManualTaskSkipsTargetDriftBlockerStatusIconOmitsWarningAndAllowsEditingRelatedWorkAsync()
     {
         var baseTask = new PreparedTask(1,
             [new(1, "Development", "Task 1", "Obj", "Ctx", ["src/A.cs",], [],
                 [new("AC-1", "Out", "Proof", TaskCriterionKind.Outcome),], "main", "rev1", [], [], "Deliv", IsManual: true),],
             null);
-        await Assert.That(TaskStatusPresentation.HasReadinessWarning(
-            new(baseTask, PreparedTaskStatus.NeedsConfirmation, "Waiting confirmation"))).IsFalse();
-        await Assert.That(TaskStatusPresentation.HasReadinessWarning(
-            new(baseTask with
-            {
-                Revisions = [baseTask.Current with { Prerequisites = [new(2, null, "Req", "main"),], },],
-            }, PreparedTaskStatus.Blocked, "Blocked"))).IsFalse();
-        await Assert.That(TaskStatusPresentation.HasReadinessWarning(
-            new(baseTask, PreparedTaskStatus.Backlog, "Sync stale"))).IsTrue();
+        var converter = new TaskDisplayStatusConverter();
+        await Assert.That(converter.Convert(
+            new TaskOverview(baseTask, PreparedTaskStatus.Backlog, "Sync stale"),
+            typeof(object),
+            "Warning",
+            System.Globalization.CultureInfo.InvariantCulture)).IsNotEqualTo(true);
+        var tooltip = converter.Convert(
+            new TaskOverview(baseTask, PreparedTaskStatus.Backlog, "Sync stale"),
+            typeof(string),
+            "Tooltip",
+            System.Globalization.CultureInfo.InvariantCulture) as string;
+        await Assert.That(tooltip?.Contains("Sync stale", StringComparison.Ordinal) == true).IsTrue();
 
         var doneTask = baseTask with
         {
@@ -485,8 +488,6 @@ internal sealed class ManualTaskAndValidationTests
         };
         await Assert.That(doneTask.IsDone).IsTrue();
         await Assert.That(TaskStatusPresentation.Resolve(doneTask)).IsEqualTo(TaskDisplayStatus.Done);
-        await Assert.That(TaskStatusPresentation.HasReadinessWarning(
-            new(doneTask, PreparedTaskStatus.Done, "Ignored"))).IsFalse();
 
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);

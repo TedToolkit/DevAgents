@@ -15,5 +15,7 @@ internal enum RuntimeSettingsSection
 
     Ai = 2,
 
-    Connections = 3,
+    Agents = 3,
+
+    Connections = 4,
 }

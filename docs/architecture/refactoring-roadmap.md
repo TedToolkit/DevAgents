@@ -1,0 +1,28 @@
+# Whole-Project Architecture Audit & Refactoring Roadmap
+
+- Date: 2026-12-26
+- Context: Post-merge architectural audit across `src/` (`DevAgents.Application.Contracts`, `DevAgents.Agents`, `DevAgents.Application`, `DevAgents.Infrastructure`, `DevAgents.Desktop`, `DevAgents`) after Issue #74, #75, #77, and #78.
+
+## 1. Completed Architectural Boundaries (Issue #74)
+
+1. **Unified AI Execution Gateway (`IAgentExecutionGateway` / `AgentWorkflow`)**:
+   - All AI calls across `ChatService`, `ManagedIssueService`, `IssueWorkflow`, `TaskPreparationService`, and `TaskWorkflowExecutionCoordinator` depend on `IAgentExecutionGateway` rather than concrete `AgentWorkflow` (enforced by `ArchitectureTests.ApplicationServicesDependOnAgentGatewayInsteadOfConcreteAgentWorkflowAsync`).
+   - All `IAgentRuntime` references in `Application` stay strictly inside `Agents/AgentWorkflow.cs` and `Runtimes/RuntimeService.cs` (enforced by `ArchitectureTests.ApplicationAiCommunicationIsCentralizedInAgentWorkflowAndRuntimeServiceAsync`).
+   - Three isolated priority pools (`Interactive`, `UserAction`, `Background`), default non-interactive stall timeouts, and multi-candidate / credits fallback are governed in one place.
+2. **Non-Blocking `RuntimeService` Lock Splitting & TTL**:
+   - Separated fast in-memory `_stateLock` from per-profile `_profileInspectGates` and added a 30-second per-profile dispatch-freshness TTL so AI runs never block UI settings/usage refreshes.
+3. **Dual-Channel Workflow Events & UI Coalescing**:
+   - `TaskWorkflowChangeKind.StateChanged` (150ms coalesced reload) vs. `TaskWorkflowChangeKind.LiveProgress` (300ms throttled in-memory status text, zero disk reads).
+4. **Cohesive `TaskWorkflow` Execution Decomposition (`ITaskWorkflowExecutor`)**:
+   - Split the 2,243-line `TaskWorkflowExecutionCoordinator` into focused collaborators: `TaskWorkflowExecutionCoordinator` (scheduling & loop orchestration), `TaskWorkflowStateStore` (durable attempt/revision state & orphan recovery), `TaskWorkflowSliceExecutor` (CodeTdd/Documentation/Investigation slice execution), and `TaskWorkflowDeliveryExecutor` (Draft PR & delivery completion).
+
+## 2. Prioritized Follow-Up Refactoring Issues
+
+The remaining structural hotspots lie outside Issue #74's scope and should be tackled in dedicated follow-up Issues so PR #76 stays clean and reviewable:
+
+| Priority | Hotspot | Current Metrics | Recommended Refactoring |
+| --- | --- | --- | --- |
+| **P1** | Desktop Shell God ViewModels (`WorkspaceBrowserViewModel`, `WorkspaceViewModel`) | `WorkspaceBrowserViewModel` (16 partials, ~10,956 LOC), `WorkspaceViewModel` (9 partials, ~5,057 LOC) | Extract standalone child ViewModels per tab/surface (`TaskListViewModel`, `TaskDetailViewModel`, `ProjectSetupViewModel`, `ScopeSettingsViewModel`, `ChatPaneViewModel`) with explicit parent-child messaging instead of 16-file partial classes. |
+| **P2** | `WorkspaceService` & `TaskPreparationService` | `WorkspaceService` (4 partials, ~4,476 LOC), `TaskPreparationService` (4 partials, ~3,530 LOC) | Split `WorkspaceService` into `WorkspaceCatalogService`, `WorkspaceScopeSettingsService`, and `WorkspaceSetupService`; split `TaskPreparationService` into `TaskPreparationQueueService`, `TaskValidationService`, and `TaskCrudService`. |
+| **P3** | `Application.Contracts` Organization | 167 flat files in `Dtos/`, 2 `*EventArgs.cs` placed in `Services/` | Group `Dtos/` into domain subfolders (`Chat/`, `Tasks/`, `Runtimes/`, `Workspaces/`, `Activity/`) without changing namespaces; move `AgentActivityStateChangedEventArgs.cs` and `DesktopPreferenceChangedEventArgs.cs` to `Dtos/`. |
+| **P4** | Unbound Fire-and-Forget Tasks | ~50 `_ = ...Async(...)` calls across Desktop ViewModels and `WorkspaceService` | Introduce a lifetime-bound background task runner (`IBackgroundOperationScope`) with centralized cancellation and fault logging so background refreshes never leak or fail silently. |

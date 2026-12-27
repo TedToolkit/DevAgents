@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.EngineeringTools;
@@ -172,73 +173,165 @@ public sealed partial class GeminiAgentRuntime(
         }
     }
 
-    public async Task<AgentRunResult> RunReadOnlyAsync(
+    public Task<AgentRunResult> RunReadOnlyAsync(
         AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var executionTimeout = request.Preference.AgentExecutionTimeoutMinutes is { } minutes and > 0
-            ? TimeSpan.FromMinutes(minutes)
-            : _runtimeOptions.ExecutionTimeout;
-        timeout.CancelAfter(executionTimeout);
-        string? tempSchemaPath = null;
+        return RunCoreAsync(request, progress, writable: false, cancellationToken);
+    }
+
+    public Task<AgentRunResult> RunWritableAsync(
+        AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        const AgentEffect writeEffects = AgentEffect.WriteWorktreeTests
+            | AgentEffect.WriteWorktreeCode
+            | AgentEffect.RunVerificationScript;
+        if ((request.AllowedEffects & writeEffects) == 0)
+        {
+            throw new InvalidOperationException("Writable Gemini execution requires worktree write or verification effects.");
+        }
+
+        return RunCoreAsync(request, progress, writable: true, cancellationToken);
+    }
+
+    public async Task ArchiveSessionAsync(
+        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return;
+        }
+
         try
         {
-            var snapshot = await InspectAsync(
-                    request.WorkingDirectory, request.CredentialVariable, request.ProfileDirectory, timeout.Token)
-                .ConfigureAwait(false);
-            var policyError = RuntimeDispatchPolicy.Evaluate(snapshot, request.Preference, request.IsInteractive);
-            if (snapshot.AccountKey != request.AccountKey || policyError is not null)
-            {
-                return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, null, null,
-                    AgentRunStatus.Failed, true, null, [], policyError ?? "The runtime account changed before dispatch.");
-            }
-
             var resolved = GeminiInstallation.ResolveExecutable(options.Executable);
-            var args = BuildRunArguments(resolved.IsAntigravityCli, request, ref tempSchemaPath);
-            if (tempSchemaPath is not null && request.OutputSchema is { } schema)
+            if (!resolved.IsAntigravityCli)
             {
-                await File.WriteAllTextAsync(tempSchemaPath, JsonSerializer.Serialize(schema), timeout.Token)
-                    .ConfigureAwait(false);
+                return;
             }
 
-            var processResult = await RunProcessAsync(resolved.Path, args, request.WorkingDirectory,
-                request.CredentialVariable, request.ProfileDirectory, timeout.Token).ConfigureAwait(false);
-            var runResult = GeminiUsageMapping.ParseHeadlessResult(
-                processResult.Stdout, processResult.Stderr, processResult.ExitCode, request.Preference);
-            if (!string.IsNullOrWhiteSpace(runResult.FinalResponse))
-            {
-                progress?.Report(new AgentRunEvent(runResult.FinalResponse));
-            }
+            await TryCleanAgyConversationAsync(resolved.Path, sessionId, workingDirectory, null, profileDirectory)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception)
+            || exception is OperationCanceledException)
+        {
+            // Best-effort archive cleanup.
+        }
+    }
 
-            return runResult;
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+    private async Task<AgentRunResult> RunCoreAsync(
+        AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var activeSessionId = request.ResumeSessionId;
+        var attempt = 0;
+        try
         {
-            return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, null, null,
-                AgentRunStatus.Interrupted, true, null, [], "The Gemini runtime was interrupted or timed out.");
-        }
-        catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception))
-        {
-            return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, null, null,
-                AgentRunStatus.Failed, true, null, [], "Gemini execution failed. Check the runtime and subscription state.");
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string? tempSchemaPath = null;
+                try
+                {
+                    var snapshot = await InspectAsync(
+                            request.WorkingDirectory, request.CredentialVariable, request.ProfileDirectory, cancellationToken)
+                        .ConfigureAwait(false);
+                    var policyError = RuntimeDispatchPolicy.Evaluate(snapshot, request.Preference, request.IsInteractive);
+                    if (snapshot.AccountKey != request.AccountKey || policyError is not null)
+                    {
+                        return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort,
+                            activeSessionId, null, AgentRunStatus.Failed, true, null, [],
+                            policyError ?? "The runtime account changed before dispatch.");
+                    }
+
+                    var currentRequest = string.Equals(activeSessionId, request.ResumeSessionId, StringComparison.Ordinal)
+                        ? request
+                        : request with { ResumeSessionId = activeSessionId, };
+                    var resolved = GeminiInstallation.ResolveExecutable(options.Executable);
+                    var args = BuildRunArguments(resolved.IsAntigravityCli, currentRequest, writable, ref tempSchemaPath);
+                    if (tempSchemaPath is not null && currentRequest.OutputSchema is { } schema)
+                    {
+                        await File.WriteAllTextAsync(tempSchemaPath, JsonSerializer.Serialize(schema), cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+
+                    var processResult = await RunProcessAsync(resolved.Path, args, currentRequest.WorkingDirectory,
+                        currentRequest.CredentialVariable, currentRequest.ProfileDirectory, cancellationToken)
+                        .ConfigureAwait(false);
+                    var runResult = GeminiUsageMapping.ParseHeadlessResult(
+                        processResult.Stdout, processResult.Stderr, processResult.ExitCode, currentRequest.Preference);
+                    if (!string.IsNullOrWhiteSpace(runResult.SessionId))
+                    {
+                        activeSessionId = runResult.SessionId;
+                    }
+
+                    if (runResult.Status != AgentRunStatus.Completed
+                        && IsTransientDisconnectDiagnostic(runResult.Diagnostic, processResult.Stderr))
+                    {
+                        await AgentRuntimeReconnectPolicy.WaitBeforeReconnectAsync(attempt++, time, progress, cancellationToken)
+                            .ConfigureAwait(false);
+                        continue;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(runResult.FinalResponse))
+                    {
+                        progress?.Report(new AgentRunEvent(runResult.FinalResponse));
+                    }
+
+                    if (currentRequest.ArchiveSessionAfterCompletion && resolved.IsAntigravityCli
+                        && !string.IsNullOrWhiteSpace(runResult.SessionId))
+                    {
+                        await TryCleanAgyConversationAsync(
+                            resolved.Path, runResult.SessionId, currentRequest.WorkingDirectory,
+                            currentRequest.CredentialVariable, currentRequest.ProfileDirectory).ConfigureAwait(false);
+                    }
+
+                    return runResult;
+                }
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                    && IsTransientDisconnect(exception))
+                {
+                    await AgentRuntimeReconnectPolicy.WaitBeforeReconnectAsync(attempt++, time, progress, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception))
+                {
+                    return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort,
+                        activeSessionId, null, AgentRunStatus.Failed, true, null, [],
+                        "Gemini execution failed. Check the runtime and subscription state.");
+                }
+                finally
+                {
+                    if (tempSchemaPath is not null && File.Exists(tempSchemaPath))
+                    {
+                        try
+                        {
+                            File.Delete(tempSchemaPath);
+                        }
+                        catch (IOException)
+                        {
+                            // Best-effort temp schema cleanup.
+                        }
+                    }
+                }
+            }
         }
         finally
         {
-            if (tempSchemaPath is not null && File.Exists(tempSchemaPath))
-            {
-                try
-                {
-                    File.Delete(tempSchemaPath);
-                }
-                catch (IOException)
-                {
-                    // Best-effort temp schema cleanup.
-                }
-            }
-
             CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    internal static bool IsTransientDisconnect(Exception exception)
+    {
+        return AgentRuntimeReconnectPolicy.IsTransientDisconnect(exception, IsMissingExecutable);
+    }
+
+    internal static bool IsTransientDisconnectDiagnostic(string? diagnostic, string? stderr)
+    {
+        return AgentRuntimeReconnectPolicy.IsTransientDisconnectDiagnostic(diagnostic, stderr);
     }
 
     private async Task<RuntimeSnapshot> InspectAntigravityAsync(
@@ -445,6 +538,24 @@ public sealed partial class GeminiAgentRuntime(
         return null;
     }
 
+    private async Task TryCleanAgyConversationAsync(
+        string executable, string sessionId, string workingDirectory, string? credentialVariable,
+        string? profileDirectory)
+    {
+        try
+        {
+            using var cleanup = new CancellationTokenSource(_runtimeOptions.CleanupTimeout);
+            _ = await RunProcessAsync(
+                executable, [.. options.PrefixArguments, "conversations", "clean", "--yes", sessionId,],
+                workingDirectory, credentialVariable, profileDirectory, cleanup.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception)
+            || exception is OperationCanceledException)
+        {
+            // Best-effort conversation archive/cleanup should never fail a completed stage.
+        }
+    }
+
     private static ProcessStartInfo CreateStartInfo(
         string executable, IReadOnlyList<string> args, string workingDirectory, string? credentialVariable,
         string? profileDirectory = null)
@@ -483,14 +594,18 @@ public sealed partial class GeminiAgentRuntime(
         return startInfo;
     }
 
-    private List<string> BuildRunArguments(
-        bool isAntigravityCli, AgentRunRequest request, ref string? tempSchemaPath)
+    internal List<string> BuildRunArguments(
+        bool isAntigravityCli, AgentRunRequest request, bool writable, ref string? tempSchemaPath)
     {
         var args = new List<string>(options.PrefixArguments);
         if (isAntigravityCli)
         {
-            args.AddRange(["-p", request.Prompt, "--output-format", "json", "--mode", "plan", "--settings",
-                "{\"useG1Credits\":false,\"modelProvider\":\"\"}",]);
+            var mode = writable ? "accept-edits" : "plan";
+            var allowCommand = writable && (request.AllowedEffects & AgentEffect.RunVerificationScript) != 0;
+            var settingsJson = allowCommand
+                ? "{\"useG1Credits\":false,\"modelProvider\":\"\",\"permissions\":{\"allow\":[\"command(*)\"]}}"
+                : "{\"useG1Credits\":false,\"modelProvider\":\"\",\"permissions\":{\"deny\":[\"command(*)\"]}}";
+            args.AddRange(["-p", request.Prompt, "--output-format", "json", "--mode", mode, "--settings", settingsJson,]);
             if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
             {
                 args.AddRange(["--model", request.Preference.ModelId,]);
@@ -499,6 +614,11 @@ public sealed partial class GeminiAgentRuntime(
             if (!string.IsNullOrWhiteSpace(request.Preference.ReasoningEffort))
             {
                 args.AddRange(["--effort", request.Preference.ReasoningEffort,]);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.ResumeSessionId))
+            {
+                args.AddRange(["--resume", request.ResumeSessionId,]);
             }
 
             if (request.OutputSchema is not null)
@@ -510,7 +630,8 @@ public sealed partial class GeminiAgentRuntime(
             return args;
         }
 
-        args.AddRange(["--output-format", "json", "--approval-mode", "plan", "-p", request.Prompt,]);
+        var approvalMode = writable ? "auto_edit" : "plan";
+        args.AddRange(["--output-format", "json", "--approval-mode", approvalMode, "-p", request.Prompt,]);
         if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
         {
             args.AddRange(["--model", request.Preference.ModelId,]);

@@ -184,7 +184,7 @@ internal sealed partial class StatusPopupCard : UserControl
             var hasCount = !string.IsNullOrEmpty(text);
             InteractiveCount.Text = text;
             StaticCount.Text = text;
-            InteractiveBadge.IsVisible = hasCount;
+            InteractiveCount.IsVisible = hasCount;
             StaticBadge.IsVisible = hasCount;
         }
         else if (change.Property == IsHeaderInteractiveProperty)

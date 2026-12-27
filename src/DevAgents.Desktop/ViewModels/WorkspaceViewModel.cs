@@ -160,8 +160,12 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         RefreshEngineeringTools();
         RefreshChatScopeTitle();
         SelectChatScope(null);
-        ApplicationChatAgentRole = new(AgentRole.Chat, SaveApplicationChatAgentRole);
-        _ = RefreshApplicationChatAgentRoleAsync();
+        ApplicationChatAgentRole = new(AgentRole.Chat, SaveApplicationAgentRoles);
+        ApplicationPrepareAgentRole = new(AgentRole.Prepare, SaveApplicationAgentRoles);
+        ApplicationValidationAgentRole = new(AgentRole.Validation, SaveApplicationAgentRoles);
+        ApplicationDeveloperAgentRole = new(AgentRole.Developer, SaveApplicationAgentRoles);
+        ApplicationReviewerAgentRole = new(AgentRole.Reviewer, SaveApplicationAgentRoles);
+        _ = RefreshApplicationAgentRolesAsync();
         InitializeActivityFeed();
     }
 

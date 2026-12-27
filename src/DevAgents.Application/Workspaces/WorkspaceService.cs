@@ -2932,6 +2932,25 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         return service;
     }
 
+    internal async Task<string?> TryReadProjectTokenAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var slot = _slots.Values.FirstOrDefault(item => item.Observation.Registration.Identity == project);
+        if (slot?.Observation.Registration.ConnectionId is not { } connectionId)
+        {
+            return null;
+        }
+
+        var connection = _catalog.Connections.FirstOrDefault(item => item.Id == connectionId);
+        if (connection is null)
+        {
+            return null;
+        }
+
+        var credential = await _connections.ReadCredentialAsync(connection, cancellationToken).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(credential?.Token) ? null : credential.Token;
+    }
+
     internal async Task<TaskWorkspaceContext> CaptureTaskContextAsync(RepositoryIdentity identity,
         IReadOnlyList<TaskIssueSelection> selection, CancellationToken cancellationToken, string? expectedTarget = null)
     {

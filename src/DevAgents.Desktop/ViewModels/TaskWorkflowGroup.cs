@@ -22,7 +22,7 @@ internal sealed partial class TaskWorkflowGroup(int id, string title, string des
 
     public IReadOnlyList<TaskWorkflowStageItem> Stages { get; } = stages;
 
-    public string DurationText { get; } = TaskWorkflowDurationConverter.Format(
+    public string DurationText { get; private set; } = TaskWorkflowDurationConverter.Format(
         TaskWorkflowDurationConverter.Total(stages.Select(item => item.RecordedDuration)));
 
     [ObservableProperty]
@@ -30,4 +30,28 @@ internal sealed partial class TaskWorkflowGroup(int id, string title, string des
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
+
+    internal void RefreshLiveDuration()
+    {
+        var updated = false;
+        foreach (var stage in Stages)
+        {
+            if (!stage.HasRunningAttempt)
+            {
+                continue;
+            }
+
+            stage.RefreshLiveDuration();
+            updated = true;
+        }
+
+        if (!updated)
+        {
+            return;
+        }
+
+        DurationText = TaskWorkflowDurationConverter.Format(
+            TaskWorkflowDurationConverter.Total(Stages.Select(item => item.RecordedDuration)));
+        OnPropertyChanged(nameof(DurationText));
+    }
 }

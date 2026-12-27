@@ -48,7 +48,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             && CanControlTask(key, action);
     }
 
-    [RelayCommand(CanExecute = nameof(CanApplyPrimaryTaskAction))]
+    [RelayCommand(CanExecute = nameof(CanApplyPrimaryTaskAction), AllowConcurrentExecutions = true)]
     private async Task ApplyPrimaryTaskActionAsync(object? row, CancellationToken cancellationToken)
     {
         if (TaskStatusPresentation.IsValidationPrimary(row))
@@ -81,6 +81,13 @@ internal sealed partial class WorkspaceBrowserViewModel
             : ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key)?.Task;
     }
 
+    internal bool CanOpenTaskActionsMenu(object? row)
+    {
+        return row is not null && _taskService is not null && IsTaskScopeOperational()
+            && SelectionKey(row) is { } key
+            && !_controllingTasks.Contains(key) && !_validatingTasks.Contains(key);
+    }
+
     internal bool CanValidateRow(object? row)
     {
         return row is not null && _taskService is not null && IsTaskScopeOperational()
@@ -91,7 +98,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             && !task.IsDone;
     }
 
-    [RelayCommand(CanExecute = nameof(CanValidateRow))]
+    [RelayCommand(CanExecute = nameof(CanValidateRow), AllowConcurrentExecutions = true)]
     private async Task ValidateTaskRowAsync(object? row, CancellationToken cancellationToken)
     {
         if (row is null || !CanValidateRow(row) || _taskService is null || SelectionKey(row) is not { } key)
@@ -116,8 +123,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         DefinitionEditMessage = "";
         try
         {
-            var validation = await _taskService.ValidateTaskAsync(
-                key.Root, key.ProjectStateId, key.Project, key.TaskId, cancellationToken)
+            var validation = await Task.Run(() => _taskService.ValidateTaskAsync(
+                key.Root, key.ProjectStateId, key.Project, key.TaskId, cancellationToken), cancellationToken)
                 .ConfigureAwait(true);
             if (IsAggregateScope)
             {
@@ -143,7 +150,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanCancelTask))]
+    [RelayCommand(CanExecute = nameof(CanCancelTask), AllowConcurrentExecutions = true)]
     private async Task CancelTaskAsync(object? row, CancellationToken cancellationToken)
     {
         await ControlTaskAsync(row, TaskControlAction.Cancel, cancellationToken).ConfigureAwait(true);
@@ -211,6 +218,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         var aggregate = IsAggregateScope;
         var scope = CurrentSettingsScope();
         _controllingTasks.Add(key);
+        if (action == TaskControlAction.Start && CurrentSettingsScope() == scope)
+        {
+            MarkTaskStartedLocally(key, isRunning: false);
+            if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
+            {
+                TaskDetailTab = 4;
+            }
+        }
+
         RefreshTaskControlAvailability();
         try
         {
@@ -221,6 +237,14 @@ internal sealed partial class WorkspaceBrowserViewModel
             if (CurrentSettingsScope() == scope)
             {
                 SetPreparationMessage(Localization.Tasks.ActionsApplied, DiagnosticSeverity.Info);
+                if (action == TaskControlAction.Start)
+                {
+                    MarkTaskStartedLocally(key, isRunning: true);
+                    if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
+                    {
+                        TaskDetailTab = 4;
+                    }
+                }
             }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
@@ -295,6 +319,88 @@ internal sealed partial class WorkspaceBrowserViewModel
                 RefreshTaskControlAvailability();
             }
         }
+    }
+
+    private void MarkTaskStartedLocally(TaskSelectionKey key, bool isRunning)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (IsAggregateScope)
+        {
+            AggregateTasks = AggregateTasks.Select(item =>
+            {
+                if (item.Selection != key)
+                {
+                    return item;
+                }
+
+                var updatedTask = item.Task with
+                {
+                    QueueOrder = item.Task.QueueOrder ?? 1,
+                    ControlHistory =
+                    [
+                        .. item.Task.ControlHistory ?? [],
+                        new(TaskControlAction.Start, now, item.Task.Current.Revision),
+                    ],
+                };
+                return item with { Task = updatedTask, IsRunning = isRunning, };
+            }).ToArray();
+            RefreshAggregateTaskFilter();
+            RefreshTaskStatusSummary();
+            return;
+        }
+
+        var changed = false;
+        var updatedRows = ProjectTasks.Select(item =>
+        {
+            if (SelectionKey(item) != key)
+            {
+                return item;
+            }
+
+            changed = true;
+            var updatedTask = item.Task with
+            {
+                QueueOrder = item.Task.QueueOrder ?? 1,
+                ControlHistory =
+                [
+                    .. item.Task.ControlHistory ?? [],
+                    new(TaskControlAction.Start, now, item.Task.Current.Revision),
+                ],
+            };
+            return item with
+            {
+                Task = updatedTask,
+                Status = PreparedTaskStatus.Ready,
+                Blocker = null,
+                CanQueue = false,
+                CanPause = true,
+                CanCancel = true,
+                IsRunning = isRunning,
+            };
+        }).ToArray();
+        if (!changed)
+        {
+            return;
+        }
+
+        IsRestoringTaskSelection = true;
+        try
+        {
+            ProjectTasks = updatedRows;
+            if (SelectedTask is { } selected && SelectionKey(selected) == key)
+            {
+                SelectedTask = updatedRows.FirstOrDefault(item => SelectionKey(item) == key);
+            }
+
+            RefreshProjectTaskRows();
+        }
+        finally
+        {
+            IsRestoringTaskSelection = false;
+        }
+
+        RefreshTaskStatusSummary();
+        RefreshTaskControlAvailability();
     }
 
     public string TaskDefinitionEditDisabledReason
@@ -391,10 +497,17 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         if (!IsAggregateScope
-            && ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key) is { IsSample: false, }
-            && SelectedProject?.Issues.State != IssueSyncState.Fresh)
+            && ProjectTasks.FirstOrDefault(item => SelectionKey(item) == key) is { IsSample: false, } row)
         {
-            return Localization.Disabled.ProjectIssuesNotSynced;
+            if (SelectedProject?.Issues.State != IssueSyncState.Fresh)
+            {
+                return Localization.Disabled.ProjectIssuesNotSynced;
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.Blocker))
+            {
+                return row.Blocker;
+            }
         }
 
         return Localization.Disabled.TaskActionUnavailable;

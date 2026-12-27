@@ -353,9 +353,10 @@ internal static class GeminiUsageMapping
         {
             using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
-            var response = ReadFirstString(root, "response", "text") ?? "";
+            var response = ExtractResponsePayload(root);
             var sessionId = ReadFirstString(root, "conversation_id", "session_id", "sessionId");
             var model = ReadString(root, "model") ?? preference.ModelId;
+            var tokenUsage = ExtractTokenUsage(root);
             var envelopeStatus = ReadString(root, "status");
             string? errorText = null;
             if (TryProperty(root, "error", out var error))
@@ -368,7 +369,7 @@ internal static class GeminiUsageMapping
             if (IsUsageLimitText(errorText) || IsUsageLimitText(stderr))
             {
                 return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
-                    AgentRunStatus.UsageLimited, true, response, [], errorText ?? "Gemini usage limit reached.");
+                    AgentRunStatus.UsageLimited, true, response, [], errorText ?? "Gemini usage limit reached.", tokenUsage);
             }
 
             var envelopeFailed = string.Equals(envelopeStatus, "ERROR", StringComparison.OrdinalIgnoreCase)
@@ -377,11 +378,27 @@ internal static class GeminiUsageMapping
             {
                 return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
                     AgentRunStatus.Failed, true, response, [], errorText ?? (string.IsNullOrWhiteSpace(stderr)
-                        ? $"Gemini CLI exited with code {exitCode}." : stderr.Trim()));
+                        ? $"Gemini CLI exited with code {exitCode}." : stderr.Trim()), tokenUsage);
+            }
+
+            if (string.IsNullOrWhiteSpace(response))
+            {
+                var deniedTools = ExtractDeniedActions(root);
+                var emptyDiagnostic = string.IsNullOrWhiteSpace(stderr)
+                    ? "Gemini completed without returning any output."
+                    : stderr.Trim();
+                if (deniedTools.Count > 0)
+                {
+                    emptyDiagnostic = "Gemini stopped because tool permission was denied in headless mode: "
+                        + $"{string.Join(", ", deniedTools)}.";
+                }
+
+                return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
+                    AgentRunStatus.Failed, true, null, [], emptyDiagnostic, tokenUsage);
             }
 
             return new(RuntimeKind.Gemini, model, preference.ReasoningEffort, sessionId, null,
-                AgentRunStatus.Completed, false, response, [], null);
+                AgentRunStatus.Completed, false, response, [], null, tokenUsage);
         }
         catch (JsonException)
         {
@@ -398,6 +415,87 @@ internal static class GeminiUsageMapping
                     AgentRunStatus.Failed, true, text, [],
                     string.IsNullOrWhiteSpace(stderr) ? $"Gemini CLI exited with code {exitCode}." : stderr.Trim());
         }
+    }
+
+    internal static AgentTokenUsage? ExtractTokenUsage(in JsonElement root)
+    {
+        if (!TryProperty(root, "usage", out var usage) || usage.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var input = TryFirstLong(usage, out var inp, "input_tokens", "inputTokens") ? inp : (long?)null;
+        var output = TryFirstLong(usage, out var outp, "output_tokens", "outputTokens") ? outp : (long?)null;
+        var thinking = TryFirstLong(usage, out var think, "thinking_tokens", "thinkingTokens") ? think : (long?)null;
+        var cached = TryFirstLong(usage, out var cache, "cache_read_tokens", "cached_input_tokens", "cachedInputTokens")
+            ? cache
+            : (long?)null;
+        var total = TryFirstLong(usage, out var tot, "total_tokens", "totalTokens") ? tot : (long?)null;
+        if (input is null && output is null && thinking is null && cached is null && total is null)
+        {
+            return null;
+        }
+
+        return new(input, output, thinking, cached, total);
+    }
+
+    private static bool TryFirstLong(in JsonElement element, out long value, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (TryProperty(element, name, out var prop)
+                && prop.ValueKind == JsonValueKind.Number
+                && prop.TryGetInt64(out value)
+                && value >= 0)
+            {
+                return true;
+            }
+        }
+
+        value = 0;
+        return false;
+    }
+
+    private static string ExtractResponsePayload(in JsonElement root)
+    {
+        if (TryProperty(root, "structured_output", out var structuredOutput))
+        {
+            if (structuredOutput.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+            {
+                return structuredOutput.GetRawText();
+            }
+
+            if (structuredOutput.ValueKind == JsonValueKind.String
+                && structuredOutput.GetString() is { } structuredText
+                && !string.IsNullOrWhiteSpace(structuredText))
+            {
+                return structuredText;
+            }
+        }
+
+        return ReadFirstString(root, "response", "text") ?? "";
+    }
+
+    private static List<string> ExtractDeniedActions(in JsonElement root)
+    {
+        var actions = new List<string>();
+        if (!TryProperty(root, "denied_actions", out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return actions;
+        }
+
+        foreach (var item in array.EnumerateArray())
+        {
+            var label = item.ValueKind == JsonValueKind.String
+                ? item.GetString()
+                : ReadFirstString(item, "display_name", "action");
+            if (!string.IsNullOrWhiteSpace(label) && !actions.Contains(label, StringComparer.OrdinalIgnoreCase))
+            {
+                actions.Add(label);
+            }
+        }
+
+        return actions;
     }
 
     internal static bool IsUsageLimitText(string? value)

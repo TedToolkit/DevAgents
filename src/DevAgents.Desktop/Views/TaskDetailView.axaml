@@ -90,6 +90,13 @@
                                       HorizontalAlignment="Stretch" />
                         </StackPanel>
                         <StackPanel Spacing="5">
+                            <TextBlock Text="{DynamicResource Loc.Tasks.WorktreeBranch}" Classes="section" TextWrapping="Wrap" />
+                            <TextBlock Text="{DynamicResource Loc.Tasks.WorktreeBranchDescription}" Classes="muted" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding WorktreeBranch, Mode=TwoWay}"
+                                     PlaceholderText="{DynamicResource Loc.Tasks.WorktreeBranchWatermark}"
+                                     LostFocus="TaskTitleLostFocus" />
+                        </StackPanel>
+                        <StackPanel Spacing="5">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.Objective}" Classes="section" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <views:TaskFieldValidationBadge Issues="{Binding ObjectiveIssues}" FieldArea="Objective"
@@ -441,8 +448,28 @@
             </TabItem>
             <TabItem Header="{DynamicResource Loc.Tasks.Delivery}" IsVisible="{Binding HasDeliveryEvidence}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,8,4">
-                    <StackPanel Spacing="12">
-                        <TextBlock Text="{DynamicResource Loc.Tasks.NoDeliveryEvidence}" Classes="muted" />
+                    <StackPanel Spacing="14">
+                        <Border Classes="panel" Padding="14">
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="8">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryBranch}" Classes="muted" />
+                                <SelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedTaskDelivery.BranchName}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryPullRequest}" Classes="muted"
+                                    IsVisible="{Binding SelectedTaskDelivery.PullRequestUrl, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                <Button Grid.Row="1" Grid.Column="1" Classes="breadcrumb" Padding="0" HorizontalAlignment="Left"
+                                    IsVisible="{Binding SelectedTaskDelivery.PullRequestUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                    Command="{Binding OpenDeliveryPullRequestCommand}">
+                                    <TextBlock Text="{Binding SelectedTaskDelivery.PullRequestUrl}" Foreground="{DynamicResource LinkBrush}" />
+                                </Button>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryCommit}" Classes="muted"
+                                    IsVisible="{Binding SelectedTaskDelivery.LastCommitSha, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedTaskDelivery.LastCommitSha}"
+                                    IsVisible="{Binding SelectedTaskDelivery.LastCommitSha, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTotalDuration}" Classes="muted" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DeliveryTotalDurationText}" FontWeight="SemiBold" />
+                            </Grid>
+                        </Border>
+                        <views:MarkdownDocumentView Markdown="{Binding SelectedTaskDelivery.SummaryMarkdown}"
+                            IsVisible="{Binding SelectedTaskDelivery.SummaryMarkdown, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

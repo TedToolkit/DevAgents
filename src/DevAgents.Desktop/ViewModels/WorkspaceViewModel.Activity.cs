@@ -329,9 +329,11 @@ internal sealed partial class WorkspaceViewModel
     {
         var query = ActivitySearchQuery.Trim();
         var items = new List<AgentActivityItem>(_allActivityMessages.Count);
-        foreach (var message in _allActivityMessages)
+
+        // Chronological order (oldest -> newest at bottom) so newest logs appear at the bottom like Chat.
+        for (var index = _allActivityMessages.Count - 1; index >= 0; index--)
         {
-            var item = CreateActivityItem(message);
+            var item = CreateActivityItem(_allActivityMessages[index]);
             if (string.IsNullOrEmpty(query) || AgentActivityPresentation.MatchesSearch(item, query))
             {
                 items.Add(item);
@@ -359,12 +361,13 @@ internal sealed partial class WorkspaceViewModel
         }
 
         var version = ++_activityPopupLoadVersion;
-        var visibleLimit = _activityPopupLoadedAll
+        var visibleCount = _activityPopupLoadedAll
             ? FilteredActivityMessages.Count
             : Math.Min(FilteredActivityMessages.Count, Math.Max(VisibleActivityMessages.Count + 1, 8));
-        IReadOnlyList<AgentActivityItem> desiredVisible = visibleLimit == FilteredActivityMessages.Count
+        var start = FilteredActivityMessages.Count - visibleCount;
+        IReadOnlyList<AgentActivityItem> desiredVisible = start == 0
             ? FilteredActivityMessages
-            : FilteredActivityMessages.Take(visibleLimit).ToArray();
+            : FilteredActivityMessages.Skip(start).ToArray();
         AgentActivityPresentation.Reconcile(VisibleActivityMessages, desiredVisible);
         if (VisibleActivityMessages.Count >= FilteredActivityMessages.Count)
         {
@@ -376,32 +379,35 @@ internal sealed partial class WorkspaceViewModel
         ScheduleActivityPopupBatch(version, VisibleActivityMessages.Count);
     }
 
-    private void ScheduleActivityPopupBatch(long version, int startIndex)
+    private void ScheduleActivityPopupBatch(long version, int loadedFromEnd)
     {
         Dispatcher.UIThread.Post(() =>
         {
-            if (!_isActivityPopupOpen || version != _activityPopupLoadVersion || startIndex >= FilteredActivityMessages.Count)
+            if (!_isActivityPopupOpen || version != _activityPopupLoadVersion
+                || loadedFromEnd >= FilteredActivityMessages.Count)
             {
                 return;
             }
 
-            var batchSize = startIndex == 0 ? 8 : 12;
-            var count = Math.Min(batchSize, FilteredActivityMessages.Count - startIndex);
+            var batchSize = loadedFromEnd == 0 ? 8 : 12;
+            var remaining = FilteredActivityMessages.Count - loadedFromEnd;
+            var count = Math.Min(batchSize, remaining);
+            var startIndex = remaining - count;
             var batch = new AgentActivityItem[count];
             for (var index = 0; index < count; index++)
             {
                 batch[index] = FilteredActivityMessages[startIndex + index];
             }
 
-            VisibleActivityMessages.AddRange(batch);
-            var nextIndex = startIndex + count;
-            if (nextIndex >= FilteredActivityMessages.Count)
+            VisibleActivityMessages.InsertRange(0, batch);
+            var nextLoaded = loadedFromEnd + count;
+            if (nextLoaded >= FilteredActivityMessages.Count)
             {
                 _activityPopupLoadedAll = true;
                 return;
             }
 
-            ScheduleActivityPopupBatch(version, nextIndex);
+            ScheduleActivityPopupBatch(version, nextLoaded);
         }, DispatcherPriority.Background);
     }
 

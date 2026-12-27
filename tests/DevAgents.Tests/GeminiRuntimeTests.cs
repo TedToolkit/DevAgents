@@ -7,8 +7,10 @@
 
 using System.Text.Json;
 
+using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.EngineeringTools;
+using DevAgents.Application.Runtimes;
 using DevAgents.Infrastructure.Agents;
 
 namespace DevAgents.Tests;
@@ -228,6 +230,83 @@ internal sealed class GeminiRuntimeTests
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             return path;
         }
+    }
+
+    [Test]
+    public async Task ParseHeadlessResultPrefersStructuredOutputOverConcatenatedOrEmptyResponseAsync()
+    {
+        var preference = new RuntimePreference(RuntimeKind.Gemini, "gemini-4-neon", "low");
+        const string concatenated = """
+            {
+              "status": "SUCCESS",
+              "conversation_id": "conv-1",
+              "response": "{\"isComplete\":true}{\"isComplete\":true}\n",
+              "structured_output": {"isComplete":true,"summary":"ok"}
+            }
+            """;
+        var fromConcatenated = GeminiUsageMapping.ParseHeadlessResult(concatenated, "", 0, preference);
+        await Assert.That(fromConcatenated.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(fromConcatenated.FinalResponse).IsEqualTo("""{"isComplete":true,"summary":"ok"}""");
+
+        const string emptyResponseWithStructured = """
+            {
+              "status": "SUCCESS",
+              "conversation_id": "conv-2",
+              "response": "",
+              "structured_output": {"isComplete":false,"summary":"Missing scope"}
+            }
+            """;
+        var fromStructured = GeminiUsageMapping.ParseHeadlessResult(emptyResponseWithStructured, "", 0, preference);
+        await Assert.That(fromStructured.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(fromStructured.FinalResponse).IsEqualTo("""{"isComplete":false,"summary":"Missing scope"}""");
+
+        const string trulyEmpty = """{"status":"SUCCESS","conversation_id":"conv-3","response":""}""";
+        var failed = GeminiUsageMapping.ParseHeadlessResult(trulyEmpty, "", 0, preference);
+        await Assert.That(failed.Status).IsEqualTo(AgentRunStatus.Failed);
+        await Assert.That(failed.Diagnostic).IsNotNull();
+
+        const string deniedActions = """
+            {
+              "status": "SUCCESS",
+              "conversation_id": "conv-4",
+              "response": "",
+              "denied_actions": [{"action":"command","display_name":"Bash"}]
+            }
+            """;
+        var denied = GeminiUsageMapping.ParseHeadlessResult(deniedActions, "", 0, preference);
+        await Assert.That(denied.Status).IsEqualTo(AgentRunStatus.Failed);
+        await Assert.That(denied.Diagnostic!).Contains("Bash");
+    }
+
+    [Test]
+    public async Task BuildRunArgumentsUsesAgyModeAndHeadlessPermissionsAsync()
+    {
+        var runtime = new GeminiAgentRuntime(
+            new GeminiRuntimeOptions("agy"),
+            new RuntimeTestClock(RuntimeFixture.ObservedAt),
+            new StubPassenger());
+        using var schemaDoc = JsonDocument.Parse("""{"type":"object"}""");
+        var readOnlyRequest = new AgentRunRequest(
+            Environment.CurrentDirectory,
+            "Check",
+            new RuntimePreference(RuntimeKind.Gemini, "gemini-4-neon", "low"),
+            "acc",
+            IsInteractive: false,
+            OutputSchema: schemaDoc.RootElement.Clone());
+        string? schemaPath = null;
+        var readOnlyArgs = runtime.BuildRunArguments(isAntigravityCli: true, readOnlyRequest, writable: false, ref schemaPath);
+        await Assert.That(readOnlyArgs).Contains("plan");
+        var readOnlySettings = readOnlyArgs[readOnlyArgs.IndexOf("--settings") + 1];
+        await Assert.That(readOnlySettings).Contains("\"deny\":[\"command(*)\"]");
+
+        var writableCodeRequest = readOnlyRequest with
+        {
+            AllowedEffects = AgentEffect.WriteWorktreeCode | AgentEffect.RunVerificationScript,
+        };
+        var writableArgs = runtime.BuildRunArguments(isAntigravityCli: true, writableCodeRequest, writable: true, ref schemaPath);
+        await Assert.That(writableArgs).Contains("accept-edits");
+        var writableSettings = writableArgs[writableArgs.IndexOf("--settings") + 1];
+        await Assert.That(writableSettings).Contains("\"allow\":[\"command(*)\"]");
     }
 
     private sealed class StubPassenger : IEngineeringToolLocator

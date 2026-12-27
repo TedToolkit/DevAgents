@@ -17,7 +17,18 @@ internal sealed class TaskWorkflowDurationConverter : IValueConverter
 {
     internal static TimeSpan? Recorded(TaskWorkflowAttempt attempt)
     {
-        return attempt.FinishedAt is { } finished && finished >= attempt.StartedAt ? finished - attempt.StartedAt : null;
+        if (attempt.FinishedAt is { } finished && finished >= attempt.StartedAt)
+        {
+            return finished - attempt.StartedAt;
+        }
+
+        if (attempt.State != TaskWorkflowAttemptState.Running || attempt.FinishedAt is not null)
+        {
+            return null;
+        }
+
+        var elapsed = DateTimeOffset.UtcNow - attempt.StartedAt;
+        return elapsed >= TimeSpan.Zero ? elapsed : TimeSpan.Zero;
     }
 
     internal static TimeSpan? Total(IEnumerable<TimeSpan?> durations)

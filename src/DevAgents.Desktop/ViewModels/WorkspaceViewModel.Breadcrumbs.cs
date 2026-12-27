@@ -74,7 +74,19 @@ internal sealed partial class WorkspaceViewModel
 
                 if (Browser.IsTaskDetailOpen)
                 {
-                    crumbs.Add(new(Browser.TaskDetailReference, new RelayCommand(() => Browser.TaskDetailTab = 0), TabIcon(1)));
+                    crumbs.Add(new(
+                        Browser.TaskDetailReference,
+                        new RelayCommand(() =>
+                        {
+                            if (Browser.SelectedTask is not { } selected)
+                            {
+                                return;
+                            }
+
+                            Browser.TaskDetailTab = Services.TaskStatusPresentation.DefaultDetailTab(selected);
+                        }),
+                        TabIcon(1),
+                        Siblings: () => TaskChoicesAsync(root, scope)));
                     var detailTab = Browser.TaskDetailTab switch
                     {
                         1 => Localization.Tasks.Implementation,
@@ -84,7 +96,8 @@ internal sealed partial class WorkspaceViewModel
                         5 => Localization.Tasks.Delivery,
                         _ => Localization.Tasks.Overview,
                     };
-                    crumbs.Add(new(detailTab, null, MaterialIconKind.FileDocumentOutline));
+                    crumbs.Add(new(detailTab, null, MaterialIconKind.FileDocumentOutline,
+                        Siblings: () => ReadyChoicesAsync(TaskDetailTabChoices())));
                 }
             }
 
@@ -134,7 +147,50 @@ internal sealed partial class WorkspaceViewModel
     {
         var last = scope is WorkspaceProjectEntry ? 4 : 3;
         return [IssueTabChoice(root, scope), .. Enumerable.Range(1, last).Select(tab => new WorkspaceBreadcrumb(TabLabel(tab)!,
-            new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, tab)), TabIcon(tab))),];
+            new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, tab)), TabIcon(tab),
+            Children: tab == 1 && scope is WorkspaceProjectEntry ? () => TaskChoicesAsync(root, scope) : null)),];
+    }
+
+    private Task<IReadOnlyList<WorkspaceBreadcrumb>> TaskChoicesAsync(WorkspaceRootNode root, object scope)
+    {
+        var tasks = Browser.ProjectTasks
+            .Where(item => !item.IsSample && item.Task.Id > 0)
+            .OrderByDescending(item => item.Task.Id)
+            .Select(item =>
+            {
+                var title = $"{item.Task.DisplayReference} {item.Task.Current.Title}";
+                var targetScope = (object?)Browser.SelectedEntry ?? scope;
+                return new WorkspaceBreadcrumb(
+                    title,
+                    new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, targetScope, 1, taskId: item.Task.Id)),
+                    Services.TaskStatusPresentation.Icon(Services.TaskStatusPresentation.Resolve(item)),
+                    SearchText: title);
+            })
+            .ToArray();
+        return Task.FromResult<IReadOnlyList<WorkspaceBreadcrumb>>(tasks);
+    }
+
+    private WorkspaceBreadcrumb[] TaskDetailTabChoices()
+    {
+        var tabs = new List<WorkspaceBreadcrumb>(6)
+        {
+            new(Localization.Tasks.Overview, new RelayCommand(() => Browser.TaskDetailTab = 0),
+                MaterialIconKind.FileDocumentOutline),
+            new(Localization.Tasks.Implementation, new RelayCommand(() => Browser.TaskDetailTab = 1),
+                MaterialIconKind.CodeBraces),
+            new(Localization.Tasks.AcceptanceCriteria, new RelayCommand(() => Browser.TaskDetailTab = 2),
+                MaterialIconKind.CheckCircleOutline),
+            new(Localization.Tasks.RelatedWork, new RelayCommand(() => Browser.TaskDetailTab = 3),
+                MaterialIconKind.SourceBranch),
+            new(Localization.Tasks.Workflow, new RelayCommand(() => Browser.TaskDetailTab = 4),
+                MaterialIconKind.SourceMerge),
+        };
+        if (Browser.HasDeliveryEvidence)
+        {
+            tabs.Add(new(Localization.Tasks.Delivery, new RelayCommand(() => Browser.TaskDetailTab = 5), MaterialIconKind.SourcePull));
+        }
+
+        return [.. tabs,];
     }
 
     private WorkspaceBreadcrumb IssueTabChoice(WorkspaceRootNode root, object scope)

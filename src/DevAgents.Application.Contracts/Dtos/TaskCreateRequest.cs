@@ -18,4 +18,5 @@ public sealed record TaskCreateRequest(
     string TargetBranch,
     string Deliverable,
     TaskDeliveryMode? DeliveryMode = null,
-    IReadOnlyList<TaskIssueSelection>? LinkedIssues = null);
+    IReadOnlyList<TaskIssueSelection>? LinkedIssues = null,
+    string? WorktreeBranch = null);

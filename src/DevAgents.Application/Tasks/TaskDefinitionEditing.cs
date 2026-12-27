@@ -52,6 +52,12 @@ internal static class TaskDefinitionEditing
         var prunedSources = PruneSources(current.Sources, criterionIds);
         var sources = ResolveSources(prunedSources, edit);
         var prerequisites = ResolvePrerequisites(current.Prerequisites, edit);
+        var worktreeBranch = current.WorktreeBranch;
+        if (edit.UpdateWorktreeBranch)
+        {
+            worktreeBranch = string.IsNullOrWhiteSpace(edit.WorktreeBranch) ? null : edit.WorktreeBranch.Trim();
+        }
+
         var candidateWithoutConfirmations = current with
         {
             Revision = preserveRevision ? current.Revision : current.Revision + 1,
@@ -68,6 +74,7 @@ internal static class TaskDefinitionEditing
             Deliverable = edit.Deliverable,
             DeliveryMode = edit.DeliveryMode,
             ConfirmationItems = null,
+            WorktreeBranch = worktreeBranch,
         };
         var confirmationItems = ResolveConfirmationItems(current, edit, candidateWithoutConfirmations);
         var definition = candidateWithoutConfirmations with { ConfirmationItems = confirmationItems, };
@@ -152,6 +159,7 @@ internal static class TaskDefinitionEditing
             Deliverable = definition.Deliverable,
             DeliveryMode = definition.DeliveryMode,
             ConfirmationItems = definition.ConfirmationItems,
+            WorktreeBranch = definition.WorktreeBranch,
         };
         if ((definition.DeliveryMode is null || Enum.IsDefined(definition.DeliveryMode.Value))
             && VerifiedTaskAdmission.DefinitionDigest(candidate) == VerifiedTaskAdmission.DefinitionDigest(definition))
