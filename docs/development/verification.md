@@ -59,7 +59,7 @@ The workflow verifies the merged `main` revision again, then publishes and smoke
 
 `.github/workflows/nightly.yml` runs on a daily schedule at `20:00 UTC` (`04:00 UTC+8`, plus manual `workflow_dispatch`) against the `development` branch. It verifies the full test suite across all four platform runners, resolves a daily prerelease version `yyyy.M.d.N-nightly` via `./build/resolve-release-version.ps1 -Nightly` (incrementing `N` past any existing tags or releases on that UTC date), and publishes all verified platform packages as a GitHub **Pre-release** (`--prerelease`). These builds are offered only to installations configured on `UpdateChannel.Prerelease` and are ignored by `build/resolve-release-version.ps1` for `main` releases.
 
-A GitHub Release is published only when all of these verified assets are present, together with `COPYING`, `COPYING.LESSER`, and generated release notes:
+A GitHub Release is published only when all of these verified assets are present, together with `LICENSE`, and generated release notes:
 
 - `DevAgents-<version>-win-x64.exe` and `DevAgents-<version>-win-x64.zip`
 - `DevAgents-<version>-linux-x64.tar.gz`

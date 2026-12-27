@@ -5,7 +5,7 @@
 <h1 align="center">DevAgents</h1>
 
 <p align="center">
-  <a href="COPYING.LESSER"><img src="https://img.shields.io/badge/license-LGPL--3.0-blue.svg" alt="License: LGPL-3.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
 </p>
 
 An autonomous software development and repository management application for individual maintainers and engineering teams. DevAgents coordinates AI agents through reusable TedToolkit Skills, using official Codex subscription authentication and repository-native development tools.
@@ -114,4 +114,4 @@ The development plan describes the path from subscription-connected issue planni
 
 ## License
 
-Licensed under the [GNU Lesser General Public License v3.0 (LGPL-3.0)](COPYING.LESSER). See [COPYING](COPYING) and [COPYING.LESSER](COPYING.LESSER) for the full license text.
+Licensed under the [MIT License](LICENSE).
