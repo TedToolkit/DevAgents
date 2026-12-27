@@ -949,8 +949,15 @@ internal sealed class DesktopChatExperienceTests
 
             var answeredDialog = new ChatMessageReaderDialog(answeredLongMessage);
             await Assert.That(answeredDialog.FindControl<Border>("StatusBadge")!.IsVisible).IsTrue();
-            await Assert.That(answeredDialog.FindControl<Border>("AnsweredSummaryHost")!.IsVisible).IsTrue();
+            var answeredHost = answeredDialog.FindControl<Border>("AnsweredSummaryHost")!;
+            await Assert.That(answeredHost.IsVisible).IsTrue();
+            await Assert.That(answeredHost.Child is ScrollViewer).IsFalse();
             await Assert.That(answeredDialog.FindControl<ItemsControl>("AnsweredItemsList")!.IsVisible).IsTrue();
+
+            var pendingDialog = new ChatMessageReaderDialog(longWithQuestion);
+            var questionHost = pendingDialog.FindControl<Border>("QuestionCardHost")!;
+            await Assert.That(questionHost.IsVisible).IsTrue();
+            await Assert.That(questionHost.Child is ScrollViewer).IsFalse();
 
             var pendingDecision = new ChatDecisionItem(
                 new ChatDecision(

@@ -97,61 +97,56 @@
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
                           Padding="22,16">
-                <views:MarkdownDocumentView x:Name="ReaderMarkdownView" />
+                <StackPanel Spacing="16">
+                    <views:MarkdownDocumentView x:Name="ReaderMarkdownView" />
+
+                    <Border x:Name="QuestionCardHost"
+                            IsVisible="False"
+                            CornerRadius="8"
+                            BorderBrush="{DynamicResource BorderOutlineBrush}"
+                            BorderThickness="1"
+                            Background="{DynamicResource SurfaceRaisedBrush}"
+                            ClipToBounds="True">
+                        <views:ChatQuestionCard x:Name="ReaderQuestionCard" />
+                    </Border>
+
+                    <Border x:Name="AnsweredSummaryHost"
+                            IsVisible="False"
+                            CornerRadius="8"
+                            BorderBrush="{DynamicResource BorderOutlineBrush}"
+                            BorderThickness="1"
+                            Background="{DynamicResource SurfaceRaisedBrush}"
+                            Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Name="AnsweredSummaryTitle"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentTextBrush}" />
+                            <ItemsControl x:Name="AnsweredItemsList"
+                                          IsVisible="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:ChatQuestionAnswerItem">
+                                        <StackPanel Spacing="2" Margin="0,0,0,6">
+                                            <TextBlock Text="{Binding Question}"
+                                                       Classes="muted"
+                                                       FontSize="12"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Answer}"
+                                                       FontSize="13"
+                                                       FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="AnsweredFallbackText"
+                                       IsVisible="False"
+                                       FontSize="13"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </ScrollViewer>
-
-            <Border x:Name="QuestionCardHost"
-                    Grid.Row="2"
-                    IsVisible="False"
-                    MaxHeight="280"
-                    BorderBrush="{DynamicResource BorderDividerBrush}"
-                    BorderThickness="0,1,0,0"
-                    Background="{DynamicResource SurfaceRaisedBrush}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled">
-                    <views:ChatQuestionCard x:Name="ReaderQuestionCard" />
-                </ScrollViewer>
-            </Border>
-
-            <Border x:Name="AnsweredSummaryHost"
-                    Grid.Row="2"
-                    IsVisible="False"
-                    MaxHeight="220"
-                    BorderBrush="{DynamicResource BorderDividerBrush}"
-                    BorderThickness="0,1,0,0"
-                    Background="{DynamicResource SurfaceRaisedBrush}"
-                    Padding="20,12">
-                <ScrollViewer VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="8">
-                        <TextBlock x:Name="AnsweredSummaryTitle"
-                                   FontSize="12.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource AccentTextBrush}" />
-                        <ItemsControl x:Name="AnsweredItemsList"
-                                      IsVisible="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="models:ChatQuestionAnswerItem">
-                                    <StackPanel Spacing="2" Margin="0,0,0,6">
-                                        <TextBlock Text="{Binding Question}"
-                                                   Classes="muted"
-                                                   FontSize="12"
-                                                   TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding Answer}"
-                                                   FontSize="13"
-                                                   FontWeight="SemiBold"
-                                                   TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock x:Name="AnsweredFallbackText"
-                                   IsVisible="False"
-                                   FontSize="13"
-                                   TextWrapping="Wrap" />
-                    </StackPanel>
-                </ScrollViewer>
-            </Border>
 
             <Border x:Name="DecisionActionBar"
                     Grid.Row="2"
