@@ -1,0 +1,321 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskPreparationQueueCoordinator.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the LGPL-3.0 license. See COPYING, COPYING.LESSER file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using DevAgents.Application.Contracts.Dtos;
+
+using Microsoft.Extensions.Logging;
+
+namespace DevAgents.Application.Tasks;
+
+internal sealed partial class TaskPreparationQueueCoordinator(
+    TimeProvider time,
+    ILogger? logger,
+    Func<string?, Guid?, RepositoryIdentity, IReadOnlyList<TaskIssueSelection>, bool, TaskPreparationGranularity, CancellationToken,
+        Task<IReadOnlyList<TaskPreparation>>> executeAsync,
+    Func<string?, Guid?, RepositoryIdentity, string, int, Task> publishCanceledAsync)
+{
+    private const int MAX_RECENT_OUTCOMES = 10;
+
+    private readonly Lock _queueGate = new();
+
+    private readonly List<QueuedPreparationEntry> _queuedEntries = [];
+
+    private readonly List<PreparationQueueOutcome> _recentOutcomes = [];
+
+    private bool _queueWorkerActive;
+
+    public event EventHandler<PreparationQueueChangedEventArgs>? PreparationQueueChanged;
+
+    public PreparationQueueSnapshot PreparationQueue
+    {
+        get
+        {
+            lock (_queueGate)
+            {
+                return BuildQueueSnapshotLocked();
+            }
+        }
+    }
+
+    public Guid Enqueue(
+        string? root,
+        Guid? projectStateId,
+        RepositoryIdentity project,
+        string projectName,
+        IReadOnlyList<TaskIssueSelection> selection,
+        bool queue,
+        TaskPreparationGranularity granularity)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(selection);
+        var entry = new QueuedPreparationEntry(
+            Guid.NewGuid(),
+            root,
+            projectStateId,
+            project,
+            string.IsNullOrWhiteSpace(projectName) ? $"#{project.RepositoryId}" : projectName,
+            selection.ToArray(),
+            queue,
+            granularity,
+            time.GetUtcNow());
+        PreparationQueueSnapshot snapshot;
+        bool startWorker;
+        lock (_queueGate)
+        {
+            _queuedEntries.Add(entry);
+            startWorker = !_queueWorkerActive;
+            _queueWorkerActive = true;
+            snapshot = BuildQueueSnapshotLocked();
+        }
+
+        PreparationQueueChanged?.Invoke(this, new(snapshot));
+        if (logger is not null)
+        {
+            LogPrepareEnqueued(logger, entry.RequestId, entry.ProjectName, entry.Sources.Count, queue, granularity);
+        }
+
+        if (startWorker)
+        {
+            _ = ProcessQueueAsync();
+        }
+
+        return entry.RequestId;
+    }
+
+    public bool Cancel(in Guid requestId)
+    {
+        var id = requestId;
+        PreparationQueueSnapshot? snapshot = null;
+        QueuedPreparationEntry? target;
+        lock (_queueGate)
+        {
+            target = _queuedEntries.FirstOrDefault(item => item.RequestId == id);
+            if (target is null)
+            {
+                return false;
+            }
+
+            if (!target.IsRunning)
+            {
+                _queuedEntries.Remove(target);
+                snapshot = BuildQueueSnapshotLocked();
+            }
+        }
+
+        target.Cancellation.Cancel();
+        if (snapshot is null)
+        {
+            return true;
+        }
+
+        PreparationQueueChanged?.Invoke(this, new(snapshot));
+        _ = publishCanceledAsync(target.Root, target.ProjectStateId, target.Project, target.ProjectName, target.Sources.Count);
+        return true;
+    }
+
+    public void ClearRecentOutcomes()
+    {
+        PreparationQueueSnapshot snapshot;
+        lock (_queueGate)
+        {
+            if (_recentOutcomes.Count == 0)
+            {
+                return;
+            }
+
+            _recentOutcomes.Clear();
+            snapshot = BuildQueueSnapshotLocked();
+        }
+
+        PreparationQueueChanged?.Invoke(this, new(snapshot));
+    }
+
+    private async Task ProcessQueueAsync()
+    {
+        var restart = false;
+        try
+        {
+            while (true)
+            {
+                QueuedPreparationEntry? next;
+                PreparationQueueSnapshot snapshot;
+                lock (_queueGate)
+                {
+                    next = _queuedEntries.FirstOrDefault(item => !item.Cancellation.IsCancellationRequested);
+                    if (next is null)
+                    {
+                        _queuedEntries.Clear();
+                        _queueWorkerActive = false;
+                        snapshot = BuildQueueSnapshotLocked();
+                        PreparationQueueChanged?.Invoke(this, new(snapshot));
+                        return;
+                    }
+
+                    next.IsRunning = true;
+                    next.StartedAt = time.GetUtcNow();
+                    snapshot = BuildQueueSnapshotLocked();
+                }
+
+                PreparationQueueChanged?.Invoke(this, new(snapshot));
+                PreparationQueueOutcome? outcome = null;
+                try
+                {
+                    var results = await executeAsync(
+                        next.Root,
+                        next.ProjectStateId,
+                        next.Project,
+                        next.Sources,
+                        next.Queue,
+                        next.Granularity,
+                        next.Cancellation.Token).ConfigureAwait(false);
+
+                    var primary = results.FirstOrDefault(item => item.Status is PreparationStatus.Failed or PreparationStatus.Interrupted)
+                        ?? (results.Count > 0 ? results[0] : null);
+                    var totalTasks = results.Sum(item => item.TaskIds.Count);
+                    var effectiveStatus = primary?.Status ?? PreparationStatus.Prepared;
+                    if (totalTasks > 0 && effectiveStatus == PreparationStatus.Failed)
+                    {
+                        effectiveStatus = PreparationStatus.NeedsInput;
+                    }
+
+                    outcome = new(
+                        next.RequestId,
+                        next.ProjectName,
+                        effectiveStatus,
+                        totalTasks,
+                        primary?.Diagnostic,
+                        time.GetUtcNow());
+                    if (logger is not null)
+                    {
+                        LogPrepareCompleted(logger, next.RequestId, next.ProjectName, outcome.Status, totalTasks,
+                            outcome.Diagnostic ?? "none");
+                    }
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    var status = exception is OperationCanceledException ? PreparationStatus.Interrupted : PreparationStatus.Failed;
+                    outcome = new(next.RequestId, next.ProjectName, status, 0, exception.Message, time.GetUtcNow());
+                    if (logger is not null)
+                    {
+                        LogPrepareBackgroundEnded(logger, exception, next.RequestId, next.ProjectName, status, exception.Message);
+                    }
+
+                    if (exception is OperationCanceledException)
+                    {
+                        await publishCanceledAsync(next.Root, next.ProjectStateId, next.Project, next.ProjectName,
+                            next.Sources.Count).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    PreparationQueueSnapshot doneSnapshot;
+                    lock (_queueGate)
+                    {
+                        _queuedEntries.Remove(next);
+                        if (outcome is not null)
+                        {
+                            _recentOutcomes.Insert(0, outcome);
+                            if (_recentOutcomes.Count > MAX_RECENT_OUTCOMES)
+                            {
+                                _recentOutcomes.RemoveRange(MAX_RECENT_OUTCOMES, _recentOutcomes.Count - MAX_RECENT_OUTCOMES);
+                            }
+                        }
+
+                        doneSnapshot = BuildQueueSnapshotLocked();
+                    }
+
+                    next.Cancellation.Dispose();
+                    PreparationQueueChanged?.Invoke(this, new(doneSnapshot));
+                }
+            }
+        }
+        finally
+        {
+            lock (_queueGate)
+            {
+                _queueWorkerActive = false;
+                if (_queuedEntries.Count > 0)
+                {
+                    _queueWorkerActive = true;
+                    restart = true;
+                }
+            }
+
+            if (restart)
+            {
+                _ = ProcessQueueAsync();
+            }
+        }
+    }
+
+    private PreparationQueueSnapshot BuildQueueSnapshotLocked()
+    {
+        var items = _queuedEntries.Select(item => new PreparationQueueItem(
+            item.RequestId,
+            item.ProjectName,
+            item.Project,
+            item.Sources,
+            item.Queue,
+            item.Granularity,
+            item.IsRunning,
+            item.EnqueuedAt,
+            item.StartedAt)).ToArray();
+        var running = items.Count(item => item.IsRunning);
+        return new(running, items.Length - running, items, _recentOutcomes.ToArray());
+    }
+
+    private sealed class QueuedPreparationEntry(
+        Guid requestId,
+        string? root,
+        Guid? projectStateId,
+        RepositoryIdentity project,
+        string projectName,
+        IReadOnlyList<TaskIssueSelection> sources,
+        bool queue,
+        TaskPreparationGranularity granularity,
+        DateTimeOffset enqueuedAt)
+    {
+        public Guid RequestId { get; } = requestId;
+
+        public string? Root { get; } = root;
+
+        public Guid? ProjectStateId { get; } = projectStateId;
+
+        public RepositoryIdentity Project { get; } = project;
+
+        public string ProjectName { get; } = projectName;
+
+        public IReadOnlyList<TaskIssueSelection> Sources { get; } = sources;
+
+        public bool Queue { get; } = queue;
+
+        public TaskPreparationGranularity Granularity { get; } = granularity;
+
+        public DateTimeOffset EnqueuedAt { get; } = enqueuedAt;
+
+        public bool IsRunning { get; set; }
+
+        public DateTimeOffset? StartedAt { get; set; }
+
+        public CancellationTokenSource Cancellation { get; } = new();
+    }
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Enqueued Prepare request {RequestId} for {ProjectName} ({Count} issue(s), queue={Queue}, granularity={Granularity}).")]
+    private static partial void LogPrepareEnqueued(ILogger logger, Guid requestId, string projectName, int count,
+        bool queue, TaskPreparationGranularity granularity);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Completed Prepare request {RequestId} for {ProjectName}: status={Status}, tasks={TaskCount}, diagnostic={Diagnostic}.")]
+    private static partial void LogPrepareCompleted(ILogger logger, Guid requestId, string projectName,
+        PreparationStatus status, int taskCount, string diagnostic);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Background Prepare request {RequestId} for {ProjectName} ended with {Status}: {Message}")]
+    private static partial void LogPrepareBackgroundEnded(ILogger logger, Exception exception, Guid requestId,
+        string projectName, PreparationStatus status, string message);
+}
