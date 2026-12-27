@@ -65,6 +65,12 @@ internal sealed class DesktopAppearanceTests
 
                 try
                 {
+                    async Task WaitForAppearanceAsync()
+                    {
+                        await model.PendingAppearanceSave.ConfigureAwait(true);
+                        Dispatcher.UIThread.RunJobs();
+                    }
+
                     settings.SelectAppearance();
                     Dispatcher.UIThread.RunJobs();
 
@@ -84,18 +90,15 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(appearanceTexts).DoesNotContain("Unavailable");
 
                     themeSelector.SelectedIndex = 2;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Dark);
 
                     themeSelector.SelectedIndex = 1;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Light);
 
                     themeSelector.SelectedIndex = 0;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Default);
 
                     int FindLanguageIndex(AppearanceLanguage target)
@@ -116,8 +119,7 @@ internal sealed class DesktopAppearanceTests
                     var systemIndex = FindLanguageIndex(AppearanceLanguage.System);
 
                     languageSelector.SelectedIndex = chineseIndex;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(LocalizationSettings.Culture).IsEqualTo("zh-CN");
                     await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("zh-CN");
                     await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
@@ -140,8 +142,7 @@ internal sealed class DesktopAppearanceTests
                         await Assert.That(welcomeTexts).Contains("添加工作区");
 
                         languageSelector.SelectedIndex = englishIndex;
-                        await Task.Delay(50).ConfigureAwait(true);
-                        Dispatcher.UIThread.RunJobs();
+                        await WaitForAppearanceAsync().ConfigureAwait(true);
                         await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
                         await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("en-US");
                         await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
@@ -170,8 +171,7 @@ internal sealed class DesktopAppearanceTests
                     foreach (var (language, expectedCulture, expectedHeading, expectedSukiClose) in allLanguages)
                     {
                         languageSelector.SelectedIndex = FindLanguageIndex(language);
-                        await Task.Delay(50).ConfigureAwait(true);
-                        Dispatcher.UIThread.RunJobs();
+                        await WaitForAppearanceAsync().ConfigureAwait(true);
                         await Assert.That(LocalizationSettings.Culture).IsEqualTo(expectedCulture);
                         var sukiLocale = Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale;
                         await Assert.That(sukiLocale).IsEqualTo(expectedCulture);
@@ -183,17 +183,15 @@ internal sealed class DesktopAppearanceTests
 
                     cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
                     languageSelector.SelectedIndex = systemIndex;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(LocalizationSettings.Culture).IsEqualTo("fr-FR");
                     await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Apparence");
 
                     cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("ko-KR");
                     languageSelector.SelectedIndex = chineseIndex;
-                    await Task.Delay(50).ConfigureAwait(true);
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     languageSelector.SelectedIndex = systemIndex;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
                     await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
 
@@ -202,8 +200,7 @@ internal sealed class DesktopAppearanceTests
                     model.SelectPaletteCommand.Execute(AppearancePalette.Nord);
                     model.SelectPaletteCommand.Execute(AppearancePalette.Catppuccin);
                     model.SelectPaletteCommand.Execute(AppearancePalette.WarmPaper);
-                    await Task.Delay(100).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(model.SelectedPalette).IsEqualTo(AppearancePalette.WarmPaper);
                     await model.StopAsync().ConfigureAwait(true);
                 }
@@ -594,6 +591,12 @@ internal sealed class DesktopAppearanceTests
 
                 try
                 {
+                    async Task WaitForAppearanceAsync()
+                    {
+                        await model.PendingAppearanceSave.ConfigureAwait(true);
+                        Dispatcher.UIThread.RunJobs();
+                    }
+
                     settings.SelectAppearance();
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(settings.FindControl<Control>("AppearancePanel")!.IsVisible).IsTrue();
@@ -610,8 +613,7 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(generalIconColor).IsNotEqualTo(shortcutsIconColor);
 
                     model.SelectPaletteCommand.Execute(AppearancePalette.Custom);
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(model.IsCustomPaletteSelected).IsTrue();
 
                     model.SetCustomEditingVariantCommand.Execute(false);
@@ -622,8 +624,7 @@ internal sealed class DesktopAppearanceTests
                     panelItem.CommitHexText();
                     panelItem.PreparePicker();
                     await Assert.That(panelItem.Hue).IsGreaterThan(0);
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
 
                     var app = Avalonia.Application.Current!;
                     app.TryGetResource("SurfacePanelBrush", ThemeVariant.Light, out var lightPanel);
@@ -640,12 +641,10 @@ internal sealed class DesktopAppearanceTests
                         .First(item => item.Key == "IconCategoryAiBrush");
                     aiItem.HexText = "#AABBCC";
                     aiItem.CommitHexText();
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
 
                     model.SelectedTheme = model.ThemeOptions[2];
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(ThemeBrushes.IconCategoryAi.Color)
                         .IsEqualTo(Avalonia.Media.Color.Parse("#AABBCC"));
 
@@ -654,8 +653,7 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(exportedJson).Contains("#AABBCC");
 
                     model.ResetCustomThemeCommand.Execute(null);
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     var aiItemAfterReset = model.CustomColorGroups
                         .SelectMany(group => group.Items)
                         .First(item => item.Key == "IconCategoryAiBrush");

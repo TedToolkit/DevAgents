@@ -241,6 +241,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
     }
 
+    internal Task PendingAppearanceSave
+    {
+        get
+        {
+            return _appearanceSave ?? Task.CompletedTask;
+        }
+    }
+
     public WorkspaceBrowserViewModel Browser { get; }
 
     private void QueueBreadcrumbRefresh()
@@ -1108,10 +1116,28 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         var saveVersion = ++_appearanceSaveVersion;
+        var previous = _appearanceSave;
         var preference = new AppearancePreference(language, theme, palette, customTheme);
         _pendingPreference = preference;
         try
         {
+            if (previous is not null)
+            {
+                try
+                {
+                    await previous.ConfigureAwait(true);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Previous save was cancelled.
+                }
+            }
+
+            if (saveVersion != _appearanceSaveVersion)
+            {
+                return;
+            }
+
             var state = await Task.Run(
                     () => _appearance.SetPreferenceAsync(preference, CancellationToken.None))
                 .ConfigureAwait(true);
