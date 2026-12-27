@@ -348,9 +348,10 @@ internal sealed class IssueDesktopTests
                 await Assert.That(queryButtons.Any(button => button.Name == "IssueSearchButton")).IsFalse();
                 var clearIssue = queryButtons.Single(button => button.Name == "ClearIssueSearchButton");
                 await Assert.That(clearIssue.Classes.Contains("clearAction")).IsTrue();
-                await Assert.That(window.FindControl<Button>("ClearChatButton")!.Classes.Contains("clearAction")).IsTrue();
+                await Assert.That(window.FindControl<Button>("CloseChatSessionButton") is not null).IsTrue();
                 await Assert.That(list is ListBox).IsFalse();
                 await Assert.That(model.Browser.SelectedIssue).IsNull();
+                await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.Ask).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var prepare = view.FindControl<SplitButton>("PrepareMenuButton")!;

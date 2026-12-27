@@ -284,7 +284,8 @@ internal sealed partial class WorkspaceViewModel
         get
         {
             return CanUseChat && !IsChatBusy
-                && (!string.IsNullOrWhiteSpace(Prompt) || (SelectedChatMode?.IsZeroTyping == true && !IsRevisingProposal));
+                && (!string.IsNullOrWhiteSpace(Prompt)
+                    || (IsChatSessionActive && SelectedChatMode?.IsZeroTyping == true && !IsRevisingProposal));
         }
     }
 
@@ -687,6 +688,7 @@ internal sealed partial class WorkspaceViewModel
         PublishActiveChatFieldSuggestions();
         RefreshChatScopeTitle();
         RefreshConversationPresentation();
+        NotifyChatLifecycleChanged();
         if (!refresh)
         {
             return;
@@ -867,6 +869,7 @@ internal sealed partial class WorkspaceViewModel
         IsCurrentConversationWaiting = waiting;
         IsSendingChat = waiting;
         IsChatBusy = waiting;
+        NotifyChatLifecycleChanged();
     }
 
     private void RefreshConversationPresentation()
@@ -939,5 +942,6 @@ internal sealed partial class WorkspaceViewModel
         IsCurrentConversationWaiting = waiting;
         HasStoppedChatTurn = !waiting && key.IsValid && _chatStore.Stopped.ContainsKey(key);
         ActiveChatQuestionCard = activeCard;
+        NotifyChatLifecycleChanged();
     }
 }

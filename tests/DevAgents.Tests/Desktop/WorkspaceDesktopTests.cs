@@ -101,7 +101,7 @@ internal sealed class WorkspaceDesktopTests
             var work = window.FindControl<Grid>("OpenWorkspaceSurface")!;
             await Assert.That(welcome.IsVisible).IsTrue();
             await Assert.That(work.IsVisible).IsTrue();
-            await Assert.That(window.FindControl<TextBox>("ChatPromptBox")!.IsEffectivelyVisible).IsTrue();
+            await Assert.That(window.FindControl<Border>("ChatPanel")!.IsEffectivelyVisible).IsTrue();
             var recentPanel = window.GetVisualDescendants().OfType<WorkspaceWelcomeView>().Single()
                 .FindControl<Border>("RecentPanel")!;
             await Assert.That(recentPanel.IsVisible).IsFalse();
@@ -116,7 +116,7 @@ internal sealed class WorkspaceDesktopTests
             await Assert.That(browser.FindControl<Border>("ProjectLinkPanel")!.IsVisible).IsTrue();
             await Assert.That(browser.FindControl<TabControl>("ProjectTabs")!.IsVisible).IsFalse();
             await Assert.That(model.Browser.CanUseActiveContext).IsFalse();
-            await Assert.That(window.FindControl<TextBox>("ChatPromptBox")!.IsEffectivelyVisible).IsTrue();
+            await Assert.That(window.FindControl<Border>("ChatPanel")!.IsEffectivelyVisible).IsTrue();
             model.ToggleChatCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             await Assert.That(model.ShowWorkspaceChat).IsFalse();
@@ -237,7 +237,7 @@ internal sealed class WorkspaceDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.ChatMessages.Count).IsEqualTo(2);
                 model.Prompt = "Create an Issue from this discussion";
-                model.SelectChatModeCommand.Execute(ChatModeId.DraftIssue);
+                await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.DraftIssue).ConfigureAwait(true);
                 var send = window.FindControl<Button>("SendChatButton")!;
                 await Assert.That(send.IsEnabled).IsTrue();
                 await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter)
@@ -317,7 +317,7 @@ internal sealed class WorkspaceDesktopTests
                 await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(task.Id);
                 await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(1);
                 model.Prompt = "Refine the Task's acceptance criteria.";
-                model.SelectChatModeCommand.Execute(ChatModeId.ReviseTask);
+                await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.ReviseTask).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 var send = window.FindControl<Button>("SendChatButton")!;
                 await Assert.That(send.IsEnabled).IsTrue();
@@ -385,8 +385,8 @@ internal sealed class WorkspaceDesktopTests
                 await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
 
-                var modeSelector = window.FindControl<Button>("ChatModeSelectorButton")!;
-                await Assert.That(modeSelector.IsVisible).IsTrue();
+                var launcher = window.FindControl<StackPanel>("ChatSessionLauncher")!;
+                await Assert.That(launcher.IsVisible).IsTrue();
                 await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.DraftIssue)).IsTrue();
                 await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.ReviseTask)).IsFalse();
                 await Assert.That(model.AvailableChatModes.Any(item => item.Id == ChatModeId.ClarifyPreparation)).IsFalse();

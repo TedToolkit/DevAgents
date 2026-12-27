@@ -93,52 +93,13 @@ internal sealed partial class WorkspaceViewModel
         ShowPendingDecisions = !ShowPendingDecisions;
     }
 
+#pragma warning disable RCS1231 // Generated command signatures require value parameters.
     [RelayCommand]
-    private async Task ClearChatAsync(CancellationToken cancellationToken)
+    private Task ClearChatAsync(CancellationToken cancellationToken)
     {
-        if (!CanClearChat)
-        {
-            return;
-        }
-
-        if (DiscussionScope is { } discussion)
-        {
-            await RunAggregateChatActionAsync(discussion, token => _chat.ClearAggregateAsync(discussion, token), cancellationToken)
-                .ConfigureAwait(true);
-            var aggKey = ChatConversationKey.FromAggregate(discussion);
-            _chatStore.Drafts.Remove(aggKey);
-            _chatStore.AggregateCache.Remove(aggKey);
-            _chatStore.Stopped.Remove(aggKey);
-            if (DiscussionScope == discussion)
-            {
-                Prompt = "";
-                RefreshConversationPresentation();
-            }
-
-            return;
-        }
-
-        if (ChatScope is not { } scope)
-        {
-            return;
-        }
-
-        if (!await RunChatActionAsync(scope, token => _chat.ClearAsync(scope, token), cancellationToken).ConfigureAwait(true)
-            || ChatScope != scope)
-        {
-            return;
-        }
-
-        var key = ChatConversationKey.FromProject(scope);
-        _chatStore.Drafts.Remove(key);
-        _chatStore.ProjectCache.Remove(key);
-        _chatStore.Stopped.Remove(key);
-        Prompt = "";
-        CancelRevision();
-        _chatStore.FieldSuggestions.Remove(scope);
-        PublishActiveChatFieldSuggestions();
-        RefreshConversationPresentation();
+        return CloseChatSessionAsync(cancellationToken);
     }
+#pragma warning restore RCS1231
 
     private void PublishActiveChatFieldSuggestions()
     {
@@ -470,6 +431,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        _chatStore.ActiveSessions[key] = SelectedChatMode?.Id ?? ChatModeId.Ask;
         _chatStore.Stopped.Remove(key);
         var displayText = string.IsNullOrWhiteSpace(text) ? LocalizeChatModeLabel(mode) : text.Trim();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -604,6 +566,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        _chatStore.ActiveSessions[key] = SelectedChatMode?.Id ?? ChatModeId.Ask;
         _chatStore.Stopped.Remove(key);
 
         var proposal = _revisionTarget;

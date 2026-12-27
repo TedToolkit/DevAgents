@@ -340,7 +340,7 @@ internal sealed class ChatServiceTests
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(original.Id);
 
                 model.Prompt = "Clarify validation";
-                model.SelectChatModeCommand.Execute(ChatModeId.ReviseTask);
+                await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.ReviseTask).ConfigureAwait(true);
                 var send = window.FindControl<Button>("SendChatButton")!;
                 await ((IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
@@ -384,7 +384,7 @@ internal sealed class ChatServiceTests
                 model.Browser.SelectProjectCommand.Execute(fixture.Workspace.Service.State.Projects.Single());
                 await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 model.Prompt = "Improve verification";
-                model.SelectChatModeCommand.Execute(ChatModeId.DraftIssue);
+                await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.DraftIssue).ConfigureAwait(true);
                 var send = window.FindControl<Button>("SendChatButton")!;
                 await ((IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();

@@ -5,8 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Globalization;
-
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -34,26 +32,73 @@ internal sealed partial class WorkspaceViewModel
     public partial IReadOnlyList<ChatModeOptionItem> AvailableChatModes { get; set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasQuickPresetChatModes))]
-    public partial IReadOnlyList<ChatModeOptionItem> QuickPresetChatModes { get; set; } = [];
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
     [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     public partial ChatModeOptionItem? SelectedChatMode { get; set; }
 
-    [ObservableProperty]
-    public partial bool IsSlashModePickerOpen { get; set; }
-
-    [ObservableProperty]
-    public partial IReadOnlyList<ChatModeOptionItem> SlashModeSuggestions { get; set; } = [];
-
-    public bool HasQuickPresetChatModes
+    public bool IsChatSessionActive
     {
         get
         {
-            return QuickPresetChatModes.Count > 0;
+            if (!CanUseChat)
+            {
+                return false;
+            }
+
+            if (ChatMessages.Count > 0 || HasPreparationQuestions || ActiveChatFieldSuggestions.Count > 0
+                || IsCurrentConversationWaiting || HasStoppedChatTurn || IsRevisingProposal)
+            {
+                return true;
+            }
+
+            var key = CurrentConversationKey;
+            return key.IsValid && _chatStore.ActiveSessions.ContainsKey(key);
+        }
+    }
+
+    public bool ShowChatSessionLauncher
+    {
+        get
+        {
+            return CanUseChat && !IsChatSessionActive;
+        }
+    }
+
+    public bool ShowNoChatScopeHint
+    {
+        get
+        {
+            return !CanUseChat;
+        }
+    }
+
+    public bool CanCloseChatSession
+    {
+        get
+        {
+            return IsChatSessionActive && !IsChatBusy;
+        }
+    }
+
+    public string CloseChatSessionLabel
+    {
+        get
+        {
+            return ChatMessages.Count > 0 ? Localization.Chat.FinishSession : Localization.Chat.CloseSession;
+        }
+    }
+
+    public string CloseChatSessionDisabledReason
+    {
+        get
+        {
+            if (!CanUseChat)
+            {
+                return Localization.Disabled.ChatNoScope;
+            }
+
+            return IsChatBusy ? Localization.Disabled.ChatBusy : Localization.Disabled.ChatNoActiveSession;
         }
     }
 
@@ -65,29 +110,52 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    partial void OnPromptChanged(string value)
+    private void NotifyChatLifecycleChanged()
     {
-        UpdateSlashModePicker(value);
+        OnPropertyChanged(nameof(IsChatSessionActive));
+        OnPropertyChanged(nameof(ShowChatSessionLauncher));
+        OnPropertyChanged(nameof(ShowNoChatScopeHint));
+        OnPropertyChanged(nameof(CanCloseChatSession));
+        OnPropertyChanged(nameof(CloseChatSessionLabel));
+        OnPropertyChanged(nameof(CloseChatSessionDisabledReason));
+        OnPropertyChanged(nameof(CanSendChat));
+        OnPropertyChanged(nameof(SendChatDisabledReason));
     }
 
     private void RefreshChatModesForCurrentScope()
     {
         var definitions = ResolveScopeModeDefinitions();
         var key = CurrentConversationKey;
-        var preferredId = key.IsValid && _chatStore.SelectedModes.TryGetValue(key, out var savedId)
-            ? savedId
-            : (definitions.FirstOrDefault(item => item.IsDefault)?.Id ?? definitions[0].Id);
+        ChatModeId? savedId = key.IsValid && _chatStore.ActiveSessions.TryGetValue(key, out var activeId)
+            ? activeId
+            : null;
 
-        if (!definitions.Any(item => item.Id == preferredId))
+        if (savedId is null && ChatMessages.Count > 0 && key.IsValid)
         {
-            preferredId = definitions.FirstOrDefault(item => item.IsDefault)?.Id ?? definitions[0].Id;
+            var inferred = ChatMessages.LastOrDefault(msg => msg.ModeId is not null)?.ModeId
+                ?? definitions.FirstOrDefault(item => item.IsDefault)?.Id
+                ?? definitions[0].Id;
+            if (!definitions.Any(item => item.Id == inferred))
+            {
+                inferred = definitions.FirstOrDefault(item => item.IsDefault)?.Id ?? definitions[0].Id;
+            }
+
+            _chatStore.ActiveSessions[key] = inferred;
+            savedId = inferred;
         }
 
-        var options = definitions.Select(def => CreateModeOption(def, def.Id == preferredId)).ToArray();
+        var preferredId = savedId is { } id && definitions.Any(item => item.Id == id)
+            ? id
+            : (definitions.FirstOrDefault(item => item.IsDefault)?.Id ?? definitions[0].Id);
+
+        var options = definitions
+            .OrderByDescending(item => item.ShowAsQuickPreset)
+            .ThenByDescending(item => item.IsDefault)
+            .Select(def => CreateModeOption(def, def.Id == preferredId))
+            .ToArray();
         AvailableChatModes = options;
-        QuickPresetChatModes = options.Where(item => item.Definition.ShowAsQuickPreset).ToArray();
         SelectedChatMode = options.FirstOrDefault(item => item.IsSelected) ?? options[0];
-        UpdateSlashModePicker(Prompt);
+        NotifyChatLifecycleChanged();
     }
 
     private IReadOnlyList<ChatModeDefinition> ResolveScopeModeDefinitions()
@@ -108,58 +176,27 @@ internal sealed partial class WorkspaceViewModel
         return [_fallbackAskMode,];
     }
 
-    private void UpdateSlashModePicker(string value)
-    {
-        if (!CanUseChat || string.IsNullOrEmpty(value) || value[0] != '/'
-            || value.Contains('\n', StringComparison.Ordinal) || value.Contains('\r', StringComparison.Ordinal))
-        {
-            IsSlashModePickerOpen = false;
-            SlashModeSuggestions = [];
-            return;
-        }
-
-        var query = value.Trim();
-        var matches = AvailableChatModes
-            .Where(item => query.Length == 1
-                || item.SlashCommand.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || item.Label.Contains(query[1..], StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        SlashModeSuggestions = matches;
-        IsSlashModePickerOpen = matches.Length > 0;
-    }
-
     [RelayCommand]
-    private void SelectChatMode(ChatModeId modeId)
-    {
-        var definitions = ResolveScopeModeDefinitions();
-        if (!definitions.Any(item => item.Id == modeId))
-        {
-            return;
-        }
-
-        if (CurrentConversationKey.IsValid)
-        {
-            _chatStore.SelectedModes[CurrentConversationKey] = modeId;
-        }
-
-        if (Prompt.StartsWith('/', StringComparison.Ordinal))
-        {
-            Prompt = "";
-        }
-
-        IsSlashModePickerOpen = false;
-        RefreshChatModesForCurrentScope();
-    }
-
-    [RelayCommand]
-    private async Task RunQuickPresetAsync(ChatModeId modeId, CancellationToken cancellationToken)
+    private async Task StartChatSessionAsync(ChatModeId modeId, CancellationToken cancellationToken)
     {
         if (!CanUseChat || IsChatBusy)
         {
             return;
         }
 
-        SelectChatMode(modeId);
+        var definitions = ResolveScopeModeDefinitions();
+        if (!definitions.Any(item => item.Id == modeId))
+        {
+            return;
+        }
+
+        var key = CurrentConversationKey;
+        if (key.IsValid)
+        {
+            _chatStore.ActiveSessions[key] = modeId;
+        }
+
+        RefreshChatModesForCurrentScope();
         if (SelectedChatMode?.Id != modeId || !SelectedChatMode.IsZeroTyping)
         {
             return;
@@ -169,9 +206,57 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
+    private async Task CloseChatSessionAsync(CancellationToken cancellationToken)
+    {
+        if (!CanCloseChatSession)
+        {
+            return;
+        }
+
+        var key = CurrentConversationKey;
+        if (ChatMessages.Count > 0)
+        {
+            if (DiscussionScope is { } discussion)
+            {
+                await RunAggregateChatActionAsync(discussion, token => _chat.ClearAggregateAsync(discussion, token), cancellationToken)
+                    .ConfigureAwait(true);
+                _chatStore.AggregateCache.Remove(key);
+                if (DiscussionScope != discussion)
+                {
+                    return;
+                }
+            }
+            else if (ChatScope is { } scope)
+            {
+                if (!await RunChatActionAsync(scope, token => _chat.ClearAsync(scope, token), cancellationToken).ConfigureAwait(true)
+                    || ChatScope != scope)
+                {
+                    return;
+                }
+
+                _chatStore.ProjectCache.Remove(key);
+                _chatStore.FieldSuggestions.Remove(scope);
+                PublishActiveChatFieldSuggestions();
+            }
+        }
+
+        if (key.IsValid)
+        {
+            _chatStore.ActiveSessions.Remove(key);
+            _chatStore.Drafts.Remove(key);
+            _chatStore.Stopped.Remove(key);
+        }
+
+        Prompt = "";
+        CancelRevision();
+        RefreshChatModesForCurrentScope();
+        RefreshConversationPresentation();
+    }
+
+    [RelayCommand]
     private void ApplySuggestedModeSwitch(ChatModeSwitchSuggestion? suggestion)
     {
-        if (suggestion is null)
+        if (suggestion is null || !CanUseChat)
         {
             return;
         }
@@ -182,19 +267,19 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        SelectChatMode(suggestion.TargetMode);
+        var key = CurrentConversationKey;
+        if (key.IsValid)
+        {
+            _chatStore.ActiveSessions[key] = suggestion.TargetMode;
+        }
+
+        RefreshChatModesForCurrentScope();
         if (string.IsNullOrWhiteSpace(suggestion.SuggestedPrompt))
         {
             return;
         }
 
         Prompt = suggestion.SuggestedPrompt;
-    }
-
-    [RelayCommand]
-    private void DismissSlashModePicker()
-    {
-        IsSlashModePickerOpen = false;
     }
 
     private static ChatModeOptionItem CreateModeOption(ChatModeDefinition definition, bool isSelected)

@@ -158,7 +158,7 @@
     "SwitchModeFormat": "切换到「{{mode}}」",
     "ModeAsk": "问询",
     "ModeAskDesc": "基于当前视图的只读问答与讨论",
-    "ModeAskPlaceholder": "围绕当前范围提问，或输入 / 快速切换模式…",
+    "ModeAskPlaceholder": "围绕当前范围提问…",
     "ModeRecentDigest": "最近动态",
     "ModeRecentDigestDesc": "秒级本地汇总最近活动、任务状态与待审批项",
     "ModeRecentDigestPlaceholder": "直接回车即可查看最近动态，或补充你想聚焦的问题…",
@@ -188,7 +188,11 @@
     "ModeSummarizeFindingsPlaceholder": "直接回车汇总评审发现，或输入具体问题…",
     "ModeAuditSetup": "核查 Setup",
     "ModeAuditSetupDesc": "秒级本地核查 .devagents/setup.json 分类与验证脚本",
-    "ModeAuditSetupPlaceholder": "直接回车核查配置，或针对具体规则提问…"
+    "ModeAuditSetupPlaceholder": "直接回车核查配置，或针对具体规则提问…",
+    "ChooseSessionType": "选择一种对话类型开始",
+    "FinishSession": "完成",
+    "CloseSession": "关闭",
+    "FinishSessionTip": "完成并关闭当前对话"
   },
   "StatusBar": {
     "BacklogTasks": "待办任务",
@@ -1093,6 +1097,7 @@
     "NoCustomShortcuts": "所有快捷键均已为默认设置。",
     "ChatQuestionAnswerRequired": "请先为每个问题选择或输入回答。",
     "ChatFirstQuestion": "已经是第一个问题。",
-    "ChatLastQuestion": "已经是最后一个问题。"
+    "ChatLastQuestion": "已经是最后一个问题。",
+    "ChatNoActiveSession": "请先选择一种对话类型开始。"
   }
 }

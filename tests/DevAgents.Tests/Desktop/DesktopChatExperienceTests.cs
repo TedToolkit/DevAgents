@@ -437,38 +437,38 @@ internal sealed class DesktopChatExperienceTests
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
             model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
 
-            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.Ask);
+            await Assert.That(model.ShowChatSessionLauncher).IsTrue();
+            await Assert.That(model.IsChatSessionActive).IsFalse();
             await Assert.That(model.AvailableChatModes.Select(item => item.Id).ToArray())
-                .IsEquivalentTo([ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.DraftIssue,]);
+                .IsEquivalentTo([ChatModeId.RecentDigest, ChatModeId.Ask, ChatModeId.DraftIssue,]);
             await Assert.That(model.CanSendChat).IsFalse();
 
-            model.SelectChatModeCommand.Execute(ChatModeId.RecentDigest);
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.RecentDigest).ConfigureAwait(true);
+            await Assert.That(model.IsChatSessionActive).IsTrue();
             await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.RecentDigest);
-            await Assert.That(model.CanSendChat).IsTrue();
+            await Assert.That(chat.SentMode).IsEqualTo(ChatModeId.RecentDigest);
+            await Assert.That(chat.Messages.Count).IsEqualTo(1);
 
             model.Browser.SelectedProjectTab = 4;
             Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ShowChatSessionLauncher).IsTrue();
             await Assert.That(model.AvailableChatModes.Select(item => item.Id).ToArray())
-                .IsEquivalentTo([ChatModeId.Ask, ChatModeId.AuditSetup,]);
-            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.Ask);
+                .IsEquivalentTo([ChatModeId.AuditSetup, ChatModeId.Ask,]);
 
             model.Browser.SelectedProjectTab = 0;
             Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.IsChatSessionActive).IsTrue();
             await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.RecentDigest);
-
-            model.Prompt = "/draft";
-            await Assert.That(model.IsSlashModePickerOpen).IsTrue();
-            await Assert.That(model.SlashModeSuggestions.Any(item => item.Id == ChatModeId.DraftIssue)).IsTrue();
-
-            model.Prompt = "";
-            await Assert.That(model.IsSlashModePickerOpen).IsFalse();
-            await model.RunQuickPresetCommand.ExecuteAsync(ChatModeId.RecentDigest).ConfigureAwait(true);
-            await Assert.That(chat.SentMode).IsEqualTo(ChatModeId.RecentDigest);
 
             model.ApplySuggestedModeSwitchCommand.Execute(
                 new ChatModeSwitchSuggestion(ChatModeId.DraftIssue, "Ready to draft", "Draft an issue for CI"));
             await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.DraftIssue);
             await Assert.That(model.Prompt).IsEqualTo("Draft an issue for CI");
+
+            await model.CloseChatSessionCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.IsChatSessionActive).IsFalse();
+            await Assert.That(model.ShowChatSessionLauncher).IsTrue();
+            await Assert.That(model.Prompt).IsEqualTo("");
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

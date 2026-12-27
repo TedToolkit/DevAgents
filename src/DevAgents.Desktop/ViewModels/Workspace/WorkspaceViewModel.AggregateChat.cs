@@ -84,9 +84,9 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        _chatStore.Stopped.Remove(key);
-
         var mode = modeOverride ?? SelectedChatMode?.Id ?? ChatModeId.Ask;
+        _chatStore.ActiveSessions[key] = mode;
+        _chatStore.Stopped.Remove(key);
         var rawText = textOverride ?? Prompt;
         var displayText = string.IsNullOrWhiteSpace(rawText) ? LocalizeChatModeLabel(mode) : rawText.Trim();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

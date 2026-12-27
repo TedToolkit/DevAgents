@@ -158,7 +158,7 @@
     "SwitchModeFormat": "Switch to {{mode}}",
     "ModeAsk": "Ask",
     "ModeAskDesc": "Read-only Q&A scoped to the active view",
-    "ModeAskPlaceholder": "Ask a question about this scope, or type / to switch modes…",
+    "ModeAskPlaceholder": "Ask a question about this scope…",
     "ModeRecentDigest": "Recent Digest",
     "ModeRecentDigestDesc": "Instant local summary of recent activity, tasks, and pending approvals",
     "ModeRecentDigestPlaceholder": "Press Enter for an instant digest, or add a specific focus…",
@@ -188,7 +188,11 @@
     "ModeSummarizeFindingsPlaceholder": "Press Enter to summarize findings, or ask a specific question…",
     "ModeAuditSetup": "Audit Setup",
     "ModeAuditSetupDesc": "Instant local audit of .devagents/setup.json categories and verify script",
-    "ModeAuditSetupPlaceholder": "Press Enter to audit Setup, or ask about a specific rule…"
+    "ModeAuditSetupPlaceholder": "Press Enter to audit Setup, or ask about a specific rule…",
+    "ChooseSessionType": "Choose a chat type to start",
+    "FinishSession": "Finish",
+    "CloseSession": "Close",
+    "FinishSessionTip": "Finish and close this Chat session"
   },
   "StatusBar": {
     "BacklogTasks": "バックログタスク",
@@ -1093,6 +1097,7 @@
     "NoCustomShortcuts": "すべてのキーボードショートカットはすでにデフォルトに設定されています。",
     "ChatQuestionAnswerRequired": "Select or enter an answer for each question first.",
     "ChatFirstQuestion": "Already on the first question.",
-    "ChatLastQuestion": "Already on the last question."
+    "ChatLastQuestion": "Already on the last question.",
+    "ChatNoActiveSession": "Start a Chat session first."
   }
 }
