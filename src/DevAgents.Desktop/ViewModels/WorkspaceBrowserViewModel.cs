@@ -109,7 +109,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
         if (_runtime is not null)
         {
-            _runtime.Changed += (_, _) => Dispatcher.UIThread.Post(RefreshAgentAssignmentSnapshots);
+            _runtime.Changed += OnRuntimeChanged;
         }
 
         InitializeSetupCategories();
@@ -120,8 +120,45 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     public event EventHandler? ContextChanging;
 
+    private void OnRuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(RefreshAgentAssignmentSnapshots);
+    }
+
+    private bool _disposed;
+
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (_taskService is not null)
+        {
+            _taskService.PreparationQueueChanged -= OnTaskServicePreparationQueueChanged;
+            _taskService.WorkflowChanged -= OnTaskServiceWorkflowChanged;
+        }
+
+        if (_runtime is not null)
+        {
+            _runtime.Changed -= OnRuntimeChanged;
+        }
+
+        _workspace.StateChanged -= OnWorkspaceChanged;
+        if (_workflowReloadTimer is not null)
+        {
+            _workflowReloadTimer.Stop();
+            _workflowReloadTimer.Tick -= OnWorkflowReloadTimerTick;
+        }
+
+        StopWorkflowDurationTimer();
         _backgroundScope.Dispose();
         _catalogCancellation?.Dispose();
         _taskPreloadCancellation?.Dispose();

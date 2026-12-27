@@ -473,6 +473,11 @@ internal sealed partial class WorkspaceViewModel
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(true))
             {
+                if (!ShowChat && _inFlightChats.Count == 0)
+                {
+                    continue;
+                }
+
                 await RefreshChatAsync(cancellationToken).ConfigureAwait(true);
             }
         }

@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Diagnostics;
+
 using Avalonia.Controls;
 using Avalonia.Threading;
 
@@ -20,7 +22,9 @@ using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Chat;
 using DevAgents.Infrastructure.Issues;
+using DevAgents.Infrastructure.Persistence;
 using DevAgents.Infrastructure.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 
 namespace DevAgents.Tests;
 
@@ -328,5 +332,253 @@ internal sealed class LocalFirstArchitectureTests
         });
         scope.Dispose();
         await canceled.Task.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task FileStatCacheAndManagedIssueRepositoryCacheSkipUnmodifiedWritesAndDetectTamperAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var cacheDir = Path.Combine(fixture.Root, "stat-cache");
+        Directory.CreateDirectory(cacheDir);
+        var sampleFile = Path.Combine(cacheDir, "sample.txt");
+        await File.WriteAllTextAsync(sampleFile, "v1", CancellationToken.None).ConfigureAwait(false);
+        var cache = new FileStatCache<string>();
+        cache.Set(sampleFile, "cached-v1");
+        await Assert.That(cache.TryGet(sampleFile, out var hit) && hit == "cached-v1").IsTrue();
+        await File.WriteAllTextAsync(sampleFile, "v2-updated", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(cache.TryGet(sampleFile, out _)).IsFalse();
+
+        var repo = new FileManagedIssueRepository();
+        var observed = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var sourceOne = observed.Reference;
+        var req1 = new SourceRequirement("r1", "Req 1", "main");
+        var inventory1 = new RequirementInventory(sourceOne, [req1,]);
+        var nativeTwo = observed.Issue with { Id = 102, Number = 102, };
+        var observedTwo = observed with
+        {
+            Issue = nativeTwo,
+            Revision = IssueIntake.Revision(nativeTwo, project.RepositoryId),
+        };
+        var sourceTwo = observedTwo.Reference;
+        var inventory2 = new RequirementInventory(sourceTwo, [req1,]);
+        var issue1 = new ManagedIssue(1, [observed,], []);
+        var issue2 = new ManagedIssue(2, [observedTwo,], []);
+        issue1 = issue1 with { Definitions = [IssueDefinitionAnalysis.Import(issue1, observed, inventory1, DateTimeOffset.UtcNow),], };
+        issue2 = issue2 with { Definitions = [IssueDefinitionAnalysis.Import(issue2, observedTwo, inventory2, DateTimeOffset.UtcNow),], };
+        var claim = await repo.BeginUnitOfWorkAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var data = claim.Data with
+            {
+                LastIssueId = 2,
+                Issues = [issue1, issue2,],
+            };
+            await claim.CommitAsync(data, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var issueOnePath = Path.Combine(fixture.Checkout, ".devagents", "issues", "items", "issue-1.json");
+        var writeBefore = File.GetLastWriteTimeUtc(issueOnePath);
+        await Task.Delay(50, CancellationToken.None).ConfigureAwait(false);
+
+        var secondClaim = await repo.BeginUnitOfWorkAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (secondClaim.ConfigureAwait(false))
+        {
+            var updatedIssueTwo = secondClaim.Data.Issues[1] with { Diagnostic = "Updated", };
+            var next = secondClaim.Data with { Issues = [secondClaim.Data.Issues[0], updatedIssueTwo,], };
+            await secondClaim.CommitAsync(next, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        await Assert.That(File.GetLastWriteTimeUtc(issueOnePath)).IsEqualTo(writeBefore);
+        var r1 = await repo.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var r2 = await repo.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(ReferenceEquals(r1.Issues[0], r2.Issues[0])).IsTrue();
+
+        var tampered = (await File.ReadAllTextAsync(issueOnePath, CancellationToken.None).ConfigureAwait(false))
+            .Replace("\"id\": 1", "\"id\": 888", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(issueOnePath, tampered, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => repo.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
+    }
+
+    [Test]
+    public async Task WorkspaceBrowserViewModelDisposeUnsubscribesSingletonEventsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var tasks = new SpyTaskService();
+
+        var model = new WorkspaceBrowserViewModel(fixture.Service, tasks: tasks, runtime: runtime);
+        model.Dispose();
+        model.Dispose();
+
+        await Assert.That(tasks.WorkflowChangedSubscriberCount).IsEqualTo(0);
+        await Assert.That(tasks.PreparationQueueChangedSubscriberCount).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task GitCheckoutInspectorBatchesMarkdownContextAndRemotesAsync()
+    {
+        var tempRepo = Path.Combine(Path.GetTempPath(), "devagents-git-batch-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRepo);
+        try
+        {
+            await RunGitAsync(tempRepo, "init", "-b", "main").ConfigureAwait(false);
+            await RunGitAsync(tempRepo, "config", "user.email", "test@example.com").ConfigureAwait(false);
+            await RunGitAsync(tempRepo, "config", "user.name", "Test").ConfigureAwait(false);
+            await RunGitAsync(tempRepo, "remote", "add", "origin", "https://github.com/owner/repo.git").ConfigureAwait(false);
+            await RunGitAsync(tempRepo, "remote", "add", "upstream", "https://github.com/upstream/repo.git").ConfigureAwait(false);
+
+            await File.WriteAllTextAsync(Path.Combine(tempRepo, "README.md"), "# Main Project\nBody", CancellationToken.None)
+                .ConfigureAwait(false);
+            Directory.CreateDirectory(Path.Combine(tempRepo, "docs", "product"));
+            var guidePath = Path.Combine(tempRepo, "docs", "product", "guide.md");
+            await File.WriteAllTextAsync(guidePath, "# User Guide\nDetails", CancellationToken.None)
+                .ConfigureAwait(false);
+            await RunGitAsync(tempRepo, "add", ".").ConfigureAwait(false);
+            await RunGitAsync(tempRepo, "commit", "-m", "init").ConfigureAwait(false);
+
+            var inspector = new GitCheckoutInspector();
+            var inspected = await inspector.InspectAsync(tempRepo, tempRepo, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(inspected.Remotes.Count).IsEqualTo(2);
+
+            var headSha = await inspector.ResolveLocalBranchRevisionAsync(tempRepo, "main", "origin", CancellationToken.None)
+                .ConfigureAwait(false);
+            await Assert.That(headSha).IsNotNull();
+
+            var setup = await inspector.InspectProjectSetupAsync(
+                tempRepo, "main", headSha!, null, CancellationToken.None, "main", "origin").ConfigureAwait(false);
+            await Assert.That(setup.RevisionAvailable).IsTrue();
+            var titles = setup.Categories.SelectMany(c => c.Matches)
+                .Where(m => m.Title is not null).Select(m => m.Title!).ToArray();
+            await Assert.That(titles).Contains("Main Project");
+            await Assert.That(titles).Contains("User Guide");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRepo))
+            {
+                foreach (var file in Directory.EnumerateFiles(tempRepo, "*", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(file, FileAttributes.Normal);
+                }
+
+                Directory.Delete(tempRepo, recursive: true);
+            }
+        }
+    }
+
+    private static async Task RunGitAsync(string workingDirectory, params string[] args)
+    {
+        var start = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var arg in args)
+        {
+            start.ArgumentList.Add(arg);
+        }
+
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("git failed to start.");
+        await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+        if (process.ExitCode == 0)
+        {
+            return;
+        }
+
+        var err = await process.StandardError.ReadToEndAsync(CancellationToken.None).ConfigureAwait(false);
+        throw new InvalidOperationException($"git {string.Join(' ', args)} failed: {err}");
+    }
+
+    private sealed class SpyTaskService : Application.Contracts.Services.ITaskService
+    {
+        private EventHandler<PreparationQueueChangedEventArgs>? _prepChanged;
+
+        private EventHandler<TaskWorkflowChangedEventArgs>? _workflowChanged;
+
+        public int PreparationQueueChangedSubscriberCount
+        {
+            get
+            {
+                return _prepChanged?.GetInvocationList().Length ?? 0;
+            }
+        }
+
+        public int WorkflowChangedSubscriberCount
+        {
+            get
+            {
+                return _workflowChanged?.GetInvocationList().Length ?? 0;
+            }
+        }
+
+        public event EventHandler<PreparationQueueChangedEventArgs>? PreparationQueueChanged
+        {
+            add
+            {
+                _prepChanged += value;
+            }
+
+            remove
+            {
+                _prepChanged -= value;
+            }
+        }
+
+        public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged
+        {
+            add
+            {
+                _workflowChanged += value;
+            }
+
+            remove
+            {
+                _workflowChanged -= value;
+            }
+        }
+
+        public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new TaskProjectView([], [], [], []));
+        }
+
+        public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
+            bool queue, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
+            IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+            TaskControlAction action, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
     }
 }

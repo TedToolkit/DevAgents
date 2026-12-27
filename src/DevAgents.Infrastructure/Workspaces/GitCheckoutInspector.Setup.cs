@@ -67,7 +67,7 @@ public sealed partial class GitCheckoutInspector
             }
         }
 
-        var metadata = await ReadBlobMetadataAsync(checkout, revision, previewPaths, blobs, cancellationToken)
+        var metadata = await ReadBlobMetadataAsync(checkout, previewPaths, blobs, cancellationToken)
             .ConfigureAwait(false);
 
         var categoryObservations = new List<ProjectContextCategoryObservation>();
@@ -316,7 +316,7 @@ public sealed partial class GitCheckoutInspector
     }
 
     private static async Task<Dictionary<string, (string? Title, bool IsBinary, bool IsOversized)>> ReadBlobMetadataAsync(
-        string checkout, string revision, HashSet<string> previewPaths, Dictionary<string, string> blobs,
+        string checkout, HashSet<string> previewPaths, Dictionary<string, string> blobs,
         CancellationToken cancellationToken)
     {
         const long maxFileBytes = 512_000;
@@ -331,6 +331,7 @@ public sealed partial class GitCheckoutInspector
         var sizeOutput = await RunWithInputAsync(checkout, ["cat-file", "--batch-check=%(objecttype) %(objectsize)",],
             batchInput, cancellationToken).ConfigureAwait(false);
         var sizeLines = sizeOutput?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var markdownPaths = new List<string>();
         for (var i = 0; i < ordered.Length; i++)
         {
             var path = ordered[i];
@@ -357,16 +358,59 @@ public sealed partial class GitCheckoutInspector
                 continue;
             }
 
-            var text = await RunAsync(checkout, ["cat-file", "blob", revision + ":" + path,], cancellationToken)
-                .ConfigureAwait(false);
-            if (text is null)
+            markdownPaths.Add(path);
+        }
+
+        if (markdownPaths.Count == 0)
+        {
+            return metadata;
+        }
+
+        var markdownInput = string.Join('\n', markdownPaths.Select(path => blobs[path])) + "\n";
+        var batchBytes = await RunRawBytesWithInputAsync(checkout, ["cat-file", "--batch",], markdownInput, cancellationToken)
+            .ConfigureAwait(false);
+        if (batchBytes is null)
+        {
+            foreach (var path in markdownPaths)
+            {
+                metadata[path] = (null, false, false);
+            }
+
+            return metadata;
+        }
+
+        var offset = 0;
+        foreach (var path in markdownPaths)
+        {
+            var newlineIndex = Array.IndexOf(batchBytes, (byte)'\n', offset);
+            if (newlineIndex < 0)
             {
                 metadata[path] = (null, false, false);
                 continue;
             }
 
-            var isBinary = text.Contains('\0', StringComparison.Ordinal);
-            var title = isBinary ? null : ProjectContextMapBuilder.ExtractSummary(path, text);
+            var header = System.Text.Encoding.ASCII.GetString(batchBytes, offset, newlineIndex - offset).TrimEnd('\r');
+            offset = newlineIndex + 1;
+            var headerParts = header.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (headerParts.Length < 3 || !int.TryParse(headerParts[^1], NumberStyles.None, CultureInfo.InvariantCulture, out var size)
+                || size < 0 || offset + size > batchBytes.Length)
+            {
+                metadata[path] = (null, false, false);
+                continue;
+            }
+
+            var payload = batchBytes.AsSpan(offset, size);
+            offset += size;
+            if (offset < batchBytes.Length && batchBytes[offset] == (byte)'\n')
+            {
+                offset++;
+            }
+
+            var isBinary = payload.IndexOf((byte)0) >= 0;
+            var text = isBinary
+                ? null
+                : System.Text.Encoding.UTF8.GetString(payload).Replace("\r\n", "\n", StringComparison.Ordinal);
+            var title = text is null ? null : ProjectContextMapBuilder.ExtractSummary(path, text);
             metadata[path] = (title, isBinary, false);
         }
 

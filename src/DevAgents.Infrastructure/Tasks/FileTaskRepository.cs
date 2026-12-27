@@ -15,6 +15,7 @@ using System.Text.Json.Serialization.Metadata;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Persistence;
 using DevAgents.Infrastructure.Workspaces;
 
 using Microsoft.Extensions.Options;
@@ -30,13 +31,11 @@ public sealed partial class FileTaskRepository : ITaskRepository
 
     private readonly FileLockOptions _fileLockOptions;
 
-    private readonly ConcurrentDictionary<string, CachedFile<TaskIndexDocument>> _indexCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly FileStatCache<TaskIndexDocument> _indexCache = new();
 
-    private readonly ConcurrentDictionary<string, CachedFile<PreparedTask>> _taskCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly FileStatCache<PreparedTask> _taskCache = new();
 
-    private readonly ConcurrentDictionary<string, CachedFile<TaskPreparation>> _preparationCache = new(StringComparer.OrdinalIgnoreCase);
-
-    private sealed record CachedFile<T>(long Length, long LastWriteUtcTicks, T Value);
+    private readonly FileStatCache<TaskPreparation> _preparationCache = new();
 
     public FileTaskRepository(IOptions<FileLockOptions>? fileLockOptions = null)
         : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "tasks"),
@@ -432,7 +431,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
         }
         catch
         {
-            _indexCache.TryRemove(indexPath, out _);
+            _indexCache.Invalidate(indexPath);
             throw;
         }
 
@@ -443,23 +442,17 @@ public sealed partial class FileTaskRepository : ITaskRepository
         CancellationToken cancellationToken)
     {
         ProjectStoragePaths.RequireOrdinaryFile(indexPath);
-        var info = new FileInfo(indexPath);
-        if (!info.Exists)
+        if (!File.Exists(indexPath))
         {
-            _indexCache.TryRemove(indexPath, out _);
+            _indexCache.Invalidate(indexPath);
             return null;
         }
 
-        if (info.LinkTarget is null
-            && _indexCache.TryGetValue(indexPath, out var cached)
-            && cached.Length == info.Length
-            && cached.LastWriteUtcTicks == info.LastWriteTimeUtc.Ticks)
+        if (_indexCache.TryGet(indexPath, out var cachedIndex)
+            && cachedIndex.WorkspaceId == workspaceId
+            && cachedIndex.Project == project)
         {
-            var cachedIndex = cached.Value;
-            if (cachedIndex.WorkspaceId == workspaceId && cachedIndex.Project == project)
-            {
-                return cachedIndex;
-            }
+            return cachedIndex;
         }
 
         var stream = new FileStream(indexPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -470,7 +463,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
             || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var schema)
             || schema != TaskIndexDocument.CURRENT_SCHEMA_VERSION)
         {
-            _indexCache.TryRemove(indexPath, out _);
+            _indexCache.Invalidate(indexPath);
             throw new InvalidDataException("Task state uses an unsupported schema, identity or invalid index.");
         }
 
@@ -483,16 +476,11 @@ public sealed partial class FileTaskRepository : ITaskRepository
             || index.TaskIds.Distinct().Count() != index.TaskIds.Count
             || index.PreparationIds.Distinct().Count() != index.PreparationIds.Count)
         {
-            _indexCache.TryRemove(indexPath, out _);
+            _indexCache.Invalidate(indexPath);
             throw new InvalidDataException("Task state uses an unsupported schema, identity or invalid index.");
         }
 
-        info.Refresh();
-        if (info.Exists && info.LinkTarget is null)
-        {
-            _indexCache[indexPath] = new(info.Length, info.LastWriteTimeUtc.Ticks, index);
-        }
-
+        _indexCache.Set(indexPath, index);
         return index;
     }
 
@@ -509,29 +497,20 @@ public sealed partial class FileTaskRepository : ITaskRepository
         }
 
         ProjectStoragePaths.RequireOrdinaryFile(itemPath);
-        var info = new FileInfo(itemPath);
-        if (info.Exists && info.LinkTarget is null
-            && _taskCache.TryGetValue(itemPath, out var cached)
-            && cached.Length == info.Length
-            && cached.LastWriteUtcTicks == info.LastWriteTimeUtc.Ticks)
+        if (_taskCache.TryGet(itemPath, out var cachedTask))
         {
-            return cached.Value;
+            return cachedTask;
         }
 
         var task = await ReadJsonAsync(itemPath, TaskProjectJsonContext.Default.PreparedTask,
             "Task record is empty.", cancellationToken).ConfigureAwait(false);
         if (task.Id != taskId)
         {
-            _taskCache.TryRemove(itemPath, out _);
+            _taskCache.Invalidate(itemPath);
             throw new InvalidDataException(FormattableString.Invariant($"Task &{taskId} identity mismatch."));
         }
 
-        info.Refresh();
-        if (info.Exists && info.LinkTarget is null)
-        {
-            _taskCache[itemPath] = new(info.Length, info.LastWriteTimeUtc.Ticks, task);
-        }
-
+        _taskCache.Set(itemPath, task);
         return task;
     }
 
@@ -541,34 +520,25 @@ public sealed partial class FileTaskRepository : ITaskRepository
         var itemPath = ProjectStoragePaths.TaskPreparationFile(checkout, preparationId);
         if (!File.Exists(itemPath))
         {
-            _preparationCache.TryRemove(itemPath, out _);
+            _preparationCache.Invalidate(itemPath);
             throw new InvalidDataException(FormattableString.Invariant($"Preparation {preparationId:N} file is missing."));
         }
 
         ProjectStoragePaths.RequireOrdinaryFile(itemPath);
-        var info = new FileInfo(itemPath);
-        if (info.Exists && info.LinkTarget is null
-            && _preparationCache.TryGetValue(itemPath, out var cached)
-            && cached.Length == info.Length
-            && cached.LastWriteUtcTicks == info.LastWriteTimeUtc.Ticks)
+        if (_preparationCache.TryGet(itemPath, out var cachedPreparation))
         {
-            return cached.Value;
+            return cachedPreparation;
         }
 
         var preparation = await ReadJsonAsync(itemPath, TaskProjectJsonContext.Default.TaskPreparation,
             "Preparation record is empty.", cancellationToken).ConfigureAwait(false);
         if (preparation.Id != preparationId)
         {
-            _preparationCache.TryRemove(itemPath, out _);
+            _preparationCache.Invalidate(itemPath);
             throw new InvalidDataException(FormattableString.Invariant($"Preparation {preparationId:N} identity mismatch."));
         }
 
-        info.Refresh();
-        if (info.Exists && info.LinkTarget is null)
-        {
-            _preparationCache[itemPath] = new(info.Length, info.LastWriteTimeUtc.Ticks, preparation);
-        }
-
+        _preparationCache.Set(itemPath, preparation);
         return preparation;
     }
 
@@ -617,7 +587,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
                         .AsSpan().SequenceEqual(nextBytes))
                 {
                     await ProjectStoragePaths.WriteAtomicAsync(itemPath, nextBytes, true, cancellationToken).ConfigureAwait(false);
-                    UpdateFileCache(_taskCache, itemPath, task);
+                    _taskCache.Set(itemPath, task);
                 }
             }
 
@@ -625,7 +595,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
             {
                 ProjectStoragePaths.RequireOrdinaryFile(alternatePath);
                 File.Delete(alternatePath);
-                _taskCache.TryRemove(alternatePath, out _);
+                _taskCache.Invalidate(alternatePath);
             }
         }
 
@@ -647,7 +617,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
                     .AsSpan().SequenceEqual(nextBytes))
             {
                 await ProjectStoragePaths.WriteAtomicAsync(prepPath, nextBytes, true, cancellationToken).ConfigureAwait(false);
-                UpdateFileCache(_preparationCache, prepPath, preparation);
+                _preparationCache.Set(prepPath, preparation);
             }
         }
 
@@ -659,18 +629,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
         await ProjectStoragePaths.WriteAtomicAsync(indexPath, (stream, token) =>
             JsonSerializer.SerializeAsync(stream, index, TaskProjectJsonContext.Default.TaskIndexDocument, token),
             true, cancellationToken).ConfigureAwait(false);
-        UpdateFileCache(_indexCache, indexPath, index);
-    }
-
-    private static void UpdateFileCache<T>(ConcurrentDictionary<string, CachedFile<T>> cache, string path, T value)
-    {
-        var info = new FileInfo(path);
-        if (!info.Exists || info.LinkTarget is not null)
-        {
-            return;
-        }
-
-        cache[path] = new(info.Length, info.LastWriteTimeUtc.Ticks, value);
+        _indexCache.Set(indexPath, index);
     }
 
     private sealed class TaskUnitOfWork(FileTaskRepository owner, FileStream claim, TaskProjectData data,

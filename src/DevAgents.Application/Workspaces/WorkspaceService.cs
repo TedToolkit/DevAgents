@@ -110,6 +110,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private ConnectionCatalog _catalog = ConnectionCatalog.Empty();
 
+    private (long Revision, string[] Secrets)? _cachedCredentialSecrets;
+
     private CancellationTokenSource? _workspaceCancellation;
 
     private Task? _attachmentFlight;
@@ -2823,6 +2825,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         var previous = _catalog.Connections.ToDictionary(item => item.Id, item => item.CredentialId);
         _catalog = current;
+        _cachedCredentialSecrets = null;
         _connected.Clear();
         _sessionOnly.Clear();
         foreach (var connection in available)
@@ -3358,12 +3361,36 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private async Task CheckHostChatCredentialsAsync(string text, CancellationToken cancellationToken)
     {
         var catalog = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
-        foreach (var connection in catalog.Connections)
+        var cached = _cachedCredentialSecrets;
+        string[] secrets;
+        if (cached is { } hit && hit.Revision == catalog.Revision)
         {
-            var credential = await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
-            if ((!string.IsNullOrWhiteSpace(credential?.Token) && text.Contains(credential.Token, StringComparison.Ordinal))
-                || (!string.IsNullOrWhiteSpace(credential?.RefreshToken)
-                    && text.Contains(credential.RefreshToken, StringComparison.Ordinal)))
+            secrets = hit.Secrets;
+        }
+        else
+        {
+            var collected = new List<string>();
+            foreach (var connection in catalog.Connections)
+            {
+                var credential = await credentials.ReadAsync(connection.CredentialId, cancellationToken).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(credential?.Token))
+                {
+                    collected.Add(credential.Token);
+                }
+
+                if (!string.IsNullOrWhiteSpace(credential?.RefreshToken))
+                {
+                    collected.Add(credential.RefreshToken);
+                }
+            }
+
+            secrets = collected.ToArray();
+            _cachedCredentialSecrets = (catalog.Revision, secrets);
+        }
+
+        foreach (var secret in secrets)
+        {
+            if (text.Contains(secret, StringComparison.Ordinal))
             {
                 throw new InvalidDataException("Chat content contains a host credential.");
             }

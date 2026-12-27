@@ -491,21 +491,47 @@ public sealed partial class GitCheckoutInspector(
             throw new InvalidDataException("Select the root of an existing non-bare Git checkout.");
         }
 
-        var names = await RunAsync(path, ["remote",], cancellationToken).ConfigureAwait(false)
+        var remoteOutput = await RunAsync(path, ["remote", "-v",], cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("Git could not list the checkout's remotes.");
-        var remoteNames = names.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var remotes = new List<GitRemote>();
-        foreach (var name in remoteNames)
+        var allRemoteNames = new HashSet<string>(StringComparer.Ordinal);
+        var fetchUrlsByRemote = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var line in remoteOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
-            var urls = await RunAsync(path, ["remote", "get-url", "--all", "--", name,], cancellationToken).ConfigureAwait(false);
-            var list = urls?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (list is { Length: 1, } && ReadRemote(name, list[0]) is { } remote)
+            var tabIndex = line.IndexOf('\t', StringComparison.Ordinal);
+            if (tabIndex <= 0)
+            {
+                continue;
+            }
+
+            var name = line[..tabIndex].Trim();
+            var rest = line[(tabIndex + 1)..].Trim();
+            allRemoteNames.Add(name);
+            if (!rest.EndsWith(" (fetch)", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var url = rest[..^" (fetch)".Length].Trim();
+            if (!fetchUrlsByRemote.TryGetValue(name, out var urls))
+            {
+                urls = new(StringComparer.Ordinal);
+                fetchUrlsByRemote[name] = urls;
+            }
+
+            urls.Add(url);
+        }
+
+        var remotes = new List<GitRemote>();
+        foreach (var name in allRemoteNames)
+        {
+            if (fetchUrlsByRemote.TryGetValue(name, out var urls) && urls.Count == 1
+                && ReadRemote(name, urls.Single()) is { } remote)
             {
                 remotes.Add(remote);
             }
         }
 
-        return new(relative, remotes, HasOtherRemotes: remoteNames.Length != remotes.Count);
+        return new(relative, remotes, HasOtherRemotes: allRemoteNames.Count != remotes.Count);
     }
 
     public async Task<GitCheckout> ConfigureRemoteAsync(string root, string checkout, RepositoryPlatform provider, string address,
@@ -932,6 +958,89 @@ public sealed partial class GitCheckoutInspector(
     private static Task<string?> RunAsync(string checkout, IReadOnlyList<string> arguments, in CancellationToken cancellationToken)
     {
         return RunWithInputAsync(checkout, arguments, null, cancellationToken);
+    }
+
+    private static async Task<byte[]?> RunRawBytesWithInputAsync(string checkout, IReadOnlyList<string> arguments, string stdin,
+        CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(checkout))
+        {
+            return null;
+        }
+
+        var utf8NoBom = new System.Text.UTF8Encoding(false);
+        var start = new ProcessStartInfo("git")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = utf8NoBom,
+            StandardErrorEncoding = utf8NoBom,
+        };
+
+        foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            start.Environment.Remove(key);
+        }
+
+        if (arguments[0] is "cat-file" or "ls-tree")
+        {
+            start.ArgumentList.Add("--no-replace-objects");
+            start.ArgumentList.Add("--no-lazy-fetch");
+        }
+
+        foreach (var argument in new[] { "--literal-pathspecs", "-C", checkout, })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        await _processConcurrency.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("Git could not be started.");
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(_defaultGitTimeout);
+            try
+            {
+                await process.StandardInput.WriteAsync(stdin.AsMemory(), deadline.Token).ConfigureAwait(false);
+                process.StandardInput.Close();
+
+                var output = new MemoryStream();
+                await using (output.ConfigureAwait(false))
+                {
+                    var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+                    await process.StandardOutput.BaseStream.CopyToAsync(output, deadline.Token).ConfigureAwait(false);
+                    await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+                    await stderr.ConfigureAwait(false);
+                    return process.ExitCode == 0 ? output.ToArray() : null;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(true);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                return null;
+            }
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            throw new InvalidOperationException("Git is unavailable. Install a Git version that supports local-only object inspection.");
+        }
+        finally
+        {
+            _processConcurrency.Release();
+        }
     }
 
     private static async Task<string?> RunWithInputAsync(string checkout, IReadOnlyList<string> arguments, string? stdin,

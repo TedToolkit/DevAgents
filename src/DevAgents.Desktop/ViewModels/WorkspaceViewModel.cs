@@ -314,6 +314,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject
         if (value)
         {
             MarkChatKeyRead(CurrentConversationKey);
+            QueueChatRefresh();
         }
     }
 
