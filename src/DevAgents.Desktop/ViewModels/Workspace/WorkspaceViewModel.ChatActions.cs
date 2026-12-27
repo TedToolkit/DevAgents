@@ -423,7 +423,7 @@ internal sealed partial class WorkspaceViewModel
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", displayText,
             ModeId: mode, IsPresetTrigger: isPreset);
-        var (expectedRuntime, expectedTooltip) = ResolveExpectedChatRuntime(ChatMessages);
+        var (expectedRuntime, expectedTooltip, expectedModelDisplay) = ResolveExpectedChatRuntime(ChatMessages);
         _chatStore.InFlight[key] = new(
             cts,
             optimistic,
@@ -432,7 +432,8 @@ internal sealed partial class WorkspaceViewModel
             AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(scope.Project)),
             IconForContext(scope),
             expectedRuntime,
-            expectedTooltip);
+            expectedTooltip,
+            expectedModelDisplay);
         _ = RefineInFlightChatRuntimeAsync(key, ResolveProjectChatSettingsScope(scope.Project));
 
         if (!string.IsNullOrEmpty(Prompt) && (Prompt == text || string.IsNullOrWhiteSpace(text)))

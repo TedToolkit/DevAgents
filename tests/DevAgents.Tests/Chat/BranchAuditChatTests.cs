@@ -684,4 +684,112 @@ internal sealed class BranchAuditChatTests
             Directory.Delete(tempHome, recursive: true);
         }
     }
+
+    [Test]
+    public async Task StructuredSingleQuestionSelectionTriggersStage2FastPathAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var stateId = workspace.Service.State.Projects.Single().Registration.ProjectStateId;
+        var context = new ChatContext(stateId, project, Tab: ChatTabKind.Issues);
+
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
+        var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
+        var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
+        var managedIssues = new FileManagedIssueRepository();
+        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        var chatRoot = Path.Combine(workspace.Root, "chatstate");
+        var chat = new ChatService(
+            workspace.Service,
+            new ChatProjectStore(chatRoot),
+            taskStore,
+            tasks,
+            agents,
+            new IssueWorkflow(agents),
+            new SimulatedGitHubIssuePublisher(),
+            clock,
+            issuesService,
+            new ProjectObjectResolver(workspace.Service, tasks, issuesService),
+            publicationOptions: Options.Create(new ChatPublicationOptions() { SimulateIssuePublication = true, }));
+
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = """
+                {
+                  "action": "present_plan",
+                  "summary": "Found two technical candidates.",
+                  "candidates": [
+                    {
+                      "key": "A1",
+                      "category": "Architecture",
+                      "severity": "High",
+                      "title": "Decouple branch audit checkout",
+                      "problem": "Audit reads working directory directly.",
+                      "evidence": ["src/DevAgents.Application/Chat/ChatService.cs"],
+                      "proposedScope": "Use PlanningCheckout.",
+                      "existingIssueNumber": null,
+                      "recommended": true
+                    },
+                    {
+                      "key": "A2",
+                      "category": "VerificationGap",
+                      "severity": "Medium",
+                      "title": "Add branch audit regression tests",
+                      "problem": "Missing regression tests.",
+                      "evidence": ["tests/DevAgents.Tests/Chat/BranchAuditChatTests.cs"],
+                      "proposedScope": "Add tests.",
+                      "existingIssueNumber": null,
+                      "recommended": true
+                    }
+                  ]
+                }
+                """,
+        };
+
+        await chat.SendModeAsync(
+            context,
+            ChatModeId.AuditBranch,
+            null,
+            null,
+            null,
+            CancellationToken.None)
+            .ConfigureAwait(false);
+
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = """
+                {
+                  "drafts": [
+                    {
+                      "key": "A1",
+                      "title": "Decouple branch audit checkout",
+                      "body": "## Background\nUse PlanningCheckout.\n\n## Acceptance Criteria\n- Read-only checkout.",
+                      "existingIssueNumber": null
+                    },
+                    {
+                      "key": "A2",
+                      "title": "Add branch audit regression tests",
+                      "body": "## Background\nCover non-default branch context digest.\n\n## Acceptance Criteria\n- Tests pass.",
+                      "existingIssueNumber": null
+                    }
+                  ]
+                }
+                """,
+        };
+
+        var stage2 = await chat.SendModeAsync(
+            context,
+            ChatModeId.AuditBranch,
+            "- Which findings should become Issue drafts?: "
+            + "A1: Decouple branch audit checkout, A2: Add branch audit regression tests",
+            null,
+            null,
+            CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await Assert.That(stage2.Decisions.Count).IsEqualTo(2);
+    }
 }

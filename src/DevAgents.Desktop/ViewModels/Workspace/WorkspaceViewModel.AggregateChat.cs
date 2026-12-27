@@ -111,9 +111,9 @@ internal sealed partial class WorkspaceViewModel
             ModeId: mode, IsPresetTrigger: isPreset);
         var scopeTitle = DescribeAggregateTitle(scope);
         var label = DescribeAggregateProjectLabel(scope);
-        var (expectedRuntime, expectedTooltip) = ResolveExpectedChatRuntime(ChatMessages);
+        var (expectedRuntime, expectedTooltip, expectedModelDisplay) = ResolveExpectedChatRuntime(ChatMessages);
         _chatStore.InFlight[key] = new(cts, optimistic, DateTimeOffset.UtcNow,
-            scopeTitle, label, MaterialIconKind.ForumOutline, expectedRuntime, expectedTooltip);
+            scopeTitle, label, MaterialIconKind.ForumOutline, expectedRuntime, expectedTooltip, expectedModelDisplay);
         _ = RefineInFlightChatRuntimeAsync(
             key,
             new WorkspaceSettingsScope(

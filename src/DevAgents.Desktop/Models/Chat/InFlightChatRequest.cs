@@ -19,4 +19,5 @@ internal sealed record InFlightChatRequest(
     string ProjectLabel,
     MaterialIconKind Icon,
     RuntimeKind? Runtime = null,
-    string? AvatarTooltip = null);
+    string? AvatarTooltip = null,
+    string? ModelDisplayText = null);

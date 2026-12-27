@@ -47,10 +47,33 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var dialog = new ChatMessageReaderDialog(item);
+        Func<Task>? onSubmitQuestions = DataContext is WorkspaceViewModel viewModel
+            ? () => viewModel.SubmitChatQuestionsCommand.ExecuteAsync(null)
+            : null;
+        var dialog = new ChatMessageReaderDialog(item, onSubmitQuestions);
         dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
         dialog.CloseRequested += (_, _) => _dialogs.DismissDialog();
         ShowOverlay(dialog);
+    }
+
+    private void ReviseDecisionMenuClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not MenuItem { DataContext: ChatDecisionItem item, } || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.ReviseDecisionCommand.Execute(item.Decision);
+    }
+
+    private void RejectDecisionMenuClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not MenuItem { DataContext: ChatDecisionItem item, } || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.RejectDecisionCommand.Execute(item.Decision);
     }
 
     private void ExpandChatDecisionClicked(object? sender, RoutedEventArgs args)

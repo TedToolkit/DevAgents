@@ -102,4 +102,20 @@ internal sealed record ChatDecisionItem(ChatDecision Decision, string Destinatio
             return !string.IsNullOrWhiteSpace(Decision.Diagnostic);
         }
     }
+
+    public bool IsLongBody
+    {
+        get
+        {
+            return ChatMessageItem.IsLongMarkdown(Decision.Markdown, minLength: 360, minLineBreaks: 7);
+        }
+    }
+
+    public double BodyMaxHeight
+    {
+        get
+        {
+            return IsLongBody ? 150 : double.PositiveInfinity;
+        }
+    }
 }

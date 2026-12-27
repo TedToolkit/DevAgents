@@ -177,8 +177,7 @@ internal sealed partial class ChatQuestionCardViewModel : ObservableObject
 
     public string BuildAnswerText()
     {
-        var includePrompt = Questions.Count > 1;
-        return string.Join(Environment.NewLine, Questions.Select(question => question.BuildAnswerLine(includePrompt)));
+        return string.Join(Environment.NewLine, Questions.Select(question => question.BuildAnswerLine(includePrompt: true)));
     }
 
     partial void OnCurrentIndexChanged(int value)

@@ -447,8 +447,7 @@ internal sealed partial class ChatService
             return false;
         }
 
-        var tokens = customText
-            .Split([',', ';', '\r', '\n',], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var tokens = SplitSelectionTokens(customText);
         if (tokens.Length == 0)
         {
             return false;
@@ -486,6 +485,42 @@ internal sealed partial class ChatService
         return true;
     }
 
+    private static string[] SplitSelectionTokens(string customText)
+    {
+        var lines = customText.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var tokens = new List<string>();
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine;
+            if (line.StartsWith("- ", StringComparison.Ordinal))
+            {
+                var separator = line.IndexOf(": ", StringComparison.Ordinal);
+                if (separator > 2 && separator < line.Length - 2)
+                {
+                    var candidateBody = line[(separator + 2)..].Trim();
+                    if (AuditSelectionToken().IsMatch(candidateBody))
+                    {
+                        line = candidateBody;
+                    }
+                }
+            }
+
+            foreach (var part in AuditSelectionSplitRegex().Split(line))
+            {
+                var trimmed = part.Trim();
+                if (!string.IsNullOrEmpty(trimmed))
+                {
+                    tokens.Add(trimmed);
+                }
+            }
+        }
+
+        return [.. tokens,];
+    }
+
     [GeneratedRegex(@"^(A[1-9][0-9]*):\s+.+$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex AuditSelectionToken();
+
+    [GeneratedRegex(@"(?:;|,\s*(?=A[1-9][0-9]*:))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex AuditSelectionSplitRegex();
 }

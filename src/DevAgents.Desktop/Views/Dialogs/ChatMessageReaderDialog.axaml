@@ -57,6 +57,20 @@
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Border x:Name="AnsweredQuestionBadge"
+                                Classes="badge"
+                                IsVisible="False"
+                                VerticalAlignment="Center"
+                                Padding="8,3">
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <icons:MaterialIcon Kind="CheckCircleOutline"
+                                                    Width="13" Height="13"
+                                                    Foreground="{DynamicResource AccentTextBrush}" />
+                                <TextBlock Text="{DynamicResource Loc.Chat.QuestionAnsweredBadge}"
+                                           FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentTextBrush}" />
+                            </StackPanel>
+                        </Border>
                         <Button x:Name="CopyButton"
                                 Classes="breadcrumb"
                                 Click="CopyClicked"
@@ -83,6 +97,19 @@
                 <views:MarkdownDocumentView x:Name="ReaderMarkdownView" />
             </ScrollViewer>
 
+            <Border x:Name="QuestionCardHost"
+                    Grid.Row="2"
+                    IsVisible="False"
+                    MaxHeight="280"
+                    BorderBrush="{DynamicResource BorderDividerBrush}"
+                    BorderThickness="0,1,0,0"
+                    Background="{DynamicResource SurfaceRaisedBrush}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <views:ChatQuestionCard x:Name="ReaderQuestionCard" />
+                </ScrollViewer>
+            </Border>
+
             <Border x:Name="DecisionActionBar"
                     Grid.Row="2"
                     IsVisible="False"
@@ -90,7 +117,7 @@
                     BorderThickness="0,1,0,0"
                     Background="{DynamicResource SurfaceRaisedBrush}"
                     Padding="20,12">
-                <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="6">
+                <WrapPanel HorizontalAlignment="Right" ItemSpacing="12" LineSpacing="8">
                     <Button x:Name="ApproveButton"
                             Classes="primary"
                             Content="{DynamicResource Loc.Chat.Approve}"

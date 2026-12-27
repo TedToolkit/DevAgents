@@ -874,4 +874,81 @@ internal sealed class DesktopChatExperienceTests
             return mode == ChatModeId.Ask;
         }
     }
+
+    [Test]
+    public async Task LongMessageWithQuestionCollapsesInlineChinAndThinkingShowsModelMetadataAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            var scope = model.ChatScope!;
+
+            chat.DelayedResult = new();
+            model.Prompt = "Check thinking metadata";
+            var sendTask = model.SendChatCommand.ExecuteAsync(null);
+            await chat.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            await Assert.That(model.IsCurrentConversationWaiting).IsTrue();
+            await Assert.That(model.HasWaitingChatRuntime).IsTrue();
+            await Assert.That(model.HasWaitingChatModelDisplay).IsTrue();
+            await Assert.That(model.WaitingChatHoverMetaLabel).IsNotEmpty();
+            chat.DelayedResult.SetResult(new(scope, chat.Messages, [], [], false));
+            await sendTask.ConfigureAwait(true);
+
+            var singleQuestion = new ChatQuestion(
+                "Findings",
+                "Which findings should become Issues?",
+                [new("A1: Fix bug", "Fix bug"), new("A2: Add test", "Add test"),],
+                AllowMultiple: true);
+            var singleCard = new ChatQuestionCardViewModel(Guid.NewGuid(), [singleQuestion,], isPreparationClarification: false);
+            singleCard.Questions[0].ToggleChoiceCommand.Execute(singleCard.Questions[0].Choices[0]);
+            var singleAnswerText = singleCard.BuildAnswerText();
+            await Assert.That(singleAnswerText).StartsWith("- Which findings should become Issues?: ");
+            var singleOwnerItem = ChatMessageItem.FromMessage(new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", singleAnswerText));
+            await Assert.That(singleOwnerItem.HasStructuredAnswers).IsTrue();
+            await Assert.That(singleOwnerItem.Answers.Count).IsEqualTo(1);
+
+            var longMarkdown = new string('x', 520);
+            var longWithQuestion = ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", longMarkdown, Questions: [singleQuestion,]),
+                questionChin: singleCard);
+            await Assert.That(longWithQuestion.IsLongMessage).IsTrue();
+            await Assert.That(longWithQuestion.ShowInlineQuestionChin).IsFalse();
+            await Assert.That(longWithQuestion.HasPendingQuestion).IsTrue();
+            await Assert.That(longWithQuestion.ShowQuestionStatusBadge).IsTrue();
+            await Assert.That(longWithQuestion.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandAndAnswer);
+
+            var answeredLongMessage = ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", longMarkdown, Questions: [singleQuestion,]),
+                questionChin: null);
+            await Assert.That(answeredLongMessage.IsAnsweredQuestion).IsTrue();
+            await Assert.That(answeredLongMessage.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandMessage);
+
+            var longDecision = new ChatDecisionItem(
+                new ChatDecision(
+                    Guid.NewGuid(),
+                    1,
+                    scope,
+                    ChatDecisionKind.PublishIssue,
+                    ChatDecisionState.Pending,
+                    "Title",
+                    new string('d', 400)),
+                "owner/repo");
+            await Assert.That(longDecision.IsLongBody).IsTrue();
+            await Assert.That(longDecision.BodyMaxHeight).IsEqualTo(150);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
 }

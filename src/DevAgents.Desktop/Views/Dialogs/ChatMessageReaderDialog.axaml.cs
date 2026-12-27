@@ -10,6 +10,8 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 
+using CommunityToolkit.Mvvm.Input;
+
 using DevAgents.Desktop.Models;
 
 using Material.Icons;
@@ -31,7 +33,7 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
         InitializeComponent();
     }
 
-    public ChatMessageReaderDialog(ChatMessageItem item)
+    public ChatMessageReaderDialog(ChatMessageItem item, Func<Task>? onSubmitQuestions = null)
         : this()
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -42,6 +44,22 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
             : item.TimestampLabel;
         HeaderSubtitle.IsVisible = !string.IsNullOrWhiteSpace(HeaderSubtitle.Text);
         ReaderMarkdownView.Markdown = _rawMarkdown;
+        AnsweredQuestionBadge.IsVisible = item.IsAnsweredQuestion;
+
+        if (item.QuestionChin is { } questionCard)
+        {
+            ReaderQuestionCard.DataContext = questionCard;
+            if (onSubmitQuestions is not null)
+            {
+                ReaderQuestionCard.SubmitCommand = new AsyncRelayCommand(async () =>
+                {
+                    CloseRequested?.Invoke(this, EventArgs.Empty);
+                    await onSubmitQuestions().ConfigureAwait(true);
+                });
+            }
+
+            QuestionCardHost.IsVisible = true;
+        }
 
         if (item.HasRuntime)
         {

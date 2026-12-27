@@ -100,6 +100,21 @@ internal sealed partial class WorkspaceViewModel
     public partial string WaitingChatAvatarTooltip { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWaitingChatModelDisplay))]
+    public partial string WaitingChatModelDisplayText { get; set; } = "";
+
+    public bool HasWaitingChatModelDisplay
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(WaitingChatModelDisplayText);
+        }
+    }
+
+    [ObservableProperty]
+    public partial string WaitingChatHoverMetaLabel { get; set; } = "";
+
+    [ObservableProperty]
     public partial bool ShowJumpToLatestChat { get; set; }
 
     [ObservableProperty]
@@ -796,36 +811,49 @@ internal sealed partial class WorkspaceViewModel
             WaitingChatAvatarTooltip = string.IsNullOrWhiteSpace(inFlight.AvatarTooltip)
                 ? runtime.ToString()
                 : inFlight.AvatarTooltip;
+            WaitingChatModelDisplayText = inFlight.ModelDisplayText ?? "";
+            var time = inFlight.StartedAt.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
+            WaitingChatHoverMetaLabel = $"{runtime} · {time}";
             return;
         }
 
         HasWaitingChatRuntime = false;
         WaitingChatRuntime = RuntimeKind.Codex;
         WaitingChatAvatarTooltip = Localization.Chat.Thinking;
+        WaitingChatModelDisplayText = "";
+        WaitingChatHoverMetaLabel = inFlight is null
+            ? ""
+            : inFlight.StartedAt.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
     }
 
-    private (RuntimeKind? Runtime, string Tooltip) ResolveExpectedChatRuntime(IReadOnlyList<ChatMessage> messages)
+    private (RuntimeKind? Runtime, string Tooltip, string ModelDisplayText) ResolveExpectedChatRuntime(
+        IReadOnlyList<ChatMessage> messages)
     {
         if (Browser.ScopeSettings.IsScopeSettingsReady
             && Browser.ScopeSettings.ChatAgentRole.Candidates.FirstOrDefault() is { SelectedProfileIndex: >= 0, } scopeCandidate)
         {
             return (
                 scopeCandidate.Runtime,
-                FormatWaitingAvatarTooltip(scopeCandidate.Runtime, scopeCandidate.FullModelLabel, scopeCandidate.EffortDisplayLabel));
+                FormatWaitingAvatarTooltip(scopeCandidate.Runtime, scopeCandidate.FullModelLabel, scopeCandidate.EffortDisplayLabel),
+                ChatMessageItem.FormatModelDisplay(
+                    scopeCandidate.Runtime, scopeCandidate.FullModelLabel, scopeCandidate.EffortDisplayLabel));
         }
 
         if (ApplicationChatAgentRole.Candidates.FirstOrDefault() is { SelectedProfileIndex: >= 0, } appCandidate)
         {
             return (
                 appCandidate.Runtime,
-                FormatWaitingAvatarTooltip(appCandidate.Runtime, appCandidate.FullModelLabel, appCandidate.EffortDisplayLabel));
+                FormatWaitingAvatarTooltip(appCandidate.Runtime, appCandidate.FullModelLabel, appCandidate.EffortDisplayLabel),
+                ChatMessageItem.FormatModelDisplay(
+                    appCandidate.Runtime, appCandidate.FullModelLabel, appCandidate.EffortDisplayLabel));
         }
 
         if (messages.LastOrDefault(msg => msg.Runtime is not null) is { Runtime: { } priorRuntime, } priorMsg)
         {
             return (
                 priorRuntime,
-                FormatWaitingAvatarTooltip(priorRuntime, priorMsg.ModelId, priorMsg.ReasoningEffort));
+                FormatWaitingAvatarTooltip(priorRuntime, priorMsg.ModelId, priorMsg.ReasoningEffort),
+                ChatMessageItem.FormatModelDisplay(priorRuntime, priorMsg.ModelId, priorMsg.ReasoningEffort));
         }
 
         var preference = _runtime.State.Preference;
@@ -835,7 +863,8 @@ internal sealed partial class WorkspaceViewModel
         var resolvedRuntime = profile?.Runtime ?? preference.Runtime;
         return (
             resolvedRuntime,
-            FormatWaitingAvatarTooltip(resolvedRuntime, preference.ModelId, preference.ReasoningEffort));
+            FormatWaitingAvatarTooltip(resolvedRuntime, preference.ModelId, preference.ReasoningEffort),
+            ChatMessageItem.FormatModelDisplay(resolvedRuntime, preference.ModelId, preference.ReasoningEffort));
     }
 
     private async Task RefineInFlightChatRuntimeAsync(ChatConversationKey key, WorkspaceSettingsScope settingsScope)
@@ -866,13 +895,19 @@ internal sealed partial class WorkspaceViewModel
                 ? _runtime.State.Preference.ReasoningEffort
                 : candidate.ReasoningEffort;
             var tooltip = FormatWaitingAvatarTooltip(resolvedRuntime, modelId, effort);
+            var modelDisplay = ChatMessageItem.FormatModelDisplay(resolvedRuntime, modelId, effort);
 
             if (!_chatStore.InFlight.TryGetValue(key, out var existing))
             {
                 return;
             }
 
-            var updated = existing with { Runtime = resolvedRuntime, AvatarTooltip = tooltip, };
+            var updated = existing with
+            {
+                Runtime = resolvedRuntime,
+                AvatarTooltip = tooltip,
+                ModelDisplayText = modelDisplay,
+            };
             _chatStore.InFlight[key] = updated;
             if (CurrentConversationKey == key)
             {
