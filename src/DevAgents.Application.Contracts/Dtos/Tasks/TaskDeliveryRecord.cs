@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record TaskDeliveryRecord(
@@ -18,4 +20,9 @@ public sealed record TaskDeliveryRecord(
     string? LastCommitSha = null,
     double TotalDurationSeconds = 0,
     string? SummaryMarkdown = null,
-    DateTimeOffset? UpdatedAt = null);
+    DateTimeOffset? UpdatedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BaseCommitSha = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DeliveryPhase = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? AssignedSourceIssueIds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? IntegrationReworkCount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RemoteBranchDeleted = null);

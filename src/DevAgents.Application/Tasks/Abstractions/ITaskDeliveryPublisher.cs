@@ -5,10 +5,34 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Application.Contracts.Dtos;
+
 namespace DevAgents.Application.Tasks;
 
 public interface ITaskDeliveryPublisher
 {
     Task<TaskDraftPullRequestResult> EnsureDraftPullRequestAsync(
         TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken);
+
+    Task<TaskDraftPullRequestResult> MarkPullRequestReadyAsync(
+        TaskPullRequestReadyRequest request, string token, CancellationToken cancellationToken);
+
+    Task<TaskPullRequestStatusResult> GetPullRequestStatusAsync(
+        RepositoryIdentity project, int pullRequestNumber, string token, CancellationToken cancellationToken);
+
+    Task<TaskPullRequestMergeResult> MergePullRequestAsync(
+        TaskPullRequestMergeRequest request, string token, CancellationToken cancellationToken);
+
+    Task<bool> CloseUnmergedPullRequestAsync(
+        RepositoryIdentity project, int pullRequestNumber, string? comment, string token,
+        CancellationToken cancellationToken);
+
+    Task DeleteRemoteBranchAsync(
+        RepositoryIdentity project, string branchName, string token, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<long>> AssignSourceIssuesToSelfAsync(
+        RepositoryIdentity project, IReadOnlyList<long> issueNumbers, string token, CancellationToken cancellationToken);
+
+    Task UnassignSourceIssuesFromSelfAsync(
+        RepositoryIdentity project, IReadOnlyList<long> issueNumbers, string token, CancellationToken cancellationToken);
 }

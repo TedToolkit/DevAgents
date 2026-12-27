@@ -505,6 +505,10 @@ internal static class DesktopLocalizationResources
             ["Loc.ProjectSettings.DefaultIssueQueryDescription"] = Localization.ProjectSettings.DefaultIssueQueryDescription,
             ["Loc.ProjectSettings.DefaultDeliveryMode"] = Localization.ProjectSettings.DefaultDeliveryMode,
             ["Loc.ProjectSettings.DefaultDeliveryModeDescription"] = Localization.ProjectSettings.DefaultDeliveryModeDescription,
+            ["Loc.ProjectSettings.DeleteRemoteBranchAfterMerge"] =
+                Localization.ProjectSettings.DeleteRemoteBranchAfterMerge,
+            ["Loc.ProjectSettings.DeleteRemoteBranchAfterMergeDescription"] =
+                Localization.ProjectSettings.DeleteRemoteBranchAfterMergeDescription,
             ["Loc.ProjectSettings.OutputLanguage"] = Localization.ProjectSettings.OutputLanguage,
             ["Loc.ProjectSettings.OutputLanguageDescription"] = Localization.ProjectSettings.OutputLanguageDescription,
             ["Loc.ProjectSettings.FollowInterfaceLanguage"] = Localization.ProjectSettings.FollowInterfaceLanguage,

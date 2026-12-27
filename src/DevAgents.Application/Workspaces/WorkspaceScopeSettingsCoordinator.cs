@@ -57,7 +57,8 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
             ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
             DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
             DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
-            OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE);
+            OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE,
+            DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE);
         var parent = effective;
         var overrides = new WorkspaceScopeOverrides();
         var hasExplicitConnection = false;
@@ -88,7 +89,8 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
                 overrides.DefaultIssueQuery ?? effective.DefaultIssueQuery,
                 overrides.DefaultDeliveryMode ?? effective.DefaultDeliveryMode,
                 overrides.OutputLanguage ?? effective.OutputLanguage,
-                MergeAgentAssignments(effective.AgentAssignments, overrides.AgentAssignments));
+                MergeAgentAssignments(effective.AgentAssignments, overrides.AgentAssignments),
+                overrides.DeleteRemoteBranchAfterMerge ?? effective.DeleteRemoteBranchAfterMerge);
         }
 
         if (project is not null && !hasExplicitConnection)
@@ -115,6 +117,15 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
             ? ResolveScopeSettings(state, ProjectScope(state.Root, registration), registration).Effective
             : ResolveScopeSettings(state, new(state.Root)).Effective;
         return effective.DefaultDeliveryMode ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+    }
+
+    internal bool ResolveEffectiveDeleteRemoteBranchAfterMerge(WorkspaceState state, RepositoryIdentity project)
+    {
+        var registration = state.Projects.FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
+        var effective = registration is not null
+            ? ResolveScopeSettings(state, ProjectScope(state.Root, registration), registration).Effective
+            : ResolveScopeSettings(state, new(state.Root)).Effective;
+        return effective.DeleteRemoteBranchAfterMerge ?? WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE;
     }
 
     internal static (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(

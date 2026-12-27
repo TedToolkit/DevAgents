@@ -34,6 +34,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
     private const int MAX_REVIEW_ROUNDS = 6;
 
+    private const int MAX_INTEGRATION_REWORK_ROUNDS = 2;
+
     private const int MAX_REVIEW_DIFF_CHARS = 24_000;
 
     private static readonly TimeSpan _liveProgressThrottle = TimeSpan.FromMilliseconds(300);
@@ -57,6 +59,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
     private readonly IAgentActivityService? _activity;
 
     private readonly TaskWorkflowStateStore _stateStore;
+
+    private readonly TargetBranchDeliveryCoordinator _gatekeeper;
 
     private readonly TaskWorkflowDeliveryExecutor _deliveryExecutor;
 
@@ -92,7 +96,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         ILogger<TaskWorkflowExecutionCoordinator>? logger = null,
         IAgentActivityService? activity = null,
         ITaskDeliveryPublisher? deliveryPublisher = null,
-        RuntimeService? runtime = null)
+        RuntimeService? runtime = null,
+        TimeSpan? deliveryCheckPollInterval = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(store);
@@ -117,8 +122,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         }
 
         _stateStore = new(store, time, RaiseStateChanged);
+        _gatekeeper = new(
+            workspace, worktrees, verifier, deliveryPublisher, _stateStore, time, logger,
+            RaiseStateChanged, PublishActivityAsync, deliveryCheckPollInterval);
         _deliveryExecutor = new(
-            workspace, worktrees, deliveryPublisher, _stateStore, time, logger, RaiseStateChanged, PublishActivityAsync);
+            workspace, worktrees, deliveryPublisher, _stateStore, _gatekeeper, time, logger,
+            RaiseStateChanged, PublishActivityAsync);
         _sliceExecutor = new(
             workspace, agents, worktrees, verifier, _stateStore, time,
             CreateThrottledProgress, RaiseStateChanged);
@@ -236,7 +245,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
     public async Task CancelAsync(
-        Guid projectStateId, string checkout, int taskId, string? branchName, CancellationToken cancellationToken)
+        Guid projectStateId, RepositoryIdentity project, string checkout, int taskId, string? branchName,
+        CancellationToken cancellationToken)
 #pragma warning restore RCS1231
     {
         var key = (projectStateId, taskId);
@@ -246,7 +256,17 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             await entry.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await _worktrees.RemoveWorktreeAsync(checkout, taskId, branchName, cancellationToken).ConfigureAwait(false);
+        await _deliveryExecutor.CleanupCancelledTaskDeliveryAsync(
+            projectStateId, project, checkout, taskId, branchName, _store, cancellationToken).ConfigureAwait(false);
+    }
+
+#pragma warning disable RCS1231 // Async method cannot take an in parameter.
+    public Task ReconcileOpenPullRequestsAsync(
+        Guid projectStateId, RepositoryIdentity project, string checkout, CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        return _deliveryExecutor.ReconcileOpenPullRequestsAsync(
+            projectStateId, project, checkout, _store, cancellationToken);
     }
 
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
@@ -420,6 +440,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
             var replanRound = 0;
             var reviewRound = 0;
+            var integrationReworkRound = 0;
             string? replanReviewFindings = null;
             string? replanDiffStat = null;
             string? pendingReviewFindings = null;
@@ -449,15 +470,18 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     }
 
                     var profile = workflow.Profile ?? inferredProfile;
-                    var branchName = TaskWorkflowDeliveryExecutor.ResolveTaskBranchName(task, profile);
+                    var rawBranchName = TaskWorkflowDeliveryExecutor.ResolveTaskBranchName(task, profile);
+                    var projectSnapshot = await _store.ReadAsync(projectStateId, project, checkout, token).ConfigureAwait(false);
+                    var branchName = TaskWorkflowDeliveryExecutor.EnsureExclusiveBranchName(
+                        rawBranchName, taskId, projectSnapshot.Tasks);
 
-                    // 4. Post-Plan Worktree Allocation using the resolved branch name.
+                    // 4. Post-Plan Worktree Allocation using the resolved exclusive branch name.
                     var worktree = await _worktrees.EnsureWorktreeAsync(
                         checkout, taskId, branchName, task.Current.TargetBranch, targetRevision,
                         readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
                     worktreePath = worktree.WorktreePath;
 
-                    // 5. Open Draft PR immediately after Plan when PR delivery & remote token are available.
+                    // 5. Open Draft PR and self-assign immediately after Plan when PR delivery & remote token are available.
                     task = await _deliveryExecutor.EnsureInitialDraftPullRequestAsync(
                         projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
                         worktree.BaseCommitSha, profile, token).ConfigureAwait(false);
@@ -550,15 +574,41 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         }
                     }
 
-                    // 8. Final Delivery Stage (Harness, 0 AI tokens): created ONLY after Verification/Review passes.
+                    // 8. Final Delivery Stage via Unified Branch Gatekeeper (0 AI tokens on clean fast-path/rebase).
                     var (withDeliveryWorkflow, deliveryStage) = await _stateStore.EnsureDeliveryStageAsync(
                         projectStateId, project, checkout, taskId, workflow.Revision, token).ConfigureAwait(false);
                     workflow = withDeliveryWorkflow;
                     if (!TaskWorkflowStateStore.IsStagePassed(deliveryStage))
                     {
-                        await _deliveryExecutor.ExecuteDeliveryStageAsync(
-                            projectStateId, project, checkout, worktree, task, workflow, deliveryStage, branchName, profile, token)
+                        var integration = await _deliveryExecutor.ExecuteDeliveryStageAsync(
+                            projectStateId, project, checkout, worktree, task, workflow, deliveryStage,
+                            branchName, profile, setup, ExtractScopePaths(task.Current.Scope), token)
                             .ConfigureAwait(false);
+                        if (integration.BounceBackConflict)
+                        {
+                            integrationReworkRound++;
+                            if (integrationReworkRound > MAX_INTEGRATION_REWORK_ROUNDS)
+                            {
+                                await SettleNeedsInputAsync(
+                                    projectStateId, project, checkout, taskId, workflow, deliveryStage,
+                                    "Integration conflict rework budget exhausted. Owner judgment required.", token)
+                                    .ConfigureAwait(false);
+                                return;
+                            }
+
+                            var resolved = await HandleIntegrationConflictBounceBackAsync(
+                                location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
+                                task, workflow, deliveryStage, profile, setup, contextMap, outputLanguage,
+                                integration, integrationReworkRound, trackedSessions, token).ConfigureAwait(false);
+                            if (resolved)
+                            {
+                                task = await _stateStore.ReloadTaskAsync(projectStateId, project, checkout, taskId, token)
+                                    .ConfigureAwait(false);
+                                baseCommitSha = integration.NewTargetSha ?? baseCommitSha;
+                                targetRevision = baseCommitSha;
+                                continue;
+                            }
+                        }
                     }
 
                     return;

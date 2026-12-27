@@ -524,6 +524,8 @@
     "DefaultIssueQueryDescription": "このスコープを開くときに自動的に assignee:@me で Issue を絞り込みます。",
     "DefaultDeliveryMode": "既定の配信方法",
     "DefaultDeliveryModeDescription": "完了した Task の変更を対象ブランチに統合する方法。",
+    "DeleteRemoteBranchAfterMerge": "マージ後にリモートブランチを削除",
+    "DeleteRemoteBranchAfterMergeDescription": "PR/MR のマージが確認された後、一時的なリモート Task ブランチを自動的に削除します。",
     "OutputLanguage": "Task output language",
     "OutputLanguageDescription": "Language used by AI Agents when generating Task definitions and notes.",
     "FollowInterfaceLanguage": "Follow interface language",

@@ -20,6 +20,33 @@ public interface ITaskWorktreeManager
 
     Task PushBranchAsync(
         string worktreePath, string branchName, string? token, RepositoryPlatform platform,
+        CancellationToken cancellationToken, bool forceWithLease = false);
+
+    Task<string> FetchTargetBranchHeadAsync(
+        string checkout, string targetBranch, string? token, RepositoryPlatform platform,
+        CancellationToken cancellationToken);
+
+    Task<TaskCandidateFinalizeResult> FinalizeCandidateAsync(
+        string worktreePath, string baseCommitSha, string commitMessage,
+        CancellationToken cancellationToken, TaskGitCommitIdentity? identity = null);
+
+    Task<TaskBranchRebaseResult> TryRebaseOntoTargetAsync(
+        string worktreePath, string oldBaseCommitSha, string targetCommitSha,
+        CancellationToken cancellationToken);
+
+    Task<TaskConflictWorkspaceResult> PrepareConflictResolutionWorktreeAsync(
+        string worktreePath, string oldBaseCommitSha, string candidateCommitSha, string targetCommitSha,
+        CancellationToken cancellationToken);
+
+    Task<string> PushDirectToTargetBranchAsync(
+        string worktreePath, string checkout, string targetBranch, string? token, RepositoryPlatform platform,
+        CancellationToken cancellationToken);
+
+    Task DeleteLocalBranchAsync(
+        string checkout, string branchName, string? protectedBranch, CancellationToken cancellationToken);
+
+    Task DeleteRemoteBranchAsync(
+        string checkout, string branchName, string? protectedBranch, string? token, RepositoryPlatform platform,
         CancellationToken cancellationToken);
 
     Task<TaskWipSnapshot> ExportWipPatchAndResetAsync(

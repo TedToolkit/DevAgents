@@ -45,6 +45,8 @@ public static class TaskWorkflowTimingSummary
         var sb = new StringBuilder();
         sb.AppendLine("## Summary")
             .AppendLine()
+            .AppendLine(CultureInfo.InvariantCulture, $"Task `&{task.Id}`")
+            .AppendLine()
             .AppendLine(task.Current.Objective);
 
         if (task.Current.Sources.Count > 0)
@@ -53,8 +55,9 @@ public static class TaskWorkflowTimingSummary
                 .AppendLine("### Source Issues");
             foreach (var source in task.Current.Sources)
             {
+                var keyword = source.Coverage.Count > 0 ? "Closes" : "Refs";
                 sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"- Issue #{source.Source.IssueId} (`{source.Source.Revision}`)");
+                    $"- {keyword} #{source.Source.IssueId} (`{source.Source.Revision}`)");
             }
         }
 

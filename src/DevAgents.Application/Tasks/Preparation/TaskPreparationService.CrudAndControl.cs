@@ -455,6 +455,7 @@ public sealed partial class TaskPreparationService
         {
             await workflowCoordinator.CancelAsync(
                 location.ProjectStateId,
+                project,
                 location.Checkout,
                 id,
                 updated.WorktreeBranch ?? updated.Current.WorktreeBranch,
@@ -523,6 +524,7 @@ public sealed partial class TaskPreparationService
                 {
                     await workflowCoordinator.CancelAsync(
                         projectStateId,
+                        project,
                         checkout,
                         id,
                         updated.WorktreeBranch ?? updated.Current.WorktreeBranch,

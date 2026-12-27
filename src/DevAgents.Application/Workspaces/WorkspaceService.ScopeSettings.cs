@@ -58,6 +58,11 @@ public sealed partial class WorkspaceService
         return _scopeSettings.ResolveEffectiveDefaultDeliveryMode(State, project);
     }
 
+    internal bool ResolveEffectiveDeleteRemoteBranchAfterMerge(RepositoryIdentity project)
+    {
+        return _scopeSettings.ResolveEffectiveDeleteRemoteBranchAfterMerge(State, project);
+    }
+
     internal static (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(
         AgentRoleAssignment? assignment)
     {

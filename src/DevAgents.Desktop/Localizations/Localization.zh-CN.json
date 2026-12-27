@@ -524,6 +524,8 @@
     "DefaultIssueQueryDescription": "打开此作用域时自动按 assignee:@me 筛选 Issue。",
     "DefaultDeliveryMode": "默认递交方式",
     "DefaultDeliveryModeDescription": "已完成的 Task 将更改整合到目标分支的方式。",
+    "DeleteRemoteBranchAfterMerge": "合并后删除远端分支",
+    "DeleteRemoteBranchAfterMergeDescription": "PR/MR 确认合入后，自动删除临时的远端 Task 分支。",
     "OutputLanguage": "Task 输出语言",
     "OutputLanguageDescription": "AI Agent 生成 Task 定义与提示时使用的语言。",
     "FollowInterfaceLanguage": "跟随界面语言",

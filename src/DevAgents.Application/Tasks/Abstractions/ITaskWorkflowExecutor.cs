@@ -37,7 +37,11 @@ public interface ITaskWorkflowExecutor
     Task PauseAsync(Guid projectStateId, int taskId, CancellationToken cancellationToken);
 
     Task CancelAsync(
-        Guid projectStateId, string checkout, int taskId, string? branchName, CancellationToken cancellationToken);
+        Guid projectStateId, RepositoryIdentity project, string checkout, int taskId, string? branchName,
+        CancellationToken cancellationToken);
+
+    Task ReconcileOpenPullRequestsAsync(
+        Guid projectStateId, RepositoryIdentity project, string checkout, CancellationToken cancellationToken);
 
     Task WaitForIdleAsync(Guid projectStateId, int taskId, CancellationToken cancellationToken);
 #pragma warning restore RCS1231

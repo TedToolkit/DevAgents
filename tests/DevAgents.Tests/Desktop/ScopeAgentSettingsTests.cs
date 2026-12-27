@@ -194,4 +194,39 @@ internal sealed class ScopeAgentSettingsTests
             await Assert.That(effective.ModelId).IsEqualTo($"model-{role}");
         }
     }
+
+    [Test]
+    public async Task DeleteRemoteBranchAfterMergeInheritsAndOverridesAcrossScopesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+
+        var rootScope = new WorkspaceSettingsScope(fixture.Root);
+        var defaultResolved = await fixture.Service.ReadScopeSettingsAsync(rootScope, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(defaultResolved.Effective.DeleteRemoteBranchAfterMerge).IsTrue();
+
+        await fixture.Service.UpdateScopeSettingsAsync(
+            rootScope,
+            new WorkspaceScopeOverrides(DeleteRemoteBranchAfterMerge: false),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var project = fixture.Service.State.Projects.Single().Registration;
+        var projectScope = new WorkspaceSettingsScope(
+            fixture.Root, project.Identity.Provider, "github.com", "o", project.ProjectStateId, project.Identity);
+        var inherited = await fixture.Service.ReadScopeSettingsAsync(projectScope, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(inherited.Overrides.DeleteRemoteBranchAfterMerge).IsNull();
+        await Assert.That(inherited.Effective.DeleteRemoteBranchAfterMerge).IsFalse();
+
+        await fixture.Service.UpdateScopeSettingsAsync(
+            projectScope,
+            new WorkspaceScopeOverrides(DeleteRemoteBranchAfterMerge: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var overridden = await fixture.Service.ReadScopeSettingsAsync(projectScope, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(overridden.Overrides.DeleteRemoteBranchAfterMerge).IsTrue();
+        await Assert.That(overridden.Effective.DeleteRemoteBranchAfterMerge).IsTrue();
+    }
 }

@@ -101,7 +101,13 @@ internal sealed class TaskWorkflowStateStore(
         await using var lifetime = claim.ConfigureAwait(false);
         var currentTask = claim.Data.Tasks.Single(item => item.Id == taskId);
         var rev = currentTask.WorkflowRevisions!.Single(item => item.Revision == workflowRevision);
-        var updated = UpdateStageInRevision(rev, stageId, stage => stage with { Attempts = [.. stage.Attempts, attempt,], });
+        var updated = UpdateStageInRevision(
+            rev,
+            stageId,
+            stage => stage with
+            {
+                Attempts = [.. stage.Attempts, attempt with { Number = stage.Attempts.Count + 1, },],
+            });
         await CommitTaskAsync(claim, ReplaceWorkflowRevision(currentTask, updated), cancellationToken).ConfigureAwait(false);
         return updated;
     }

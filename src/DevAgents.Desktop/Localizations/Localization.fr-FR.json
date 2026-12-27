@@ -524,6 +524,8 @@
     "DefaultIssueQueryDescription": "Filtrer automatiquement les Issues sur assignee:@me à l'ouverture de ce périmètre.",
     "DefaultDeliveryMode": "Mode de livraison par défaut",
     "DefaultDeliveryModeDescription": "Comment les Tasks terminées intègrent les modifications dans la branche cible.",
+    "DeleteRemoteBranchAfterMerge": "Supprimer la branche distante après fusion",
+    "DeleteRemoteBranchAfterMergeDescription": "Supprimer automatiquement la branche distante temporaire de la Task une fois sa PR/MR confirmée comme fusionnée.",
     "OutputLanguage": "Task output language",
     "OutputLanguageDescription": "Language used by AI Agents when generating Task definitions and notes.",
     "FollowInterfaceLanguage": "Follow interface language",

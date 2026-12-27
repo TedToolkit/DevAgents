@@ -67,13 +67,15 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
         DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
         DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
-        OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE);
+        OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE,
+        DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE);
 
     private WorkspaceScopeOverrides _parentOverrides = new(
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
         DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
         DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
-        OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE);
+        OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE,
+        DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE);
 
     private bool _applyingScopeSettings;
 
@@ -166,6 +168,10 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
     public partial bool InheritDefaultDeliveryMode { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditDeleteRemoteBranchAfterMerge))]
+    public partial bool InheritDeleteRemoteBranchAfterMerge { get; set; } = true;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditOutputLanguage))]
     public partial bool InheritOutputLanguage { get; set; } = true;
 
@@ -180,6 +186,9 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DefaultDeliveryModeIndex))]
     public partial TaskDeliveryMode DefaultDeliveryMode { get; set; } = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+
+    [ObservableProperty]
+    public partial bool DeleteRemoteBranchAfterMerge { get; set; } = WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OutputLanguageIndex))]
@@ -282,6 +291,14 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         get
         {
             return !InheritDefaultDeliveryMode || !CanInheritScopeSettings;
+        }
+    }
+
+    public bool CanEditDeleteRemoteBranchAfterMerge
+    {
+        get
+        {
+            return !InheritDeleteRemoteBranchAfterMerge || !CanInheritScopeSettings;
         }
     }
 
@@ -470,6 +487,9 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
                 DefaultIssueQuery = settings.Effective.DefaultIssueQuery ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
                 InheritDefaultDeliveryMode = CanInheritScopeSettings && settings.Overrides.DefaultDeliveryMode is null;
                 DefaultDeliveryMode = settings.Effective.DefaultDeliveryMode ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+                InheritDeleteRemoteBranchAfterMerge = CanInheritScopeSettings && settings.Overrides.DeleteRemoteBranchAfterMerge is null;
+                DeleteRemoteBranchAfterMerge = settings.Effective.DeleteRemoteBranchAfterMerge
+                    ?? WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE;
                 InheritOutputLanguage = CanInheritScopeSettings && settings.Overrides.OutputLanguage is null;
                 OutputLanguage = settings.Effective.OutputLanguage ?? WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE;
             });
@@ -481,6 +501,7 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
             OnPropertyChanged(nameof(CanEditScopeInterval));
             OnPropertyChanged(nameof(CanEditDefaultIssueQuery));
             OnPropertyChanged(nameof(CanEditDefaultDeliveryMode));
+            OnPropertyChanged(nameof(CanEditDeleteRemoteBranchAfterMerge));
             OnPropertyChanged(nameof(CanEditOutputLanguage));
             OnPropertyChanged(nameof(IsConnectionInherited));
             OnPropertyChanged(nameof(InheritedConnection));
@@ -618,6 +639,32 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         SaveDefaultDeliveryMode(value);
     }
 
+    partial void OnInheritDeleteRemoteBranchAfterMergeChanged(bool value)
+    {
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
+        {
+            return;
+        }
+
+        var effectiveDelete = (value ? _parentOverrides.DeleteRemoteBranchAfterMerge : _effectiveOverrides.DeleteRemoteBranchAfterMerge)
+            ?? WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { DeleteRemoteBranchAfterMerge = effectiveDelete, };
+            DeleteRemoteBranchAfterMerge = effectiveDelete;
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            DeleteRemoteBranchAfterMerge = value ? null : effectiveDelete,
+        });
+    }
+
+    partial void OnDeleteRemoteBranchAfterMergeChanged(bool value)
+    {
+        SaveDeleteRemoteBranchAfterMerge(value);
+    }
+
     partial void OnInheritOutputLanguageChanged(bool value)
     {
         if (!CanMutateScopeSetting(CanInheritScopeSettings))
@@ -703,6 +750,17 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
 
         _effectiveOverrides = _effectiveOverrides with { DefaultDeliveryMode = mode, };
         QueueScopeSettings(_currentOverrides with { DefaultDeliveryMode = mode, });
+    }
+
+    private void SaveDeleteRemoteBranchAfterMerge(bool deleteRemoteBranch)
+    {
+        if (!CanMutateScopeSetting(CanEditDeleteRemoteBranchAfterMerge))
+        {
+            return;
+        }
+
+        _effectiveOverrides = _effectiveOverrides with { DeleteRemoteBranchAfterMerge = deleteRemoteBranch, };
+        QueueScopeSettings(_currentOverrides with { DeleteRemoteBranchAfterMerge = deleteRemoteBranch, });
     }
 
     private void SaveOutputLanguage(AppearanceLanguage language)

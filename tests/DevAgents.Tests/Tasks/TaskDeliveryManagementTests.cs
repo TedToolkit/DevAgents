@@ -1,0 +1,1023 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskDeliveryManagementTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text.Json;
+
+using DevAgents.Agents.Planning;
+using DevAgents.Agents.Review;
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Tasks;
+
+namespace DevAgents.Tests;
+
+internal sealed class TaskDeliveryManagementTests
+{
+    [Test]
+    public async Task ConcurrentSameBranchDirectCommitTasksSerializeRebaseAndReverifyAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        await fixture.Service.UpdateScopeSettingsAsync(
+            new WorkspaceSettingsScope(fixture.Root),
+            new WorkspaceScopeOverrides(DefaultDeliveryMode: TaskDeliveryMode.DirectCommit),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (IsValidationPrompt(req.Prompt))
+            {
+                return Task.FromResult(ValidationCompleteResult());
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            var targetFile = req.Prompt.Contains("Write alpha", StringComparison.OrdinalIgnoreCase)
+                ? "docs/alpha.md"
+                : "docs/beta.md";
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                "Single doc slice",
+                [targetFile,],
+                [new TaskWorkflowSlicePlanPayload("Author doc", $"Write {targetFile}", ["c1",], [targetFile,]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+        runtimeFixture.WriteRunHook = async (req, ct) =>
+        {
+            var isAlpha = req.Prompt.Contains("docs/alpha.md", StringComparison.OrdinalIgnoreCase);
+            var fileName = isAlpha ? "alpha.md" : "beta.md";
+            var path = Path.Combine(req.WorkingDirectory, "docs", fileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, $"# {fileName}\n\nSee [README](../README.md).\n", ct).ConfigureAwait(false);
+            return CompletedResult($"Updated docs/{fileName}.");
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        var worktrees = new GitTaskWorktreeManager();
+        var verifier = new DeterministicTaskVerificationRunner();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
+            deliveryCheckPollInterval: TimeSpan.FromMilliseconds(5));
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var t1 = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "Write alpha", "docs/alpha.md", "development").ConfigureAwait(false);
+        var t2 = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "Write beta", "docs/beta.md", "development").ConfigureAwait(false);
+
+        await Task.WhenAll(
+            tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None),
+            tasks.ControlAsync(project, t2.Id, TaskControlAction.Start, CancellationToken.None)).ConfigureAwait(false);
+
+        await Task.WhenAll(
+            coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None),
+            coordinator.WaitForIdleAsync(projectStateId, t2.Id, CancellationToken.None)).ConfigureAwait(false);
+
+        await Assert.That(coordinator.LastError).IsNull();
+
+        var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var final1 = loaded.Tasks.Single(t => t.Id == t1.Id);
+        var final2 = loaded.Tasks.Single(t => t.Id == t2.Id);
+        await Assert.That(final1.IsDone).IsTrue();
+        await Assert.That(final2.IsDone).IsTrue();
+        await Assert.That(final1.Delivery?.DeliveryPhase).IsEqualTo("DeliveredDirect");
+        await Assert.That(final2.Delivery?.DeliveryPhase).IsEqualTo("DeliveredDirect");
+
+        // Verify both files landed on remote development branch and worktrees were cleaned up.
+        var remoteFiles = await RunGitAsync(repo.BarePath, ["ls-tree", "-r", "--name-only", "refs/heads/development",])
+            .ConfigureAwait(false);
+        await Assert.That(remoteFiles.Contains("docs/alpha.md", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(remoteFiles.Contains("docs/beta.md", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(Directory.Exists(final1.Delivery!.WorktreePath)).IsFalse();
+        await Assert.That(Directory.Exists(final2.Delivery!.WorktreePath)).IsFalse();
+    }
+
+    [Test]
+    public async Task GitConflictBouncesBackToDeveloperThenMandatoryReviewerApprovesAndLandsAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
+        await CommitAndPushAsync(fixture.Checkout, "development", "docs/shared.md", "# Shared\n\nInitial line.\n", "docs: add shared")
+            .ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        await fixture.Service.UpdateScopeSettingsAsync(
+            new WorkspaceSettingsScope(fixture.Root),
+            new WorkspaceScopeOverrides(DefaultDeliveryMode: TaskDeliveryMode.DirectCommit),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var conflictReviewCalls = 0;
+        var developerConflictCalls = 0;
+        var upstreamPushed = false;
+
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (IsValidationPrompt(req.Prompt))
+            {
+                return Task.FromResult(ValidationCompleteResult());
+            }
+
+            if (req.Prompt.Contains("auditing a post-conflict integration resolution", StringComparison.OrdinalIgnoreCase))
+            {
+                conflictReviewCalls++;
+                return Task.FromResult(CompletedResult(
+                    "{\"verdict\":\"Approved\",\"summary\":\"Both upstream and Task features preserved.\",\"findings\":[]}"));
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                "Edit shared doc",
+                ["docs/shared.md",],
+                [new TaskWorkflowSlicePlanPayload("Author shared", "Update docs/shared.md", ["c1",], ["docs/shared.md",]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+        runtimeFixture.WriteRunHook = async (req, ct) =>
+        {
+            var sharedPath = Path.Combine(req.WorkingDirectory, "docs", "shared.md");
+            if (req.Prompt.Contains("CRITICAL DUAL-PRESERVATION CONTRACT", StringComparison.OrdinalIgnoreCase))
+            {
+                developerConflictCalls++;
+                await File.WriteAllTextAsync(
+                    sharedPath,
+                    "# Shared\n\nUpstream feature line.\nTask feature line.\n",
+                    ct).ConfigureAwait(false);
+                var payload = new IntegrationConflictResolutionPayload(
+                    "Resolved",
+                    "Merged both upstream and Task features cleanly.",
+                    "docs(task): merge upstream and task features in shared.md");
+                return CompletedResult(
+                    JsonSerializer.Serialize(payload, AgentPlanningJsonContext.Default.IntegrationConflictResolutionPayload));
+            }
+
+            await File.WriteAllTextAsync(sharedPath, "# Shared\n\nTask feature line.\n", ct).ConfigureAwait(false);
+
+            // Simulate another concurrent Task landing on origin/development before this Task delivers.
+            if (!upstreamPushed)
+            {
+                upstreamPushed = true;
+                await CommitAndPushAsync(
+                    fixture.Checkout,
+                    "development",
+                    "docs/shared.md",
+                    "# Shared\n\nUpstream feature line.\n",
+                    "docs: upstream concurrent change").ConfigureAwait(false);
+            }
+
+            return CompletedResult("Updated docs/shared.md.");
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        var worktrees = new GitTaskWorktreeManager();
+        var verifier = new DeterministicTaskVerificationRunner();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
+            deliveryCheckPollInterval: TimeSpan.FromMilliseconds(5));
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var t1 = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "Update shared", "docs/shared.md", "development").ConfigureAwait(false);
+
+        await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(coordinator.LastError).IsNull();
+        await Assert.That(developerConflictCalls).IsEqualTo(1);
+        await Assert.That(conflictReviewCalls).IsEqualTo(1);
+
+        var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var finalTask = loaded.Tasks.Single(t => t.Id == t1.Id);
+        await Assert.That(finalTask.IsDone).IsTrue();
+        await Assert.That(finalTask.Delivery?.IntegrationReworkCount).IsEqualTo(1);
+
+        var content = await RunGitAsync(repo.BarePath, ["show", "refs/heads/development:docs/shared.md",]).ConfigureAwait(false);
+        await Assert.That(content.Contains("Upstream feature line.", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(content.Contains("Task feature line.", StringComparison.Ordinal)).IsTrue();
+    }
+
+    [Test]
+    public async Task FunctionalConflictEscalatesToNeedsInputWithoutBlockingOtherQueuedTasksAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
+        await CommitAndPushAsync(fixture.Checkout, "development", "docs/shared.md", "# Shared\n\nBase.\n", "docs: add shared")
+            .ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        await fixture.Service.UpdateScopeSettingsAsync(
+            new WorkspaceSettingsScope(fixture.Root),
+            new WorkspaceScopeOverrides(DefaultDeliveryMode: TaskDeliveryMode.DirectCommit),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (IsValidationPrompt(req.Prompt))
+            {
+                return Task.FromResult(ValidationCompleteResult());
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            var targetFile = req.Prompt.Contains("Conflicting task", StringComparison.OrdinalIgnoreCase)
+                ? "docs/shared.md"
+                : "docs/independent.md";
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                "Plan",
+                [targetFile,],
+                [new TaskWorkflowSlicePlanPayload("Author", $"Write {targetFile}", ["c1",], [targetFile,]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+        runtimeFixture.WriteRunHook = async (req, ct) =>
+        {
+            if (req.Prompt.Contains("CRITICAL DUAL-PRESERVATION CONTRACT", StringComparison.OrdinalIgnoreCase))
+            {
+                var payload = new IntegrationConflictResolutionPayload(
+                    "FunctionalConflict",
+                    "Upstream behavior and Task behavior are mutually exclusive.",
+                    ConflictExplanation: "Both features modify the same rule incompatibly; human choice needed.");
+                return CompletedResult(
+                    JsonSerializer.Serialize(payload, AgentPlanningJsonContext.Default.IntegrationConflictResolutionPayload));
+            }
+
+            if (req.Prompt.Contains("docs/shared.md", StringComparison.OrdinalIgnoreCase))
+            {
+                var path = Path.Combine(req.WorkingDirectory, "docs", "shared.md");
+                await File.WriteAllTextAsync(path, "# Shared\n\nTask incompatible line.\n", ct).ConfigureAwait(false);
+                await CommitAndPushAsync(
+                    fixture.Checkout,
+                    "development",
+                    "docs/shared.md",
+                    "# Shared\n\nUpstream incompatible line.\n",
+                    "docs: upstream incompatible").ConfigureAwait(false);
+                return CompletedResult("Updated docs/shared.md.");
+            }
+
+            var indPath = Path.Combine(req.WorkingDirectory, "docs", "independent.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(indPath)!);
+            await File.WriteAllTextAsync(indPath, "# Independent\n\nOk.\n", ct).ConfigureAwait(false);
+            return CompletedResult("Updated docs/independent.md.");
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        var worktrees = new GitTaskWorktreeManager();
+        var verifier = new DeterministicTaskVerificationRunner();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
+            deliveryCheckPollInterval: TimeSpan.FromMilliseconds(5));
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var tConflict = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "Conflicting task", "docs/shared.md", "development").ConfigureAwait(false);
+        await tasks.ControlAsync(project, tConflict.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, tConflict.Id, CancellationToken.None).ConfigureAwait(false);
+
+        var tIndependent = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "Independent task", "docs/independent.md", "development").ConfigureAwait(false);
+        await tasks.ControlAsync(project, tIndependent.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, tIndependent.Id, CancellationToken.None).ConfigureAwait(false);
+
+        var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var conflictFinal = loaded.Tasks.Single(t => t.Id == tConflict.Id);
+        var independentFinal = loaded.Tasks.Single(t => t.Id == tIndependent.Id);
+
+        await Assert.That(conflictFinal.IsDone).IsFalse();
+        await Assert.That(conflictFinal.Delivery?.DeliveryPhase).IsEqualTo("FunctionalConflictEscalated");
+        await Assert.That(independentFinal.IsDone).IsTrue();
+    }
+
+    [Test]
+    public async Task PullRequestLifecycleAssignsSelfCreatesDraftMarksReadyObservesMergeAndRespectsRemoteDeleteOptionAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var fakePublisher = new FakeTaskDeliveryPublisher();
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (IsValidationPrompt(req.Prompt))
+            {
+                return Task.FromResult(ValidationCompleteResult());
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                "PR doc slice",
+                ["docs/pr-guide.md",],
+                [new TaskWorkflowSlicePlanPayload("Author PR doc", "Write docs/pr-guide.md", ["c1",], ["docs/pr-guide.md",]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+        runtimeFixture.WriteRunHook = async (req, ct) =>
+        {
+            var path = Path.Combine(req.WorkingDirectory, "docs", "pr-guide.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, "# PR Guide\n\nSee [README](../README.md).\n", ct).ConfigureAwait(false);
+            return CompletedResult("Updated docs/pr-guide.md.");
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new InMemoryTaskRepository(projectStateId, project);
+        var worktrees = new GitTaskWorktreeManager();
+        var verifier = new DeterministicTaskVerificationRunner();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
+            deliveryPublisher: fakePublisher,
+            deliveryCheckPollInterval: TimeSpan.FromMilliseconds(5));
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var t1 = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "PR guide", "docs/pr-guide.md", "development")
+            .ConfigureAwait(false);
+        var observed = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var selection = new TaskIssueSelection(observed.Issue.Id, observed.Revision);
+        store.Seed(data => data with
+        {
+            Inventories =
+            [
+                new RequirementInventory(
+                    selection,
+                    [new SourceRequirement("R1", "Doc requirement", "development", TaskCriterionKind.Outcome),]),
+            ],
+            IssueSnapshots = [observed,],
+            Tasks = data.Tasks.Select(item => item.Id == t1.Id
+                ? item with
+                {
+                    Revisions =
+                    [
+                        item.Current with
+                        {
+                            Sources =
+                            [
+                                new TaskSource(selection, [new TaskCoverage("R1", ["c1",]),]),
+                            ],
+                        },
+                    ],
+                }
+                : item).ToArray(),
+        });
+
+        await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(fakePublisher.AssignedIssues.Contains(observed.Issue.Id)).IsTrue();
+        await Assert.That(fakePublisher.DraftCalls).IsEqualTo(1);
+        await Assert.That(fakePublisher.ReadyCalls).IsEqualTo(1);
+
+        var readyData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var readyTask = readyData.Tasks.Single(t => t.Id == t1.Id);
+        await Assert.That(readyTask.IsDone).IsFalse();
+        await Assert.That(readyTask.Delivery?.IsDraft).IsFalse();
+        await Assert.That(readyTask.Delivery?.DeliveryPhase).IsEqualTo("ReadyForReview");
+        await Assert.That(readyTask.Delivery?.SummaryMarkdown?.Contains($"Closes #{observed.Issue.Id}", StringComparison.Ordinal))
+            .IsTrue();
+
+        // Simulate external human merge and run observer reconciliation.
+        fakePublisher.MarkMergedExternal(readyTask.Delivery!.PullRequestNumber!.Value);
+        await coordinator.ReconcileOpenPullRequestsAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var mergedData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var mergedTask = mergedData.Tasks.Single(t => t.Id == t1.Id);
+        await Assert.That(mergedTask.IsDone).IsTrue();
+        await Assert.That(mergedTask.Delivery?.DeliveryPhase).IsEqualTo("Merged");
+        await Assert.That(mergedTask.Delivery?.RemoteBranchDeleted).IsTrue();
+        await Assert.That(fakePublisher.DeletedBranches.Contains(mergedTask.Delivery!.BranchName)).IsTrue();
+        await Assert.That(Directory.Exists(mergedTask.Delivery.WorktreePath)).IsFalse();
+    }
+
+    [Test]
+    public async Task AutoMergeSquashAndMergeModesPollChecksMergeAndRespectDeleteOptionAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        await fixture.Service.UpdateScopeSettingsAsync(
+            new WorkspaceSettingsScope(fixture.Root),
+            new WorkspaceScopeOverrides(
+                DefaultDeliveryMode: TaskDeliveryMode.PullRequestSquashMerge,
+                DeleteRemoteBranchAfterMerge: false),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var fakePublisher = new FakeTaskDeliveryPublisher() { PendingPollsBeforePass = 1, };
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (IsValidationPrompt(req.Prompt))
+            {
+                return Task.FromResult(ValidationCompleteResult());
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                "Squash PR slice",
+                ["docs/squash.md",],
+                [new TaskWorkflowSlicePlanPayload("Author squash doc", "Write docs/squash.md", ["c1",], ["docs/squash.md",]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+        runtimeFixture.WriteRunHook = async (req, ct) =>
+        {
+            var path = Path.Combine(req.WorkingDirectory, "docs", "squash.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, "# Squash\n\nSee [README](../README.md).\n", ct).ConfigureAwait(false);
+            return CompletedResult("Updated docs/squash.md.");
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        var worktrees = new GitTaskWorktreeManager();
+        var verifier = new DeterministicTaskVerificationRunner();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
+            deliveryPublisher: fakePublisher,
+            deliveryCheckPollInterval: TimeSpan.FromMilliseconds(5));
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var t1 = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "Squash task", "docs/squash.md", "development").ConfigureAwait(false);
+
+        await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(fakePublisher.MergeModes.Contains(TaskDeliveryMode.PullRequestSquashMerge)).IsTrue();
+
+        var data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var finalTask = data.Tasks.Single(t => t.Id == t1.Id);
+        await Assert.That(finalTask.IsDone).IsTrue();
+        await Assert.That(finalTask.Delivery?.DeliveryPhase).IsEqualTo("Merged");
+        await Assert.That(finalTask.Delivery?.RemoteBranchDeleted).IsFalse();
+        await Assert.That(fakePublisher.DeletedBranches).IsEmpty();
+    }
+
+    [Test]
+    public async Task CancelClosesUnmergedPrAndUnassignsOnlyUnsharedSourceIssuesAsync()
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var fakePublisher = new FakeTaskDeliveryPublisher();
+        fakePublisher.AssignedIssues.Add(10);
+        fakePublisher.AssignedIssues.Add(20);
+
+        var store = new InMemoryTaskRepository(projectStateId, project);
+        var worktrees = new GitTaskWorktreeManager();
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) => IsValidationPrompt(req.Prompt)
+            ? Task.FromResult(ValidationCompleteResult())
+            : Task.FromResult(CompletedResult("{}"));
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var verifier = new DeterministicTaskVerificationRunner();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
+            deliveryPublisher: fakePublisher);
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var t1 = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "Cancel me", "docs/cancel.md", "development")
+            .ConfigureAwait(false);
+        var t2 = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "Keep shared issue", "docs/keep.md", "development")
+            .ConfigureAwait(false);
+
+        // Add issue 10 (exclusive to t1) and issue 20 (shared with t2).
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var updated = claim.Data.Tasks.Select(item =>
+            {
+                if (item.Id == t2.Id)
+                {
+                    var sharedDef = item.Current with
+                    {
+                        Sources = [new(new TaskIssueSelection(20, "rev-1"), [new TaskCoverage("R20", ["c1",]),]),],
+                    };
+                    return item with { Revisions = [sharedDef,], };
+                }
+
+                if (item.Id != t1.Id)
+                {
+                    return item;
+                }
+
+                var def = item.Current with
+                {
+                    Sources =
+                    [
+                        new(new TaskIssueSelection(10, "rev-1"), [new TaskCoverage("R10", ["c1",]),]),
+                        new(new TaskIssueSelection(20, "rev-1"), [new TaskCoverage("R20", ["c1",]),]),
+                    ],
+                };
+                return item with
+                {
+                    Revisions = [def,],
+                    Delivery = new(
+                        "docs/task-1-cancel",
+                        Path.Combine(fixture.Checkout, ".devagents", "worktrees", "docs-task-1-cancel"),
+                        TaskDeliveryMode.PullRequest,
+                        PullRequestNumber: 99,
+                        PullRequestUrl: new("https://github.com/o/r/pull/99"),
+                        IsDraft: true,
+                        State: "open",
+                        AssignedSourceIssueIds: [10, 20,]),
+                };
+            }).ToArray();
+            await claim.CommitAsync(claim.Data with { Tasks = updated, }, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        fakePublisher.SeedOpenPr(99, "docs/task-1-cancel");
+        await tasks.ControlAsync(project, t1.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(fakePublisher.ClosedPullRequests.Contains(99)).IsTrue();
+        await Assert.That(fakePublisher.AssignedIssues.Contains(10)).IsFalse();
+        await Assert.That(fakePublisher.AssignedIssues.Contains(20)).IsTrue();
+        await Assert.That(t2.Id).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task ExclusiveBranchDisambiguatorAvoidsActiveCollisionsAsync()
+    {
+        var def = CreateDefinition("Documentation", ["docs/a.md",]);
+        var existing = new PreparedTask(1, [def,], WorktreeBranch: "docs/shared-branch");
+        var resolved = TaskWorkflowDeliveryExecutor.EnsureExclusiveBranchName("docs/shared-branch", 2, [existing,]);
+        await Assert.That(resolved).IsEqualTo("docs/shared-branch-t2");
+    }
+
+    private static async Task<PreparedTask> CreateAndValidateDocTaskAsync(
+        TaskPreparationService tasks,
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string title,
+        string scopePath,
+        string targetBranch)
+    {
+        var created = await tasks.CreateManualTaskAsync(
+            root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Documentation",
+                title,
+                title,
+                "Repository documentation update.",
+                [scopePath,],
+                ["Keep concise",],
+                [new TaskCriterion("c1", $"{scopePath} exists", "Markdown link check passes", TaskCriterionKind.Outcome),],
+                targetBranch,
+                $"Updated {scopePath}"),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var validation = await tasks.ValidateTaskAsync(root, projectStateId, project, created.Id, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(validation.IsComplete).IsTrue();
+        return created;
+    }
+
+    private static TaskDefinition CreateDefinition(string kind, IReadOnlyList<string> scope)
+    {
+        return new(
+            1,
+            kind,
+            "Title",
+            "Objective",
+            "Context",
+            scope,
+            ["Constraint",],
+            [new TaskCriterion("c1", "Outcome", "Proof", TaskCriterionKind.Outcome),],
+            "development",
+            "manual-draft",
+            [],
+            [],
+            "Deliverable");
+    }
+
+    private static bool IsValidationPrompt(string prompt)
+    {
+        return prompt.Contains("Task Completeness", StringComparison.OrdinalIgnoreCase)
+            || prompt.Contains("Validate", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static AgentRunResult ValidationCompleteResult()
+    {
+        return CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}");
+    }
+
+    private static AgentRunResult CompletedResult(string response)
+    {
+        return new(
+            RuntimeKind.Codex,
+            "gpt-5.4",
+            "high",
+            "session-1",
+            "run-1",
+            AgentRunStatus.Completed,
+            false,
+            response,
+            [new AgentToolCall("passenger", "workspace", AgentRunStatus.Completed),],
+            null);
+    }
+
+    private static async Task CommitAndPushAsync(
+        string checkout, string branch, string relativePath, string content, string message)
+    {
+        var full = Path.Combine(checkout, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        await File.WriteAllTextAsync(full, content).ConfigureAwait(false);
+        _ = await RunGitAsync(checkout, ["add", relativePath,]).ConfigureAwait(false);
+        _ = await RunGitAsync(checkout, ["commit", "-m", message,]).ConfigureAwait(false);
+        _ = await RunGitAsync(checkout, ["push", "origin", $"HEAD:refs/heads/{branch}",]).ConfigureAwait(false);
+    }
+
+    private static async Task<string> RunGitAsync(string dir, IReadOnlyList<string> args)
+    {
+        var psi = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = dir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        psi.Environment["GIT_AUTHOR_NAME"] = "Test";
+        psi.Environment["GIT_AUTHOR_EMAIL"] = "test@local";
+        psi.Environment["GIT_COMMITTER_NAME"] = "Test";
+        psi.Environment["GIT_COMMITTER_EMAIL"] = "test@local";
+
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git.");
+        var stdout = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
+        var stderr = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
+        await process.WaitForExitAsync().ConfigureAwait(false);
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git {string.Join(' ', args)} failed: {stderr}");
+        }
+
+        return stdout;
+    }
+
+    private sealed class FakeTaskDeliveryPublisher : ITaskDeliveryPublisher
+    {
+        private readonly ConcurrentDictionary<int, (string Branch, bool IsDraft, string State, bool IsMerged)> _prs = [];
+
+        private int _nextPrNumber = 100;
+
+        public ConcurrentBag<long> AssignedIssues { get; } = [];
+
+        public ConcurrentBag<int> ClosedPullRequests { get; } = [];
+
+        public ConcurrentBag<string> DeletedBranches { get; } = [];
+
+        public ConcurrentBag<TaskDeliveryMode> MergeModes { get; } = [];
+
+        public int DraftCalls { get; private set; }
+
+        public int ReadyCalls { get; private set; }
+
+        public int PendingPollsBeforePass { get; init; }
+
+        private int _pollCount;
+
+        public void SeedOpenPr(int number, string branch)
+        {
+            _prs[number] = (branch, true, "open", false);
+        }
+
+        public void MarkMergedExternal(int number)
+        {
+            if (!_prs.TryGetValue(number, out var pr))
+            {
+                return;
+            }
+
+            _prs[number] = (pr.Branch, false, "merged", true);
+        }
+
+        public Task<TaskDraftPullRequestResult> EnsureDraftPullRequestAsync(
+            TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
+        {
+            DraftCalls++;
+            var number = request.ExistingPullRequestNumber ?? Interlocked.Increment(ref _nextPrNumber);
+            _prs[number] = (request.BranchName, true, "open", false);
+            return Task.FromResult(new TaskDraftPullRequestResult(
+                number, new Uri($"https://github.com/o/r/pull/{number}"), true, "open"));
+        }
+
+        public Task<TaskDraftPullRequestResult> MarkPullRequestReadyAsync(
+            TaskPullRequestReadyRequest request, string token, CancellationToken cancellationToken)
+        {
+            ReadyCalls++;
+            if (_prs.TryGetValue(request.PullRequestNumber, out var existing))
+            {
+                _prs[request.PullRequestNumber] = (existing.Branch, false, "open", false);
+            }
+
+            return Task.FromResult(new TaskDraftPullRequestResult(
+                request.PullRequestNumber,
+                new Uri($"https://github.com/o/r/pull/{request.PullRequestNumber}"),
+                false,
+                "open"));
+        }
+
+        public Task<TaskPullRequestStatusResult> GetPullRequestStatusAsync(
+            RepositoryIdentity project, int pullRequestNumber, string token, CancellationToken cancellationToken)
+        {
+            var pr = _prs[pullRequestNumber];
+            var poll = Interlocked.Increment(ref _pollCount);
+            var checksState = poll <= PendingPollsBeforePass
+                ? TaskPullRequestChecksState.Pending
+                : TaskPullRequestChecksState.Passed;
+            return Task.FromResult(new TaskPullRequestStatusResult(
+                pullRequestNumber,
+                new Uri($"https://github.com/o/r/pull/{pullRequestNumber}"),
+                pr.IsDraft,
+                pr.State,
+                pr.IsMerged,
+                "headsha",
+                checksState,
+                "Checks evaluated."));
+        }
+
+        public Task<TaskPullRequestMergeResult> MergePullRequestAsync(
+            TaskPullRequestMergeRequest request, string token, CancellationToken cancellationToken)
+        {
+            MergeModes.Add(request.Mode);
+            if (!_prs.TryGetValue(request.PullRequestNumber, out var pr))
+            {
+                return Task.FromResult(new TaskPullRequestMergeResult(true, "mergesha", "Merged."));
+            }
+
+            _prs[request.PullRequestNumber] = (pr.Branch, false, "merged", true);
+            if (request.DeleteRemoteBranch && pr.Branch is not null)
+            {
+                DeletedBranches.Add(pr.Branch);
+            }
+
+            return Task.FromResult(new TaskPullRequestMergeResult(true, "mergesha", "Merged."));
+        }
+
+        public Task<bool> CloseUnmergedPullRequestAsync(
+            RepositoryIdentity project, int pullRequestNumber, string? comment, string token,
+            CancellationToken cancellationToken)
+        {
+            ClosedPullRequests.Add(pullRequestNumber);
+            if (_prs.TryGetValue(pullRequestNumber, out var pr) && !pr.IsMerged)
+            {
+                _prs[pullRequestNumber] = (pr.Branch, false, "closed", false);
+                return Task.FromResult(true);
+            }
+
+            return Task.FromResult(false);
+        }
+
+        public Task DeleteRemoteBranchAsync(
+            RepositoryIdentity project, string branchName, string token, CancellationToken cancellationToken)
+        {
+            DeletedBranches.Add(branchName);
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<long>> AssignSourceIssuesToSelfAsync(
+            RepositoryIdentity project, IReadOnlyList<long> issueNumbers, string token, CancellationToken cancellationToken)
+        {
+            foreach (var id in issueNumbers)
+            {
+                AssignedIssues.Add(id);
+            }
+
+            return Task.FromResult(issueNumbers);
+        }
+
+        public Task UnassignSourceIssuesFromSelfAsync(
+            RepositoryIdentity project, IReadOnlyList<long> issueNumbers, string token, CancellationToken cancellationToken)
+        {
+            var remaining = AssignedIssues.Where(id => !issueNumbers.Contains(id)).ToArray();
+            AssignedIssues.Clear();
+            foreach (var id in remaining)
+            {
+                AssignedIssues.Add(id);
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class BareRemoteRepoFixture : IDisposable
+    {
+        private readonly string _root;
+
+        private BareRemoteRepoFixture(string root, string barePath)
+        {
+            _root = root;
+            BarePath = barePath;
+        }
+
+        public string BarePath { get; }
+
+        public static async Task<BareRemoteRepoFixture> AttachToCheckoutAsync(string localCheckout, string defaultBranch)
+        {
+            var root = Path.Combine(Path.GetTempPath(), $"devagents-delivery-test-{Guid.NewGuid():N}");
+            var bare = Path.Combine(root, "remote.git");
+            Directory.CreateDirectory(bare);
+
+            _ = await RunGitAsync(bare, ["init", "--bare", "-b", defaultBranch,]).ConfigureAwait(false);
+            _ = await RunGitAsync(localCheckout, ["init", "-b", defaultBranch,]).ConfigureAwait(false);
+            _ = await RunGitAsync(localCheckout, ["remote", "add", "origin", bare,]).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(localCheckout, "README.md"), "# Test Repo\n").ConfigureAwait(false);
+            _ = await RunGitAsync(localCheckout, ["add", "README.md",]).ConfigureAwait(false);
+            _ = await RunGitAsync(localCheckout, ["commit", "-m", "chore: init",]).ConfigureAwait(false);
+            _ = await RunGitAsync(localCheckout, ["push", "-u", "origin", defaultBranch,]).ConfigureAwait(false);
+
+            return new(root, bare);
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                if (!Directory.Exists(_root))
+                {
+                    return;
+                }
+
+                foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(file, FileAttributes.Normal);
+                }
+
+                Directory.Delete(_root, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Best effort cleanup.
+            }
+        }
+    }
+
+    private sealed class InMemoryTaskRepository(Guid projectStateId, RepositoryIdentity project) : ITaskRepository
+    {
+        private readonly Lock _gate = new();
+
+        private TaskProjectData _data = TaskProjectData.Empty(projectStateId, project);
+
+        private TaskProjectView _preview = new([], [], [], []);
+
+        public void Seed(Func<TaskProjectData, TaskProjectData> update)
+        {
+            lock (_gate)
+            {
+                _data = update(_data) with { Revision = _data.Revision + 1, };
+            }
+        }
+
+        public Task<TaskProjectData> ReadAsync(
+            Guid projectStateId, RepositoryIdentity project, string checkout, CancellationToken cancellationToken)
+        {
+            lock (_gate)
+            {
+                return Task.FromResult(_data);
+            }
+        }
+
+        public Task<PreparedTask?> FindTaskAsync(
+            Guid projectStateId, RepositoryIdentity project, string checkout, int taskId, CancellationToken cancellationToken)
+        {
+            lock (_gate)
+            {
+                return Task.FromResult(_data.Tasks.SingleOrDefault(t => t.Id == taskId));
+            }
+        }
+
+        public Task<TaskPreparation?> FindPreparationAsync(
+            Guid projectStateId, RepositoryIdentity project, string checkout, Guid preparationId, CancellationToken cancellationToken)
+        {
+            lock (_gate)
+            {
+                return Task.FromResult(_data.Preparations.SingleOrDefault(p => p.Id == preparationId));
+            }
+        }
+
+        public Task<TaskProjectView> ReadPreviewAsync(
+            Guid projectStateId, RepositoryIdentity project, string checkout, CancellationToken cancellationToken)
+        {
+            lock (_gate)
+            {
+                return Task.FromResult(_preview);
+            }
+        }
+
+        public Task<TResult> UpdatePreviewAsync<TResult>(
+            Guid projectStateId, RepositoryIdentity project, string checkout,
+            Func<TaskProjectView, (TaskProjectView View, TResult Result)> update, CancellationToken cancellationToken)
+        {
+            lock (_gate)
+            {
+                var (view, result) = update(_preview);
+                _preview = view;
+                return Task.FromResult(result);
+            }
+        }
+
+        public Task<ITaskUnitOfWork> BeginUnitOfWorkAsync(
+            Guid projectStateId, RepositoryIdentity project, string checkout, CancellationToken cancellationToken)
+        {
+            lock (_gate)
+            {
+                return Task.FromResult<ITaskUnitOfWork>(new UnitOfWork(this, _data));
+            }
+        }
+
+        private sealed class UnitOfWork(InMemoryTaskRepository owner, TaskProjectData snapshot) : ITaskUnitOfWork
+        {
+            private TaskProjectData _snapshot = snapshot;
+
+            public TaskProjectData Data
+            {
+                get
+                {
+                    return _snapshot;
+                }
+            }
+
+            public Task CommitAsync(TaskProjectData data, CancellationToken cancellationToken)
+            {
+                lock (owner._gate)
+                {
+                    _snapshot = data with { Revision = owner._data.Revision + 1, };
+                    owner._data = _snapshot;
+                }
+
+                return Task.CompletedTask;
+            }
+
+            public Task AdmitAsync(VerifiedTaskAdmission admission, CancellationToken cancellationToken)
+            {
+                return CommitAsync(admission.Materialize(), cancellationToken);
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+}

@@ -524,6 +524,8 @@
     "DefaultIssueQueryDescription": "Автоматически фильтровать Issue по assignee:@me при открытии этой области.",
     "DefaultDeliveryMode": "Способ доставки по умолчанию",
     "DefaultDeliveryModeDescription": "Как завершённые Task интегрируют изменения в целевую ветку.",
+    "DeleteRemoteBranchAfterMerge": "Удалять удалённую ветку после слияния",
+    "DeleteRemoteBranchAfterMergeDescription": "Автоматически удалять временную удалённую ветку Task после подтверждения слияния PR/MR.",
     "OutputLanguage": "Task output language",
     "OutputLanguageDescription": "Language used by AI Agents when generating Task definitions and notes.",
     "FollowInterfaceLanguage": "Follow interface language",

@@ -5,26 +5,18 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Net;
-
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Tasks;
 
 using Microsoft.Extensions.Options;
 
-using NGitLab;
-using NGitLab.Models;
-
-using Octokit;
-using Octokit.Internal;
-
 using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Infrastructure.Tasks;
 
 [Singleton<ITaskDeliveryPublisher>]
-public sealed class ProviderTaskDeliveryPublisher(IOptions<ProviderClientOptions>? providerOptions = null)
+public sealed partial class ProviderTaskDeliveryPublisher(IOptions<ProviderClientOptions>? providerOptions = null)
     : ITaskDeliveryPublisher
 {
     private readonly ProviderClientOptions _options = providerOptions?.Value ?? new();
@@ -38,102 +30,144 @@ public sealed class ProviderTaskDeliveryPublisher(IOptions<ProviderClientOptions
 
         return request.Project.Provider switch
         {
-            RepositoryPlatform.GitHub => await EnsureGitHubDraftPrAsync(request, token).ConfigureAwait(false),
+            RepositoryPlatform.GitHub => await EnsureGitHubDraftPrAsync(request, token, cancellationToken).ConfigureAwait(false),
             RepositoryPlatform.GitLab => await EnsureGitLabDraftMrAsync(request, token, cancellationToken).ConfigureAwait(false),
             _ => throw new NotSupportedException($"Unsupported platform {request.Project.Provider}."),
         };
     }
 
-    private async Task<TaskDraftPullRequestResult> EnsureGitHubDraftPrAsync(
-        TaskDraftPullRequestRequest request, string token)
+    public async Task<TaskDraftPullRequestResult> MarkPullRequestReadyAsync(
+        TaskPullRequestReadyRequest request, string token, CancellationToken cancellationToken)
     {
-        using var adapter = new HttpClientAdapter(() => new SocketsHttpHandler()
-        {
-            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-            AutomaticDecompression = DecompressionMethods.All,
-        });
-        adapter.SetRequestTimeout(_options.GitHubApiTimeout);
-        var connection = new Connection(
-            new ProductHeaderValue("DevAgents"),
-            request.Project.ApiBaseUri,
-            new InMemoryCredentialStore(new Credentials(token)),
-            adapter,
-            new SimpleJsonSerializer());
-        var client = new GitHubClient(connection);
-        var repoId = request.Project.RepositoryId;
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        PullRequest? existing = null;
-        if (request.ExistingPullRequestNumber is { } existingNumber and > 0)
+        return request.Project.Provider switch
         {
-            existing = await client.PullRequest.Get(repoId, existingNumber).ConfigureAwait(false);
-        }
-        else
-        {
-            var repo = await client.Repository.Get(repoId).ConfigureAwait(false);
-            var openPrs = await client.PullRequest.GetAllForRepository(
-                repoId,
-                new PullRequestRequest()
-                {
-                    State = ItemStateFilter.Open,
-                    Head = $"{repo.Owner.Login}:{request.BranchName}",
-                }).ConfigureAwait(false);
-            existing = openPrs.Count > 0 ? openPrs[0] : null;
-        }
-
-        if (existing is not null)
-        {
-            var updated = await client.PullRequest.Update(
-                repoId,
-                existing.Number,
-                new PullRequestUpdate()
-                {
-                    Title = request.Title,
-                    Body = request.Body,
-                }).ConfigureAwait(false);
-            return new(updated.Number, new Uri(updated.HtmlUrl), updated.Draft, updated.State.StringValue);
-        }
-
-        var created = await client.PullRequest.Create(
-            repoId,
-            new NewPullRequest(request.Title, request.BranchName, request.TargetBranch)
-            {
-                Body = request.Body,
-                Draft = true,
-            }).ConfigureAwait(false);
-        return new(created.Number, new Uri(created.HtmlUrl), created.Draft, created.State.StringValue);
+            RepositoryPlatform.GitHub => await MarkGitHubPrReadyAsync(request, token, cancellationToken).ConfigureAwait(false),
+            RepositoryPlatform.GitLab => await MarkGitLabMrReadyAsync(request, token, cancellationToken).ConfigureAwait(false),
+            _ => throw new NotSupportedException($"Unsupported platform {request.Project.Provider}."),
+        };
     }
 
-    private static async Task<TaskDraftPullRequestResult> EnsureGitLabDraftMrAsync(
-        TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
+    public async Task<TaskPullRequestStatusResult> GetPullRequestStatusAsync(
+        RepositoryIdentity project, int pullRequestNumber, string token, CancellationToken cancellationToken)
     {
-        var server = new Uri(request.Project.ApiBaseUri.GetLeftPart(UriPartial.Authority)).ToString();
-        var client = new GitLabClient(server, token);
-        var mrClient = client.GetMergeRequest((int)request.Project.RepositoryId);
-        var draftTitle = request.Title.StartsWith("Draft:", StringComparison.OrdinalIgnoreCase)
-            ? request.Title
-            : $"Draft: {request.Title}";
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        if (request.ExistingPullRequestNumber is { } existingIid and > 0)
+        return project.Provider switch
         {
-            var updated = await Task.Run(
-                () => mrClient.Update(existingIid, new MergeRequestUpdate()
-                {
-                    Title = draftTitle,
-                    Description = request.Body,
-                }),
-                cancellationToken).ConfigureAwait(false);
-            return new((int)updated.Iid, new Uri(updated.WebUrl), updated.Draft, updated.State);
+            RepositoryPlatform.GitHub => await GetGitHubPrStatusAsync(project, pullRequestNumber, token).ConfigureAwait(false),
+            RepositoryPlatform.GitLab =>
+                await GetGitLabMrStatusAsync(project, pullRequestNumber, token, cancellationToken).ConfigureAwait(false),
+            _ => throw new NotSupportedException($"Unsupported platform {project.Provider}."),
+        };
+    }
+
+    public async Task<TaskPullRequestMergeResult> MergePullRequestAsync(
+        TaskPullRequestMergeRequest request, string token, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return request.Project.Provider switch
+        {
+            RepositoryPlatform.GitHub => await MergeGitHubPrAsync(request, token).ConfigureAwait(false),
+            RepositoryPlatform.GitLab => await MergeGitLabMrAsync(request, token, cancellationToken).ConfigureAwait(false),
+            _ => throw new NotSupportedException($"Unsupported platform {request.Project.Provider}."),
+        };
+    }
+
+    public async Task<bool> CloseUnmergedPullRequestAsync(
+        RepositoryIdentity project, int pullRequestNumber, string? comment, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return project.Provider switch
+        {
+            RepositoryPlatform.GitHub => await CloseGitHubPrAsync(project, pullRequestNumber, comment, token).ConfigureAwait(false),
+            RepositoryPlatform.GitLab =>
+                await CloseGitLabMrAsync(project, pullRequestNumber, comment, token, cancellationToken).ConfigureAwait(false),
+            _ => throw new NotSupportedException($"Unsupported platform {project.Provider}."),
+        };
+    }
+
+    public async Task DeleteRemoteBranchAsync(
+        RepositoryIdentity project, string branchName, string token, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        switch (project.Provider)
+        {
+            case RepositoryPlatform.GitHub:
+                await DeleteGitHubBranchAsync(project, branchName, token).ConfigureAwait(false);
+                break;
+
+            case RepositoryPlatform.GitLab:
+                await DeleteGitLabBranchAsync(project, branchName, token, cancellationToken).ConfigureAwait(false);
+                break;
+
+            default:
+                throw new NotSupportedException($"Unsupported platform {project.Provider}.");
+        }
+    }
+
+    public async Task<IReadOnlyList<long>> AssignSourceIssuesToSelfAsync(
+        RepositoryIdentity project, IReadOnlyList<long> issueNumbers, string token, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(issueNumbers);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var distinct = issueNumbers.Where(id => id > 0).Distinct().ToArray();
+        if (distinct.Length == 0)
+        {
+            return [];
         }
 
-        var created = await Task.Run(
-            () => mrClient.Create(new MergeRequestCreate()
-            {
-                SourceBranch = request.BranchName,
-                TargetBranch = request.TargetBranch,
-                Title = draftTitle,
-                Description = request.Body,
-            }),
-            cancellationToken).ConfigureAwait(false);
-        return new((int)created.Iid, new Uri(created.WebUrl), created.Draft, created.State);
+        return project.Provider switch
+        {
+            RepositoryPlatform.GitHub => await AssignGitHubIssuesToSelfAsync(project, distinct, token).ConfigureAwait(false),
+            RepositoryPlatform.GitLab =>
+                await AssignGitLabIssuesToSelfAsync(project, distinct, token, cancellationToken).ConfigureAwait(false),
+            _ => [],
+        };
+    }
+
+    public async Task UnassignSourceIssuesFromSelfAsync(
+        RepositoryIdentity project, IReadOnlyList<long> issueNumbers, string token, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(issueNumbers);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var distinct = issueNumbers.Where(id => id > 0).Distinct().ToArray();
+        if (distinct.Length == 0)
+        {
+            return;
+        }
+
+        switch (project.Provider)
+        {
+            case RepositoryPlatform.GitHub:
+                await UnassignGitHubIssuesFromSelfAsync(project, distinct, token).ConfigureAwait(false);
+                break;
+
+            case RepositoryPlatform.GitLab:
+                await UnassignGitLabIssuesFromSelfAsync(project, distinct, token, cancellationToken).ConfigureAwait(false);
+                break;
+        }
     }
 }

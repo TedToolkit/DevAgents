@@ -16,4 +16,5 @@ namespace DevAgents.Agents.Planning;
     WriteIndented = false)]
 [JsonSerializable(typeof(TaskWorkflowPlanPayload))]
 [JsonSerializable(typeof(TaskWorkflowSlicePlanPayload))]
+[JsonSerializable(typeof(IntegrationConflictResolutionPayload))]
 public sealed partial class AgentPlanningJsonContext : JsonSerializerContext;

@@ -524,6 +524,8 @@
     "DefaultIssueQueryDescription": "Filtrar automáticamente los Issues por assignee:@me al abrir este ámbito.",
     "DefaultDeliveryMode": "Modo de entrega predeterminado",
     "DefaultDeliveryModeDescription": "Cómo las Tasks completadas integran los cambios en la rama de destino.",
+    "DeleteRemoteBranchAfterMerge": "Eliminar rama remota tras el merge",
+    "DeleteRemoteBranchAfterMergeDescription": "Eliminar automáticamente la rama remota temporal de la Task cuando se confirme el merge de su PR/MR.",
     "OutputLanguage": "Task output language",
     "OutputLanguageDescription": "Language used by AI Agents when generating Task definitions and notes.",
     "FollowInterfaceLanguage": "Follow interface language",

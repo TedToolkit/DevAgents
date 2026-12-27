@@ -769,6 +769,20 @@
                                               IsEnabled="{Binding CanEditDefaultDeliveryMode}" HorizontalAlignment="Stretch" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeleteRemoteBranchAfterMergeInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMerge}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMergeDescription}"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDeleteRemoteBranchAfterMerge, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <CheckBox x:Name="DeleteRemoteBranchAfterMergeCheckBox"
+                                              IsChecked="{Binding DeleteRemoteBranchAfterMerge, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDeleteRemoteBranchAfterMerge}"
+                                              HorizontalAlignment="Right"
+                                              AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMerge}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
                             <views:InheritedSettingRow x:Name="OutputLanguageInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.OutputLanguage}"
                                                        Description="{DynamicResource Loc.ProjectSettings.OutputLanguageDescription}"
                                                        EditorWidth="230"

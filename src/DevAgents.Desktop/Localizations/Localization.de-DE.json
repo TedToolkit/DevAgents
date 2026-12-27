@@ -524,6 +524,8 @@
     "DefaultIssueQueryDescription": "Issues beim Öffnen dieses Bereichs automatisch nach assignee:@me filtern.",
     "DefaultDeliveryMode": "Standard-Auslieferungsmodus",
     "DefaultDeliveryModeDescription": "Wie abgeschlossene Tasks Änderungen in den Ziel-Branch integrieren.",
+    "DeleteRemoteBranchAfterMerge": "Remote-Branch nach dem Merge löschen",
+    "DeleteRemoteBranchAfterMergeDescription": "Temporären Remote-Task-Branch automatisch löschen, nachdem sein PR/MR als gemergt bestätigt wurde.",
     "OutputLanguage": "Task output language",
     "OutputLanguageDescription": "Language used by AI Agents when generating Task definitions and notes.",
     "FollowInterfaceLanguage": "Follow interface language",

@@ -524,6 +524,8 @@
     "DefaultIssueQueryDescription": "Filter Issues to assignee:@me automatically when opening this scope.",
     "DefaultDeliveryMode": "Default delivery mode",
     "DefaultDeliveryModeDescription": "How completed Tasks integrate changes into the target branch.",
+    "DeleteRemoteBranchAfterMerge": "Delete remote branch after merge",
+    "DeleteRemoteBranchAfterMergeDescription": "Automatically delete the temporary remote Task branch after its PR/MR is confirmed merged.",
     "OutputLanguage": "Task output language",
     "OutputLanguageDescription": "Language used by AI Agents when generating Task definitions and notes.",
     "FollowInterfaceLanguage": "Follow interface language",
