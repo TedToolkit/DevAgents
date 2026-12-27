@@ -160,10 +160,7 @@ internal sealed class AcpJsonRpcClient : IAsyncDisposable
             {
                 if (root.TryGetProperty("error", out var errorElement) && errorElement.ValueKind == JsonValueKind.Object)
                 {
-                    var message = errorElement.TryGetProperty("message", out var msgProp)
-                        && msgProp.ValueKind == JsonValueKind.String
-                        ? msgProp.GetString()
-                        : "ACP JSON-RPC error.";
+                    var message = AcpProtocolModels.ReadString(errorElement, "message") ?? "ACP JSON-RPC error.";
                     tcs.TrySetException(new InvalidOperationException(message));
                 }
                 else if (root.TryGetProperty("result", out var resultElement))
@@ -199,12 +196,12 @@ internal sealed class AcpJsonRpcClient : IAsyncDisposable
                 && OnPermissionRequest is { } handler)
             {
                 var outcome = await handler(requestParams).ConfigureAwait(false);
-                await WriteResponseAsync(idElement, outcome, result: outcome, error: null,
+                await WriteResponseAsync(idElement, outcome, error: null,
                     AcpJsonContext.Default.JsonRpcResponsePermissionResponse).ConfigureAwait(false);
             }
             else
             {
-                await WriteResponseAsync(idElement, default(AcpProtocolModels.EmptyObject), result: null,
+                await WriteResponseAsync<AcpProtocolModels.EmptyObject>(idElement, result: null,
                     new AcpProtocolModels.JsonRpcError(-32601, $"Method '{method}' is not enabled in DevAgents client."),
                     AcpJsonContext.Default.JsonRpcResponseEmptyObject).ConfigureAwait(false);
             }
@@ -213,12 +210,10 @@ internal sealed class AcpJsonRpcClient : IAsyncDisposable
 
     private Task WriteResponseAsync<TResult>(
         in JsonElement idElement,
-        TResult? dummy,
         TResult? result,
         AcpProtocolModels.JsonRpcError? error,
         JsonTypeInfo<AcpProtocolModels.JsonRpcResponse<TResult>> typeInfo)
     {
-        _ = dummy;
         var json = JsonSerializer.Serialize(
             new AcpProtocolModels.JsonRpcResponse<TResult>("2.0", idElement, result, error),
             typeInfo);

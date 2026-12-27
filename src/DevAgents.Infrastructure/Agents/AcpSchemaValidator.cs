@@ -73,9 +73,8 @@ internal static class AcpSchemaValidator
             return true;
         }
 
-        if (schema.TryGetProperty("type", out var typeProp) && typeProp.ValueKind == JsonValueKind.String)
+        if (AcpProtocolModels.ReadString(schema, "type") is { } expectedType)
         {
-            var expectedType = typeProp.GetString();
             var matchesType = expectedType switch
             {
                 "object" => root.ValueKind == JsonValueKind.Object,

@@ -25,19 +25,8 @@ internal sealed class AcpRuntimeTests
         Directory.CreateDirectory(worktree);
         try
         {
-            using var readDoc = JsonDocument.Parse($$"""
-                {
-                  "toolCall": {
-                    "kind": "read",
-                    "title": "Read README",
-                    "locations": [{ "path": "{{worktree.Replace("\\", "\\\\", StringComparison.Ordinal)}}\\README.md" }]
-                  },
-                  "options": [
-                    { "optionId": "allow", "kind": "allow_once" },
-                    { "optionId": "deny", "kind": "reject_once" }
-                  ]
-                }
-                """);
+            using var readDoc = JsonDocument.Parse(BuildPermissionJson(
+                "read", "Read README", Path.Combine(worktree, "README.md")));
             var readDecision = AcpPermissionEvaluator.Evaluate(
                 writable: false,
                 AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode,
@@ -46,19 +35,8 @@ internal sealed class AcpRuntimeTests
             await Assert.That(readDecision.Allowed).IsTrue();
             await Assert.That(readDecision.Response.Outcome.OptionId).IsEqualTo("allow");
 
-            using var editDoc = JsonDocument.Parse($$"""
-                {
-                  "toolCall": {
-                    "kind": "edit",
-                    "title": "Edit file",
-                    "locations": [{ "path": "{{worktree.Replace("\\", "\\\\", StringComparison.Ordinal)}}\\Program.cs" }]
-                  },
-                  "options": [
-                    { "optionId": "allow", "kind": "allow_once" },
-                    { "optionId": "deny", "kind": "reject_once" }
-                  ]
-                }
-                """);
+            using var editDoc = JsonDocument.Parse(BuildPermissionJson(
+                "edit", "Edit file", Path.Combine(worktree, "Program.cs")));
             var readOnlyEdit = AcpPermissionEvaluator.Evaluate(
                 writable: false,
                 AgentEffect.ReadRepositoryRevision,
@@ -75,21 +53,8 @@ internal sealed class AcpRuntimeTests
             await Assert.That(writableEdit.Allowed).IsTrue();
             await Assert.That(writableEdit.Response.Outcome.OptionId).IsEqualTo("allow");
 
-            var escapedPath = Path.GetFullPath(Path.Combine(worktree, "..", "outside.txt"))
-                .Replace("\\", "\\\\", StringComparison.Ordinal);
-            using var escapeDoc = JsonDocument.Parse($$"""
-                {
-                  "toolCall": {
-                    "kind": "edit",
-                    "title": "Escape worktree",
-                    "locations": [{ "path": "{{escapedPath}}" }]
-                  },
-                  "options": [
-                    { "optionId": "allow", "kind": "allow_once" },
-                    { "optionId": "deny", "kind": "reject_once" }
-                  ]
-                }
-                """);
+            using var escapeDoc = JsonDocument.Parse(BuildPermissionJson(
+                "edit", "Escape worktree", Path.GetFullPath(Path.Combine(worktree, "..", "outside.txt"))));
             var escapeDecision = AcpPermissionEvaluator.Evaluate(
                 writable: true,
                 AgentEffect.WriteWorktreeCode,
@@ -105,6 +70,24 @@ internal sealed class AcpRuntimeTests
                 Directory.Delete(worktree, true);
             }
         }
+    }
+
+    private static string BuildPermissionJson(string kind, string title, string path)
+    {
+        var encodedPath = JsonEncodedText.Encode(path).Value;
+        return $$"""
+            {
+              "toolCall": {
+                "kind": "{{kind}}",
+                "title": "{{title}}",
+                "locations": [{ "path": "{{encodedPath}}" }]
+              },
+              "options": [
+                { "optionId": "allow", "kind": "allow_once" },
+                { "optionId": "deny", "kind": "reject_once" }
+              ]
+            }
+            """;
     }
 
     [Test]

@@ -32,6 +32,8 @@ public sealed class AcpAgentRuntime(
 
     private static readonly Encoding _utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
+    private static readonly string[] _windowsExtensions = [".exe", ".cmd", ".bat",];
+
     private static readonly string[] _scrubbedHostEnvironmentVariables =
     [
         "GITHUB_TOKEN",
@@ -650,7 +652,7 @@ public sealed class AcpAgentRuntime(
 
             if (OperatingSystem.IsWindows() && !Path.HasExtension(trimmed))
             {
-                foreach (var ext in new[] { ".exe", ".cmd", ".bat", })
+                foreach (var ext in _windowsExtensions)
                 {
                     var candidate = trimmed + ext;
                     if (File.Exists(candidate))

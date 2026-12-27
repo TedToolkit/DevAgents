@@ -442,20 +442,12 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private void ApplyAcpPreset(string preset)
     {
+        var isPi = string.Equals(preset, "pi", StringComparison.OrdinalIgnoreCase);
         EditingAcpProfileId = null;
         AcpFormError = null;
-        if (string.Equals(preset, "pi", StringComparison.OrdinalIgnoreCase))
-        {
-            AcpDisplayName = "Pi";
-            AcpExecutable = "pi-acp";
-            AcpArguments = "";
-        }
-        else
-        {
-            AcpDisplayName = "";
-            AcpExecutable = "";
-            AcpArguments = "";
-        }
+        AcpDisplayName = isPi ? "Pi" : "";
+        AcpExecutable = isPi ? "pi-acp" : "";
+        AcpArguments = "";
     }
 
     [RelayCommand]
