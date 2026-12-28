@@ -6,6 +6,8 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.RegularExpressions;
 
 using DevAgents.Agents.Planning;
 using DevAgents.Application.Activity;
@@ -28,7 +30,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
     Func<Guid, RepositoryIdentity, PreparedTask, AgentActivityRole, AgentActivityEventKind,
         AgentActivityAttention, string?, CancellationToken, Task> publishActivity,
     TimeSpan? checkPollInterval = null,
-    TimeSpan? maxCiGateWait = null)
+    TimeSpan? maxCiGateWait = null,
+    ITaskDeliveryArtifactStore? artifactStore = null)
 {
     private readonly ConcurrentDictionary<TargetBranchKey, SemaphoreSlim> _branchGates = [];
 
@@ -146,6 +149,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         }
 
         var diffStat = await worktrees.GetDiffStatAsync(worktree.WorktreePath, baseSha, cancellationToken).ConfigureAwait(false);
+        var (diffFiles, diffIns, diffDel) = ParseDiffStatTotals(diffStat);
         var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, workflow.Revision);
 
         task = await stateStore.ReloadTaskAsync(projectStateId, project, checkout, task.Id, cancellationToken).ConfigureAwait(false);
@@ -156,7 +160,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             return await ExecuteDirectCommitAsync(
                 projectStateId, project, checkout, worktree, task,
                 branchName, profile, setup, scopePaths, baseSha, candidateSha,
-                totalSeconds, deliveryBody, token, cancellationToken)
+                totalSeconds, deliveryBody, diffFiles, diffIns, diffDel, token, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -164,7 +168,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         {
             return await SaveOfflineLocalDeliveryAsync(
                 projectStateId, project, checkout, worktree, task,
-                branchName, effectiveMode, baseSha, candidateSha, totalSeconds, deliveryBody, cancellationToken)
+                branchName, effectiveMode, setup, baseSha, candidateSha, totalSeconds, deliveryBody,
+                diffFiles, diffIns, diffDel, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -195,6 +200,10 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         if (effectiveMode == TaskDeliveryMode.PullRequest)
         {
             var readyMsg = $"PR #{prNumber} · Ready for Review on `{task.Current.TargetBranch}`.";
+            var artifacts = await StageArtifactsBestEffortAsync(
+                project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, candidateSha, cancellationToken)
+                .ConfigureAwait(false);
+            var takeaway = BuildDeliveryTakeaway(task, readyMsg, diffFiles, diffIns, diffDel);
             var record = new TaskDeliveryRecord(
                 branchName,
                 worktree.WorktreePath,
@@ -211,7 +220,12 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                 DeliveryPhase: TaskDeliveryPhases.READY_FOR_REVIEW,
                 AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
                 IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
-                StatusMessage: readyMsg);
+                StatusMessage: readyMsg,
+                Artifacts: artifacts,
+                DiffFilesChanged: diffFiles,
+                DiffInsertions: diffIns,
+                DiffDeletions: diffDel,
+                DeliveryTakeaway: takeaway);
             _ = await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
 
@@ -223,7 +237,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             projectStateId, project, checkout, worktree, task,
             branchName, effectiveMode, profile, setup, scopePaths,
             prNumber.Value, prUrl, baseSha, candidateSha,
-            totalSeconds, deliveryBody, deleteRemoteBranch, token, cancellationToken).ConfigureAwait(false);
+            totalSeconds, deliveryBody, diffFiles, diffIns, diffDel, deleteRemoteBranch, token, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task<TaskIntegrationOutcome> ExecuteDirectCommitAsync(
@@ -240,6 +255,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         string candidateSha,
         double totalSeconds,
         string deliveryBody,
+        int? diffFiles,
+        int? diffIns,
+        int? diffDel,
         string? token,
         CancellationToken cancellationToken)
     {
@@ -276,9 +294,14 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                 .ConfigureAwait(false);
         }
 
+        var artifacts = await StageArtifactsBestEffortAsync(
+            project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, landedSha, cancellationToken)
+            .ConfigureAwait(false);
+
         await RemoveWriterAsync(checkout, task, branchName, cancellationToken).ConfigureAwait(false);
 
         var summary = $"Committed `{ShortSha(landedSha)}` directly to `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
+        var takeaway = BuildDeliveryTakeaway(task, summary, diffFiles, diffIns, diffDel);
         var record = new TaskDeliveryRecord(
             branchName,
             worktree.WorktreePath,
@@ -293,7 +316,12 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             DeliveryPhase: TaskDeliveryPhases.DELIVERED_DIRECT,
             AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
             IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
-            StatusMessage: summary);
+            StatusMessage: summary,
+            Artifacts: artifacts,
+            DiffFilesChanged: diffFiles,
+            DiffInsertions: diffIns,
+            DiffDeletions: diffDel,
+            DeliveryTakeaway: takeaway);
         _ = await stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
 
@@ -322,6 +350,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         string candidateSha,
         double totalSeconds,
         string deliveryBody,
+        int? diffFiles,
+        int? diffIns,
+        int? diffDel,
         bool deleteRemoteBranch,
         string token,
         CancellationToken cancellationToken)
@@ -341,8 +372,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             {
                 return await FinalizeMergedPullRequestAsync(
                     projectStateId, project, checkout, worktree, task,
-                    branchName, mode, prNumber, prUrl, baseSha, candidateSha, totalSeconds, deliveryBody,
-                    deleteRemoteBranch, alreadyDeletedByMerge: false, token, cancellationToken).ConfigureAwait(false);
+                    branchName, mode, setup, prNumber, prUrl, baseSha, candidateSha, totalSeconds, deliveryBody,
+                    diffFiles, diffIns, diffDel, deleteRemoteBranch, alreadyDeletedByMerge: false, token, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             if (string.Equals(status.State, "closed", StringComparison.OrdinalIgnoreCase))
@@ -452,8 +484,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             {
                 return await FinalizeMergedPullRequestAsync(
                     projectStateId, project, checkout, worktree, task,
-                    branchName, mode, prNumber, prUrl, baseSha, merge.MergeCommitSha ?? candidateSha, totalSeconds, deliveryBody,
-                    deleteRemoteBranch, alreadyDeletedByMerge: true, token, cancellationToken).ConfigureAwait(false);
+                    branchName, mode, setup, prNumber, prUrl, baseSha, merge.MergeCommitSha ?? candidateSha, totalSeconds,
+                    deliveryBody, diffFiles, diffIns, diffDel, deleteRemoteBranch, alreadyDeletedByMerge: true, token,
+                    cancellationToken).ConfigureAwait(false);
             }
 
             if (!rebasedRetryDone && merge.HeadMismatchOrConflict)
@@ -521,8 +554,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         {
             _ = await FinalizeMergedPullRequestAsync(
                 projectStateId, project, checkout, worktree, task,
-                delivery.BranchName, delivery.Mode, prNumber, prUrl,
+                delivery.BranchName, delivery.Mode, null, prNumber, prUrl,
                 baseSha, lastSha, delivery.TotalDurationSeconds, delivery.SummaryMarkdown ?? "",
+                delivery.DiffFilesChanged, delivery.DiffInsertions, delivery.DiffDeletions,
                 deleteRemoteBranch, alreadyDeletedByMerge: false, token, cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -574,9 +608,10 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             {
                 _ = await FinalizeMergedPullRequestAsync(
                     projectStateId, project, checkout, worktree, task,
-                    delivery.BranchName, delivery.Mode, prNumber, prUrl,
+                    delivery.BranchName, delivery.Mode, null, prNumber, prUrl,
                     baseSha, latestStatus.HeadSha ?? delivery.LastCommitSha ?? "",
                     delivery.TotalDurationSeconds, delivery.SummaryMarkdown ?? "",
+                    delivery.DiffFilesChanged, delivery.DiffInsertions, delivery.DiffDeletions,
                     deleteRemoteBranch, alreadyDeletedByMerge: false, token, cancellationToken).ConfigureAwait(false);
                 return;
             }
@@ -604,9 +639,10 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             {
                 _ = await FinalizeMergedPullRequestAsync(
                     projectStateId, project, checkout, worktree, task,
-                    delivery.BranchName, delivery.Mode, prNumber, prUrl,
+                    delivery.BranchName, delivery.Mode, null, prNumber, prUrl,
                     baseSha, merge.MergeCommitSha ?? expectedHead,
                     delivery.TotalDurationSeconds, delivery.SummaryMarkdown ?? "",
+                    delivery.DiffFilesChanged, delivery.DiffInsertions, delivery.DiffDeletions,
                     deleteRemoteBranch, alreadyDeletedByMerge: true, token, cancellationToken).ConfigureAwait(false);
                 return;
             }
@@ -752,12 +788,16 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         PreparedTask task,
         string branchName,
         TaskDeliveryMode mode,
+        ProjectSetupObservation? setup,
         int prNumber,
         Uri prUrl,
         string baseSha,
         string finalSha,
         double totalSeconds,
         string deliveryBody,
+        int? diffFiles,
+        int? diffIns,
+        int? diffDel,
         bool deleteRemoteBranch,
         bool alreadyDeletedByMerge,
         string token,
@@ -785,9 +825,18 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             remoteDeleted = true;
         }
 
+        var artifacts = task.Delivery?.Artifacts;
+        if (Directory.Exists(worktree.WorktreePath))
+        {
+            artifacts = await StageArtifactsBestEffortAsync(
+                project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, finalSha, cancellationToken)
+                .ConfigureAwait(false) ?? artifacts;
+        }
+
         await RemoveWriterAsync(checkout, task, branchName, cancellationToken).ConfigureAwait(false);
 
         var summary = $"Merged PR #{prNumber} into `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
+        var takeaway = BuildDeliveryTakeaway(task, summary, diffFiles, diffIns, diffDel);
         var record = new TaskDeliveryRecord(
             branchName,
             worktree.WorktreePath,
@@ -805,7 +854,12 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
             IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
             RemoteBranchDeleted: remoteDeleted,
-            StatusMessage: summary);
+            StatusMessage: summary,
+            Artifacts: artifacts,
+            DiffFilesChanged: diffFiles,
+            DiffInsertions: diffIns,
+            DiffDeletions: diffDel,
+            DeliveryTakeaway: takeaway);
         _ = await stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
 
@@ -843,14 +897,19 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             .ConfigureAwait(false);
         var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, workflow.Revision);
         var body = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow);
+        var artifacts = await StageArtifactsBestEffortAsync(
+            project, checkout, task.Id, null, worktree.WorktreePath, worktree.BaseCommitSha, sha, cancellationToken)
+            .ConfigureAwait(false);
         _ = await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
 
         var summary = $"Completed investigation `{ShortSha(sha)}` ({totalSeconds:0.##}s).";
+        var takeaway = BuildDeliveryTakeaway(task, summary, null, null, null);
         var record = new TaskDeliveryRecord(
             branchName, worktree.WorktreePath, EffectiveDeliveryMode(project, task),
             IsDraft: false, State: "Delivered", LastCommitSha: sha, TotalDurationSeconds: totalSeconds,
             SummaryMarkdown: body, UpdatedAt: time.GetUtcNow(), BaseCommitSha: worktree.BaseCommitSha,
-            DeliveryPhase: TaskDeliveryPhases.COMPLETED_INVESTIGATION, StatusMessage: summary);
+            DeliveryPhase: TaskDeliveryPhases.COMPLETED_INVESTIGATION, StatusMessage: summary,
+            Artifacts: artifacts, DeliveryTakeaway: takeaway);
         _ = await stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
 
@@ -870,13 +929,21 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         PreparedTask task,
         string branchName,
         TaskDeliveryMode effectiveMode,
+        ProjectSetupObservation? setup,
         string baseSha,
         string candidateSha,
         double totalSeconds,
         string deliveryBody,
+        int? diffFiles,
+        int? diffIns,
+        int? diffDel,
         CancellationToken cancellationToken)
     {
         var summary = $"Delivered candidate `{ShortSha(candidateSha)}` on local branch `{branchName}` ({totalSeconds:0.##}s).";
+        var artifacts = await StageArtifactsBestEffortAsync(
+            project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, candidateSha, cancellationToken)
+            .ConfigureAwait(false);
+        var takeaway = BuildDeliveryTakeaway(task, summary, diffFiles, diffIns, diffDel);
         var record = new TaskDeliveryRecord(
             branchName,
             worktree.WorktreePath,
@@ -893,7 +960,12 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             DeliveryPhase: TaskDeliveryPhases.DELIVERED_LOCAL,
             AssignedSourceIssueIds: task.Delivery?.AssignedSourceIssueIds,
             IntegrationReworkCount: task.Delivery?.IntegrationReworkCount,
-            StatusMessage: summary);
+            StatusMessage: summary,
+            Artifacts: artifacts,
+            DiffFilesChanged: diffFiles,
+            DiffInsertions: diffIns,
+            DiffDeletions: diffDel,
+            DeliveryTakeaway: takeaway);
         _ = await stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, record, cancellationToken).ConfigureAwait(false);
 
@@ -949,6 +1021,106 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
     private TaskDeliveryMode EffectiveDeliveryMode(RepositoryIdentity project, PreparedTask task)
     {
         return task.Current.DeliveryMode ?? workspace.ResolveEffectiveDefaultDeliveryMode(project);
+    }
+
+    private async Task<TaskDeliveryArtifactSummary?> StageArtifactsBestEffortAsync(
+        RepositoryIdentity project,
+        string checkout,
+        int taskId,
+        ProjectSetupObservation? setup,
+        string worktreePath,
+        string? baseSha,
+        string? candidateSha,
+        CancellationToken cancellationToken)
+    {
+        if (artifactStore is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var tempArtifactsDir = Path.Combine(checkout, ".devagents", "deliveries", $"tmp-task-{taskId}");
+            var retentionHours = workspace.ResolveEffectiveDeliveryArtifactRetentionHours(project);
+            var staged = await artifactStore.StageAsync(
+                checkout,
+                taskId,
+                setup?.Configuration.DeliveryArtifacts,
+                worktreePath,
+                Directory.Exists(tempArtifactsDir) ? tempArtifactsDir : null,
+                baseSha,
+                candidateSha,
+                retentionHours,
+                cancellationToken).ConfigureAwait(false);
+            if (Directory.Exists(tempArtifactsDir))
+            {
+                try
+                {
+                    Directory.Delete(tempArtifactsDir, recursive: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Best-effort temp cleanup.
+                }
+            }
+
+            return staged;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private static readonly Regex _filesChangedRegex = new(
+        @"(\d+)\s+files?\s+changed", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex _insertionsRegex = new(
+        @"(\d+)\s+insertions?\(\+\)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex _deletionsRegex = new(
+        @"(\d+)\s+deletions?\(-\)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static (int? Files, int? Insertions, int? Deletions) ParseDiffStatTotals(string? diffStat)
+    {
+        if (string.IsNullOrWhiteSpace(diffStat))
+        {
+            return (null, null, null);
+        }
+
+        var filesMatch = _filesChangedRegex.Match(diffStat);
+        if (!filesMatch.Success)
+        {
+            return (null, null, null);
+        }
+
+        var insMatch = _insertionsRegex.Match(diffStat);
+        var delMatch = _deletionsRegex.Match(diffStat);
+        return (
+            int.Parse(filesMatch.Groups[1].Value, CultureInfo.InvariantCulture),
+            insMatch.Success ? int.Parse(insMatch.Groups[1].Value, CultureInfo.InvariantCulture) : 0,
+            delMatch.Success ? int.Parse(delMatch.Groups[1].Value, CultureInfo.InvariantCulture) : 0);
+    }
+
+    private static string BuildDeliveryTakeaway(
+        PreparedTask task,
+        string statusSummary,
+        int? diffFiles,
+        int? diffIns,
+        int? diffDel)
+    {
+        var diffNote = diffFiles is > 0
+            ? $" ({diffFiles} file(s), +{diffIns ?? 0} / -{diffDel ?? 0})"
+            : "";
+        var objective = string.IsNullOrWhiteSpace(task.Current.Objective)
+            ? task.Current.Title
+            : task.Current.Objective.Trim();
+        if (objective.Length > 220)
+        {
+            objective = objective[..217].TrimEnd() + "...";
+        }
+
+        return $"{statusSummary}{diffNote} — {objective}";
     }
 
     private static string ShortSha(string sha)

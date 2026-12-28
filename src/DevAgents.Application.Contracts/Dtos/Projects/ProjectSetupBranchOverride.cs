@@ -11,13 +11,15 @@ public sealed record ProjectSetupBranchOverride(
     bool OverrideVerification = false,
     string? VerificationScript = null,
     string? VerificationPrompt = null,
-    IReadOnlyDictionary<ProjectContextCategory, ProjectSetupCategoryOverride>? Categories = null)
+    IReadOnlyDictionary<ProjectContextCategory, ProjectSetupCategoryOverride>? Categories = null,
+    bool OverrideDeliveryArtifacts = false,
+    ProjectDeliveryArtifactOptions? DeliveryArtifacts = null)
 {
     public bool IsEmpty
     {
         get
         {
-            return !OverrideVerification && (Categories is null || Categories.Count == 0);
+            return !OverrideVerification && !OverrideDeliveryArtifacts && (Categories is null || Categories.Count == 0);
         }
     }
 }
