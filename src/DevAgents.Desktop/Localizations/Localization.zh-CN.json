@@ -83,7 +83,17 @@
     "Status": "状态",
     "Author": "作者",
     "NoReviews": "暂无审查",
-    "Unavailable": "审查同步暂不可用。"
+    "Unavailable": "审查同步暂不可用。",
+    "SearchQueryPlaceholder": "搜索或筛选 PR / MR（例如 reviewer:@me、label:bug、base:main）",
+    "FilterReviewers": "按审查者筛选",
+    "FilterBaseBranch": "按目标分支筛选",
+    "FilterDraftState": "草稿 / 就绪",
+    "DraftBadge": "草稿",
+    "Reviewer": "审查者",
+    "SyncPending": "正在同步 Reviews…",
+    "SyncStale": "正在后台刷新，当前显示缓存的 Reviews…",
+    "NoOpenReviews": "没有开放的 PR / MR。",
+    "NoMatchingReviews": "没有匹配当前筛选条件的 Reviews。"
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents 对话",
@@ -684,7 +694,9 @@
     "AgentCandidateInheritedHint": "继承自上级 · 单击查看",
     "AgentEditDisabled": "当前无法修改 Agent 设置。",
     "ChatAgentRoleDescription": "用于日常对话问答、分支技术架构审计以及从讨论起草 Issue / Task。推荐：综合能力强、支持中等推理的均衡或聪明模型。",
-    "ChatAgentRole": "Chat 对话 Agent"
+    "ChatAgentRole": "Chat 对话 Agent",
+    "DefaultReviewQuery": "默认 Reviews 筛选：审查者为自己",
+    "DefaultReviewQueryDescription": "打开此作用域的 Reviews 时，默认筛选审查者为自己的 PR / MR。"
   },
   "Setup": {
     "Tab": "配置",

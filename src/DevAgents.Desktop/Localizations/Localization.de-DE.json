@@ -83,7 +83,17 @@
     "Status": "Status",
     "Author": "Autor",
     "NoReviews": "Keine Reviews",
-    "Unavailable": "Review-Synchronisierung ist nicht verfügbar."
+    "Unavailable": "Review-Synchronisierung ist nicht verfügbar.",
+    "SearchQueryPlaceholder": "Search or filter PRs / MRs (e.g., reviewer:@me, label:bug, base:main)",
+    "FilterReviewers": "Filter by reviewer",
+    "FilterBaseBranch": "Filter by target branch",
+    "FilterDraftState": "Draft / Ready",
+    "DraftBadge": "Draft",
+    "Reviewer": "Reviewer",
+    "SyncPending": "Synchronizing reviews...",
+    "SyncStale": "Showing cached reviews while refreshing...",
+    "NoOpenReviews": "No open pull or merge requests.",
+    "NoMatchingReviews": "No reviews match the current filter."
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents-Chat",
@@ -684,7 +694,9 @@
     "AddFallbackModel": "Fallback-Modell hinzufügen",
     "AgentCandidateClickHint": "Zum Bearbeiten klicken",
     "AgentCandidateClickDragHint": "Zum Bearbeiten klicken · Ziehen zum Sortieren",
-    "AgentCandidateInheritedHint": "Vom übergeordneten Bereich geerbt · Zum Anzeigen klicken"
+    "AgentCandidateInheritedHint": "Vom übergeordneten Bereich geerbt · Zum Anzeigen klicken",
+    "DefaultReviewQuery": "Default Reviews filter: Reviewer is me",
+    "DefaultReviewQueryDescription": "Filter Reviews to pull or merge requests where you are a reviewer by default when opening this scope."
   },
   "Setup": {
     "Tab": "Einrichtung",
