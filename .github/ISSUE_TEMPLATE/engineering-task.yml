@@ -1,0 +1,61 @@
+name: Engineering task
+description: Define a scoped, verifiable engineering task or sub-issue
+type: "Task"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        After creating this Task, set native GitHub metadata in the right sidebar: **Priority / Effort** Issue Fields, **Milestone**, **Parent Issue** (for sub-issues), and **Blocked by** dependencies.
+  - type: dropdown
+    id: layers
+    attributes:
+      label: Affected layers / areas
+      multiple: true
+      options:
+        - Application.Contracts (DTOs & Service Interfaces)
+        - Application (Domain & Orchestration)
+        - Agents (Planning & Prompts)
+        - Infrastructure (Providers, Runtimes & Storage)
+        - Desktop (Avalonia Views & ViewModels)
+        - Host / CLI
+        - CI / Build / Packaging
+        - Docs & Governance
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One concise sentence stating the engineering outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope & constraints
+      description: Boundaries, architecture constraints (e.g. keeping `Desktop` limited to `Application.Contracts` and native SDKs inside `Infrastructure`), and explicit non-goals.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Concrete checklist of verifiable outcomes directly usable by DevAgents `IssueDefinition` and TDD.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification plan
+      description: Required tests, fixtures, and commands (e.g. `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1 -Mode Targeted -Filter ...`).
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Code references & related work
+      description: Baseline commit SHA on `development`, file line links, ADRs, or related Issues/PRs (optional).
+    validations:
+      required: false
