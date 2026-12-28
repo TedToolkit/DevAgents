@@ -91,7 +91,7 @@ internal sealed partial class ArchitectureTests
         foreach (var assembly in contracts.Concat(agents).Concat(desktop).Concat(application))
         {
             await Assert.That(assembly?.StartsWith("JKToolKit.CodexSDK", StringComparison.Ordinal) == true
-                || assembly is "Octokit" or "NGitLab").IsFalse();
+                || assembly is "Octokit" or "NGitLab" or "MailKit" or "MimeKit").IsFalse();
         }
     }
 

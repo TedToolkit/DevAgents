@@ -16,6 +16,7 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
     <PackageVersion Include="KeySharp" Version="1.0.5" />
+    <PackageVersion Include="MailKit" Version="5.2.0" />
     <PackageVersion Include="NGitLab" Version="13.0.2" />
     <PackageVersion Include="Octokit" Version="14.0.0" />
     <PackageVersion Include="SukiUI" Version="7.0.1" />
