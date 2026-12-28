@@ -93,6 +93,22 @@ internal sealed class IssueSynchronizationTests
     }
 
     [Test]
+    public async Task QueuedSelectionRefreshIsCanceledAfterWorkspaceShutdownAsync()
+    {
+        var fixture = new WorkspaceFixture();
+        RepositoryIdentity identity;
+        using (fixture)
+        {
+            identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        }
+
+        var refresh = fixture.Service.RefreshIfDueAsync(identity, CancellationToken.None);
+        await Assert.That(() => refresh).Throws<OperationCanceledException>();
+        await Assert.That(refresh.IsCanceled).IsTrue();
+        await Assert.That(fixture.Reads).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task SelectionRefreshReusesFreshDataAndCoalescesDueReadsAsync()
     {
         using var fixture = new WorkspaceFixture();

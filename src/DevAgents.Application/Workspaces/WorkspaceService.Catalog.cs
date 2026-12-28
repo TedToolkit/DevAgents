@@ -17,8 +17,6 @@ public sealed partial class WorkspaceService
 {
     private readonly SemaphoreSlim _catalogSyncGate = new(4, 4);
 
-    private readonly CancellationTokenSource _catalogLifetime = new();
-
     public async Task<WorkspaceCatalogPreview> SynchronizeCatalogAsync(string root, CancellationToken cancellationToken,
         IProgress<ProjectObservation>? progress = null, WorkspaceCatalogPreview? directory = null)
     {
@@ -26,7 +24,7 @@ public sealed partial class WorkspaceService
         var acquired = false;
         try
         {
-            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _catalogLifetime.Token);
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _serviceLifetime.Token);
             cancellationToken = lifetime.Token;
             await _catalogSyncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             acquired = true;
@@ -58,7 +56,7 @@ public sealed partial class WorkspaceService
                 await catalog.CloseAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
-        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested || _catalogLifetime.IsCancellationRequested)
+        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested || _serviceLifetime.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken.IsCancellationRequested ? cancellationToken : new(true));
         }
@@ -70,7 +68,7 @@ public sealed partial class WorkspaceService
                 {
                     _catalogSyncGate.Release();
                 }
-                catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested || _catalogLifetime.IsCancellationRequested)
+                catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested || _serviceLifetime.IsCancellationRequested)
                 {
                     // Disposing the service cancels any outstanding catalog projection.
                 }

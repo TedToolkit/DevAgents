@@ -48,6 +48,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private readonly WorkspaceSetupCoordinator _setup = new(git, setupStore);
 
+    private readonly CancellationTokenSource _serviceLifetime = new();
+
     private readonly SemaphoreSlim _gate = new(1);
 
     private readonly SemaphoreSlim _refreshConcurrency = CreateConcurrencyGate(
@@ -615,13 +617,13 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     public void Dispose()
     {
-        _catalogLifetime.Cancel();
+        _serviceLifetime.Cancel();
         Reset();
         _refreshConcurrency.Dispose();
         _metadataConcurrency.Dispose();
         _avatarConcurrency.Dispose();
         _catalogSyncGate.Dispose();
-        _catalogLifetime.Dispose();
+        _serviceLifetime.Dispose();
         _gate.Dispose();
     }
 
