@@ -658,9 +658,10 @@ public sealed class CodexAgentRuntime(
                 await ReadSummaryToolCallsAsync(codex, result, observedCalls, drain.Token).ConfigureAwait(false);
             }
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && IsOptionalRequestFailure(exception))
+        catch (Exception exception) when (IsOptionalRequestFailure(exception))
         {
-            // Proceed with any tool calls already captured on the result or observer queue.
+            // A disconnect during history lookup must not retry a completed turn.
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         var calls = CollectToolCalls(observedCalls, result.Items);

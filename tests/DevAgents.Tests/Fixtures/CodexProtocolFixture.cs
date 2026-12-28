@@ -108,6 +108,10 @@ internal sealed class CodexProtocolFixture : IDisposable
                         reasoningEffort='high'}
                 }
                 'thread/turns/list' {
+                    if ($scenario -eq 'summary-account-downgrade') {
+                        Notify 'account/updated' @{authMode='apiKey';planType=$null}
+                        continue
+                    }
                     if ($scenario -eq 'summary-read-unavailable') {
                         Write-Message @{id=$id;error=@{code=-32601;message='Turn history unavailable'}}
                         continue

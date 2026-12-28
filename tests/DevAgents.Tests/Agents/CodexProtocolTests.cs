@@ -271,14 +271,17 @@ internal sealed class CodexProtocolTests
 
     /// <summary>Downgrading authentication mode mid-turn interrupts execution.</summary>
     [Test]
-    public async Task AccountAuthDowngradeInterruptsExecutionAsync()
+    [Arguments("account-auth-downgrade")]
+    [Arguments("summary-account-downgrade")]
+    public async Task AccountAuthDowngradeInterruptsExecutionAsync(string scenario)
     {
-        using var fixture = new CodexProtocolFixture("account-auth-downgrade");
+        using var fixture = new CodexProtocolFixture(scenario);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Interrupted);
+        await Assert.That(fixture.ReadRequests().Count(item => item.GetProperty("method").GetString() == "turn/start")).IsEqualTo(1);
     }
 
     /// <summary>The caller credential is scrubbed on the actual native preflight subprocess as well as execution.</summary>
