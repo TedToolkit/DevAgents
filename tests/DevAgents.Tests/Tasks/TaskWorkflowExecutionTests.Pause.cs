@@ -118,6 +118,31 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    public async Task MidStagePauseProtectsSupersededRunningAttemptAfterStorageFailureAsync()
+    {
+        using var run = new PauseFixture();
+        await run.StartWithMixedChangesAsync().ConfigureAwait(false);
+        await run.PauseAsync(failStorage: true).ConfigureAwait(false);
+        Directory.Delete(run.StatePath);
+        var previous = (await run.ReadTaskAsync().ConfigureAwait(false)).WorkflowRevisions![^1];
+        var running = previous.Slices[0].Stages[0].Attempts[^1];
+        await Assert.That(running.State).IsEqualTo(TaskWorkflowAttemptState.Running);
+        await Assert.That(running.AttemptId).IsNotNull();
+
+        await run.BreakGitAsync().ConfigureAwait(false);
+        await run.EditDefinitionAsync().ConfigureAwait(false);
+        await run.AssertResumeBlockedAsync("Git status failed").ConfigureAwait(false);
+
+        var revisions = (await run.ReadTaskAsync().ConfigureAwait(false)).WorkflowRevisions!;
+        await Assert.That(revisions[^1].Revision).IsGreaterThan(previous.Revision);
+        var original = revisions.Single(item => item.Revision == previous.Revision).Slices[0].Stages[0].Attempts[^1];
+        await Assert.That(original.AttemptId).IsEqualTo(running.AttemptId);
+        await Assert.That(original.State).IsEqualTo(TaskWorkflowAttemptState.Running);
+        await run.RestoreGitAsync().ConfigureAwait(false);
+        await run.AssertMixedWorkPreservedAsync().ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task MidStagePauseResumesWithoutPublishingDraftOrReadingLegacyPatchAsync()
     {
         using var run = new PauseFixture();
