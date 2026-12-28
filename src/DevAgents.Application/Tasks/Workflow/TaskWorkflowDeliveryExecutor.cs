@@ -307,7 +307,8 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 var cancelledBranch = branchName ?? task.Delivery?.BranchName ?? task.WorktreeBranch ?? task.Current.WorktreeBranch;
                 if (workspace.ResolveEffectiveDeleteRemoteBranchAfterMerge(project)
                     && !string.IsNullOrWhiteSpace(cancelledBranch)
-                    && (task.Delivery?.PullRequestNumber is > 0 || IsPullRequestMode(ResolveDeliveryMode(project, task))))
+                    && (task.Delivery?.PullRequestNumber is > 0
+                        || (task.DeliveryApprovalRequired != true && IsPullRequestMode(ResolveDeliveryMode(project, task)))))
                 {
                     try
                     {

@@ -575,8 +575,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
                     if (task.DeliveryApprovalRequired == true && task.Delivery?.BaseCommitSha is { } savedBase
                         && task.Delivery.BranchName == branchName && task.Delivery.WorktreePath == worktree.WorktreePath
-                        && task.Delivery.ApprovalDefinitionRevision == task.Current.Revision)
+                        && (task.Delivery.ApprovalDefinitionRevision is not { } revision
+                            || task.Revisions.Any(item => item.Revision == revision && item.TargetBranch == task.Current.TargetBranch)))
                     {
+                        // A reused checkout reports HEAD. Keep the original base so earlier Task commits survive rework.
                         worktree = worktree with { BaseCommitSha = savedBase, };
                     }
 

@@ -863,11 +863,13 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             artifacts = null;
         }
 
-        if (artifacts is null && Directory.Exists(worktree.WorktreePath))
+        // A provider merge can create a different tree. Never label the local build with an unseen remote commit.
+        if (artifacts is null && Directory.Exists(worktree.WorktreePath)
+            && await worktrees.ResolveHeadShaAsync(worktree.WorktreePath, "", cancellationToken).ConfigureAwait(false) == finalSha)
         {
             artifacts = await StageArtifactsBestEffortAsync(
                 project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, finalSha, cancellationToken)
-                .ConfigureAwait(false) ?? artifacts;
+                .ConfigureAwait(false);
         }
 
         await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);

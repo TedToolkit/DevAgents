@@ -40,6 +40,7 @@ internal sealed class TaskDeliveryManagementTests
             new WorkspaceScopeOverrides(DefaultDeliveryMode: mode, RequireDeliveryApproval: true),
             CancellationToken.None).ConfigureAwait(false);
 
+        var output = Path.Combine(fixture.Checkout, ".devagents", "deliveries", "tmp-task-1");
         var writes = 0;
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.RunHook = (req, _) =>
@@ -68,6 +69,8 @@ internal sealed class TaskDeliveryManagementTests
         runtimeFixture.WriteRunHook = async (req, ct) =>
         {
             writes++;
+            Directory.CreateDirectory(output);
+            await File.WriteAllTextAsync(Path.Combine(output, "example.http"), $"GET /v{writes}", ct).ConfigureAwait(false);
             if (writes == 2)
             {
                 await Assert.That(req.Prompt).Contains("Fix focus.");
@@ -88,10 +91,13 @@ internal sealed class TaskDeliveryManagementTests
         var store = new FileTaskRepository();
         var worktrees = new GitTaskWorktreeManager();
         var verifier = new DeterministicTaskVerificationRunner();
+        var artifacts = new FileTaskDeliveryArtifactStore();
         using var coordinator = new TaskWorkflowExecutionCoordinator(
             fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
-            deliveryPublisher: new FakeTaskDeliveryPublisher(), deliveryCheckPollInterval: TimeSpan.FromMilliseconds(5));
-        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+            deliveryPublisher: new FakeTaskDeliveryPublisher(), deliveryCheckPollInterval: TimeSpan.FromMilliseconds(5),
+            artifactStore: artifacts);
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null,
+            workflowCoordinator: coordinator, deliveryArtifacts: artifacts);
 
         var t1 = await CreateAndValidateDocTaskAsync(
             tasks, fixture.Root, projectStateId, project, "Write alpha", "docs/alpha.md", "development").ConfigureAwait(false);
@@ -107,6 +113,10 @@ internal sealed class TaskDeliveryManagementTests
         var legacy = pending with { DeliveryApprovalRequired = null, };
         await Assert.That(legacy.FrozenDeliveryApproval).IsFalse();
         await Assert.That(pending.Delivery!.PullRequestNumber).IsNull();
+        var initialBundle = pending.Delivery.Artifacts!.BundleId!.Value;
+        var preview = await tasks.ReadDeliveryPreviewsAsync(fixture.Root, projectStateId, project, t1.Id, initialBundle,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(preview.Single().Example).IsEqualTo("GET /v1");
         var heads = await RunGitAsync(repo.BarePath, ["branch", "--list",]).ConfigureAwait(false);
         await Assert.That(heads.Contains(pending.Delivery.BranchName, StringComparison.Ordinal)).IsFalse();
         var files = await RunGitAsync(repo.BarePath, ["ls-tree", "-r", "--name-only", "refs/heads/development",])
@@ -142,6 +152,11 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(revision.ApprovalRequestId).IsNotEqualTo(request);
         await Assert.That(revision.PendingFeedback).IsNull();
         await Assert.That(writes).IsEqualTo(2);
+        await Assert.That(() => tasks.ReadDeliveryPreviewsAsync(fixture.Root, projectStateId, project, t1.Id,
+            initialBundle, CancellationToken.None)).Throws<InvalidOperationException>();
+        var revised = await tasks.ReadDeliveryPreviewsAsync(fixture.Root, projectStateId, project, t1.Id,
+            revision.Artifacts!.BundleId!.Value, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(revised.Single().Example).IsEqualTo("GET /v2");
         await Assert.That(revision.LastCommitSha).IsNotEqualTo(pending.Delivery.LastCommitSha);
         await CommitAndPushAsync(fixture.Checkout, "development", "upstream.md", "Upstream change", "docs: concurrent change")
             .ConfigureAwait(false);
