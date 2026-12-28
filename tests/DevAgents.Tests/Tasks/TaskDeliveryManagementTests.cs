@@ -121,6 +121,8 @@ internal sealed class TaskDeliveryManagementTests
         var data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var pending = data.Tasks.Single();
         await Assert.That(pending.Delivery?.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(pending.Delivery!.DeliveryTakeaway).Contains("revision 1");
+        await Assert.That(pending.Delivery.SummaryMarkdown).Contains(pending.Delivery.LastCommitSha![..8]);
         await Assert.That(pending.IsDone).IsFalse();
         await Assert.That(pending.FrozenDeliveryApproval).IsTrue();
         var legacy = pending with { DeliveryApprovalRequired = null, };
@@ -226,6 +228,7 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(coordinator.LastError).IsNull();
         data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var rebased = data.Tasks.Single().Delivery!;
+        await Assert.That(rebased.SummaryMarkdown).Contains(rebased.LastCommitSha![..8]);
         await Assert.That(rebased.FeedbackImages).IsNull();
         await Assert.That(rebased.PendingFeedback).IsNull();
         await Assert.That(rebased.DeliveryPhase).IsEqualTo("AwaitingApproval");

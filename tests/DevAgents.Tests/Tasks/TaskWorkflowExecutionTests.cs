@@ -949,7 +949,7 @@ internal sealed class TaskWorkflowExecutionTests
             var srcPath = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
             Directory.CreateDirectory(Path.GetDirectoryName(srcPath)!);
             await File.WriteAllTextAsync(srcPath, $"// green impl {writeStep}\n", ct).ConfigureAwait(false);
-            return CompletedResult("Green implementation");
+            return CompletedResult($"Green implementation {writeStep}");
         };
 
         var verifier = new FakeTaskVerificationRunner();
@@ -1016,6 +1016,8 @@ internal sealed class TaskWorkflowExecutionTests
         await Assert.That(coordinator.LastError).IsNull();
         var revised = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(writeStep).IsEqualTo(6);
+        await Assert.That(revised.Tasks.Single().Delivery!.DeliveryTakeaway).Contains("Green implementation 6");
+        await Assert.That(revised.Tasks.Single().Delivery!.SummaryMarkdown).DoesNotContain("ChangesRequested");
         await Assert.That(revised.Tasks.Single().Delivery!.DeliveryPhase).IsEqualTo("AwaitingApproval");
         await Assert.That(revised.Tasks.Single().Delivery!.ApprovalRequestId).IsNotEqualTo(requestId);
     }

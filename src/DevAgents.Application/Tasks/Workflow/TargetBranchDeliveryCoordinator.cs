@@ -124,7 +124,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                 || approved.ApprovedCommitSha != head || approved.ApprovalDefinitionRevision != task.Current.Revision
                 || approved.Mode != effectiveMode || approved.LastCommitSha != head || approved.BranchName != branchName)
             {
-                return await AwaitApprovalAsync(projectStateId, project, checkout, task, worktree, effectiveMode, setup,
+                return await AwaitApprovalAsync(projectStateId, project, checkout, task, workflow, worktree, effectiveMode, setup,
                     baseSha, head, null, null, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -777,7 +777,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         var workflow = task.WorkflowRevisions is { Count: > 0, } revisions
             ? revisions[^1]
             : throw new WorkflowAttemptException($"Task {task.Id} has no workflow for post-rebase verification.");
-        var (_, reverify) = await _verification.ExecuteAsync(
+        var (verifiedWorkflow, reverify) = await _verification.ExecuteAsync(
             projectStateId, project, checkout, task.Id, workflow,
             new TaskVerificationRequest(
                 projectStateId,
@@ -819,8 +819,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
 
         if (task.DeliveryApprovalRequired == true)
         {
-            var pending = await AwaitApprovalAsync(projectStateId, project, checkout, task, worktree, effectiveMode, setup,
-                targetSha, nextCandidateSha, prNumber, prUrl, cancellationToken).ConfigureAwait(false);
+            var pending = await AwaitApprovalAsync(projectStateId, project, checkout, task, verifiedWorkflow, worktree,
+                effectiveMode, setup, targetSha, nextCandidateSha, prNumber, prUrl, cancellationToken).ConfigureAwait(false);
             return (false, targetSha, nextCandidateSha, pending);
         }
 
@@ -1081,15 +1081,16 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
     }
 
     private async Task<TaskIntegrationOutcome> AwaitApprovalAsync(
-        Guid projectStateId, RepositoryIdentity project, string checkout, PreparedTask task, TaskWorktreeHandle worktree,
-        TaskDeliveryMode mode, ProjectSetupObservation? setup, string baseSha, string head, int? prNumber, Uri? prUrl,
+        Guid projectStateId, RepositoryIdentity project, string checkout, PreparedTask task, TaskWorkflowRevision workflow,
+        TaskWorktreeHandle worktree, TaskDeliveryMode mode, ProjectSetupObservation? setup, string baseSha, string head,
+        int? prNumber, Uri? prUrl,
         CancellationToken cancellationToken)
     {
         var diff = await worktrees.GetDiffStatAsync(worktree.WorktreePath, baseSha, cancellationToken).ConfigureAwait(false);
         var (files, added, deleted) = ParseDiffStatTotals(diff);
         var artifacts = await StageArtifactsBestEffortAsync(
             project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, head, cancellationToken).ConfigureAwait(false);
-        var workflow = task.WorkflowRevisions!.Last(item => item.DefinitionRevision == task.Current.Revision);
+        task = TaskWorkflowStateStore.ReplaceWorkflowRevision(task, workflow);
         const string message = "Awaiting your approval";
         var pending = task.Delivery! with
         {
@@ -1110,6 +1111,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             StatusMessage = message,
             State = message,
             UpdatedAt = time.GetUtcNow(),
+            TotalDurationSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task),
             SummaryMarkdown = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diff),
             DeliveryTakeaway = string.Join("\n", workflow.Slices
                 .SelectMany(slice => slice.Stages)
