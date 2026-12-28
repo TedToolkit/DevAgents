@@ -70,6 +70,7 @@ public static class LegacyTaskState
     }
 
     /// <summary>Upgrades references in a previously persisted Chat document using the migrated Task mapping.</summary>
+    /// <returns></returns>
     public static JsonObject UpgradeChatState(in JsonElement source, IReadOnlyDictionary<int, Guid> legacyIds)
     {
         var document = JsonNode.Parse(source.GetRawText())?.AsObject() ?? throw new InvalidDataException("Chat state is empty.");

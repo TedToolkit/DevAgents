@@ -113,6 +113,56 @@
                          LostFocus="CommitSetupOnLostFocus" />
             </StackPanel>
 
+            <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{DynamicResource Loc.Setup.DeliveryArtifacts}" Classes="section" VerticalAlignment="Center" />
+                    <Button x:Name="DeliveryArtifactsInheritanceButton" Grid.Column="1" Classes="breadcrumb"
+                            Width="30" Height="30" Padding="4" VerticalAlignment="Center"
+                            IsVisible="{Binding CanInheritSetup}"
+                            Command="{Binding ToggleDeliveryArtifactsInheritanceCommand}"
+                            AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.Inherited}">
+                        <ToolTip.Tip>
+                            <Panel>
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.Inherited}" IsVisible="{Binding IsDeliveryArtifactsInherited}" />
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.Custom}" IsVisible="{Binding !IsDeliveryArtifactsInherited}" />
+                            </Panel>
+                        </ToolTip.Tip>
+                        <Panel>
+                            <icons:MaterialIcon Kind="LinkVariant" Width="17" Height="17" Foreground="{DynamicResource LinkBrush}"
+                                                IsVisible="{Binding IsDeliveryArtifactsInherited}" />
+                            <icons:MaterialIcon Kind="LinkVariantOff" Width="17" Height="17" Foreground="{DynamicResource TextMutedBrush}"
+                                                IsVisible="{Binding !IsDeliveryArtifactsInherited}" />
+                        </Panel>
+                    </Button>
+                </Grid>
+                <TextBlock Text="{DynamicResource Loc.Setup.DeliveryArtifactsDescription}" Classes="muted" TextWrapping="Wrap" />
+                <CheckBox x:Name="DeliveryArtifactsEnabledCheckBox"
+                          Content="{DynamicResource Loc.Setup.DeliveryArtifactsEnable}"
+                          IsChecked="{Binding DeliveryArtifactsEnabled, Mode=TwoWay}"
+                          IsEnabled="{Binding CanEditDeliveryArtifacts}" />
+                <TextBox x:Name="DeliveryArtifactPatternsInput"
+                         Text="{Binding DeliveryArtifactIncludePatterns, Mode=TwoWay}"
+                         IsEnabled="{Binding CanEditDeliveryArtifacts}"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         PlaceholderText="{DynamicResource Loc.Setup.DeliveryArtifactsPatternsPlaceholder}"
+                         FontFamily="Consolas,Menlo,monospace"
+                         LostFocus="CommitSetupOnLostFocus" />
+                <Grid ColumnDefinitions="*,140" ColumnSpacing="8">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding DeliveryArtifactPackagingCommand, Mode=TwoWay}"
+                             IsEnabled="{Binding CanEditDeliveryArtifacts}"
+                             PlaceholderText="{DynamicResource Loc.Setup.DeliveryArtifactsPackagingPlaceholder}"
+                             FontFamily="Consolas,Menlo,monospace"
+                             LostFocus="CommitSetupOnLostFocus" />
+                    <TextBox Grid.Column="1"
+                             Text="{Binding DeliveryArtifactMaxSizeMegabytes, Mode=TwoWay}"
+                             IsEnabled="{Binding CanEditDeliveryArtifacts}"
+                             PlaceholderText="{DynamicResource Loc.Setup.DeliveryArtifactsMaxSizePlaceholder}"
+                             LostFocus="CommitSetupOnLostFocus" />
+                </Grid>
+            </StackPanel>
+
             <StackPanel Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource Loc.Setup.RepositoryContext}" Classes="section" VerticalAlignment="Center" />
