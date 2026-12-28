@@ -15,6 +15,7 @@ namespace DevAgents.Tests;
 internal sealed class AppearancePreferenceStoreTests
 {
     /// <summary>First-run defaults and explicit appearance preferences survive reopening the atomic file store.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task PreferencesRoundTripAsync()
     {
@@ -60,6 +61,7 @@ internal sealed class AppearancePreferenceStoreTests
     }
 
     /// <summary>Existing invalid appearance settings are not silently treated as a missing first-run file.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("{")]
     [Arguments("{}")]
@@ -86,6 +88,7 @@ internal sealed class AppearancePreferenceStoreTests
     }
 
     /// <summary>An occupied destination causes write failure and preserves its existing contents.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task FailedWritePreservesDestinationAsync()
     {

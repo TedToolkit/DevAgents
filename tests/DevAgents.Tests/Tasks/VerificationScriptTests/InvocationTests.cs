@@ -15,6 +15,7 @@ namespace DevAgents.Tests.VerificationScriptTests;
 internal sealed class InvocationTests
 {
     /// <summary>Verifies the default mode, repository-relative paths and native command sequence.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task FullUsesRepositoryRootAsync()
     {
@@ -64,6 +65,7 @@ internal sealed class InvocationTests
     }
 
     /// <summary>Verifies targeted build scope and the exact literal runner filter.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task TargetedForwardsFilterAsync()
     {
@@ -86,6 +88,7 @@ internal sealed class InvocationTests
     }
 
     /// <summary>Rejects unsupported mode and filter combinations before invoking native commands.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("Targeted", null)]
     [Arguments("Targeted", " ")]
@@ -107,6 +110,7 @@ internal sealed class InvocationTests
     }
 
     /// <summary>Preserves each native failure and leaves subsequent steps unexecuted.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("restore", 0, 23)]
     [Arguments("build", 1, 31)]
@@ -133,6 +137,7 @@ internal sealed class InvocationTests
     }
 
     /// <summary>Rejects insufficient test evidence even when the native runner returns success.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("zero", true, true)]
     [Arguments("failed", true, true)]
@@ -165,6 +170,7 @@ internal sealed class InvocationTests
     }
 
     /// <summary>Records an unavailable native executable with no invented native exit code.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task MissingExecutableFailsAsync()
     {
@@ -180,6 +186,7 @@ internal sealed class InvocationTests
     }
 
     /// <summary>Fails when a completed summary cannot be published.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task SummaryPublicationFailureFailsAsync()
     {
@@ -191,6 +198,7 @@ internal sealed class InvocationTests
     }
 
     /// <summary>Preserves existing evidence without invoking the native runner.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task OccupiedDirectoryIsRejectedAsync()
     {
@@ -206,6 +214,7 @@ internal sealed class InvocationTests
     }
 
     /// <summary>Allocates a distinct output directory for repeated default runs.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DefaultDirectoriesAreUniqueAsync()
     {
@@ -220,6 +229,7 @@ internal sealed class InvocationTests
     }
 
     /// <summary>Allows only one simultaneous caller to claim a fresh evidence directory.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ConcurrentClaimIsExclusiveAsync()
     {

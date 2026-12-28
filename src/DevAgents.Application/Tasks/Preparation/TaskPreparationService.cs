@@ -28,7 +28,8 @@ namespace DevAgents.Application.Tasks;
 public sealed partial class TaskPreparationService(WorkspaceService workspace, ITaskRepository store, IAgentExecutionGateway agents,
     TimeProvider time, ManagedIssueService? managedIssues, IAppearanceService? appearance = null,
     ILogger<TaskPreparationService>? logger = null, IAgentActivityService? activity = null,
-    ITaskWorkflowExecutor? workflowCoordinator = null) : ITaskService
+    ITaskWorkflowExecutor? workflowCoordinator = null, ITaskDeliveryArtifactStore? deliveryArtifacts = null,
+    ITaskDeliveryDiffReader? deliveryDiffs = null) : ITaskService
 {
     private readonly TaskActivityPublisher _activityPublisher = new(workspace, activity, time);
 

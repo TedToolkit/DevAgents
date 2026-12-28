@@ -63,6 +63,26 @@ public sealed partial class WorkspaceService
         return _scopeSettings.ResolveEffectiveDeleteRemoteBranchAfterMerge(State, project);
     }
 
+    internal DeliveryDetailLevel ResolveEffectiveDeliveryDetailLevel(RepositoryIdentity project)
+    {
+        return _scopeSettings.ResolveEffectiveDeliveryDetailLevel(State, project);
+    }
+
+    internal int ResolveEffectiveDeliveryArtifactRetentionHours(RepositoryIdentity project)
+    {
+        return _scopeSettings.ResolveEffectiveDeliveryArtifactRetentionHours(State, project);
+    }
+
+    internal DeliveryReviewCleanupAction ResolveEffectiveDeliveryReviewCleanupAction(RepositoryIdentity project)
+    {
+        return _scopeSettings.ResolveEffectiveDeliveryReviewCleanupAction(State, project);
+    }
+
+    internal int ResolveEffectiveDeliveryArtifactQuotaMegabytes(RepositoryIdentity project)
+    {
+        return _scopeSettings.ResolveEffectiveDeliveryArtifactQuotaMegabytes(State, project);
+    }
+
     internal static (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(
         AgentRoleAssignment? assignment)
     {

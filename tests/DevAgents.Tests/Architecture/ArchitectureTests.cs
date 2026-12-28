@@ -33,6 +33,7 @@ internal sealed partial class ArchitectureTests
     ];
 
     /// <summary>Verifies the approved compile-time dependency graph and absence of native SDK dependencies outside Infrastructure.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("Application.Contracts", "")]
     [Arguments("Agents", "Application.Contracts")]
@@ -60,6 +61,7 @@ internal sealed partial class ArchitectureTests
     }
 
     /// <summary>Verifies the single-window principle: MainWindow is the only OS Window subclass in Desktop.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DesktopAssemblyHasOnlyMainWindowAsOsWindowAsync()
     {
@@ -72,6 +74,7 @@ internal sealed partial class ArchitectureTests
     }
 
     /// <summary>Checks the actual compiled client and core assemblies for native implementation references.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task CompiledAssembliesOnlyReferenceAllowedLayersAsync()
     {
@@ -96,6 +99,7 @@ internal sealed partial class ArchitectureTests
     }
 
     /// <summary>Verifies that DevAgents.Desktop follows the strict MVVM folder and namespace layout.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DesktopProjectFollowsStrictMvvmFolderAndNamespaceLayoutAsync()
     {
@@ -194,6 +198,7 @@ internal sealed partial class ArchitectureTests
     }
 
     /// <summary>Verifies that hand-authored Desktop types reside in namespaces matching their MVVM role.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DesktopAssemblyTypesMatchMvvmNamespaceConventionsAsync()
     {
@@ -241,6 +246,7 @@ internal sealed partial class ArchitectureTests
     }
 
     /// <summary>Verifies Desktop MVVM folder references, XAML xmlns hygiene, and DynamicResource localization keys.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DesktopFrontendReferencesRespectMvvmAndXamlBoundariesAsync()
     {
@@ -296,6 +302,7 @@ internal sealed partial class ArchitectureTests
     }
 
     /// <summary>Verifies that global App styles enable ToolTip.ShowOnDisabled and disable-able buttons define a disabled reason.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DisabledButtonsDefineDisabledTooltipReasonAsync()
     {
@@ -337,6 +344,7 @@ internal sealed partial class ArchitectureTests
     }
 
     /// <summary>Verifies that all Application references to IAgentRuntime stay centralized in AgentWorkflow and RuntimeService.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ApplicationAiCommunicationIsCentralizedInAgentWorkflowAndRuntimeServiceAsync()
     {
@@ -359,6 +367,7 @@ internal sealed partial class ArchitectureTests
     }
 
     /// <summary>Verifies Application services depend on IAgentExecutionGateway rather than concrete AgentWorkflow.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ApplicationServicesDependOnAgentGatewayInsteadOfConcreteAgentWorkflowAsync()
     {
@@ -385,6 +394,7 @@ internal sealed partial class ArchitectureTests
     }
 
     /// <summary>Verifies that Application services delegate process execution to Infrastructure rather than calling Process.Start directly.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ApplicationLayerDoesNotSpawnProcessesDirectlyAsync()
     {

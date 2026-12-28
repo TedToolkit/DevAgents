@@ -20,6 +20,7 @@ internal sealed class B04CompatibilityTests
     /// Reopens the exact fake-only v2 state written by PrepareAsyncTests.ReusesPreparedTaskAfterReopenAsync
     /// at B04 commit 6332184cced9474e1154954c751c5b932e97dd51, retaining its original receipt hashes.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ReopensFrozenB04ReceiptsAsync()
     {

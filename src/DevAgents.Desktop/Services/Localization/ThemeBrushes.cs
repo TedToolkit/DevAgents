@@ -58,6 +58,18 @@ internal static class ThemeBrushes
 
     public static SolidColorBrush BrandAcp { get; } = new(Color.Parse("#6D54C4"));
 
+    public static SolidColorBrush DiffAddedSurface { get; } = new(Color.Parse("#1815803D"));
+
+    public static SolidColorBrush DiffAddedText { get; } = new(Color.Parse("#14532D"));
+
+    public static SolidColorBrush DiffRemovedSurface { get; } = new(Color.Parse("#18B63838"));
+
+    public static SolidColorBrush DiffRemovedText { get; } = new(Color.Parse("#7F1D1D"));
+
+    public static SolidColorBrush DiffHunkSurface { get; } = new(Color.Parse("#162563D5"));
+
+    public static SolidColorBrush DiffHunkText { get; } = new(Color.Parse("#1E40AF"));
+
     private static readonly (string ResourceKey, SolidColorBrush Brush)[] _bindings =
     [
         ("StatusInfoBrush", StatusInfo),
@@ -83,6 +95,12 @@ internal static class ThemeBrushes
         ("BrandClaudeBrush", BrandClaude),
         ("BrandGeminiBrush", BrandGemini),
         ("BrandAcpBrush", BrandAcp),
+        ("DiffAddedSurfaceBrush", DiffAddedSurface),
+        ("DiffAddedTextBrush", DiffAddedText),
+        ("DiffRemovedSurfaceBrush", DiffRemovedSurface),
+        ("DiffRemovedTextBrush", DiffRemovedText),
+        ("DiffHunkSurfaceBrush", DiffHunkSurface),
+        ("DiffHunkTextBrush", DiffHunkText),
     ];
 
     private static WeakReference<Avalonia.Application>? _attachedApp;

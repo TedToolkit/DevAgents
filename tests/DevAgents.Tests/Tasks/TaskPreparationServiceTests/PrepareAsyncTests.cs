@@ -46,6 +46,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// Repeating a completed selection reuses the admitted Task and upgrades only its queue intent.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ReusesPreparedTaskAfterReopenAsync()
     {
@@ -112,6 +113,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// An unresolved Planner response is persisted and exposed without creating an executable Task.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task PersistsClarificationAsync()
     {
@@ -160,6 +162,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// An unparseable Planner result retains its attempt and can be retried without duplicating work or evidence.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RetainsFailedAttemptAcrossSuccessfulRetryAsync()
     {
@@ -191,6 +194,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// A partial admission cannot be promoted to Prepared without allocating the remaining frozen requirement.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task PartialPreparationCannotClaimCompletionAsync()
     {
@@ -231,6 +235,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// Concurrent preparation requests converge on a single durable Task and runtime turn.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ConcurrentPreparationReusesCommittedCoverageAsync()
     {
@@ -254,6 +259,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// A local registration change after Planner dispatch fences the obsolete result and retains the failed attempt.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RegistrationChangeFencesAdmissionAsync()
     {
@@ -294,6 +300,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// Queueing rejects an obsolete source revision and preserves the original backlog Task.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task SourceChangeFencesExplicitQueueAsync()
     {
@@ -327,6 +334,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// An explicitly targeted Task uses branch-specific Planner evidence and blocks when that target becomes unavailable.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task AlternateTargetReadinessTracksNativeBranchAsync()
     {
@@ -369,6 +377,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// An equivalent native Issue added later attaches to a persisted existing Task revision.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ReusesExistingTaskAcrossDistinctSourceRevisionsAsync()
     {
@@ -411,6 +420,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// Repeating a covered selection after target drift preserves the Task and exposes withheld queue admission.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ObsoleteTargetDoesNotDuplicateOrQueueTaskAsync()
     {
@@ -439,6 +449,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// An ordinary state update cannot revise a verified receipt and a corrupted definition digest cannot reopen.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ReceiptBindingCannotBeBypassedAsync()
     {
@@ -542,6 +553,7 @@ internal sealed class PrepareAsyncTests
     /// <summary>
     /// An unpublished legacy schema cannot be silently replaced by an empty state that permits duplicated work.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task PreservesUnsupportedLegacyStateAsync()
     {

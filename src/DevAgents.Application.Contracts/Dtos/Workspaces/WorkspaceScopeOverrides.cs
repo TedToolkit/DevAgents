@@ -17,7 +17,11 @@ public sealed record WorkspaceScopeOverrides(
     TaskDeliveryMode? DefaultDeliveryMode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceLanguage? OutputLanguage = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AgentRoleAssignment>? AgentAssignments = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DeleteRemoteBranchAfterMerge = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DeleteRemoteBranchAfterMerge = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DeliveryDetailLevel? DefaultDeliveryDetailLevel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryArtifactRetentionHours = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DeliveryReviewCleanupAction? DeliveryReviewCleanupAction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryArtifactQuotaMegabytes = null)
 {
     public const string DEFAULT_ISSUE_QUERY = "assignee:@me ";
 
@@ -26,4 +30,13 @@ public sealed record WorkspaceScopeOverrides(
     public const AppearanceLanguage DEFAULT_OUTPUT_LANGUAGE = AppearanceLanguage.System;
 
     public const bool DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE = true;
+
+    public const DeliveryDetailLevel DEFAULT_DELIVERY_DETAIL_LEVEL = Dtos.DeliveryDetailLevel.Summary;
+
+    public const int DEFAULT_DELIVERY_ARTIFACT_RETENTION_HOURS = 24;
+
+    public const DeliveryReviewCleanupAction DEFAULT_DELIVERY_REVIEW_CLEANUP_ACTION =
+        Dtos.DeliveryReviewCleanupAction.CleanImmediately;
+
+    public const int DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES = 2048;
 }

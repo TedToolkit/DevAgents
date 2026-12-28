@@ -194,6 +194,7 @@ internal sealed class NativeIssueSyncTests
     }
 
     /// <summary>Uses native repository identity and refuses a mismatched receipt before the provider call.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [NotInParallel("LoopbackHttp")]
     public async Task NativePublicationRequiresExactReceiptAndPostsApprovedPayloadAsync()

@@ -39,6 +39,7 @@ internal sealed class ConnectionAuthorityTests
     /// <summary>
     /// A failed vault write or catalog publication preserves the committed generation; a cleanup failure cannot revive it.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RecoversCredentialAndRemovalPublicationFailuresAsync()
     {
@@ -85,6 +86,7 @@ internal sealed class ConnectionAuthorityTests
     /// <summary>
     /// A second service cannot rotate a credential while verified observations are being committed under its catalog claim.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task HoldsAuthorityThroughObservationPublicationAsync()
     {
@@ -124,6 +126,7 @@ internal sealed class ConnectionAuthorityTests
     /// <summary>
     /// A failed repository-local publication can be retried while retaining the original history and Connection IDs.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RetriesMigrationAfterManifestWriteFailureAsync()
     {
@@ -161,6 +164,7 @@ internal sealed class ConnectionAuthorityTests
     /// <summary>
     /// Cached native observations remain unavailable after session loss and after replacing a credential generation.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RefusesCachedObservationsAfterSessionLossAndRotationAsync()
     {
@@ -236,6 +240,7 @@ internal sealed class ConnectionAuthorityTests
     /// <summary>
     /// Rotating a Connection invalidates Task preparation even when the replacement token has the same string value.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RejectsTaskAuthorityFromOldCredentialGenerationAsync()
     {
@@ -262,6 +267,7 @@ internal sealed class ConnectionAuthorityTests
     }
 
     /// <summary>Prevents a Connection generation from changing during Chat credential validation.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ChatTextValidationClaimsCurrentCatalogAsync()
     {

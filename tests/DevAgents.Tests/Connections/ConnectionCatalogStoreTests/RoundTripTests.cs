@@ -18,6 +18,7 @@ internal sealed class RoundTripTests
     /// <summary>
     /// Keeps independent connections for one account, multiple endpoints and removed identities in one local catalog.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RetainsConnectionsAndRemovedIdsAcrossStoreInstancesAsync()
     {
@@ -83,6 +84,7 @@ internal sealed class RoundTripTests
     /// <summary>
     /// Malformed or unsupported local state is preserved and cannot become an empty catalog.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("{")]
     [Arguments("{}")]

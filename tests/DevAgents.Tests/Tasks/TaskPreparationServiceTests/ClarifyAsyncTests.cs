@@ -16,6 +16,7 @@ namespace DevAgents.Tests.TaskPreparationServiceTests;
 internal sealed class ClarifyAsyncTests
 {
     /// <summary>Resumes the exact preparation with owner guidance and preserves its frozen requirements and receipt history.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ClarificationResumesSameRequestAsync()
     {
@@ -82,6 +83,7 @@ internal sealed class ClarifyAsyncTests
     }
 
     /// <summary>Records a safe failure without persisting a Planner response containing a host credential.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task CredentialInPlannerResponseIsRejectedAsync()
     {

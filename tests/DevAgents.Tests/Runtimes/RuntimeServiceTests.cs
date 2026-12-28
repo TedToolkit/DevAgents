@@ -14,6 +14,7 @@ namespace DevAgents.Tests;
 internal sealed class RuntimeServiceTests
 {
     /// <summary>Preserves a saved explicit model after its removal and refuses new dispatch.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task MissingSavedModelIsRetainedAsync()
     {
@@ -29,6 +30,7 @@ internal sealed class RuntimeServiceTests
     }
 
     /// <summary>A failed write cannot silently substitute another profile.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task FailedPreferenceWritePreservesSelectionAsync()
     {
@@ -47,6 +49,7 @@ internal sealed class RuntimeServiceTests
     }
 
     /// <summary>A corrupt or unreadable preference prevents dispatch until an explicit valid replacement is saved.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task FailedPreferenceReadBlocksDispatchAsync()
     {
@@ -58,6 +61,7 @@ internal sealed class RuntimeServiceTests
     }
 
     /// <summary>Stale observations from a prior account cannot appear as the newly connected account's values.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task AccountChangeDiscardsPreviousDataAsync()
     {
@@ -79,6 +83,7 @@ internal sealed class RuntimeServiceTests
     }
 
     /// <summary>Fresh billing-cap evidence remains distinct from a failed quota-window observation.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task MissingWindowsDoNotEraseCurrentBillingEvidenceAsync()
     {
@@ -96,6 +101,7 @@ internal sealed class RuntimeServiceTests
     }
 
     /// <summary>Re-reads the real state after the native browser login has completed.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task SuccessfulSignInRefreshesSnapshotAsync()
     {
@@ -110,6 +116,7 @@ internal sealed class RuntimeServiceTests
     }
 
     /// <summary>Preference changes do not re-publish expired usage or model data as current.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task PreferenceChangeCannotRejuvenateStaleStateAsync()
     {
@@ -125,6 +132,7 @@ internal sealed class RuntimeServiceTests
     }
 
     /// <summary>Native exhaustion survives unknown observations and intervening accounts until affirmative recovery.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task UsageLimitRequiresAffirmativeRecoveryAsync()
     {
@@ -148,6 +156,7 @@ internal sealed class RuntimeServiceTests
     }
 
     /// <summary>Discovers multiple registered runtimes and switches active preference cleanly between them.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task MultipleRuntimesRefreshAndSwitchPreferenceAsync()
     {
@@ -408,6 +417,7 @@ internal sealed class RuntimeServiceTests
     }
 
     /// <summary>External ACP profiles can be saved, inspected, and removed without phantom defaults, and subscription exhaustion never falls back to user-managed profiles.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ExternalAcpProfileSavesAndNeverReceivesSilentSubscriptionFallbackAsync()
     {

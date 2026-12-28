@@ -18,6 +18,7 @@ internal sealed class ApplicationConnectionsTests
     /// <summary>
     /// An installation-wide catalog can be managed without a Workspace and reused by independent Workspace services.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task SharesConnectionsAcrossWorkspacesAndRepairsRemovalAsync()
     {
@@ -66,6 +67,7 @@ internal sealed class ApplicationConnectionsTests
     /// <summary>
     /// A legacy GitHub-only vault entry migrates with its native account and portable Project identity, without duplicating the Connection.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task MigratesTrustedLegacyConnectionAndKeepsProjectIdentityAsync()
     {
@@ -110,6 +112,7 @@ internal sealed class ApplicationConnectionsTests
     /// <summary>
     /// Ambiguous credentials, removed Connections and an unavailable vault leave the legacy Project repairable without token reuse.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("ambiguous")]
     [Arguments("removed")]
@@ -147,6 +150,7 @@ internal sealed class ApplicationConnectionsTests
     /// <summary>
     /// Background registration chooses the first accessible compatible account and preserves explicit account changes.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -187,6 +191,7 @@ internal sealed class ApplicationConnectionsTests
     /// <summary>
     /// A credential change invalidates its linked Projects while leaving another Connection's current observations intact.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RotationPreservesUnrelatedProjectObservationsAsync()
     {
@@ -216,6 +221,7 @@ internal sealed class ApplicationConnectionsTests
     /// <summary>
     /// A copied legacy binding with a colliding ID and different account cannot use the local account until a deliberate rebind.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RefusesConflictingAccountAndAcceptsExplicitRebindingAsync()
     {
@@ -248,6 +254,7 @@ internal sealed class ApplicationConnectionsTests
     /// <summary>
     /// A generic legacy vault entry cannot authorize a server chosen by the portable manifest.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task LeavesLegacyGitLabCredentialUnavailableUntilExplicitRebindingAsync()
     {
@@ -281,6 +288,7 @@ internal sealed class ApplicationConnectionsTests
     /// <summary>
     /// Expiring and rejected OAuth access tokens renew without another device sign-in when a refresh token is available.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RenewsGitHubAuthorizationWithoutInteractiveSignInAsync()
     {
@@ -382,6 +390,7 @@ internal sealed class ApplicationConnectionsTests
     /// <summary>
     /// A rejected credential remains invalid across catalog reads until it is replaced by a successful reconnection.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RejectedCredentialRemainsDisconnectedUntilAccountReconnectsAsync()
     {
@@ -412,6 +421,7 @@ internal sealed class ApplicationConnectionsTests
     /// <summary>
     /// A credential rotation during an independent Workspace refresh prevents the obsolete result from being published.
     /// </summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DiscardsObsoleteCrossWorkspaceRefreshAfterRotationAsync()
     {

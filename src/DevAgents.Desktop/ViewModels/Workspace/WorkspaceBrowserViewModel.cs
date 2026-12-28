@@ -123,6 +123,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         ScopeSettings.PropertyChanged += OnScopeSettingsPropertyChanged;
         Workflow = new(() => SelectedTask, () => ViewedTaskDefinition, () => IsTaskDetailOpen);
         Workflow.PropertyChanged += OnForwardedChildPropertyChanged;
+        Delivery = new(
+            _taskService,
+            TimeProvider.System,
+            () => RootDirectory,
+            () => SelectedProject,
+            () => SelectedTask,
+            () => LoadTaskDataAsync());
         ReviewsModel = new(() => SelectedProject, () => _activeProjectPage, RefreshAggregateReviewFilter);
         ReviewsModel.PropertyChanged += OnForwardedChildPropertyChanged;
         IssueAnnotations = new(
@@ -173,6 +180,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
     public ScopeSettingsViewModel ScopeSettings { get; }
 
     public TaskWorkflowViewModel Workflow { get; }
+
+    public TaskDeliveryViewModel Delivery { get; }
 
     public ProjectReviewsViewModel ReviewsModel { get; }
 

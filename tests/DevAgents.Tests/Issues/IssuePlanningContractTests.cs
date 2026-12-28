@@ -14,6 +14,7 @@ namespace DevAgents.Tests;
 internal sealed class IssuePlanningContractTests
 {
     /// <summary>Prevents admission of partial, failed, malformed or uninspected Issue proposals.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(AgentRunStatus.Failed, false, true, true)]
     [Arguments(AgentRunStatus.Completed, true, true, true)]
@@ -37,6 +38,7 @@ internal sealed class IssuePlanningContractTests
     }
 
     /// <summary>Returns complete structured native content without passing a credential reference into the authoring run.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ValidAgentResultProducesProposalAsync()
     {
@@ -57,6 +59,7 @@ internal sealed class IssuePlanningContractTests
     }
 
     /// <summary>Refuses an Agent-provided operation marker so only the host can establish publication identity.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task AgentCannotSupplyOperationIdentityAsync()
     {

@@ -31,6 +31,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Discovers all visible models and quota buckets via real SDK requests while denying unsupported paid fallback.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task NativeCatalogAndUsageAreMappedAsync()
     {
@@ -76,6 +77,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Missing Codex installations are reported consistently before account discovery or browser sign-in.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task MissingExecutableIsReportedBeforeLoginAsync()
     {
@@ -90,6 +92,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Only a completed matching native login attempt causes actual account and catalog refresh.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("login-success", RuntimeConnection.Connected)]
     [Arguments("login-failure", RuntimeConnection.Failed)]
@@ -105,6 +108,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Cancellation of a browser sign-in cancels the corresponding native login and does not claim a successful session.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task NativeSignInCancellationIsDeliveredAsync()
     {
@@ -117,6 +121,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Non-subscription accounts and custom model providers cannot authorize a connection.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("api-key", RuntimeConnection.UnsupportedAuthentication)]
     [Arguments("custom-provider", RuntimeConnection.UnsupportedAuthentication)]
@@ -129,6 +134,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Rejects an exhausted route without overage opt-in, unknown paid routes, or an account change before a model turn.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("paid-exhausted")]
     [Arguments("contradictory-cap")]
@@ -146,6 +152,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Allows included-quota execution even when credits exist and allows exhausted quota when Credits overage is enabled.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("paid", false)]
     [Arguments("paid-exhausted", true)]
@@ -166,6 +173,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Uses scoped native thread/turn requests, passes the selected profile and preserves completed MCP result evidence.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ControlledIncludedOnlyRunUsesPassengerAndProfileAsync()
     {
@@ -201,6 +209,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Normalizes the documented native usage-limit error independently of the generic failed status.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task NativeUsageLimitIsNormalizedAsync()
     {
@@ -212,6 +221,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>A native update invalidating the paid-credit guard interrupts the controlled execution, while healthy included-quota updates do not.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task PaidPolicyUpdateInterruptsExecutionAsync()
     {
@@ -233,6 +243,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Preserves MCP tool call evidence from item/completed notifications and tolerates same-account routing updates.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task SummaryTurnViewAndRoutingReadyAccountUpdateStillCompleteAsync()
     {
@@ -247,6 +258,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>Downgrading authentication mode mid-turn interrupts execution.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task AccountAuthDowngradeInterruptsExecutionAsync()
     {
@@ -259,6 +271,7 @@ internal sealed class CodexProtocolTests
     }
 
     /// <summary>The caller credential is scrubbed on the actual native preflight subprocess as well as execution.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task CredentialIsAbsentFromNativeInspectionAsync()
     {

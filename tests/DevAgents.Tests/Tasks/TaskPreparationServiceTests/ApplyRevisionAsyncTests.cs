@@ -17,6 +17,7 @@ namespace DevAgents.Tests.TaskPreparationServiceTests;
 internal sealed class ApplyRevisionAsyncTests
 {
     /// <summary>Appends only an approved, exact revision and makes a repeated approval idempotent after reopening.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ApprovedRevisionRetainsTaskIdentityAsync()
     {

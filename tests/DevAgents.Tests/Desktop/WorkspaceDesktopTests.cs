@@ -177,6 +177,7 @@ internal sealed class WorkspaceDesktopTests
     }
 
     /// <summary>Shows durable Chat read corruption as an actionable diagnostic without faulting the Desktop command.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task CorruptChatStateShowsDiagnosticAsync()
     {
@@ -202,6 +203,7 @@ internal sealed class WorkspaceDesktopTests
     }
 
     /// <summary>Requests a revision in the production Chat and explicitly approves the exact displayed version through its card.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ActualChatDecisionCardUsesDisplayedRevisionAsync()
     {
@@ -275,6 +277,7 @@ internal sealed class WorkspaceDesktopTests
     }
 
     /// <summary>Routes pending work to its Task and clarifies the selected preparation through production controls.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ChatRoutesTaskAndPreparationScopeAsync()
     {

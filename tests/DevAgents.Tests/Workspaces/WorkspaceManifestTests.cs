@@ -22,6 +22,7 @@ namespace DevAgents.Tests;
 internal sealed class WorkspaceManifestTests
 {
     /// <summary>Registration persists in the repository and is shared by parent and direct workspace views.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RegistrationReopensWithTheSameProjectStateAsync()
     {
@@ -59,6 +60,7 @@ internal sealed class WorkspaceManifestTests
     }
 
     /// <summary>GitHub and a self-managed GitLab checkout can share a folder view while retaining independent compatible bindings.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task SelfManagedGitLabRegistrationRejectsInvalidEndpointAsync()
     {
@@ -92,6 +94,7 @@ internal sealed class WorkspaceManifestTests
     }
 
     /// <summary>Overlapping views fence conflicting writes to the same repository.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ConflictingWritePreservesExistingRegistrationAsync()
     {
@@ -124,6 +127,7 @@ internal sealed class WorkspaceManifestTests
     }
 
     /// <summary>A copied repository retains its local registration even when the application Connection is unavailable.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task CopiedRepositoryRetainsIdentityAndUnresolvedConnectionAsync()
     {
@@ -207,6 +211,7 @@ internal sealed class WorkspaceManifestTests
     }
 
     /// <summary>Legacy workspace migrations retain the original history key and converge on repeated openings.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task LegacyWorkspaceMigrationPreservesIdentityAndSourceAsync()
     {
@@ -233,6 +238,7 @@ internal sealed class WorkspaceManifestTests
     }
 
     /// <summary>Opening an ancestor first migrates intermediate workspace registrations before automatic attachment.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(1)]
     [Arguments(2)]
@@ -263,6 +269,7 @@ internal sealed class WorkspaceManifestTests
     }
 
     /// <summary>Explicitly relinking the same verified repository keeps its local object and conversation history.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RelinkRetainsProjectObjectAndConversationHistoryAsync()
     {
@@ -351,6 +358,7 @@ internal sealed class WorkspaceManifestTests
     }
 
     /// <summary>Reopening resumes the durable relink intent before or after retirement of the prior checkout.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -393,6 +401,7 @@ internal sealed class WorkspaceManifestTests
     }
 
     /// <summary>A portable repository configuration cannot authorize a write to another checkout.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task UntrustedRelinkMarkerDoesNotRetireAnotherCheckoutAsync()
     {
@@ -418,6 +427,7 @@ internal sealed class WorkspaceManifestTests
     }
 
     /// <summary>Rejecting a relink while managed work remains leaves the source openable.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RelinkWithActiveWorktreeLeavesSourceUsableAsync()
     {

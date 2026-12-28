@@ -15,6 +15,7 @@ namespace DevAgents.Tests;
 internal sealed class RuntimePreferenceStoreTests
 {
     /// <summary>First-run defaults and explicit non-secret selected preferences survive reopening the atomic file store.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task PreferencesRoundTripAsync()
     {
@@ -65,6 +66,7 @@ internal sealed class RuntimePreferenceStoreTests
     }
 
     /// <summary>Existing invalid settings are not silently treated as a missing first-run file.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("{")]
     [Arguments("{}")]
@@ -85,6 +87,7 @@ internal sealed class RuntimePreferenceStoreTests
     }
 
     /// <summary>An occupied destination causes write failure and preserves its existing contents.</summary>
+    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task FailedWritePreservesDestinationAsync()
     {

@@ -40,7 +40,11 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
             || (overrides.ConnectionId is not null && scope.Provider is null)
             || (overrides.DefaultDeliveryMode is not null && !Enum.IsDefined(overrides.DefaultDeliveryMode.Value))
             || (overrides.OutputLanguage is not null && !Enum.IsDefined(overrides.OutputLanguage.Value))
-            || !AreValidAgentAssignments(overrides.AgentAssignments))
+            || !AreValidAgentAssignments(overrides.AgentAssignments)
+            || (overrides.DefaultDeliveryDetailLevel is not null && !Enum.IsDefined(overrides.DefaultDeliveryDetailLevel.Value))
+            || overrides.DeliveryArtifactRetentionHours is < 0
+            || (overrides.DeliveryReviewCleanupAction is not null && !Enum.IsDefined(overrides.DeliveryReviewCleanupAction.Value))
+            || overrides.DeliveryArtifactQuotaMegabytes is < 0)
         {
             throw new ArgumentException("The workspace scope settings are invalid.", nameof(overrides));
         }
@@ -58,7 +62,11 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
             DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
             DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
             OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE,
-            DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE);
+            DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE,
+            DefaultDeliveryDetailLevel: WorkspaceScopeOverrides.DEFAULT_DELIVERY_DETAIL_LEVEL,
+            DeliveryArtifactRetentionHours: WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_RETENTION_HOURS,
+            DeliveryReviewCleanupAction: WorkspaceScopeOverrides.DEFAULT_DELIVERY_REVIEW_CLEANUP_ACTION,
+            DeliveryArtifactQuotaMegabytes: WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES);
         var parent = effective;
         var overrides = new WorkspaceScopeOverrides();
         var hasExplicitConnection = false;
@@ -90,7 +98,11 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
                 overrides.DefaultDeliveryMode ?? effective.DefaultDeliveryMode,
                 overrides.OutputLanguage ?? effective.OutputLanguage,
                 MergeAgentAssignments(effective.AgentAssignments, overrides.AgentAssignments),
-                overrides.DeleteRemoteBranchAfterMerge ?? effective.DeleteRemoteBranchAfterMerge);
+                overrides.DeleteRemoteBranchAfterMerge ?? effective.DeleteRemoteBranchAfterMerge,
+                overrides.DefaultDeliveryDetailLevel ?? effective.DefaultDeliveryDetailLevel,
+                overrides.DeliveryArtifactRetentionHours ?? effective.DeliveryArtifactRetentionHours,
+                overrides.DeliveryReviewCleanupAction ?? effective.DeliveryReviewCleanupAction,
+                overrides.DeliveryArtifactQuotaMegabytes ?? effective.DeliveryArtifactQuotaMegabytes);
         }
 
         if (project is not null && !hasExplicitConnection)
@@ -126,6 +138,42 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
             ? ResolveScopeSettings(state, ProjectScope(state.Root, registration), registration).Effective
             : ResolveScopeSettings(state, new(state.Root)).Effective;
         return effective.DeleteRemoteBranchAfterMerge ?? WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE;
+    }
+
+    internal DeliveryDetailLevel ResolveEffectiveDeliveryDetailLevel(WorkspaceState state, RepositoryIdentity project)
+    {
+        var registration = state.Projects.FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
+        var effective = registration is not null
+            ? ResolveScopeSettings(state, ProjectScope(state.Root, registration), registration).Effective
+            : ResolveScopeSettings(state, new(state.Root)).Effective;
+        return effective.DefaultDeliveryDetailLevel ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_DETAIL_LEVEL;
+    }
+
+    internal int ResolveEffectiveDeliveryArtifactRetentionHours(WorkspaceState state, RepositoryIdentity project)
+    {
+        var registration = state.Projects.FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
+        var effective = registration is not null
+            ? ResolveScopeSettings(state, ProjectScope(state.Root, registration), registration).Effective
+            : ResolveScopeSettings(state, new(state.Root)).Effective;
+        return effective.DeliveryArtifactRetentionHours ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_RETENTION_HOURS;
+    }
+
+    internal DeliveryReviewCleanupAction ResolveEffectiveDeliveryReviewCleanupAction(WorkspaceState state, RepositoryIdentity project)
+    {
+        var registration = state.Projects.FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
+        var effective = registration is not null
+            ? ResolveScopeSettings(state, ProjectScope(state.Root, registration), registration).Effective
+            : ResolveScopeSettings(state, new(state.Root)).Effective;
+        return effective.DeliveryReviewCleanupAction ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_REVIEW_CLEANUP_ACTION;
+    }
+
+    internal int ResolveEffectiveDeliveryArtifactQuotaMegabytes(WorkspaceState state, RepositoryIdentity project)
+    {
+        var registration = state.Projects.FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
+        var effective = registration is not null
+            ? ResolveScopeSettings(state, ProjectScope(state.Root, registration), registration).Effective
+            : ResolveScopeSettings(state, new(state.Root)).Effective;
+        return effective.DeliveryArtifactQuotaMegabytes ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES;
     }
 
     internal static (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(

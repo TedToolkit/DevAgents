@@ -1380,6 +1380,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         return LoadTaskDataAsync();
     }
 
+    private readonly HashSet<Guid> _sweptDeliveryProjects = [];
+
     private Task LoadTaskDataAsync(bool reuse = false)
     {
         if (_taskService is null || RootDirectory is not { } root || SelectedProject is not { } project
@@ -1387,6 +1389,22 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             ClearTaskData();
             return Task.CompletedTask;
+        }
+
+        if (_sweptDeliveryProjects.Add(project.Registration.ProjectStateId))
+        {
+            var registration = project.Registration;
+            _backgroundScope.Run(async ct =>
+            {
+                var swept = await _taskService.SweepExpiredDeliveryArtifactsAsync(
+                    root, registration.ProjectStateId, registration.Identity, ct).ConfigureAwait(true);
+                if (swept <= 0 || !IsCurrentProjectPage(page, page.AuthorityVersion, root, registration))
+                {
+                    return;
+                }
+
+                await LoadTaskDataAsync().ConfigureAwait(true);
+            });
         }
 
         var previous = page.Tasks.Value;

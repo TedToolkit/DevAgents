@@ -362,6 +362,160 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool InheritDefaultDeliveryDetailLevel
+    {
+        get
+        {
+            return ScopeSettings.InheritDefaultDeliveryDetailLevel;
+        }
+
+        set
+        {
+            ScopeSettings.InheritDefaultDeliveryDetailLevel = value;
+        }
+    }
+
+    public bool CanEditDefaultDeliveryDetailLevel
+    {
+        get
+        {
+            return ScopeSettings.CanEditDefaultDeliveryDetailLevel;
+        }
+    }
+
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<string> DefaultDeliveryDetailLevelOptions
+    {
+        get
+        {
+            return ScopeSettings.DefaultDeliveryDetailLevelOptions;
+        }
+    }
+
+    public int DefaultDeliveryDetailLevelIndex
+    {
+        get
+        {
+            return ScopeSettings.DefaultDeliveryDetailLevelIndex;
+        }
+
+        set
+        {
+            ScopeSettings.DefaultDeliveryDetailLevelIndex = value;
+        }
+    }
+
+    public bool InheritDeliveryArtifactRetentionHours
+    {
+        get
+        {
+            return ScopeSettings.InheritDeliveryArtifactRetentionHours;
+        }
+
+        set
+        {
+            ScopeSettings.InheritDeliveryArtifactRetentionHours = value;
+        }
+    }
+
+    public bool CanEditDeliveryArtifactRetentionHours
+    {
+        get
+        {
+            return ScopeSettings.CanEditDeliveryArtifactRetentionHours;
+        }
+    }
+
+    public string DeliveryArtifactRetentionHours
+    {
+        get
+        {
+            return ScopeSettings.DeliveryArtifactRetentionHours;
+        }
+
+        set
+        {
+            ScopeSettings.DeliveryArtifactRetentionHours = value;
+        }
+    }
+
+    public bool InheritDeliveryReviewCleanupAction
+    {
+        get
+        {
+            return ScopeSettings.InheritDeliveryReviewCleanupAction;
+        }
+
+        set
+        {
+            ScopeSettings.InheritDeliveryReviewCleanupAction = value;
+        }
+    }
+
+    public bool CanEditDeliveryReviewCleanupAction
+    {
+        get
+        {
+            return ScopeSettings.CanEditDeliveryReviewCleanupAction;
+        }
+    }
+
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<string> DeliveryReviewCleanupActionOptions
+    {
+        get
+        {
+            return ScopeSettings.DeliveryReviewCleanupActionOptions;
+        }
+    }
+
+    public int DeliveryReviewCleanupActionIndex
+    {
+        get
+        {
+            return ScopeSettings.DeliveryReviewCleanupActionIndex;
+        }
+
+        set
+        {
+            ScopeSettings.DeliveryReviewCleanupActionIndex = value;
+        }
+    }
+
+    public bool InheritDeliveryArtifactQuotaMegabytes
+    {
+        get
+        {
+            return ScopeSettings.InheritDeliveryArtifactQuotaMegabytes;
+        }
+
+        set
+        {
+            ScopeSettings.InheritDeliveryArtifactQuotaMegabytes = value;
+        }
+    }
+
+    public bool CanEditDeliveryArtifactQuotaMegabytes
+    {
+        get
+        {
+            return ScopeSettings.CanEditDeliveryArtifactQuotaMegabytes;
+        }
+    }
+
+    public string DeliveryArtifactQuotaMegabytes
+    {
+        get
+        {
+            return ScopeSettings.DeliveryArtifactQuotaMegabytes;
+        }
+
+        set
+        {
+            ScopeSettings.DeliveryArtifactQuotaMegabytes = value;
+        }
+    }
+
     public bool HasConnectionScope
     {
         get

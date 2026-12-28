@@ -204,6 +204,7 @@ internal sealed class ProjectPageViewModel
         Dictionary<TaskIssueSelection, ObservedIssue> IssueSnapshots, Dictionary<TaskIssueSelection, RequirementInventory> Inventories);
 
     /// <summary>Reuses a checkout's in-flight read and retains its last completed value.</summary>
+    /// <typeparam name="T"></typeparam>
     public sealed class ReadSlot<T>
         where T : class
     {
