@@ -1,0 +1,13 @@
+build,pair,profile,elapsedMs
+baseline,1,new,1440.35
+baseline,1,reopened,1431.984
+candidate,1,new,1427.811
+candidate,1,reopened,1374.07
+baseline,2,new,1399.943
+baseline,2,reopened,1397.365
+candidate,2,new,1381.144
+candidate,2,reopened,1367.221
+baseline,3,new,1398.556
+baseline,3,reopened,1434.507
+candidate,3,new,1382.422
+candidate,3,reopened,1373.743
