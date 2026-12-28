@@ -21,6 +21,22 @@ The script resolves the repository root from its own location, including when ca
 | `-MaximumParallelTests` | Limits concurrent TUnit tests. Defaults to clamping host CPU cores between four and eight to scale throughput while avoiding child-process oversubscription. |
 | `-OutputDirectory` | A new or empty directory, either absolute or relative to the repository root. By default, each invocation allocates a unique ignored directory under `artifacts/verification/`. One invocation exclusively claims each directory. Use a fresh directory for retries. |
 
+## Native desktop UI checks
+
+Use the usage popup as a worked example. Run this explicit test alone on an interactive Windows desktop. Avalonia's native and headless backends need separate processes.
+
+```powershell
+dotnet build tests/DevAgents.Tests/DevAgents.Tests.csproj -c Release
+dotnet tests/DevAgents.Tests/bin/Release/net11.0/DevAgents.Tests.dll --treenode-filter '/*/*/DesktopUsagePopupProbe/MeasureUsagePopupAsync' --minimum-expected-tests 1
+```
+
+The [probe](../../tests/DevAgents.Tests/Desktop/DesktopUsagePopupProbe.cs) opens its own window with two simulated providers and five usage rows. Each run writes `samples.csv` and PNGs of the usage popup, three footer states and a three-icon assignment row under `TestResults/usage-*` beside the test assembly.
+
+1. Reproduce the interaction through the real control. Wait for populated data. Start a monotonic timer immediately before invoking the button. Stop at the first render-thread draw inside the popup. This measures invoke-to-draw latency. Physical input and monitor presentation are outside that interval. An `Opened` event alone can fire before rendering.
+2. Keep the first open separate from six reopens. Check that content appears and actually hides between samples. Take screenshots outside the timed loop. For comparisons, alternate baseline and candidate across at least three fresh processes each. Keep fixtures, build configuration, window size and display scale fixed. Report medians, ranges and the build identities with the raw samples.
+3. Compare normal and selected images at native resolution. Find the bounding box of changed pixels. At 100% scale only the bottom three rows should change here. Compare the marker center `(minX + maxX + 1) / 2` with the midpoint of the outer ring edges measured using `TranslatePoint` in footer coordinates. For other scales, convert layout units to pixels first.
+4. Preserve stable layout invariants such as centers, gaps and clipping in [headless tests](../../tests/DevAgents.Tests/Desktop/DesktopRuntimeSettingsTests.cs). Keep machine-dependent timings out of CI assertions.
+
 ## Verification evidence (schema version 1)
 
 The script streams native diagnostics, preserves the first nonzero native exit code, and publishes `verification.json` atomically on orderly completion or failure. A successful test step requires a valid TRX with at least one executed and passed test and no reported failures, errors, timeouts, or aborted tests. The script returns a nonzero exit code for failed commands, failed launches, unusable test evidence, or failure to publish the summary.

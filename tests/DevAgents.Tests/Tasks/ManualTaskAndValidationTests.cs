@@ -104,11 +104,11 @@ internal sealed class ManualTaskAndValidationTests
         var vm = new AgentRoleAssignmentViewModel(AgentRole.Prepare, () => { });
         vm.Load([exhaustedCodex, healthyGemini,], null, null, canInherit: false, isControlEnabled: true);
 
-        await Assert.That(vm.ProfileOptions.Count).IsEqualTo(2);
-        await Assert.That(vm.ProfileOptions[0].IsExhausted).IsTrue();
-        await Assert.That(vm.SelectedProfileIndex).IsEqualTo(1);
-        await Assert.That(vm.ModelOptions.Any(item => item.ModelId is null)).IsFalse();
-        await Assert.That(vm.EffortOptions.Any(item => item.Effort is null)).IsFalse();
+        await Assert.That(vm.Providers.Count).IsEqualTo(2);
+        await Assert.That(vm.Providers[1].ModelOptions[0].Profile.IsExhausted).IsTrue();
+        await Assert.That(vm.Providers[1].SelectedModel).IsNull();
+        await Assert.That(vm.Providers[0].SelectedModel).IsNotNull();
+        await Assert.That(vm.Providers[0].SelectedEffort).IsNotNull();
 
         var assignment = vm.ToOverride();
         await Assert.That(assignment).IsNotNull();

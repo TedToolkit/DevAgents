@@ -508,6 +508,7 @@ internal sealed partial class WorkspaceViewModel
         {
             var settings = await Browser.WorkspaceService.ReadScopeSettingsAsync(new WorkspaceSettingsScope(null), CancellationToken.None)
                 .ConfigureAwait(true);
+            _applicationAssignments = settings.Effective.AgentAssignments ?? [];
             var runtimeState = _runtime.State;
             foreach (var editor in ApplicationAgentRoleEditors())
             {
@@ -518,8 +519,11 @@ internal sealed partial class WorkspaceViewModel
                     null,
                     canInherit: false,
                     isControlEnabled: true,
-                    allowCreditsOverage: runtimeState.Preference.AllowCreditsOverage);
+                    allowCreditsOverage: runtimeState.Preference.AllowCreditsOverage,
+                    runtime: _runtime);
             }
+
+            RefreshUsagePresentation(runtimeState);
         }
         catch (OperationCanceledException)
         {
@@ -562,7 +566,7 @@ internal sealed partial class WorkspaceViewModel
 
             foreach (var editor in ApplicationAgentRoleEditors())
             {
-                if (editor.ToOverride() is { } roleOverride)
+                if (editor.OverrideForSave is { } roleOverride)
                 {
                     updated.Add(roleOverride);
                 }
@@ -573,6 +577,7 @@ internal sealed partial class WorkspaceViewModel
                 new WorkspaceSettingsScope(null),
                 current.Overrides with { AgentAssignments = normalized, },
                 CancellationToken.None).ConfigureAwait(true);
+            _applicationAssignments = updated;
             await Browser.RefreshScopeSettingsAsync().ConfigureAwait(true);
         }
         catch (OperationCanceledException)

@@ -15,7 +15,8 @@ public sealed record RuntimePreference(
     IReadOnlyList<RuntimeAccountProfile>? Profiles = null,
     int? UsageRefreshIntervalSeconds = null,
     int? MaxConcurrentTasks = null,
-    bool AllowCreditsOverage = false)
+    bool AllowCreditsOverage = false,
+    ProviderPriority? Priority = null)
 {
     public const int DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS = 60;
 
