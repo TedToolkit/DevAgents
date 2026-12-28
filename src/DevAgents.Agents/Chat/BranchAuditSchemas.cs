@@ -17,7 +17,7 @@ public static class BranchAuditSchemas
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["action", "summary", "candidates", "selectedKeys", "followUpQuestion"],
+              "required": ["action", "summary", "candidates", "selectedKeys", "followUpQuestion", "clarifyingQuestions"],
               "properties": {
                 "action": {
                   "type": "string",
@@ -60,35 +60,33 @@ public static class BranchAuditSchemas
                   "maxItems": 6,
                   "items": { "type": "string" }
                 },
-                "followUpQuestion": { "type": ["string", "null"] }
-              }
-            }
-            """;
-        using var document = JsonDocument.Parse(schema);
-        return document.RootElement.Clone();
-    }
-
-    public static JsonElement CreateDraftsSchema()
-    {
-        const string schema = """
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["drafts"],
-              "properties": {
-                "drafts": {
+                "followUpQuestion": { "type": ["string", "null"] },
+                "clarifyingQuestions": {
                   "type": "array",
-                  "minItems": 1,
-                  "maxItems": 6,
+                  "maxItems": 3,
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["key", "title", "body", "existingIssueNumber"],
+                    "required": ["id", "prompt", "allowMultiple", "options"],
                     "properties": {
-                      "key": { "type": "string" },
-                      "title": { "type": "string" },
-                      "body": { "type": "string" },
-                      "existingIssueNumber": { "type": ["integer", "null"] }
+                      "id": { "type": "string" },
+                      "prompt": { "type": "string" },
+                      "allowMultiple": { "type": "boolean" },
+                      "options": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 6,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["label", "description", "isRecommended"],
+                          "properties": {
+                            "label": { "type": "string" },
+                            "description": { "type": ["string", "null"] },
+                            "isRecommended": { "type": "boolean" }
+                          }
+                        }
+                      }
                     }
                   }
                 }

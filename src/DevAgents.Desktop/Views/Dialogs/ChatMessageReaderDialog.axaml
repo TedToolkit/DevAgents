@@ -66,6 +66,20 @@
                       HorizontalScrollBarVisibility="Disabled"
                       Padding="24,16">
             <StackPanel Spacing="16">
+                <ItemsControl x:Name="DecisionLabelsList" IsVisible="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <Border Classes="badge" Padding="7,2" Margin="0,0,6,4">
+                                <TextBlock Text="{Binding}" FontSize="11.5" FontWeight="SemiBold" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <views:MarkdownDocumentView x:Name="ReaderMarkdownView" />
 
                 <Border x:Name="QuestionCardHost"

@@ -339,6 +339,53 @@ internal sealed class ProjectContextProgressiveDisclosureTests
         await Assert.That(releaseObsAfter.ContextDigest).IsNotEqualTo(releaseObs.ContextDigest);
     }
 
+    [Test]
+    public async Task DetectDefaultsRoutesIssueTemplatesByPlatformAndExtractsYamlSummariesAsync()
+    {
+        string[] treePaths =
+        [
+            "docs/development/commits.md",
+            "docs/issues/authoring.md",
+            ".github/ISSUE_TEMPLATE/bug_report.yml",
+            ".github/ISSUE_TEMPLATE.md",
+            ".github/PULL_REQUEST_TEMPLATE.md",
+            ".gitlab/issue_templates/Bug.md",
+            ".gitlab/merge_request_templates/Default.md",
+        ];
+
+        var github = ProjectContextMapBuilder.DetectDefaults(treePaths, RepositoryPlatform.GitHub);
+        await Assert.That(github.Issues ?? []).Contains("docs/issues/**");
+        await Assert.That(github.Issues ?? []).Contains(".github/ISSUE_TEMPLATE/**");
+        await Assert.That(github.Issues ?? []).Contains(".github/ISSUE_TEMPLATE.md");
+        await Assert.That(github.Issues ?? []).DoesNotContain(".gitlab/issue_templates/**");
+        await Assert.That(github.Delivery).Contains(".github/PULL_REQUEST_TEMPLATE.md");
+        await Assert.That(github.Delivery).DoesNotContain(".github/ISSUE_TEMPLATE/**");
+        await Assert.That(github.Delivery).DoesNotContain(".gitlab/merge_request_templates/**");
+
+        var gitlab = ProjectContextMapBuilder.DetectDefaults(treePaths, RepositoryPlatform.GitLab);
+        await Assert.That(gitlab.Issues ?? []).Contains("docs/issues/**");
+        await Assert.That(gitlab.Issues ?? []).Contains(".gitlab/issue_templates/**");
+        await Assert.That(gitlab.Issues ?? []).DoesNotContain(".github/ISSUE_TEMPLATE/**");
+        await Assert.That(gitlab.Delivery).Contains(".gitlab/merge_request_templates/**");
+        await Assert.That(gitlab.Delivery).DoesNotContain(".github/PULL_REQUEST_TEMPLATE.md");
+
+        const string yamlForm = """
+            name: Bug Report
+            description: File a bug report with reproduction steps
+            title: "[Bug]: "
+            body:
+              - type: markdown
+                attributes:
+                  value: Thanks for reporting!
+            """;
+        await Assert.That(ProjectContextMapBuilder.ExtractSummary(".github/ISSUE_TEMPLATE/bug_report.yml", yamlForm))
+            .IsEqualTo("Bug Report — File a bug report with reproduction steps");
+        await Assert.That(ProjectContextMapBuilder.PrimaryCategoriesFor(ProjectContextRole.IssueAuthor))
+            .Contains(ProjectContextCategory.Issues);
+        await Assert.That(ProjectContextMapBuilder.RoleRoutingHint(ProjectContextRole.IssueAuthor))
+            .Contains("`Issues`");
+    }
+
     private static async Task WriteRepoFileAsync(string root, string relative, string content)
     {
         var path = Path.Combine(root, relative);

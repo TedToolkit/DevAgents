@@ -12,6 +12,7 @@ using DevAgents.Agents.Chat;
 using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Diagnostics;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
 
@@ -67,7 +68,8 @@ internal sealed partial class ChatService
                 : string.Join('\n', openIssues.Select(issue =>
                     FormattableString.Invariant($"#{issue.Number}: {issue.Title}")));
 
-            if (activePlan is not null && TryResolveQuestionSelection(activePlan, customText, out var selectedFromCard))
+            if (activePlan is not null
+                && TryResolveQuestionSelection(activePlan, customText, out var selectedFromCard, out var designGuidance))
             {
                 _ = await MaterializeAuditProposalsAsync(
                         claim,
@@ -81,7 +83,8 @@ internal sealed partial class ChatService
                         selectedFromCard,
                         ResolveResumeSession(visibleMessages),
                         AgentSessionRef.FromMessages(visibleMessages, evidence.Project.Directory).ToHashSet(),
-                        cancellationToken)
+                        cancellationToken,
+                        designGuidance)
                     .ConfigureAwait(false);
                 return;
             }
@@ -162,7 +165,8 @@ internal sealed partial class ChatService
                 }
 
                 var replyMarkdown = BranchAuditParser.FormatPlanMarkdown(parsed.Plan, outputLanguage);
-                var questions = BranchAuditParser.BuildSelectionQuestion(parsed.Plan, parsed.FollowUpQuestion, outputLanguage);
+                var questions = BranchAuditParser.BuildSelectionQuestion(
+                    parsed.Plan, parsed.FollowUpQuestion, outputLanguage, parsed.ClarifyingQuestions);
                 await workspace.CheckChatTextAsync(context, replyMarkdown, cancellationToken).ConfigureAwait(false);
 
                 await AppendAsync(
@@ -225,152 +229,101 @@ internal sealed partial class ChatService
         IReadOnlyList<BranchAuditCandidate> selectedCandidates,
         (string? SessionId, RuntimeKind? Runtime, string? ProfileDirectory) resumeSession,
         HashSet<AgentSessionRef> persistedSessions,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? designGuidance = null)
     {
-        if (context.Project.Provider != RepositoryPlatform.GitHub)
+        if (context.Project.Provider is not (RepositoryPlatform.GitHub or RepositoryPlatform.GitLab))
         {
             await AppendAsync(
                     claim,
                     context,
                     Message(
                         "Harness",
-                        "Native Issue publication currently requires a GitHub Project. The audit plan remains available for reference.",
+                        "Native Issue publication currently requires a supported GitHub or GitLab Project. The audit plan remains available for reference.",
                         modeId: ChatModeId.AuditBranch),
                     cancellationToken)
                 .ConfigureAwait(false);
             return null;
         }
 
+        var scopeInput = new ScopeInput(branch, [], "");
+        var authorEvidence = await CaptureAsync(context, scopeInput, cancellationToken, ProjectContextRole.IssueAuthor)
+            .ConfigureAwait(false);
         var history = RecentHistory(claim, context);
-        var draftPrompt = BranchAuditPromptBuilder.BuildIssueDraftsPrompt(
-            evidence.Project.Destination,
-            branch,
-            shortSha,
-            evidence.Text,
-            openIssuesText,
-            selectedCandidates,
-            history);
-        await workspace.CheckChatTextAsync(context, draftPrompt, cancellationToken).ConfigureAwait(false);
+        var outputLanguage = ResolveChatLanguage();
+        var roleAssignment = ResolveIssueAuthorAssignment(context.Project);
+        var inlinedTemplates = await BuildInlinedIssueTemplatesAsync(authorEvidence.Project, cancellationToken)
+            .ConfigureAwait(false);
+        var availableLabels = ResolveAvailableLabelNames(context.Project);
+        var availableMilestones = ResolveAvailableMilestoneTitles(context.Project);
+        await workspace.CheckChatTextAsync(context, authorEvidence.Text + "\n" + inlinedTemplates, cancellationToken)
+            .ConfigureAwait(false);
 
-        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Chat);
-        var result = await agents.AnalyzeAsync(
+        var (drafts, run) = await issueAuthor.DraftBatchAsync(
+                authorEvidence.Project,
+                context.Project.Provider,
+                branch,
+                shortSha,
+                authorEvidence.Text,
+                openIssuesText,
+                selectedCandidates,
+                history,
+                outputLanguage,
+                roleAssignment,
+                resumeSession,
                 analysisDirectory,
-                draftPrompt,
-                null,
-                BranchAuditSchemas.CreateDraftsSchema(),
-                null,
+                new AgentDiagnosticContext(
+                    Source: "Chat",
+                    ProjectName: context.Project.ToString(),
+                    ObjectKind: "Project",
+                    ObjectId: null,
+                    Stage: "AuditBranchDraft",
+                    Role: nameof(AgentRole.IssueAuthor)),
                 cancellationToken,
-                usesInteractiveSlot: true,
-                roleAssignment: roleAssignment,
-                resumeSessionId: resumeSession.SessionId,
-                resumeSessionRuntime: resumeSession.Runtime,
-                resumeSessionProfileDirectory: resumeSession.ProfileDirectory)
+                inlinedTemplates,
+                availableLabels,
+                designGuidance,
+                availableMilestones)
             .ConfigureAwait(false);
 
         var draftPersisted = false;
         try
         {
-            var response = result.GetCompleteResponse()
-                ?? throw new InvalidOperationException("The runtime did not return complete Issue drafts.");
-
-            var drafts = BranchAuditParser.ParseDrafts(response);
-            foreach (var draft in drafts)
-            {
-                await workspace.CheckChatTextAsync(context, draft.Title + "\n" + draft.Body, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            var current = await CaptureAsync(context, new ScopeInput(branch, [], ""), cancellationToken).ConfigureAwait(false);
-            if (current.Digest != evidence.Digest)
-            {
-                throw new InvalidOperationException("The branch audit context changed while drafting Issue proposals. Retry the request.");
-            }
-
-            var createdCount = 0;
-            var reusedCount = 0;
-            foreach (var draft in drafts)
+            var items = drafts.Select(draft =>
             {
                 var candidate = selectedCandidates.FirstOrDefault(item =>
                     string.Equals(item.Key, draft.Key, StringComparison.OrdinalIgnoreCase));
                 var objective = $"audit:{branch}:{draft.Key}:{candidate?.Title ?? draft.Title}";
-                var id = Guid.NewGuid();
-                const int revision = 1;
-                var goalMarker = IssuePublication.GoalMarker(objective);
-                var duplicate = current.Project.Issues.FirstOrDefault(issue =>
-                        issue.Body?.Contains(goalMarker, StringComparison.Ordinal) == true)
-                    ?? (draft.ExistingIssueNumber is { } existingNum
-                        ? current.Project.Issues.SingleOrDefault(issue => issue.Number == existingNum)
-                        : null);
+                return new IssueMaterializationItem(objective, draft, Prior: null, TargetBranch: branch);
+            }).ToArray();
 
-                if (duplicate is not null)
-                {
-                    await AddReuseAsync(claim, context, current, objective, id, revision, owner.Id, null, duplicate,
-                            result.RunId, cancellationToken)
-                        .ConfigureAwait(false);
-                    reusedCount++;
-                    continue;
-                }
-
-                var operation = IssuePublication.OperationMarker(id, revision);
-                var body = $"{draft.Body}\n\n{goalMarker}\n{operation}";
-                var decision = new ChatDecision(
-                    id,
-                    revision,
-                    context,
-                    ChatDecisionKind.PublishIssue,
-                    ChatDecisionState.Pending,
-                    draft.Title,
-                    body,
-                    Destination: current.Project.Destination);
-                var proposal = new ChatProposal(
-                    decision,
-                    IssuePublication.PayloadDigest(draft.Title, body),
-                    current.Digest,
-                    owner.Id,
-                    objective,
-                    operation,
-                    draft.Title,
-                    body,
-                    RunId: result.RunId,
-                    TargetBranch: branch);
-                await AddProposalAsync(claim, proposal, null, cancellationToken).ConfigureAwait(false);
-                await PublishPendingProposalAsync(context, decision, AgentActivityRole.Architect, cancellationToken)
-                    .ConfigureAwait(false);
-                createdCount++;
-            }
-
-            var outputLanguage = ResolveChatLanguage();
             var isChinese = outputLanguage.CultureTag.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-            var summary = isChinese
-                ? string.Create(CultureInfo.InvariantCulture,
-                    $"已基于 `{branch}` 生成 **{createdCount}** 条待确认 Issue 提案（另有 {reusedCount} 条复用已有 Issue）。请逐条点击 **Approve** 确认发布，或单独 **Reject / Revise**。")
-                : string.Create(CultureInfo.InvariantCulture,
-                    $"Prepared **{createdCount}** pending Issue proposal(s) from `{branch}` ({reusedCount} reused existing Issue). Review and click **Approve** individually for each Issue you want to publish.");
 
-            await AppendAsync(
+            await MaterializeIssueProposalsAsync(
                     claim,
                     context,
-                    Message(
-                        "Issue Author",
-                        summary,
-                        result.RunId,
-                        modeId: ChatModeId.AuditBranch,
-                        runtime: result.Runtime,
-                        modelId: result.ModelId,
-                        reasoningEffort: result.ReasoningEffort,
-                        tokenUsage: result.TokenUsage,
-                        sessionId: result.SessionId,
-                        profileDirectory: result.ProfileDirectory),
+                    owner,
+                    authorEvidence,
+                    scopeInput,
+                    items,
+                    run,
+                    ChatModeId.AuditBranch,
+                    (createdCount, reusedCount) => isChinese
+                        ? string.Create(CultureInfo.InvariantCulture,
+                            $"已基于 `{branch}` 生成 **{createdCount}** 条待确认 Issue 提案（另有 {reusedCount} 条复用已有 Issue）。请逐条点击 **Approve** 确认发布，或单独 **Reject / Revise**。")
+                        : string.Create(CultureInfo.InvariantCulture,
+                            $"Prepared **{createdCount}** pending Issue proposal(s) from `{branch}` ({reusedCount} reused existing Issue). Review and click **Approve** individually for each Issue you want to publish."),
+                    verifyStrictExistingIssue: false,
                     cancellationToken)
                 .ConfigureAwait(false);
             draftPersisted = true;
-            return AgentSessionRef.TryCreate(result, evidence.Project.Directory);
+            return AgentSessionRef.TryCreate(run, evidence.Project.Directory);
         }
         finally
         {
             if (!draftPersisted)
             {
-                await ArchiveIfUnpersistedAsync(result, persistedSessions, evidence.Project.Directory)
+                await ArchiveIfUnpersistedAsync(run, persistedSessions, evidence.Project.Directory)
                     .ConfigureAwait(false);
             }
         }
@@ -435,40 +388,72 @@ internal sealed partial class ChatService
     private static bool TryResolveQuestionSelection(
         BranchAuditPlan plan,
         string? customText,
-        out IReadOnlyList<BranchAuditCandidate> selected)
+        out IReadOnlyList<BranchAuditCandidate> selected,
+        out string? designGuidance)
     {
         selected = Array.Empty<BranchAuditCandidate>();
+        designGuidance = null;
         if (string.IsNullOrWhiteSpace(customText))
         {
             return false;
         }
 
-        var tokens = SplitSelectionTokens(customText);
-        if (tokens.Length == 0)
+        var lines = customText.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 0)
         {
             return false;
         }
 
         var resolved = new List<BranchAuditCandidate>();
-        foreach (var token in tokens)
+        var guidanceLines = new List<string>();
+        foreach (var rawLine in lines)
         {
-            var match = AuditSelectionToken().Match(token);
-            if (!match.Success)
+            var isQuestionAnswerLine = rawLine.StartsWith("- ", StringComparison.Ordinal);
+            var candidateLine = rawLine;
+            if (isQuestionAnswerLine)
             {
-                return false;
+                var separator = rawLine.IndexOf(": ", StringComparison.Ordinal);
+                if (separator > 2 && separator < rawLine.Length - 2)
+                {
+                    var candidateBody = rawLine[(separator + 2)..].Trim();
+                    if (AuditSelectionToken().IsMatch(candidateBody))
+                    {
+                        candidateLine = candidateBody;
+                    }
+                    else
+                    {
+                        guidanceLines.Add(rawLine);
+                        continue;
+                    }
+                }
             }
 
-            var key = match.Groups[1].Value;
-            var candidate = plan.Candidates.FirstOrDefault(item =>
-                string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
-            if (candidate is null)
+            foreach (var part in AuditSelectionSplitRegex().Split(candidateLine))
             {
-                return false;
-            }
+                var trimmed = part.Trim();
+                if (string.IsNullOrEmpty(trimmed))
+                {
+                    continue;
+                }
 
-            if (!resolved.Contains(candidate))
-            {
-                resolved.Add(candidate);
+                var match = AuditSelectionToken().Match(trimmed);
+                if (!match.Success)
+                {
+                    return false;
+                }
+
+                var key = match.Groups[1].Value;
+                var candidate = plan.Candidates.FirstOrDefault(item =>
+                    string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+                if (candidate is null)
+                {
+                    return false;
+                }
+
+                if (!resolved.Contains(candidate))
+                {
+                    resolved.Add(candidate);
+                }
             }
         }
 
@@ -478,40 +463,8 @@ internal sealed partial class ChatService
         }
 
         selected = resolved;
+        designGuidance = guidanceLines.Count > 0 ? string.Join('\n', guidanceLines) : null;
         return true;
-    }
-
-    private static string[] SplitSelectionTokens(string customText)
-    {
-        var lines = customText.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var tokens = new List<string>();
-        foreach (var rawLine in lines)
-        {
-            var line = rawLine;
-            if (line.StartsWith("- ", StringComparison.Ordinal))
-            {
-                var separator = line.IndexOf(": ", StringComparison.Ordinal);
-                if (separator > 2 && separator < line.Length - 2)
-                {
-                    var candidateBody = line[(separator + 2)..].Trim();
-                    if (AuditSelectionToken().IsMatch(candidateBody))
-                    {
-                        line = candidateBody;
-                    }
-                }
-            }
-
-            foreach (var part in AuditSelectionSplitRegex().Split(line))
-            {
-                var trimmed = part.Trim();
-                if (!string.IsNullOrEmpty(trimmed))
-                {
-                    tokens.Add(trimmed);
-                }
-            }
-        }
-
-        return [.. tokens,];
     }
 
     [GeneratedRegex(@"^(A[1-9][0-9]*):\s+.+$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]

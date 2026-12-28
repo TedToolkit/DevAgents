@@ -82,7 +82,15 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
         ArgumentNullException.ThrowIfNull(item);
         _rawMarkdown = item.Decision.Markdown;
         HeaderTitle.Text = item.Decision.Title;
-        HeaderSubtitle.Text = $"{item.Status} · {item.Version} · {item.Destination}";
+        HeaderSubtitle.Text = item.HasMilestone
+            ? $"{item.Status} · {item.Version} · {item.Milestone} · {item.Destination}"
+            : $"{item.Status} · {item.Version} · {item.Destination}";
+        if (item.HasLabels)
+        {
+            DecisionLabelsList.ItemsSource = item.Labels;
+            DecisionLabelsList.IsVisible = true;
+        }
+
         ReaderMarkdownView.Markdown = _rawMarkdown;
 
         DecisionIcon.IsVisible = true;

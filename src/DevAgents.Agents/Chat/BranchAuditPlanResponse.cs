@@ -18,4 +18,6 @@ internal sealed class BranchAuditPlanResponse
     public IReadOnlyList<string>? SelectedKeys { get; set; }
 
     public string? FollowUpQuestion { get; set; }
+
+    public IReadOnlyList<ChatReplyQuestionResponse>? ClarifyingQuestions { get; set; }
 }

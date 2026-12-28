@@ -76,7 +76,9 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Delivery?.Prompt),
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Other?.Prompt),
             ReadBranchOverrides(document.Branches),
-            ReadDeliveryArtifacts(document.DeliveryArtifacts));
+            ReadDeliveryArtifacts(document.DeliveryArtifacts),
+            document.Categories?.Issues?.Patterns ?? [],
+            ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Issues?.Prompt));
     }
 
     /// <inheritdoc/>
@@ -99,7 +101,8 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
                 new(configuration.Architecture, ProjectContextMapBuilder.NormalizePrompt(configuration.ArchitecturePrompt)),
                 new(configuration.Testing, ProjectContextMapBuilder.NormalizePrompt(configuration.TestingPrompt)),
                 new(configuration.Delivery, ProjectContextMapBuilder.NormalizePrompt(configuration.DeliveryPrompt)),
-                new(configuration.Other, ProjectContextMapBuilder.NormalizePrompt(configuration.OtherPrompt))),
+                new(configuration.Other, ProjectContextMapBuilder.NormalizePrompt(configuration.OtherPrompt)),
+                new(configuration.Issues ?? [], ProjectContextMapBuilder.NormalizePrompt(configuration.IssuesPrompt))),
             ProjectContextMapBuilder.NormalizePrompt(configuration.VerificationPrompt),
             branchesDoc,
             BuildDeliveryArtifactsDocument(configuration.DeliveryArtifacts, nameof(configuration)));
@@ -193,6 +196,7 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
         AddCategoryOverride(result, ProjectContextCategory.Testing, categories.Testing);
         AddCategoryOverride(result, ProjectContextCategory.Delivery, categories.Delivery);
         AddCategoryOverride(result, ProjectContextCategory.Other, categories.Other);
+        AddCategoryOverride(result, ProjectContextCategory.Issues, categories.Issues);
         return result;
     }
 
@@ -234,10 +238,11 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
         var testing = EntryFor(categories, ProjectContextCategory.Testing);
         var delivery = EntryFor(categories, ProjectContextCategory.Delivery);
         var other = EntryFor(categories, ProjectContextCategory.Other);
+        var issues = EntryFor(categories, ProjectContextCategory.Issues);
         return product is null && principles is null && architecture is null
-            && testing is null && delivery is null && other is null
+            && testing is null && delivery is null && other is null && issues is null
             ? null
-            : new(product, principles, architecture, testing, delivery, other);
+            : new(product, principles, architecture, testing, delivery, other, issues);
     }
 
     private static string? NormalizeAndValidateScriptPath(string? value, string paramName)

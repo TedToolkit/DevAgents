@@ -389,6 +389,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.YourAnswer"] = Localization.Chat.YourAnswer,
             ["Loc.Chat.YourDecision"] = Localization.Chat.YourDecision,
             ["Loc.Chat.PendingInteractionPlaceholder"] = Localization.Chat.PendingInteractionPlaceholder,
+            ["Loc.Chat.OpenIssueInApp"] = Localization.Chat.OpenIssueInApp,
             ["Loc.Chat.CopyMessage"] = Localization.Chat.CopyMessage,
             ["Loc.Chat.CopiedMessage"] = Localization.Chat.CopiedMessage,
             ["Loc.Chat.SendMessageTip"] = DesktopShortcuts.FormatTooltip(

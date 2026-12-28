@@ -94,6 +94,18 @@ internal sealed partial class ChatService
         string? customText, ChatProposal? prior, string? targetBranch, IReadOnlyList<ChatImage>? images,
         CancellationToken cancellationToken)
     {
+        if (prior?.Decision.Kind == ChatDecisionKind.PublishIssue)
+        {
+            await PrepareIssueAsync(claim, context, owner, prior, cancellationToken, targetBranch).ConfigureAwait(false);
+            return;
+        }
+
+        if (prior?.Decision.Kind == ChatDecisionKind.ReviseTask)
+        {
+            await PrepareTaskAsync(claim, context, owner, prior, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         switch (mode)
         {
             case ChatModeId.RecentDigest:
@@ -132,7 +144,7 @@ internal sealed partial class ChatService
 
             case ChatModeId.DraftIssue:
             case ChatModeId.FollowUpIssue:
-                await PrepareIssueAsync(claim, context, owner, prior, cancellationToken).ConfigureAwait(false);
+                await PrepareIssueAsync(claim, context, owner, prior, cancellationToken, targetBranch).ConfigureAwait(false);
                 break;
 
             case ChatModeId.ReviseTask:
