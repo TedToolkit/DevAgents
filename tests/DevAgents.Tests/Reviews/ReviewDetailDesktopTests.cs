@@ -1,0 +1,209 @@
+// -----------------------------------------------------------------------
+// <copyright file="ReviewDetailDesktopTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Views;
+
+namespace DevAgents.Tests;
+
+internal sealed class ReviewDetailDesktopTests
+{
+    [Test]
+    public async Task ReviewDetailTabsShowDiffTreeInlineAnnotationsJumpToDiffStaleWarningAndReReviewAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var pr = new NativePullRequest(
+            401, 21, "PR with diff and AI review", "Detailed **markdown** body",
+            new("https://github.com/owner/repo/pull/21"), "open",
+            "feat/review-ui", "development", "sha-new", false,
+            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+        fixture.PullRequests = [pr,];
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectId = fixture.Service.State.Projects.Single().Registration.Identity;
+
+        var stubService = new StubReviewWorkflowService(projectId, pr);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var browser = new WorkspaceBrowserViewModel(fixture.Service, reviewWorkflow: stubService);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = browser.MonitorAsync(cancellation.Token);
+            var view = new WorkspaceBrowserView() { DataContext = browser, };
+            var window = new Window() { Content = view, Width = 1280, Height = 800, };
+            window.Show();
+            try
+            {
+                browser.ShowApplicationHomeCommand.Execute(null);
+                browser.SelectedProjectTab = DevAgents.Desktop.Models.ProjectTabIndex.REVIEWS;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                await browser.OpenScopeReviewAsync(browser.VisibleObservedReviews.Single()).ConfigureAwait(true);
+                await Task.Delay(50).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                var detailView = view.GetVisualDescendants().OfType<ReviewDetailView>().Single();
+                var tabs = detailView.FindControl<TabControl>("ReviewDetailTabs")!;
+                await Assert.That(tabs.ItemCount).IsEqualTo(3);
+
+                // New commits since r1 banner is visible because initial state r1 has sha-old while PR has sha-new
+                await Assert.That(browser.ReviewDetail.HasNewCommitsSinceLatestRound).IsTrue();
+
+                // Switch to Changes tab -> lazy loads snapshot & builds file tree + inline annotations
+                browser.ReviewDetail.SelectedTabIndex = 1;
+                await Task.Delay(60).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                var diffViewer = detailView.FindControl<CodeDiffViewer>("ReviewDiffViewer")!;
+                await Assert.That(diffViewer.ShowFileTree).IsTrue();
+                await Assert.That(browser.ReviewDetail.DiffFiles.Count).IsEqualTo(1);
+                await Assert.That(browser.ReviewDetail.DiffFiles[0].FindingCount).IsEqualTo(1);
+                await Assert.That(browser.ReviewDetail.DiffFiles[0].OpenThreadCount).IsEqualTo(1);
+                await Assert.That(browser.ReviewDetail.FileTreeItems.Any(i => i.IsFile && i.Name == "Sample.cs")).IsTrue();
+
+                // Switch to Review tab and test Jump-to-Diff
+                browser.ReviewDetail.SelectedTabIndex = 2;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                await Assert.That(browser.ReviewDetail.TriageFindings.Count).IsEqualTo(1);
+                await Assert.That(browser.ReviewDetail.TriageThreads.Count).IsEqualTo(1);
+
+                browser.ReviewDetail.JumpToFindingInDiffCommand.Execute(browser.ReviewDetail.TriageFindings[0]);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.ReviewDetail.SelectedTabIndex).IsEqualTo(1);
+                await Assert.That(browser.ReviewDetail.SelectedTreeFilePath).IsEqualTo("src/Sample.cs");
+
+                // Stale-head warning on publish
+                browser.ReviewDetail.SelectedTabIndex = 2;
+                await browser.ReviewDetail.PublishReviewCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.ReviewDetail.IsStaleHeadWarningVisible).IsTrue();
+
+                // One-click Re-review creates r2
+                await browser.ReviewDetail.ReReviewCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.ReviewDetail.Rounds.Count).IsEqualTo(2);
+                await Assert.That(browser.ReviewDetail.SelectedRound?.RoundNumber).IsEqualTo(2);
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                try
+                {
+                    await monitor.ConfigureAwait(true);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected on shutdown.
+                }
+
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private sealed class StubReviewWorkflowService : IReviewWorkflowService
+    {
+        private readonly ReviewSnapshot _snapshot;
+
+        private ReviewWorkspaceState _state;
+
+        public StubReviewWorkflowService(RepositoryIdentity project, NativePullRequest pr)
+        {
+            const string patch = """
+                @@ -1,2 +1,3 @@
+                 line1
+                +line2
+                 line3
+                """;
+            var files = new ReviewDiffFile[] { new("src/Sample.cs", TaskDeliveryDiffFileStatus.Modified, 1, 0, false, false, patch), };
+            var thread = new ReviewNativeThread(
+                "th-1", ReviewThreadState.Open, "src/Sample.cs", ReviewDiffSide.Right, 2, 2,
+                new(7, "owner"), [new("c1", new(7, "owner"), "Thread body", DateTimeOffset.UtcNow),],
+                IsAuthoredByCurrentUser: true);
+
+            _snapshot = new(pr.Number, "base-0", "sha-new", DateTimeOffset.UtcNow, files, [thread,], "Stub");
+
+            var finding = new ReviewFinding(
+                "f-1", ReviewFindingSeverity.Warning, "src/Sample.cs", ReviewDiffSide.Right, 2, 2,
+                "Check line 2", "Body text", null, "fp-1", IsSelected: true);
+            var eval = new ReviewThreadEvaluation("th-1", ReviewThreadEvaluationStatus.Addressed, "Addressed in line 2", true);
+            var r1 = new ReviewRound(
+                1, "base-0", "sha-old", ReviewRoundStage.Triage, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+                "AI summary", "AI summary", ReviewVerdict.Comment, [finding,], [eval,], [thread,],
+                [files[0].ToEntry(),]);
+
+            _state = new(project, pr.Id, pr.Number, pr.Url, 1, "sha-new", [r1,]);
+        }
+
+        public Task<ReviewWorkspaceState> ReadStateAsync(
+            RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(_state);
+        }
+
+        public Task<ReviewSnapshot> LoadDiffSnapshotAsync(
+            RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(_snapshot);
+        }
+
+        public Task<(ReviewWorkspaceState State, ReviewSnapshot Snapshot, ReviewRound Round)> SyncSnapshotRoundAsync(
+            RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken)
+        {
+            var r2 = new ReviewRound(
+                2, "base-0", "sha-new", ReviewRoundStage.Synced, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+                "", "", ReviewVerdict.Comment, [], [], _snapshot.Threads, [_snapshot.Files[0].ToEntry(),]);
+            _state = _state with
+            {
+                LatestObservedHeadSha = "sha-new",
+                Rounds = [.. _state.Rounds, r2,],
+            };
+            return Task.FromResult((_state, _snapshot, r2));
+        }
+
+        public Task<ReviewWorkspaceState> RunAiReviewAsync(
+            RepositoryIdentity project, NativePullRequest pullRequest, int roundNumber, CancellationToken cancellationToken)
+        {
+            var updatedRounds = _state.Rounds.Select(r => r.RoundNumber == roundNumber
+                ? r with { Stage = ReviewRoundStage.Triage, AiSummary = "Re-reviewed", TriageSummary = "Re-reviewed", }
+                : r).ToArray();
+            _state = _state with { Rounds = updatedRounds, };
+            return Task.FromResult(_state);
+        }
+
+        public Task<ReviewWorkspaceState> SaveTriageAsync(
+            RepositoryIdentity project, NativePullRequest pullRequest, ReviewTriageUpdate update, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(_state);
+        }
+
+        public Task<ReviewPublishResult> PublishAndResolveAsync(
+            RepositoryIdentity project, NativePullRequest pullRequest, ReviewPublishRequest request, CancellationToken cancellationToken)
+        {
+            var round = _state.Rounds.Single(r => r.RoundNumber == request.RoundNumber);
+            if (!request.AllowForceWhenHeadChanged)
+            {
+                return Task.FromResult(new ReviewPublishResult(false, true, "sha-new", round, "Remote head changed."));
+            }
+
+            return Task.FromResult(new ReviewPublishResult(true, false, "sha-new", round, "Published."));
+        }
+    }
+}
