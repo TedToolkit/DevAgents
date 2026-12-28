@@ -93,6 +93,24 @@ internal sealed class IssueSynchronizationTests
     }
 
     [Test]
+    public async Task QueuedSelectionRefreshAfterWorkspaceDisposalDoesNotAccessTheProviderAsync()
+    {
+        Func<Task> refresh;
+        int reads;
+        var fixture = new WorkspaceFixture();
+        using (fixture)
+        {
+            var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+            var service = fixture.Service;
+            reads = fixture.Reads;
+            refresh = () => service.RefreshIfDueAsync(identity, CancellationToken.None);
+        }
+
+        await refresh().ConfigureAwait(false);
+        await Assert.That(fixture.Reads).IsEqualTo(reads);
+    }
+
+    [Test]
     public async Task SelectionRefreshReusesFreshDataAndCoalescesDueReadsAsync()
     {
         using var fixture = new WorkspaceFixture();

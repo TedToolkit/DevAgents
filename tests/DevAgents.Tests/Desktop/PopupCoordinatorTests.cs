@@ -168,6 +168,36 @@ internal sealed class PopupCoordinatorTests
     }
 
     [Test]
+    public async Task DelayedTooltipOpeningChecksTheCurrentHostAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var target = new Button() { Content = "Settings", };
+            ToolTip.SetTip(target, "Open settings");
+            var window = new Window() { Width = 360, Height = 240, Content = target, };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var active = new CancelRoutedEventArgs(ToolTip.ToolTipOpeningEvent, target);
+                target.RaiseEvent(active);
+                await Assert.That(active.Cancel).IsFalse();
+
+                window.Content = null;
+                var delayed = new CancelRoutedEventArgs(ToolTip.ToolTipOpeningEvent, target);
+                target.RaiseEvent(delayed);
+                await Assert.That(delayed.Cancel).IsTrue();
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task NestedDropdownRetainsItsParentAndBothDismissOutsideAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
