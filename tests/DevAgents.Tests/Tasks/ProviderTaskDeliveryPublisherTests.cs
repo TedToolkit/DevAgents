@@ -8,6 +8,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
@@ -141,7 +142,7 @@ internal sealed class ProviderTaskDeliveryPublisherTests
         var result = await publisher.MarkPullRequestReadyAsync(
             new(stored.Identity, 7, stored.Title, stored.Body), "fixture", CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result.IsDraft).IsFalse();
-        await server.AssertWritesAsync().ConfigureAwait(false);
+        await server.AssertWritesAsync(alreadyReady: true).ConfigureAwait(false);
     }
 
     [Test]
@@ -156,7 +157,7 @@ internal sealed class ProviderTaskDeliveryPublisherTests
         await Assert.That(() => publisher.MarkPullRequestReadyAsync(
             new(stored.Identity, 7, stored.Title, stored.Body), "fixture", CancellationToken.None))
             .Throws<InvalidOperationException>();
-        await server.AssertWritesAsync().ConfigureAwait(false);
+        await server.AssertWritesAsync(promoted: true).ConfigureAwait(false);
     }
 
     [Test]
@@ -288,7 +289,7 @@ internal sealed class ProviderTaskDeliveryPublisherTests
             await Assert.That(Writes).IsEmpty();
         }
 
-        public async Task AssertWritesAsync(bool created = false, bool promoted = false)
+        public async Task AssertWritesAsync(bool created = false, bool promoted = false, bool alreadyReady = false)
         {
             if (Project.Provider == RepositoryPlatform.GitHub)
             {
@@ -308,8 +309,10 @@ internal sealed class ProviderTaskDeliveryPublisherTests
                 await Assert.That(Writes[0]).StartsWith(created
                     ? "POST /team/api/v4/projects/15/merge_requests "
                     : "PUT /team/api/v4/projects/15/merge_requests/7 ");
-                await Assert.That(Writes[0]).Contains("assignee_id");
-                await Assert.That(Writes[0]).Contains("99");
+                using var payload = JsonDocument.Parse(Writes[0].Split(' ', 3)[2]);
+                var title = promoted || alreadyReady ? "Title" : "Draft: Title";
+                await Assert.That(payload.RootElement.GetProperty("title").GetString()).IsEqualTo(title);
+                await Assert.That(payload.RootElement.GetProperty("assignee_id").GetInt64()).IsEqualTo(99L);
             }
 
             Writes.Clear();

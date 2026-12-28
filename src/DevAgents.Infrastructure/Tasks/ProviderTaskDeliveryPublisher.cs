@@ -21,37 +21,38 @@ public sealed partial class ProviderTaskDeliveryPublisher(IOptions<ProviderClien
 {
     private readonly ProviderClientOptions _options = providerOptions?.Value ?? new();
 
-    public async Task<TaskDraftPullRequestResult> EnsureDraftPullRequestAsync(
+    public Task<TaskDraftPullRequestResult> EnsureDraftPullRequestAsync(
         TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var identity = request.Identity;
-        ValidateIdentity(identity);
-        return identity.Project.Provider switch
-        {
-            RepositoryPlatform.GitHub => await EnsureGitHubDraftPrAsync(request, token, cancellationToken).ConfigureAwait(false),
-            RepositoryPlatform.GitLab => await EnsureGitLabDraftMrAsync(request, token, cancellationToken).ConfigureAwait(false),
-            _ => throw new NotSupportedException($"Unsupported platform {identity.Project.Provider}."),
-        };
+        return PublishAsync(request, markReady: false, token, cancellationToken);
     }
 
-    public async Task<TaskDraftPullRequestResult> MarkPullRequestReadyAsync(
+    public Task<TaskDraftPullRequestResult> MarkPullRequestReadyAsync(
         TaskPullRequestReadyRequest request, string token, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var draft = new TaskDraftPullRequestRequest(
+            request.Identity, request.Title, request.Body, request.PullRequestNumber, request.AssignToSelf);
+        return PublishAsync(draft, markReady: true, token, cancellationToken);
+    }
+
+    private async Task<TaskDraftPullRequestResult> PublishAsync(
+        TaskDraftPullRequestRequest request, bool markReady, string token, CancellationToken cancellationToken)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
-
-        var identity = request.Identity;
-        ValidateIdentity(identity);
-        return identity.Project.Provider switch
+        ValidateIdentity(request.Identity);
+        if (markReady && request.ExistingPullRequestNumber is not > 0)
         {
-            RepositoryPlatform.GitHub => await MarkGitHubPrReadyAsync(request, token, cancellationToken).ConfigureAwait(false),
-            RepositoryPlatform.GitLab => await MarkGitLabMrReadyAsync(request, token, cancellationToken).ConfigureAwait(false),
-            _ => throw new NotSupportedException($"Unsupported platform {identity.Project.Provider}."),
+            throw Conflict("Marking a proposal ready requires a stored number.");
+        }
+
+        return request.Identity.Project.Provider switch
+        {
+            RepositoryPlatform.GitHub => await PublishGitHubAsync(request, markReady, token, cancellationToken).ConfigureAwait(false),
+            RepositoryPlatform.GitLab => await PublishGitLabAsync(request, markReady, token, cancellationToken).ConfigureAwait(false),
+            _ => throw new NotSupportedException($"Unsupported platform {request.Identity.Project.Provider}."),
         };
     }
 
