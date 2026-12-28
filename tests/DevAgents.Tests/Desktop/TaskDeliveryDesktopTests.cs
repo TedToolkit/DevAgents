@@ -14,6 +14,8 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
+using Material.Icons;
+
 namespace DevAgents.Tests;
 
 internal sealed class TaskDeliveryDesktopTests
@@ -38,6 +40,8 @@ internal sealed class TaskDeliveryDesktopTests
             TaskDeliveryMode.DirectCommit,
             LastCommitSha: "abc1234",
             BaseCommitSha: "def5678",
+            DeliveryPhase: TaskDeliveryPhases.MERGED,
+            StatusMessage: "Delivered cleanly.",
             Artifacts: artifact,
             DiffFilesChanged: 1,
             DiffInsertions: 10,
@@ -82,6 +86,14 @@ internal sealed class TaskDeliveryDesktopTests
 
         vm.Bind(overview, DeliveryDetailLevel.Summary, resetDetailMode: true);
         await Assert.That(vm.IsSummaryMode).IsTrue();
+        await Assert.That(vm.IsPhaseMerged).IsTrue();
+        await Assert.That(vm.DeliveryPhaseIcon).IsEqualTo(MaterialIconKind.SourceMerge);
+        await Assert.That(vm.HasStatusMessage).IsTrue();
+        await Assert.That(vm.HasTakeaway).IsFalse();
+        await Assert.That(vm.HasSummaryDiffStat).IsTrue();
+        await Assert.That(vm.SummaryDiffFilesText).IsEqualTo("1 file(s)");
+        await Assert.That(vm.SummaryDiffInsertionsText).IsEqualTo("+10");
+        await Assert.That(vm.SummaryDiffDeletionsText).IsEqualTo("-2");
         await Assert.That(vm.HasArtifacts).IsTrue();
         await Assert.That(vm.HasWorkflowStages).IsTrue();
         await Assert.That(vm.WorkflowStages.Count).IsEqualTo(2);

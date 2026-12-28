@@ -38,6 +38,7 @@
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="CornerRadius" Value="4" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.diffFileToggle:pointerover">
             <Setter Property="Opacity" Value="0.85" />
@@ -46,12 +47,14 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Arrow" />
         </Style>
         <Style Selector="ListBox.diffFileList > ListBoxItem, ListBox.diffLines > ListBoxItem">
             <Setter Property="Padding" Value="0" />
             <Setter Property="Margin" Value="0" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Arrow" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -64,6 +67,39 @@
                                       VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
                 </ControlTemplate>
             </Setter>
+        </Style>
+        <Style Selector="Border.deliveryPhaseBadge">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="9,2" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Border.deliveryPhaseBadge.merged">
+            <Setter Property="Background" Value="{DynamicResource DeliveryMergedSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DeliveryMergedBorderBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource DeliveryMergedTextBrush}" />
+        </Style>
+        <Style Selector="Border.deliveryPhaseBadge.success">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateSuccessSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateSuccessBorderBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusSuccessBrush}" />
+        </Style>
+        <Style Selector="Border.deliveryPhaseBadge.warning">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateWarningSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateWarningBorderBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusWarningBrush}" />
+        </Style>
+        <Style Selector="Border.deliveryPhaseBadge.danger">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateDangerSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateDangerBorderBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusDangerBrush}" />
+        </Style>
+        <Style Selector="Border.deliveryPhaseBadge.info">
+            <Setter Property="Background" Value="{DynamicResource ActivityStateInfoSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateInfoBorderBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusInfoBrush}" />
         </Style>
         <Style Selector="Border.diffFileCard">
             <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
@@ -121,9 +157,19 @@
                                     <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOverview}" Classes="section"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
-                                <Border Classes="metaBadge" Padding="7,2" VerticalAlignment="Center"
+                                <Border Classes="deliveryPhaseBadge" VerticalAlignment="Center"
+                                        Classes.merged="{Binding Delivery.IsPhaseMerged}"
+                                        Classes.success="{Binding Delivery.IsPhaseSuccess}"
+                                        Classes.warning="{Binding Delivery.IsPhaseWarning}"
+                                        Classes.danger="{Binding Delivery.IsPhaseDanger}"
+                                        Classes.info="{Binding Delivery.IsPhaseInfo}"
                                         IsVisible="{Binding DeliveryPhaseText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                    <TextBlock Text="{Binding DeliveryPhaseText}" FontSize="11.5" FontWeight="SemiBold" />
+                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <icons:MaterialIcon Kind="{Binding Delivery.DeliveryPhaseIcon}" Width="13" Height="13"
+                                                            VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding DeliveryPhaseText}" FontSize="11.5" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
                                 </Border>
                             </WrapPanel>
                             <Button Grid.Column="1" Classes="breadcrumb" Padding="8,4"
@@ -140,10 +186,10 @@
                             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="9">
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryStatus}" Classes="muted"
                                            VerticalAlignment="Center"
-                                           IsVisible="{Binding SelectedTaskDelivery.StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedTaskDelivery.StatusMessage}"
+                                           IsVisible="{Binding Delivery.HasStatusMessage}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Delivery.StatusMessageText}"
                                            TextWrapping="Wrap" VerticalAlignment="Center"
-                                           IsVisible="{Binding SelectedTaskDelivery.StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                           IsVisible="{Binding Delivery.HasStatusMessage}" />
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryBranch}" Classes="muted"
                                            VerticalAlignment="Center" />
@@ -267,9 +313,27 @@
                                            VerticalAlignment="Center" />
                                 <WrapPanel Grid.Row="4" Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding DeliveryTotalDurationText}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                    <Border Classes="metaBadge" Padding="7,2" IsVisible="{Binding Delivery.HasDiffStat}">
-                                        <TextBlock Text="{Binding Delivery.DiffStatText}" FontSize="11.5" FontWeight="SemiBold" />
-                                    </Border>
+                                    <Button Classes="breadcrumb" Padding="0"
+                                            Command="{Binding Delivery.SelectCodeDiffModeCommand}"
+                                            IsVisible="{Binding Delivery.HasSummaryDiffStat}"
+                                            ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryCodeDiff}">
+                                        <Border Classes="metaBadge" Padding="8,2">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Delivery.SummaryDiffFilesText}" Classes="muted"
+                                                           FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Delivery.SummaryDiffInsertionsText}"
+                                                           Foreground="{DynamicResource StatusSuccessBrush}"
+                                                           FontFamily="Cascadia Mono, Consolas, monospace"
+                                                           FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                           IsVisible="{Binding Delivery.HasSummaryInsertions}" />
+                                                <TextBlock Text="{Binding Delivery.SummaryDiffDeletionsText}"
+                                                           Foreground="{DynamicResource StatusDangerBrush}"
+                                                           FontFamily="Cascadia Mono, Consolas, monospace"
+                                                           FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                           IsVisible="{Binding Delivery.HasSummaryDeletions}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Button>
                                 </WrapPanel>
 
                                 <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTakeaway}" Classes="muted"

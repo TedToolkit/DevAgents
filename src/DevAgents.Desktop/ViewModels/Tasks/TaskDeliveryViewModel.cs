@@ -18,6 +18,8 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
+using Material.Icons;
+
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskDeliveryViewModel : ObservableObject
@@ -188,6 +190,93 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPhaseMerged), nameof(IsPhaseSuccess), nameof(IsPhaseWarning),
+        nameof(IsPhaseDanger), nameof(IsPhaseInfo), nameof(DeliveryPhaseIcon))]
+    public partial string DeliveryPhase { get; set; } = "";
+
+    public bool IsPhaseMerged
+    {
+        get
+        {
+            return DeliveryPhase == TaskDeliveryPhases.MERGED;
+        }
+    }
+
+    public bool IsPhaseSuccess
+    {
+        get
+        {
+            return DeliveryPhase is TaskDeliveryPhases.READY_FOR_REVIEW
+                or TaskDeliveryPhases.DELIVERED_DIRECT
+                or TaskDeliveryPhases.DELIVERED_LOCAL
+                or TaskDeliveryPhases.COMPLETED_INVESTIGATION;
+        }
+    }
+
+    public bool IsPhaseWarning
+    {
+        get
+        {
+            return DeliveryPhase is TaskDeliveryPhases.WAITING_FOR_CHECKS
+                or TaskDeliveryPhases.CONFLICT_REWORK
+                or TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED;
+        }
+    }
+
+    public bool IsPhaseDanger
+    {
+        get
+        {
+            return DeliveryPhase is TaskDeliveryPhases.CLOSED_UNMERGED
+                or TaskDeliveryPhases.MERGE_BLOCKED;
+        }
+    }
+
+    public bool IsPhaseInfo
+    {
+        get
+        {
+            return DeliveryPhase is TaskDeliveryPhases.QUEUED_FOR_INTEGRATION
+                or TaskDeliveryPhases.INTEGRATING;
+        }
+    }
+
+    public MaterialIconKind DeliveryPhaseIcon
+    {
+        get
+        {
+            return DeliveryPhase switch
+            {
+                TaskDeliveryPhases.MERGED => MaterialIconKind.SourceMerge,
+                TaskDeliveryPhases.DELIVERED_DIRECT
+                    or TaskDeliveryPhases.DELIVERED_LOCAL
+                    or TaskDeliveryPhases.COMPLETED_INVESTIGATION => MaterialIconKind.CheckCircleOutline,
+                TaskDeliveryPhases.READY_FOR_REVIEW => MaterialIconKind.SourcePull,
+                TaskDeliveryPhases.WAITING_FOR_CHECKS
+                    or TaskDeliveryPhases.CONFLICT_REWORK
+                    or TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED => MaterialIconKind.AlertCircleOutline,
+                TaskDeliveryPhases.CLOSED_UNMERGED
+                    or TaskDeliveryPhases.MERGE_BLOCKED => MaterialIconKind.CloseCircleOutline,
+                TaskDeliveryPhases.QUEUED_FOR_INTEGRATION
+                    or TaskDeliveryPhases.INTEGRATING => MaterialIconKind.Refresh,
+                _ => MaterialIconKind.SourcePull,
+            };
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusMessage))]
+    public partial string StatusMessageText { get; set; } = "";
+
+    public bool HasStatusMessage
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(StatusMessageText);
+        }
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTakeaway))]
     public partial string TakeawayText { get; set; } = "";
 
@@ -200,14 +289,38 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDiffStat))]
-    public partial string DiffStatText { get; set; } = "";
+    [NotifyPropertyChangedFor(nameof(HasSummaryDiffStat))]
+    public partial string SummaryDiffFilesText { get; set; } = "";
 
-    public bool HasDiffStat
+    public bool HasSummaryDiffStat
     {
         get
         {
-            return !string.IsNullOrWhiteSpace(DiffStatText);
+            return !string.IsNullOrWhiteSpace(SummaryDiffFilesText);
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSummaryInsertions))]
+    public partial string SummaryDiffInsertionsText { get; set; } = "";
+
+    public bool HasSummaryInsertions
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(SummaryDiffInsertionsText);
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSummaryDeletions))]
+    public partial string SummaryDiffDeletionsText { get; set; } = "";
+
+    public bool HasSummaryDeletions
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(SummaryDiffDeletionsText);
         }
     }
 
@@ -385,26 +498,32 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
             CancelDiffLoading();
             _loadedTaskId = null;
             _loadedCommitSha = null;
+            DeliveryPhase = "";
             ResetLinks();
+            StatusMessageText = "";
             TakeawayText = "";
-            DiffStatText = "";
+            BindSummaryDiffStats(0, 0, 0);
             WorkflowStages = [];
             ResetArtifacts();
             ResetDiff();
             return;
         }
 
+        DeliveryPhase = delivery.DeliveryPhase ?? "";
         BindLinks(task, delivery);
         BindWorkflowStages(task);
 
-        TakeawayText = string.IsNullOrWhiteSpace(delivery.DeliveryTakeaway)
-            ? (delivery.StatusMessage ?? "")
-            : delivery.DeliveryTakeaway;
-
-        DiffStatText = delivery.DiffFilesChanged is > 0
-            ? string.Create(CultureInfo.InvariantCulture,
-                $"{delivery.DiffFilesChanged} file(s) · +{delivery.DiffInsertions ?? 0} / -{delivery.DiffDeletions ?? 0}")
+        StatusMessageText = delivery.StatusMessage?.Trim() ?? "";
+        var takeaway = delivery.DeliveryTakeaway?.Trim() ?? "";
+        TakeawayText = !string.IsNullOrEmpty(takeaway)
+            && !string.Equals(takeaway, StatusMessageText, StringComparison.OrdinalIgnoreCase)
+            ? takeaway
             : "";
+
+        BindSummaryDiffStats(
+            delivery.DiffFilesChanged ?? 0,
+            delivery.DiffInsertions ?? 0,
+            delivery.DiffDeletions ?? 0);
 
         BindArtifacts(delivery.Artifacts);
 
@@ -490,86 +609,37 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private static void JumpToDiffFile(TaskDeliveryDiffFileItem? item)
-    {
-        if (item is null)
-        {
-            return;
-        }
-
-        item.IsExpanded = true;
-    }
-
-    [RelayCommand]
     private Task LoadFullFileDiffAsync(TaskDeliveryDiffFileItem? item)
     {
         return item is null ? Task.CompletedTask : LoadFileDiffAsync(item, loadFull: true);
     }
 
     [RelayCommand]
-    private async Task MarkReviewedAsync()
+    private Task MarkReviewedAsync()
     {
-        if (_taskService is null || IsActionBusy || _getRoot() is not { } root
-            || _getProject()?.Registration.Identity is not { } project
-            || _getSelectedTask()?.Task is not { } task)
-        {
-            return;
-        }
-
-        IsActionBusy = true;
-        try
-        {
-            var updated = await _taskService.MarkDeliveryReviewedAsync(
-                root, _getProject()!.Registration.ProjectStateId, project, task.Id, CancellationToken.None)
-                .ConfigureAwait(true);
-            if (updated?.Delivery is not null)
-            {
-                BindArtifacts(updated.Delivery.Artifacts);
-            }
-
-            await _refreshTasksAsync().ConfigureAwait(true);
-        }
-        finally
-        {
-            IsActionBusy = false;
-        }
+        return RunArtifactActionAsync((service, root, stateId, project, taskId, token) =>
+            service.MarkDeliveryReviewedAsync(root, stateId, project, taskId, token));
     }
 
     [RelayCommand]
-    private async Task TogglePinAsync()
+    private Task TogglePinAsync()
     {
-        if (_taskService is null || IsActionBusy || _getRoot() is not { } root
-            || _getProject()?.Registration.Identity is not { } project
-            || _getSelectedTask()?.Task is not { } task)
-        {
-            return;
-        }
-
-        IsActionBusy = true;
-        try
-        {
-            var updated = await _taskService.SetDeliveryPinnedAsync(
-                root, _getProject()!.Registration.ProjectStateId, project, task.Id, !IsPinned, CancellationToken.None)
-                .ConfigureAwait(true);
-            if (updated?.Delivery is not null)
-            {
-                BindArtifacts(updated.Delivery.Artifacts);
-            }
-
-            await _refreshTasksAsync().ConfigureAwait(true);
-        }
-        finally
-        {
-            IsActionBusy = false;
-        }
+        var nextPinned = !IsPinned;
+        return RunArtifactActionAsync((service, root, stateId, project, taskId, token) =>
+            service.SetDeliveryPinnedAsync(root, stateId, project, taskId, nextPinned, token));
     }
 
     [RelayCommand]
-    private async Task CleanArtifactsAsync()
+    private Task CleanArtifactsAsync()
     {
-        if (_taskService is null || IsActionBusy || _getRoot() is not { } root
-            || _getProject()?.Registration.Identity is not { } project
-            || _getSelectedTask()?.Task is not { } task)
+        return RunArtifactActionAsync((service, root, stateId, project, taskId, token) =>
+            service.CleanDeliveryArtifactsAsync(root, stateId, project, taskId, token));
+    }
+
+    private async Task RunArtifactActionAsync(
+        Func<ITaskService, string, Guid, RepositoryIdentity, int, CancellationToken, Task<PreparedTask?>> action)
+    {
+        if (IsActionBusy || !TryGetActiveTaskContext(out var taskService, out var root, out var registration, out var task))
         {
             return;
         }
@@ -577,8 +647,8 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         IsActionBusy = true;
         try
         {
-            var updated = await _taskService.CleanDeliveryArtifactsAsync(
-                root, _getProject()!.Registration.ProjectStateId, project, task.Id, CancellationToken.None)
+            var updated = await action(
+                taskService, root, registration.ProjectStateId, registration.Identity, task.Id, CancellationToken.None)
                 .ConfigureAwait(true);
             if (updated?.Delivery is not null)
             {
@@ -854,11 +924,49 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         WorkflowStages = withAttempts.Length > 0 ? withAttempts : ordered;
     }
 
+    private void BindSummaryDiffStats(int filesChanged, int insertions, int deletions)
+    {
+        if (filesChanged <= 0)
+        {
+            SummaryDiffFilesText = "";
+            SummaryDiffInsertionsText = "";
+            SummaryDiffDeletionsText = "";
+            return;
+        }
+
+        SummaryDiffFilesText = string.Create(CultureInfo.InvariantCulture, $"{filesChanged} file(s)");
+        SummaryDiffInsertionsText = insertions > 0 ? string.Create(CultureInfo.InvariantCulture, $"+{insertions}") : "";
+        SummaryDiffDeletionsText = deletions > 0 ? string.Create(CultureInfo.InvariantCulture, $"-{deletions}") : "";
+    }
+
+    private bool TryGetActiveTaskContext(
+        out ITaskService taskService,
+        out string root,
+        out ProjectRegistration registration,
+        out PreparedTask task)
+    {
+        if (_taskService is { } service
+            && _getRoot() is { } rootDir
+            && _getProject()?.Registration is { } reg
+            && _getSelectedTask()?.Task is { } activeTask)
+        {
+            taskService = service;
+            root = rootDir;
+            registration = reg;
+            task = activeTask;
+            return true;
+        }
+
+        taskService = null!;
+        root = "";
+        registration = null!;
+        task = null!;
+        return false;
+    }
+
     private async Task LoadDiffSummaryAsync()
     {
-        if (_taskService is null || _getRoot() is not { } root
-            || _getProject()?.Registration is not { } registration
-            || _getSelectedTask()?.Task is not { } task)
+        if (!TryGetActiveTaskContext(out var taskService, out var root, out var registration, out var task))
         {
             return;
         }
@@ -880,7 +988,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
 
             var (summary, prepared) = await Task.Run(async () =>
             {
-                var diffSummary = await _taskService.ReadDeliveryDiffSummaryAsync(
+                var diffSummary = await taskService.ReadDeliveryDiffSummaryAsync(
                     root, registration.ProjectStateId, registration.Identity, task.Id, cts.Token)
                     .ConfigureAwait(false);
                 if (!diffSummary.IsAvailable)
@@ -934,10 +1042,9 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
             TotalDeletionsText = string.Create(CultureInfo.InvariantCulture, $"-{summary.TotalDeletions}");
             DiffSummaryFilesText = string.Create(CultureInfo.InvariantCulture,
                 $"{items.Length} {Localization.Tasks.DeliveryFilesChanged}");
-            if (string.IsNullOrWhiteSpace(DiffStatText) && items.Length > 0)
+            if (!HasSummaryDiffStat && items.Length > 0)
             {
-                DiffStatText = string.Create(CultureInfo.InvariantCulture,
-                    $"{items.Length} file(s) · +{summary.TotalInsertions} / -{summary.TotalDeletions}");
+                BindSummaryDiffStats(items.Length, summary.TotalInsertions, summary.TotalDeletions);
             }
 
             await PopulateFilteredDiffFilesAsync(items, generation, cts.Token).ConfigureAwait(true);
@@ -964,9 +1071,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
 
     private async Task LoadFileDiffAsync(TaskDeliveryDiffFileItem item, bool loadFull)
     {
-        if (_taskService is null || _getRoot() is not { } root
-            || _getProject()?.Registration is not { } registration
-            || _getSelectedTask()?.Task is not { } task)
+        if (!TryGetActiveTaskContext(out var taskService, out var root, out var registration, out var task))
         {
             return;
         }
@@ -981,7 +1086,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
                 await _fileDiffSemaphore.WaitAsync(token).ConfigureAwait(false);
                 try
                 {
-                    var fileDiff = await _taskService.ReadDeliveryFileDiffAsync(
+                    var fileDiff = await taskService.ReadDeliveryFileDiffAsync(
                         root, registration.ProjectStateId, registration.Identity, task.Id, item.Path, loadFull, token)
                         .ConfigureAwait(false);
                     IReadOnlyList<TaskDeliveryDiffLineItem> parsedLines = fileDiff.IsBinary
