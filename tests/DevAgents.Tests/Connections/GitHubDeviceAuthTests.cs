@@ -19,7 +19,7 @@ internal sealed class GitHubDeviceAuthTests
     [NotInParallel]
     public async Task DeviceFlowRequestsCodeHandlesPendingAndSlowDownAndReturnsTokenAsync()
     {
-        using var listener = LoopbackHttpListener.Start(out var address);
+        using var listener = LoopbackHttp.Start(out var address);
         var time = new RecordingTimeProvider(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.Zero));
         using var client = new GitHubDeviceAuthClient(
             new GitHubDeviceAuthOptions("test-client-id") { OAuthBaseUri = address, }, time);
@@ -74,7 +74,7 @@ internal sealed class GitHubDeviceAuthTests
     [NotInParallel]
     public async Task RefreshesAndRotatesDeviceAuthorizationWithoutUserInteractionAsync()
     {
-        using var listener = LoopbackHttpListener.Start(out var address);
+        using var listener = LoopbackHttp.Start(out var address);
         using var client = new GitHubDeviceAuthClient(new GitHubDeviceAuthOptions("test-client-id") { OAuthBaseUri = address, },
             TimeProvider.System);
 
@@ -108,7 +108,7 @@ internal sealed class GitHubDeviceAuthTests
             .Throws<InvalidOperationException>();
         await Assert.That(reported).IsFalse();
 
-        using var listener = LoopbackHttpListener.Start(out var address);
+        using var listener = LoopbackHttp.Start(out var address);
         using var client = new GitHubDeviceAuthClient(
             new GitHubDeviceAuthOptions("test-client-id") { OAuthBaseUri = address, }, TimeProvider.System);
         var operation = client.SignInAsync(
@@ -130,7 +130,7 @@ internal sealed class GitHubDeviceAuthTests
     [Arguments("device_flow_disabled", "not enabled")]
     public async Task DeviceFlowMapsDeniedExpiredAndDisabledErrorsWithoutLeakingDeviceCodeAsync(string error, string expectedMessage)
     {
-        using var listener = LoopbackHttpListener.Start(out var address);
+        using var listener = LoopbackHttp.Start(out var address);
         var time = new RecordingTimeProvider(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.Zero));
         using var client = new GitHubDeviceAuthClient(
             new GitHubDeviceAuthOptions("test-client-id") { OAuthBaseUri = address, }, time);

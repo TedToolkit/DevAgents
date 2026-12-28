@@ -733,7 +733,7 @@ internal sealed class WorkflowAndUiRegressionTests
             var view = new DevAgents.Desktop.Views.TaskWorkflowView();
             var composer = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.Border>(
                 view, "WorkflowNeedsInputComposer");
-            var inputBox = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.TextBox>(
+            var inputBox = Avalonia.Controls.NameScopeExtensions.Find<DevAgents.Desktop.Controls.MarkdownEditableField>(
                 view, "WorkflowNeedsInputBox");
             var sendButton = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.Button>(
                 view, "WorkflowNeedsInputSendButton");

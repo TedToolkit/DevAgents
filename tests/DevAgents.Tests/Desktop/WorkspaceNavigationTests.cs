@@ -1006,6 +1006,9 @@ internal sealed class WorkspaceNavigationTests
                 var point = new Point(25, window.Bounds.Height - 25);
                 window.MouseDown(point, MouseButton.Left);
                 window.MouseUp(point, MouseButton.Left);
+
+                // Leave the status bar before dismissing the overlay so its tooltip cannot outlive the test window.
+                window.MouseMove(new Point(1, 1));
                 var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
                 while (rename.IsAttachedToVisualTree() && rename.IsEffectivelyVisible && DateTimeOffset.UtcNow < deadline)
                 {
@@ -1432,6 +1435,7 @@ internal sealed class WorkspaceNavigationTests
                 window.MouseUp(new Point(updatedChatCenter.Value.X + 80, updatedChatCenter.Value.Y), MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(Math.Abs(chatPanel.Bounds.Width - 380)).IsLessThan(1);
+                window.MouseMove(new Point(1, 1));
                 var chatToggle = window.FindControl<Button>("ToggleChatButton")!;
                 var settingsButton = window.FindControl<Button>("ApplicationSettingsButton")!;
                 var titleGroup = window.FindControl<StackPanel>("TitleBarActions")!;

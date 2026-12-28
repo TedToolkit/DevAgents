@@ -23,7 +23,7 @@ internal sealed class GitHubReleaseFeedClientTests
         var payload = "hello-devagents-update"u8.ToArray();
         var expectedSha = Convert.ToHexStringLower(SHA256.HashData(payload));
 
-        using var cdnListener = LoopbackHttpListener.Start(out var cdn, includeLocalhost: true);
+        using var cdnListener = LoopbackHttp.Start(out var cdn, includeLocalhost: true);
         var cdnTask = Task.Run(async () =>
         {
             var context = await cdnListener.GetContextAsync().ConfigureAwait(false);
@@ -33,7 +33,7 @@ internal sealed class GitHubReleaseFeedClientTests
             context.Response.Close();
         });
 
-        using var apiListener = LoopbackHttpListener.Start(out var api, includeLocalhost: true);
+        using var apiListener = LoopbackHttp.Start(out var api, includeLocalhost: true);
         var apiTask = Task.Run(async () =>
         {
             for (var i = 0; i < 2; i++)
@@ -102,7 +102,7 @@ internal sealed class GitHubReleaseFeedClientTests
     [Test]
     public async Task ReportsHttpFailureWhenFeedReturnsErrorStatusAsync()
     {
-        using var listener = LoopbackHttpListener.Start(out var address);
+        using var listener = LoopbackHttp.Start(out var address);
         var serverTask = Task.Run(async () =>
         {
             var context = await listener.GetContextAsync().ConfigureAwait(false);

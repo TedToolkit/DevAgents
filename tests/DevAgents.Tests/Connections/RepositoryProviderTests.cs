@@ -112,7 +112,7 @@ internal sealed class RepositoryProviderTests
 
         public LocalServer()
         {
-            _listener = LoopbackHttpListener.Start(out var address);
+            _listener = LoopbackHttp.Start(out var address);
             Address = address;
         }
 

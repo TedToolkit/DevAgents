@@ -242,7 +242,7 @@ internal sealed class ProviderTaskDeliveryPublisherTests
 
         public ProviderServer(RepositoryPlatform provider)
         {
-            _listener = LoopbackHttpListener.Start(out _address);
+            _listener = LoopbackHttp.Start(out _address);
             Project = new(provider, provider == RepositoryPlatform.GitLab ? new Uri(_address, "team/api/v4/") : _address, 15);
             _loop = ServeAsync();
         }

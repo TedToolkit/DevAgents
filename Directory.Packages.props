@@ -19,6 +19,8 @@
     <PackageVersion Include="MailKit" Version="5.2.0" />
     <PackageVersion Include="NGitLab" Version="13.0.2" />
     <PackageVersion Include="Octokit" Version="14.0.0" />
+    <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+    <PackageVersion Include="System.Speech" Version="11.0.1" />
     <PackageVersion Include="SukiUI" Version="7.0.1" />
     <PackageVersion Include="TedToolkit.DependencyInjection" Version="2026.10.22" />
     <PackageVersion Include="TedToolkit.Localizations" Version="2026.11.11" />
