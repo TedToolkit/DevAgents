@@ -76,6 +76,7 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Delivery?.Prompt),
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Other?.Prompt),
             ReadBranchOverrides(document.Branches),
+            ReadDeliveryArtifacts(document.DeliveryArtifacts),
             document.Categories?.Issues?.Patterns ?? [],
             ProjectContextMapBuilder.NormalizePrompt(document.Categories?.Issues?.Prompt));
     }
@@ -103,7 +104,8 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
                 new(configuration.Other, ProjectContextMapBuilder.NormalizePrompt(configuration.OtherPrompt)),
                 new(configuration.Issues ?? [], ProjectContextMapBuilder.NormalizePrompt(configuration.IssuesPrompt))),
             ProjectContextMapBuilder.NormalizePrompt(configuration.VerificationPrompt),
-            branchesDoc);
+            branchesDoc,
+            BuildDeliveryArtifactsDocument(configuration.DeliveryArtifacts, nameof(configuration)));
         await ProjectStoragePaths.WriteAtomicAsync(path,
             (stream, token) => JsonSerializer.SerializeAsync(stream, document, ProjectSetupJsonContext.Default.ProjectSetupDocument,
                 token),
@@ -128,11 +130,14 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
             }
 
             var categoryOverrides = ReadCategoryOverrides(branchDoc.Categories);
+            var deliveryArtifacts = ReadDeliveryArtifacts(branchDoc.DeliveryArtifacts);
             var entry = new ProjectSetupBranchOverride(
                 branchDoc.Verification is not null,
                 NormalizeScriptPath(branchDoc.Verification?.Script),
                 ProjectContextMapBuilder.NormalizePrompt(branchDoc.Verification?.Prompt),
-                categoryOverrides.Count > 0 ? categoryOverrides : null);
+                categoryOverrides.Count > 0 ? categoryOverrides : null,
+                branchDoc.DeliveryArtifacts is not null,
+                deliveryArtifacts);
             if (!entry.IsEmpty)
             {
                 result[branchName.Trim()] = entry;
@@ -164,9 +169,12 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
                     ProjectContextMapBuilder.NormalizePrompt(branchOverride.VerificationPrompt))
                 : null;
             var categoriesDoc = BuildBranchCategoriesDocument(branchOverride.Categories);
-            if (verificationDoc is not null || categoriesDoc is not null)
+            var deliveryArtifactsDoc = branchOverride.OverrideDeliveryArtifacts
+                ? BuildDeliveryArtifactsDocument(branchOverride.DeliveryArtifacts, paramName) ?? new()
+                : null;
+            if (verificationDoc is not null || categoriesDoc is not null || deliveryArtifactsDoc is not null)
             {
-                result[branchName.Trim()] = new(verificationDoc, categoriesDoc);
+                result[branchName.Trim()] = new(verificationDoc, categoriesDoc, deliveryArtifactsDoc);
             }
         }
 
@@ -256,5 +264,53 @@ public sealed class RepositoryLocalProjectSetupStore : IProjectSetupStore
     private static string FilePath(string checkout)
     {
         return Path.Combine(ProjectStoragePaths.DirectoryFor(checkout), FILE_NAME);
+    }
+
+    private static ProjectDeliveryArtifactOptions? ReadDeliveryArtifacts(ProjectSetupDeliveryArtifactsDocument? document)
+    {
+        if (document is null)
+        {
+            return null;
+        }
+
+        var patterns = NormalizePatterns(document.IncludePatterns);
+        var command = string.IsNullOrWhiteSpace(document.PackagingCommand) ? null : document.PackagingCommand.Trim();
+        var maxMb = document.MaxSizeMegabytes is >= 1 and <= 10240
+            ? document.MaxSizeMegabytes
+            : ProjectDeliveryArtifactOptions.DEFAULT_MAX_SIZE_MEGABYTES;
+        return new(document.Enabled, patterns, command, maxMb);
+    }
+
+    private static ProjectSetupDeliveryArtifactsDocument? BuildDeliveryArtifactsDocument(
+        ProjectDeliveryArtifactOptions? options,
+        string paramName)
+    {
+        if (options is null)
+        {
+            return null;
+        }
+
+        if (options.MaxSizeMegabytes is < 1 or > 10240)
+        {
+            throw new ArgumentException("Delivery artifact max size must be between 1 and 10240 MB.", paramName);
+        }
+
+        var patterns = NormalizePatterns(options.IncludePatterns);
+        var command = string.IsNullOrWhiteSpace(options.PackagingCommand) ? null : options.PackagingCommand.Trim();
+        return new(options.Enabled, patterns.Length > 0 ? patterns : null, command, options.MaxSizeMegabytes);
+    }
+
+    private static string[] NormalizePatterns(IReadOnlyList<string>? patterns)
+    {
+        if (patterns is not { Count: > 0, })
+        {
+            return Array.Empty<string>();
+        }
+
+        return patterns
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(item => item.Trim().Replace('\\', '/'))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
     }
 }

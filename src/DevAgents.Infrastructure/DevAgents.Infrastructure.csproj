@@ -5,6 +5,7 @@
   <ItemGroup>
     <PackageReference Include="JKToolKit.CodexSDK" />
     <PackageReference Include="KeySharp" />
+    <PackageReference Include="MailKit" />
     <PackageReference Include="NGitLab" />
     <PackageReference Include="Octokit" />
     <PackageReference Include="TedToolkit.DependencyInjection" />

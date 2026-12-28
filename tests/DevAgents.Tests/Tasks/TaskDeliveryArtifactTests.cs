@@ -1,0 +1,314 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskDeliveryArtifactTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Tasks;
+
+namespace DevAgents.Tests;
+
+internal sealed class TaskDeliveryArtifactTests
+{
+    [Test]
+    public async Task StageCollectsVerificationOutputsAndGlobsAndReplacesOnReworkAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var clock = new MutableTimeProvider(new(2026, 12, 28, 8, 0, 0, TimeSpan.Zero));
+        var store = new FileTaskDeliveryArtifactStore(clock);
+
+        var worktree = Path.Combine(fixture.Checkout, ".devagents", "worktrees", "wt-task-1");
+        var publishDir = Path.Combine(worktree, "artifacts", "publish");
+        var verifyTempDir = Path.Combine(fixture.Checkout, ".devagents", "deliveries", "tmp-task-1");
+        Directory.CreateDirectory(publishDir);
+        Directory.CreateDirectory(verifyTempDir);
+
+        await File.WriteAllBytesAsync(Path.Combine(publishDir, "app.exe"), new byte[1024]).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(verifyTempDir, "tests.trx"), "<TestRun />").ConfigureAwait(false);
+
+        var options = new ProjectDeliveryArtifactOptions(
+            Enabled: true,
+            IncludePatterns: ["artifacts/publish/**",],
+            MaxSizeMegabytes: 10);
+
+        var staged = await store.StageAsync(
+            fixture.Checkout,
+            taskId: 1,
+            options,
+            worktree,
+            verifyTempDir,
+            baseCommitSha: null,
+            candidateCommitSha: null,
+            retentionHours: 24,
+            CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(staged).IsNotNull();
+        await Assert.That(staged!.FileCount).IsEqualTo(2);
+        await Assert.That(staged.TotalSizeBytes).IsGreaterThan(1024L);
+        await Assert.That(staged.IsCleaned).IsFalse();
+        await Assert.That(staged.ExpiresAt).IsEqualTo(clock.GetUtcNow().AddHours(24));
+        await Assert.That(staged.Entries!.Any(e => e.Category == TaskDeliveryArtifactCategory.CompiledOutput)).IsTrue();
+        await Assert.That(staged.Entries!.Any(e => e.Category == TaskDeliveryArtifactCategory.VerificationReport)).IsTrue();
+
+        // Simulate rework: old file removed from worktree, new file produced; TTL resets.
+        File.Delete(Path.Combine(publishDir, "app.exe"));
+        await File.WriteAllBytesAsync(Path.Combine(publishDir, "app-v2.zip"), new byte[2048]).ConfigureAwait(false);
+        clock.Advance(TimeSpan.FromHours(10));
+
+        var restaged = await store.StageAsync(
+            fixture.Checkout,
+            taskId: 1,
+            options,
+            worktree,
+            verificationArtifactsDir: null,
+            baseCommitSha: null,
+            candidateCommitSha: null,
+            retentionHours: 24,
+            CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(restaged).IsNotNull();
+        await Assert.That(restaged!.FileCount).IsEqualTo(1);
+        await Assert.That(restaged.TotalSizeBytes).IsEqualTo(2048L);
+        await Assert.That(restaged.ExpiresAt).IsEqualTo(clock.GetUtcNow().AddHours(24));
+        await Assert.That(File.Exists(Path.Combine(restaged.StorageDirectory, "artifacts", "publish", "app.exe"))).IsFalse();
+    }
+
+    [Test]
+    public async Task EnforcesPerTaskSizeCapWithDiagnosticWarningAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var store = new FileTaskDeliveryArtifactStore(TimeProvider.System);
+        var worktree = Path.Combine(fixture.Checkout, "wt");
+        var outDir = Path.Combine(worktree, "out");
+        Directory.CreateDirectory(outDir);
+
+        // 2 MB > 1 MB cap
+        await File.WriteAllBytesAsync(Path.Combine(outDir, "large.zip"), new byte[2 * 1024 * 1024]).ConfigureAwait(false);
+
+        var staged = await store.StageAsync(
+            fixture.Checkout,
+            taskId: 2,
+            new ProjectDeliveryArtifactOptions(Enabled: true, IncludePatterns: ["out/**",], MaxSizeMegabytes: 1),
+            worktree,
+            verificationArtifactsDir: null,
+            baseCommitSha: null,
+            candidateCommitSha: null,
+            retentionHours: 24,
+            CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(staged).IsNotNull();
+        await Assert.That(staged!.FileCount).IsEqualTo(0);
+        await Assert.That(staged.StagingWarning).IsNotNull();
+        await Assert.That(staged.StagingWarning!).Contains("size cap");
+    }
+
+    [Test]
+    public async Task SweepEnforcesReviewedTtlPinnedAndLruQuotaWithLockedFileResilienceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var clock = new MutableTimeProvider(new(2026, 12, 28, 0, 0, 0, TimeSpan.Zero));
+        var store = new FileTaskDeliveryArtifactStore(clock);
+
+        static PreparedTask MakeTask(int id, TaskDeliveryArtifactSummary summary)
+        {
+            var def = new TaskDefinition(1, "Title", "Development", "Obj", "Ctx", [], [], [], "development", "", [], [], "");
+            var del = new TaskDeliveryRecord($"b-{id}", $"wt-{id}", TaskDeliveryMode.DirectCommit, Artifacts: summary);
+            return new(id, [def,], Delivery: del);
+        }
+
+        async Task<TaskDeliveryArtifactSummary> StageOneAsync(int id, int sizeBytes, DateTimeOffset? reviewedAt = null, bool pinned = false)
+        {
+            var src = Path.Combine(fixture.Checkout, $"src-{id}");
+            Directory.CreateDirectory(src);
+            await File.WriteAllBytesAsync(Path.Combine(src, $"pkg-{id}.zip"), new byte[sizeBytes]).ConfigureAwait(false);
+            var summary = await store.StageAsync(
+                fixture.Checkout, id, null, src, src, null, null, retentionHours: 24, CancellationToken.None)
+                .ConfigureAwait(false);
+            return summary! with { ReviewedAt = reviewedAt, IsPinned = pinned, };
+        }
+
+        // Task 10: reviewed, should clean immediately when CleanImmediately is set
+        var s10 = await StageOneAsync(10, 600_000, reviewedAt: clock.GetUtcNow()).ConfigureAwait(false);
+
+        // Task 11: pinned, must survive both TTL and LRU quota
+        var s11 = await StageOneAsync(11, 800_000, pinned: true).ConfigureAwait(false);
+
+        // Task 12: unreviewed, 700 KB
+        var s12 = await StageOneAsync(12, 700_000).ConfigureAwait(false);
+
+        // Task 13: unreviewed, 700 KB (staged slightly later -> newer than 12)
+        clock.Advance(TimeSpan.FromMinutes(10));
+        var s13 = await StageOneAsync(13, 700_000).ConfigureAwait(false);
+
+        // Lock Task 10's file to verify Windows-like locked file resilience
+        TaskDeliveryArtifactSummary task10AfterFirstSweep;
+        var lockedPath = Path.Combine(s10.StorageDirectory, "pkg-10.zip");
+        var lockStream = new FileStream(lockedPath, FileMode.Open, FileAccess.Read, FileShare.None);
+        await using (lockStream.ConfigureAwait(false))
+        {
+            var firstSweep = await store.SweepAsync(
+                fixture.Checkout,
+                [MakeTask(10, s10), MakeTask(11, s11), MakeTask(12, s12), MakeTask(13, s13),],
+                retentionHours: 24,
+                DeliveryReviewCleanupAction.CleanImmediately,
+                quotaMegabytes: 1, // 1 MB quota -> 12 (700KB) + 13 (700KB) = 1.4MB > 1MB -> 12 evicted
+                CancellationToken.None).ConfigureAwait(false);
+
+            task10AfterFirstSweep = firstSweep[10];
+            if (OperatingSystem.IsWindows())
+            {
+                await Assert.That(task10AfterFirstSweep.IsCleaned).IsFalse();
+                await Assert.That(task10AfterFirstSweep.StagingWarning).IsNotNull();
+            }
+            else
+            {
+                await Assert.That(task10AfterFirstSweep.IsCleaned).IsTrue();
+                await Assert.That(task10AfterFirstSweep.CleanupReason).IsEqualTo(TaskDeliveryArtifactCleanupReason.Reviewed);
+            }
+
+            await Assert.That(firstSweep.ContainsKey(11)).IsFalse();
+            await Assert.That(firstSweep[12].IsCleaned).IsTrue();
+            await Assert.That(firstSweep[12].CleanupReason).IsEqualTo(TaskDeliveryArtifactCleanupReason.QuotaExceeded);
+            await Assert.That(firstSweep.ContainsKey(13)).IsFalse();
+        }
+
+        // Release lock and advance past 24h -> Task 10 (on Windows) and 13 clean, Task 11 remains pinned
+        clock.Advance(TimeSpan.FromHours(25));
+        var secondSweep = await store.SweepAsync(
+            fixture.Checkout,
+            [MakeTask(10, task10AfterFirstSweep), MakeTask(11, s11), MakeTask(13, s13),],
+            retentionHours: 24,
+            DeliveryReviewCleanupAction.CleanImmediately,
+            quotaMegabytes: 1,
+            CancellationToken.None).ConfigureAwait(false);
+
+        if (OperatingSystem.IsWindows())
+        {
+            await Assert.That(secondSweep[10].IsCleaned).IsTrue();
+            await Assert.That(secondSweep[10].CleanupReason).IsEqualTo(TaskDeliveryArtifactCleanupReason.Reviewed);
+        }
+
+        await Assert.That(secondSweep[13].IsCleaned).IsTrue();
+        await Assert.That(secondSweep[13].CleanupReason).IsEqualTo(TaskDeliveryArtifactCleanupReason.Expired);
+        await Assert.That(secondSweep.ContainsKey(11)).IsFalse();
+    }
+
+    [Test]
+    public async Task LegacyTaskDeliveryRecordWithoutNewFieldsDeserializesCleanlyAsync()
+    {
+        const string legacyJson = """
+            {
+              "schemaVersion": 3,
+              "workspaceId": "00000000-0000-0000-0000-000000000001",
+              "project": {
+                "provider": "GitHub",
+                "apiBaseUri": "https://github.com/",
+                "repositoryId": 1
+              },
+              "revision": 1,
+              "preparations": [],
+              "inventories": [],
+              "issueSnapshots": [],
+              "tasks": [
+                {
+                  "id": 1,
+                  "revisions": [
+                    {
+                      "revision": 1,
+                      "title": "Legacy",
+                      "kind": "Development",
+                      "objective": "Obj",
+                      "context": "Ctx",
+                      "scope": [],
+                      "constraints": [],
+                      "acceptanceCriteria": [],
+                      "targetBranch": "development",
+                      "deliverable": "",
+                      "sources": [],
+                      "prerequisites": [],
+                      "planningRevision": ""
+                    }
+                  ],
+                  "delivery": {
+                    "branchName": "feat/legacy",
+                    "worktreePath": "C:/wt",
+                    "mode": "PullRequest",
+                    "isDraft": false,
+                    "state": "merged",
+                    "lastCommitSha": "abc1234",
+                    "totalDurationSeconds": 12.5
+                  }
+                }
+              ]
+            }
+            """;
+
+        var data = JsonSerializer.Deserialize(legacyJson, TaskProjectJsonContext.Default.TaskProjectData);
+        await Assert.That(data).IsNotNull();
+        await Assert.That(data!.Tasks[0].Delivery).IsNotNull();
+        await Assert.That(data.Tasks[0].Delivery!.Artifacts).IsNull();
+        await Assert.That(data.Tasks[0].Delivery!.DiffFilesChanged).IsNull();
+    }
+
+    [Test]
+    public async Task DeliveryScopeSettingsInheritAndValidateAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        var workspaceScope = new WorkspaceSettingsScope(fixture.Root);
+        await fixture.Service.UpdateScopeSettingsAsync(
+            workspaceScope,
+            new WorkspaceScopeOverrides(
+                DefaultDeliveryDetailLevel: DeliveryDetailLevel.Details,
+                DeliveryArtifactRetentionHours: 48,
+                DeliveryReviewCleanupAction: DeliveryReviewCleanupAction.CleanAfterDelay,
+                DeliveryArtifactQuotaMegabytes: 4096),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var projectScope = new WorkspaceSettingsScope(
+            fixture.Root,
+            project.Provider,
+            RepositoryIdentity.ServerLabel(project.Provider, project.ApiBaseUri),
+            "TedToolkit",
+            projectStateId,
+            project);
+        var inherited = await fixture.Service.ReadScopeSettingsAsync(projectScope, CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(inherited.Effective.DefaultDeliveryDetailLevel).IsEqualTo(DeliveryDetailLevel.Details);
+        await Assert.That(inherited.Effective.DeliveryArtifactRetentionHours).IsEqualTo(48);
+        await Assert.That(inherited.Effective.DeliveryReviewCleanupAction).IsEqualTo(DeliveryReviewCleanupAction.CleanAfterDelay);
+        await Assert.That(inherited.Effective.DeliveryArtifactQuotaMegabytes).IsEqualTo(4096);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.UpdateScopeSettingsAsync(
+            workspaceScope,
+            new WorkspaceScopeOverrides(DeliveryArtifactRetentionHours: -1),
+            CancellationToken.None));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.UpdateScopeSettingsAsync(
+            workspaceScope,
+            new WorkspaceScopeOverrides(DeliveryArtifactQuotaMegabytes: -5),
+            CancellationToken.None));
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset initial) : TimeProvider
+    {
+        private DateTimeOffset _now = initial;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            return _now;
+        }
+
+        public void Advance(in TimeSpan delta)
+        {
+            _now += delta;
+        }
+    }
+}

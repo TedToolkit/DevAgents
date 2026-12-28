@@ -20,4 +20,6 @@ internal enum RuntimeSettingsSection
     Agents = 4,
 
     Connections = 5,
+
+    Notifications = 6,
 }

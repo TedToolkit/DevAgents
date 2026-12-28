@@ -243,6 +243,12 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             startInfo.Environment[variable] = "";
         }
 
+        if (!string.IsNullOrWhiteSpace(request.DeliveryArtifactsDirectory))
+        {
+            Directory.CreateDirectory(request.DeliveryArtifactsDirectory);
+            startInfo.Environment["DEVAGENTS_DELIVERY_ARTIFACTS_DIR"] = request.DeliveryArtifactsDirectory;
+        }
+
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Could not start `{fileName}` for verification.");
         var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);

@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
+using System.Globalization;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -77,12 +78,12 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DefaultBranchUrl), nameof(SelectedSetupBranchUrl), nameof(CanInheritSetup),
-        nameof(CanEditVerification), nameof(SetupBranchInheritanceHint))]
+        nameof(CanEditVerification), nameof(CanEditDeliveryArtifacts), nameof(SetupBranchInheritanceHint))]
     public partial string DefaultBranchName { get; set; } = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedSetupBranchUrl), nameof(CanInheritSetup), nameof(CanEditVerification),
-        nameof(SetupBranchInheritanceHint))]
+        nameof(CanEditDeliveryArtifacts), nameof(SetupBranchInheritanceHint))]
     public partial string SelectedSetupBranch { get; set; } = "";
 
     [ObservableProperty]
@@ -126,6 +127,31 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
             return !CanInheritSetup || !IsVerificationInherited;
         }
     }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditDeliveryArtifacts))]
+    public partial bool IsDeliveryArtifactsInherited { get; set; } = true;
+
+    public bool CanEditDeliveryArtifacts
+    {
+        get
+        {
+            return !CanInheritSetup || !IsDeliveryArtifactsInherited;
+        }
+    }
+
+    [ObservableProperty]
+    public partial bool DeliveryArtifactsEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial string DeliveryArtifactIncludePatterns { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string DeliveryArtifactPackagingCommand { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string DeliveryArtifactMaxSizeMegabytes { get; set; } =
+        ProjectDeliveryArtifactOptions.DEFAULT_MAX_SIZE_MEGABYTES.ToString(CultureInfo.InvariantCulture);
 
     public string SetupBranchInheritanceHint
     {
@@ -462,11 +488,22 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
                 }
 
                 IsVerificationInherited = !canInherit || branchOverride?.OverrideVerification != true;
+                IsDeliveryArtifactsInherited = !canInherit || branchOverride?.OverrideDeliveryArtifacts != true;
 
                 var resolvedConfig = fullConfig.ResolveForBranch(activeBranch, defaultBranch);
                 VerificationScriptPath = resolvedConfig.VerificationScript ?? "";
                 VerificationPrompt = resolvedConfig.VerificationPrompt
                     ?.Replace("\n", Environment.NewLine, StringComparison.Ordinal) ?? "";
+
+                var artifacts = resolvedConfig.DeliveryArtifacts;
+                DeliveryArtifactsEnabled = artifacts?.Enabled == true;
+                DeliveryArtifactIncludePatterns = artifacts?.IncludePatterns is { Count: > 0, } patterns
+                    ? string.Join(Environment.NewLine, patterns)
+                    : "";
+                DeliveryArtifactPackagingCommand = artifacts?.PackagingCommand ?? "";
+                DeliveryArtifactMaxSizeMegabytes = (artifacts?.MaxSizeMegabytes
+                    ?? ProjectDeliveryArtifactOptions.DEFAULT_MAX_SIZE_MEGABYTES)
+                    .ToString(CultureInfo.InvariantCulture);
 
                 foreach (var category in SetupCategories)
                 {
@@ -586,6 +623,71 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
         }
     }
 
+    [RelayCommand]
+    private void ToggleDeliveryArtifactsInheritance()
+    {
+        if (!CanInheritSetup)
+        {
+            return;
+        }
+
+        IsDeliveryArtifactsInherited = !IsDeliveryArtifactsInherited;
+        if (IsDeliveryArtifactsInherited)
+        {
+            _applyingSetup = true;
+            try
+            {
+                var artifacts = _fullSetupConfiguration.DeliveryArtifacts;
+                DeliveryArtifactsEnabled = artifacts?.Enabled == true;
+                DeliveryArtifactIncludePatterns = artifacts?.IncludePatterns is { Count: > 0, } patterns
+                    ? string.Join(Environment.NewLine, patterns)
+                    : "";
+                DeliveryArtifactPackagingCommand = artifacts?.PackagingCommand ?? "";
+                DeliveryArtifactMaxSizeMegabytes = (artifacts?.MaxSizeMegabytes
+                    ?? ProjectDeliveryArtifactOptions.DEFAULT_MAX_SIZE_MEGABYTES)
+                    .ToString(CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                _applyingSetup = false;
+            }
+        }
+
+        CommitSetupImmediately();
+    }
+
+    partial void OnDeliveryArtifactsEnabledChanged(bool value)
+    {
+        if (!_applyingSetup)
+        {
+            CommitSetupImmediately();
+        }
+    }
+
+    partial void OnDeliveryArtifactIncludePatternsChanged(string value)
+    {
+        if (!_applyingSetup)
+        {
+            ScheduleSetupSave();
+        }
+    }
+
+    partial void OnDeliveryArtifactPackagingCommandChanged(string value)
+    {
+        if (!_applyingSetup)
+        {
+            ScheduleSetupSave();
+        }
+    }
+
+    partial void OnDeliveryArtifactMaxSizeMegabytesChanged(string value)
+    {
+        if (!_applyingSetup)
+        {
+            ScheduleSetupSave();
+        }
+    }
+
     private void CommitSetupImmediately()
     {
         if (_getSelectedProject() is null)
@@ -664,6 +766,7 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
         var verificationPrompt = string.IsNullOrWhiteSpace(VerificationPrompt)
             ? null
             : VerificationPrompt.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        var deliveryArtifacts = BuildDeliveryArtifactsOptions();
 
         if (!CanInheritSetup)
         {
@@ -684,6 +787,7 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
                 byCategory[ProjectContextCategory.Delivery].GetPrompt(),
                 byCategory[ProjectContextCategory.Other].GetPrompt(),
                 _fullSetupConfiguration.BranchOverrides,
+                deliveryArtifacts,
                 byCategory[ProjectContextCategory.Issues].GetLines(),
                 byCategory[ProjectContextCategory.Issues].GetPrompt());
         }
@@ -705,7 +809,9 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
             !IsVerificationInherited,
             !IsVerificationInherited ? script : null,
             !IsVerificationInherited ? verificationPrompt : null,
-            categoryOverrides.Count > 0 ? categoryOverrides : null);
+            categoryOverrides.Count > 0 ? categoryOverrides : null,
+            !IsDeliveryArtifactsInherited,
+            !IsDeliveryArtifactsInherited ? deliveryArtifacts : null);
         if (branchOverride.IsEmpty)
         {
             overrides.Remove(SelectedSetupBranch);
@@ -719,6 +825,23 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
         {
             BranchOverrides = overrides.Count > 0 ? overrides : null,
         };
+    }
+
+    private ProjectDeliveryArtifactOptions BuildDeliveryArtifactsOptions()
+    {
+        var patterns = (DeliveryArtifactIncludePatterns ?? "")
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => !string.IsNullOrWhiteSpace(line))
+            .ToArray();
+        var command = string.IsNullOrWhiteSpace(DeliveryArtifactPackagingCommand)
+            ? null
+            : DeliveryArtifactPackagingCommand.Trim();
+        var maxMb = int.TryParse(DeliveryArtifactMaxSizeMegabytes, CultureInfo.InvariantCulture, out var parsed)
+            && parsed is >= 1 and <= 10240
+            ? parsed
+            : ProjectDeliveryArtifactOptions.DEFAULT_MAX_SIZE_MEGABYTES;
+        return new(DeliveryArtifactsEnabled, patterns, command, maxMb);
     }
 
     private static bool AreSetupObservationsEquivalent(ProjectSetupObservation? left, ProjectSetupObservation? right)
