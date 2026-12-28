@@ -7,6 +7,8 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -111,6 +113,33 @@ internal sealed class DesktopUsageRingTests
                 await Assert.That(codexRing.SecondaryPercent).IsEqualTo(40.0);
                 await Assert.That(codexRing.IsConnected).IsTrue();
 
+                var popup = (WorkspaceFlyout)usageButton.Flyout!;
+                var content = (Control)popup.Content!;
+                var previousCheck = model.CheckConnectionCommand.ExecutionTask;
+                var cached = model.UsagePopupSections;
+                popup.ShowAt(usageButton);
+                window.UpdateLayout();
+                await Assert.That(popup.IsOpen).IsTrue();
+                await Assert.That(content.IsEffectivelyVisible).IsTrue();
+                await Assert.That(ReferenceEquals(model.UsagePopupSections, cached)).IsTrue();
+                await Assert.That(ReferenceEquals(model.CheckConnectionCommand.ExecutionTask, previousCheck)).IsTrue();
+                var card = content.GetVisualDescendants().OfType<Border>().First(item => item.Classes.Contains("statusPopupCard"));
+                popup.Hide();
+                await Assert.That(content.IsEffectivelyVisible).IsFalse();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(ReferenceEquals(model.CheckConnectionCommand.ExecutionTask, previousCheck)).IsTrue();
+
+                var point = codexRing.TranslatePoint(new Point(10, 10), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                window.UpdateLayout();
+                await Assert.That(card.IsEffectivelyVisible).IsTrue();
+                await Assert.That(popup.IsOpen).IsTrue();
+                var outside = statusGrid.TranslatePoint(new Point(statusGrid.Bounds.Width / 2, 4), window)!.Value;
+                window.MouseDown(outside, MouseButton.Left);
+                window.MouseUp(outside, MouseButton.Left);
+                await Assert.That(popup.IsOpen).IsFalse();
+
                 // Verify UsageRing renders cleanly in single, split, stale, exhausted, and disconnected states.
                 var probeRing = new UsageRing()
                 {
@@ -155,7 +184,9 @@ internal sealed class DesktopUsageRingTests
 
             // Fresh observation within 15s cooldown does not re-trigger inspection.
             var freshNow = RuntimeFixture.ObservedAt.AddSeconds(5);
+            var cached = model.UsagePopupSections;
             await Assert.That(model.TryRefreshUsageOnPopupOpen(freshNow)).IsFalse();
+            await Assert.That(ReferenceEquals(model.UsagePopupSections, cached)).IsTrue();
             await Assert.That(fixture.InspectCalls).IsEqualTo(baselineCalls);
 
             // Stale observation (>= 15s) triggers a refresh, then immediate reopen is throttled.
@@ -400,7 +431,9 @@ internal sealed class DesktopUsageRingTests
         await Assert.That(geminiMultiIndicators.Count).IsEqualTo(2);
         await Assert.That(geminiMultiIndicators[0].Runtime).IsEqualTo(RuntimeKind.Gemini);
         await Assert.That(geminiMultiIndicators[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
-        await Assert.That(geminiMultiIndicators[1].Runtime).IsEqualTo(RuntimeKind.ClaudeCode);
+        await Assert.That(geminiMultiIndicators[1].Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(geminiMultiIndicators[1].Pool).IsEqualTo(RuntimeQuotaPool.ClaudeAndGpt);
+        await Assert.That(geminiMultiIndicators[1].Tooltip).Contains("Gemini · Claude / GPT");
         await Assert.That(geminiMultiIndicators[1].State).IsEqualTo(UsageIndicatorState.Normal);
 
         var geminiCreditsPopup = RuntimeUsagePresenter.BuildPopupSections([geminiMultiPoolCredits,], now, allowCreditsOverage: true);
@@ -410,7 +443,8 @@ internal sealed class DesktopUsageRingTests
         await Assert.That(geminiCreditsPopup[0].Groups[0].BrandRuntime).IsEqualTo(RuntimeKind.Gemini);
         await Assert.That(geminiCreditsPopup[0].Groups[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
         await Assert.That(geminiCreditsPopup[0].Groups[0].HasStatusBadge).IsTrue();
-        await Assert.That(geminiCreditsPopup[0].Groups[1].BrandRuntime).IsEqualTo(RuntimeKind.ClaudeCode);
+        await Assert.That(geminiCreditsPopup[0].Groups[1].BrandRuntime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(geminiCreditsPopup[0].Groups[1].Pool).IsEqualTo(RuntimeQuotaPool.ClaudeAndGpt);
         await Assert.That(geminiCreditsPopup[0].Groups[1].State).IsEqualTo(UsageIndicatorState.Normal);
         await Assert.That(geminiCreditsPopup[0].Groups[1].HasStatusBadge).IsTrue();
         await Assert.That(geminiCreditsPopup[0].Credits).IsNotNull();

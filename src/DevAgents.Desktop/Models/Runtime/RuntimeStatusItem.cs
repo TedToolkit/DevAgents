@@ -19,7 +19,9 @@ internal sealed record RuntimeStatusItem(
     Guid? ProfileId = null,
     bool IsLoading = false,
     UsageIndicatorState State = UsageIndicatorState.Normal,
-    string? Tooltip = null)
+    string? Tooltip = null,
+    bool IsPreferred = false,
+    RuntimeQuotaPool Pool = RuntimeQuotaPool.Default)
 {
     public double LogoOpacity
     {

@@ -9,6 +9,14 @@ namespace DevAgents.Desktop.Models;
 
 internal sealed record RuntimeStatusGroup(IReadOnlyList<RuntimeStatusItem> Rings)
 {
+    public bool IsPreferred
+    {
+        get
+        {
+            return Rings.Any(item => item.IsPreferred);
+        }
+    }
+
     public bool IsMultiRing
     {
         get

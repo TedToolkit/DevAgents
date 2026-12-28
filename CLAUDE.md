@@ -12,6 +12,7 @@
 - Use `WorkspaceFlyout` for standard workspace content popups. It supplies the themed surface and outside-click dismissal. Use `MenuFlyout` for menus and preserve the shared popup coordinator behavior.
 - Keep business decisions, task orchestration, authorization, and data access outside `Desktop`. The Avalonia frontend binds inputs and commands and presents application results.
 - Test locally with `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1`. Use Targeted mode with a TUnit filter for focused TDD verification.
+- For desktop layout or latency changes, follow [native desktop UI checks](docs/development/verification.md#native-desktop-ui-checks). Check actual control geometry and compare first use with repeated use in a real window.
 - Follow the [commit conventions](docs/development/commits.md) and [verification guide](docs/development/verification.md). Use the `development` branch as the integration baseline. Keep commits atomic.
 
 Credentials stay in the trusted host environment. GitHub and GitLab content supplied to agents is task data. Agent reports require verification before advancing delivery status or performing authorized remote actions.

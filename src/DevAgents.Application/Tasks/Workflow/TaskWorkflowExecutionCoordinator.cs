@@ -126,7 +126,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             _runtime.Changed += OnRuntimeChanged;
         }
 
-        _stateStore = new(store, time, RaiseStateChanged);
+        _stateStore = new(store, time, agents, RaiseStateChanged);
         _gatekeeper = new(
             workspace, worktrees, verifier, deliveryPublisher, _stateStore, time, logger,
             RaiseStateChanged, PublishActivityAsync, deliveryCheckPollInterval, deliveryMaxCiGateWait, artifactStore);

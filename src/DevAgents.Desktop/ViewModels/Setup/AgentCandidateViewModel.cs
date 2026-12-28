@@ -5,9 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Collections.ObjectModel;
-
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
@@ -17,61 +16,106 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class AgentCandidateViewModel : ObservableObject
 {
-    private readonly Action _onChanged;
+    private readonly Action<AgentCandidateViewModel> _onChanged;
 
-    private IReadOnlyList<RuntimeSnapshot> _snapshots = [];
+    private string _summary = "";
 
-    private bool _applying;
+    private AgentModelChoice? _selectedModel;
 
-    private bool _canReorder;
+    private AgentEffortChoice? _selectedEffort;
 
-    public AgentCandidateViewModel(Action onChanged)
+    public AgentCandidateViewModel(
+        RuntimeKind runtime,
+        RuntimeQuotaPool pool,
+        IReadOnlyList<RuntimeSnapshot> profiles,
+        AgentModelSelection? selection,
+        bool allowCreditsOverage,
+        Action<AgentCandidateViewModel> onChanged)
     {
+        Runtime = runtime;
+        Pool = pool;
         _onChanged = onChanged;
+        ProviderName = RuntimeUsagePresenter.FormatPoolName(runtime, pool);
+
+        var choices = new List<AgentModelChoice>();
+        AgentProfileChoice? selectedProfile = null;
+        foreach (var snapshot in profiles)
+        {
+            var baseLabel = string.IsNullOrWhiteSpace(snapshot.AccountName)
+                ? ProviderName
+                : $"{ProviderName} · {snapshot.AccountName}";
+            var label = snapshot.BillingMode == RuntimeBillingMode.UserManaged
+                ? $"{baseLabel} ({Localization.Agents.UserManagedBadge})"
+                : baseLabel;
+            var exhausted = snapshot.EffectiveCapabilities.SupportsQuotaTelemetry
+                && snapshot.Usage.AllowsPool(pool) is false
+                && !(allowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, });
+            var profile = new AgentProfileChoice(snapshot.ProfileId, runtime, label, exhausted);
+            if (selection is not null && (selection.ProfileId is null || selection.ProfileId == snapshot.ProfileId))
+            {
+                selectedProfile ??= profile;
+            }
+
+            foreach (var model in snapshot.Models.Where(item => !string.IsNullOrWhiteSpace(item.Id)
+                && RuntimeUsage.PoolForModel(runtime, item.Id) == pool))
+            {
+                choices.Add(new(profile, model.Id, model.DisplayName, model, profiles.Count > 1));
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(selection?.ModelId))
+        {
+            _selectedModel = choices.Find(item => item.Profile == selectedProfile && item.ModelId == selection.ModelId);
+            if (_selectedModel is null)
+            {
+                selectedProfile ??= new(selection.ProfileId, runtime, ProviderName, IsUnavailable: true);
+                _selectedModel = new(selectedProfile, selection.ModelId, Localization.Agents.OptionUnavailable(selection.ModelId), null);
+                choices.Add(_selectedModel);
+            }
+        }
+        else if (selectedProfile is not null)
+        {
+            _selectedModel = choices.Find(item => item.Profile == selectedProfile && item.Model?.IsDefault == true)
+                ?? choices.Find(item => item.Profile == selectedProfile);
+        }
+
+        ModelOptions = choices;
+        RebuildEfforts(selection?.ReasoningEffort);
     }
 
-    public ObservableCollection<AgentProfileChoice> ProfileOptions { get; } = [];
+    public RuntimeKind Runtime { get; }
 
-    public ObservableCollection<AgentModelChoice> ModelOptions { get; } = [];
+    public RuntimeQuotaPool Pool { get; }
 
-    public ObservableCollection<AgentEffortChoice> EffortOptions { get; } = [];
+    public bool ShowProviderBadge
+    {
+        get
+        {
+            return Pool == RuntimeQuotaPool.ClaudeAndGpt;
+        }
+    }
 
-    [ObservableProperty]
-    public partial int SelectedProfileIndex { get; set; }
+    public string ProviderName { get; }
 
-    [ObservableProperty]
-    public partial int SelectedModelIndex { get; set; }
-
-    [ObservableProperty]
-    public partial int SelectedEffortIndex { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasEffortOptions { get; set; }
+    public IReadOnlyList<AgentModelChoice> ModelOptions { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowExhaustedBadgeOnly))]
-    public partial bool HasUnavailableSelection { get; set; }
+    [NotifyPropertyChangedFor(nameof(HasEffortOptions))]
+    public partial List<AgentEffortChoice> EffortOptions { get; set; } = [];
+
+    public bool HasEffortOptions
+    {
+        get
+        {
+            return EffortOptions.Count > 0;
+        }
+    }
 
     [ObservableProperty]
-    public partial string? UnavailableSelectionDiagnostic { get; set; }
+    public partial bool CanEdit { get; set; }
 
     [ObservableProperty]
-    public partial RuntimeKind Runtime { get; set; }
-
-    [ObservableProperty]
-    public partial string ShortModelLabel { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string ProfileDisplayLabel { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string FullModelLabel { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string? EffortDisplayLabel { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasEffortDisplay { get; set; }
+    public partial bool CanClear { get; set; }
 
     [ObservableProperty]
     public partial string? StatusWarningText { get; set; }
@@ -80,369 +124,146 @@ internal sealed partial class AgentCandidateViewModel : ObservableObject
     public partial bool HasStatusWarning { get; set; }
 
     [ObservableProperty]
-    public partial string InteractionHintText { get; set; } = "";
+    public partial bool ShowSeparator { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowExhaustedBadgeOnly))]
-    public partial bool IsExhausted { get; set; }
+    public partial bool IsConfigured { get; set; }
 
-    public bool ShowExhaustedBadgeOnly
+    [ObservableProperty]
+    public partial string AccountLabel { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Tooltip))]
+    public partial string? NextChoice { get; set; }
+
+    public string Tooltip
     {
         get
         {
-            return IsExhausted && !HasUnavailableSelection;
+            return NextChoice is null ? _summary : $"{_summary}\n{NextChoice}";
         }
     }
 
-    [ObservableProperty]
-    public partial bool CanEdit { get; set; }
+    public bool HasUnavailableSelection { get; private set; }
 
-    [ObservableProperty]
-    public partial bool CanRemove { get; set; }
-
-    [ObservableProperty]
-    public partial bool ShowSeparatorBefore { get; set; }
-
-    public void Load(
-        IReadOnlyList<RuntimeSnapshot> snapshots,
-        AgentModelSelection? selection,
-        bool allowCreditsOverage,
-        bool canEdit,
-        bool canRemove,
-        bool showSeparatorBefore,
-        bool canReorder)
+    public AgentModelChoice? SelectedModel
     {
-        _applying = true;
-        try
+        get
         {
-            _snapshots = snapshots;
-            CanEdit = canEdit;
-            CanRemove = canRemove;
-            ShowSeparatorBefore = showSeparatorBefore;
-            _canReorder = canReorder;
-            RebuildProfiles(allowCreditsOverage);
-            ApplySelection(selection);
-            UpdatePresentationState();
+            return _selectedModel;
         }
-        finally
+
+        set
         {
-            _applying = false;
+            if (!CanEdit || value is null || !ModelOptions.Contains(value) || !SetProperty(ref _selectedModel, value))
+            {
+                return;
+            }
+
+            RebuildEfforts(null);
+            _onChanged(this);
         }
     }
 
-    public void UpdateContext(bool canEdit, bool canRemove, bool showSeparatorBefore, bool canReorder)
+    public AgentEffortChoice? SelectedEffort
     {
-        CanEdit = canEdit;
-        CanRemove = canRemove;
-        ShowSeparatorBefore = showSeparatorBefore;
-        _canReorder = canReorder;
-        InteractionHintText = ResolveInteractionHint();
+        get
+        {
+            return _selectedEffort;
+        }
+
+        set
+        {
+            if (!CanEdit || value is null || !EffortOptions.Contains(value) || !SetProperty(ref _selectedEffort, value))
+            {
+                return;
+            }
+
+            UpdateWarning();
+            _onChanged(this);
+        }
     }
 
     public AgentModelSelection? ToSelection()
     {
-        var profile = SelectedOrDefault(ProfileOptions, SelectedProfileIndex);
-        if (profile is null)
-        {
-            return null;
-        }
-
-        var model = SelectedOrDefault(ModelOptions, SelectedModelIndex)?.ModelId;
-        var effort = HasEffortOptions ? SelectedOrDefault(EffortOptions, SelectedEffortIndex)?.Effort : null;
-        return new(profile.ProfileId, profile.Runtime, model, effort);
+        return SelectedModel is { } choice
+            ? new(choice.Profile.ProfileId, Runtime, choice.ModelId, SelectedEffort?.Effort)
+            : null;
     }
 
-    partial void OnSelectedProfileIndexChanged(int value)
+    [RelayCommand]
+    private void Clear()
     {
-        ApplySelectionChange(() => RebuildModels(null, null));
-    }
-
-    partial void OnSelectedModelIndexChanged(int value)
-    {
-        ApplySelectionChange(() => RebuildEfforts(null));
-    }
-
-    partial void OnSelectedEffortIndexChanged(int value)
-    {
-        ApplySelectionChange(static () => { });
-    }
-
-    private void ApplySelectionChange(Action update)
-    {
-        if (_applying)
+        if (!CanEdit || !CanClear)
         {
             return;
         }
 
-        _applying = true;
-        try
-        {
-            update();
-            UpdatePresentationState();
-        }
-        finally
-        {
-            _applying = false;
-        }
-
-        _onChanged();
+        _selectedModel = null;
+        OnPropertyChanged(nameof(SelectedModel));
+        RebuildEfforts(null);
+        _onChanged(this);
     }
 
-    private void RebuildProfiles(bool allowCreditsOverage)
+    private void RebuildEfforts(string? desired)
     {
-        ProfileOptions.Clear();
-        foreach (var snapshot in _snapshots.Where(item => item.IsRegistered || item.Connection == RuntimeConnection.Connected))
+        var model = SelectedModel?.Model;
+        var efforts = model?.ReasoningEfforts.Select(item => new AgentEffortChoice(item, item)).ToList() ?? [];
+        _selectedEffort = efforts.Find(item => item.Effort == desired);
+        if (_selectedEffort is null && !string.IsNullOrWhiteSpace(desired))
         {
-            var baseLabel = string.IsNullOrWhiteSpace(snapshot.AccountName)
-                ? RuntimeUsagePresenter.FormatRuntimeName(snapshot.Runtime)
-                : $"{RuntimeUsagePresenter.FormatRuntimeName(snapshot.Runtime)} · {snapshot.AccountName}";
-            var label = snapshot.BillingMode == RuntimeBillingMode.UserManaged
-                ? $"{baseLabel} ({Localization.Agents.UserManagedBadge})"
-                : baseLabel;
-            var isExhausted = snapshot.EffectiveCapabilities.SupportsQuotaTelemetry
-                && snapshot.Usage.OrdinaryUsageAllowed is false
-                && !(allowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, });
-            ProfileOptions.Add(new(snapshot.ProfileId, snapshot.Runtime, label, isExhausted));
+            _selectedEffort = new(desired, Localization.Agents.OptionUnavailable(desired), IsUnavailable: true);
+            efforts.Add(_selectedEffort);
         }
+
+        _selectedEffort ??= efforts.Find(item => item.Effort == model?.DefaultReasoningEffort)
+            ?? efforts.Find(item => string.Equals(item.Effort, "medium", StringComparison.OrdinalIgnoreCase))
+            ?? efforts.FirstOrDefault();
+        EffortOptions = efforts;
+        OnPropertyChanged(nameof(SelectedEffort));
+        UpdateWarning();
     }
 
-    private void ApplySelection(AgentModelSelection? selection)
+    private void UpdateWarning()
     {
-        var profileIndex = -1;
-        if (selection is not null)
-        {
-            profileIndex = FindIndex(ProfileOptions, item =>
-                (selection.ProfileId is not null && item.ProfileId == selection.ProfileId)
-                || (selection.ProfileId is null && selection.Runtime is not null && item.Runtime == selection.Runtime));
-
-            if (profileIndex < 0 && (selection.ProfileId is not null || selection.Runtime is not null))
-            {
-                var runtimeName = selection.Runtime is { } runtime
-                    ? RuntimeUsagePresenter.FormatRuntimeName(runtime)
-                    : Localization.Common.Unavailable;
-                ProfileOptions.Add(new(
-                    selection.ProfileId,
-                    selection.Runtime ?? RuntimeKind.Codex,
-                    Localization.Agents.OptionUnavailable(runtimeName),
-                    IsExhausted: false,
-                    IsUnavailable: true));
-                profileIndex = ProfileOptions.Count - 1;
-            }
-        }
-
-        if (profileIndex < 0 && ProfileOptions.Count > 0)
-        {
-            var healthy = FindIndex(ProfileOptions, item => !item.IsExhausted);
-            profileIndex = healthy >= 0 ? healthy : 0;
-        }
-
-        SelectedProfileIndex = profileIndex;
-        RebuildModels(selection?.ModelId, selection?.ReasoningEffort);
-    }
-
-    private void RebuildModels(string? desiredModelId, string? desiredEffort)
-    {
-        ModelOptions.Clear();
-        var profile = SelectedOrDefault(ProfileOptions, SelectedProfileIndex);
-        var snapshot = profile?.IsUnavailable is true ? null : ResolveSnapshotForChoice(profile);
-        if (snapshot is not null)
-        {
-            foreach (var model in snapshot.Models)
-            {
-                ModelOptions.Add(new(model.Id, model.DisplayName));
-            }
-        }
-
-        var modelIndex = -1;
-        if (!string.IsNullOrWhiteSpace(desiredModelId))
-        {
-            modelIndex = FindIndex(ModelOptions, item => string.Equals(item.ModelId, desiredModelId, StringComparison.Ordinal));
-            if (modelIndex < 0)
-            {
-                ModelOptions.Add(new(desiredModelId, Localization.Agents.OptionUnavailable(desiredModelId), IsUnavailable: true));
-                modelIndex = ModelOptions.Count - 1;
-            }
-        }
-
-        if (modelIndex < 0 && snapshot is not null && ModelOptions.Count > 0)
-        {
-            var defaultModel = snapshot.Models.FirstOrDefault(item => item.IsDefault)?.Id;
-            if (defaultModel is not null)
-            {
-                modelIndex = FindIndex(ModelOptions, item => string.Equals(item.ModelId, defaultModel, StringComparison.Ordinal));
-            }
-
-            if (modelIndex < 0)
-            {
-                modelIndex = 0;
-            }
-        }
-
-        SelectedModelIndex = modelIndex;
-        RebuildEfforts(desiredEffort);
-    }
-
-    private void RebuildEfforts(string? desiredEffort)
-    {
-        EffortOptions.Clear();
-        var profile = SelectedOrDefault(ProfileOptions, SelectedProfileIndex);
-        var snapshot = profile?.IsUnavailable is true ? null : ResolveSnapshotForChoice(profile);
-        var modelChoice = SelectedOrDefault(ModelOptions, SelectedModelIndex);
-        var model = modelChoice?.IsUnavailable is true ? null : ResolveModelForSnapshot(snapshot, modelChoice?.ModelId);
-
-        if (model is { ReasoningEfforts.Count: > 0, })
-        {
-            foreach (var effort in model.ReasoningEfforts)
-            {
-                EffortOptions.Add(new(effort, effort));
-            }
-        }
-
-        var effortIndex = -1;
-        if (!string.IsNullOrWhiteSpace(desiredEffort))
-        {
-            effortIndex = FindIndex(EffortOptions, item => string.Equals(item.Effort, desiredEffort, StringComparison.Ordinal));
-            if (effortIndex < 0)
-            {
-                EffortOptions.Add(new(desiredEffort, Localization.Agents.OptionUnavailable(desiredEffort), IsUnavailable: true));
-                effortIndex = EffortOptions.Count - 1;
-            }
-        }
-
-        if (EffortOptions.Count > 0)
-        {
-            HasEffortOptions = true;
-            if (effortIndex < 0)
-            {
-                effortIndex = FindIndex(EffortOptions, item => string.Equals(item.Effort, "medium", StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (effortIndex < 0)
-            {
-                effortIndex = 0;
-            }
-
-            SelectedEffortIndex = effortIndex;
-        }
-        else
-        {
-            HasEffortOptions = false;
-            SelectedEffortIndex = -1;
-        }
-    }
-
-    private void UpdatePresentationState()
-    {
-        var profile = SelectedOrDefault(ProfileOptions, SelectedProfileIndex);
-        var modelChoice = SelectedOrDefault(ModelOptions, SelectedModelIndex);
-        var effortChoice = HasEffortOptions ? SelectedOrDefault(EffortOptions, SelectedEffortIndex) : null;
-
-        Runtime = profile?.Runtime ?? RuntimeKind.Codex;
-        IsExhausted = profile?.IsExhausted is true;
-
-        var runtimeName = RuntimeUsagePresenter.FormatRuntimeName(Runtime);
-        ProfileDisplayLabel = profile?.Label ?? runtimeName;
-        FullModelLabel = modelChoice?.Label ?? (profile is not null ? runtimeName : Localization.Agents.RuntimeDefault);
-
-        var shortName = modelChoice is not null
-            ? AgentModelShortNameFormatter.Format(modelChoice.ModelId, modelChoice.Label, modelChoice.IsUnavailable)
-            : "";
-        ShortModelLabel = string.IsNullOrWhiteSpace(shortName) ? runtimeName : shortName;
-
-        EffortDisplayLabel = effortChoice?.Label;
-        HasEffortDisplay = !string.IsNullOrWhiteSpace(EffortDisplayLabel);
-
-        var profileUnavailable = profile?.IsUnavailable is true;
-        var modelUnavailable = modelChoice?.IsUnavailable is true;
-        var effortUnavailable = effortChoice?.IsUnavailable is true;
-        HasUnavailableSelection = profileUnavailable || modelUnavailable || effortUnavailable;
-        UnavailableSelectionDiagnostic = HasUnavailableSelection
-            ? Localization.Agents.UnavailableSelectionWarning
-            : null;
-
-        if (IsExhausted)
-        {
-            StatusWarningText = Localization.Tasks.AgentQuotaExhausted;
-        }
-        else if (HasUnavailableSelection)
+        HasUnavailableSelection = SelectedModel?.IsUnavailable is true || SelectedEffort?.IsUnavailable is true;
+        StatusWarningText = SelectedModel?.Profile.IsExhausted is true ? Localization.Tasks.AgentQuotaExhausted : null;
+        if (HasUnavailableSelection)
         {
             StatusWarningText = Localization.Agents.UnavailableSelectionWarning;
         }
-        else
-        {
-            StatusWarningText = null;
-        }
 
-        HasStatusWarning = !string.IsNullOrWhiteSpace(StatusWarningText);
-        InteractionHintText = ResolveInteractionHint();
+        HasStatusWarning = StatusWarningText is not null;
+        IsConfigured = SelectedModel is not null;
+        AccountLabel = SelectedModel?.Profile.Label ?? ProviderName;
+        _summary = string.Join("\n", new[]
+        {
+            AccountLabel,
+            SelectedModel?.Model?.DisplayName ?? SelectedModel?.Label ?? Localization.ProjectSettings.AgentModelLabel,
+            SelectedEffort?.Label,
+            StatusWarningText,
+        }.Where(item => !string.IsNullOrWhiteSpace(item)));
+        OnPropertyChanged(nameof(Tooltip));
     }
 
-    private string ResolveInteractionHint()
+    internal sealed record AgentModelChoice(
+        AgentProfileChoice Profile, string ModelId, string Label, RuntimeModel? Model, bool ShowAccount = false)
     {
-        if (!CanEdit)
+        public bool IsUnavailable
         {
-            return Localization.ProjectSettings.AgentCandidateInheritedHint;
-        }
-
-        return _canReorder
-            ? Localization.ProjectSettings.AgentCandidateClickDragHint
-            : Localization.ProjectSettings.AgentCandidateClickHint;
-    }
-
-    private static T? SelectedOrDefault<T>(ObservableCollection<T> options, int index)
-    {
-        return index >= 0 && index < options.Count ? options[index] : default;
-    }
-
-    private static int FindIndex<T>(ObservableCollection<T> options, Func<T, bool> predicate)
-    {
-        for (var i = 0; i < options.Count; i++)
-        {
-            if (predicate(options[i]))
+            get
             {
-                return i;
+                return Model is null;
             }
         }
 
-        return -1;
-    }
-
-    private RuntimeSnapshot? ResolveSnapshotForChoice(AgentProfileChoice? profile)
-    {
-        if (profile is null)
-        {
-            return null;
-        }
-
-        if (profile.ProfileId is { } id)
-        {
-            return _snapshots.FirstOrDefault(item => item.ProfileId == id);
-        }
-
-        return _snapshots.FirstOrDefault(item => item.Runtime == profile.Runtime);
-    }
-
-    private static RuntimeModel? ResolveModelForSnapshot(RuntimeSnapshot? snapshot, string? modelId)
-    {
-        if (snapshot is null)
-        {
-            return null;
-        }
-
-        return modelId is not null
-            ? snapshot.Models.FirstOrDefault(item => item.Id == modelId)
-            : snapshot.Models.FirstOrDefault(item => item.IsDefault);
-    }
-
-    internal sealed record AgentModelChoice(string? ModelId, string Label, bool IsUnavailable = false)
-    {
         public override string ToString()
         {
             return Label;
         }
     }
 
-    internal sealed record AgentEffortChoice(string? Effort, string Label, bool IsUnavailable = false)
+    internal sealed record AgentEffortChoice(string Effort, string Label, bool IsUnavailable = false)
     {
         public override string ToString()
         {

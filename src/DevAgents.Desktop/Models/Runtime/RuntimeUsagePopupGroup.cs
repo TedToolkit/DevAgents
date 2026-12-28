@@ -14,7 +14,8 @@ internal sealed record RuntimeUsagePopupGroup(
     IReadOnlyList<RuntimeUsagePopupRow> Rows,
     RuntimeKind? BrandRuntime = null,
     UsageIndicatorState State = UsageIndicatorState.Normal,
-    string? StatusBadge = null)
+    string? StatusBadge = null,
+    RuntimeQuotaPool Pool = RuntimeQuotaPool.Default)
 {
     public bool HasTitle
     {
