@@ -16,6 +16,8 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -25,19 +27,98 @@ namespace DevAgents.Tests;
 internal sealed class ChatImageTransferTests
 {
     [Test]
-    public async Task ChatZoomKeepsAspectRatioAndReturnsToTheSourceCenterAsync()
+    public async Task SharedChatElementMatchesBothEndpointsAndCropsWithoutStretchingAsync()
     {
-        var size = new Size(1200, 800);
-        var thumbnail = new Rect(880, 560, 78, 76);
-        var start = MainWindow.ChatZoomTransform(size, thumbnail, 0);
-        await Assert.That(start.M11).IsEqualTo(start.M22);
-        await Assert.That(start.M11 * size.Width).IsEqualTo(78d);
-        await Assert.That(new Point(600 + start.M31, 400 + start.M32)).IsEqualTo(thumbnail.Center);
-        var halfway = MainWindow.ChatZoomTransform(size, thumbnail, 0.5);
-        await Assert.That(halfway.M31).IsEqualTo(start.M31 / 2);
-        await Assert.That(halfway.M32).IsEqualTo(start.M32 / 2);
-        await Assert.That(MainWindow.ChatZoomTransform(size, thumbnail, 1)).IsEqualTo(Matrix.Identity);
-        await Assert.That(MainWindow.ChatZoomTransform(size, default, 0)).IsEqualTo(Matrix.Identity);
+        var full = new Rect(48, 48, 1200, 800);
+        var thumbnail = new Rect(880, 560, 64, 64);
+        await Assert.That(ChatViewTransition.Interpolate(thumbnail, full, 0)).IsEqualTo(thumbnail);
+        await Assert.That(ChatViewTransition.Interpolate(thumbnail, full, 1)).IsEqualTo(full);
+        var middle = ChatViewTransition.Interpolate(thumbnail, full, 0.5);
+        await Assert.That(middle).IsEqualTo(new Rect(464, 304, 632, 432));
+        await Assert.That(ChatViewTransition.Cover(full, thumbnail.Size)).IsEqualTo(new Rect(248, 48, 800, 800));
+        await Assert.That(ChatViewTransition.Cover(full, full.Size)).IsEqualTo(full);
+    }
+
+    [Test]
+    public async Task HeaderFadeRestoresTheTitleWhenInterruptedAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var fade = new HeaderCrossFade();
+            var title = new TextBlock();
+            fade.Begin(title);
+            await Assert.That(fade.IsHitTestVisible).IsFalse();
+            await Assert.That(title.Opacity).IsEqualTo(0d);
+            fade.Advance(0.5);
+            await Assert.That(title.Opacity).IsGreaterThan(0d);
+            await Assert.That(title.Opacity).IsLessThan(1d);
+            fade.Finish();
+            await Assert.That(title.Opacity).IsEqualTo(1d);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ReaderReturnsToTheSameMessageAfterTheListRefreshesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var context = new ChatContext(fixture.Service.State.Projects.Single().Registration.ProjectStateId, project);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(chat, runtime, fixture.Service, appearance);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+                await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.Ask).ConfigureAwait(true);
+                var messages = Enumerable.Range(0, 7).Select(i => new ChatMessage(
+                    Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", $"Message {i} " + new string('a', 550))).ToArray();
+                chat.Decision = new(Guid.NewGuid(), 1, context, ChatDecisionKind.PublishIssue, ChatDecisionState.Pending,
+                    "Review", "Pending proposal");
+                chat.Messages = messages;
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.VisibleChatMessages.Count).IsEqualTo(messages.Length);
+                Dispatcher.UIThread.RunJobs();
+                var scroll = window.FindControl<ScrollViewer>("ChatPanelScroll")!;
+                scroll.ScrollToHome();
+                Dispatcher.UIThread.RunJobs();
+                var first = scroll.GetVisualDescendants().OfType<Button>().First(button => button.Name == "ExpandChatMessageButton");
+                first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(window.ActiveOverlay).IsNotNull();
+                chat.Messages = messages.Reverse().ToArray();
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                PressKey(window, PhysicalKey.Escape);
+                var card = scroll.GetVisualDescendants().OfType<Border>().Single(border => border.Classes.Contains("chatAgentCard")
+                    && border.DataContext is ChatMessageItem item && item.Message.Id == messages[0].Id);
+                var layer = window.FindControl<ChatViewTransition>("ChatTransitionLayer")!;
+                var root = window.FindControl<Grid>("ChatMotionRoot")!;
+                var landing = card.TranslatePoint(new Rect(card.Bounds.Size).Center, root)!.Value;
+                await Assert.That(layer.Origin.Contains(landing)).IsTrue();
+                await Assert.That(scroll.Offset.Y).IsGreaterThan(0d);
+                var center = card.TranslatePoint(new Rect(card.Bounds.Size).Center, scroll)!.Value;
+                await Assert.That(new Rect(scroll.Bounds.Size).Contains(center)).IsTrue();
+                window.FinishChatTransition();
+                await Assert.That(window.FindControl<StackPanel>("TitleBarNavigation")!.Opacity).IsEqualTo(1d);
+                await Assert.That(window.FindControl<StackPanel>("TitleBarActions")!.Opacity).IsEqualTo(1d);
+                await model.Browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
+            }
+            finally
+            {
+                window.RequestExplicitExit();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     [Test]
@@ -150,6 +231,9 @@ internal sealed class ChatImageTransferTests
         var tools = window.FindControl<StackPanel>("ChatImageTitleBar")!;
         await Assert.That(header.IsEffectivelyVisible && collapse.IsEffectivelyVisible).IsTrue();
         await Assert.That(tools.IsVisible).IsFalse();
+        var layer = window.FindControl<ChatViewTransition>("ChatTransitionLayer")!;
+        await Assert.That(layer.Origin.Width).IsGreaterThan(0d);
+        await Assert.That(layer.Destination.Width).IsGreaterThan(layer.Origin.Width);
         var exit = collapse.TranslatePoint(new Rect(collapse.Bounds.Size).Center, window)!.Value;
         var strip = window.FindControl<ItemsControl>("ChatImageStrip")!;
         var previews = strip.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("breadcrumb")).ToArray();
@@ -159,6 +243,11 @@ internal sealed class ChatImageTransferTests
         var detail = window.FindControl<Image>("ChatImageDetail")!;
         await Assert.That(header.IsVisible).IsFalse();
         await Assert.That(tools.IsVisible).IsTrue();
+        var root = window.FindControl<Grid>("ChatMotionRoot")!;
+        var secondCenter = previews[1].TranslatePoint(new Rect(previews[1].Bounds.Size).Center, root)!.Value;
+        await Assert.That(layer.Origin.Center).IsEqualTo(secondCenter);
+        await Assert.That(layer.Destination.Width).IsGreaterThan(layer.Origin.Width);
+        await Assert.That(collapse.Opacity).IsEqualTo(1d);
         var second = detail.Source;
         await Assert.That(second).IsNotNull();
         PressKey(window, PhysicalKey.ArrowRight);
@@ -175,6 +264,8 @@ internal sealed class ChatImageTransferTests
         await Assert.That(position.Text).IsEqualTo("3 / 3");
 
         PressKey(window, PhysicalKey.Escape);
+        var thirdCenter = previews[2].TranslatePoint(new Rect(previews[2].Bounds.Size).Center, root)!.Value;
+        await Assert.That(layer.Origin.Center).IsEqualTo(thirdCenter);
         await Assert.That(viewer.IsVisible).IsFalse();
         await Assert.That(editor.IsVisible && editor.IsEnabled).IsTrue();
         await Assert.That(header.IsEffectivelyVisible).IsTrue();
@@ -186,7 +277,8 @@ internal sealed class ChatImageTransferTests
         Dispatcher.UIThread.RunJobs();
         await Assert.That(editor.IsVisible).IsFalse();
         window.FinishChatTransition();
-        await Assert.That(window.FindControl<Image>("ChatTransitionLayer")!.Source).IsNull();
+        await Assert.That(layer.Compact).IsNull();
+        await Assert.That(layer.Expanded).IsNull();
         await Assert.That(viewer.RenderTransform).IsNull();
         await Assert.That(editor.RenderTransform).IsNull();
         await Assert.That(collapse.IsEffectivelyVisible).IsFalse();

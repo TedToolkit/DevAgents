@@ -9,146 +9,183 @@ using System.Runtime.InteropServices;
 
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
+
+using DevAgents.Desktop.Controls;
 
 namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow
 {
-    private Control? _movingChatSurface;
+    private int _chatTransitionVersion;
 
-    private void ChangeChatView(Control surface, Control? origin, bool expanding, Action update)
+    private void ChangeChatView(Control detail, Func<Control?> findOrigin, bool expanding, Action update)
     {
         FinishChatTransition();
-        ChatTransitionLayer.Source = CaptureChatSurface();
-        var snapshot = ChatTransitionLayer.Source;
-        var anchor = expanding ? ChatAnchor(origin) : default;
+        var layer = ChatTransitionLayer;
+        var version = _chatTransitionVersion;
+        var animate = !_closing && IsVisible && CanAnimateChat();
+        layer.IsImage = ReferenceEquals(detail, ChatImageSurface);
+        var nested = layer.IsImage && FullChatEditor.IsVisible;
+        var origin = expanding ? findOrigin() : null;
+        layer.Radius = ReferenceEquals(detail, ChatComposer) ? 12 : 8;
+        if (animate)
+        {
+            ChatHeaderFade.Capture(HeaderSlot(nested), RenderScaling);
+            ChatActionsFade.Capture(TitleBarActions, RenderScaling, alignRight: true);
+        }
+
+        CaptureEndpoint(expanding, expanding ? origin : detail, animate);
+
         update();
         UpdateChatFocusMode();
-        if (snapshot is null)
+        if (version != _chatTransitionVersion)
         {
             return;
         }
 
-        // Only the outgoing frame is frozen. Focus, shortcuts and the underlying layout switch immediately.
-        ChatTransitionLayer.ZIndex = expanding ? -1 : 1;
-        ChatTransitionLayer.IsVisible = true;
-        OpenWorkspaceSurface.UpdateLayout();
-        if (!expanding)
+        if (_closing || !IsVisible)
         {
-            anchor = ChatAnchor(origin);
+            FinishChatTransition();
+            return;
         }
 
-        var moving = expanding ? surface : ChatTransitionLayer;
-        _movingChatSurface = moving;
-        var size = moving.Bounds.Size;
-        var transform = new MatrixTransform();
-        moving.RenderTransform = transform;
+        ChatMotionRoot.UpdateLayout();
+        if (!expanding)
+        {
+            origin = findOrigin();
+            if (origin is { IsEffectivelyVisible: true, })
+            {
+                origin.BringIntoView();
+                ChatMotionRoot.UpdateLayout();
+            }
+        }
+
+        CaptureEndpoint(!expanding, expanding ? detail : origin, animate);
+
+        var duration = expanding ? 250 : 300;
+        if (layer.Compact is null || layer.Expanded is null)
+        {
+            duration = 0;
+            ReleaseChatFrames();
+        }
+
+        var size = ChatMotionRoot.Bounds.Size;
         TimeSpan? start = null;
-        ApplyFrame(0);
+        if (duration > 0)
+        {
+            ChatHeaderFade.Begin(HeaderSlot(nested));
+            ChatActionsFade.Begin(TitleBarActions);
+            layer.ShowFrame(expanding ? 0 : 1);
+        }
+
         RequestAnimationFrame(Tick);
 
         void Tick(TimeSpan now)
         {
-            if (!ReferenceEquals(ChatTransitionLayer.Source, snapshot))
+            if (version != _chatTransitionVersion)
             {
                 return;
             }
 
             start ??= now;
-            var progress = (now - start.Value).TotalMilliseconds / 210;
-            if (progress >= 1 || moving.Bounds.Size != size)
+            var elapsed = (now - start.Value).TotalMilliseconds;
+            if (!IsVisible || ChatMotionRoot.Bounds.Size != size)
             {
                 FinishChatTransition();
                 return;
             }
 
-            ApplyFrame(progress);
-            RequestAnimationFrame(Tick);
-        }
+            if (elapsed < duration)
+            {
+                var fraction = elapsed / duration;
+                var eased = fraction * fraction * (3 - (2 * fraction));
+                ChatHeaderFade.Advance(eased);
+                ChatActionsFade.Advance(eased);
+                layer.ShowFrame(expanding ? eased : 1 - eased);
+            }
+            else if (!expanding && elapsed < duration + 1000 && ChatAnchor(origin) is { Width: > 0, } current)
+            {
+                if (layer.Compact is not null)
+                {
+                    ReleaseChatFrames();
+                }
 
-        void ApplyFrame(double progress)
-        {
-            var eased = progress * progress * (3 - (2 * progress));
-            var zoom = expanding ? eased : 1 - eased;
-            transform.Matrix = ChatZoomTransform(size, anchor, zoom);
-            moving.Opacity = anchor == default ? zoom : Math.Min(1, zoom * 5);
+                layer.Origin = current;
+                var remaining = duration + 1000 - elapsed;
+                layer.ShowFrame(0, animate ? Math.Min(1, remaining / 400) : 1);
+            }
+            else
+            {
+                FinishChatTransition();
+                return;
+            }
+
+            RequestAnimationFrame(Tick);
         }
     }
 
-    internal static Matrix ChatZoomTransform(in Size size, in Rect anchor, double zoom)
+    private void CaptureEndpoint(bool compact, Control? element, bool animate)
     {
-        if (anchor == default || size.Width <= 0 || size.Height <= 0)
+        var bounds = ChatAnchor(element);
+        if (compact)
         {
-            return Matrix.Identity;
+            ChatTransitionLayer.Origin = bounds;
+            ChatTransitionLayer.Compact = animate ? ChatViewTransition.Capture(ChatMotionRoot, RenderScaling) : null;
         }
-
-        var scale = Math.Min(anchor.Width / size.Width, anchor.Height / size.Height);
-        var offset = anchor.Center - new Rect(size).Center;
-        var factor = scale + ((1 - scale) * zoom);
-        return Matrix.CreateScale(factor, factor)
-            * Matrix.CreateTranslation(offset.X * (1 - zoom), offset.Y * (1 - zoom));
+        else
+        {
+            ChatTransitionLayer.Destination = bounds;
+            ChatTransitionLayer.Expanded = animate ? ChatViewTransition.Capture(ChatMotionRoot, RenderScaling) : null;
+        }
     }
 
     private Rect ChatAnchor(Control? origin)
     {
-        if (origin is not { IsEffectivelyVisible: true, } || origin.TranslatePoint(default, OpenWorkspaceSurface) is not { } point)
+        if (origin is not { IsEffectivelyVisible: true, } || origin.TranslatePoint(default, ChatMotionRoot) is not { } point)
         {
             return default;
         }
 
-        var visible = new Rect(point, origin.Bounds.Size).Intersect(new Rect(OpenWorkspaceSurface.Bounds.Size));
-        foreach (var viewport in origin.GetVisualAncestors().OfType<ScrollContentPresenter>())
+        var visible = new Rect(point, origin.Bounds.Size).Intersect(new Rect(ChatMotionRoot.Bounds.Size));
+        foreach (var viewport in origin.GetVisualAncestors().OfType<Control>().Where(parent => parent.ClipToBounds))
         {
-            if (viewport.TranslatePoint(default, OpenWorkspaceSurface) is { } topLeft)
+            if (viewport.TranslatePoint(default, ChatMotionRoot) is { } topLeft)
             {
                 visible = visible.Intersect(new Rect(topLeft, viewport.Bounds.Size));
+            }
+
+            if (ReferenceEquals(viewport, ChatMotionRoot))
+            {
+                break;
             }
         }
 
         return visible.Width > 0 && visible.Height > 0 ? visible : default;
     }
 
-    private RenderTargetBitmap? CaptureChatSurface()
+    private Control HeaderSlot(bool nested)
     {
-        var size = OpenWorkspaceSurface.Bounds.Size;
-        if (_closing || !IsVisible || size.Width <= 0 || size.Height <= 0 || !CanAnimateChat())
+        if (nested)
         {
-            return null;
+            return ChatImageViewer.IsVisible ? ChatImageTitleBar : ChatEditorTitleBar;
         }
 
-        // Bound the temporary texture even on high-DPI or very large displays.
-        var scale = Math.Min(RenderScaling, Math.Min(1920 / size.Width, 1200 / size.Height));
-        var snapshot = new RenderTargetBitmap(PixelSize.FromSize(size, scale), new Vector(96 * scale, 96 * scale));
-        try
-        {
-            snapshot.Render(OpenWorkspaceSurface);
-            return snapshot;
-        }
-        catch (InvalidOperationException)
-        {
-            snapshot.Dispose();
-            return null;
-        }
+        return ExpandedChatTitleBar.IsVisible ? ExpandedChatTitleBar : TitleBarNavigation;
+    }
+
+    private void ReleaseChatFrames()
+    {
+        ChatHeaderFade.Finish();
+        ChatActionsFade.Finish();
+        ChatTransitionLayer.ReleaseFrames();
     }
 
     internal void FinishChatTransition()
     {
-        if (_movingChatSurface is not { } moving)
-        {
-            return;
-        }
-
-        _movingChatSurface = null;
-        moving.RenderTransform = null;
-        moving.Opacity = 1;
-        var snapshot = ChatTransitionLayer.Source as RenderTargetBitmap;
-        ChatTransitionLayer.Source = null;
+        _chatTransitionVersion++;
         ChatTransitionLayer.IsVisible = false;
-        snapshot?.Dispose();
+        ReleaseChatFrames();
     }
 
     private static bool CanAnimateChat()

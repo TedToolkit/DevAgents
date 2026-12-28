@@ -118,6 +118,11 @@ internal sealed partial class MainWindow
 
     private async void OnWindowKeyDown(object? sender, KeyEventArgs args)
     {
+        if (ChatTransitionLayer.IsVisible)
+        {
+            FinishChatTransition();
+        }
+
         if (DataContext is not WorkspaceViewModel viewModel)
         {
             return;
@@ -266,6 +271,11 @@ internal sealed partial class MainWindow
 
     private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs args)
     {
+        if (ChatTransitionLayer.IsVisible)
+        {
+            FinishChatTransition();
+        }
+
         if (DataContext is not WorkspaceViewModel viewModel)
         {
             return;

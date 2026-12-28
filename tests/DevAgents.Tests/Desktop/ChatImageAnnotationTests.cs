@@ -236,6 +236,7 @@ internal sealed class ChatImageAnnotationTests
     {
         Dispatcher.UIThread.RunJobs();
         window.FinishChatTransition();
+        Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
         await Assert.That(window.ExtendClientAreaToDecorationsHint).IsTrue();
         await Assert.That(title.FontWeight).IsEqualTo(FontWeight.Bold);
@@ -249,7 +250,8 @@ internal sealed class ChatImageAnnotationTests
         WindowDecorationsElementRole RoleAtCenter(Control control)
         {
             var center = control.TranslatePoint(new Rect(control.Bounds.Size).Center, window)!.Value;
-            return window.GetVisualAt(center)!.GetSelfAndVisualAncestors()
+            return window.GetVisualAt(center, visual => visual is InputElement { IsHitTestVisible: true, IsEffectivelyVisible: true, })!
+                .GetSelfAndVisualAncestors()
                 .Select(WindowDecorationProperties.GetElementRole)
                 .FirstOrDefault(role => role != WindowDecorationsElementRole.None);
         }

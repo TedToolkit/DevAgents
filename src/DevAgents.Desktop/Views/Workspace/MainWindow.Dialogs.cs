@@ -80,7 +80,18 @@ internal sealed partial class MainWindow
         ShowChatReader(dialog, (Button)sender);
     }
 
-    private Border? _readerCard;
+    private Func<Control?>? _readerOrigin;
+
+    private Border? FindReaderCard(object? source)
+    {
+        return ChatPanelScroll.GetVisualDescendants().OfType<Border>()
+            .FirstOrDefault(card => card.Classes.Contains("chatAgentCard") && (source, card.DataContext) switch
+            {
+                (ChatMessageItem before, ChatMessageItem after) => before.Message.Id == after.Message.Id,
+                (ChatDecisionItem before, ChatDecisionItem after) => before.Decision.Id == after.Decision.Id,
+                _ => false,
+            });
+    }
 
     internal void ShowChatReader(ChatMessageReaderDialog dialog, Button? trigger = null)
     {
@@ -94,8 +105,9 @@ internal sealed partial class MainWindow
             model.StopDictationCommand.Execute(null);
         }
 
-        _readerCard = trigger?.GetVisualAncestors().OfType<Border>().FirstOrDefault(border => border.Classes.Contains("chatAgentCard"));
-        ChangeChatView(ChatReaderHost, _readerCard, true, () =>
+        var source = trigger?.DataContext;
+        _readerOrigin = () => FindReaderCard(source);
+        ChangeChatView(ChatReaderHost, _readerOrigin, true, () =>
         {
             _activeOverlay = dialog;
             ChatReaderTitleHost.Child = dialog.TitleBar;
@@ -113,14 +125,14 @@ internal sealed partial class MainWindow
             return;
         }
 
-        ChangeChatView(ChatReaderHost, _readerCard, false, () =>
+        ChangeChatView(ChatReaderHost, _readerOrigin!, false, () =>
         {
             dialog.CloseRequested -= CloseChatReader;
             ChatReaderTitleHost.Child = null;
             ChatReaderHost.Child = null;
             ChatReaderHost.IsVisible = false;
             _activeOverlay = null;
-            _readerCard = null;
+            _readerOrigin = null;
         });
         ChatPromptBox.Focus();
     }

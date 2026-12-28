@@ -10,6 +10,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
@@ -35,7 +36,7 @@ internal sealed partial class MainWindow
         }
 
         var caret = ChatPromptBox.CaretIndex;
-        ChangeChatView(FullChatEditor, InlineChatHost, expanded, () =>
+        ChangeChatView(ChatComposer, () => ChatComposer, expanded, () =>
         {
             var source = expanded ? InlineChatHost : FullChatHost;
             var destination = expanded ? FullChatHost : InlineChatHost;
@@ -353,8 +354,14 @@ internal sealed partial class MainWindow
             recording.StopDictationCommand.Execute(null);
         }
 
-        ChangeChatView(ChatImageViewer, ChatImageStrip.ContainerFromItem(item), true, () => ChatImageViewer.IsVisible = true);
+        ChangeChatView(ChatImageSurface, () => FindChatThumbnail(item), true, () => ChatImageViewer.IsVisible = true);
         CollapseChatViewButton.Focus();
+    }
+
+    private Button? FindChatThumbnail(ChatImageItem? item)
+    {
+        return item is null ? null : ChatImageStrip.ContainerFromItem(item)?.GetVisualDescendants()
+            .OfType<Button>().FirstOrDefault(button => button.Name == "ChatThumbnail");
     }
 
     private void UpdateChatImageNavigation()
@@ -384,8 +391,8 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var thumbnail = _previewedChatImage is { } item ? ChatImageStrip.ContainerFromItem(item) : null;
-        ChangeChatView(ChatImageViewer, thumbnail, false, () =>
+        var item = _previewedChatImage;
+        ChangeChatView(ChatImageSurface, () => FindChatThumbnail(item), false, () =>
         {
             ChatImageViewer.IsVisible = false;
             ResetImageView();

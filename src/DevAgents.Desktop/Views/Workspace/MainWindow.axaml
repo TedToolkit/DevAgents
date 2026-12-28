@@ -125,6 +125,7 @@
                             Content="{DynamicResource Loc.Chat.Cancel}" Click="FinishChatAnnotation" />
                 </StackPanel>
             </StackPanel>
+            <controls:HeaderCrossFade x:Name="ChatHeaderFade" />
         </Panel>
     </suki:SukiWindow.LogoContent>
     <suki:SukiWindow.RightWindowTitleBarControls>
@@ -267,8 +268,9 @@
                 </Panel>
             </Button>
         </StackPanel>
+        <controls:HeaderCrossFade x:Name="ChatActionsFade" />
     </suki:SukiWindow.RightWindowTitleBarControls>
-    <Grid RowDefinitions="*,Auto" Background="{DynamicResource SurfaceCanvasBrush}">
+    <Grid x:Name="ChatMotionRoot" RowDefinitions="*,Auto" Background="{DynamicResource SurfaceCanvasBrush}" ClipToBounds="True">
         <Grid x:Name="OpenWorkspaceSurface" SizeChanged="WorkspaceSurfaceSizeChanged">
             <SplitView x:Name="NavigationSplitView" Classes="workspacePane"
                        DisplayMode="Inline"
@@ -988,7 +990,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:ChatImageItem">
                                         <Grid Width="78" Height="76">
-                                            <Button Classes="breadcrumb" Margin="3,6,7,3" Padding="0" CornerRadius="8"
+                                            <Button x:Name="ChatThumbnail" Classes="breadcrumb" Margin="3,6,7,3" Padding="0" CornerRadius="8"
                                                     ClipToBounds="True" Click="PreviewChatImage"
                                                     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                                                     ToolTip.Tip="{DynamicResource Loc.Chat.PreviewImage}"
@@ -1095,7 +1097,6 @@
                     </SplitView>
                 </SplitView.Content>
             </SplitView>
-            <Image x:Name="ChatTransitionLayer" Stretch="Fill" IsHitTestVisible="False" IsVisible="False" />
             <Border x:Name="ChatReaderHost" IsVisible="False" Background="{DynamicResource SurfaceCanvasBrush}" />
             <Border x:Name="FullChatEditor" Background="{DynamicResource SurfaceCanvasBrush}" IsVisible="False"
                     Padding="24,16">
@@ -2001,5 +2002,6 @@
                 </Button>
             </Grid>
         </Border>
+        <controls:ChatViewTransition x:Name="ChatTransitionLayer" Grid.RowSpan="2" IsVisible="False" IsHitTestVisible="False" />
     </Grid>
 </suki:SukiWindow>
