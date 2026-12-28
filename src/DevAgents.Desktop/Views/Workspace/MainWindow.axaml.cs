@@ -57,6 +57,7 @@ internal sealed partial class MainWindow : SukiWindow
     public MainWindow()
     {
         InitializeComponent();
+        ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
         ChatComposer.AddHandler(DragDrop.DropEvent, DropChatImages, RoutingStrategies.Bubble, handledEventsToo: true);
         _stickyHeaders = new(NavigationTree);

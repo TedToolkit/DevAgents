@@ -85,9 +85,12 @@
                         </Button>
                         <Button Classes="breadcrumb"
                                 Click="CloseClicked"
-                                ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
-                                AutomationProperties.Name="{DynamicResource Loc.Settings.CloseName}">
-                            <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
+                                ToolTip.Tip="{DynamicResource Loc.Chat.CollapseInput}"
+                                AutomationProperties.Name="{DynamicResource Loc.Chat.CollapseInput}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="Esc" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                <icons:MaterialIcon Kind="FullscreenExit" Width="19" Height="19" />
+                            </StackPanel>
                         </Button>
                     </StackPanel>
                 </Grid>

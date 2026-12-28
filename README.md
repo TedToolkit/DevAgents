@@ -94,11 +94,11 @@ Repository integrations use [Octokit](https://github.com/octokit/octokit.net) fo
 
 ### Chat input
 
-Use **Expand editor** to write across the workspace. Expanding the editor or a reply hides workspace controls and pauses navigation shortcuts. The window controls stay available. Press Escape to return to the same conversation and draft.
+Use **Expand editor** to write across the workspace. Expanding the editor or a reply hides workspace controls and pauses navigation shortcuts. The window controls stay available. Select the exit button at the top right or press Escape to return to the same conversation and draft.
 
 On Windows, enable microphone access and install speech recognition for your language. Select the microphone next to **Send**. Watch the live input level and elapsed time as you speak, then select the red stop button. Windows recognizes speech locally. Edit the transcript before sending. Switching conversations cancels dictation.
 
-In **Ask**, use **+** to select multiple PNG, JPEG or WebP images (up to 10 MB each), paste a screenshot or drop files onto the composer. Each action adds to the draft. Click a thumbnail to enlarge it. Click the enlarged image or press Escape to return to the draft. The × on a thumbnail removes just that image. Send shares the text and remaining images in order with the selected Codex model. If image input is unavailable, choose a vision-capable model or remove the images before retrying. DevAgents keeps draft images in memory and excludes their bytes from repository conversation history.
+In **Ask**, use **+** to select multiple PNG, JPEG or WebP images (up to 10 MB each), paste a screenshot or drop files onto the composer. Each action adds to the draft. Click a thumbnail to enlarge it. Use the left and right arrow keys or the side buttons to cycle through the images. Click the enlarged image or press Escape to return to the draft. If the editor was expanded, press Escape again to return to chat. The × on a thumbnail removes just that image. Send shares the text and remaining images in order with the selected Codex model. If image input is unavailable, choose a vision-capable model or remove the images before retrying. DevAgents keeps draft images in memory and excludes their bytes from repository conversation history.
 
 ### Chat decisions and Issue publication
 

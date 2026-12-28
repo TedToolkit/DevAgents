@@ -123,6 +123,14 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (ChatImageViewer.IsVisible && _activeConfirmation is null && PopupCoordinator.Active is null
+            && args.KeyModifiers == KeyModifiers.None && args.Key is Key.Left or Key.Right)
+        {
+            MoveChatImage(args.Key == Key.Left ? -1 : 1);
+            args.Handled = true;
+            return;
+        }
+
         if (IsChatFocused && _activeConfirmation is null && args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
         {
             if (PopupCoordinator.Active is not null)

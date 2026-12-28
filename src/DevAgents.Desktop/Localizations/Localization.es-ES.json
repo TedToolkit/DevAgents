@@ -141,6 +141,8 @@
     "CollapseInput": "Volver al chat",
     "AttachImage": "Adjuntar imagen",
     "PreviewImage": "Vista previa de la imagen",
+    "PreviousImage": "Imagen anterior",
+    "NextImage": "Imagen siguiente",
     "RemoveImage": "Quitar imagen",
     "StartDictation": "Iniciar dictado",
     "StopDictation": "Detener dictado",

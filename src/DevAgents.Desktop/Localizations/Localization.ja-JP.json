@@ -141,6 +141,8 @@
     "CollapseInput": "チャットに戻る",
     "AttachImage": "画像を添付",
     "PreviewImage": "画像をプレビュー",
+    "PreviousImage": "前の画像",
+    "NextImage": "次の画像",
     "RemoveImage": "画像を削除",
     "StartDictation": "音声入力を開始",
     "StopDictation": "音声入力を停止",

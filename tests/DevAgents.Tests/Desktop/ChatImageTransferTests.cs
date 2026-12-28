@@ -75,14 +75,17 @@ internal sealed class ChatImageTransferTests
                 await Assert.That(dropped.Handled).IsTrue();
                 await Assert.That(model.ChatImages.Count).IsEqualTo(2);
                 await Assert.That(model.Prompt).IsEqualTo("Compare screenshots");
-                window.SetChatEditorExpanded(true);
-                Dispatcher.UIThread.RunJobs();
-                window.SetChatEditorExpanded(false);
+                window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.Control);
+                window.KeyReleaseQwerty(PhysicalKey.V, RawInputModifiers.Control);
+                await WaitForImportAsync(model).ConfigureAwait(true);
+                await Assert.That(model.ChatImages.Count).IsEqualTo(3);
+                await VerifyImageNavigationAsync(window).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 var strip = window.FindControl<ItemsControl>("ChatImageStrip")!;
                 var remove = strip.GetVisualDescendants().OfType<Button>()
                     .Where(button => button.Classes.Contains("removeChatImage")).ToArray();
-                await Assert.That(remove.Length).IsEqualTo(2);
+                await Assert.That(remove.Length).IsEqualTo(3);
+                remove[2].Command!.Execute(remove[2].CommandParameter);
                 remove[1].Command!.Execute(remove[1].CommandParameter);
                 await Assert.That(model.ChatImages.Single()).IsSameReferenceAs(first);
                 var preview = strip.GetVisualDescendants().OfType<Button>().First(button => button.Classes.Contains("breadcrumb"));
@@ -91,6 +94,10 @@ internal sealed class ChatImageTransferTests
                 await Assert.That(viewer.IsVisible).IsTrue();
                 var detail = window.FindControl<Image>("ChatImageDetail")!;
                 await Assert.That(detail.Source).IsNotNull();
+                await Assert.That(window.FindControl<Grid>("ChatImageNavigation")!.IsVisible).IsFalse();
+                var onlyImage = detail.Source;
+                PressKey(window, PhysicalKey.ArrowRight);
+                await Assert.That(detail.Source).IsSameReferenceAs(onlyImage);
                 Dispatcher.UIThread.RunJobs();
                 var point = detail.TranslatePoint(new Point(detail.Bounds.Width / 2, detail.Bounds.Height / 2), window)!.Value;
                 window.MouseDown(point, MouseButton.Left);
@@ -115,6 +122,47 @@ internal sealed class ChatImageTransferTests
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static async Task VerifyImageNavigationAsync(MainWindow window)
+    {
+        window.SetChatEditorExpanded(true);
+        Dispatcher.UIThread.RunJobs();
+        var strip = window.FindControl<ItemsControl>("ChatImageStrip")!;
+        var previews = strip.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("breadcrumb")).ToArray();
+        previews[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var viewer = window.FindControl<Grid>("ChatImageViewer")!;
+        var editor = window.FindControl<Border>("FullChatEditor")!;
+        var detail = window.FindControl<Image>("ChatImageDetail")!;
+        var second = detail.Source;
+        await Assert.That(second).IsNotNull();
+        PressKey(window, PhysicalKey.ArrowRight);
+        await Assert.That(ReferenceEquals(second, detail.Source)).IsFalse();
+        var position = window.FindControl<TextBlock>("ChatImagePosition")!;
+        await Assert.That(position.Text).IsEqualTo("3 / 3");
+        PressKey(window, PhysicalKey.ArrowRight);
+        await Assert.That(position.Text).IsEqualTo("1 / 3");
+        PressKey(window, PhysicalKey.ArrowLeft);
+        await Assert.That(position.Text).IsEqualTo("3 / 3");
+        window.FindControl<Button>("PreviousChatImageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Assert.That(position.Text).IsEqualTo("2 / 3");
+        window.FindControl<Button>("NextChatImageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Assert.That(position.Text).IsEqualTo("3 / 3");
+
+        PressKey(window, PhysicalKey.Escape);
+        await Assert.That(viewer.IsVisible).IsFalse();
+        await Assert.That(editor.IsVisible && editor.IsEnabled).IsTrue();
+        await Assert.That(window.FindControl<SplitView>("NavigationSplitView")!.IsVisible).IsFalse();
+        PressKey(window, PhysicalKey.Escape);
+        await Assert.That(editor.IsVisible).IsFalse();
+        await Assert.That(window.FindControl<SplitView>("NavigationSplitView")!.IsVisible).IsTrue();
+    }
+
+    private static void PressKey(MainWindow window, PhysicalKey key)
+    {
+        window.KeyPressQwerty(key, RawInputModifiers.None);
+        window.KeyReleaseQwerty(key, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
     }
 
     private static async Task WaitForImportAsync(WorkspaceViewModel model)

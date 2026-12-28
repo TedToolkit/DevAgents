@@ -987,11 +987,6 @@
                                     AutomationProperties.Name="{DynamicResource Loc.Chat.ExpandInput}">
                                 <icons:MaterialIcon Kind="Fullscreen" Width="17" Height="17" />
                             </Button>
-                            <Button x:Name="CollapseChatInputButton" Classes="breadcrumb" Click="ToggleChatEditor" IsVisible="False"
-                                    ToolTip.Tip="{DynamicResource Loc.Chat.CollapseInput}"
-                                    AutomationProperties.Name="{DynamicResource Loc.Chat.CollapseInput}">
-                                <icons:MaterialIcon Kind="FullscreenExit" Width="17" Height="17" />
-                            </Button>
                             <Button x:Name="RetryPreparationButton" Classes="breadcrumb" Command="{Binding Browser.RetryPreparationCommand}"
                                     Content="{DynamicResource Loc.Tasks.Retry}"
                                     IsVisible="{Binding ShowRetryPreparationAction}" />
@@ -1056,18 +1051,48 @@
             <Border x:Name="FullChatEditor" Background="{DynamicResource SurfacePanelBrush}" IsVisible="False"
                     Padding="24">
                 <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
-                    <TextBlock Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <TextBlock Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Button x:Name="CollapseChatInputButton" Grid.Column="1" Classes="breadcrumb" Click="ToggleChatEditor"
+                                ToolTip.Tip="{DynamicResource Loc.Chat.CollapseInput}"
+                                AutomationProperties.Name="{DynamicResource Loc.Chat.CollapseInput}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="Esc" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                <icons:MaterialIcon Kind="FullscreenExit" Width="19" Height="19" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                     <TextBlock Grid.Row="1" Text="{Binding ChatDiagnostic}" TextWrapping="Wrap" IsVisible="{Binding HasChatDiagnostic}" />
                     <Border Grid.Row="2" x:Name="FullChatHost" />
                 </Grid>
             </Border>
             <Grid x:Name="ChatImageViewer" IsVisible="False" Background="{DynamicResource SurfaceCanvasBrush}">
                 <Image x:Name="ChatImageDetail" Margin="42" Stretch="Uniform" Cursor="Hand" Tapped="CloseChatImageClicked" />
+                <Grid x:Name="ChatImageNavigation" IsVisible="False">
+                    <TextBlock x:Name="ChatImagePosition" HorizontalAlignment="Center" VerticalAlignment="Top"
+                               Margin="0,16" FontWeight="SemiBold" />
+                    <Button x:Name="PreviousChatImageButton" Classes="breadcrumb" HorizontalAlignment="Left"
+                            VerticalAlignment="Center" Padding="8,12" Click="ChangeChatImageClicked"
+                            ToolTip.Tip="{DynamicResource Loc.Chat.PreviousImage}"
+                            AutomationProperties.Name="{DynamicResource Loc.Chat.PreviousImage}">
+                        <icons:MaterialIcon Kind="ChevronLeft" Width="24" Height="24" />
+                    </Button>
+                    <Button x:Name="NextChatImageButton" Classes="breadcrumb" HorizontalAlignment="Right"
+                            VerticalAlignment="Center" Padding="8,12" Click="ChangeChatImageClicked"
+                            ToolTip.Tip="{DynamicResource Loc.Chat.NextImage}"
+                            AutomationProperties.Name="{DynamicResource Loc.Chat.NextImage}">
+                        <icons:MaterialIcon Kind="ChevronRight" Width="24" Height="24" />
+                    </Button>
+                </Grid>
                 <Button x:Name="CloseChatImageButton" Classes="breadcrumb" HorizontalAlignment="Right"
                         VerticalAlignment="Top" Margin="10" Padding="8" Click="CloseChatImageClicked"
-                        ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
-                        AutomationProperties.Name="{DynamicResource Loc.Settings.CloseName}">
-                    <icons:MaterialIcon Kind="Close" Width="22" Height="22" />
+                        ToolTip.Tip="{DynamicResource Loc.Common.Close}"
+                        AutomationProperties.Name="{DynamicResource Loc.Common.Close}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Esc" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                        <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
+                    </StackPanel>
                 </Button>
             </Grid>
         </Grid>

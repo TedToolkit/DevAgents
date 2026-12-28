@@ -20,6 +20,8 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow
 {
+    private ChatImageItem? _previewedChatImage;
+
     private void ToggleChatEditor(object? sender, RoutedEventArgs args)
     {
         SetChatEditorExpanded(!FullChatEditor.IsVisible);
@@ -40,7 +42,6 @@ internal sealed partial class MainWindow
         FullChatEditor.IsVisible = expanded;
         UpdateChatFocusMode();
         ExpandChatInputButton.IsVisible = !expanded;
-        CollapseChatInputButton.IsVisible = expanded;
         ChatPromptBox.MaxHeight = expanded ? double.PositiveInfinity : 200;
         ChatPromptBox.Focus();
         ChatPromptBox.CaretIndex = caret;
@@ -263,6 +264,34 @@ internal sealed partial class MainWindow
             return;
         }
 
+        ShowChatImage(item);
+    }
+
+    private void ChangeChatImageClicked(object? sender, RoutedEventArgs args)
+    {
+        MoveChatImage(ReferenceEquals(sender, PreviousChatImageButton) ? -1 : 1);
+    }
+
+    private void MoveChatImage(int offset)
+    {
+        var images = ChatImageStrip.Items;
+        if (_previewedChatImage is null || images.Count < 2)
+        {
+            return;
+        }
+
+        var index = images.IndexOf(_previewedChatImage);
+        if (index < 0 || images[(index + offset + images.Count) % images.Count] is not ChatImageItem item)
+        {
+            return;
+        }
+
+        ShowChatImage(item);
+    }
+
+    private void ShowChatImage(ChatImageItem item)
+    {
+        var previous = ChatImageDetail.Source as Bitmap;
         try
         {
             ChatImageDetail.Source = CreatePreview(item.Image, 1600);
@@ -277,6 +306,14 @@ internal sealed partial class MainWindow
             return;
         }
 
+        previous?.Dispose();
+        _previewedChatImage = item;
+        UpdateChatImageNavigation();
+        if (ChatImageViewer.IsVisible)
+        {
+            return;
+        }
+
         if (DataContext is WorkspaceViewModel { IsDictating: true, } recording)
         {
             recording.StopDictationCommand.Execute(null);
@@ -285,6 +322,25 @@ internal sealed partial class MainWindow
         ChatImageViewer.IsVisible = true;
         UpdateChatFocusMode();
         CloseChatImageButton.Focus();
+    }
+
+    private void UpdateChatImageNavigation()
+    {
+        if (_previewedChatImage is null)
+        {
+            return;
+        }
+
+        var images = ChatImageStrip.Items;
+        var index = images.IndexOf(_previewedChatImage);
+        if (index < 0)
+        {
+            CloseChatImage();
+            return;
+        }
+
+        ChatImageNavigation.IsVisible = images.Count > 1;
+        ChatImagePosition.Text = $"{index + 1} / {images.Count}";
     }
 
     private void CloseChatImageClicked(object? sender, RoutedEventArgs args)
@@ -300,6 +356,7 @@ internal sealed partial class MainWindow
         }
 
         ChatImageViewer.IsVisible = false;
+        _previewedChatImage = null;
         var bitmap = ChatImageDetail.Source as Bitmap;
         ChatImageDetail.Source = null;
         bitmap?.Dispose();

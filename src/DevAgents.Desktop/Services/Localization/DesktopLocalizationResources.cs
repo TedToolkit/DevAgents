@@ -314,6 +314,8 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.CollapseInput"] = Localization.Chat.CollapseInput,
             ["Loc.Chat.AttachImage"] = Localization.Chat.AttachImage,
             ["Loc.Chat.PreviewImage"] = Localization.Chat.PreviewImage,
+            ["Loc.Chat.PreviousImage"] = Localization.Chat.PreviousImage,
+            ["Loc.Chat.NextImage"] = Localization.Chat.NextImage,
             ["Loc.Chat.RemoveImage"] = Localization.Chat.RemoveImage,
             ["Loc.Chat.StartDictation"] = Localization.Chat.StartDictation,
             ["Loc.Chat.StopDictation"] = Localization.Chat.StopDictation,

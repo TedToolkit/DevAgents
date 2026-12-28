@@ -141,6 +141,8 @@
     "CollapseInput": "返回聊天",
     "AttachImage": "添加图片",
     "PreviewImage": "预览图片",
+    "PreviousImage": "上一张图片",
+    "NextImage": "下一张图片",
     "RemoveImage": "移除图片",
     "StartDictation": "开始听写",
     "StopDictation": "停止听写",
