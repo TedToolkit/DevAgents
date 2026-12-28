@@ -36,6 +36,16 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(HasIssueSearch))]
     public partial string Search { get; set; } = IssueQuery.DEFAULT_QUERY;
 
+    private IReadOnlyDictionary<Uri, IssueBranch> _aggregateIssueBranches = new Dictionary<Uri, IssueBranch>();
+
+    public IReadOnlyDictionary<Uri, IssueBranch> IssueBranches
+    {
+        get
+        {
+            return _activeProjectPage?.IssueBranches ?? _aggregateIssueBranches;
+        }
+    }
+
     public AvaloniaList<ObservedIssue> VisibleIssues
     {
         get
@@ -278,28 +288,34 @@ internal sealed partial class WorkspaceBrowserViewModel
                 && item.Connection.AccountId == owner.Registration.ConnectionAccountId)?.Connection.LastKnownLogin;
         }
 
-        (int OpenCount, IReadOnlyList<ObservedIssue> Issues) Compute()
+        (int OpenCount, IssueHierarchy Hierarchy) Compute()
         {
             var open = sources.SelectMany(source => source).DistinctBy(IssueIdentity).Where(issue => issue.Issue.IsOpen).ToArray();
             var rows = IssueSearch.Apply(open, managed, query, login,
                 aggregate ? issue => owners.GetValueOrDefault(IssueIdentity(issue))?.Path : null,
                 aggregate ? OwnerLogin : null);
-            return (open.Length, rows);
+            return (open.Length, IssueHierarchy.Create(rows));
         }
 
-        void Publish((int OpenCount, IReadOnlyList<ObservedIssue> Issues) result)
+        void Publish((int OpenCount, IssueHierarchy Hierarchy) result)
         {
             if (page is not null)
             {
+                page.IssueBranches = result.Hierarchy.Branches;
                 page.HasFilterResult = true;
                 if (!ReferenceEquals(page, _activeProjectPage))
                 {
-                    page.StoreInactiveRows(result.Issues);
+                    page.StoreInactiveRows(result.Hierarchy.Rows);
                     return;
                 }
             }
+            else
+            {
+                _aggregateIssueBranches = result.Hierarchy.Branches;
+            }
 
-            ApplyFilteredIssues(result.OpenCount, result.Issues);
+            OnPropertyChanged(nameof(IssueBranches));
+            ApplyFilteredIssues(result.OpenCount, result.Hierarchy.Rows);
         }
 
         if (sources.Sum(source => source.Count) >= 128)
