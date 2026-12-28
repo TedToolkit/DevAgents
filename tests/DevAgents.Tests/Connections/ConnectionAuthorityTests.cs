@@ -332,6 +332,11 @@ internal sealed class ConnectionAuthorityTests
 
         public TaskCompletionSource WriteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public Task<bool> MatchesProjectBindingAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken)
+        {
+            return inner.MatchesProjectBindingAsync(checkout, project, cancellationToken);
+        }
+
         public Task<WorkspaceDocument?> PreviewAsync(string root, CancellationToken cancellationToken)
         {
             return inner.PreviewAsync(root, cancellationToken);
