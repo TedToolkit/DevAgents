@@ -65,7 +65,7 @@ public interface IGitCheckoutInspector
 
     Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
         ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken,
-        string? defaultBranch = null, string? remoteName = null);
+        string? defaultBranch = null, string? remoteName = null, RepositoryPlatform? platform = null);
 
     Task<string?> ResolveLocalBranchRevisionAsync(string checkout, string branch, string? remoteName,
         in CancellationToken cancellationToken)
@@ -73,7 +73,8 @@ public interface IGitCheckoutInspector
         return Task.FromResult<string?>(null);
     }
 
-    Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision, CancellationToken cancellationToken);
+    Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision, CancellationToken cancellationToken,
+        RepositoryPlatform? platform = null);
 
     Task<IReadOnlyDictionary<string, string>> ReadProjectContextFilesAsync(string checkout, string revision,
         IReadOnlyList<string> paths, int maxTotalBytes, CancellationToken cancellationToken);

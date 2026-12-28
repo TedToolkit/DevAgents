@@ -39,7 +39,7 @@ internal sealed class WorkspaceSetupCoordinator(IGitCheckoutInspector git, IProj
         var saved = await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false) ?? configuration;
         var (defaultBranch, defaultRevision) = ResolveDefaultBranchTarget(registration, existingSetup, guidance);
         var defaultInspected = await git.InspectProjectSetupAsync(checkout, defaultBranch, defaultRevision, saved,
-            cancellationToken, defaultBranch, registration.RemoteName).ConfigureAwait(false);
+            cancellationToken, defaultBranch, registration.RemoteName, registration.Identity.Provider).ConfigureAwait(false);
         return (defaultInspected, defaultBranch);
     }
 
@@ -64,14 +64,14 @@ internal sealed class WorkspaceSetupCoordinator(IGitCheckoutInspector git, IProj
         if (string.Equals(targetBranch, defaultBranch, StringComparison.Ordinal))
         {
             return await git.InspectProjectSetupAsync(checkout, targetBranch, defaultRevision, saved,
-                cancellationToken, defaultBranch, registration.RemoteName).ConfigureAwait(false);
+                cancellationToken, defaultBranch, registration.RemoteName, registration.Identity.Provider).ConfigureAwait(false);
         }
 
         var (token, remoteRevision) = await readRemoteRevisionAsync(targetBranch, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(remoteRevision) && !string.IsNullOrWhiteSpace(token))
         {
             var remoteInspected = await git.InspectProjectSetupAsync(checkout, targetBranch, remoteRevision, saved,
-                cancellationToken, defaultBranch, registration.RemoteName).ConfigureAwait(false);
+                cancellationToken, defaultBranch, registration.RemoteName, registration.Identity.Provider).ConfigureAwait(false);
             if (!remoteInspected.RevisionAvailable && !string.IsNullOrWhiteSpace(registration.LastKnownFullName))
             {
                 var fetchUri = ProviderEndpoints.RepositoryFetchUri(registration.Identity, registration.LastKnownFullName);
@@ -79,7 +79,7 @@ internal sealed class WorkspaceSetupCoordinator(IGitCheckoutInspector git, IProj
                     token, cancellationToken).ConfigureAwait(false))
                 {
                     remoteInspected = await git.InspectProjectSetupAsync(checkout, targetBranch, remoteRevision, saved,
-                        cancellationToken, defaultBranch, registration.RemoteName).ConfigureAwait(false);
+                        cancellationToken, defaultBranch, registration.RemoteName, registration.Identity.Provider).ConfigureAwait(false);
                 }
             }
 
@@ -89,7 +89,7 @@ internal sealed class WorkspaceSetupCoordinator(IGitCheckoutInspector git, IProj
         var localRevision = await git.ResolveLocalBranchRevisionAsync(checkout, targetBranch, registration.RemoteName,
             cancellationToken).ConfigureAwait(false);
         return await git.InspectProjectSetupAsync(checkout, targetBranch, localRevision ?? "", saved,
-            cancellationToken, defaultBranch, registration.RemoteName).ConfigureAwait(false);
+            cancellationToken, defaultBranch, registration.RemoteName, registration.Identity.Provider).ConfigureAwait(false);
     }
 
     internal async Task<ProjectSetupObservation?> InspectUnavailableAsync(

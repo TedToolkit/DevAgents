@@ -13,4 +13,5 @@ public sealed record ParsedBranchAuditPlan(
     bool MaterializeRequested,
     BranchAuditPlan Plan,
     IReadOnlyList<string> SelectedKeys,
-    string? FollowUpQuestion);
+    string? FollowUpQuestion,
+    IReadOnlyList<ChatQuestion>? ClarifyingQuestions = null);

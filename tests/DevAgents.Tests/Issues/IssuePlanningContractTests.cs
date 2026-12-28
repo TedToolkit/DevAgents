@@ -13,7 +13,7 @@ namespace DevAgents.Tests;
 
 internal sealed class IssuePlanningContractTests
 {
-    /// <summary>Prevents admission of partial, failed or malformed Issue proposals.</summary>
+    /// <summary>Prevents admission of partial, failed, or malformed Issue proposals.</summary>
     [Test]
     [Arguments(AgentRunStatus.Failed, false, true)]
     [Arguments(AgentRunStatus.Completed, true, true)]
@@ -30,7 +30,9 @@ internal sealed class IssuePlanningContractTests
         };
         using var settings = runtime.CreateService();
         var workflow = new IssueWorkflow(runtime.CreateWorkflow(settings));
-        await Assert.That(() => workflow.AuthorAsync(Project(), "Context", "Plan feature", null, CancellationToken.None))
+        await Assert.That(() => workflow.ClarifyOrAuthorAsync(
+                Project(), RepositoryPlatform.GitHub, "Context", "", "[]", "Plan feature", null, null, false, null,
+                (null, null, null), null, null, CancellationToken.None))
             .ThrowsException();
     }
 
@@ -48,10 +50,13 @@ internal sealed class IssuePlanningContractTests
         };
         using var settings = runtime.CreateService();
         var workflow = new IssueWorkflow(runtime.CreateWorkflow(settings));
-        var result = await workflow.AuthorAsync(Project(), "Context", "Plan feature", null, CancellationToken.None)
+        var result = await workflow.ClarifyOrAuthorAsync(
+                Project(), RepositoryPlatform.GitHub, "Context", "", "[]", "Plan feature", null, null, false, null,
+                (null, null, null), null, null, CancellationToken.None)
             .ConfigureAwait(false);
-        await Assert.That(result.Proposal.Title).IsEqualTo("New issue");
-        await Assert.That(result.Proposal.Body).IsEqualTo("Details");
+        await Assert.That(result.Turn.Draft).IsNotNull();
+        await Assert.That(result.Turn.Draft!.Title).IsEqualTo("New issue");
+        await Assert.That(result.Turn.Draft.Body).IsEqualTo("Details");
         await Assert.That(runtime.LastRequest?.OutputSchema).IsNotNull();
         await Assert.That(runtime.LastRequest?.CredentialVariable).IsNull();
         await Assert.That(runtime.LastInspectionCredential).IsNull();
@@ -68,7 +73,9 @@ internal sealed class IssuePlanningContractTests
         };
         using var settings = runtime.CreateService();
         var workflow = new IssueWorkflow(runtime.CreateWorkflow(settings));
-        await Assert.That(() => workflow.AuthorAsync(Project(), "Context", "Plan feature", null, CancellationToken.None))
+        await Assert.That(() => workflow.ClarifyOrAuthorAsync(
+                Project(), RepositoryPlatform.GitHub, "Context", "", "[]", "Plan feature", null, null, false, null,
+                (null, null, null), null, null, CancellationToken.None))
             .Throws<InvalidDataException>();
     }
 
