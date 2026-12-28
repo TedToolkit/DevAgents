@@ -581,16 +581,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     // 4. Post-Plan Worktree Allocation using the resolved exclusive branch name.
                     var worktree = await _worktrees.EnsureWorktreeAsync(
                         checkout, taskId, branchName, task.Current.TargetBranch, targetRevision,
-                        readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
-                    if (task.DeliveryApprovalRequired == true && task.Delivery?.BaseCommitSha is { } savedBase
-                        && task.Delivery.BranchName == branchName && task.Delivery.WorktreePath == worktree.WorktreePath
-                        && (task.Delivery.ApprovalDefinitionRevision is not { } revision
-                            || task.Revisions.Any(item => item.Revision == revision && item.TargetBranch == task.Current.TargetBranch)))
-                    {
-                        // A reused checkout reports HEAD. Keep the original base so earlier Task commits survive rework.
-                        worktree = worktree with { BaseCommitSha = savedBase, };
-                    }
-
+                        readOnly: profile == TaskWorkflowProfile.Investigation, token, task.Delivery).ConfigureAwait(false);
                     worktreePath = worktree.WorktreePath;
 
                     // 5. Open Draft PR and self-assign immediately after Plan when PR delivery & remote token are available.

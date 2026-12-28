@@ -667,7 +667,9 @@ internal sealed class TaskDeliveryManagementTests
     }
 
     [Test]
-    public async Task DirectCommitRacesConcurrentPushRebasesReverifiesAndLandsAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task DirectCommitRacesConcurrentPushRebasesReverifiesAndLandsAsync(bool loseOwnershipAfterPush)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
@@ -715,6 +717,7 @@ internal sealed class TaskDeliveryManagementTests
         var innerWorktrees = new GitTaskWorktreeManager();
         var racingWorktrees = new RacingPushWorktreeManager(
             innerWorktrees,
+            loseOwnershipAfterPush,
             async () =>
             {
                 if (racedPush)
@@ -746,6 +749,10 @@ internal sealed class TaskDeliveryManagementTests
         var finalTask = loaded.Tasks.Single(t => t.Id == t1.Id);
         await Assert.That(finalTask.IsDone).IsTrue();
         await Assert.That(finalTask.Delivery?.DeliveryPhase).IsEqualTo(TaskDeliveryPhases.DELIVERED_DIRECT);
+        var delivery = finalTask.Delivery!;
+        await Assert.That(Directory.Exists(delivery.WorktreePath)).IsEqualTo(loseOwnershipAfterPush);
+        var branch = await RunGitAsync(fixture.Checkout, ["branch", "--list", delivery.BranchName,]).ConfigureAwait(false);
+        await Assert.That(!string.IsNullOrWhiteSpace(branch)).IsEqualTo(loseOwnershipAfterPush);
         var remoteFiles = await RunGitAsync(repo.BarePath, ["ls-tree", "-r", "--name-only", "refs/heads/development",])
             .ConfigureAwait(false);
         await Assert.That(remoteFiles.Contains("docs/race.md", StringComparison.Ordinal)).IsTrue();
@@ -1878,15 +1885,17 @@ internal sealed class TaskDeliveryManagementTests
         }
     }
 
-    private sealed class RacingPushWorktreeManager(ITaskWorktreeManager inner, Func<Task> onFirstDirectPush) : ITaskWorktreeManager
+    private sealed class RacingPushWorktreeManager(
+        ITaskWorktreeManager inner, bool loseOwnershipAfterPush, Func<Task> onFirstDirectPush) : ITaskWorktreeManager
     {
         private int _directPushCalls;
 
         public Task<TaskWorktreeHandle> EnsureWorktreeAsync(
             string checkout, int taskId, string branchName, string targetBranch, string targetRevision,
-            bool readOnly, CancellationToken cancellationToken)
+            bool readOnly, CancellationToken cancellationToken, TaskDeliveryRecord? delivery = null)
         {
-            return inner.EnsureWorktreeAsync(checkout, taskId, branchName, targetBranch, targetRevision, readOnly, cancellationToken);
+            return inner.EnsureWorktreeAsync(
+                checkout, taskId, branchName, targetBranch, targetRevision, readOnly, cancellationToken, delivery);
         }
 
         public Task<string> ReadCleanTreeAsync(string worktreePath, string candidateSha, CancellationToken cancellationToken)
@@ -1921,7 +1930,7 @@ internal sealed class TaskDeliveryManagementTests
             return inner.ExportWipPatchAndResetAsync(worktreePath, patchPath, cancellationToken);
         }
 
-        public Task RemoveWorktreeAsync(string checkout, int taskId, string? branchName, CancellationToken cancellationToken)
+        public Task<string?> RemoveWorktreeAsync(string checkout, int taskId, string? branchName, CancellationToken cancellationToken)
         {
             return inner.RemoveWorktreeAsync(checkout, taskId, branchName, cancellationToken);
         }
@@ -1975,8 +1984,15 @@ internal sealed class TaskDeliveryManagementTests
                 await onFirstDirectPush().ConfigureAwait(false);
             }
 
-            return await inner.PushDirectToTargetBranchAsync(
+            var landed = await inner.PushDirectToTargetBranchAsync(
                 worktreePath, checkout, targetBranch, candidateSha, token, platform, cancellationToken).ConfigureAwait(false);
+            if (loseOwnershipAfterPush)
+            {
+                // Packaging can remove ignored files after the remote has accepted the push.
+                File.Delete(Path.Combine(worktreePath, ".devagents", "worktree-id"));
+            }
+
+            return landed;
         }
 
         public Task DeleteLocalBranchAsync(

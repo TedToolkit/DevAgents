@@ -321,9 +321,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, landedSha, cancellationToken)
             .ConfigureAwait(false);
 
-        await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
-        await worktrees.DeleteLocalBranchAsync(checkout, branchName, task.Current.TargetBranch, cancellationToken)
-            .ConfigureAwait(false);
+        await CleanupAfterDeliveryAsync(checkout, task, branchName, cancellationToken).ConfigureAwait(false);
 
         var summary = $"Committed `{ShortSha(landedSha)}` directly to `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
         var takeaway = BuildDeliveryTakeaway(task, summary, diffFiles, diffIns, diffDel);
@@ -887,9 +885,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                 .ConfigureAwait(false);
         }
 
-        await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
-        await worktrees.DeleteLocalBranchAsync(checkout, branchName, task.Current.TargetBranch, cancellationToken)
-            .ConfigureAwait(false);
+        await CleanupAfterDeliveryAsync(checkout, task, branchName, cancellationToken).ConfigureAwait(false);
 
         var summary = $"Merged PR #{prNumber} into `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
         var takeaway = BuildDeliveryTakeaway(task, summary, diffFiles, diffIns, diffDel);
@@ -927,6 +923,28 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         return TaskIntegrationOutcome.Done();
     }
 
+    private async Task CleanupAfterDeliveryAsync(
+        string checkout, PreparedTask task, string branchName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var writer = await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
+            if (writer is not null)
+            {
+                await worktrees.DeleteLocalBranchAsync(checkout, writer, task.Current.TargetBranch, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            // Packaging can invalidate ownership evidence after delivery has already succeeded.
+            if (logger is not null)
+            {
+                LogWorktreeCleanupFailed(logger, ex, task.Id);
+            }
+        }
+    }
+
     private async Task<TaskIntegrationOutcome> CompleteInvestigationAsync(
         Guid projectStateId,
         RepositoryIdentity project,
@@ -944,7 +962,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         var artifacts = await StageArtifactsBestEffortAsync(
             project, checkout, task.Id, null, worktree.WorktreePath, worktree.BaseCommitSha, sha, cancellationToken)
             .ConfigureAwait(false);
-        await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
+        await CleanupAfterDeliveryAsync(checkout, task, branchName, cancellationToken).ConfigureAwait(false);
 
         var summary = $"Completed investigation `{ShortSha(sha)}` ({totalSeconds:0.##}s).";
         var takeaway = BuildDeliveryTakeaway(task, summary, null, null, null);
@@ -1235,6 +1253,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
     }
 
     private readonly record struct TargetBranchKey(RepositoryIdentity Project, string TargetBranch);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not clean up the worktree after delivery of Task &{TaskId}.")]
+    private static partial void LogWorktreeCleanupFailed(ILogger logger, Exception exception, int taskId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to delete remote branch `{BranchName}` for Task &{TaskId}: {Message}")]
     private static partial void LogRemoteBranchDeleteSkipped(

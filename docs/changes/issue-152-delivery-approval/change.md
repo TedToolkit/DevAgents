@@ -86,7 +86,7 @@ Freeze the inherited choice on first start. Preserve pending decisions across re
 ## Start conditions
 
 <!-- change-prerequisite: none -->
-Development baseline c335c8e3 includes #139, #133 and #129. The owner requested this draft and implementation on #152 in chat and confirmed reuse of the merged Task Chat controls.
+Development baseline b6941122 includes #139, #133, #129 and #128. The owner requested this draft and implementation on #152 in chat and confirmed reuse of the merged Task Chat controls.
 
 <!-- section: delivery-brief -->
 ## Delivery brief
