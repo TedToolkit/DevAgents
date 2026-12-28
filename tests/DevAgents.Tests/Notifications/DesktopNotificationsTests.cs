@@ -73,6 +73,8 @@ internal sealed class DesktopNotificationsTests
                     settings.SelectNotifications();
                     Dispatcher.UIThread.RunJobs();
 
+                    await Assert.That(model.EmailSecretPlaceholder).DoesNotContain("vault");
+
                     // Typing a QQ address auto-detects QQMail preset, keeps advanced collapsed, and provides help URL.
                     model.EmailFromAddress = "me@qq.com";
                     Dispatcher.UIThread.RunJobs();
@@ -83,25 +85,33 @@ internal sealed class DesktopNotificationsTests
                     await Assert.That(model.IsEmailAdvancedExpanded).IsFalse();
                     await Assert.That(model.HasEmailProviderHelpUrl).IsTrue();
                     await Assert.That(model.EmailProviderHelpUrl).IsEqualTo("https://service.mail.qq.com/detail/0/75");
+                    await Assert.That(model.EmailDetectionSummary).Contains("smtp.qq.com:465");
 
-                    var presetSelector = settings.FindControl<ComboBox>("EmailPresetSelector")!;
-                    presetSelector.SelectedIndex = (int)EmailProviderPreset.CustomSmtp;
+                    // Unknown domain automatically switches to CustomSmtp and expands Advanced settings.
+                    model.EmailFromAddress = "me@mycompany.org";
                     Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.EmailProviderPresetIndex).IsEqualTo((int)EmailProviderPreset.CustomSmtp);
                     await Assert.That(model.IsEmailAdvancedExpanded).IsTrue();
                     await Assert.That(model.HasEmailProviderHelpUrl).IsFalse();
 
+                    var presetSelector = settings.FindControl<ComboBox>("EmailPresetSelector")!;
                     presetSelector.SelectedIndex = (int)EmailProviderPreset.QQMail;
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.IsEmailAdvancedExpanded).IsFalse();
 
+                    var saveButton = settings.FindControl<Button>("SaveNotificationsButton")!;
+                    await Assert.That(saveButton.Classes.Contains("primary")).IsTrue();
+
                     model.NotificationsEnabled = true;
                     model.EmailNotificationsEnabled = true;
+                    model.EmailFromAddress = "me@qq.com";
                     model.EmailSecretInput = "qq-auth-code";
                     await model.SaveNotificationSettingsCommand.ExecuteAsync(null).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
 
                     await Assert.That(notifications.State.Settings.Enabled).IsTrue();
                     await Assert.That(notifications.State.HasStoredCredential).IsTrue();
+                    await Assert.That(model.EmailSecretPlaceholder).Contains("vault");
 
                     var projectId = Guid.NewGuid();
                     await notifications.SetProjectOverrideAsync(
