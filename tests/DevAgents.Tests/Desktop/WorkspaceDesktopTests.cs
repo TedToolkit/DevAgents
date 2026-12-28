@@ -323,6 +323,12 @@ internal sealed class WorkspaceDesktopTests
                 await Assert.That(model.ChatScope).IsEqualTo(taskContext);
                 await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(task.Id);
                 await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(1);
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.HasPendingChatDecisions).IsTrue();
+                await Assert.That(model.CanTypeChatInput).IsFalse();
+                await model.RejectDecisionCommand.ExecuteAsync(decision).ConfigureAwait(true);
+                await Assert.That(model.HasPendingChatDecisions).IsFalse();
+
                 model.Prompt = "Refine the Task's acceptance criteria.";
                 await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.ReviseTask).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
