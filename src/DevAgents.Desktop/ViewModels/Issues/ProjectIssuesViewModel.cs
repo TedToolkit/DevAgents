@@ -105,7 +105,8 @@ internal sealed partial class ProjectIssuesViewModel : ObservableObject
     {
         get
         {
-            return IssueDetailSource?.Issue.Relationships is { IsComplete: false, };
+            return IssueDetailSource is { } source && (source.Issue.Relationships is { } links
+                ? !links.IsComplete : _getSelectedProject()?.Registration.Identity.Provider == RepositoryPlatform.GitHub);
         }
     }
 
@@ -301,6 +302,8 @@ internal sealed partial class ProjectIssuesViewModel : ObservableObject
 
     internal void RefreshLocalization()
     {
+        IssueRelationships = IssueRelationshipRow.Create(IssueDetailSource?.Issue);
+        OnPropertyChanged(nameof(IssueRelationships));
         OnPropertyChanged(nameof(IssueHistoryText));
         OnPropertyChanged(nameof(IssueLinkedTaskText));
     }

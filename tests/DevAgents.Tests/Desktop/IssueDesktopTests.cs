@@ -73,7 +73,9 @@ internal sealed class IssueDesktopTests
             {
                 >= 60 and <= 69 => new(new("owner/repo", 70, "Child", "open", new("https://github.com/owner/repo/issues/70")),
                     [], [], [], true),
-                80 or (>= 70 and <= 78) => new(new("owner/repo", 79, "Parent", "open", new("https://github.com/owner/repo/issues/79")),
+                >= 53 and <= 58 => new(new("owner/repo", 59, "Sibling", "open", new("https://github.com/owner/repo/issues/59")),
+                    [], [], [], true),
+                59 or 80 or (>= 70 and <= 78) => new(new("owner/repo", 79, "Root", "open", new("https://github.com/owner/repo/issues/79")),
                     [], [], [], true),
                 _ => null,
             },
@@ -167,6 +169,16 @@ internal sealed class IssueDesktopTests
                 var gap = childCheck.TranslatePoint(default, window)!.Value.X - left - firstDot.Bounds.Width;
                 await Assert.That(gap).IsGreaterThanOrEqualTo(10);
                 await Assert.That(dots[1].TranslatePoint(default, window)!.Value.X - left).IsEqualTo(14);
+                var nextIndex = model.VisibleIssues.TakeWhile(item => item.Issue.Number != 59).Count();
+                scroll.Offset = new(0, parentHeight * (nextIndex - 0.5));
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                await Assert.That(sticky.Items.OfType<ObservedIssue>().Select(item => item.Issue.Number).ToArray() is [79, 59]).IsTrue();
+                var siblingTitle = sticky.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.Name == "IssueTitleButton" && button.DataContext is ObservedIssue { Issue.Number: 59, });
+                await Assert.That(siblingTitle.TranslatePoint(default, window)!.Value.Y).IsEqualTo(child.Value.Y);
+                scroll.Offset = new(0, parentHeight * 14);
                 window.Height = 430;
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();

@@ -130,12 +130,24 @@ internal sealed class IssueStickyHeaders
         // Pin a nested parent as it reaches the bottom of the pinned area, provided it fits there.
         foreach (var (branch, top) in visible)
         {
-            if (top >= covered || pinned.Count >= MAX_HEADERS)
+            if (top >= covered)
             {
                 break;
             }
 
-            if (top >= 0 && branch.HasChildren && branch.Parent == pinned.LastOrDefault()
+            if (top < 0)
+            {
+                continue;
+            }
+
+            // A sibling crossing behind the shared parent replaces the outgoing header at that level.
+            while (pinned.Count > 1 && branch.Depth <= pinned[^1].Depth && top < covered - Height(pinned[^1]))
+            {
+                covered -= Height(pinned[^1]);
+                pinned.RemoveAt(pinned.Count - 1);
+            }
+
+            if (pinned.Count < MAX_HEADERS && branch.HasChildren && branch.Parent == pinned.LastOrDefault()
                 && covered + Height(branch) + estimate <= _scroll.Bounds.Height)
             {
                 pinned.Add(branch);

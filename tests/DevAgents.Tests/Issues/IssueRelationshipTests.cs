@@ -41,6 +41,31 @@ internal sealed class IssueRelationshipTests
     }
 
     [Test]
+    [Arguments(RepositoryPlatform.GitHub)]
+    [Arguments(RepositoryPlatform.GitLab)]
+    public async Task OnlyGitHubRequiresRelationshipDataInLegacyDetailsAsync(RepositoryPlatform provider)
+    {
+        var identity = new RepositoryIdentity(provider, new("https://example.org/"), 42);
+        var registration = new ProjectRegistration(identity, Guid.NewGuid(), 10, "owner/repo", "main", ".", "origin", null,
+            new(AssigneeMode.SpecificAccount, 99, [], null), 300);
+        var project = new ProjectObservation(registration, null,
+            new(IssueSyncState.Fresh, [], new([], [], []), null, null, null, null), null);
+        var model = new ProjectIssuesViewModel(() => null, () => project, () => [], () => [], () => null, _ => { }, _ => { });
+        await Assert.That(model.IssueRelationshipsIncomplete).IsFalse();
+        var empty = Observe(1);
+        model.IssueDetailSource = empty with { Issue = empty.Issue with { Relationships = null, }, };
+        await Assert.That(model.IssueRelationshipsIncomplete).IsEqualTo(provider == RepositoryPlatform.GitHub);
+        await Assert.That(model.HasIssueRelationships).IsFalse();
+        model.IssueDetailSource = empty;
+        await Assert.That(model.IssueRelationshipsIncomplete).IsFalse();
+        await Assert.That(model.HasIssueRelationships).IsFalse();
+        var partial = new NativeIssueRelationships(Link(2), [], [], [], false);
+        model.IssueDetailSource = empty with { Issue = empty.Issue with { Relationships = partial, }, };
+        await Assert.That(model.IssueRelationshipsIncomplete).IsTrue();
+        await Assert.That(model.IssueRelationships.Single().Link).IsEqualTo(Link(2));
+    }
+
+    [Test]
     public async Task DeepLevelsKeepTheExactDepthWithoutFurtherIndentationAsync()
     {
         var chain = Enumerable.Range(1, 7).Select(number => Observe(number, number == 1 ? null : Link(number - 1))).ToArray();
