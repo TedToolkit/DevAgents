@@ -81,7 +81,35 @@ internal sealed partial class ProjectIssuesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IssueLinkedTaskText))]
     [NotifyPropertyChangedFor(nameof(IssuePreparationRequests))]
     [NotifyPropertyChangedFor(nameof(HasIssuePreparationRequests))]
+    [NotifyPropertyChangedFor(nameof(IssueRelationships))]
+    [NotifyPropertyChangedFor(nameof(HasIssueRelationships))]
+    [NotifyPropertyChangedFor(nameof(IssueRelationshipsIncomplete))]
     public partial ObservedIssue? IssueDetailSource { get; set; }
+
+    public IReadOnlyList<IssueRelationshipRow> IssueRelationships
+    {
+        get
+        {
+            return IssueRelationshipRow.Create(IssueDetailSource?.Issue);
+        }
+    }
+
+    public bool HasIssueRelationships
+    {
+        get
+        {
+            return IssueDetailSource?.Issue.Relationships is { } links && (links.Parent is not null
+                || links.SubIssues.Count > 0 || links.BlockedBy.Count > 0 || links.Blocking.Count > 0);
+        }
+    }
+
+    public bool IssueRelationshipsIncomplete
+    {
+        get
+        {
+            return IssueDetailSource?.Issue.Relationships is { IsComplete: false, };
+        }
+    }
 
     public bool CanOpenIssueDetail
     {

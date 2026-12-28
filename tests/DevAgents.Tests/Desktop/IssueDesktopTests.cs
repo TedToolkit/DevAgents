@@ -66,6 +66,17 @@ internal sealed class IssueDesktopTests
             Id = number,
             Number = number,
             Url = new($"https://github.com/owner/repo/issues/{number}"),
+            Title = number == 79 ? "Track reliable task execution and recovery" : $"Verify delivery for milestone {number}",
+            IssueType = "Feature",
+            Fields = [new(1, "Priority", "single_select", "High", "red"), new(2, "Effort", "single_select", "Medium", "yellow"),],
+            Relationships = number switch
+            {
+                >= 60 and <= 69 => new(new("owner/repo", 70, "Child", "open", new("https://github.com/owner/repo/issues/70")),
+                    [], [], [], true),
+                80 or (>= 70 and <= 78) => new(new("owner/repo", 79, "Parent", "open", new("https://github.com/owner/repo/issues/79")),
+                    [], [], [], true),
+                _ => null,
+            },
         }).ToArray();
         await fixture.RegisterAsync().ConfigureAwait(false);
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
@@ -87,10 +98,28 @@ internal sealed class IssueDesktopTests
                 var chip = view.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("queryChip"));
                 await Assert.That(((IssueQueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(80);
+                await Assert.That(model.VisibleIssues[0].Issue.Number).IsEqualTo(79);
+                await Assert.That(model.VisibleIssues[1].Issue.Number).IsEqualTo(80);
+                var titles = view.GetVisualDescendants().OfType<Button>().Where(button => button.Name == "IssueTitleButton")
+                    .ToDictionary(button => ((ObservedIssue)button.DataContext!).Issue.Number);
+                var parent = titles[79].TranslatePoint(default, window);
+                var child = titles[80].TranslatePoint(default, window);
+                await Assert.That(child!.Value.X - parent!.Value.X).IsEqualTo(14);
+                var markers = scroll.GetVisualDescendants().OfType<ItemsControl>().Where(item => item.Name == "IssueDepthMarker")
+                    .ToDictionary(item => ((ObservedIssue)item.DataContext!).Issue.Number);
+                await Assert.That(markers[79].ItemCount).IsEqualTo(0);
+                await Assert.That(markers[80].ItemCount).IsEqualTo(1);
+                await Assert.That(markers[80].Bounds.Width).IsEqualTo(14);
+                var parentHeight = child.Value.Y - parent.Value.Y;
+                var normalCheck = scroll.GetVisualDescendants().OfType<CheckBox>()
+                    .Single(check => check.DataContext is ObservedIssue { Issue.Number: 79, });
+                var normalCheckX = normalCheck.TranslatePoint(default, window)!.Value.X;
                 await Assert.That(scroll.Extent.Height > scroll.Viewport.Height).IsTrue();
                 await Assert.That(bar.IsVisible).IsTrue();
                 await Assert.That(bar.Maximum > 0).IsTrue();
                 await Assert.That(bar.Opacity).IsEqualTo(0);
+                var sticky = view.FindControl<ItemsControl>("StickyIssueRows")!;
+                await Assert.That(sticky.ItemCount).IsEqualTo(0);
                 var point = scroll.TranslatePoint(new Point(20, 20), window)!.Value;
                 window.MouseMove(point);
                 window.MouseWheel(point, new Vector(0, -4), RawInputModifiers.None);
@@ -98,6 +127,54 @@ internal sealed class IssueDesktopTests
                 await Assert.That(scroll.Offset.Y > 0).IsTrue();
                 await Assert.That(bar.Opacity).IsEqualTo(1);
                 await Assert.That(bar.IsHitTestVisible).IsTrue();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(sticky.Items.OfType<ObservedIssue>().Single().Issue.Number).IsEqualTo(79);
+                window.UpdateLayout();
+                var list = view.FindControl<ItemsControl>("IssueList")!;
+                await Assert.That(ReferenceEquals(sticky.ItemTemplate, list.ItemTemplate)).IsTrue();
+                await Assert.That(sticky.Bounds.Height).IsEqualTo(parentHeight);
+                var pinnedCheck = sticky.GetVisualDescendants().OfType<CheckBox>().Single();
+                await Assert.That(pinnedCheck.TranslatePoint(default, window)!.Value.X).IsEqualTo(normalCheckX);
+                var pinnedTitle = sticky.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
+                await Assert.That(pinnedTitle.TranslatePoint(default, window)!.Value.X).IsEqualTo(parent.Value.X);
+                await Assert.That(sticky.GetVisualDescendants().OfType<Border>().Count(border => border.Name == "IssueFieldBadge"))
+                    .IsEqualTo(2);
+                await Assert.That(sticky.GetVisualDescendants().OfType<Border>().Any(border => border.Name == "IssueLabelBadge")).IsTrue();
+                pinnedCheck.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+                pinnedCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(model.PreparationSelection.Single().Issue.Number).IsEqualTo(79);
+                scroll.Offset = new(0, parentHeight * 14);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(sticky.Items.OfType<ObservedIssue>().Select(item => item.Issue.Number).ToArray() is [79, 70]).IsTrue();
+                window.UpdateLayout();
+                var pinnedMarker = sticky.GetVisualDescendants().OfType<ItemsControl>()
+                    .Single(item => item.Name == "IssueDepthMarker" && item.DataContext is ObservedIssue { Issue.Number: 70, });
+                var firstDot = pinnedMarker.GetVisualDescendants().OfType<Border>().Single(item => item.Name == "IssueDepthDot");
+                var nested = scroll.GetVisualDescendants().OfType<ItemsControl>()
+                    .First(item => item.Name == "IssueDepthMarker" && item.ItemCount == 2);
+                var dots = nested.GetVisualDescendants().OfType<Border>().Where(item => item.Name == "IssueDepthDot").ToArray();
+                var left = firstDot.TranslatePoint(default, window)!.Value.X;
+                await Assert.That(firstDot.TranslatePoint(default, pinnedMarker)!.Value.X).IsEqualTo(9);
+                await Assert.That(dots[0].TranslatePoint(default, window)!.Value.X).IsEqualTo(left);
+                await Assert.That(dots[0].Bounds.Width).IsEqualTo(4);
+                await Assert.That(dots[0].Bounds.Height).IsEqualTo(4);
+                await Assert.That(dots[0].CornerRadius.TopLeft).IsEqualTo(2);
+                await Assert.That(dots[0].Opacity).IsEqualTo(0.25);
+                var childCheck = sticky.GetVisualDescendants().OfType<CheckBox>()
+                    .Single(check => check.DataContext is ObservedIssue { Issue.Number: 70, });
+                var gap = childCheck.TranslatePoint(default, window)!.Value.X - left - firstDot.Bounds.Width;
+                await Assert.That(gap).IsGreaterThanOrEqualTo(10);
+                await Assert.That(dots[1].TranslatePoint(default, window)!.Value.X - left).IsEqualTo(14);
+                window.Height = 430;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(sticky.Items.OfType<ObservedIssue>().Single().Issue.Number).IsEqualTo(70);
+                scroll.Offset = new(0, scroll.Extent.Height);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(sticky.ItemCount).IsEqualTo(0);
                 window.MouseMove(new Point(1, 1));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(bar.Opacity).IsEqualTo(0);
@@ -293,11 +370,20 @@ internal sealed class IssueDesktopTests
             + "and retaining all related project context and selected account information";
         const string markdownBody = "# Requirement\n\nKeep **existing behavior**.\n\n- [ ] Verify the result\n\n```cs\nvar value = 1;\n```"
             + "\n\nRequirement";
+        static NativeIssueLink Related(int number)
+        {
+            var repository = number == 1 ? "owner/other" : "owner/repo";
+            var title = number == 3 ? "Bind workflow completion to the exact persisted stage and validate the result before delivery"
+                : $"Related issue {number}";
+            return new(repository, number, title, number == 4 ? "closed" : "open", new($"https://github.com/{repository}/issues/{number}"));
+        }
+
         var native = fixture.Issues.Single() with
         {
             Number = 83,
             Title = markdownTitle,
             Body = markdownBody,
+            Relationships = new(Related(1), [Related(2),], [Related(3),], [Related(4),], true),
             IssueType = "Feature",
             IssueTypeColor = "blue",
             Fields = [new(21, "Priority", "single_select", "Medium", "yellow"),],
@@ -380,10 +466,12 @@ internal sealed class IssueDesktopTests
                 var typeBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueTypeBadge");
                 var labelBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueLabelBadge");
                 var fieldBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueFieldBadge");
-                var fieldColor = ((ISolidColorBrush)fieldBadge.Background!).Color;
+                var dot = fieldBadge.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single();
+                var fieldColor = ((ISolidColorBrush)dot.Fill!).Color;
                 await Assert.That(fieldColor.G > Color.Parse("#FFDA70").G).IsTrue();
+                await Assert.That(fieldBadge.CornerRadius.TopLeft < labelBadge.CornerRadius.TopLeft).IsTrue();
                 await Assert.That(fieldBadge.GetVisualDescendants().OfType<TextBlock>()
-                    .All(text => ((ISolidColorBrush)text.Foreground!).Color == Colors.Black && text.FontSize == 12)).IsTrue();
+                    .All(text => text.FontSize == 12)).IsTrue();
                 var labelPosition = labelBadge.TranslatePoint(new Point(0, labelBadge.Bounds.Height / 2), list);
                 var fieldPosition = fieldBadge.TranslatePoint(new Point(0, fieldBadge.Bounds.Height / 2), list);
                 await Assert.That(labelPosition).IsNotNull();
@@ -512,6 +600,16 @@ internal sealed class IssueDesktopTests
                 var detailHeader = view.FindControl<Grid>("IssueDetailHeader")!;
                 var toggleAnnotations = view.FindControl<Button>("ToggleIssueAnnotationsButton")!;
                 window.UpdateLayout();
+                var relationships = view.FindControl<ItemsControl>("IssueRelationshipsList")!;
+                var links = relationships.GetVisualDescendants().OfType<Button>()
+                    .Select(button => (IssueRelationshipRow)button.DataContext!).ToArray();
+                await Assert.That(links.Length).IsEqualTo(4);
+                await Assert.That(links[0].Reference).IsEqualTo("owner/other#1");
+                await Assert.That(links[1].Direction).IsEqualTo("Sub-issues");
+                await Assert.That(links[1].Reference).IsEqualTo("#2");
+                await Assert.That(links[3].IsOpen).IsFalse();
+                await Assert.That(links[2].Direction).IsEqualTo("Blocked by");
+                await Assert.That(links[3].Direction).IsEqualTo("Blocking");
                 var linkRight = repositoryLink.TranslatePoint(new Point(repositoryLink.Bounds.Width, 0), detailHeader);
                 var toggleLeft = toggleAnnotations.TranslatePoint(new Point(0, 0), detailHeader);
                 var toggleRight = toggleAnnotations.TranslatePoint(new Point(toggleAnnotations.Bounds.Width, 0), detailHeader);

@@ -184,6 +184,107 @@ internal sealed class NativeIssueSyncTests
         }
     }
 
+    [Test]
+    [NotInParallel("LoopbackHttp")]
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    public async Task BatchesRelationshipsAndKeepsRestIssuesWhenUnavailableAsync(bool denied, bool interrupted)
+    {
+        using var socket = new TcpListener(IPAddress.Loopback, 0);
+        socket.Start();
+        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(address.AbsoluteUri);
+        listener.Start();
+
+        var provider = new GitHubProjectProvider(address);
+        var operation = provider.ListIssuesAsync(address, 42, "fixture", CancellationToken.None);
+        var rest = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await RespondAsync(rest, """
+            [{"id":91,"node_id":"A","number":1,"title":"One","state":"open","html_url":"https://github.com/o/r/issues/1"},
+             {"id":92,"node_id":"B","number":2,"title":"Two","state":"open","html_url":"https://github.com/o/r/issues/2"}]
+            """).ConfigureAwait(false);
+
+        var graph = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await Assert.That(graph.Request.Url!.AbsolutePath).IsEqualTo("/graphql");
+        using var request = await JsonDocument.ParseAsync(graph.Request.InputStream).ConfigureAwait(false);
+        await Assert.That(request.RootElement.GetProperty("variables").GetProperty("ids").GetArrayLength()).IsEqualTo(2);
+        if (denied)
+        {
+            graph.Response.StatusCode = 403;
+            await RespondAsync(graph, """{"message":"Forbidden"}""").ConfigureAwait(false);
+            var degraded = await operation.ConfigureAwait(false);
+            await Assert.That(degraded.Count).IsEqualTo(2);
+            await Assert.That(degraded.All(item => item.Relationships is { IsComplete: false, })).IsTrue();
+            return;
+        }
+
+        static object Link(int number)
+        {
+            return new
+            {
+                number,
+                title = $"Related {number}",
+                state = number == 5 ? "CLOSED" : "OPEN",
+                url = $"https://github.com/org/other/issues/{number}",
+                repository = new { name = "org/other", },
+            };
+        }
+
+        static object Page(int number)
+        {
+            return new { nodes = new[] { Link(number), }, page = new { more = false, }, };
+        }
+
+        var first = new
+        {
+            parent = Link(3),
+            children = new { nodes = new[] { Link(4), }, page = new { more = true, cursor = "next-page", }, },
+            blockers = Page(5),
+            blocking = Page(6),
+        };
+        var empty = new { nodes = Array.Empty<object>(), page = new { more = false, }, };
+        var second = new { children = empty, blockers = empty, blocking = empty, };
+        await RespondAsync(graph, JsonSerializer.Serialize(new { data = new { nodes = new object[] { first, second, }, }, }))
+            .ConfigureAwait(false);
+        var next = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        using var body = await JsonDocument.ParseAsync(next.Request.InputStream).ConfigureAwait(false);
+        await Assert.That(body.RootElement.GetProperty("variables").GetProperty("cursor").GetString()).IsEqualTo("next-page");
+        await Assert.That(body.RootElement.GetProperty("query").GetString()!).Contains("next: subIssues");
+        if (interrupted)
+        {
+            next.Response.StatusCode = 403;
+            await RespondAsync(next, """{"message":"Forbidden"}""").ConfigureAwait(false);
+        }
+        else
+        {
+            await RespondAsync(next, JsonSerializer.Serialize(new { data = new { node = new { next = Page(7), }, }, }))
+                .ConfigureAwait(false);
+        }
+
+        var issues = await operation.ConfigureAwait(false);
+        var links = issues[0].Relationships!;
+        await Assert.That(links.IsComplete).IsEqualTo(!interrupted);
+        await Assert.That(links.Parent!.Repository).IsEqualTo("org/other");
+        await Assert.That(links.Parent.Number).IsEqualTo(3);
+        await Assert.That(links.SubIssues[0].Number).IsEqualTo(4);
+        await Assert.That(links.SubIssues.Count).IsEqualTo(interrupted ? 1 : 2);
+        if (!interrupted)
+        {
+            await Assert.That(links.SubIssues[1].Number).IsEqualTo(7);
+        }
+
+        await Assert.That(links.BlockedBy.Single().State).IsEqualTo("closed");
+        await Assert.That(links.Blocking.Single().Title).IsEqualTo("Related 6");
+        await Assert.That(issues[1].Relationships!.IsComplete).IsTrue();
+        await Assert.That(issues[1].Relationships!.Parent).IsNull();
+        var cached = JsonSerializer.Deserialize<NativeIssue>(JsonSerializer.Serialize(issues[0]));
+        await Assert.That(links.Matches(cached!.Relationships)).IsTrue();
+    }
+
     private static async Task RespondAsync(HttpListenerContext context, string json)
     {
         using var response = context.Response;

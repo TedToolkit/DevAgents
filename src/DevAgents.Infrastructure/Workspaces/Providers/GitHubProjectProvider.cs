@@ -189,14 +189,20 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
     private Task<IReadOnlyList<NativeIssue>> ListIssuesCoreAsync(Uri apiBaseUri, long id, string token, ItemStateFilter state,
         in CancellationToken cancellationToken)
     {
+        var cancellation = cancellationToken;
         return ReadAsync<IReadOnlyList<NativeIssue>>(apiBaseUri, token, "list Issues", async client =>
         {
             var request = new RepositoryIssueRequest() { State = state, };
             var issues = await new ApiConnection(client.Connection)
                 .GetAll<GitHubIssue>(ApiUrls.Issues(id), request.ToParametersDictionary(), new ApiOptions() { PageSize = 100, })
                 .ConfigureAwait(false);
-            return issues.Where(item => item.PullRequest is null && (state != ItemStateFilter.Open || item.State == "open"))
-                .Select(Map).ToArray();
+            var sources = issues.Where(item => item.PullRequest is null && (state != ItemStateFilter.Open || item.State == "open"))
+                .ToArray();
+            var result = sources.Select(Map).ToArray();
+            var relationships = new GitHubIssueRelationships(new ApiConnection(client.Connection));
+            await relationships.PopulateAsync(sources, result, cancellation)
+                .ConfigureAwait(false);
+            return result;
         }, cancellationToken);
     }
 
@@ -476,6 +482,8 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
 
     internal sealed class GitHubIssue
     {
+        public string? NodeId { get; set; }
+
         public long Id { get; set; }
 
         public int Number { get; set; }
