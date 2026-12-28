@@ -503,10 +503,10 @@ internal sealed class LocalFirstArchitectureTests
         }
     }
 
-    private sealed class NullPublisher : IGitHubIssuePublisher
+    private sealed class NullPublisher : IIssuePublisher
     {
         public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, IReadOnlyList<string>? labels = null, NativeMilestone? milestone = null)
         {
             throw new NotSupportedException();
         }
@@ -744,7 +744,7 @@ internal sealed class LocalFirstArchitectureTests
             () => 1L);
 
         setupVm.SyncFromProject(project);
-        await Assert.That(setupVm.SetupCategories.Count).IsEqualTo(6);
+        await Assert.That(setupVm.SetupCategories.Count).IsEqualTo(7);
         await Assert.That(setupVm.DefaultBranchName).IsEqualTo("main");
         await Assert.That(setupVm.CanInheritSetup).IsFalse();
 

@@ -84,7 +84,7 @@ public static class ChatReplyParser
         return text[(firstNewLine + 1)..lastFence].Trim();
     }
 
-    private static List<ChatQuestion> NormalizeQuestions(IReadOnlyList<ChatReplyQuestionResponse>? rawQuestions)
+    internal static List<ChatQuestion> NormalizeQuestions(IReadOnlyList<ChatReplyQuestionResponse>? rawQuestions)
     {
         if (rawQuestions is not { Count: > 0, })
         {

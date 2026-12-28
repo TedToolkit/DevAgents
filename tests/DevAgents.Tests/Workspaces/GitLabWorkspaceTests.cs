@@ -548,13 +548,13 @@ internal sealed class GitLabWorkspaceTests
 
         public Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
             ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken,
-            string? defaultBranch = null, string? remoteName = null)
+            string? defaultBranch = null, string? remoteName = null, RepositoryPlatform? platform = null)
         {
             throw new NotSupportedException();
         }
 
         public Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, RepositoryPlatform? platform = null)
         {
             throw new NotSupportedException();
         }

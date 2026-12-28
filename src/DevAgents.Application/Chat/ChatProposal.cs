@@ -13,7 +13,8 @@ namespace DevAgents.Application.Chat;
 public sealed record ChatProposal(ChatDecision Decision, string PayloadDigest, string ContextDigest, Guid SourceMessageId,
     string? Objective = null, string? OperationMarker = null, string? IssueTitle = null, string? IssueBody = null,
     TaskRevisionDraft? TaskRevision = null,
-    DateTimeOffset? ApprovedAt = null, string? RunId = null, string? TargetBranch = null)
+    DateTimeOffset? ApprovedAt = null, string? RunId = null, string? TargetBranch = null,
+    IReadOnlyList<string>? IssueLabels = null, string? IssueMilestone = null)
 {
     internal bool IsValid()
     {
@@ -91,11 +92,20 @@ public sealed record ChatProposal(ChatDecision Decision, string PayloadDigest, s
                 && PayloadDigest == IssuePublication.PayloadDigest(existing.Title, existing.Body ?? "");
         }
 
+        var labelsMatch = (Decision.Labels is not { Count: > 0, } && IssueLabels is not { Count: > 0, })
+            || (Decision.Labels is not null && IssueLabels is not null
+                && Decision.Labels.SequenceEqual(IssueLabels, StringComparer.Ordinal));
+        var milestoneMatch = string.Equals(
+            string.IsNullOrWhiteSpace(Decision.Milestone) ? null : Decision.Milestone,
+            string.IsNullOrWhiteSpace(IssueMilestone) ? null : IssueMilestone,
+            StringComparison.Ordinal);
         return OperationMarker == IssuePublication.OperationMarker(Decision.Id, Decision.Revision)
             && !string.IsNullOrWhiteSpace(IssueTitle) && !string.IsNullOrWhiteSpace(IssueBody)
             && Decision.Title == IssueTitle && Decision.Markdown == IssueBody && !string.IsNullOrWhiteSpace(Decision.Destination)
+            && labelsMatch
+            && milestoneMatch
             && IssueBody.Contains(OperationMarker, StringComparison.Ordinal)
             && IssueBody.Contains(IssuePublication.GoalMarker(Objective!), StringComparison.Ordinal)
-            && PayloadDigest == IssuePublication.PayloadDigest(IssueTitle, IssueBody);
+            && PayloadDigest == IssuePublication.PayloadDigest(IssueTitle, IssueBody, IssueLabels, IssueMilestone);
     }
 }
