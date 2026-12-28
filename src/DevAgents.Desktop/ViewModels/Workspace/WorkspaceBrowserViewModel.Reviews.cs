@@ -218,8 +218,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return !string.IsNullOrEmpty(ReviewSearch)
                 || ReviewQueryChips.Count > 0
                 || !string.IsNullOrEmpty(ReviewQueryText)
-                || ReviewStatusFilter is not null
-                || ReviewArchiveFilter != TaskArchiveFilter.All;
+                || ReviewFilter.HasFilter;
         }
     }
 
@@ -297,8 +296,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         _resettingReviewScope = true;
         try
         {
-            ReviewStatusFilter = null;
-            ReviewArchiveFilter = TaskArchiveFilter.All;
+            ReviewFilter.Set(ArchiveFilter.All);
         }
         finally
         {
@@ -368,7 +366,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             var observation = SelectedProject?.Reviews;
             var filterManaged = string.IsNullOrWhiteSpace(query) ? null : managed;
-            var hasStatusFilter = ReviewStatusFilter is not null || ReviewArchiveFilter != TaskArchiveFilter.All;
+            var hasStatusFilter = ReviewFilter.HasFilter;
             if (!hasStatusFilter
                 && ReferenceEquals(page.ReviewFilterObservation, observation)
                 && ReferenceEquals(page.ReviewFilterManaged, filterManaged)

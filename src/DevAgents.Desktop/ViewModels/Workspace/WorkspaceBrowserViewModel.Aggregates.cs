@@ -153,9 +153,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         var generation = ++_aggregateTaskFilterGeneration;
         var tasks = AggregateTasks;
         var query = TaskSearch;
-        var needsStatusFilter = TaskStatusFilter is not null
-            || TaskArchiveFilter == TaskArchiveFilter.Archived
-            || (TaskArchiveFilter == TaskArchiveFilter.Active && tasks.Any(item => item.Task.IsArchived));
+        var needsStatusFilter = TaskFilter.HasStatus
+            || TaskFilter.Archive == ArchiveFilter.Archived
+            || (TaskFilter.Archive == ArchiveFilter.Active && tasks.Any(item => item.Task.IsArchived));
         Dictionary<Guid, PreparedTask[]>? projectGroups = null;
         if (needsStatusFilter || !string.IsNullOrWhiteSpace(query))
         {
@@ -166,7 +166,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (needsStatusFilter)
         {
-            tasks = tasks.Where(item => MatchesTaskStatusFilter(
+            tasks = tasks.Where(item => TaskFilter.Matches(
                 TaskStatusPresentation.Resolve(item.Task, projectGroups!.GetValueOrDefault(item.Selection.ProjectStateId))))
                 .ToArray();
         }
@@ -872,19 +872,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             SetIssueQuery(AggregateIssueQuery(), true);
             SetReviewQuery(AggregateReviewQuery(), true);
-            _resettingTaskFilters = true;
-            try
-            {
-                TaskSearch = "";
-                TaskStatusFilter = null;
-                TaskBranchFilter = null;
-                TaskProjectFilter = null;
-                TaskArchiveFilter = TaskArchiveFilter.Active;
-            }
-            finally
-            {
-                _resettingTaskFilters = false;
-            }
+            ResetTaskFilters(ArchiveFilter.Active);
 
             PreparationSelection = [];
             SelectedIssue = null;

@@ -5,13 +5,6 @@
              xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.IssueQueryEditor" x:DataType="vm:WorkspaceBrowserViewModel">
-    <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceInclude Source="avares://DevAgents.Desktop/Styles/QueryEditorTemplates.axaml" />
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
-    </UserControl.Resources>
     <controls:SearchFilterComposer ClearButtonName="ClearIssueSearchButton"
                                    HasClearableQuery="{Binding HasIssueSearch}"
                                    ClearRequested="ClearQuery"

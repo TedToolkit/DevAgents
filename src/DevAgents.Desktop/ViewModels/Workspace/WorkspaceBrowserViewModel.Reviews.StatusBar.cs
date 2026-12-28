@@ -35,65 +35,17 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private readonly HashSet<Guid> _hydratedReviewSummaryProjects = [];
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasReviewStatusFilter), nameof(ReviewStatusFilterLabel), nameof(HasReviewSearch))]
-    public partial ReviewExecutionStatus? ReviewStatusFilter { get; set; }
+    public StatusFilterViewModel<ReviewExecutionStatus> ReviewFilter { get; }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasReviewArchiveFilterChip), nameof(ReviewArchiveFilterChipLabel), nameof(HasReviewSearch))]
-    public partial TaskArchiveFilter ReviewArchiveFilter { get; set; } = TaskArchiveFilter.All;
-
-    partial void OnReviewStatusFilterChanged(ReviewExecutionStatus? value)
+    private void ReviewFilterChanged()
     {
-        if (!_resettingReviewScope)
+        OnPropertyChanged(nameof(HasReviewSearch));
+        if (_resettingReviewScope)
         {
-            FilterReviews();
+            return;
         }
-    }
 
-    partial void OnReviewArchiveFilterChanged(TaskArchiveFilter value)
-    {
-        if (!_resettingReviewScope)
-        {
-            FilterReviews();
-        }
-    }
-
-    public bool HasReviewStatusFilter
-    {
-        get
-        {
-            return ReviewStatusFilter is not null;
-        }
-    }
-
-    public string ReviewStatusFilterLabel
-    {
-        get
-        {
-            return ReviewStatusFilter is { } status ? ReviewStatusPresentation.Text(status) : "";
-        }
-    }
-
-    public bool HasReviewArchiveFilterChip
-    {
-        get
-        {
-            return ReviewArchiveFilter != TaskArchiveFilter.All;
-        }
-    }
-
-    public string ReviewArchiveFilterChipLabel
-    {
-        get
-        {
-            return ReviewArchiveFilter switch
-            {
-                TaskArchiveFilter.Active => Localization.Reviews.AllActive,
-                TaskArchiveFilter.Archived => Localization.Reviews.Archived,
-                _ => "",
-            };
-        }
+        FilterReviews();
     }
 
     [ObservableProperty]
@@ -113,48 +65,28 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     internal void OpenReviewsByStatus(ReviewExecutionStatus status)
     {
-        OpenReviewsView();
-        _resettingReviewScope = true;
-        try
-        {
-            ReviewArchiveFilter = TaskArchiveFilter.All;
-            ReviewStatusFilter = status;
-        }
-        finally
-        {
-            _resettingReviewScope = false;
-        }
-
-        FilterReviews();
+        OpenReviews(ArchiveFilter.All, status);
     }
 
     [RelayCommand]
     internal void OpenActiveReviews()
     {
-        OpenReviewsView();
-        _resettingReviewScope = true;
-        try
-        {
-            ReviewStatusFilter = null;
-            ReviewArchiveFilter = TaskArchiveFilter.Active;
-        }
-        finally
-        {
-            _resettingReviewScope = false;
-        }
-
-        FilterReviews();
+        OpenReviews(ArchiveFilter.Active);
     }
 
     [RelayCommand]
     internal void OpenArchivedReviews()
     {
+        OpenReviews(ArchiveFilter.Archived);
+    }
+
+    private void OpenReviews(ArchiveFilter archive, ReviewExecutionStatus? status = null)
+    {
         OpenReviewsView();
         _resettingReviewScope = true;
         try
         {
-            ReviewStatusFilter = null;
-            ReviewArchiveFilter = TaskArchiveFilter.Archived;
+            ReviewFilter.Set(archive, status);
         }
         finally
         {
@@ -162,45 +94,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         FilterReviews();
-    }
-
-    [RelayCommand]
-    private void FilterReviewStatus(ReviewExecutionStatus? status)
-    {
-        ReviewStatusFilter = status == ReviewStatusFilter ? null : status;
-    }
-
-    [RelayCommand]
-    private void ShowActiveReviewStatuses()
-    {
-        ReviewStatusFilter = null;
-        ReviewArchiveFilter = TaskArchiveFilter.Active;
-    }
-
-    [RelayCommand]
-    private void ShowArchivedReviewStatuses()
-    {
-        ReviewStatusFilter = null;
-        ReviewArchiveFilter = TaskArchiveFilter.Archived;
-    }
-
-    [RelayCommand]
-    private void ShowAllReviewStatuses()
-    {
-        ReviewStatusFilter = null;
-        ReviewArchiveFilter = TaskArchiveFilter.All;
-    }
-
-    [RelayCommand]
-    private void ClearReviewStatusFilter()
-    {
-        ReviewStatusFilter = null;
-    }
-
-    [RelayCommand]
-    private void ClearReviewArchiveFilter()
-    {
-        ReviewArchiveFilter = TaskArchiveFilter.All;
     }
 
     [RelayCommand]
@@ -327,19 +220,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private IReadOnlyList<ObservedReview> ApplyReviewStatusFilter(IReadOnlyList<ObservedReview> rows)
     {
-        if (ReviewStatusFilter is { } statusFilter)
-        {
-            return rows.Where(item => ResolveObservedReviewStatus(item) == statusFilter).ToArray();
-        }
-
-        return ReviewArchiveFilter switch
-        {
-            TaskArchiveFilter.Active =>
-                rows.Where(item => !ReviewStatusPresentation.IsArchived(ResolveObservedReviewStatus(item))).ToArray(),
-            TaskArchiveFilter.Archived =>
-                rows.Where(item => ReviewStatusPresentation.IsArchived(ResolveObservedReviewStatus(item))).ToArray(),
-            _ => rows,
-        };
+        return ReviewFilter.HasFilter
+            ? rows.Where(item => ReviewFilter.Matches(ResolveObservedReviewStatus(item))).ToArray()
+            : rows;
     }
 
     private async Task LoadProjectReviewSummariesAsync(RepositoryIdentity project)
@@ -360,7 +243,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             RefreshReviewStatusSummary();
             ReviewsModel.RefreshRows();
-            if (ReviewStatusFilter is not null || ReviewArchiveFilter != TaskArchiveFilter.All)
+            if (ReviewFilter.HasFilter)
             {
                 FilterReviews();
             }
@@ -378,7 +261,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             _reviewExecutionStatuses[(args.ProjectStateId, args.PullRequestNumber)] = args.Status;
             RefreshReviewStatusSummary();
             ReviewsModel.RefreshRows();
-            if (ReviewStatusFilter is null && ReviewArchiveFilter == TaskArchiveFilter.All)
+            if (!ReviewFilter.HasFilter)
             {
                 return;
             }

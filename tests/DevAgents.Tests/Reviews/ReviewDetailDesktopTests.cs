@@ -84,13 +84,13 @@ internal sealed class ReviewDetailDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.ReviewQueryChips.Count).IsEqualTo(1);
                 var statusChip = queryEditor.GetVisualDescendants().OfType<Button>()
-                    .Single(button => button.Command == browser.ClearReviewStatusFilterCommand);
+                    .Single(button => button.Command == browser.ReviewFilter.ClearStatusCommand);
                 await Assert.That(statusChip.IsVisible).IsTrue();
                 statusChip.Command!.Execute(null);
-                await Assert.That(browser.HasReviewStatusFilter).IsFalse();
+                await Assert.That(browser.ReviewFilter.HasStatus).IsFalse();
                 await Assert.That(browser.ReviewQueryChips.Count).IsEqualTo(1);
                 browser.ReviewSearch = "";
-                browser.ShowAllReviewStatusesCommand.Execute(null);
+                browser.ReviewFilter.SelectArchiveCommand.Execute(DevAgents.Desktop.Models.ArchiveFilter.All);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(1);
 

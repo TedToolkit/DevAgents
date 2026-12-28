@@ -91,6 +91,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
         _workspaceOptions = workspaceOptions ?? new();
+        TaskFilter = new(ArchiveFilter.Active, static status => TaskStatusPresentation.Text(status), TaskStatusPresentation.IsArchived,
+            static () => Localization.Tasks.AllActive, static () => Localization.Tasks.Archived,
+            TaskFilterChanged, showArchiveWithStatus: false);
+        ReviewFilter = new(ArchiveFilter.All, ReviewStatusPresentation.Text, ReviewStatusPresentation.IsArchived,
+            static () => Localization.Reviews.AllActive, static () => Localization.Reviews.Archived,
+            ReviewFilterChanged, showArchiveWithStatus: true);
         Setup = new(_workspace, () => SelectedProject, () => SelectedEntry, () => _workspaceGeneration);
         Setup.PropertyChanged += OnSetupPropertyChanged;
         ScopeSettings = new(
@@ -901,6 +907,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             }
 
             OnPropertyChanged(nameof(ScopeTitle));
+            TaskFilter.RefreshLocalization();
+            ReviewFilter.RefreshLocalization();
             RefreshTaskLocalization();
             RefreshIssueLocalization();
         }
@@ -1518,18 +1526,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                     _resettingIssueScope = false;
                 }
 
-                _resettingTaskFilters = true;
-                try
-                {
-                    TaskSearch = "";
-                    TaskStatusFilter = null;
-                    TaskBranchFilter = null;
-                    TaskProjectFilter = null;
-                }
-                finally
-                {
-                    _resettingTaskFilters = false;
-                }
+                ResetTaskFilters(TaskFilter.Archive);
 
                 _resettingReviewScope = true;
                 try

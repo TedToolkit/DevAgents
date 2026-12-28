@@ -1,18 +1,12 @@
 <views:StructuredQueryEditor xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ReviewQueryEditor" x:DataType="vm:WorkspaceBrowserViewModel">
-    <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceInclude Source="avares://DevAgents.Desktop/Styles/QueryEditorTemplates.axaml" />
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
-    </UserControl.Resources>
     <controls:SearchFilterComposer ClearButtonName="ClearReviewSearchButton"
                                    HasClearableQuery="{Binding HasReviewSearch}"
                                    ClearRequested="ClearQuery"
@@ -21,24 +15,14 @@
         <controls:SearchFilterComposer.QueryContent>
             <controls:QueryFlowPanel Chips="{Binding ReviewQueryChips}" MinHeight="38"
                                      ChipTemplate="{StaticResource QueryChipTemplate}">
-                <Button Classes="queryChip" Margin="0,0,5,0" Command="{Binding ClearReviewArchiveFilterCommand}"
-                        ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
-                        IsVisible="{Binding HasReviewArchiveFilterChip}">
-                    <StackPanel Orientation="Horizontal" Spacing="3">
-                        <TextBlock Text="{DynamicResource Loc.Tasks.Status}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
-                        <TextBlock Text="{Binding ReviewArchiveFilterChipLabel}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
-                    </StackPanel>
-                </Button>
-                <Button Classes="queryChip" Margin="0,0,5,0" Command="{Binding ClearReviewStatusFilterCommand}"
-                        ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
-                        IsVisible="{Binding HasReviewStatusFilter}">
-                    <StackPanel Orientation="Horizontal" Spacing="3">
-                        <TextBlock Text="{DynamicResource Loc.Tasks.Status}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
-                        <TextBlock Text="{Binding ReviewStatusFilterLabel}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
-                    </StackPanel>
-                </Button>
+                <Button Classes="queryChip" Margin="0,0,5,0"
+                        Command="{Binding ReviewFilter.ClearArchiveCommand}" ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
+                        IsVisible="{Binding ReviewFilter.ShowArchive}"
+                        Content="{Binding ReviewFilter.ArchiveLabel}" ContentTemplate="{StaticResource StatusFilterChipTemplate}" />
+                <Button Classes="queryChip" Margin="0,0,5,0"
+                        Command="{Binding ReviewFilter.ClearStatusCommand}" ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
+                        IsVisible="{Binding ReviewFilter.HasStatus}"
+                        Content="{Binding ReviewFilter.StatusLabel}" ContentTemplate="{StaticResource StatusFilterChipTemplate}" />
                 <TextBox x:Name="ReviewSearchBox" Classes="composerInput" Margin="0" Padding="3,6" Text="{Binding ReviewQueryText, Mode=OneWay}" MinWidth="105" VerticalAlignment="Center" TextWrapping="Wrap"
                          PlaceholderText="{DynamicResource Loc.Reviews.SearchQueryPlaceholder}"
                          TextChanged="QueryTextChanged" GotFocus="QueryFocused" LostFocus="QueryLostFocus" />
@@ -59,42 +43,42 @@
                     </StackPanel>
                     <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                            <MenuItem Header="{DynamicResource Loc.Reviews.AllActive}" Command="{Binding ShowActiveReviewStatusesCommand}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.AllActive}" Command="{Binding ReviewFilter.SelectArchiveCommand}" CommandParameter="{x:Static models:ArchiveFilter.Active}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="FilterOutline" Width="16" Height="16" /></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="{DynamicResource Loc.Reviews.Archived}" Command="{Binding ShowArchivedReviewStatusesCommand}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.Archived}" Command="{Binding ReviewFilter.SelectArchiveCommand}" CommandParameter="{x:Static models:ArchiveFilter.Archived}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="ArchiveOutline" Width="16" Height="16" /></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="{DynamicResource Loc.Tasks.AllStatuses}" Command="{Binding ShowAllReviewStatusesCommand}">
+                            <MenuItem Header="{DynamicResource Loc.Tasks.AllStatuses}" Command="{Binding ReviewFilter.SelectArchiveCommand}" CommandParameter="{x:Static models:ArchiveFilter.All}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="ViewListOutline" Width="16" Height="16" /></MenuItem.Icon>
                             </MenuItem>
                             <Separator />
-                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusRunning}" Command="{Binding FilterReviewStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Running}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusRunning}" Command="{Binding ReviewFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Running}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="PlayCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusSuccessBrush}" /></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusQueued}" Command="{Binding FilterReviewStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Queued}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusQueued}" Command="{Binding ReviewFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Queued}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="ClockOutline" Width="16" Height="16" Foreground="{DynamicResource StatusInfoBrush}" /></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusReadyForTriage}" Command="{Binding FilterReviewStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.ReadyForTriage}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusReadyForTriage}" Command="{Binding ReviewFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.ReadyForTriage}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="AccountAlertOutline" Width="16" Height="16" Foreground="{DynamicResource StatusWarningBrush}" /></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusPublishing}" Command="{Binding FilterReviewStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Publishing}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusPublishing}" Command="{Binding ReviewFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Publishing}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="CloudUploadOutline" Width="16" Height="16" Foreground="{DynamicResource StatusInfoBrush}" /></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusPaused}" Command="{Binding FilterReviewStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Paused}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusPaused}" Command="{Binding ReviewFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Paused}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="PauseCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusNeutralBrush}" /></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusFailed}" Command="{Binding FilterReviewStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Failed}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusFailed}" Command="{Binding ReviewFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Failed}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="AlertCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusDangerBrush}" /></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusIdle}" Command="{Binding FilterReviewStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Idle}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusIdle}" Command="{Binding ReviewFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Idle}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="CircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusNeutralBrush}" /></MenuItem.Icon>
                             </MenuItem>
                             <Separator />
-                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusPublished}" Command="{Binding FilterReviewStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Published}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusPublished}" Command="{Binding ReviewFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Published}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusSuccessBrush}" /></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusCancelled}" Command="{Binding FilterReviewStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Cancelled}">
+                            <MenuItem Header="{DynamicResource Loc.Reviews.StatusCancelled}" Command="{Binding ReviewFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:ReviewExecutionStatus.Cancelled}">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="CloseCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusNeutralBrush}" /></MenuItem.Icon>
                             </MenuItem>
                         </MenuFlyout>

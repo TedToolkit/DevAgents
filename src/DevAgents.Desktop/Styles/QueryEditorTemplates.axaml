@@ -3,12 +3,12 @@
                     xmlns:services="using:DevAgents.Desktop.Services"
                     xmlns:icons="using:Material.Icons.Avalonia"
                     xmlns:views="using:DevAgents.Desktop.Views">
-    <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
+    <services:IssueLabelBrushConverter x:Key="QueryLabelBrush" />
     <DataTemplate x:Key="FilterOptionTemplate" x:DataType="services:QueryOption">
         <StackPanel Orientation="Horizontal" Spacing="7" Margin="2,0">
             <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center"
                     IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                    Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
+                    Background="{Binding Color, Converter={StaticResource QueryLabelBrush}}" />
             <TextBlock Text="{Binding DisplayValue}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding Tooltip}" services:TrimmedTextTooltip.Enabled="{Binding !HasAdditionalTooltip}" />
         </StackPanel>
@@ -21,7 +21,7 @@
                 <TextBlock Text="{Binding Prefix}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
                 <Border Grid.Column="1" Width="9" Height="9" CornerRadius="3" VerticalAlignment="Center"
                         IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                        Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
+                        Background="{Binding Color, Converter={StaticResource QueryLabelBrush}}" />
                 <TextBlock Grid.Column="2" Text="{Binding DisplayValue}" ToolTip.Tip="{Binding Tooltip}" TextTrimming="CharacterEllipsis"
                            FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
                 <icons:MaterialIcon Grid.Column="3" Kind="Close" Width="12" Height="12" />
@@ -34,9 +34,16 @@
                 <TextBlock Text="{Binding Option.Prefix}" Foreground="{DynamicResource LinkBrush}" FontWeight="SemiBold" />
                 <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center"
                         IsVisible="{Binding Option.Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                        Background="{Binding Option.Color, Converter={StaticResource IssueLabelBrush}}" />
+                        Background="{Binding Option.Color, Converter={StaticResource QueryLabelBrush}}" />
                 <TextBlock Text="{Binding Option.SuggestionValue}" />
             </StackPanel>
         </Button>
+    </DataTemplate>
+    <DataTemplate x:Key="StatusFilterChipTemplate" x:DataType="x:String">
+        <StackPanel Orientation="Horizontal" Spacing="3">
+            <TextBlock Text="{DynamicResource Loc.Tasks.Status}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
+            <TextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+            <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
+        </StackPanel>
     </DataTemplate>
 </ResourceDictionary>

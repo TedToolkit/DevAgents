@@ -247,8 +247,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(CreateManualTaskTooltip));
         OnPropertyChanged(nameof(TaskDefinitionEditDisabledReason));
         RefreshProjectTaskRows();
-        OnPropertyChanged(nameof(TaskStatusFilterText));
-        OnPropertyChanged(nameof(TaskArchiveFilterText));
         RefreshTaskStatusSummary();
         RefreshWorkflowPresentation();
         OnPropertyChanged(nameof(PreparationDetail));
