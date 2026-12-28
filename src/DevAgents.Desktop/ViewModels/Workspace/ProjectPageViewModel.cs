@@ -21,6 +21,8 @@ internal sealed class ProjectPageViewModel
 {
     public AvaloniaList<ObservedIssue> Rows { get; } = [];
 
+    public AvaloniaList<ObservedReview> ReviewRows { get; } = [];
+
     public ObservableCollection<TaskOverview> VisibleTasks { get; } = [];
 
     public ObservableCollection<TaskPreparationItem> VisiblePreparations { get; } = [];
@@ -32,6 +34,30 @@ internal sealed class ProjectPageViewModel
     public long AuthorityVersion { get; private set; }
 
     public string Search { get; set; } = IssueQuery.DEFAULT_QUERY;
+
+    public string ReviewSearch { get; set; } = ReviewQuery.DEFAULT_QUERY;
+
+    public ReviewObservation? ReviewOptionsObservation { get; set; }
+
+    public IReadOnlyList<IssueQueryOption> ReviewOptions { get; set; } = ReviewQuery.Options(null);
+
+    public long ReviewOptionsVersion { get; set; }
+
+    public Task ReviewOptionsWork { get; set; } = Task.CompletedTask;
+
+    public long ReviewFilterVersion { get; set; }
+
+    public Task ReviewFilterWork { get; set; } = Task.CompletedTask;
+
+    public ReviewObservation? ReviewFilterObservation { get; set; }
+
+    public IReadOnlyList<ManagedReview>? ReviewFilterManaged { get; set; }
+
+    public string? ReviewFilterQuery { get; set; }
+
+    public string? ReviewFilterLogin { get; set; }
+
+    public bool HasReviewFilterResult { get; set; }
 
     public IssueObservation? OptionsObservation { get; set; }
 
@@ -70,6 +96,112 @@ internal sealed class ProjectPageViewModel
     public void StoreInactiveRows(IReadOnlyList<ObservedIssue> rows)
     {
         ReconcileIssueRows(Rows, rows);
+    }
+
+    public void StoreInactiveReviewRows(IReadOnlyList<ObservedReview> rows)
+    {
+        ReconcileReviewRows(ReviewRows, rows);
+    }
+
+    internal static bool ReconcileReviewRows(AvaloniaList<ObservedReview> rows, IReadOnlyList<ObservedReview> reviews)
+    {
+        if (reviews.Count == 0)
+        {
+            if (rows.Count == 0)
+            {
+                return false;
+            }
+
+            rows.Clear();
+            return true;
+        }
+
+        var wanted = reviews.Select(ReviewIdentity).ToHashSet();
+        var changed = false;
+        var removedCount = 0;
+        for (var index = rows.Count - 1; index >= 0; index--)
+        {
+            if (!wanted.Contains(ReviewIdentity(rows[index])))
+            {
+                removedCount++;
+            }
+        }
+
+        if (rows.Count == 0 || removedCount > rows.Count / 2)
+        {
+            rows.Clear();
+            rows.AddRange(reviews);
+            return true;
+        }
+
+        for (var index = rows.Count - 1; index >= 0; index--)
+        {
+            if (!wanted.Contains(ReviewIdentity(rows[index])))
+            {
+                rows.RemoveAt(index);
+                changed = true;
+            }
+        }
+
+        var indexByIdentity = new Dictionary<(Uri Url, long NativeId), int>(rows.Count);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            indexByIdentity[ReviewIdentity(rows[i])] = i;
+        }
+
+        for (var index = 0; index < reviews.Count; index++)
+        {
+            if (index >= rows.Count)
+            {
+                rows.AddRange(reviews.Skip(index));
+                return true;
+            }
+
+            var review = reviews[index];
+            var targetId = ReviewIdentity(review);
+            if (ReviewIdentity(rows[index]) != targetId)
+            {
+                if (indexByIdentity.TryGetValue(targetId, out var existingIndex) && existingIndex > index)
+                {
+                    rows.Move(existingIndex, index);
+                    for (var k = index; k <= existingIndex; k++)
+                    {
+                        indexByIdentity[ReviewIdentity(rows[k])] = k;
+                    }
+                }
+                else
+                {
+                    rows.Insert(index, review);
+                    for (var k = index; k < rows.Count; k++)
+                    {
+                        indexByIdentity[ReviewIdentity(rows[k])] = k;
+                    }
+                }
+
+                changed = true;
+            }
+
+            var previous = rows[index];
+            if (previous.Revision == review.Revision
+                && previous.PullRequest.Author == review.PullRequest.Author
+                && previous.PullRequest.CreatedAt == review.PullRequest.CreatedAt
+                && previous.PullRequest.Url == review.PullRequest.Url
+                && previous.PullRequest.Reviewers.SequenceEqual(review.PullRequest.Reviewers)
+                && previous.PullRequest.Assignees.SequenceEqual(review.PullRequest.Assignees))
+            {
+                continue;
+            }
+
+            rows[index] = review;
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private static (Uri Url, long NativeId) ReviewIdentity(ObservedReview review)
+    {
+        return (review.PullRequest.Url, review.PullRequest.Id);
     }
 
     internal static bool ReconcileIssueRows(AvaloniaList<ObservedIssue> rows, IReadOnlyList<ObservedIssue> issues)
@@ -189,6 +321,18 @@ internal sealed class ProjectPageViewModel
         HasFilterResult = false;
         FilterWork = Task.CompletedTask;
         OptionsWork = Task.CompletedTask;
+        ReviewFilterVersion++;
+        ReviewOptionsVersion++;
+        ReviewRows.Clear();
+        ReviewOptionsObservation = null;
+        ReviewOptions = ReviewQuery.Options(null);
+        ReviewFilterObservation = null;
+        ReviewFilterManaged = null;
+        ReviewFilterQuery = null;
+        ReviewFilterLogin = null;
+        HasReviewFilterResult = false;
+        ReviewFilterWork = Task.CompletedTask;
+        ReviewOptionsWork = Task.CompletedTask;
         RefreshWork = Task.CompletedTask;
         IsRefreshing = false;
         ContentObservationTime = null;

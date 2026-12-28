@@ -260,8 +260,14 @@ public sealed partial class WorkspaceService
                     issues = issues with { State = IssueSyncState.Stale, };
                 }
 
+                var reviews = cached?.Reviews;
+                if (reviews is { State: IssueSyncState.Fresh, })
+                {
+                    reviews = reviews with { State = IssueSyncState.Stale, };
+                }
+
                 observations[index] = new(registration, cached?.Guidance, issues, cached?.Diagnostic)
-                { Presentation = cached?.Presentation, IsStartupPreview = true, };
+                { Presentation = cached?.Presentation, IsStartupPreview = true, Reviews = reviews, };
             }).ConfigureAwait(false);
             var currentAuthority = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
             for (var index = 0; index < observations.Length; index++)

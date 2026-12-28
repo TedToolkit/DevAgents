@@ -83,7 +83,17 @@
     "Status": "Estado",
     "Author": "Autor",
     "NoReviews": "Sin revisiones",
-    "Unavailable": "La sincronización de revisiones no está disponible."
+    "Unavailable": "La sincronización de revisiones no está disponible.",
+    "SearchQueryPlaceholder": "Search or filter PRs / MRs (e.g., reviewer:@me, label:bug, base:main)",
+    "FilterReviewers": "Filter by reviewer",
+    "FilterBaseBranch": "Filter by target branch",
+    "FilterDraftState": "Draft / Ready",
+    "DraftBadge": "Draft",
+    "Reviewer": "Reviewer",
+    "SyncPending": "Synchronizing reviews...",
+    "SyncStale": "Showing cached reviews while refreshing...",
+    "NoOpenReviews": "No open pull or merge requests.",
+    "NoMatchingReviews": "No reviews match the current filter."
   },
   "Chat": {
     "ApplicationChatTitle": "Chat de DevAgents",
@@ -669,7 +679,9 @@
     "AddFallbackModel": "Añadir modelo de respaldo",
     "AgentCandidateClickHint": "Haz clic para editar",
     "AgentCandidateClickDragHint": "Haz clic para editar · Arrastra para reordenar",
-    "AgentCandidateInheritedHint": "Heredado del nivel superior · Haz clic para ver"
+    "AgentCandidateInheritedHint": "Heredado del nivel superior · Haz clic para ver",
+    "DefaultReviewQuery": "Default Reviews filter: Reviewer is me",
+    "DefaultReviewQueryDescription": "Filter Reviews to pull or merge requests where you are a reviewer by default when opening this scope."
   },
   "Setup": {
     "Tab": "Configuración inicial",

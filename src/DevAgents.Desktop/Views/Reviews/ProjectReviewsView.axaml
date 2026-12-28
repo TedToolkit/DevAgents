@@ -3,66 +3,263 @@
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
              xmlns:views="using:DevAgents.Desktop.Views"
-             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ProjectReviewsView" x:DataType="vm:WorkspaceBrowserViewModel">
-    <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="0,9,0,0">
-        <StackPanel Spacing="4">
-            <TextBox Text="{Binding ReviewSearch}" PlaceholderText="{DynamicResource Loc.Reviews.SearchPlaceholder}" />
-            <Panel IsVisible="{Binding !ShowScopeHeader}">
-                <TextBlock Text="{Binding ReviewDiagnostic}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ReviewDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            </Panel>
-        </StackPanel>
-        <Grid Grid.Row="1">
-        <Grid IsVisible="{Binding IsAggregateScope}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding VisibleAggregateReviews}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="models:AggregateReviewItem">
-                            <Button Classes="nav" Command="{Binding Open}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8">
-                                <views:ReviewListRow Review="{Binding Review}" ProjectPath="{Binding ProjectPath}" />
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
-            <TextBlock Text="{DynamicResource Loc.Reviews.NoReviews}" IsVisible="{Binding !HasVisibleAggregateReviews}"
-                       Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Grid>
-        <Grid IsVisible="{Binding HasProject}" RowDefinitions="*,Auto,*" RowSpacing="10">
-        <ListBox x:Name="ReviewList" ItemsSource="{Binding VisibleReviews}" SelectedItem="{Binding SelectedReview}">
-            <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="dto:ManagedReview">
-                    <views:ReviewListRow Review="{Binding .}" />
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
-        <TextBlock Text="{DynamicResource Loc.Reviews.NoReviews}" IsVisible="{Binding !HasVisibleReviews}"
-                   Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        <GridSplitter Grid.Row="1" Height="4" HorizontalAlignment="Stretch" />
-        <ScrollViewer Grid.Row="2" IsVisible="{Binding SelectedReview, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <StackPanel Spacing="10">
-                <WrapPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding SelectedReview.Reference}" FontSize="19" FontWeight="Bold" Margin="0,0,12,0" />
-                    <TextBlock Text="{Binding ReviewNativeReference}" FontSize="19" FontWeight="SemiBold" />
-                </WrapPanel>
-                <Button x:Name="OpenNativeReviewButton" Content="{DynamicResource Loc.Reviews.OpenNative}" Click="OpenReview"
-                        ToolTip.Tip="{Binding SelectedReview.NativeUrl}" HorizontalAlignment="Left" />
-                <TextBlock Text="{DynamicResource Loc.Reviews.CurrentCandidate}" Classes="section" />
-                <SelectableTextBlock x:Name="CurrentReviewCandidate" Text="{Binding SelectedReview.CurrentCandidateRevision}" TextWrapping="Wrap" />
-                <TextBlock Text="{DynamicResource Loc.Reviews.CandidateHistory}" Classes="section" />
-                <ItemsControl x:Name="ReviewCandidateHistory" ItemsSource="{Binding SelectedReview.CandidateRevisions}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="x:String">
-                            <SelectableTextBlock Text="{Binding .}" TextWrapping="Wrap" Margin="0,4" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+    <UserControl.Resources>
+        <services:ListDividerConverter x:Key="ListDivider" />
+        <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
+        <services:ReviewReferenceConverter x:Key="ReviewReference" />
+        <services:ReviewProjectConverter x:Key="ReviewProject" />
+        <services:ReviewAccountAvatarConverter x:Key="ReviewAccountAvatar" />
+    </UserControl.Resources>
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
+        <views:ReviewQueryEditor />
+        <ScrollViewer Grid.Row="1" x:Name="ReviewsScrollViewer" Margin="0,0,-15,0"
+                      AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="ReviewList" ItemsSource="{Binding VisibleObservedReviews}" Margin="0,0,15,0">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="dto:ObservedReview">
+                        <Border x:Name="ReviewRowBorder" BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,10" HorizontalAlignment="Stretch">
+                            <Border.BorderThickness>
+                                <MultiBinding Converter="{StaticResource ListDivider}">
+                                    <Binding Path="." />
+                                    <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).VisibleObservedReviews" />
+                                </MultiBinding>
+                            </Border.BorderThickness>
+                            <StackPanel Spacing="4">
+                                <Button x:Name="ReviewTitleButton" Classes="issueTitle" Click="OpenReviewTitle" HorizontalAlignment="Stretch" FontWeight="Bold"
+                                        ToolTip.Tip="{Binding PullRequest.Title}" services:TrimmedTextTooltip.Enabled="True"
+                                        AutomationProperties.Name="{Binding PullRequest.Title}">
+                                    <views:MarkdownTitle x:Name="ReviewListTitle" Markdown="{Binding PullRequest.Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="Bold"
+                                                         services:TrimmedTextTooltip.AutoText="False" />
+                                </Button>
+                                <WrapPanel Orientation="Horizontal" ItemSpacing="7" LineSpacing="4">
+                                    <Button Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="project" Click="FilterReviewMetadata"
+                                            IsVisible="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IsAggregateScope}">
+                                        <Button.CommandParameter>
+                                            <MultiBinding Converter="{StaticResource ReviewProject}">
+                                                <Binding Path="." />
+                                                <Binding Path="$parent[ItemsControl].DataContext" />
+                                                <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                            </MultiBinding>
+                                        </Button.CommandParameter>
+                                        <ToolTip.Tip>
+                                            <MultiBinding Converter="{StaticResource ReviewProject}" ConverterParameter="Tooltip">
+                                                <Binding Path="." />
+                                                <Binding Path="$parent[ItemsControl].DataContext" />
+                                                <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                            </MultiBinding>
+                                        </ToolTip.Tip>
+                                        <TextBlock x:Name="ReviewScopeProjectPath" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}">
+                                            <TextBlock.Text>
+                                                <MultiBinding Converter="{StaticResource ReviewProject}" ConverterParameter="Name">
+                                                    <Binding Path="." />
+                                                    <Binding Path="$parent[ItemsControl].DataContext" />
+                                                    <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </Button>
+                                    <TextBlock x:Name="LocalReviewReference" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" ToolTip.Tip="DevAgents"
+                                               IsVisible="{Binding #LocalReviewReference.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <TextBlock.Text>
+                                            <MultiBinding Converter="{StaticResource ReviewReference}">
+                                                <Binding Path="." />
+                                                <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).Reviews" />
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                    <Button x:Name="ReviewProviderLink" Classes="breadcrumb issueMetadata link" Padding="3,1"
+                                            Click="OpenReview" VerticalAlignment="Center" ToolTip.Tip="{Binding PullRequest.Url}"
+                                            AutomationProperties.Name="{Binding PullRequest.Url}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Width="14" Height="14">
+                                                <icons:MaterialIcon.Kind>
+                                                    <MultiBinding Converter="{StaticResource ReviewProject}" ConverterParameter="Icon">
+                                                        <Binding Path="." />
+                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                                    </MultiBinding>
+                                                </icons:MaterialIcon.Kind>
+                                            </icons:MaterialIcon>
+                                            <TextBlock FontSize="12" VerticalAlignment="Center">
+                                                <TextBlock.Text>
+                                                    <MultiBinding Converter="{StaticResource ReviewProject}" ConverterParameter="NativeRef">
+                                                        <Binding Path="." />
+                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="is" CommandParameter="draft"
+                                            Click="FilterReviewMetadata" IsVisible="{Binding PullRequest.IsDraft}">
+                                        <Border BorderBrush="{DynamicResource BorderDividerBrush}" BorderThickness="1" CornerRadius="8" Padding="5,1">
+                                            <TextBlock Text="{DynamicResource Loc.Reviews.DraftBadge}" Classes="muted" FontSize="11" />
+                                        </Border>
+                                    </Button>
+                                    <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="base" CommandParameter="{Binding PullRequest.TargetBranch}"
+                                            Click="FilterReviewMetadata" IsVisible="{Binding PullRequest.TargetBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                            <TextBlock Text="{Binding PullRequest.SourceBranch}" FontSize="12" MaxWidth="140" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="→" Classes="muted" FontSize="12" />
+                                            <TextBlock Text="{Binding PullRequest.TargetBranch}" FontSize="12" FontWeight="SemiBold" MaxWidth="140" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="author" CommandParameter="{Binding PullRequest.Author.Login}"
+                                            Click="FilterReviewMetadata" IsVisible="{Binding PullRequest.Author, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                        <ToolTip.Tip>
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Text="{DynamicResource Loc.Reviews.Author}" Classes="muted" />
+                                                <TextBlock Text="{Binding PullRequest.Author.DisplayName}" IsVisible="{Binding PullRequest.Author.DisplayName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                <TextBlock Text="{Binding PullRequest.Author.Login, StringFormat='@{0}'}" />
+                                            </StackPanel>
+                                        </ToolTip.Tip>
+                                        <StackPanel Orientation="Horizontal" Spacing="1" MinHeight="20" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="AccountCircleOutline" Width="15" Height="15" VerticalAlignment="Center" />
+                                            <Border CornerRadius="10" Width="20" Height="20" ClipToBounds="True"
+                                                    IsVisible="{Binding #ReviewAuthorAvatar.Source, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                <Image x:Name="ReviewAuthorAvatar" Stretch="UniformToFill">
+                                                    <Image.Source>
+                                                        <MultiBinding Converter="{StaticResource ReviewAccountAvatar}">
+                                                            <Binding Path="PullRequest.Author" />
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[views:WorkspaceBrowserView].DataContext" />
+                                                            <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                                        </MultiBinding>
+                                                    </Image.Source>
+                                                </Image>
+                                            </Border>
+                                        </StackPanel>
+                                    </Button>
+                                    <ItemsControl ItemsSource="{Binding PullRequest.Reviewers}" VerticalAlignment="Center">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="dto:NativeAccount">
+                                                <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="reviewer" CommandParameter="{Binding Login}" Click="FilterReviewMetadata">
+                                                    <ToolTip.Tip>
+                                                        <StackPanel Spacing="3">
+                                                            <TextBlock Text="{DynamicResource Loc.Reviews.Reviewer}" Classes="muted" />
+                                                            <TextBlock Text="{Binding DisplayName}" IsVisible="{Binding DisplayName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                            <TextBlock Text="{Binding Login, StringFormat='@{0}'}" />
+                                                        </StackPanel>
+                                                    </ToolTip.Tip>
+                                                    <StackPanel Orientation="Horizontal" Spacing="1" MinHeight="20" VerticalAlignment="Center">
+                                                        <icons:MaterialIcon Kind="EyeOutline" Width="15" Height="15" VerticalAlignment="Center" />
+                                                        <Border CornerRadius="10" Width="20" Height="20" ClipToBounds="True"
+                                                                IsVisible="{Binding #ReviewReviewerAvatar.Source, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                            <Image x:Name="ReviewReviewerAvatar" Stretch="UniformToFill">
+                                                                <Image.Source>
+                                                                    <MultiBinding Converter="{StaticResource ReviewAccountAvatar}">
+                                                                        <Binding Path="." />
+                                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                                        <Binding Path="$parent[views:WorkspaceBrowserView].DataContext" />
+                                                                        <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                                                    </MultiBinding>
+                                                                </Image.Source>
+                                                            </Image>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <ItemsControl ItemsSource="{Binding PullRequest.Assignees}" VerticalAlignment="Center">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="dto:NativeAccount">
+                                                <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="assignee" CommandParameter="{Binding Login}" Click="FilterReviewMetadata">
+                                                    <ToolTip.Tip>
+                                                        <StackPanel Spacing="3">
+                                                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.Assignee}" Classes="muted" />
+                                                            <TextBlock Text="{Binding DisplayName}" IsVisible="{Binding DisplayName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                            <TextBlock Text="{Binding Login, StringFormat='@{0}'}" />
+                                                        </StackPanel>
+                                                    </ToolTip.Tip>
+                                                    <StackPanel Orientation="Horizontal" Spacing="1" MinHeight="20" VerticalAlignment="Center">
+                                                        <icons:MaterialIcon Kind="AccountCheckOutline" Width="15" Height="15" VerticalAlignment="Center" />
+                                                        <Border CornerRadius="10" Width="20" Height="20" ClipToBounds="True"
+                                                                IsVisible="{Binding #ReviewAssigneeAvatar.Source, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                            <Image x:Name="ReviewAssigneeAvatar" Stretch="UniformToFill">
+                                                                <Image.Source>
+                                                                    <MultiBinding Converter="{StaticResource ReviewAccountAvatar}">
+                                                                        <Binding Path="." />
+                                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                                        <Binding Path="$parent[views:WorkspaceBrowserView].DataContext" />
+                                                                        <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                                                    </MultiBinding>
+                                                                </Image.Source>
+                                                            </Image>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="milestone" CommandParameter="{Binding PullRequest.Milestone.Title}"
+                                            Click="FilterReviewMetadata" IsVisible="{Binding PullRequest.Milestone, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <icons:MaterialIcon Kind="FlagOutline" Width="15" Height="15" />
+                                            <TextBlock Text="{Binding PullRequest.Milestone.Title}" FontSize="12" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="updated" Click="FilterReviewMetadata"
+                                            CommandParameter="{Binding PullRequest.UpdatedLocalDateQuery}">
+                                        <ToolTip.Tip>
+                                            <StackPanel Spacing="3">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <TextBlock Text="{DynamicResource Loc.Issues.Updated}" Classes="muted" />
+                                                    <TextBlock Text="{Binding PullRequest.UpdatedAtLocal, StringFormat='{}{0:g}'}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="5"
+                                                            IsVisible="{Binding PullRequest.CreatedAt, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                    <TextBlock Text="{DynamicResource Loc.Issues.Created}" Classes="muted" />
+                                                    <TextBlock Text="{Binding PullRequest.CreatedAtLocal, StringFormat='{}{0:g}'}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </ToolTip.Tip>
+                                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="ClockOutline" Width="14" Height="14" />
+                                            <TextBlock Text="{Binding PullRequest.UpdatedAtLocal, StringFormat='{}{0:g}'}" FontSize="12" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <ItemsControl ItemsSource="{Binding PullRequest.Labels}" VerticalAlignment="Center">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="3" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="dto:NativeLabel">
+                                                <Button Classes="breadcrumb issueLabel" Padding="0" Tag="label" CommandParameter="{Binding Name}" Click="FilterReviewMetadata">
+                                                    <Border x:Name="ReviewLabelBadge" Classes="issueBadge" CornerRadius="9" BorderThickness="1"
+                                                            Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}"
+                                                            BorderBrush="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
+                                                                   Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
+                                                    </Border>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </ScrollViewer>
-        </Grid>
-        </Grid>
+        <StackPanel Grid.Row="2" VerticalAlignment="Center" Spacing="2">
+            <TextBlock Text="{Binding ReviewStatus}" Classes="muted" TextTrimming="CharacterEllipsis"
+                       IsVisible="{Binding ReviewStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       ToolTip.Tip="{Binding ReviewStatus}" services:TrimmedTextTooltip.Enabled="True" />
+            <TextBlock Text="{Binding ReviewDiagnostic}" Classes="muted" TextWrapping="Wrap"
+                       IsVisible="{Binding ReviewDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
     </Grid>
 </UserControl>

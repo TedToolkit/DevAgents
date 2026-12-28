@@ -208,6 +208,24 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         }
     }
 
+    public Task<IReadOnlyList<NativePullRequest>> ListPullRequestsAsync(Uri apiBaseUri, long id, string token,
+        in CancellationToken cancellationToken)
+    {
+        var cancellation = cancellationToken;
+        return ReadAsync<IReadOnlyList<NativePullRequest>>(apiBaseUri, token, "list Merge Requests", async client =>
+        {
+            var labels = await ListLabelsAsync(client, id, cancellation).ConfigureAwait(false);
+            var labelMap = labels
+                .GroupBy(label => label.Name, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+            return await RunBlockingAsync(() => client.GetMergeRequest(id)
+                .Get(new MergeRequestQuery() { PerPage = 100, State = MergeRequestState.opened, })
+                .Select(mr => Map(mr, labelMap))
+                .Where(item => item.IsOpen)
+                .ToArray(), cancellation).ConfigureAwait(false);
+        }, cancellation);
+    }
+
     public async Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
         var projectTask = ReadAsync(apiBaseUri, token, "read repository metadata",
@@ -456,6 +474,65 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         return new(issue.Id, checked((int)issue.IssueId), issue.Title, issue.Description, new Uri(issue.WebUrl), state, null,
             assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc, author)
         { CreatedAt = issue.CreatedAt != default ? ToUtc(issue.CreatedAt) : null, };
+    }
+
+    internal static NativePullRequest Map(MergeRequest mergeRequest, Dictionary<string, Label> labelMap)
+    {
+        var state = string.Equals(mergeRequest.State, "opened", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mergeRequest.State, "open", StringComparison.OrdinalIgnoreCase)
+            ? "open" : mergeRequest.State;
+        IEnumerable<User> rawAssignees = Array.Empty<User>();
+        if (mergeRequest.Assignees is { Length: > 0, })
+        {
+            rawAssignees = mergeRequest.Assignees;
+        }
+        else if (mergeRequest.Assignee is { } singleAssignee)
+        {
+            rawAssignees = [singleAssignee,];
+        }
+
+        var assignees = rawAssignees
+            .Where(item => item is not null)
+            .GroupBy(item => item.Id)
+            .Select(group => Map(group.First()))
+            .ToArray();
+        var reviewers = (mergeRequest.Reviewers ?? Array.Empty<User>())
+            .Where(item => item is not null)
+            .GroupBy(item => item.Id)
+            .Select(group => Map(group.First()))
+            .ToArray();
+        var labels = (mergeRequest.Labels ?? Array.Empty<string>())
+            .Select(name => labelMap.TryGetValue(name, out var matched) ? Map(matched) : new NativeLabel(0, name, ""))
+            .ToArray();
+        var utc = ToUtc(mergeRequest.UpdatedAt != default ? mergeRequest.UpdatedAt : mergeRequest.CreatedAt);
+        var author = mergeRequest.Author is { } nativeAuthor ? Map(nativeAuthor) : null;
+        return new(
+            mergeRequest.Id,
+            checked((int)mergeRequest.Iid),
+            mergeRequest.Title,
+            mergeRequest.Description,
+            new Uri(mergeRequest.WebUrl),
+            state,
+            mergeRequest.SourceBranch ?? "",
+            mergeRequest.TargetBranch ?? "",
+            mergeRequest.Sha,
+            mergeRequest.Draft,
+            reviewers,
+            assignees,
+            labels,
+            mergeRequest.Milestone is { } milestone ? Map(milestone) : null,
+            utc,
+            author)
+        { CreatedAt = mergeRequest.CreatedAt != default ? ToUtc(mergeRequest.CreatedAt) : null, };
+    }
+
+    private static NativeAccount Map(User user)
+    {
+        return new(user.Id, user.Username)
+        {
+            DisplayName = user.Name,
+            AvatarUrl = Uri.TryCreate(user.AvatarURL, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null,
+        };
     }
 
     private static DateTimeOffset ToUtc(in DateTime timestamp)

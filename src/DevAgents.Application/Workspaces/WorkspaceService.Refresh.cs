@@ -226,7 +226,9 @@ public sealed partial class WorkspaceService
         ProjectSetupObservation? setup = null;
         string? localDiagnostic = null;
         IssueObservation observation;
+        ReviewObservation? reviewObservation = null;
         var prior = slot.Observation.Issues;
+        var priorReviews = slot.Observation.Reviews;
         var verified = false;
         var invalidAuthority = false;
         HostCredential? secret = null;
@@ -324,6 +326,8 @@ public sealed partial class WorkspaceService
 
             var guidanceTask = InspectProjectGuidanceAsync(
                 projectProvider, root, project, repository, cachedRepository is null, token, cancellationToken);
+            var reviewsTask = RefreshReviewsAsync(projectProvider, project, repository, connection, slot, priorReviews,
+                startedAt, token, cancellationToken);
 
             if (!repository.HasIssues)
             {
@@ -368,6 +372,7 @@ public sealed partial class WorkspaceService
                 { AccountAvatars = prior.AccountAvatars, };
             }
 
+            reviewObservation = await reviewsTask.ConfigureAwait(false);
             completedProviderRead = true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -575,8 +580,9 @@ public sealed partial class WorkspaceService
             }
 
             var effectiveSetup = setup ?? slot.Observation.Setup;
+            var currentReviews = reviewObservation ?? slot.Observation.Reviews;
             slot.Observation = new(registration, guidance, currentObservation, localDiagnostic)
-            { Presentation = slot.Observation.Presentation, Setup = effectiveSetup, };
+            { Presentation = slot.Observation.Presentation, Setup = effectiveSetup, Reviews = currentReviews, };
             if (completedProviderRead)
             {
                 slot.RenewalRetried = false;
@@ -595,12 +601,22 @@ public sealed partial class WorkspaceService
 
             Publish();
             ScheduleCacheWrite(slot);
-            if (currentObservation.State == IssueSyncState.Fresh && token is not null && _workspaceCancellation is { } workspaceLifetime)
+            if (token is not null && _workspaceCancellation is { } workspaceLifetime)
             {
-                var avatars = LoadIssueAccountAvatarsAsync(slot, registration, connection, token, currentObservation,
-                    _issueAvatarReads, workspaceLifetime.Token);
-                slot.IssueAvatarInFlight = avatars;
-                TrackFlight(avatars);
+                if (currentObservation.State == IssueSyncState.Fresh)
+                {
+                    var avatars = LoadIssueAccountAvatarsAsync(slot, registration, connection, token, currentObservation,
+                        _issueAvatarReads, workspaceLifetime.Token);
+                    slot.IssueAvatarInFlight = avatars;
+                    TrackFlight(avatars);
+                }
+
+                if (currentReviews?.State == IssueSyncState.Fresh)
+                {
+                    var reviewAvatars = LoadReviewAccountAvatarsAsync(slot, registration, connection, token, currentReviews,
+                        _issueAvatarReads, workspaceLifetime.Token);
+                    TrackFlight(reviewAvatars);
+                }
             }
         }
         finally
@@ -784,6 +800,63 @@ public sealed partial class WorkspaceService
             .Where(account => account.AvatarUrl is not null).DistinctBy(account => account.AvatarUrl!.OriginalString);
     }
 
+    private static IEnumerable<NativeAccount> ReviewAccounts(ReviewObservation observation)
+    {
+        return observation.Reviews.SelectMany(item =>
+                item.PullRequest.Reviewers.Concat(item.PullRequest.Assignees).Append(item.PullRequest.Author).OfType<NativeAccount>())
+            .Where(account => account.AvatarUrl is not null).DistinctBy(account => account.AvatarUrl!.OriginalString);
+    }
+
+    private async Task<ReviewObservation> RefreshReviewsAsync(IProjectProvider projectProvider, ProjectRegistration project,
+        NativeRepository repository, CatalogConnection connection, RefreshSlot slot, ReviewObservation? priorReviews,
+        DateTimeOffset startedAt, string token, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var accumulated = new List<NativePullRequest>();
+            IReadOnlyList<ObservedReview> observed = Array.Empty<ObservedReview>();
+            await foreach (var batch in projectProvider
+                .StreamOpenPullRequestsAsync(project.Identity.ApiBaseUri, repository.Id, token, cancellationToken)
+                .ConfigureAwait(false))
+            {
+                if (batch.Count == 0)
+                {
+                    continue;
+                }
+
+                accumulated.AddRange(batch.Where(item => item.IsOpen));
+                observed = ReviewIntake.Observe(accumulated, project);
+                if (priorReviews?.FinishedAt is null)
+                {
+                    await PublishObservationAsync(slot, project, connection, token, current => current with
+                    {
+                        Reviews = new(IssueSyncState.Pending, observed, startedAt, null, null, null),
+                    }, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            return new(IssueSyncState.Fresh, observed, startedAt, DateTimeOffset.UtcNow, null, null)
+            { AccountAvatars = priorReviews?.AccountAvatars, };
+        }
+        catch (ProviderReadException exception) when (!exception.AuthorityInvalid)
+        {
+            var retry = exception.RetryAt
+                ?? (exception.Transient ? DateTimeOffset.UtcNow.Add(_workspaceOptions.TransientRetryDelay) : null);
+            return exception.Transient && priorReviews?.FinishedAt is not null
+                ? priorReviews with { State = IssueSyncState.Stale, Diagnostic = exception.Message, RetryAt = retry, }
+                : new(IssueSyncState.Unavailable, [], null, null, retry, exception.Message);
+        }
+        catch (Exception exception) when (exception is not ProviderReadException and not OperationCanceledException
+            && exception is (IOException or InvalidOperationException or ArgumentException or HttpRequestException
+                or TimeoutException or InvalidDataException))
+        {
+            const string message = "Review synchronization could not complete. Refresh to retry.";
+            return priorReviews?.FinishedAt is not null
+                ? priorReviews with { State = IssueSyncState.Stale, Diagnostic = message, }
+                : new(IssueSyncState.Unavailable, [], null, null, null, message);
+        }
+    }
+
     private async Task ReadAndPublishGroupAvatarsAsync(IProjectProvider provider, NativeRepository repository, string token,
         RefreshSlot slot, ProjectRegistration project, CatalogConnection connection, bool refresh, CancellationToken cancellationToken)
     {
@@ -910,6 +983,73 @@ public sealed partial class WorkspaceService
                 }
 
                 return current with { Issues = current.Issues with { AccountAvatars = avatars, }, };
+            }, slot.Token, cacheAfterUpdate: true).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        {
+            // Avatar hydration follows the project and workspace lifetime.
+        }
+    }
+
+    private async Task LoadReviewAccountAvatarsAsync(RefreshSlot slot, ProjectRegistration project, CatalogConnection connection,
+        string token, ReviewObservation observation, ConcurrentDictionary<(Guid CredentialId, string Url), Lazy<Task<string?>>> reads,
+        CancellationToken workspaceToken)
+    {
+        try
+        {
+            var accounts = ReviewAccounts(observation).ToArray();
+            if (accounts.Length == 0 && observation.AccountAvatars is null)
+            {
+                return;
+            }
+
+            var downloaded = await Task.WhenAll(accounts.Select(async account =>
+            {
+                var url = account.AvatarUrl!.OriginalString;
+                var key = (connection.CredentialId, url);
+                if (observation.AccountAvatars?.TryGetValue(url, out var cached) == true)
+                {
+                    reads.TryAdd(key, new(() => Task.FromResult<string?>(cached)));
+                    return (Url: url, Data: (string?)cached);
+                }
+
+                var read = reads.GetOrAdd(key, _ => new(() => ReadIssueAccountAvatarAsync(connection, account, token, workspaceToken)));
+                var flight = read.Value;
+                TrackFlight(flight);
+                var data = await flight.WaitAsync(slot.Token).ConfigureAwait(false);
+                if (data is null)
+                {
+                    reads.TryRemove(new KeyValuePair<(Guid CredentialId, string Url), Lazy<Task<string?>>>(key, read));
+                }
+
+                return (Url: url, Data: data);
+            })).ConfigureAwait(false);
+            await PublishObservationAsync(slot, project, connection, token, current =>
+            {
+                if (current.Reviews is null)
+                {
+                    return current;
+                }
+
+                var urls = ReviewAccounts(current.Reviews).Select(account => account.AvatarUrl!.OriginalString).ToHashSet();
+                var previous = current.Reviews.AccountAvatars;
+                var avatars = previous?.Where(pair => urls.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value)
+                    ?? [];
+                foreach (var item in downloaded)
+                {
+                    if (item.Data is not null && urls.Contains(item.Url))
+                    {
+                        avatars[item.Url] = item.Data;
+                    }
+                }
+
+                if (avatars.Count == (previous?.Count ?? 0)
+                    && avatars.All(pair => previous?.TryGetValue(pair.Key, out var old) == true && old == pair.Value))
+                {
+                    return current;
+                }
+
+                return current with { Reviews = current.Reviews with { AccountAvatars = avatars, }, };
             }, slot.Token, cacheAfterUpdate: true).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
@@ -1082,9 +1222,10 @@ public sealed partial class WorkspaceService
         }
 
         var issues = slot.CredentialId == credentialId ? observation.Issues : Empty(IssueSyncState.Pending);
+        var reviews = slot.CredentialId == credentialId ? observation.Reviews : null;
         var snapshot = new CachedProjectObservation(project.Identity, observation.Guidance, issues, observation.Diagnostic,
             credentialId)
-        { Presentation = observation.Presentation, Setup = observation.Setup, };
+        { Presentation = observation.Presentation, Setup = observation.Setup, Reviews = reviews, };
         TrackFlight(WriteCacheSafeAsync(WorkspacePaths.Resolve(_root, project.CheckoutPath), project, credentialId, snapshot));
     }
 
