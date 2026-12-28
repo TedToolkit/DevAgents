@@ -5,22 +5,18 @@ on:
     branches:
       - development
       - main
-    tags:
-      - '**'
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Serialize official version allocation through publication, without cancelling queued releases.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'devagents-main-release' || format('devagents-ci-{0}', github.run_id) }}
-  queue: max
+  group: devagents-ci-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   run-build-project:
-    if: github.ref != 'refs/heads/main'
     concurrency:
       group: >-
         ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/development') && github.run_attempt == 1 &&
@@ -64,39 +60,12 @@ jobs:
       - name: Verify code style formatting
         run: dotnet format style DevAgents.slnx --verify-no-changes --no-restore
 
-  release-version:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      # Draft releases are only listed for identities with push access.
-      contents: write
-    outputs:
-      version: ${{ steps.resolve.outputs.value }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Resolve the daily release version
-        id: resolve
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $version = & ./build/resolve-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Revision $env:GITHUB_SHA
-          if ($version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+$') {
-            throw "Invalid daily release version: $version"
-          }
-          "value=$version" >> $env:GITHUB_OUTPUT
-
   verify:
     name: verify (${{ matrix.os }})
-    needs: release-version
-    if: ${{ !cancelled() && (github.ref != 'refs/heads/main' || needs.release-version.result == 'success') }}
     strategy:
       fail-fast: false
       matrix:
+        # macOS verification and release packaging are paused while runner capacity is limited (#154).
         include:
           - os: ubuntu-latest
             rid: linux-x64
@@ -112,21 +81,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - name: Select the application version
+      - name: Select the package version
         id: version
         shell: pwsh
-        env:
-          OFFICIAL_VERSION: ${{ needs.release-version.outputs.version }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $version = $env:OFFICIAL_VERSION
-          if ($env:GITHUB_REF -ne 'refs/heads/main') {
-            $timestamp = git show -s --format=%ct HEAD
-            $date = [DateTimeOffset]::FromUnixTimeSeconds([long]$timestamp).UtcDateTime
-            $version = $date.ToString('yyyy.M.d', [Globalization.CultureInfo]::InvariantCulture) + '.0'
-          }
-          if ($version -notmatch '^\d{4}\.\d{1,2}\.\d{1,2}\.\d+$') {
-            throw "Invalid application version: $version"
+          $props = [xml](Get-Content -LiteralPath Directory.Build.props -Raw)
+          $version = ([string]$props.Project.PropertyGroup.Version).Trim()
+          if ($version -cnotmatch '^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid SemVer version in Directory.Build.props: $version"
           }
           "value=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-dotnet@v6
@@ -175,116 +138,3 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           overwrite: true
-
-  release-pr:
-    needs: [run-build-project, format, verify]
-    if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/development' && github.event_name != 'pull_request' &&
-          needs.run-build-project.result == 'success' && needs.format.result == 'success' && needs.verify.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
-    concurrency:
-      group: development-release-pr
-      cancel-in-progress: false
-    steps:
-      - name: Check current development revision and release changes
-        id: promotion
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          development="$(gh api "repos/$GH_REPO/branches/development" --jq '.commit.sha')"
-          if [[ "$development" != "$GITHUB_SHA" ]]; then
-            exit 0
-          fi
-          ahead="$(gh api "repos/$GH_REPO/compare/main...development" --jq '.ahead_by')"
-          if (( ahead > 0 )); then
-            echo 'needed=true' >> "$GITHUB_OUTPUT"
-          fi
-      - name: Maintain the draft release pull request
-        if: steps.promotion.outputs.needed == 'true'
-        uses: TedToolkit/TedToolkit/.github/actions/maintain-release-pr@e73471178a5bd95059474dc39a264d83b81465a0
-
-  release:
-    needs: [format, release-version, verify]
-    if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
-          needs.format.result == 'success' && needs.release-version.result == 'success' && needs.verify.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Recheck the version before publishing
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ needs.release-version.outputs.version }}
-        run: |
-          $existing = & ./build/resolve-release-version.ps1 -Repository $env:GITHUB_REPOSITORY -Revision $env:GITHUB_SHA -ExistingOnly
-          if ($existing -and $existing -ne $env:RELEASE_VERSION) {
-            throw "This commit already has release version $existing. Re-run all jobs to reuse it."
-          }
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: release-*-${{ needs.release-version.outputs.version }}
-          path: release
-          merge-multiple: true
-      - name: Publish verified release assets
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ needs.release-version.outputs.version }}
-        run: |
-          set -euo pipefail
-          win_feed="release/releases.win-x64.json"
-          test -s "$win_feed"
-          win_nupkg=$(jq -er '.Assets | select(length == 1 and .[0].Type == "Full" and (.[0].SHA256 | test("^[0-9A-Fa-f]{64}$"))) | .[0].FileName' "$win_feed")
-          required=("DevAgents-windows-x64.exe"
-                    "releases.win-x64.json" "$win_nupkg"
-                    "DevAgents-linux-x64.tar.gz"
-                    LICENSE)
-          for asset in "${required[@]}"; do
-            test -s "release/$asset"
-          done
-          (cd release && sha256sum -- "${required[@]}" > SHA256SUMS)
-          assets=()
-          for asset in "${required[@]}" SHA256SUMS; do
-            assets+=("release/$asset")
-          done
-
-          tag_ref="refs/tags/$RELEASE_VERSION"
-          tagged_sha="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_VERSION" | jq -r --arg ref "$tag_ref" '.[] | select(.ref == $ref) | .object.sha')"
-          if [[ -n "$tagged_sha" && "$tagged_sha" != "$GITHUB_SHA" ]]; then
-            echo 'Release tag already refers to a different revision.' >&2
-            exit 1
-          fi
-
-          releases="$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | jq -c --arg tag "$RELEASE_VERSION" '[.[][] | select(.tag_name == $tag)]')"
-          matches="$(jq 'length' <<< "$releases")"
-          if (( matches > 1 )); then
-            echo 'Multiple releases use the same version.' >&2
-            exit 1
-          elif (( matches == 1 )); then
-            existing="$(jq '.[0]' <<< "$releases")"
-            if [[ "$(jq -r '.draft' <<< "$existing")" == 'false' ]]; then
-              test "$tagged_sha" = "$GITHUB_SHA"
-              jq -e --args '[.assets[] | select(.state == "uploaded" and .size > 0) | .name] | contains($ARGS.positional)' "${required[@]}" <<< "$existing" > /dev/null
-              exit 0
-            fi
-            if [[ -z "$tagged_sha" && "$(jq -r '.target_commitish' <<< "$existing")" != "$GITHUB_SHA" ]]; then
-              echo 'Existing draft release targets a different revision.' >&2
-              exit 1
-            fi
-          else
-            gh release create "$RELEASE_VERSION" --target "$GITHUB_SHA" --generate-notes --draft
-          fi
-
-          gh release upload "$RELEASE_VERSION" "${assets[@]}" --clobber
-          gh release edit "$RELEASE_VERSION" --draft=false
