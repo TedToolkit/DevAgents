@@ -26,7 +26,8 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
         string insertionsText = "",
         string deletionsText = "",
         int findingCount = 0,
-        int openThreadCount = 0)
+        int openThreadCount = 0,
+        bool isViewed = false)
     {
         Name = name;
         FullPath = fullPath;
@@ -39,6 +40,7 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
         DeletionsText = deletionsText;
         FindingCount = findingCount;
         OpenThreadCount = openThreadCount;
+        IsViewed = isViewed;
     }
 
     public string Name { get; }
@@ -80,6 +82,9 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
 
     [ObservableProperty]
     public partial bool IsExpanded { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsViewed { get; set; }
 
     public bool HasFindingCount
     {

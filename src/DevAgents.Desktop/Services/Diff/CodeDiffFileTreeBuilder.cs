@@ -17,10 +17,8 @@ internal static class CodeDiffFileTreeBuilder
     {
         ArgumentNullException.ThrowIfNull(files);
 
-        var items = new List<CodeDiffFileTreeItem>();
-        var emittedDirectories = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var file in files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
+        var root = new TreeNode("", "");
+        foreach (var file in files)
         {
             var segments = file.Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (segments.Length == 0)
@@ -28,36 +26,80 @@ internal static class CodeDiffFileTreeBuilder
                 continue;
             }
 
-            var currentDir = "";
+            var current = root;
+            var pathSoFar = "";
             for (var i = 0; i < segments.Length - 1; i++)
             {
-                currentDir = string.IsNullOrEmpty(currentDir) ? segments[i] : $"{currentDir}/{segments[i]}";
-                if (emittedDirectories.Add(currentDir))
+                pathSoFar = string.IsNullOrEmpty(pathSoFar) ? segments[i] : $"{pathSoFar}/{segments[i]}";
+                if (!current.Directories.TryGetValue(segments[i], out var child))
                 {
-                    items.Add(new CodeDiffFileTreeItem(
-                        segments[i],
-                        currentDir,
-                        isDirectory: true,
-                        depth: i));
+                    child = new(segments[i], pathSoFar);
+                    current.Directories[segments[i]] = child;
                 }
+
+                current = child;
             }
 
-            var leafName = segments[^1];
-            var treeItem = new CodeDiffFileTreeItem(
-                leafName,
+            current.Files.Add((segments[^1], file));
+        }
+
+        var items = new List<CodeDiffFileTreeItem>();
+        EmitNode(root, depth: 0, selectedPath, items);
+        return items;
+    }
+
+    private static void EmitNode(
+        TreeNode node,
+        int depth,
+        string? selectedPath,
+        List<CodeDiffFileTreeItem> items)
+    {
+        foreach (var (_, dir) in node.Directories.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var compressedName = dir.Name;
+            var current = dir;
+            while (current.Directories.Count == 1 && current.Files.Count == 0)
+            {
+                var onlyChild = current.Directories.First().Value;
+                compressedName = $"{compressedName}/{onlyChild.Name}";
+                current = onlyChild;
+            }
+
+            items.Add(new CodeDiffFileTreeItem(
+                compressedName,
+                current.FullPath,
+                isDirectory: true,
+                depth: depth));
+
+            EmitNode(current, depth + 1, selectedPath, items);
+        }
+
+        foreach (var (fileName, file) in node.Files.OrderBy(pair => pair.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            items.Add(new CodeDiffFileTreeItem(
+                fileName,
                 file.Path,
                 isDirectory: false,
-                depth: segments.Length - 1,
+                depth: depth,
                 statusBadge: file.StatusBadge,
                 statusBrush: file.StatusBrush,
                 insertionsText: file.InsertionsText,
                 deletionsText: file.DeletionsText,
                 findingCount: file.FindingCount,
-                openThreadCount: file.OpenThreadCount)
-            { IsSelected = string.Equals(file.Path, selectedPath, StringComparison.Ordinal), };
-            items.Add(treeItem);
+                openThreadCount: file.OpenThreadCount,
+                isViewed: file.IsViewed)
+            { IsSelected = string.Equals(file.Path, selectedPath, StringComparison.Ordinal), });
         }
+    }
 
-        return items;
+    private sealed class TreeNode(string name, string fullPath)
+    {
+        public string Name { get; } = name;
+
+        public string FullPath { get; } = fullPath;
+
+        public Dictionary<string, TreeNode> Directories { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public List<(string Name, TaskDeliveryDiffFileItem File)> Files { get; } = [];
     }
 }

@@ -78,51 +78,90 @@
         <Style Selector="Button.treeFileRow.selected">
             <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
         </Style>
+        <Style Selector="Button.breadcrumb.selected">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,*" RowSpacing="10">
-        <!-- Toolbar -->
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
-            <Button x:Name="ToggleTreeButton" Classes="breadcrumb" Padding="8,5"
-                    IsVisible="{Binding #RootControl.ShowFileTree}"
-                    Command="{Binding #RootControl.ToggleFileTreeCommand}"
-                    ToolTip.Tip="{DynamicResource Loc.Reviews.ToggleFileTree}">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                    <icons:MaterialIcon Kind="FileTree" Width="15" Height="15" />
-                    <TextBlock Text="{DynamicResource Loc.Reviews.Files}" FontSize="12" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
+        <!-- Sticky GitHub-Style Compact Toolbar + Status -->
+        <StackPanel Grid.Row="0" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <WrapPanel ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
+                    <Button x:Name="ToggleTreeButton" Classes="breadcrumb" Classes.selected="{Binding #RootControl.IsFileTreeExpanded}"
+                            Padding="7,3"
+                            IsVisible="{Binding #RootControl.ShowFileTree}"
+                            Command="{Binding #RootControl.ToggleFileTreeCommand}"
+                            ToolTip.Tip="{DynamicResource Loc.Reviews.ToggleFileTree}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <icons:MaterialIcon Kind="FileTree" Width="14" Height="14" />
+                            <TextBlock Text="{DynamicResource Loc.Reviews.Files}" FontSize="11.5" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
 
-            <TextBox Grid.Column="1" x:Name="DiffFilterBox"
-                     Text="{Binding #RootControl.FilterText, Mode=TwoWay}"
-                     PlaceholderText="{DynamicResource Loc.Tasks.DeliveryDiffFilterPlaceholder}" />
+                    <TextBlock Text="{Binding #RootControl.SummaryFilesText}" Classes="muted" FontSize="12"
+                               VerticalAlignment="Center" IsVisible="{Binding #RootControl.HasFiles}" />
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="{Binding #RootControl.SummaryFilesText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding #RootControl.TotalInsertionsText}" FontSize="12" FontWeight="SemiBold"
-                           Foreground="{DynamicResource DiffAddedTextBrush}" VerticalAlignment="Center"
-                           IsVisible="{Binding #RootControl.TotalInsertionsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <TextBlock Text="{Binding #RootControl.TotalDeletionsText}" FontSize="12" FontWeight="SemiBold"
-                           Foreground="{DynamicResource DiffRemovedTextBrush}" VerticalAlignment="Center"
-                           IsVisible="{Binding #RootControl.TotalDeletionsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                IsVisible="{Binding #RootControl.HasFiles}">
+                        <TextBlock Text="{Binding #RootControl.TotalInsertionsText}"
+                                   Foreground="{DynamicResource StatusSuccessBrush}"
+                                   FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12"
+                                   IsVisible="{Binding #RootControl.TotalInsertionsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Text="{Binding #RootControl.TotalDeletionsText}"
+                                   Foreground="{DynamicResource StatusDangerBrush}"
+                                   FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12"
+                                   IsVisible="{Binding #RootControl.TotalDeletionsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+
+                    <Border Classes="metaBadge" Padding="7,2" IsVisible="{Binding #RootControl.HasViewedProgress}">
+                        <TextBlock Text="{Binding #RootControl.ViewedProgressText}" FontSize="11.5" Classes="muted" />
+                    </Border>
+                </WrapPanel>
+
+                <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center"
+                           IsVisible="{Binding #RootControl.HasMultipleFiles}">
+                    <Button Classes="breadcrumb" Padding="7,3"
+                            Command="{Binding #RootControl.ExpandAllCommand}"
+                            ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryExpandAll}">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryExpandAll}" FontSize="11.5" />
+                    </Button>
+                    <Button Classes="breadcrumb" Padding="7,3"
+                            Command="{Binding #RootControl.CollapseAllCommand}"
+                            ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryCollapseAll}">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCollapseAll}" FontSize="11.5" />
+                    </Button>
+                    <TextBox Width="210" x:Name="DiffFilterBox"
+                             Text="{Binding #RootControl.FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PlaceholderText="{DynamicResource Loc.Tasks.DeliveryDiffFilterPlaceholder}" />
+                </WrapPanel>
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding #RootControl.IsLoading}">
+                <suki:CircleProgressBar Width="15" Height="15" StrokeWidth="2" IsIndeterminate="{Binding #RootControl.IsLoading}" />
+                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" VerticalAlignment="Center" />
             </StackPanel>
 
-            <Button Grid.Column="3" Classes="breadcrumb" Padding="8,5"
-                    Command="{Binding #RootControl.ExpandAllCommand}"
-                    ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryExpandAll}">
-                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryExpandAll}" FontSize="12" />
-            </Button>
-            <Button Grid.Column="4" Classes="breadcrumb" Padding="8,5"
-                    Command="{Binding #RootControl.CollapseAllCommand}"
-                    ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryCollapseAll}">
-                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCollapseAll}" FontSize="12" />
-            </Button>
-        </Grid>
+            <StackPanel Spacing="6" IsVisible="{Binding #RootControl.HasUnavailableReason}">
+                <TextBlock Text="{Binding #RootControl.UnavailableReason}" Classes="muted" TextWrapping="Wrap" />
+                <Button Classes="breadcrumb issueMetadata link" Padding="6,2" HorizontalAlignment="Left"
+                        IsVisible="{Binding #RootControl.FallbackLinkUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        Command="{Binding #RootControl.FallbackLinkCommand}"
+                        CommandParameter="{Binding #RootControl.FallbackLinkUrl}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <icons:MaterialIcon Kind="OpenInNew" Width="13" Height="13" />
+                        <TextBlock Text="{Binding #RootControl.FallbackLinkLabel}" FontWeight="SemiBold" FontSize="12" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
 
-        <!-- Main Split: Optional File Tree + Diff File Cards -->
+        <!-- Main Split: Collapsible File Tree + Virtualized Per-File Diff Cards -->
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="10">
             <!-- Collapsible File Tree -->
-            <Border x:Name="FileTreePanel" Width="250" Classes="panel" Padding="8"
+            <Border x:Name="FileTreePanel" Width="248" Classes="panel" Padding="6"
                     IsVisible="{Binding #RootControl.IsTreePanelVisible}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding #RootControl.FileTreeItems}">
@@ -135,26 +174,32 @@
                                         <icons:MaterialIcon Kind="FolderOutline" Width="13" Height="13"
                                                             Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                         <TextBlock Text="{Binding Name}" Classes="muted" FontSize="11.5" FontWeight="SemiBold"
-                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                   ToolTip.Tip="{Binding FullPath}" />
                                     </StackPanel>
                                     <!-- File row -->
                                     <Button Classes="treeFileRow" Classes.selected="{Binding IsSelected}"
                                             IsVisible="{Binding IsFile}"
                                             Command="{Binding #RootControl.SelectTreeFileCommand}"
                                             CommandParameter="{Binding .}">
-                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="5">
+                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="5">
                                             <TextBlock Text="{Binding StatusBadge}" FontSize="11" FontWeight="Bold"
+                                                       FontFamily="Cascadia Mono, Consolas, monospace"
                                                        Foreground="{Binding StatusBrush}" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12"
                                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                                        ToolTip.Tip="{Binding FullPath}" />
-                                            <Border Grid.Column="2" CornerRadius="6" Padding="4,1"
+                                            <icons:MaterialIcon Grid.Column="2" Kind="Check" Width="12" Height="12"
+                                                                Foreground="{DynamicResource StatusSuccessBrush}"
+                                                                VerticalAlignment="Center"
+                                                                IsVisible="{Binding IsViewed}" />
+                                            <Border Grid.Column="3" CornerRadius="6" Padding="4,1"
                                                     Background="{DynamicResource StatusWarningBrush}"
                                                     IsVisible="{Binding HasFindingCount}">
                                                 <TextBlock Text="{Binding FindingCount}" FontSize="10" FontWeight="Bold" Foreground="White" />
                                             </Border>
-                                            <Border Grid.Column="3" CornerRadius="6" Padding="4,1"
-                                                    Background="{DynamicResource AccentTextBrush}"
+                                            <Border Grid.Column="4" CornerRadius="6" Padding="4,1"
+                                                    Background="{DynamicResource StatusInfoBrush}"
                                                     IsVisible="{Binding HasOpenThreadCount}">
                                                 <TextBlock Text="{Binding OpenThreadCount}" FontSize="10" FontWeight="Bold" Foreground="White" />
                                             </Border>
@@ -167,201 +212,213 @@
                 </ScrollViewer>
             </Border>
 
-            <!-- Diff File Cards -->
-            <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8">
-                <StackPanel Spacing="6">
-                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding #RootControl.IsLoading}">
-                        <suki:Loading LoadingStyle="Simple" Width="16" Height="16" VerticalAlignment="Center" />
-                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <Border Classes="panel" Padding="12" IsVisible="{Binding #RootControl.HasUnavailableReason}">
-                        <TextBlock Text="{Binding #RootControl.UnavailableReason}" Classes="muted" TextWrapping="Wrap" />
-                    </Border>
-                </StackPanel>
-
-                <ListBox Grid.Row="1" x:Name="DiffFileList" Classes="diffFileList"
-                         ItemsSource="{Binding #RootControl.Files}"
-                         AutoScrollToSelectedItem="False"
-                         SelectionChanged="OnNonSelectableListSelectionChanged"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         ScrollViewer.VerticalScrollBarVisibility="Auto">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:TaskDeliveryDiffFileItem">
-                            <Border Classes="diffFileCard">
-                                <StackPanel Spacing="0">
-                                    <!-- File Header -->
-                                    <Border Classes="diffFileHeader" Classes.expanded="{Binding IsExpanded}">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <Button Classes="diffFileToggle" Command="{Binding ToggleExpandedCommand}">
-                                                <StackPanel Orientation="Horizontal" Spacing="7">
+            <!-- Virtualized Per-File Diff Cards -->
+            <ListBox Grid.Column="1" x:Name="DiffFileList" Classes="diffFileList"
+                     ItemsSource="{Binding #RootControl.Files}"
+                     IsVisible="{Binding #RootControl.HasFiles}"
+                     AutoScrollToSelectedItem="False"
+                     SelectionChanged="OnNonSelectableListSelectionChanged"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TaskDeliveryDiffFileItem">
+                        <Border Classes="diffFileCard">
+                            <StackPanel>
+                                <!-- Unified GitHub-Style File Header Bar -->
+                                <Border Classes="diffFileHeader" Classes.expanded="{Binding IsExpanded}">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <Button Grid.Column="0" Classes="diffFileToggle"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                Command="{Binding ToggleExpandedCommand}">
+                                            <WrapPanel ItemSpacing="8" LineSpacing="3" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                                                     <Panel VerticalAlignment="Center">
-                                                        <icons:MaterialIcon Kind="ChevronDown" Width="14" Height="14"
-                                                                            Foreground="{DynamicResource TextSecondaryBrush}"
+                                                        <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16"
                                                                             IsVisible="{Binding IsExpanded}" />
-                                                        <icons:MaterialIcon Kind="ChevronRight" Width="14" Height="14"
-                                                                            Foreground="{DynamicResource TextSecondaryBrush}"
+                                                        <icons:MaterialIcon Kind="ChevronRight" Width="16" Height="16"
                                                                             IsVisible="{Binding !IsExpanded}" />
                                                     </Panel>
-                                                    <Border BorderBrush="{Binding StatusBrush}" BorderThickness="1" CornerRadius="4" Padding="4,1">
-                                                        <TextBlock Text="{Binding StatusBadge}" FontSize="11" FontWeight="SemiBold"
-                                                                   Foreground="{Binding StatusBrush}" />
+                                                    <Border Padding="5,1" CornerRadius="4" Background="{DynamicResource SurfaceBadgeBrush}">
+                                                        <TextBlock Text="{Binding StatusBadge}" Foreground="{Binding StatusBrush}"
+                                                                   FontWeight="Bold" FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                   FontSize="11" ToolTip.Tip="{Binding StatusLabel}" />
                                                     </Border>
                                                     <TextBlock Text="{Binding DisplayPath}"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
                                                                FontFamily="Cascadia Mono, Consolas, monospace"
-                                                               FontSize="12" FontWeight="SemiBold"
-                                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                            </Button>
-
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <!-- Review Finding & Thread Badges -->
-                                                <Border CornerRadius="8" Padding="6,2"
-                                                        Background="{DynamicResource StatusWarningBrush}"
-                                                        IsVisible="{Binding HasFindingBadge}">
-                                                    <TextBlock Text="{Binding FindingCount, StringFormat='{}{0} AI'}"
-                                                               FontSize="10.5" FontWeight="SemiBold" Foreground="White" />
-                                                </Border>
-                                                <Border CornerRadius="8" Padding="6,2"
-                                                        Background="{DynamicResource AccentTextBrush}"
-                                                        IsVisible="{Binding HasOpenThreadBadge}">
-                                                    <TextBlock Text="{Binding OpenThreadCount, StringFormat='{}{0} thread'}"
-                                                               FontSize="10.5" FontWeight="SemiBold" Foreground="White" />
-                                                </Border>
-
-                                                <TextBlock Text="{Binding InsertionsText}" FontSize="11.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource DiffAddedTextBrush}" VerticalAlignment="Center"
-                                                           IsVisible="{Binding HasInsertions}" />
-                                                <TextBlock Text="{Binding DeletionsText}" FontSize="11.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource DiffRemovedTextBrush}" VerticalAlignment="Center"
-                                                           IsVisible="{Binding HasDeletions}" />
-
-                                                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                                    <Border Width="6" Height="6" CornerRadius="1" Background="{Binding DiffStatBlock0}" />
-                                                    <Border Width="6" Height="6" CornerRadius="1" Background="{Binding DiffStatBlock1}" />
-                                                    <Border Width="6" Height="6" CornerRadius="1" Background="{Binding DiffStatBlock2}" />
-                                                    <Border Width="6" Height="6" CornerRadius="1" Background="{Binding DiffStatBlock3}" />
-                                                    <Border Width="6" Height="6" CornerRadius="1" Background="{Binding DiffStatBlock4}" />
+                                                               FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                               ToolTip.Tip="{Binding DisplayPath}" VerticalAlignment="Center" />
                                                 </StackPanel>
 
-                                                <Button Classes="breadcrumb" Padding="5,2"
-                                                        IsVisible="{Binding RemoteFileUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                                            ToolTip.Tip="{Binding StatsText}">
+                                                    <TextBlock Text="{Binding InsertionsText}"
+                                                               Foreground="{DynamicResource StatusSuccessBrush}"
+                                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                                               FontWeight="SemiBold" FontSize="11.5"
+                                                               IsVisible="{Binding HasInsertions}" />
+                                                    <TextBlock Text="{Binding DeletionsText}"
+                                                               Foreground="{DynamicResource StatusDangerBrush}"
+                                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                                               FontWeight="SemiBold" FontSize="11.5"
+                                                               IsVisible="{Binding HasDeletions}" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                                        <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock0}" />
+                                                        <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock1}" />
+                                                        <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock2}" />
+                                                        <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock3}" />
+                                                        <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock4}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </WrapPanel>
+                                        </Button>
+
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <!-- Optional Review Finding & Thread Badges -->
+                                            <Border CornerRadius="8" Padding="6,2"
+                                                    Background="{DynamicResource StatusWarningBrush}"
+                                                    IsVisible="{Binding HasFindingBadge}">
+                                                <TextBlock Text="{Binding FindingCount, StringFormat='{}{0} AI'}"
+                                                           FontSize="10.5" FontWeight="SemiBold" Foreground="White" />
+                                            </Border>
+                                            <Border CornerRadius="8" Padding="6,2"
+                                                    Background="{DynamicResource StatusInfoBrush}"
+                                                    IsVisible="{Binding HasOpenThreadBadge}">
+                                                <TextBlock Text="{Binding OpenThreadCount, StringFormat='{}{0} thread'}"
+                                                           FontSize="10.5" FontWeight="SemiBold" Foreground="White" />
+                                            </Border>
+
+                                            <CheckBox IsChecked="{Binding IsViewed, Mode=TwoWay}"
+                                                      Content="{DynamicResource Loc.Tasks.DeliveryViewed}"
+                                                      FontSize="11.5" VerticalAlignment="Center" />
+
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <Button Classes="breadcrumb" Padding="5,3"
+                                                        IsVisible="{Binding CanOpenLocalFile}"
+                                                        Command="{Binding #RootControl.OpenLocalFileCommand}"
+                                                        CommandParameter="{Binding .}"
+                                                        ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryOpenLocal}">
+                                                    <icons:MaterialIcon Kind="FileDocumentOutline" Width="14" Height="14" />
+                                                </Button>
+                                                <Button Classes="breadcrumb" Padding="5,3"
+                                                        IsVisible="{Binding HasRemoteFileUrl}"
                                                         Click="OnOpenRemoteFileClick"
                                                         Tag="{Binding RemoteFileUrl}"
-                                                        ToolTip.Tip="{DynamicResource Loc.Reviews.OpenNative}">
-                                                    <icons:MaterialIcon Kind="OpenInNew" Width="13" Height="13" />
+                                                        ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryViewRemote}">
+                                                    <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
                                                 </Button>
-
-                                                <CheckBox IsChecked="{Binding IsViewed, Mode=TwoWay}" Padding="4,0,0,0" VerticalAlignment="Center"
-                                                          Content="{DynamicResource Loc.Tasks.DeliveryViewed}" FontSize="11.5" />
                                             </StackPanel>
-                                        </Grid>
-                                    </Border>
-
-                                    <!-- File Body -->
-                                    <StackPanel Spacing="6" IsVisible="{Binding IsExpanded}" Margin="0,0,0,4">
-                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,8" IsVisible="{Binding IsLoading}">
-                                            <suki:Loading LoadingStyle="Simple" Width="14" Height="14" VerticalAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" FontSize="12" />
                                         </StackPanel>
+                                    </Grid>
+                                </Border>
 
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="12,6" IsVisible="{Binding HasNotice}">
-                                            <TextBlock Text="{Binding Notice}" Classes="muted" FontSize="12"
-                                                       VerticalAlignment="Center" TextWrapping="Wrap" />
-                                            <Button Grid.Column="1" Classes="breadcrumb" Padding="8,3"
-                                                    Command="{Binding #RootControl.LoadFullFileDiffCommand}"
-                                                    CommandParameter="{Binding .}"
-                                                    IsVisible="{Binding IsTruncated}">
-                                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadFullDiff}" FontSize="11.5" />
-                                            </Button>
-                                        </Grid>
-
-                                        <ListBox Classes="diffLines" ItemsSource="{Binding Lines}" MaxHeight="560"
-                                                 IsVisible="{Binding HasLines}"
-                                                 AutoScrollToSelectedItem="False"
-                                                 SelectionChanged="OnNonSelectableListSelectionChanged"
-                                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                                                 ScrollViewer.VerticalScrollBarVisibility="Auto">
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate x:DataType="models:TaskDeliveryDiffLineItem">
-                                                    <StackPanel Spacing="0">
-                                                        <Border Background="{Binding BackgroundBrush}">
-                                                            <Grid ColumnDefinitions="40,40,18,*" ColumnSpacing="0">
-                                                                <Border Grid.Column="0" Background="{Binding GutterBackgroundBrush}"
-                                                                        BorderBrush="{DynamicResource BorderDividerBrush}"
-                                                                        BorderThickness="0,0,1,0" Padding="4,1">
-                                                                    <TextBlock Text="{Binding OldLineNumberText}" Classes="muted"
-                                                                               FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
-                                                                               HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                                </Border>
-                                                                <Border Grid.Column="1" Background="{Binding GutterBackgroundBrush}"
-                                                                        BorderBrush="{DynamicResource BorderDividerBrush}"
-                                                                        BorderThickness="0,0,1,0" Padding="4,1">
-                                                                    <TextBlock Text="{Binding NewLineNumberText}" Classes="muted"
-                                                                               FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
-                                                                               HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                                </Border>
-                                                                <TextBlock Grid.Column="2" Text="{Binding Prefix}"
-                                                                           Foreground="{Binding ForegroundBrush}"
-                                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
-                                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                                <TextBlock Grid.Column="3" Text="{Binding CodeText}"
-                                                                           Foreground="{Binding ForegroundBrush}"
-                                                                           FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                           FontSize="12" Padding="4,1" TextWrapping="NoWrap" />
-                                                            </Grid>
-                                                        </Border>
-
-                                                        <!-- Inline AI Findings & Native Review Threads -->
-                                                        <ItemsControl ItemsSource="{Binding Annotations}"
-                                                                      IsVisible="{Binding HasAnnotations}"
-                                                                      Margin="24,4,12,6">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate x:DataType="models:CodeDiffInlineAnnotation">
-                                                                    <Border Background="{DynamicResource SurfaceInsetBrush}"
-                                                                            BorderBrush="{Binding CardBorderBrush}"
-                                                                            BorderThickness="3,1,1,1"
-                                                                            CornerRadius="6" Padding="10,8" Margin="0,2">
-                                                                        <StackPanel Spacing="4">
-                                                                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="3">
-                                                                                <Border Background="{Binding BadgeBrush}" CornerRadius="5" Padding="6,1">
-                                                                                    <TextBlock Text="{Binding BadgeText}" FontSize="10.5"
-                                                                                               FontWeight="Bold" Foreground="White" />
-                                                                                </Border>
-                                                                                <Border Background="{Binding SecondaryBadgeBrush}"
-                                                                                        CornerRadius="5" Padding="6,1"
-                                                                                        IsVisible="{Binding HasSecondaryBadge}">
-                                                                                    <TextBlock Text="{Binding SecondaryBadgeText}" FontSize="10.5"
-                                                                                               FontWeight="SemiBold" Foreground="White" />
-                                                                                </Border>
-                                                                                <TextBlock Text="{Binding HeaderText}" FontWeight="SemiBold"
-                                                                                           FontSize="12" VerticalAlignment="Center" />
-                                                                            </WrapPanel>
-                                                                            <TextBlock Text="{Binding BodyText}" FontSize="12"
-                                                                                       TextWrapping="Wrap" />
-                                                                            <Border Background="{DynamicResource SurfacePanelBrush}"
-                                                                                    BorderBrush="{DynamicResource BorderDividerBrush}"
-                                                                                    BorderThickness="1" CornerRadius="4" Padding="8,5"
-                                                                                    IsVisible="{Binding HasSuggestedFix}">
-                                                                                <TextBlock Text="{Binding SuggestedFix}"
-                                                                                           FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                                           FontSize="11.5" TextWrapping="Wrap" />
-                                                                            </Border>
-                                                                        </StackPanel>
-                                                                    </Border>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
+                                <!-- Collapsible File Diff Body -->
+                                <StackPanel IsVisible="{Binding IsExpanded}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,8"
+                                                IsVisible="{Binding IsLoading}">
+                                        <suki:CircleProgressBar Width="14" Height="14" StrokeWidth="2"
+                                                                IsIndeterminate="{Binding IsLoading}" />
+                                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" FontSize="12" />
                                     </StackPanel>
+
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="12,8"
+                                          IsVisible="{Binding HasNotice}">
+                                        <TextBlock Text="{Binding Notice}" Classes="muted" FontSize="12"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <Button Grid.Column="1" Classes="breadcrumb" Padding="8,3"
+                                                Command="{Binding #RootControl.LoadFullFileDiffCommand}"
+                                                CommandParameter="{Binding .}"
+                                                IsVisible="{Binding IsTruncated}">
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadFullDiff}" FontSize="11.5" />
+                                        </Button>
+                                    </Grid>
+
+                                    <ListBox Classes="diffLines" ItemsSource="{Binding Lines}" MaxHeight="560"
+                                             IsVisible="{Binding HasLines}"
+                                             AutoScrollToSelectedItem="False"
+                                             SelectionChanged="OnNonSelectableListSelectionChanged"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="models:TaskDeliveryDiffLineItem">
+                                                <StackPanel Spacing="0">
+                                                    <Border Background="{Binding BackgroundBrush}">
+                                                        <Grid ColumnDefinitions="40,40,18,*" ColumnSpacing="0">
+                                                            <Border Grid.Column="0" Background="{Binding GutterBackgroundBrush}"
+                                                                    BorderBrush="{DynamicResource BorderDividerBrush}"
+                                                                    BorderThickness="0,0,1,0" Padding="4,1">
+                                                                <TextBlock Text="{Binding OldLineNumberText}" Classes="muted"
+                                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
+                                                                           HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <Border Grid.Column="1" Background="{Binding GutterBackgroundBrush}"
+                                                                    BorderBrush="{DynamicResource BorderDividerBrush}"
+                                                                    BorderThickness="0,0,1,0" Padding="4,1">
+                                                                <TextBlock Text="{Binding NewLineNumberText}" Classes="muted"
+                                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
+                                                                           HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Prefix}"
+                                                                       Foreground="{Binding ForegroundBrush}"
+                                                                       FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding CodeText}"
+                                                                       Foreground="{Binding ForegroundBrush}"
+                                                                       FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                       FontSize="12" Padding="4,1" TextWrapping="NoWrap" />
+                                                        </Grid>
+                                                    </Border>
+
+                                                    <!-- Inline AI Findings & Native Review Threads -->
+                                                    <ItemsControl ItemsSource="{Binding Annotations}"
+                                                                  IsVisible="{Binding HasAnnotations}"
+                                                                  Margin="24,4,12,6">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:CodeDiffInlineAnnotation">
+                                                                <Border Background="{DynamicResource SurfaceInsetBrush}"
+                                                                        BorderBrush="{Binding CardBorderBrush}"
+                                                                        BorderThickness="3,1,1,1"
+                                                                        CornerRadius="6" Padding="10,8" Margin="0,2">
+                                                                    <StackPanel Spacing="4">
+                                                                        <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="3">
+                                                                            <Border Background="{Binding BadgeBrush}" CornerRadius="5" Padding="6,1">
+                                                                                <TextBlock Text="{Binding BadgeText}" FontSize="10.5"
+                                                                                           FontWeight="Bold" Foreground="White" />
+                                                                            </Border>
+                                                                            <Border Background="{Binding SecondaryBadgeBrush}"
+                                                                                    CornerRadius="5" Padding="6,1"
+                                                                                    IsVisible="{Binding HasSecondaryBadge}">
+                                                                                <TextBlock Text="{Binding SecondaryBadgeText}" FontSize="10.5"
+                                                                                           FontWeight="SemiBold" Foreground="White" />
+                                                                            </Border>
+                                                                            <TextBlock Text="{Binding HeaderText}" FontWeight="SemiBold"
+                                                                                       FontSize="12" VerticalAlignment="Center" />
+                                                                        </WrapPanel>
+                                                                        <TextBlock Text="{Binding BodyText}" FontSize="12"
+                                                                                   TextWrapping="Wrap" />
+                                                                        <Border Background="{DynamicResource SurfacePanelBrush}"
+                                                                                BorderBrush="{DynamicResource BorderDividerBrush}"
+                                                                                BorderThickness="1" CornerRadius="4" Padding="8,5"
+                                                                                IsVisible="{Binding HasSuggestedFix}">
+                                                                            <TextBlock Text="{Binding SuggestedFix}"
+                                                                                       FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                       FontSize="11.5" TextWrapping="Wrap" />
+                                                                        </Border>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
                                 </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </Grid>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
         </Grid>
     </Grid>
 </UserControl>

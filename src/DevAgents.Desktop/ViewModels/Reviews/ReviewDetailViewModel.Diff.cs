@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 
 using Avalonia.Media;
@@ -26,7 +27,7 @@ internal sealed partial class ReviewDetailViewModel
     public partial ReviewSnapshot? CurrentSnapshot { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDiffFiles))]
+    [NotifyPropertyChangedFor(nameof(HasDiffFiles), nameof(HasMultipleDiffFiles), nameof(ViewedProgressText))]
     public partial IReadOnlyList<TaskDeliveryDiffFileItem> DiffFiles { get; set; } = [];
 
     public ObservableCollection<TaskDeliveryDiffFileItem> FilteredDiffFiles { get; } = [];
@@ -38,6 +39,28 @@ internal sealed partial class ReviewDetailViewModel
         get
         {
             return DiffFiles.Count > 0;
+        }
+    }
+
+    public bool HasMultipleDiffFiles
+    {
+        get
+        {
+            return DiffFiles.Count > 1;
+        }
+    }
+
+    public string ViewedProgressText
+    {
+        get
+        {
+            if (DiffFiles.Count == 0)
+            {
+                return "";
+            }
+
+            var viewed = DiffFiles.Count(f => f.IsViewed);
+            return string.Create(CultureInfo.InvariantCulture, $"{viewed} / {DiffFiles.Count} {Localization.Tasks.DeliveryViewed}");
         }
     }
 
@@ -81,6 +104,17 @@ internal sealed partial class ReviewDetailViewModel
 
     [ObservableProperty]
     public partial string? SelectedTreeFilePath { get; set; }
+
+    [RelayCommand]
+    private static void OpenLocalDiffFile(TaskDeliveryDiffFileItem? item)
+    {
+        if (item?.CanOpenLocalFile != true || string.IsNullOrWhiteSpace(item.LocalFilePath))
+        {
+            return;
+        }
+
+        using var process = Process.Start(new ProcessStartInfo(item.LocalFilePath) { UseShellExecute = true, });
+    }
 
     [RelayCommand]
     private void ToggleFileTree()
@@ -232,15 +266,30 @@ internal sealed partial class ReviewDetailViewModel
         DiffUnavailableReason = "";
         var totalIns = snapshot.Files.Sum(f => f.Insertions);
         var totalDel = snapshot.Files.Sum(f => f.Deletions);
-        TotalInsertionsText = totalIns > 0 ? string.Create(CultureInfo.InvariantCulture, $"+{totalIns}") : "";
-        TotalDeletionsText = totalDel > 0 ? string.Create(CultureInfo.InvariantCulture, $"-{totalDel}") : "";
-        DiffSummaryFilesText = string.Create(CultureInfo.InvariantCulture, $"{snapshot.Files.Count} file(s)");
+        TotalInsertionsText = string.Create(CultureInfo.InvariantCulture, $"+{totalIns}");
+        TotalDeletionsText = string.Create(CultureInfo.InvariantCulture, $"-{totalDel}");
+        DiffSummaryFilesText = string.Create(CultureInfo.InvariantCulture,
+            $"{snapshot.Files.Count} {Localization.Tasks.DeliveryFilesChanged}");
 
+        var checkoutRoot = _project?.Registration.CheckoutPath;
         var items = new List<TaskDeliveryDiffFileItem>(snapshot.Files.Count);
         foreach (var file in snapshot.Files)
         {
             var entry = file.ToEntry();
-            var fileItem = new TaskDeliveryDiffFileItem(entry, remoteFileUrl: file.BlobUrl)
+            var localPath = !string.IsNullOrWhiteSpace(checkoutRoot)
+                ? Path.Combine(checkoutRoot, file.Path.Replace('/', Path.DirectorySeparatorChar))
+                : null;
+            var canOpenLocal = !string.IsNullOrWhiteSpace(localPath) && File.Exists(localPath);
+            var fileItem = new TaskDeliveryDiffFileItem(
+                entry,
+                remoteFileUrl: file.BlobUrl,
+                localFilePath: localPath,
+                onViewedChanged: () =>
+                {
+                    OnPropertyChanged(nameof(ViewedProgressText));
+                    RebuildFileTree();
+                },
+                canOpenLocalFile: canOpenLocal)
             {
                 IsTruncated = file.IsTruncated,
                 Notice = file.Notice ?? "",

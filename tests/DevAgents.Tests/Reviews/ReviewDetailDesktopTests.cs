@@ -98,6 +98,17 @@ internal sealed class ReviewDetailDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.ReviewDetail.Rounds.Count).IsEqualTo(2);
                 await Assert.That(browser.ReviewDetail.SelectedRound?.RoundNumber).IsEqualTo(2);
+
+                // Shared CodeDiffFileTreeBuilder compresses single-child folders and tracks IsViewed
+                var treeItems = DevAgents.Desktop.Services.CodeDiffFileTreeBuilder.Build(
+                [
+                    new(new("src/App/Controls/Diff.cs", TaskDeliveryDiffFileStatus.Modified, 2, 1)) { IsViewed = true, },
+                ]);
+                await Assert.That(treeItems.Count).IsEqualTo(2);
+                await Assert.That(treeItems[0].IsDirectory).IsTrue();
+                await Assert.That(treeItems[0].Name).IsEqualTo("src/App/Controls");
+                await Assert.That(treeItems[1].IsFile).IsTrue();
+                await Assert.That(treeItems[1].IsViewed).IsTrue();
             }
             finally
             {

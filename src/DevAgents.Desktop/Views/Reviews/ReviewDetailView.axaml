@@ -210,6 +210,9 @@
                                          IsFileTreeExpanded="{Binding ReviewDetail.IsFileTreeExpanded}"
                                          FileTreeItems="{Binding ReviewDetail.FileTreeItems}"
                                          Files="{Binding ReviewDetail.FilteredDiffFiles}"
+                                         HasFiles="{Binding ReviewDetail.HasDiffFiles}"
+                                         HasMultipleFiles="{Binding ReviewDetail.HasMultipleDiffFiles}"
+                                         ViewedProgressText="{Binding ReviewDetail.ViewedProgressText}"
                                          FilterText="{Binding ReviewDetail.DiffFilterText, Mode=TwoWay}"
                                          TotalInsertionsText="{Binding ReviewDetail.TotalInsertionsText}"
                                          TotalDeletionsText="{Binding ReviewDetail.TotalDeletionsText}"
@@ -221,6 +224,7 @@
                                          CollapseAllCommand="{Binding ReviewDetail.CollapseAllDiffFilesCommand}"
                                          ToggleFileTreeCommand="{Binding ReviewDetail.ToggleFileTreeCommand}"
                                          SelectTreeFileCommand="{Binding ReviewDetail.SelectTreeFileCommand}"
+                                         OpenLocalFileCommand="{Binding ReviewDetail.OpenLocalDiffFileCommand}"
                                          ScrollTargetFile="{Binding ReviewDetail.ScrollTargetFile}" />
             </TabItem>
 
