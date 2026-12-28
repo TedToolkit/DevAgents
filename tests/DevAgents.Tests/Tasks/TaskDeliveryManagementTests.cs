@@ -11,14 +11,151 @@ using System.Text.Json;
 
 using DevAgents.Agents.Planning;
 using DevAgents.Agents.Review;
+using DevAgents.Application.Authorization;
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Issues;
+using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Chat;
+using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Tasks;
 
 namespace DevAgents.Tests;
 
 internal sealed class TaskDeliveryManagementTests
 {
+    [Test]
+    [Arguments(TaskDeliveryMode.DirectCommit)]
+    [Arguments(TaskDeliveryMode.PullRequest)]
+    public async Task OwnerApprovalHoldsDeliveryBeforePublishingAsync(TaskDeliveryMode mode)
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        await fixture.Service.UpdateScopeSettingsAsync(
+            new WorkspaceSettingsScope(fixture.Root),
+            new WorkspaceScopeOverrides(DefaultDeliveryMode: mode, RequireDeliveryApproval: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var writes = 0;
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (IsValidationPrompt(req.Prompt))
+            {
+                return Task.FromResult(ValidationCompleteResult());
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            var targetFile = req.Prompt.Contains("Write alpha", StringComparison.OrdinalIgnoreCase)
+                ? "docs/alpha.md"
+                : "docs/beta.md";
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                "Single doc slice",
+                [targetFile,],
+                [new TaskWorkflowSlicePlanPayload("Author doc", $"Write {targetFile}", ["c1",], [targetFile,]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+        runtimeFixture.WriteRunHook = async (req, ct) =>
+        {
+            writes++;
+            if (writes == 2)
+            {
+                await Assert.That(req.Prompt).Contains("Fix focus.");
+                await Assert.That(req.Prompt).Contains("Adjust spacing.");
+                await Assert.That(req.Prompt).Contains("Update the example.");
+            }
+
+            var isAlpha = req.Prompt.Contains("docs/alpha.md", StringComparison.OrdinalIgnoreCase);
+            var fileName = isAlpha ? "alpha.md" : "beta.md";
+            var path = Path.Combine(req.WorkingDirectory, "docs", fileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, $"# {fileName} revision {writes}\n", ct).ConfigureAwait(false);
+            return CompletedResult($"Updated docs/{fileName}.");
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        var worktrees = new GitTaskWorktreeManager();
+        var verifier = new DeterministicTaskVerificationRunner();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
+            deliveryPublisher: new FakeTaskDeliveryPublisher(), deliveryCheckPollInterval: TimeSpan.FromMilliseconds(5));
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+
+        var t1 = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "Write alpha", "docs/alpha.md", "development").ConfigureAwait(false);
+
+        await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        var data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var pending = data.Tasks.Single();
+        await Assert.That(pending.Delivery?.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(pending.IsDone).IsFalse();
+        await Assert.That(pending.Delivery!.PullRequestNumber).IsNull();
+        var heads = await RunGitAsync(repo.BarePath, ["branch", "--list",]).ConfigureAwait(false);
+        await Assert.That(heads.Contains(pending.Delivery.BranchName, StringComparison.Ordinal)).IsFalse();
+        var files = await RunGitAsync(repo.BarePath, ["ls-tree", "-r", "--name-only", "refs/heads/development",])
+            .ConfigureAwait(false);
+        await Assert.That(files.Contains("docs/alpha.md", StringComparison.Ordinal)).IsFalse();
+        await fixture.Service.UpdateScopeSettingsAsync(new WorkspaceSettingsScope(fixture.Root),
+            new WorkspaceScopeOverrides(DefaultDeliveryMode: mode, RequireDeliveryApproval: false), CancellationToken.None)
+            .ConfigureAwait(false);
+        var request = pending.Delivery.ApprovalRequestId!.Value;
+        var issues = new ManagedIssueService(fixture.Service, new FileManagedIssueRepository(), store, agents, TimeProvider.System);
+        var chat = new ChatService(fixture.Service, new ChatProjectStore(Path.Combine(fixture.Root, "chatstate")), store,
+            tasks, agents, new IssueWorkflow(agents), new FailingPublisher(), TimeProvider.System, issues,
+            new ProjectObjectResolver(fixture.Service, tasks, issues));
+        var context = new ChatContext(projectStateId, project, TaskId: t1.Id);
+        foreach (var comment in new[] { "Fix focus.", "Adjust spacing.", "Update the example.", })
+        {
+            await chat.AddDeliveryFeedbackAsync(context, request, comment, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        await Assert.That(writes).IsEqualTo(1);
+        await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id, request, "",
+            CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var revision = data.Tasks.Single().Delivery!;
+        await Assert.That(revision.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(revision.ApprovalRequestId).IsNotEqualTo(request);
+        await Assert.That(revision.PendingFeedback).IsNull();
+        await Assert.That(writes).IsEqualTo(2);
+        await Assert.That(revision.LastCommitSha).IsNotEqualTo(pending.Delivery.LastCommitSha);
+        await CommitAndPushAsync(fixture.Checkout, "development", "upstream.md", "Upstream change", "docs: concurrent change")
+            .ConfigureAwait(false);
+        await Assert.That(() => tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
+            request, null, CancellationToken.None)).Throws<InvalidOperationException>();
+        await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
+            revision.ApprovalRequestId!.Value, null, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var rebased = data.Tasks.Single().Delivery!;
+        await Assert.That(rebased.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(rebased.ApprovalRequestId).IsNotEqualTo(revision.ApprovalRequestId);
+        await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
+            rebased.ApprovalRequestId!.Value, null, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(data.Tasks.Single().Delivery!.DeliveryPhase).IsEqualTo(
+            mode == TaskDeliveryMode.DirectCommit ? "DeliveredDirect" : "ReadyForReview");
+    }
+
     [Test]
     public async Task ConcurrentSameBranchDirectCommitTasksSerializeRebaseAndReverifyAsync()
     {
@@ -1206,6 +1343,15 @@ internal sealed class TaskDeliveryManagementTests
         return stdout;
     }
 
+    private sealed class FailingPublisher : IGitHubIssuePublisher
+    {
+        public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
+            CancellationToken cancellationToken)
+        {
+            throw new InvalidOperationException("Unexpected remote publish.");
+        }
+    }
+
     private sealed class FakeTaskDeliveryPublisher : ITaskDeliveryPublisher
     {
         private readonly ConcurrentDictionary<int, (string Branch, bool IsDraft, string State, bool IsMerged)> _prs = [];
@@ -1535,6 +1681,11 @@ internal sealed class TaskDeliveryManagementTests
             bool readOnly, CancellationToken cancellationToken)
         {
             return inner.EnsureWorktreeAsync(checkout, taskId, branchName, targetBranch, targetRevision, readOnly, cancellationToken);
+        }
+
+        public Task<string> ReadCleanTreeAsync(string worktreePath, string candidateSha, CancellationToken cancellationToken)
+        {
+            return inner.ReadCleanTreeAsync(worktreePath, candidateSha, cancellationToken);
         }
 
         public Task<string> ResolveHeadShaAsync(string worktreePath, string fallback, CancellationToken cancellationToken)

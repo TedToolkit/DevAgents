@@ -16,6 +16,32 @@ namespace DevAgents.Tests;
 internal sealed class TaskDeliveryArtifactTests
 {
     [Test]
+    public async Task PreviewRejectsStaleOrModifiedArtifactsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var store = new FileTaskDeliveryArtifactStore();
+        var output = Path.Combine(fixture.Checkout, "output");
+        Directory.CreateDirectory(output);
+        var sample = Path.Combine(output, "example.http");
+        await File.WriteAllTextAsync(sample, "GET /v1").ConfigureAwait(false);
+        var first = await store.StageAsync(fixture.Checkout, 1, null, fixture.Checkout, output, null, "abc", 24, CancellationToken.None)
+            .ConfigureAwait(false);
+        var preview = await store.ReadPreviewsAsync(fixture.Checkout, 1, first!, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(preview.Single().Example).IsEqualTo("GET /v1");
+
+        await File.WriteAllTextAsync(sample, "GET /v2").ConfigureAwait(false);
+        var second = await store.StageAsync(fixture.Checkout, 1, null, fixture.Checkout, output, null, "def", 24, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(() => store.ReadPreviewsAsync(fixture.Checkout, 1, first!, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await File.WriteAllTextAsync(Path.Combine(second!.StorageDirectory, "example.http"), "GET /v3").ConfigureAwait(false);
+        await Assert.That(() => store.ReadPreviewsAsync(fixture.Checkout, 1, second, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => store.RunBuildAsync(fixture.Checkout, 1, second, "../app.exe", CancellationToken.None))
+            .Throws<InvalidOperationException>();
+    }
+
+    [Test]
     public async Task StageCollectsVerificationOutputsAndGlobsAndReplacesOnReworkAsync()
     {
         using var fixture = new WorkspaceFixture();

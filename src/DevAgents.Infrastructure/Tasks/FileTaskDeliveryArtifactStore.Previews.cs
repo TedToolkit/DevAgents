@@ -1,0 +1,177 @@
+// -----------------------------------------------------------------------
+// <copyright file="FileTaskDeliveryArtifactStore.Previews.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Infrastructure.Workspaces;
+
+namespace DevAgents.Infrastructure.Tasks;
+
+public sealed partial class FileTaskDeliveryArtifactStore
+{
+    public async Task<IReadOnlyList<TaskDeliveryPreview>> ReadPreviewsAsync(
+        string checkout, int taskId, TaskDeliveryArtifactSummary summary, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+        var root = await VerifyBundleAsync(checkout, taskId, summary, cancellationToken).ConfigureAwait(false);
+        var previews = new List<TaskDeliveryPreview>();
+        long remaining = 12 * 1024 * 1024;
+        foreach (var entry in summary.Entries ?? [])
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = entry.RelativePath;
+            var extension = Path.GetExtension(name).ToUpperInvariant();
+            var image = extension is ".PNG" or ".JPG" or ".JPEG";
+            var example = extension == ".HTTP" || Path.GetFileName(name).StartsWith("example.", StringComparison.OrdinalIgnoreCase)
+                || Path.GetFileName(name).StartsWith("sample.", StringComparison.OrdinalIgnoreCase);
+            if ((image || example) && entry.SizeBytes <= remaining && (image || entry.SizeBytes <= 65536))
+            {
+                var file = VerifyFile(root, entry);
+                remaining -= entry.SizeBytes;
+                previews.Add(image
+                    ? new(name, Image: await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false))
+                    : new(name, Example: await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false)));
+            }
+            else if (IsLaunchName(name) && IsNativeApp(VerifyFile(root, entry)))
+            {
+                previews.Add(new(name, CanRun: true));
+            }
+        }
+
+        return previews;
+    }
+
+    public async Task RunBuildAsync(
+        string checkout, int taskId, TaskDeliveryArtifactSummary summary, string relativePath, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+        var root = await VerifyBundleAsync(checkout, taskId, summary, cancellationToken).ConfigureAwait(false);
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        var target = summary.Entries?.SingleOrDefault(item => item.RelativePath == relativePath);
+        if (target is null || !IsLaunchName(relativePath) || !string.IsNullOrEmpty(summary.StagingWarning))
+        {
+            throw new InvalidOperationException("Choose a complete, staged build for this Task.");
+        }
+
+        foreach (var entry in summary.Entries!)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _ = VerifyFile(root, entry);
+        }
+
+        var file = VerifyFile(root, target);
+        if (!IsNativeApp(file))
+        {
+            throw new InvalidOperationException("This build cannot run on the current platform.");
+        }
+
+        var start = new ProcessStartInfo(file)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = Path.GetDirectoryName(file)!,
+        };
+        foreach (var variable in _clearedEnvironmentVariables)
+        {
+            start.Environment.Remove(variable);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to launch this build.");
+    }
+
+    private static bool IsLaunchName(string name)
+    {
+        return OperatingSystem.IsWindows()
+            ? name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            : !Path.HasExtension(name);
+    }
+
+    private static bool IsNativeApp(string path)
+    {
+        using var input = File.OpenRead(path);
+        Span<byte> magic = stackalloc byte[4];
+        if (input.ReadAtLeast(magic, 4, throwOnEndOfStream: false) != 4)
+        {
+            return false;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return magic.StartsWith("MZ"u8);
+        }
+
+        if ((File.GetUnixFileMode(path) & UnixFileMode.UserExecute) == 0)
+        {
+            return false;
+        }
+
+        return OperatingSystem.IsMacOS()
+            ? magic is [0xcf, 0xfa, 0xed, 0xfe,] or [0xca, 0xfe, 0xba, 0xbe,]
+            : magic is [0x7f, 0x45, 0x4c, 0x46,];
+    }
+
+    private static async Task<string> VerifyBundleAsync(
+        string checkout, int taskId, TaskDeliveryArtifactSummary summary, CancellationToken cancellationToken)
+    {
+        var root = ProjectStoragePaths.TaskDeliveryFilesDirectory(Path.GetFullPath(checkout), taskId);
+        if (summary.IsCleaned || summary.BundleId is null || root != summary.StorageDirectory)
+        {
+            throw new InvalidOperationException("This preview is no longer available.");
+        }
+
+        EnsureLocalPath(Path.GetFullPath(checkout), root);
+        var manifestPath = ProjectStoragePaths.TaskDeliveryManifestFile(Path.GetFullPath(checkout), taskId);
+        var stream = File.OpenRead(manifestPath);
+        await using var lifetime = stream.ConfigureAwait(false);
+        var current = await JsonSerializer.DeserializeAsync(stream, DeliveryArtifactJsonContext.Default.TaskDeliveryArtifactSummary,
+            cancellationToken).ConfigureAwait(false);
+        if (current?.BundleId != summary.BundleId || current?.CandidateSha != summary.CandidateSha || current?.IsCleaned != false)
+        {
+            throw new InvalidOperationException("The build has changed. Refresh Delivery.");
+        }
+
+        return root;
+    }
+
+    private static string VerifyFile(string root, TaskDeliveryArtifactEntry entry)
+    {
+        if (!IsSafeRelativePath(entry.RelativePath) || entry.RelativePath.Contains('\\', StringComparison.Ordinal)
+            || entry.RelativePath.Contains(':', StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Invalid delivery path.");
+        }
+
+        var path = Path.GetFullPath(entry.RelativePath, root);
+        EnsureLocalPath(root, path);
+        if (!File.Exists(path) || new FileInfo(path).Length != entry.SizeBytes || FileDigest(path) != entry.Sha256)
+        {
+            throw new InvalidOperationException("The staged file is missing or changed. Rebuild this Task.");
+        }
+
+        return path;
+    }
+
+    private static void EnsureLocalPath(string root, string path)
+    {
+        for (var current = path; current != root; current = Path.GetDirectoryName(current)!)
+        {
+            if (string.IsNullOrEmpty(current) || (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new InvalidOperationException("Delivery files must stay inside the Task folder.");
+            }
+        }
+    }
+
+    private static string FileDigest(string file)
+    {
+        using var input = File.OpenRead(file);
+        return Convert.ToHexString(SHA256.HashData(input));
+    }
+}

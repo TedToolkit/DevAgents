@@ -270,6 +270,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     {
         var task = taskOverview?.Task;
         var delivery = task?.Delivery;
+        BindPreviews(delivery);
         var taskChanged = task?.Id != _loadedTaskId || delivery?.LastCommitSha != _loadedCommitSha;
 
         if (resetDetailMode)
@@ -378,7 +379,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
                 => (_successBadgeBrush, MaterialIconKind.CheckCircleOutline),
             "CLOSEDUNMERGED" or "CLOSED" or "MERGEBLOCKED"
                 => (_dangerBadgeBrush, MaterialIconKind.CloseCircleOutline),
-            "WAITINGFORCHECKS" or "CONFLICTREWORK" or "FUNCTIONALCONFLICTESCALATED"
+            "AWAITINGAPPROVAL" or "WAITINGFORCHECKS" or "CONFLICTREWORK" or "FUNCTIONALCONFLICTESCALATED"
                 => (_warningBadgeBrush, MaterialIconKind.AlertCircleOutline),
             "QUEUEDFORINTEGRATION" or "INTEGRATING"
                 => (_infoBadgeBrush, MaterialIconKind.Refresh),

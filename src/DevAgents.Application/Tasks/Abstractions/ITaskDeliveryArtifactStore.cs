@@ -11,6 +11,12 @@ namespace DevAgents.Application.Tasks;
 
 public interface ITaskDeliveryArtifactStore
 {
+    Task<IReadOnlyList<TaskDeliveryPreview>> ReadPreviewsAsync(
+        string checkout, int taskId, TaskDeliveryArtifactSummary summary, CancellationToken cancellationToken);
+
+    Task RunBuildAsync(
+        string checkout, int taskId, TaskDeliveryArtifactSummary summary, string relativePath, CancellationToken cancellationToken);
+
     Task<TaskDeliveryArtifactSummary?> StageAsync(
         string checkout,
         int taskId,

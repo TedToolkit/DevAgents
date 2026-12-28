@@ -113,6 +113,60 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           IsVisible="{Binding Delivery.IsSummaryMode}">
                 <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding DeliveryApprovalSummary}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <ItemsControl ItemsSource="{Binding Delivery.Previews}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DeliveryPreviewItem">
+                                <StackPanel Spacing="6" Margin="0,0,0,8">
+                                    <WrapPanel ItemSpacing="10">
+                                        <Button Content="{DynamicResource Loc.ProjectSettings.RunThisBuild}" IsVisible="{Binding CanRun}"
+                                                CommandParameter="{Binding}"
+                                                Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.RunBuildCommand}" />
+                                        <TextBlock Text="{Binding Path}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    </WrapPanel>
+                                    <ToggleButton IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                  HorizontalContentAlignment="Left" HorizontalAlignment="Stretch">
+                                        <Image Source="{Binding Picture}" Stretch="Uniform">
+                                            <Image.Styles>
+                                                <Style Selector="Image">
+                                                    <Setter Property="MaxHeight" Value="180" />
+                                                </Style>
+                                                <Style Selector="ToggleButton:checked Image">
+                                                    <Setter Property="MaxHeight" Value="1024" />
+                                                </Style>
+                                            </Image.Styles>
+                                        </Image>
+                                    </ToggleButton>
+                                    <TextBox IsReadOnly="True" Text="{Binding Example, Mode=OneWay}" MaxHeight="320"
+                                             TextWrapping="Wrap" AcceptsReturn="True"
+                                             IsVisible="{Binding Example, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding Delivery.PreviewMessage}" TextWrapping="Wrap"
+                               IsVisible="{Binding Delivery.PreviewMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <Button Command="{Binding Delivery.OpenWorktreeCommand}"
+                            IsVisible="{Binding Delivery.LocalWorktree, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding Delivery.LocalWorktree}" TextTrimming="CharacterEllipsis" />
+                    </Button>
+                    <Border Classes="panel" Padding="14" IsVisible="{Binding AwaitingDeliveryApproval}">
+                        <StackPanel Spacing="8" IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}">
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.AwaitingApproval}" Classes="section" />
+                            <SelectableTextBlock Text="{Binding SelectedTaskDelivery.PendingFeedback}" TextWrapping="Wrap"
+                                                 IsVisible="{Binding SelectedTaskDelivery.PendingFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBox Text="{Binding WorkflowNeedsInputText, Mode=TwoWay}" AcceptsReturn="True"
+                                     TextWrapping="Wrap" MaxHeight="160"
+                                     PlaceholderText="{DynamicResource Loc.ProjectSettings.DeliveryFeedback}" />
+                            <WrapPanel ItemSpacing="8" LineSpacing="6">
+                                <Button Command="{Binding DecideDeliveryCommand}" CommandParameter="changes"
+                                        Content="{DynamicResource Loc.ProjectSettings.RequestChanges}" />
+                                <Button Command="{Binding DecideDeliveryCommand}" CommandParameter="approve"
+                                        Content="{DynamicResource Loc.ProjectSettings.ApproveAndDeliver}" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding DecisionError}" IsVisible="{Binding DecisionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
                 <Border Classes="panel" Padding="14">
                     <StackPanel Spacing="10">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">

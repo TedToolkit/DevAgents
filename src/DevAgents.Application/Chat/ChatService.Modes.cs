@@ -21,6 +21,44 @@ namespace DevAgents.Application.Chat;
 
 internal sealed partial class ChatService
 {
+#pragma warning disable RCS1231 // Async methods cannot take in parameters.
+    public async Task<ChatSnapshot> AddDeliveryFeedbackAsync(
+        ChatContext context, Guid requestId, string text, CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
+        if (context.TaskId is not { } taskId)
+        {
+            throw new InvalidOperationException("Select a Task to add delivery feedback.");
+        }
+
+        var location = TaskPreparationService.ProjectLocation(workspace.State, context.Project);
+        var chat = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
+        await using (chat.ConfigureAwait(false))
+        {
+            await workspace.CheckChatTextAsync(context, text, cancellationToken).ConfigureAwait(false);
+            var claim = await taskStore.BeginUnitOfWorkAsync(
+                location.ProjectStateId, context.Project, location.Checkout, cancellationToken).ConfigureAwait(false);
+            await using var lifetime = claim.ConfigureAwait(false);
+            var task = claim.Data.Tasks.Single(item => item.Id == taskId);
+            if (task.IsArchived || task.Delivery is not { DeliveryPhase: TaskDeliveryPhases.AWAITING_APPROVAL, } delivery
+                || delivery.ApprovalRequestId != requestId || delivery.ApprovalDefinitionRevision != task.Current.Revision)
+            {
+                throw new InvalidOperationException("Refresh Delivery before adding feedback to this version.");
+            }
+
+            var feedback = string.IsNullOrEmpty(delivery.PendingFeedback) ? text.Trim() : delivery.PendingFeedback + "\n\n" + text.Trim();
+            var next = delivery with { PendingFeedback = feedback, };
+            await TaskWorkflowStateStore.CommitTaskAsync(claim, task with { Delivery = next, }, cancellationToken)
+                .ConfigureAwait(false);
+            await AppendAsync(chat, context, Message("Owner", text.Trim()), cancellationToken).ConfigureAwait(false);
+        }
+
+        InvalidateActiveSessionCache(context.Project);
+        return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
         int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null)
     {

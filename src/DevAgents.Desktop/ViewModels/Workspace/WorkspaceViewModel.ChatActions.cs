@@ -23,6 +23,49 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceViewModel
 {
+    public bool CanAddDeliveryFeedback
+    {
+        get
+        {
+            return Browser.AwaitingDeliveryApproval && ChatScope is { TaskId: { } taskId, } scope
+                && Browser.SelectedTask?.Task.Id == taskId && Browser.ProjectChatContext?.Project == scope.Project;
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddDeliveryFeedbackAsync(CancellationToken cancellationToken)
+    {
+        if (!CanAddDeliveryFeedback || !CanUseChat || IsChatBusy || ChatScope is not { } scope || string.IsNullOrWhiteSpace(Prompt)
+            || Browser.SelectedTaskDelivery?.ApprovalRequestId is not { } request)
+        {
+            return;
+        }
+
+        var text = Prompt;
+        var key = ChatConversationKey.FromProject(scope);
+        try
+        {
+            var snapshot = await _chat.AddDeliveryFeedbackAsync(scope, request, text, cancellationToken).ConfigureAwait(true);
+            _chatStore.ProjectCache[key] = snapshot;
+            if (CurrentConversationKey == key)
+            {
+                ApplyChatSnapshot(snapshot);
+                ChatDiagnostic = "";
+                if (Prompt == text)
+                {
+                    Prompt = "";
+                    _chatStore.Drafts.Remove(key);
+                }
+            }
+
+            await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception) when (IsChatFailure(exception))
+        {
+            ChatDiagnostic = exception.Message;
+        }
+    }
+
     [RelayCommand]
     private void OpenProjectChat()
     {

@@ -89,6 +89,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool InheritRequireDeliveryApproval
+    {
+        get
+        {
+            return ScopeSettings.InheritRequireDeliveryApproval;
+        }
+
+        set
+        {
+            ScopeSettings.InheritRequireDeliveryApproval = value;
+        }
+    }
+
     public bool InheritDeleteRemoteBranchAfterMerge
     {
         get
@@ -164,6 +177,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         set
         {
             ScopeSettings.DefaultDeliveryMode = value;
+        }
+    }
+
+    public bool RequireDeliveryApproval
+    {
+        get
+        {
+            return ScopeSettings.RequireDeliveryApproval;
+        }
+
+        set
+        {
+            ScopeSettings.RequireDeliveryApproval = value;
         }
     }
 
@@ -328,6 +354,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return ScopeSettings.CanEditDefaultDeliveryMode;
+        }
+    }
+
+    public bool CanEditRequireDeliveryApproval
+    {
+        get
+        {
+            return ScopeSettings.CanEditRequireDeliveryApproval;
         }
     }
 

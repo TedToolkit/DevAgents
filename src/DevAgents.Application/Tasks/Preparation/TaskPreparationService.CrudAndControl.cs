@@ -227,7 +227,7 @@ public sealed partial class TaskPreparationService
             else if (task.Current.IsManual && task.Current.Sources.Count == 0)
             {
                 var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
-                started = AddControlEvent(task, TaskControlAction.Start) with { QueueOrder = order, };
+                started = StartTask(task, project) with { QueueOrder = order, };
                 updatedTasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray();
                 await claim.CommitAsync(data with { Tasks = updatedTasks, }, cancellationToken).ConfigureAwait(false);
             }
@@ -246,7 +246,7 @@ public sealed partial class TaskPreparationService
                 await using var definitionLifetime = definitionLease.ConfigureAwait(false);
 
                 var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
-                started = AddControlEvent(task, TaskControlAction.Start) with { QueueOrder = order, };
+                started = StartTask(task, project) with { QueueOrder = order, };
                 updatedTasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray();
                 var updated = data with
                 {
@@ -646,7 +646,7 @@ public sealed partial class TaskPreparationService
             else
             {
                 var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
-                started = AddControlEvent(task, TaskControlAction.Start) with { QueueOrder = order, };
+                started = StartTask(task, project) with { QueueOrder = order, };
                 updatedTasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray();
                 await claim.CommitAsync(data with { Tasks = updatedTasks, }, cancellationToken).ConfigureAwait(false);
             }
@@ -687,6 +687,14 @@ public sealed partial class TaskPreparationService
                 return item;
             }).ToArray(),
         };
+    }
+
+    private PreparedTask StartTask(PreparedTask task, RepositoryIdentity project)
+    {
+        var required = task.DeliveryApprovalRequired ?? task.Current.RequireDeliveryApproval
+            ?? (task.ControlHistory?.Any(item => item.Action == TaskControlAction.Start) != true
+                && workspace.RequiresDeliveryApproval(project));
+        return AddControlEvent(task, TaskControlAction.Start) with { DeliveryApprovalRequired = required, };
     }
 
     private PreparedTask AddControlEvent(PreparedTask task, TaskControlAction action)
@@ -902,6 +910,64 @@ public sealed partial class TaskPreparationService
     }
 
 #pragma warning disable RCS1231
+    public async Task DecideDeliveryAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+        Guid requestId, string? requestedChanges, CancellationToken cancellationToken)
+#pragma warning restore RCS1231
+    {
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var task = claim.Data.Tasks.Single(item => item.Id == id);
+            if (task.IsArchived || task.DeliveryApprovalRequired != true || task.LastControlAction != TaskControlAction.Start
+                || task.Delivery is not { DeliveryPhase: TaskDeliveryPhases.AWAITING_APPROVAL, } delivery
+                || delivery.ApprovalRequestId != requestId || delivery.ApprovalDefinitionRevision != task.Current.Revision)
+            {
+                throw new InvalidOperationException("This decision has expired. Refresh Delivery to see the current candidate.");
+            }
+
+            if (requestedChanges is not null)
+            {
+                requestedChanges = string.Join("\n\n", new[] { delivery.PendingFeedback, requestedChanges, }
+                    .Where(item => !string.IsNullOrWhiteSpace(item)));
+                ArgumentException.ThrowIfNullOrWhiteSpace(requestedChanges);
+                var workflow = task.WorkflowRevisions!.Last(item => item.DefinitionRevision == task.Current.Revision);
+                var review = workflow.Stages.Single(stage => stage.Kind == TaskWorkflowStageKind.Review);
+                var now = time.GetUtcNow();
+                var feedback = new TaskWorkflowAttempt(review.Attempts.Count + 1, TaskWorkflowAttemptState.ChangesRequested,
+                    TaskWorkflowActor.Human, now, now, delivery.LastCommitSha, requestedChanges.Trim(), []);
+                var updated = TaskWorkflowStateStore.UpdateStageInRevision(workflow, review.Id,
+                    stage => stage with { Attempts = [.. stage.Attempts, feedback,], });
+                task = TaskWorkflowStateStore.ReplaceWorkflowRevision(task, updated);
+            }
+
+            var next = delivery with
+            {
+                DeliveryPhase = requestedChanges is null ? TaskDeliveryPhases.APPROVED : TaskDeliveryPhases.IN_PROGRESS,
+                ApprovalRequestId = requestedChanges is null ? requestId : null,
+                PendingFeedback = null,
+                Artifacts = requestedChanges is null ? delivery.Artifacts : null,
+                State = "InProgress",
+                StatusMessage = requestedChanges is null ? "Approved for delivery" : "Changes requested",
+                UpdatedAt = time.GetUtcNow(),
+            };
+            await TaskWorkflowStateStore.CommitTaskAsync(claim, task with { Delivery = next, }, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (workflowCoordinator is null)
+        {
+            return;
+        }
+
+        workflowCoordinator.NotifyWorkflowChanged(location.ProjectStateId, project, id, message: "Delivery decision recorded.");
+        await workflowCoordinator.StartOrResumeAsync(root, location.ProjectStateId, project, id, ValidateTaskAsync, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+#pragma warning disable RCS1231
     public async Task RespondToNeedsInputAsync(
         string root,
         Guid projectStateId,
@@ -931,6 +997,11 @@ public sealed partial class TaskPreparationService
             if (task.IsArchived)
             {
                 throw new InvalidOperationException("An archived Task cannot accept workflow input.");
+            }
+
+            if (task.Delivery?.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL)
+            {
+                throw new InvalidOperationException("Use the current Delivery decision to request changes.");
             }
 
             var revisions = task.WorkflowRevisions?.ToList() ?? [];
@@ -1015,7 +1086,7 @@ public sealed partial class TaskPreparationService
             var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
             var baseTask = task.LastControlAction == TaskControlAction.Start
                 ? task
-                : AddControlEvent(task, TaskControlAction.Start);
+                : StartTask(task, project);
             updatedTask = baseTask with
             {
                 QueueOrder = order,

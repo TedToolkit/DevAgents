@@ -37,7 +37,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         var effectiveMode = ResolveDeliveryMode(project, task);
         var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, task.Current.Revision);
 
-        if (profile == TaskWorkflowProfile.Investigation || !IsPullRequestMode(effectiveMode)
+        if (task.DeliveryApprovalRequired == true || profile == TaskWorkflowProfile.Investigation || !IsPullRequestMode(effectiveMode)
             || deliveryPublisher is null)
         {
             var localRecord = task.Delivery ?? new(

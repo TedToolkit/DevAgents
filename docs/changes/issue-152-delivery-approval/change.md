@@ -3,11 +3,11 @@
 <!-- change-format: 3 -->
 <!-- workflow-profile: controlled -->
 <!-- change-kind: behavior-change -->
-<!-- change-status: draft -->
+<!-- change-status: in-progress -->
 <!-- delivery-shape: single -->
 
 - Priority: Unknown
-<!-- approval-source: none -->
+<!-- approval-source: Owner requested implementation of #152 and a draft PR in the originating conversation. -->
 <!-- candidate-binding: none -->
 
 <!-- section: goal-rationale -->
@@ -38,6 +38,46 @@ Scenario: Try and revise a local build
   Then the revised Task returns for fresh approval without publishing either version
 ```
 
+<!-- acceptance-case: AC-02 -->
+### AC-02 — Snapshot the Task choice
+
+```gherkin
+Scenario: Snapshot the Task choice
+  Given either Project default and a Task override or reset
+  When the Project setting changes and the app restarts
+  Then only unstarted inheriting Tasks follow the change and both views identify the effective source
+```
+
+<!-- acceptance-case: AC-03 -->
+### AC-03 — Publish the approved version once
+
+```gherkin
+Scenario: Publish the approved version once
+  Given a Task awaiting a decision before final squash or any remote write
+  When the owner approves the displayed version twice
+  Then only one delivery proceeds and any rebase requires another decision
+```
+
+<!-- acceptance-case: AC-04 -->
+### AC-04 — Collect feedback
+
+```gherkin
+Scenario: Collect feedback
+  Given three plain Task Chat messages saved through restart
+  When the owner requests changes once
+  Then one round preserves history, repeats verification and review, and returns a fresh preview and summary
+```
+
+<!-- acceptance-case: AC-05 -->
+### AC-05 — Try a candidate
+
+```gherkin
+Scenario: Try a candidate
+  Given two Tasks with distinct builds and multiple launch targets
+  When the owner chooses Run this build
+  Then only the selected local version starts and approval stays pending
+```
+
 ## Constraints and risks
 
 Freeze the inherited choice on first start. Preserve pending decisions across restarts. Check the candidate and target before delivery, invalidate approval on rework or rebase, and keep existing capability checks. Acknowledging artifacts never authorizes publication. Launch only on explicit user action and validate artifact ownership, paths and identity. Missing or stale builds must fail closed.
@@ -57,9 +97,17 @@ Keep policy and state transitions in Application, local artifact handling in Inf
 ## Proof
 
 <!-- primary-proof: AC-01 purpose=acceptance shape=integration -->
+<!-- primary-proof: AC-02 purpose=acceptance shape=integration -->
+<!-- primary-proof: AC-03 purpose=acceptance shape=integration -->
+<!-- primary-proof: AC-04 purpose=acceptance shape=integration -->
+<!-- primary-proof: AC-05 purpose=acceptance shape=integration -->
 | Contract | Role | Observable assertion | Command or bounded procedure |
 | --- | --- | --- | --- |
-| AC-01 | Primary | Direct and PR delivery produce no writes while waiting and reject stale approval | Run `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1` |
+| AC-01 | Primary | Direct and PR delivery produce no final commit, target update or remote delivery writes while waiting and reject stale approval | Run `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1` |
+| AC-02 | Primary | only unstarted inheriting Tasks follow the change and both views identify the effective source | Check both defaults, overrides, reset and old running records without a setting (off) |
+| AC-03 | Primary | only one delivery proceeds and any rebase requires another decision | Check direct and PR/MR paths, restart, changed target, push retry and no early draft, merge or Issue closure |
+| AC-04 | Primary | one round preserves history, repeats verification and review, and returns a fresh preview and summary | Check dispatch count, retained messages and fresh decision after rework |
+| AC-05 | Primary | only the selected local version starts and approval stays pending | With approval on and off, check missing and incompatible build instructions, enlarge and compare screenshots and run a copyable API sample distinguishing expected from observed output |
 | AC-01 | Conditional | Only the selected candidate launches | Try two Task builds, then remove one and check the fallback. Inspect a UI screenshot and copy an API example. |
 
 <!-- section: completion-criteria -->

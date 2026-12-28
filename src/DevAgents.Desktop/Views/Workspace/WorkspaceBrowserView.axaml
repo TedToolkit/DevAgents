@@ -789,6 +789,20 @@
                                               IsEnabled="{Binding CanEditDefaultDeliveryMode}" HorizontalAlignment="Stretch" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="RequireDeliveryApprovalInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.RequireDeliveryApproval}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.RequireDeliveryApprovalDescription}"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritRequireDeliveryApproval, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <CheckBox x:Name="RequireDeliveryApprovalCheckBox"
+                                              IsChecked="{Binding RequireDeliveryApproval, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditRequireDeliveryApproval}"
+                                              HorizontalAlignment="Right"
+                                              AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.RequireDeliveryApproval}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
                             <views:InheritedSettingRow x:Name="DeleteRemoteBranchAfterMergeInheritanceMode"
                                                        Label="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMerge}"
                                                        Description="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMergeDescription}"

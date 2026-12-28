@@ -475,6 +475,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 return;
             }
 
+            if (task.Delivery?.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL)
+            {
+                return;
+            }
+
             // 1. Mandatory Validation Gate (0-token reuse when current DefinitionRevision is already validated).
             if (!TaskWorkflowStateStore.HasPassedValidationForCurrentDefinition(task))
             {
@@ -567,6 +572,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     var worktree = await _worktrees.EnsureWorktreeAsync(
                         checkout, taskId, branchName, task.Current.TargetBranch, targetRevision,
                         readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
+                    if (task.DeliveryApprovalRequired == true && task.Delivery?.BaseCommitSha is { } savedBase)
+                    {
+                        worktree = worktree with { BaseCommitSha = savedBase, };
+                    }
+
                     worktreePath = worktree.WorktreePath;
 
                     // 5. Open Draft PR and self-assign immediately after Plan when PR delivery & remote token are available.

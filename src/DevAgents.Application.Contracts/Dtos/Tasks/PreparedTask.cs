@@ -14,7 +14,8 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskControlEvent>? ControlHistory = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TaskWorkflowRevision>? WorkflowRevisions = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorktreeBranch = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskDeliveryRecord? Delivery = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskDeliveryRecord? Delivery = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DeliveryApprovalRequired = null)
 {
     [JsonIgnore]
     public TaskControlAction? LastControlAction
@@ -77,7 +78,8 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
             return !IsArchived && Delivery?.DeliveryPhase is
                 TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED
                 or TaskDeliveryPhases.CLOSED_UNMERGED
-                or TaskDeliveryPhases.MERGE_BLOCKED;
+                or TaskDeliveryPhases.MERGE_BLOCKED
+                or TaskDeliveryPhases.AWAITING_APPROVAL;
         }
     }
 

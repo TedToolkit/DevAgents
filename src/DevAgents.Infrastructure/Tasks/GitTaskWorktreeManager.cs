@@ -447,6 +447,20 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         return paths.Distinct(StringComparer.Ordinal).ToArray();
     }
 
+    public async Task<string> ReadCleanTreeAsync(string worktreePath, string candidateSha, CancellationToken cancellationToken)
+    {
+        var status = await RunGitAsync(worktreePath, ["status", "--porcelain",], cancellationToken).ConfigureAwait(false);
+        var head = await RunGitAsync(worktreePath, ["log", "-1", "--format=%H:%T",], cancellationToken).ConfigureAwait(false);
+        var identity = head.Stdout.Trim().Split(':');
+        if (status.ExitCode != 0 || status.Stdout.Length != 0 || head.ExitCode != 0 || identity.Length != 2
+            || string.IsNullOrWhiteSpace(candidateSha) || !string.Equals(identity[0], candidateSha, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The reviewed worktree has changed. Verify it again before delivery.");
+        }
+
+        return identity[1];
+    }
+
     public async Task<string> ResolveHeadShaAsync(
         string worktreePath, string fallback, CancellationToken cancellationToken)
     {

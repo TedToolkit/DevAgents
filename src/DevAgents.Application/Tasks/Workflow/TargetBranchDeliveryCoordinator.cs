@@ -63,7 +63,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
 
         var key = new TargetBranchKey(project, task.Current.TargetBranch);
         var gate = _branchGates.GetOrAdd(key, _ => new(1, 1));
-        if (gate.CurrentCount == 0)
+        if (gate.CurrentCount == 0 && task.DeliveryApprovalRequired != true)
         {
             var holderId = _activeTaskByBranch.TryGetValue(key, out var activeId) && activeId > 0
                 ? activeId
@@ -113,12 +113,32 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         var deleteRemoteBranch = workspace.ResolveEffectiveDeleteRemoteBranchAfterMerge(project);
         var baseSha = task.Delivery?.BaseCommitSha ?? worktree.BaseCommitSha;
 
+        string? reviewedTree = null;
+        if (task.DeliveryApprovalRequired == true)
+        {
+            var head = await worktrees.ResolveHeadShaAsync(worktree.WorktreePath, "", cancellationToken).ConfigureAwait(false);
+            reviewedTree = await worktrees.ReadCleanTreeAsync(worktree.WorktreePath, head, cancellationToken).ConfigureAwait(false);
+            if (task.Delivery is not { DeliveryPhase: TaskDeliveryPhases.APPROVED, ApprovalRequestId: not null, } approved
+                || approved.ApprovalDefinitionRevision != task.Current.Revision
+                || approved.Mode != effectiveMode || approved.LastCommitSha != head || approved.BranchName != branchName)
+            {
+                return await AwaitApprovalAsync(projectStateId, project, checkout, task, worktree, effectiveMode, setup,
+                    baseSha, head, null, null, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         var finalized = await worktrees.FinalizeCandidateAsync(
             worktree.WorktreePath,
             baseSha,
             $"feat(task-&{task.Id}): {task.Current.Title}",
             cancellationToken).ConfigureAwait(false);
         var candidateSha = finalized.CandidateCommitSha;
+
+        if (reviewedTree is not null && reviewedTree != await worktrees.ReadCleanTreeAsync(
+            worktree.WorktreePath, candidateSha, cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("Finalization changed the approved tree. Review the candidate again.");
+        }
 
         var integratingMsg = $"Integrating into `{task.Current.TargetBranch}`...";
         task = await SaveDeliveryPhaseAsync(
@@ -779,6 +799,13 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                 rebase.UpstreamDiff));
         }
 
+        if (task.DeliveryApprovalRequired == true)
+        {
+            var pending = await AwaitApprovalAsync(projectStateId, project, checkout, task, worktree, effectiveMode, setup,
+                targetSha, nextCandidateSha, prNumber, prUrl, cancellationToken).ConfigureAwait(false);
+            return (false, targetSha, nextCandidateSha, pending);
+        }
+
         return (true, targetSha, nextCandidateSha, null);
     }
 
@@ -1013,6 +1040,42 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
     private TaskDeliveryMode EffectiveDeliveryMode(RepositoryIdentity project, PreparedTask task)
     {
         return task.Current.DeliveryMode ?? workspace.ResolveEffectiveDefaultDeliveryMode(project);
+    }
+
+    private async Task<TaskIntegrationOutcome> AwaitApprovalAsync(
+        Guid projectStateId, RepositoryIdentity project, string checkout, PreparedTask task, TaskWorktreeHandle worktree,
+        TaskDeliveryMode mode, ProjectSetupObservation? setup, string baseSha, string head, int? prNumber, Uri? prUrl,
+        CancellationToken cancellationToken)
+    {
+        var diff = await worktrees.GetDiffStatAsync(worktree.WorktreePath, baseSha, cancellationToken).ConfigureAwait(false);
+        var (files, added, deleted) = ParseDiffStatTotals(diff);
+        var artifacts = await StageArtifactsBestEffortAsync(
+            project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, head, cancellationToken).ConfigureAwait(false);
+        var workflow = task.WorkflowRevisions!.Last(item => item.DefinitionRevision == task.Current.Revision);
+        const string message = "Awaiting your approval";
+        var pending = task.Delivery! with
+        {
+            Mode = mode,
+            PullRequestNumber = prNumber ?? task.Delivery.PullRequestNumber,
+            PullRequestUrl = prUrl ?? task.Delivery.PullRequestUrl,
+            DeliveryPhase = TaskDeliveryPhases.AWAITING_APPROVAL,
+            ApprovalRequestId = Guid.NewGuid(),
+            ApprovalDefinitionRevision = task.Current.Revision,
+            BaseCommitSha = baseSha,
+            LastCommitSha = head,
+            StatusMessage = message,
+            State = message,
+            UpdatedAt = time.GetUtcNow(),
+            SummaryMarkdown = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diff),
+            Artifacts = artifacts,
+            DiffFilesChanged = files,
+            DiffInsertions = added,
+            DiffDeletions = deleted,
+        };
+        _ = await stateStore.SaveDeliveryRecordAsync(
+            projectStateId, project, checkout, task.Id, pending, cancellationToken).ConfigureAwait(false);
+        raiseStateChanged(projectStateId, project, task.Id, "Delivery", message);
+        return TaskIntegrationOutcome.Deferred();
     }
 
     private async Task<TaskDeliveryArtifactSummary?> StageArtifactsBestEffortAsync(

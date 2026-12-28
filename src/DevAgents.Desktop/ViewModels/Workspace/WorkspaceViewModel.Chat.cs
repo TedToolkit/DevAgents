@@ -50,6 +50,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
     [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(CanAddDeliveryFeedback))]
     public partial ChatContext? ChatScope { get; set; }
 
     [ObservableProperty]
@@ -427,6 +428,7 @@ internal sealed partial class WorkspaceViewModel
         if (property == nameof(Browser.SelectedTask))
         {
             OnPropertyChanged(nameof(CanOpenTaskChat));
+            OnPropertyChanged(nameof(CanAddDeliveryFeedback));
             var previous = _selectedChatTask;
             _selectedChatTask = Browser.SelectedTask?.Task.Id;
             if (!Browser.IsRestoringTaskSelection && Browser.SelectedProjectTab == ProjectTabIndex.TASKS
