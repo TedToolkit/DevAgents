@@ -281,11 +281,12 @@ internal sealed class ChatServiceTests
         await workspace.Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
         var account = workspace.Service.State.Connections.Single().Connection;
         var root = new AggregateChatScope();
-        var group = new AggregateChatScope(workspace.Root, account.Provider,
+        var workspacePath = workspace.Service.State.Root!;
+        var group = new AggregateChatScope(workspacePath, account.Provider,
             RepositoryIdentity.ServerLabel(account.Provider, account.ApiBaseUri), "team");
         var options = await fixture.Chat.GetProjectLocationsAsync(root, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(options.Roots).Contains(workspace.Root);
-        var location = new ProjectDestination(account, workspace.Root, "owner", "cli", true, "main", "cli");
+        await Assert.That(options.Roots).Contains(workspacePath);
+        var location = new ProjectDestination(account, workspacePath, "owner", "cli", true, "main", "cli");
         fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "What should it print?", };
         await fixture.Chat.PlanProjectAsync(root, location, "Report downloads", CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => fixture.Chat.PlanProjectAsync(group, location, "Summarize logs", CancellationToken.None))
