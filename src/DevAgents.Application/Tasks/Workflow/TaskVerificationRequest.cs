@@ -20,4 +20,5 @@ public sealed record TaskVerificationRequest(
     string? VerificationScriptBlobSha,
     bool RunScript,
     bool IsBaselineCheck = false,
-    bool ExpectBehavioralFailure = false);
+    bool ExpectBehavioralFailure = false,
+    string? DeliveryArtifactsDirectory = null);

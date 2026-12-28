@@ -176,5 +176,81 @@ public interface ITaskService
         return cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken)
             : Task.FromException(new NotSupportedException("Responding to workflow input requests is unavailable."));
     }
+
+    Task<TaskDeliveryDiffSummary> ReadDeliveryDiffSummaryAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        int taskId,
+        CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested
+            ? Task.FromCanceled<TaskDeliveryDiffSummary>(cancellationToken)
+            : Task.FromResult(new TaskDeliveryDiffSummary(false, [], 0, 0, "Unavailable",
+                "Code diff inspection is unavailable."));
+    }
+
+    Task<TaskDeliveryFileDiff> ReadDeliveryFileDiffAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        int taskId,
+        string filePath,
+        bool loadFull,
+        CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested
+            ? Task.FromCanceled<TaskDeliveryFileDiff>(cancellationToken)
+            : Task.FromResult(new TaskDeliveryFileDiff(filePath, false, false, 0, "",
+                "Code diff inspection is unavailable."));
+    }
+
+    Task<PreparedTask?> MarkDeliveryReviewedAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        int taskId,
+        CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested
+            ? Task.FromCanceled<PreparedTask?>(cancellationToken)
+            : Task.FromResult<PreparedTask?>(null);
+    }
+
+    Task<PreparedTask?> SetDeliveryPinnedAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        int taskId,
+        bool pinned,
+        CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested
+            ? Task.FromCanceled<PreparedTask?>(cancellationToken)
+            : Task.FromResult<PreparedTask?>(null);
+    }
+
+    Task<PreparedTask?> CleanDeliveryArtifactsAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        int taskId,
+        CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested
+            ? Task.FromCanceled<PreparedTask?>(cancellationToken)
+            : Task.FromResult<PreparedTask?>(null);
+    }
+
+    Task<int> SweepExpiredDeliveryArtifactsAsync(
+        string root,
+        Guid projectStateId,
+        RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested
+            ? Task.FromCanceled<int>(cancellationToken)
+            : Task.FromResult(0);
+    }
 #pragma warning restore RCS1231
 }

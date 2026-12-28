@@ -43,6 +43,25 @@ internal sealed class ProjectSetupStoreTests
         await Assert.That(loaded).IsNotNull();
         await Assert.That(loaded!.VerificationScript).IsEqualTo("build/verify.ps1");
         await Assert.That(loaded.VerificationPrompt).IsEqualTo("Run `-Fast` for inner loop; full verify before PR.");
+        await Assert.That(loaded.DeliveryArtifacts).IsNull();
+
+        var withArtifacts = config with
+        {
+            DeliveryArtifacts = new(true, ["artifacts/publish/**",], "dotnet publish", 256),
+            BranchOverrides = new Dictionary<string, ProjectSetupBranchOverride>()
+            {
+                ["release"] = new(
+                    OverrideDeliveryArtifacts: true,
+                    DeliveryArtifacts: new(true, ["dist/**",], null, 1024)),
+            },
+        };
+        await store.WriteAsync(fixture.Checkout, withArtifacts, CancellationToken.None).ConfigureAwait(false);
+        var loadedWithArtifacts = await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(loadedWithArtifacts!.DeliveryArtifacts).IsNotNull();
+        await Assert.That(loadedWithArtifacts.DeliveryArtifacts!.Enabled).IsTrue();
+        await Assert.That(loadedWithArtifacts.DeliveryArtifacts.MaxSizeMegabytes).IsEqualTo(256);
+        var releaseResolved = loadedWithArtifacts.ResolveForBranch("release", "development");
+        await Assert.That(releaseResolved.DeliveryArtifacts!.MaxSizeMegabytes).IsEqualTo(1024);
         await Assert.That(loaded.Product.SequenceEqual(config.Product)).IsTrue();
         await Assert.That(loaded.ProductPrompt).IsEqualTo("Focus on **v2** requirements.");
         await Assert.That(loaded.Principles.SequenceEqual(config.Principles)).IsTrue();
