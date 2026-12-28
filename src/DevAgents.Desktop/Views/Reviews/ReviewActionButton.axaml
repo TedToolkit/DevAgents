@@ -1,49 +1,36 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ReviewActionButton" x:Name="Action">
-    <Border Classes="taskActionGroup" VerticalAlignment="Center">
-        <Grid ColumnDefinitions="Auto,Auto">
-            <Button x:Name="PrimaryReviewActionButton" Classes="taskAction" Padding="8,4" MinWidth="76"
-                    Command="{Binding #Action.ReviewDetail.ApplyPrimaryActionCommand}"
-                    IsEnabled="{Binding #Action.ReviewDetail.CanRunPrimaryAction, FallbackValue=False}"
-                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ReviewPublishing}">
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                    <icons:MaterialIcon Kind="{Binding #Action.ReviewDetail.PrimaryActionIcon, FallbackValue=Play}"
-                                        Foreground="{Binding #Action.ReviewDetail.PrimaryActionBrush, FallbackValue={x:Static Brushes.Gray}}"
-                                        Width="15" Height="15" />
-                    <TextBlock Text="{Binding #Action.ReviewDetail.PrimaryActionText, FallbackValue=''}" />
-                </StackPanel>
-            </Button>
-            <Border Grid.Column="1" BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1,0,0,0">
-                <Button x:Name="ReviewActionsMenuButton" Classes="taskAction" Padding="3,4"
-                        IsEnabled="{Binding #Action.ReviewDetail.CanRunPrimaryAction, FallbackValue=False}"
-                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ReviewPublishing}"
-                        ToolTip.Tip="{DynamicResource Loc.Reviews.CancelReview}">
-                    <icons:MaterialIcon Kind="ChevronDown" Width="15" Height="15" />
-                    <Button.Flyout>
-                        <MenuFlyout Placement="BottomEdgeAlignedRight">
-                            <MenuItem Header="{DynamicResource Loc.Reviews.SyncSnapshot}"
-                                      Command="{Binding #Action.ReviewDetail.SyncSnapshotCommand}">
-                                <MenuItem.Icon>
-                                    <icons:MaterialIcon Kind="Sync" Width="16" Height="16"
-                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                </MenuItem.Icon>
-                            </MenuItem>
-                            <MenuItem x:Name="CancelReviewMenuItem" Classes="danger"
-                                      Header="{DynamicResource Loc.Reviews.CancelReview}"
-                                      IsEnabled="{Binding #Action.ReviewDetail.CanCancelReview, FallbackValue=False}"
-                                      Click="OnCancelReviewClick">
-                                <MenuItem.Icon>
-                                    <icons:MaterialIcon Kind="CloseCircleOutline" Width="16" Height="16"
-                                                        Foreground="{DynamicResource IconCategoryDangerBrush}" />
-                                </MenuItem.Icon>
-                            </MenuItem>
-                        </MenuFlyout>
-                    </Button.Flyout>
-                </Button>
-            </Border>
-        </Grid>
-    </Border>
+    <UserControl.Resources>
+        <MenuFlyout x:Key="ReviewActionsMenuFlyout" Placement="BottomEdgeAlignedRight">
+            <MenuItem Header="{DynamicResource Loc.Reviews.SyncSnapshot}"
+                      Command="{Binding #Action.Browser.SyncReviewSnapshotCommand}"
+                      CommandParameter="{Binding #Action.Review}">
+                <MenuItem.Icon>
+                    <icons:MaterialIcon Kind="Sync" Width="16" Height="16"
+                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
+                </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem x:Name="CancelReviewMenuItem" Classes="danger"
+                      Header="{DynamicResource Loc.Reviews.CancelReview}"
+                      Click="OnCancelReviewClick">
+                <MenuItem.Icon>
+                    <icons:MaterialIcon Kind="CloseCircleOutline" Width="16" Height="16"
+                                        Foreground="{DynamicResource IconCategoryDangerBrush}" />
+                </MenuItem.Icon>
+            </MenuItem>
+        </MenuFlyout>
+    </UserControl.Resources>
+    <controls:ExecutionActionButton x:Name="ActionControl"
+                                    PrimaryButtonName="PrimaryReviewActionButton"
+                                    MenuButtonName="ReviewActionsMenuButton"
+                                    PrimaryMinWidth="76"
+                                    PrimaryCommand="{Binding #Action.Browser.ApplyPrimaryReviewActionCommand}"
+                                    PrimaryCommandParameter="{Binding #Action.Review}"
+                                    PrimaryDisabledReason="{DynamicResource Loc.Disabled.ReviewPublishing}"
+                                    MenuDisabledReason="{DynamicResource Loc.Disabled.ReviewPublishing}"
+                                    MenuToolTip="{DynamicResource Loc.Reviews.CancelReview}"
+                                    MenuFlyout="{StaticResource ReviewActionsMenuFlyout}" />
 </UserControl>

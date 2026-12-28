@@ -7,6 +7,7 @@
 
 using Avalonia.Threading;
 
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -45,6 +46,67 @@ internal sealed partial class WorkspaceBrowserViewModel
     private int _reviewSummaryTotal;
 
     private int _reviewArchivedTotal;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReviewStatusFilter), nameof(ReviewStatusFilterLabel), nameof(HasReviewSearch))]
+    public partial ReviewExecutionStatus? ReviewStatusFilter { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReviewArchiveFilterChip), nameof(ReviewArchiveFilterChipLabel), nameof(HasReviewSearch))]
+    public partial TaskArchiveFilter ReviewArchiveFilter { get; set; } = TaskArchiveFilter.All;
+
+    partial void OnReviewStatusFilterChanged(ReviewExecutionStatus? value)
+    {
+        if (!_resettingReviewScope)
+        {
+            FilterReviews();
+        }
+    }
+
+    partial void OnReviewArchiveFilterChanged(TaskArchiveFilter value)
+    {
+        if (!_resettingReviewScope)
+        {
+            FilterReviews();
+        }
+    }
+
+    public bool HasReviewStatusFilter
+    {
+        get
+        {
+            return ReviewStatusFilter is not null;
+        }
+    }
+
+    public string ReviewStatusFilterLabel
+    {
+        get
+        {
+            return ReviewStatusFilter is { } status ? ReviewStatusPresentation.Text(status) : "";
+        }
+    }
+
+    public bool HasReviewArchiveFilterChip
+    {
+        get
+        {
+            return ReviewArchiveFilter != TaskArchiveFilter.All;
+        }
+    }
+
+    public string ReviewArchiveFilterChipLabel
+    {
+        get
+        {
+            return ReviewArchiveFilter switch
+            {
+                TaskArchiveFilter.Active => Localization.Reviews.AllActive,
+                TaskArchiveFilter.Archived => Localization.Reviews.Archived,
+                _ => "",
+            };
+        }
+    }
 
     public IReadOnlyList<ReviewStatusChoice> ReviewStatusSummary
     {
@@ -128,6 +190,174 @@ internal sealed partial class WorkspaceBrowserViewModel
         SelectedProjectTab = ProjectTabIndex.REVIEWS;
     }
 
+    [RelayCommand]
+    internal void OpenReviewsByStatus(ReviewExecutionStatus status)
+    {
+        OpenReviewsView();
+        _resettingReviewScope = true;
+        try
+        {
+            ReviewArchiveFilter = TaskArchiveFilter.All;
+            ReviewStatusFilter = status;
+        }
+        finally
+        {
+            _resettingReviewScope = false;
+        }
+
+        FilterReviews();
+    }
+
+    [RelayCommand]
+    internal void OpenActiveReviews()
+    {
+        OpenReviewsView();
+        _resettingReviewScope = true;
+        try
+        {
+            ReviewStatusFilter = null;
+            ReviewArchiveFilter = TaskArchiveFilter.Active;
+        }
+        finally
+        {
+            _resettingReviewScope = false;
+        }
+
+        FilterReviews();
+    }
+
+    [RelayCommand]
+    internal void OpenArchivedReviews()
+    {
+        OpenReviewsView();
+        _resettingReviewScope = true;
+        try
+        {
+            ReviewStatusFilter = null;
+            ReviewArchiveFilter = TaskArchiveFilter.Archived;
+        }
+        finally
+        {
+            _resettingReviewScope = false;
+        }
+
+        FilterReviews();
+    }
+
+    [RelayCommand]
+    private void FilterReviewStatus(ReviewExecutionStatus? status)
+    {
+        ReviewStatusFilter = status == ReviewStatusFilter ? null : status;
+    }
+
+    [RelayCommand]
+    private void ShowActiveReviewStatuses()
+    {
+        ReviewStatusFilter = null;
+        ReviewArchiveFilter = TaskArchiveFilter.Active;
+    }
+
+    [RelayCommand]
+    private void ShowArchivedReviewStatuses()
+    {
+        ReviewStatusFilter = null;
+        ReviewArchiveFilter = TaskArchiveFilter.Archived;
+    }
+
+    [RelayCommand]
+    private void ShowAllReviewStatuses()
+    {
+        ReviewStatusFilter = null;
+        ReviewArchiveFilter = TaskArchiveFilter.All;
+    }
+
+    [RelayCommand]
+    private void ClearReviewStatusFilter()
+    {
+        ReviewStatusFilter = null;
+    }
+
+    [RelayCommand]
+    private void ClearReviewArchiveFilter()
+    {
+        ReviewArchiveFilter = TaskArchiveFilter.All;
+    }
+
+    [RelayCommand]
+    private async Task ApplyPrimaryReviewActionAsync(ObservedReview? review)
+    {
+        if (review is null || _reviewWorkflow is null || ReviewProject(review) is not { } project)
+        {
+            return;
+        }
+
+        var status = ResolveObservedReviewStatus(project.Registration.ProjectStateId, review.PullRequest.Number);
+        try
+        {
+            if (status is ReviewExecutionStatus.Queued or ReviewExecutionStatus.Running)
+            {
+                await _reviewWorkflow.PauseReviewAsync(project.Registration.Identity, review.PullRequest, CancellationToken.None)
+                    .ConfigureAwait(true);
+                return;
+            }
+
+            await _reviewWorkflow.StartReviewAsync(project.Registration.Identity, review.PullRequest, CancellationToken.None)
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or NotSupportedException)
+        {
+            ReviewDiagnostic = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SyncReviewSnapshotAsync(ObservedReview? review)
+    {
+        if (review is null || _reviewWorkflow is null || ReviewProject(review) is not { } project)
+        {
+            return;
+        }
+
+        try
+        {
+            await _reviewWorkflow.SyncSnapshotRoundAsync(project.Registration.Identity, review.PullRequest, CancellationToken.None)
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or NotSupportedException)
+        {
+            ReviewDiagnostic = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CancelReviewRowAsync(ObservedReview? review)
+    {
+        if (review is null || _reviewWorkflow is null || ReviewProject(review) is not { } project)
+        {
+            return;
+        }
+
+        try
+        {
+            await _reviewWorkflow.CancelReviewAsync(project.Registration.Identity, review.PullRequest, CancellationToken.None)
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            ReviewDiagnostic = ex.Message;
+        }
+    }
+
+    internal ReviewExecutionStatus ResolveObservedReviewStatus(ObservedReview? review)
+    {
+        if (review is null || ReviewProject(review) is not { } project)
+        {
+            return ReviewExecutionStatus.Idle;
+        }
+
+        return ResolveObservedReviewStatus(project.Registration.ProjectStateId, review.PullRequest.Number);
+    }
+
     internal void RefreshReviewStatusSummary()
     {
         if (_reviewWorkflow is not null)
@@ -138,10 +368,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        var counts = new Dictionary<ReviewExecutionStatus, int>();
-        var activeTotal = 0;
-        var archivedTotal = 0;
-
+        var statuses = new List<ReviewExecutionStatus>();
         if (IsAggregateScope)
         {
             foreach (var project in _workspace.State.Projects)
@@ -154,16 +381,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
                 foreach (var item in project.Reviews?.Reviews ?? [])
                 {
-                    var status = ResolveObservedReviewStatus(projectStateId, item.PullRequest.Number);
-                    counts[status] = counts.GetValueOrDefault(status) + 1;
-                    if (ReviewStatusPresentation.IsArchived(status))
-                    {
-                        archivedTotal++;
-                    }
-                    else
-                    {
-                        activeTotal++;
-                    }
+                    statuses.Add(ResolveObservedReviewStatus(projectStateId, item.PullRequest.Number));
                 }
             }
         }
@@ -177,54 +395,27 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             foreach (var item in selected.Reviews?.Reviews ?? [])
             {
-                var status = ResolveObservedReviewStatus(projectStateId, item.PullRequest.Number);
-                counts[status] = counts.GetValueOrDefault(status) + 1;
-                if (ReviewStatusPresentation.IsArchived(status))
-                {
-                    archivedTotal++;
-                }
-                else
-                {
-                    activeTotal++;
-                }
+                statuses.Add(ResolveObservedReviewStatus(projectStateId, item.PullRequest.Number));
             }
         }
 
-        var summaryList = new ReviewStatusChoice[_reviewStatusDisplayOrder.Length];
-        var activeList = new List<ReviewStatusChoice>(7);
-        var archivedList = new List<ReviewStatusChoice>(2);
-        var highlights = new List<ReviewStatusChoice>(4);
-
-        for (var i = 0; i < _reviewStatusDisplayOrder.Length; i++)
-        {
-            var status = _reviewStatusDisplayOrder[i];
-            var choice = new ReviewStatusChoice(status, counts.GetValueOrDefault(status));
-            summaryList[i] = choice;
-            if (ReviewStatusPresentation.IsArchived(status))
-            {
-                archivedList.Add(choice);
-            }
-            else
-            {
-                activeList.Add(choice);
-            }
-
-            if (choice.Count > 0 && ReviewStatusPresentation.IsActiveHighlight(status))
-            {
-                highlights.Add(choice);
-            }
-        }
+        var snapshot = StatusSummaryBuilder.Build(
+            statuses,
+            _reviewStatusDisplayOrder,
+            ReviewStatusPresentation.IsArchived,
+            ReviewStatusPresentation.IsActiveHighlight,
+            static (status, count) => new ReviewStatusChoice(status, count));
 
         var hadHighlights = _reviewStatusHighlights.Length > 0;
         var previousActiveTotal = _reviewSummaryTotal;
         var previousArchivedTotal = _reviewArchivedTotal;
 
-        _reviewStatusSummary = summaryList;
-        _activeReviewStatusSummary = activeList.ToArray();
-        _archivedReviewStatusSummary = archivedList.ToArray();
-        _reviewStatusHighlights = highlights.ToArray();
-        _reviewSummaryTotal = activeTotal;
-        _reviewArchivedTotal = archivedTotal;
+        _reviewStatusSummary = snapshot.All;
+        _activeReviewStatusSummary = snapshot.Active;
+        _archivedReviewStatusSummary = snapshot.Archived;
+        _reviewStatusHighlights = snapshot.Highlights;
+        _reviewSummaryTotal = snapshot.ActiveTotal;
+        _reviewArchivedTotal = snapshot.ArchivedTotal;
 
         OnPropertyChanged(nameof(ReviewStatusSummary));
         OnPropertyChanged(nameof(ActiveReviewStatusSummary));
@@ -236,13 +427,13 @@ internal sealed partial class WorkspaceBrowserViewModel
             OnPropertyChanged(nameof(HasReviewStatusHighlights));
         }
 
-        if (previousActiveTotal != activeTotal)
+        if (previousActiveTotal != snapshot.ActiveTotal)
         {
             OnPropertyChanged(nameof(ReviewSummaryTotal));
             OnPropertyChanged(nameof(HasActiveReviews));
         }
 
-        if (previousArchivedTotal == archivedTotal)
+        if (previousArchivedTotal == snapshot.ArchivedTotal)
         {
             return;
         }
@@ -257,6 +448,23 @@ internal sealed partial class WorkspaceBrowserViewModel
             && _reviewExecutionStatuses.TryGetValue((projectStateId, pullRequestNumber), out var status)
             ? status
             : ReviewExecutionStatus.Idle;
+    }
+
+    private IReadOnlyList<ObservedReview> ApplyReviewStatusFilter(IReadOnlyList<ObservedReview> rows)
+    {
+        if (ReviewStatusFilter is { } statusFilter)
+        {
+            return rows.Where(item => ResolveObservedReviewStatus(item) == statusFilter).ToArray();
+        }
+
+        return ReviewArchiveFilter switch
+        {
+            TaskArchiveFilter.Active =>
+                rows.Where(item => !ReviewStatusPresentation.IsArchived(ResolveObservedReviewStatus(item))).ToArray(),
+            TaskArchiveFilter.Archived =>
+                rows.Where(item => ReviewStatusPresentation.IsArchived(ResolveObservedReviewStatus(item))).ToArray(),
+            _ => rows,
+        };
     }
 
     private async Task LoadProjectReviewSummariesAsync(RepositoryIdentity project)
@@ -276,6 +484,11 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             RefreshReviewStatusSummary();
+            ReviewsModel.RefreshRows();
+            if (ReviewStatusFilter is not null || ReviewArchiveFilter != TaskArchiveFilter.All)
+            {
+                FilterReviews();
+            }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
@@ -289,6 +502,13 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             _reviewExecutionStatuses[(args.ProjectStateId, args.PullRequestNumber)] = args.Status;
             RefreshReviewStatusSummary();
+            ReviewsModel.RefreshRows();
+            if (ReviewStatusFilter is null && ReviewArchiveFilter == TaskArchiveFilter.All)
+            {
+                return;
+            }
+
+            FilterReviews();
         });
     }
 }

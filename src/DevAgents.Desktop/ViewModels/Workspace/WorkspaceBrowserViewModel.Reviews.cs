@@ -220,7 +220,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return !string.IsNullOrEmpty(ReviewSearch) || ReviewQueryChips.Count > 0 || !string.IsNullOrEmpty(ReviewQueryText);
+            return !string.IsNullOrEmpty(ReviewSearch)
+                || ReviewQueryChips.Count > 0
+                || !string.IsNullOrEmpty(ReviewQueryText)
+                || ReviewStatusFilter is not null
+                || ReviewArchiveFilter != TaskArchiveFilter.All;
         }
     }
 
@@ -368,7 +372,19 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     internal void ClearReviewQuery()
     {
+        _resettingReviewScope = true;
+        try
+        {
+            ReviewStatusFilter = null;
+            ReviewArchiveFilter = TaskArchiveFilter.All;
+        }
+        finally
+        {
+            _resettingReviewScope = false;
+        }
+
         SetReviewQuery("", true);
+        FilterReviews();
     }
 
     public void RemoveReviewQueryChip(IssueQueryChip chip)
@@ -431,14 +447,17 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             var observation = SelectedProject?.Reviews;
             var filterManaged = string.IsNullOrWhiteSpace(query) ? null : managed;
-            if (ReferenceEquals(page.ReviewFilterObservation, observation) && ReferenceEquals(page.ReviewFilterManaged, filterManaged)
+            var hasStatusFilter = ReviewStatusFilter is not null || ReviewArchiveFilter != TaskArchiveFilter.All;
+            if (!hasStatusFilter
+                && ReferenceEquals(page.ReviewFilterObservation, observation)
+                && ReferenceEquals(page.ReviewFilterManaged, filterManaged)
                 && page.ReviewFilterQuery == query && page.ReviewFilterLogin == login
                 && !page.ReviewFilterWork.IsFaulted && !page.ReviewFilterWork.IsCanceled)
             {
                 return;
             }
 
-            page.ReviewFilterObservation = observation;
+            page.ReviewFilterObservation = hasStatusFilter ? null : observation;
             page.ReviewFilterManaged = filterManaged;
             page.ReviewFilterQuery = query;
             page.ReviewFilterLogin = login;
@@ -466,6 +485,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             var rows = Services.ReviewSearch.Apply(open, managed, query, login,
                 aggregate ? review => owners.GetValueOrDefault(ReviewIdentity(review))?.Path : null,
                 aggregate ? OwnerLogin : null);
+            rows = ApplyReviewStatusFilter(rows);
             return (open.Length, rows);
         }
 

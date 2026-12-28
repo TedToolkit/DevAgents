@@ -78,7 +78,7 @@
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
-                <views:ReviewActionButton ReviewDetail="{Binding ReviewDetail}" />
+                <views:ReviewActionButton Browser="{Binding .}" Review="{Binding ReviewDetailSource}" />
             </StackPanel>
         </Grid>
 

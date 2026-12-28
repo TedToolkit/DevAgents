@@ -5,11 +5,14 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
+
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
 using Material.Icons.Avalonia;
@@ -22,6 +25,9 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
         AvaloniaProperty.Register<ReviewStatusDiagramView, ReviewExecutionStatus>(
             nameof(CurrentStatus),
             defaultValue: ReviewExecutionStatus.Idle);
+
+    public static readonly StyledProperty<IReadOnlyList<ReviewStatusChoice>?> StatusCountsProperty =
+        AvaloniaProperty.Register<ReviewStatusDiagramView, IReadOnlyList<ReviewStatusChoice>?>(nameof(StatusCounts));
 
     private static readonly ReviewExecutionStatus[] _statuses =
     [
@@ -36,7 +42,7 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
         ReviewExecutionStatus.Cancelled,
     ];
 
-    private readonly Dictionary<ReviewExecutionStatus, Button> _nodes = [];
+    private readonly Dictionary<ReviewExecutionStatus, (Button Button, Border Badge, TextBlock Count)> _nodes = [];
 
     private ReviewExecutionStatus? _pinnedStatus;
 
@@ -62,16 +68,31 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
         }
     }
 
+    public IReadOnlyList<ReviewStatusChoice>? StatusCounts
+    {
+        get
+        {
+            return GetValue(StatusCountsProperty);
+        }
+
+        set
+        {
+            SetValue(StatusCountsProperty, value);
+        }
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != CurrentStatusProperty)
+        if (change.Property == CurrentStatusProperty)
         {
-            return;
+            _pinnedStatus = null;
+            UpdateInspection();
         }
-
-        _pinnedStatus = null;
-        UpdateInspection();
+        else if (change.Property == StatusCountsProperty)
+        {
+            UpdateCounts();
+        }
     }
 
     private void BuildNodes()
@@ -93,11 +114,25 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
                 FontWeight = Avalonia.Media.FontWeight.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
             };
+            var countText = new TextBlock()
+            {
+                FontSize = 10.5,
+                FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var badge = new Border()
+            {
+                IsVisible = false,
+                Padding = new(4, 1),
+                Child = countText,
+            };
+            badge.Classes.Add("metaBadge");
+
             var row = new StackPanel()
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 6,
-                Children = { icon, label, },
+                Children = { icon, label, badge, },
             };
             var button = new Button()
             {
@@ -128,14 +163,33 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
             };
 
             StatusNodesPanel.Children.Add(button);
-            _nodes[status] = button;
+            _nodes[status] = (button, badge, countText);
+        }
+
+        UpdateCounts();
+    }
+
+    private void UpdateCounts()
+    {
+        var counts = StatusCounts?.ToDictionary(item => item.Status, item => item.Count);
+        foreach (var (status, (_, badge, countText)) in _nodes)
+        {
+            if (counts is not null && counts.TryGetValue(status, out var count) && count > 0)
+            {
+                countText.Text = count.ToString(CultureInfo.InvariantCulture);
+                badge.IsVisible = true;
+            }
+            else
+            {
+                badge.IsVisible = false;
+            }
         }
     }
 
     private void UpdateInspection()
     {
         var focus = _hoveredStatus ?? _pinnedStatus ?? CurrentStatus;
-        foreach (var (status, button) in _nodes)
+        foreach (var (status, (button, _, _)) in _nodes)
         {
             button.Classes.Set("active", status == focus);
         }

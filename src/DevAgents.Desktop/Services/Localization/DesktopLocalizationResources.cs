@@ -815,6 +815,15 @@ internal static class DesktopLocalizationResources
             ["Loc.Reviews.AllActive"] = Localization.Reviews.AllActive,
             ["Loc.Reviews.Archived"] = Localization.Reviews.Archived,
             ["Loc.Reviews.IsolatedWorktree"] = Localization.Reviews.IsolatedWorktree,
+            ["Loc.Reviews.StatusIdle"] = Localization.Reviews.StatusIdle,
+            ["Loc.Reviews.StatusQueued"] = Localization.Reviews.StatusQueued,
+            ["Loc.Reviews.StatusRunning"] = Localization.Reviews.StatusRunning,
+            ["Loc.Reviews.StatusPaused"] = Localization.Reviews.StatusPaused,
+            ["Loc.Reviews.StatusReadyForTriage"] = Localization.Reviews.StatusReadyForTriage,
+            ["Loc.Reviews.StatusPublishing"] = Localization.Reviews.StatusPublishing,
+            ["Loc.Reviews.StatusPublished"] = Localization.Reviews.StatusPublished,
+            ["Loc.Reviews.StatusFailed"] = Localization.Reviews.StatusFailed,
+            ["Loc.Reviews.StatusCancelled"] = Localization.Reviews.StatusCancelled,
         };
     }
 }

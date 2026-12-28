@@ -50,6 +50,30 @@ internal sealed class ReviewDetailDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
 
+                // Reviews list row mirrors Tasks list: status icon, inline ReviewActionButton, filter & flow buttons
+                var queryEditor = view.GetVisualDescendants().OfType<ReviewQueryEditor>().Single();
+                await Assert.That(queryEditor.FindControl<Button>("ReviewStatusFilterButton")).IsNotNull();
+                await Assert.That(queryEditor.FindControl<Button>("ReviewStatusFlowButton")).IsNotNull();
+
+                var reviewsView = view.GetVisualDescendants().OfType<ProjectReviewsView>().Single();
+                var rowAction = reviewsView.GetVisualDescendants().OfType<ReviewActionButton>().Single();
+                var rowPrimaryButton = rowAction.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "PrimaryReviewActionButton");
+                await Assert.That(rowPrimaryButton.IsEnabled).IsTrue();
+
+                // Filtering by status & archive works cleanly and ShowAll restores the row
+                browser.OpenArchivedReviewsCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(0);
+
+                browser.OpenReviewsByStatusCommand.Execute(ReviewExecutionStatus.ReadyForTriage);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(1);
+
+                browser.ShowAllReviewStatusesCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(1);
+
                 await browser.OpenScopeReviewAsync(browser.VisibleObservedReviews.Single()).ConfigureAwait(true);
                 await Task.Delay(50).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
