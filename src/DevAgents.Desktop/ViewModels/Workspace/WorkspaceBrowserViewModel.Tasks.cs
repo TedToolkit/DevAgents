@@ -1442,8 +1442,11 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
-        var a = old.Task;
-        var b = current.Task;
+        return AreTasksEquivalent(old.Task, current.Task);
+    }
+
+    private static bool AreTasksEquivalent(PreparedTask a, PreparedTask b)
+    {
         if (a.Id != b.Id
             || a.PreviewNumber != b.PreviewNumber
             || a.QueueOrder != b.QueueOrder
