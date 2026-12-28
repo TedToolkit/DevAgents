@@ -83,7 +83,17 @@
     "Status": "ステータス",
     "Author": "作成者",
     "NoReviews": "レビューはありません",
-    "Unavailable": "レビュー同期は利用できません。"
+    "Unavailable": "レビュー同期は利用できません。",
+    "SearchQueryPlaceholder": "Search or filter PRs / MRs (e.g., reviewer:@me, label:bug, base:main)",
+    "FilterReviewers": "Filter by reviewer",
+    "FilterBaseBranch": "Filter by target branch",
+    "FilterDraftState": "Draft / Ready",
+    "DraftBadge": "Draft",
+    "Reviewer": "Reviewer",
+    "SyncPending": "Synchronizing reviews...",
+    "SyncStale": "Showing cached reviews while refreshing...",
+    "NoOpenReviews": "No open pull or merge requests.",
+    "NoMatchingReviews": "No reviews match the current filter."
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents チャット",
@@ -395,17 +405,6 @@
     "AcpDocs": "ACP docs",
     "CheckingAcp": "Checking ACP agent..."
   },
-  "EngineeringTools": {
-    "Tab": "エンジニアリングツール",
-    "Title": "エンジニアリングツール",
-    "Subtitle": "開発およびコード検査に使用するローカルソフトウェアです。",
-    "Passenger": "Passenger",
-    "PassengerDescription": "コードエディターおよびセマンティック開発ツール",
-    "RefreshTooltip": "エンジニアリングツールを検出",
-    "RefreshName": "エンジニアリングツールを更新",
-    "Installation": "インストール状態",
-    "PassengerMissing": "Passenger の実行ファイルが見つかりません。Passenger をインストールするかパスを設定してください。"
-  },
   "Appearance": {
     "Tab": "外観",
     "Title": "外観",
@@ -704,7 +703,9 @@
     "AddFallbackModel": "フォールバックモデルを追加",
     "AgentCandidateClickHint": "クリックして編集",
     "AgentCandidateClickDragHint": "クリックして編集 · ドラッグで順序変更",
-    "AgentCandidateInheritedHint": "上位から継承 · クリックして表示"
+    "AgentCandidateInheritedHint": "上位から継承 · クリックして表示",
+    "DefaultReviewQuery": "Default Reviews filter: Reviewer is me",
+    "DefaultReviewQueryDescription": "Filter Reviews to pull or merge requests where you are a reviewer by default when opening this scope."
   },
   "Setup": {
     "Tab": "セットアップ",
@@ -1002,13 +1003,13 @@
     "WorkflowActorHarnessOrValidation": "Harness / AI",
     "WorkflowActorHarnessOrValidationFull": "Harness 0-token reuse or Validation Agent",
     "WorkflowActorPlanner": "AI · Planner",
-    "WorkflowActorPlannerFull": "Planner Agent (read-only + Passenger)",
+    "WorkflowActorPlannerFull": "Planner Agent (read-only)",
     "WorkflowActorDeveloper": "AI · Developer",
     "WorkflowActorDeveloperTestsFull": "Developer Agent (WriteWorktreeTests)",
     "WorkflowActorDeveloperCodeFull": "Developer Agent (WriteWorktreeCode)",
     "WorkflowActorDeveloperDocFull": "Developer Agent (WriteWorktreeDocs)",
     "WorkflowActorDeveloperReadOnly": "AI · Read-Only",
-    "WorkflowActorDeveloperReadOnlyFull": "Developer Agent (read-only + Passenger)",
+    "WorkflowActorDeveloperReadOnlyFull": "Developer Agent (read-only)",
     "WorkflowActorDeveloperConditional": "AI · Conditional",
     "WorkflowActorDeveloperConditionalFull": "Developer Agent (runs only when needed)",
     "WorkflowActorReviewer": "AI · Reviewer",

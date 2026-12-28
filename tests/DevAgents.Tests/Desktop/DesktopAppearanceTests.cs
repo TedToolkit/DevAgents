@@ -17,7 +17,6 @@ using Avalonia.VisualTree;
 
 using DevAgents.Application.Appearance;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Workspaces;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Controls;
@@ -52,12 +51,11 @@ internal sealed class DesktopAppearanceTests
                 using var appearance = new AppearanceService(store, cultureProvider);
                 var runtimeFixture = new RuntimeFixture();
                 using var runtime = runtimeFixture.CreateService();
-                var tools = new EngineeringToolsService(new StubPassenger());
                 using var workspaceFixture = new WorkspaceFixture();
                 var workspace = workspaceFixture.Service;
 
                 var model = new WorkspaceViewModel(new DesktopChatFixture(),
-                    runtime, tools, workspace, appearance);
+                    runtime, workspace, appearance);
                 var settings = new RuntimeSettingsView() { DataContext = model, };
                 var window = new Window() { Content = settings, };
                 window.Show();
@@ -123,7 +121,6 @@ internal sealed class DesktopAppearanceTests
                     await Assert.That(LocalizationSettings.Culture).IsEqualTo("zh-CN");
                     await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("zh-CN");
                     await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
-                    await Assert.That(settings.FindControl<TextBlock>("PassengerAvailability")!.Text).IsEqualTo("可用");
                     await Assert.That(model.RunStatus).IsEqualTo("空闲");
                     await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("搜索 Issues");
                     await Assert.That(model.LanguageOptions[systemIndex].Label).IsEqualTo("跟随系统");
@@ -576,12 +573,10 @@ internal sealed class DesktopAppearanceTests
                 var store = new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path));
                 using var appearance = new AppearanceService(store, new AppearanceFixture());
                 using var runtime = new RuntimeFixture().CreateService();
-                var tools = new EngineeringToolsService(new StubPassenger());
                 using var workspaceFixture = new WorkspaceFixture();
                 var model = new WorkspaceViewModel(
                     new DesktopChatFixture(),
                     runtime,
-                    tools,
                     workspaceFixture.Service,
                     appearance);
                 var settings = new RuntimeSettingsView() { DataContext = model, };
@@ -902,14 +897,6 @@ internal sealed class DesktopAppearanceTests
             {
                 yield return new(key, value.ToString());
             }
-        }
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 }

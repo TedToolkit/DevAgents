@@ -78,12 +78,12 @@ internal sealed class RuntimeDispatchPolicyTests
 
     /// <summary>User-managed external runtimes require explicit acknowledgment and skip first-party quota gating.</summary>
     [Test]
-    [Arguments(false, false, true, false)]
-    [Arguments(true, false, true, true)]
-    [Arguments(true, false, false, true)]
-    [Arguments(true, true, false, true)]
+    [Arguments(false, true, false)]
+    [Arguments(false, false, false)]
+    [Arguments(true, true, true)]
+    [Arguments(true, false, true)]
     public async Task UserManagedExternalRuntimeRequiresExplicitAcknowledgmentAsync(
-        bool acknowledged, bool passengerAvailable, bool interactive, bool allowed)
+        bool acknowledged, bool interactive, bool allowed)
     {
         var profileId = Guid.NewGuid();
         var profile = new RuntimeAccountProfile(
@@ -96,7 +96,6 @@ internal sealed class RuntimeDispatchPolicyTests
         var snapshot = new RuntimeSnapshot(
             RuntimeKind.Acp,
             RuntimeConnection.Connected,
-            passengerAvailable,
             $"acp:{profileId:N}",
             "pi-acp",
             ObservationState.Current,

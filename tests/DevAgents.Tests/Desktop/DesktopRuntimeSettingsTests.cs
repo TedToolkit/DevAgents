@@ -11,7 +11,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Runtimes;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -23,7 +22,7 @@ namespace DevAgents.Tests;
 internal sealed class DesktopRuntimeSettingsTests
 {
     [Test]
-    public async Task SettingsShowPassengerIndependentlyAndUpdateAfterRuntimeDiscoveryAsync()
+    public async Task SettingsUpdateAfterRuntimeDiscoveryAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
@@ -32,11 +31,10 @@ internal sealed class DesktopRuntimeSettingsTests
             var fixture = new RuntimeFixture() { InspectionGate = gate, };
             using var runtime = fixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var tools = new EngineeringToolsService(new InstalledPassenger());
             using var workspaceFixture = new WorkspaceFixture();
             var workspace = workspaceFixture.Service;
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
-                runtime, tools, workspace, appearance);
+                runtime, workspace, appearance);
             var settings = new RuntimeSettingsView() { DataContext = model, };
             var window = new Window() { Content = settings, };
             window.Show();
@@ -49,7 +47,6 @@ internal sealed class DesktopRuntimeSettingsTests
                 await Assert.That(model.AccountStatus).IsEqualTo("Checking Codex...");
                 settings.SelectGeneral();
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(settings.FindControl<TextBlock>("PassengerAvailability")!.Text).IsEqualTo("Available");
 
                 var updated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 model.PropertyChanged += (_, args) =>
@@ -92,7 +89,6 @@ internal sealed class DesktopRuntimeSettingsTests
                         model.ApplicationDeveloperAgentRole,
                         model.ApplicationReviewerAgentRole,
                     });
-                await Assert.That(model.PassengerStatus).IsEqualTo("Available");
                 await Assert.That(fixture.InspectCalls).IsEqualTo(1);
 
                 settings.SelectConnections();
@@ -226,7 +222,6 @@ internal sealed class DesktopRuntimeSettingsTests
             var gemini = new RuntimeSnapshot(
                 RuntimeKind.Gemini,
                 RuntimeConnection.Connected,
-                true,
                 "gemini-account",
                 "pro",
                 ObservationState.Current,
@@ -304,12 +299,10 @@ internal sealed class DesktopRuntimeSettingsTests
             var fixture = new RuntimeFixture();
             using var runtime = fixture.CreateService(extraRuntimes: acpAdapter);
             using var appearance = new AppearanceFixture().CreateService();
-            var tools = new EngineeringToolsService(new InstalledPassenger());
             using var workspaceFixture = new WorkspaceFixture();
             var model = new WorkspaceViewModel(
                 new DesktopChatFixture(),
                 runtime,
-                tools,
                 workspaceFixture.Service,
                 appearance);
             var settings = new RuntimeSettingsView() { DataContext = model, };
@@ -407,7 +400,6 @@ internal sealed class DesktopRuntimeSettingsTests
             return Task.FromResult(new RuntimeSnapshot(
                 RuntimeKind.Acp,
                 RuntimeConnection.Connected,
-                false,
                 "acp:fake",
                 "ACP",
                 ObservationState.Current,
@@ -425,7 +417,6 @@ internal sealed class DesktopRuntimeSettingsTests
             return Task.FromResult(new RuntimeSnapshot(
                 RuntimeKind.Acp,
                 RuntimeConnection.Connected,
-                false,
                 $"acp:{profile.Id:N}",
                 profile.Executable ?? "pi-acp",
                 ObservationState.Current,
@@ -450,14 +441,6 @@ internal sealed class DesktopRuntimeSettingsTests
         {
             return Task.FromResult(new AgentRunResult(RuntimeKind.Acp, request.Preference.ModelId, null, "acp-1", null,
                 AgentRunStatus.Completed, false, "ok", [], null));
-        }
-    }
-
-    private sealed class InstalledPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 }

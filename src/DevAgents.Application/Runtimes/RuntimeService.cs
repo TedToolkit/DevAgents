@@ -628,7 +628,6 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         return new(
             profile.Runtime,
             RuntimeConnection.Unknown,
-            false,
             null,
             cached?.Plan,
             ObservationState.Unknown,

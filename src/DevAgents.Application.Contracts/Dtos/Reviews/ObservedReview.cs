@@ -1,13 +1,10 @@
 // -----------------------------------------------------------------------
-// <copyright file="IEngineeringToolLocator.cs" company="TedToolkit">
+// <copyright file="ObservedReview.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
 // -----------------------------------------------------------------------
 
-namespace DevAgents.Application.EngineeringTools;
+namespace DevAgents.Application.Contracts.Dtos;
 
-public interface IEngineeringToolLocator
-{
-    string? FindPassenger();
-}
+public sealed record ObservedReview(NativePullRequest PullRequest, string Revision);

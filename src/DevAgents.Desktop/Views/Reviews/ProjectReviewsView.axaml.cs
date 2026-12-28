@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
@@ -18,29 +19,56 @@ internal sealed partial class ProjectReviewsView : UserControl
     public ProjectReviewsView()
     {
         InitializeComponent();
+        ScrollBarAutoReveal.Attach(ReviewsScrollViewer);
+    }
+
+    private void FilterReviewMetadata(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model
+            || sender is not Button { Tag: string qualifier, CommandParameter: string value, })
+        {
+            return;
+        }
+
+        model.ReviewSearch = ReviewQuery.Toggle(model.ReviewSearch, new(qualifier, value));
+    }
+
+    private async void OpenReviewTitle(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model || sender is not Button { DataContext: ObservedReview review, })
+        {
+            return;
+        }
+
+        args.Handled = true;
+        await model.OpenScopeReviewAsync(review).ConfigureAwait(true);
     }
 
     private async void OpenReview(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel model || model.SelectedReview?.NativeUrl is not { } url
-            || !url.IsAbsoluteUri || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp)
-            || model.SelectedProject?.Registration.Identity is not { } identity
-            || !IsProviderReviewUri(identity, url) || TopLevel.GetTopLevel(this) is not { } top)
+        if (DataContext is not WorkspaceBrowserViewModel model || TopLevel.GetTopLevel(this) is not { } top)
+        {
+            return;
+        }
+
+        Uri? url = null;
+        ProjectObservation? project = null;
+        if (sender is Button { DataContext: ObservedReview review, })
+        {
+            url = review.PullRequest.Url;
+            project = model.ReviewProject(review);
+        }
+        else if (model.SelectedReview?.NativeUrl is { } managedUrl)
+        {
+            url = managedUrl;
+            project = model.SelectedProject;
+        }
+
+        if (!WorkspaceBrowserView.CanOpenIssueUrl(url, project) || url is null)
         {
             return;
         }
 
         await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
-    }
-
-    private static bool IsProviderReviewUri(RepositoryIdentity identity, Uri url)
-    {
-        if (identity.Provider == RepositoryPlatform.GitHub)
-        {
-            return url.Scheme == Uri.UriSchemeHttps && string.Equals(url.Host, "github.com", StringComparison.OrdinalIgnoreCase);
-        }
-
-        return url.Scheme == identity.ApiBaseUri.Scheme && url.Port == identity.ApiBaseUri.Port
-            && string.Equals(url.Host, identity.ApiBaseUri.Host, StringComparison.OrdinalIgnoreCase);
     }
 }

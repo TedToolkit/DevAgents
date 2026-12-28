@@ -372,7 +372,6 @@ internal sealed class RuntimeServiceTests
             return new RuntimeSnapshot(
                 kind,
                 RuntimeConnection.Connected,
-                true,
                 "gemini-account",
                 "dev@example.com",
                 ObservationState.Current,
@@ -497,7 +496,6 @@ internal sealed class RuntimeServiceTests
             return Task.FromResult(new RuntimeSnapshot(
                 RuntimeKind.Acp,
                 RuntimeConnection.Connected,
-                false,
                 "acp:fake",
                 "ACP",
                 ObservationState.Current,
@@ -516,7 +514,6 @@ internal sealed class RuntimeServiceTests
             return Task.FromResult(new RuntimeSnapshot(
                 RuntimeKind.Acp,
                 RuntimeConnection.Connected,
-                false,
                 $"acp:{profile.Id:N}",
                 "pi-acp",
                 ObservationState.Current,

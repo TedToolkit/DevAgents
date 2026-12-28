@@ -17,9 +17,12 @@ public sealed record WorkspaceScopeOverrides(
     TaskDeliveryMode? DefaultDeliveryMode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceLanguage? OutputLanguage = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AgentRoleAssignment>? AgentAssignments = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DeleteRemoteBranchAfterMerge = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DeleteRemoteBranchAfterMerge = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DefaultReviewQuery = null)
 {
     public const string DEFAULT_ISSUE_QUERY = "assignee:@me ";
+
+    public const string DEFAULT_REVIEW_QUERY = "reviewer:@me ";
 
     public const TaskDeliveryMode DEFAULT_DELIVERY_MODE = TaskDeliveryMode.PullRequest;
 

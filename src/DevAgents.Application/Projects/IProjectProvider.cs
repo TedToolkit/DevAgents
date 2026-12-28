@@ -86,4 +86,21 @@ public interface IProjectProvider
     }
 
     Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<NativePullRequest>> ListPullRequestsAsync(Uri apiBaseUri, long id, string token,
+        in CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<NativePullRequest>>([]);
+    }
+
+    async IAsyncEnumerable<IReadOnlyList<NativePullRequest>> StreamOpenPullRequestsAsync(Uri apiBaseUri, long id, string token,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var pullRequests = await ListPullRequestsAsync(apiBaseUri, id, token, cancellationToken).ConfigureAwait(false);
+        var open = pullRequests.Where(item => item.IsOpen).ToArray();
+        if (open.Length > 0)
+        {
+            yield return open;
+        }
+    }
 }

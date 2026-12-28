@@ -22,6 +22,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 {
     private readonly Dictionary<WorkspaceSettingsScope, string> _aggregateIssueQueries = [];
 
+    private readonly Dictionary<WorkspaceSettingsScope, string> _aggregateReviewQueries = [];
+
     private ScopeProject[] _scopeProjects = [];
 
     private ScopeProject[]? _aggregateInputs;
@@ -44,6 +46,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private Dictionary<(Uri Url, long NativeId), ScopeProject> _issueOwners = [];
 
+    private Dictionary<(Uri Url, long NativeId), ScopeProject> _reviewOwners = [];
+
     private long _catalogPreviewGeneration;
 
     private CancellationTokenSource? _catalogCancellation;
@@ -57,6 +61,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     public partial long IssuePresentationRevision { get; set; }
+
+    [ObservableProperty]
+    public partial long ReviewPresentationRevision { get; set; }
 
     public bool IsAggregateScope
     {
@@ -701,6 +708,15 @@ internal sealed partial class WorkspaceBrowserViewModel
             .Concat(IssueQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path,
                 DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
             .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
+        var reviewOwners = projects.SelectMany(project => (project.Observation.Reviews?.Reviews ?? [])
+                .Select(review => (Key: ReviewIdentity(review), Project: project)))
+            .GroupBy(item => item.Key).ToDictionary(group => group.Key, group => group.First().Project);
+        var managedReviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Where(review =>
+            reviewOwners.GetValueOrDefault((review.NativeUrl, review.NativeId)) == project)).ToArray();
+        var reviewOptions = projects.SelectMany(project => ReviewQuery.Options(project.Observation.Reviews))
+            .Concat(ReviewQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path,
+                DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
+            .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
         var tasks = projects.SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
             new AggregateTaskItem(project.Path, project.Entry.DisplayName, project.Registration.LastKnownFullName ?? project.Path,
                 task, new(project.Root.Path, project.Registration.ProjectStateId, project.Registration.Identity, task.Id),
@@ -709,7 +725,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var reviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Select(review =>
             new AggregateReviewItem(project.Path, review, new AsyncRelayCommand(() => OpenScopeReviewAsync(project, review.Id)))))
             .ToArray();
-        return new(projects, owners, managed, options, tasks, reviews);
+        return new(projects, owners, managed, options, reviewOwners, managedReviews, reviewOptions, tasks, reviews);
     }
 
     private void ApplyAggregateProjection(AggregateProjection projection)
@@ -720,10 +736,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var previousOwners = _issueOwners;
+        var previousReviewOwners = _reviewOwners;
         var sameProjects = _scopeProjects.Length == projection.Projects.Length && _scopeProjects.Zip(projection.Projects)
             .All(pair => SameOwner(pair.First, pair.Second) && pair.First.Path == pair.Second.Path);
         _scopeProjects = projection.Projects;
         _issueOwners = projection.Owners;
+        _reviewOwners = projection.ReviewOwners;
         if (PreparationSelection.Count > 0)
         {
             var retained = PreparationSelection.Where(issue => previousOwners.TryGetValue(IssueIdentity(issue), out var previous)
@@ -743,12 +761,30 @@ internal sealed partial class WorkspaceBrowserViewModel
             IssuePresentationRevision++;
         }
 
+        if (previousReviewOwners.Count != _reviewOwners.Count || _reviewOwners.Any(pair =>
+                !previousReviewOwners.TryGetValue(pair.Key, out var previous) || !SameOwner(previous, pair.Value)
+                || previous.Path != pair.Value.Path
+                || !ReferenceEquals(previous.Observation.Reviews?.AccountAvatars,
+                    pair.Value.Observation.Reviews?.AccountAvatars)
+                || !ReferenceEquals(previous.Observation.Issues.AccountAvatars,
+                    pair.Value.Observation.Issues.AccountAvatars)))
+        {
+            ReviewPresentationRevision++;
+        }
+
         if (!ManagedIssues.SequenceEqual(projection.ManagedIssues))
         {
             ManagedIssues = projection.ManagedIssues;
         }
 
         ApplyIssueOptions(projection.Options);
+
+        if (!Reviews.SequenceEqual(projection.ManagedReviews))
+        {
+            Reviews = projection.ManagedReviews;
+        }
+
+        ApplyReviewOptions(projection.ReviewOptions);
 
         if (!sameProjects || !AggregateTasks.Select(TaskDisplay).SequenceEqual(projection.Tasks.Select(TaskDisplay)))
         {
@@ -779,6 +815,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         FilterIssues();
+        FilterReviews();
         NotifyActionAvailabilityChanged();
     }
 
@@ -793,13 +830,17 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         _aggregateGeneration++;
         _issueFilterGeneration++;
+        _reviewFilterGeneration++;
         _aggregateInputs = null;
         _scopeProjects = Array.Empty<ScopeProject>();
         _issueOwners = [];
+        _reviewOwners = [];
         _resettingIssueScope = true;
+        _resettingReviewScope = true;
         try
         {
             SetIssueQuery(AggregateIssueQuery(), true);
+            SetReviewQuery(AggregateReviewQuery(), true);
             _resettingTaskFilters = true;
             try
             {
@@ -814,18 +855,22 @@ internal sealed partial class WorkspaceBrowserViewModel
                 _resettingTaskFilters = false;
             }
 
-            ReviewSearch = "";
             PreparationSelection = [];
             SelectedIssue = null;
+            SelectedObservedReview = null;
             IssueStatus = "";
+            ReviewStatus = "";
             VisibleIssues.Clear();
+            VisibleObservedReviews.Clear();
             ManagedIssues = [];
+            Reviews = [];
             AggregateTasks = [];
             AggregateReviews = [];
         }
         finally
         {
             _resettingIssueScope = false;
+            _resettingReviewScope = false;
         }
     }
 
@@ -834,6 +879,13 @@ internal sealed partial class WorkspaceBrowserViewModel
         return _aggregateIssueQueries.GetValueOrDefault(
             CurrentSettingsScope(),
             ScopeSettings.EffectiveOverrides.DefaultIssueQuery ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY);
+    }
+
+    private string AggregateReviewQuery()
+    {
+        return _aggregateReviewQueries.GetValueOrDefault(
+            CurrentSettingsScope(),
+            ScopeSettings.EffectiveOverrides.DefaultReviewQuery ?? WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY);
     }
 
     private IEnumerable<ScopeProject> GetScopeProjects()
@@ -899,6 +951,49 @@ internal sealed partial class WorkspaceBrowserViewModel
             SelectedIssue = SelectedProject?.Issues.Issues.FirstOrDefault(item => IssueIdentity(item) == IssueIdentity(issue));
             SelectedProjectTab = ProjectTabIndex.ISSUES;
             OpenIssueDetail();
+        });
+    }
+
+    public string ReviewProjectPath(ObservedReview review)
+    {
+        return IsAggregateScope && _reviewOwners.TryGetValue(ReviewIdentity(review), out var owner) ? owner.Path : "";
+    }
+
+    public string ReviewProjectName(ObservedReview review)
+    {
+        return _reviewOwners.GetValueOrDefault(ReviewIdentity(review))?.Entry.DisplayName ?? "";
+    }
+
+    public string? ReviewProjectTooltip(ObservedReview review)
+    {
+        var owner = _reviewOwners.GetValueOrDefault(ReviewIdentity(review));
+        var fullName = owner?.Registration.LastKnownFullName;
+        return fullName == owner?.Entry.DisplayName ? null : fullName;
+    }
+
+    public ProjectObservation? ReviewProject(ObservedReview review)
+    {
+        return IsAggregateScope ? _reviewOwners.GetValueOrDefault(ReviewIdentity(review))?.Observation : SelectedProject;
+    }
+
+    public Task OpenScopeReviewAsync(ObservedReview review)
+    {
+        return WithNavigationHistoryAsync(async () =>
+        {
+            if (IsAggregateScope && _reviewOwners.TryGetValue(ReviewIdentity(review), out var owner)
+                && !await OpenScopeProjectAsync(owner).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            var current = SelectedProject?.Reviews?.Reviews.FirstOrDefault(item => ReviewIdentity(item) == ReviewIdentity(review))
+                ?? review;
+            SelectedObservedReview = current;
+            SelectedProjectTab = ProjectTabIndex.REVIEWS;
+            ResetIssueDetail();
+            ResetTaskDetail();
+            ReviewsModel.OpenDetail(current);
+            RecordNavigation();
         });
     }
 
@@ -1081,7 +1176,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private sealed record AggregateProjection(ScopeProject[] Projects, Dictionary<(Uri Url, long NativeId), ScopeProject> Owners,
-        IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<IssueQueryOption> Options, IReadOnlyList<AggregateTaskItem> Tasks,
+        IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<IssueQueryOption> Options,
+        Dictionary<(Uri Url, long NativeId), ScopeProject> ReviewOwners, IReadOnlyList<ManagedReview> ManagedReviews,
+        IReadOnlyList<IssueQueryOption> ReviewOptions, IReadOnlyList<AggregateTaskItem> Tasks,
         IReadOnlyList<AggregateReviewItem> Reviews);
 
     private sealed record ScopeProject(WorkspaceRootNode Root, WorkspaceProjectEntry Entry, ProjectObservation Observation,

@@ -11,7 +11,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Styling;
 
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -67,8 +66,7 @@ internal sealed class BrandAssetsTests
             var fixture = new RuntimeFixture();
             using var runtime = fixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var tools = new EngineeringToolsService(new MissingPassenger());
-            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, tools,
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
                 workspace.Service, appearance);
 
             var mainWindow = new MainWindow() { DataContext = model, };
@@ -100,13 +98,5 @@ internal sealed class BrandAssetsTests
         }
 
         return root.FullName;
-    }
-
-    private sealed class MissingPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "";
-        }
     }
 }

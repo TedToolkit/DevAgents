@@ -48,6 +48,49 @@ internal sealed partial class ProjectReviewsViewModel : ObservableObject
     [ObservableProperty]
     public partial string ReviewDiagnostic { get; set; } = "";
 
+    [ObservableProperty]
+    public partial bool IsReviewDetailOpen { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReviewDetailReference))]
+    [NotifyPropertyChangedFor(nameof(ReviewDetailNativeReference))]
+    public partial ManagedReview? DetailReview { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReviewDetailReference))]
+    [NotifyPropertyChangedFor(nameof(ReviewDetailNativeReference))]
+    public partial ObservedReview? ReviewDetailSource { get; set; }
+
+    public string ReviewDetailReference
+    {
+        get
+        {
+            return DetailReview?.Reference ?? ReviewDetailNativeReference;
+        }
+    }
+
+    public string ReviewDetailNativeReference
+    {
+        get
+        {
+            if (ReviewDetailSource is { PullRequest: { } pr, })
+            {
+                var number = pr.Number.ToString(CultureInfo.InvariantCulture);
+                return _getSelectedProject()?.Registration.Identity.Provider == RepositoryPlatform.GitLab
+                    ? $"MR !{number}" : $"PR #{number}";
+            }
+
+            if (DetailReview is { } review)
+            {
+                var number = review.NativeNumber.ToString(CultureInfo.InvariantCulture);
+                return _getSelectedProject()?.Registration.Identity.Provider == RepositoryPlatform.GitLab
+                    ? $"MR !{number}" : $"PR #{number}";
+            }
+
+            return "—";
+        }
+    }
+
     public string ReviewNativeReference
     {
         get
@@ -66,7 +109,7 @@ internal sealed partial class ProjectReviewsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleReviews))]
     [NotifyPropertyChangedFor(nameof(HasVisibleReviews))]
-    public partial string ReviewSearch { get; set; } = "";
+    public partial string ReviewSearch { get; set; } = ReviewQuery.DEFAULT_QUERY;
 
     public IReadOnlyList<ManagedReview> VisibleReviews
     {
@@ -90,6 +133,7 @@ internal sealed partial class ProjectReviewsViewModel : ObservableObject
         Reviews = reviews;
         SelectedReview = Reviews.FirstOrDefault(review => review.Id == selectedId);
         ReviewDiagnostic = "";
+        UpdateDetail();
     }
 
     internal void Clear()
@@ -97,6 +141,59 @@ internal sealed partial class ProjectReviewsViewModel : ObservableObject
         Reviews = [];
         SelectedReview = null;
         ReviewDiagnostic = "";
+        ResetDetail();
+    }
+
+    internal void OpenDetail(ObservedReview source)
+    {
+        var managed = Reviews.FirstOrDefault(review =>
+            review.NativeUrl == source.PullRequest.Url && review.NativeId == source.PullRequest.Id);
+        ReviewDetailSource = source;
+        DetailReview = managed;
+        SelectedReview = managed;
+        IsReviewDetailOpen = true;
+    }
+
+    internal void OpenManagedDetail(ManagedReview managed, ObservedReview? source)
+    {
+        SelectedReview = managed;
+        DetailReview = managed;
+        ReviewDetailSource = source;
+        IsReviewDetailOpen = true;
+    }
+
+    internal void ResetDetail()
+    {
+        IsReviewDetailOpen = false;
+        DetailReview = null;
+        ReviewDetailSource = null;
+    }
+
+    internal void UpdateDetail()
+    {
+        if (!IsReviewDetailOpen)
+        {
+            return;
+        }
+
+        if (ReviewDetailSource is { PullRequest: { } pr, })
+        {
+            var latestSource = _getSelectedProject()?.Reviews?.Reviews.FirstOrDefault(item =>
+                item.PullRequest.Url == pr.Url && item.PullRequest.Id == pr.Id);
+            if (latestSource is not null)
+            {
+                ReviewDetailSource = latestSource;
+            }
+
+            DetailReview = Reviews.FirstOrDefault(review =>
+                review.NativeUrl == pr.Url && review.NativeId == pr.Id);
+        }
+        else if (DetailReview is { } managed)
+        {
+            DetailReview = Reviews.FirstOrDefault(review => review.Id == managed.Id) ?? managed;
+            ReviewDetailSource ??= _getSelectedProject()?.Reviews?.Reviews.FirstOrDefault(item =>
+                item.PullRequest.Url == managed.NativeUrl && item.PullRequest.Id == managed.NativeId);
+        }
     }
 
     internal void RefreshRows()

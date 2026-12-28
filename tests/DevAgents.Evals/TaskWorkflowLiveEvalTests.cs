@@ -8,7 +8,6 @@
 using DevAgents.Agents.Evaluators;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Runtimes;
 using DevAgents.Infrastructure.Agents;
 
@@ -28,17 +27,14 @@ internal sealed class TaskWorkflowLiveEvalTests
 
         var localAppData = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents");
-        var tools = new StubEngineeringToolLocator();
         IAgentRuntime[] runtimes =
         [
             new CodexAgentRuntime(
                 new CodexRuntimeOptions(Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE")),
-                TimeProvider.System,
-                tools),
+                TimeProvider.System),
             new GeminiAgentRuntime(
                 new GeminiRuntimeOptions(Environment.GetEnvironmentVariable("DEVAGENTS_GEMINI_EXECUTABLE")),
-                TimeProvider.System,
-                tools),
+                TimeProvider.System),
         ];
         using var runtimeService = new RuntimeService(
             runtimes,
@@ -74,13 +70,5 @@ internal sealed class TaskWorkflowLiveEvalTests
             checks.Average(item => item.Score),
             checks);
         await Assert.That(report.Passed).IsTrue();
-    }
-
-    private sealed class StubEngineeringToolLocator : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
     }
 }

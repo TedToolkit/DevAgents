@@ -63,6 +63,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool InheritDefaultReviewQuery
+    {
+        get
+        {
+            return ScopeSettings.InheritDefaultReviewQuery;
+        }
+
+        set
+        {
+            ScopeSettings.InheritDefaultReviewQuery = value;
+        }
+    }
+
     public bool InheritDefaultDeliveryMode
     {
         get
@@ -125,6 +138,19 @@ internal sealed partial class WorkspaceBrowserViewModel
         set
         {
             ScopeSettings.DefaultIssueQuery = value;
+        }
+    }
+
+    public string DefaultReviewQuery
+    {
+        get
+        {
+            return ScopeSettings.DefaultReviewQuery;
+        }
+
+        set
+        {
+            ScopeSettings.DefaultReviewQuery = value;
         }
     }
 
@@ -273,6 +299,27 @@ internal sealed partial class WorkspaceBrowserViewModel
         set
         {
             ScopeSettings.DefaultIssueQueryAssignedToMe = value;
+        }
+    }
+
+    public bool CanEditDefaultReviewQuery
+    {
+        get
+        {
+            return ScopeSettings.CanEditDefaultReviewQuery;
+        }
+    }
+
+    public bool DefaultReviewQueryReviewerIsMe
+    {
+        get
+        {
+            return ScopeSettings.DefaultReviewQueryReviewerIsMe;
+        }
+
+        set
+        {
+            ScopeSettings.DefaultReviewQueryReviewerIsMe = value;
         }
     }
 

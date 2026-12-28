@@ -415,6 +415,7 @@ internal sealed class IssueDefinitionPlanningTests
 
                 return Task.FromResult(runtime.Result with
                 {
+                    ToolCalls = [],
                     FinalResponse = JsonSerializer.Serialize(draft, IssueDefinitionJsonContext.Default.IssueDefinitionDraft),
                 });
             }
