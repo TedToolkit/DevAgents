@@ -4,8 +4,8 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'osx-arm64', 'osx-x64')]
     [string] $RuntimeIdentifier,
-    [ValidatePattern('^\d+\.\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')]
-    [string] $Version = '0.1.0.0',
+    [ValidatePattern('^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$')]
+    [string] $Version = '0.1.0',
     [Parameter(Mandatory)]
     [string] $OutputDirectory
 )
@@ -34,6 +34,7 @@ $licenses = @((Join-Path $repository 'LICENSE'))
 $archSuffix = $RuntimeIdentifier.Split('-', 2)[1]
 $versionSplit = $Version.Split('-', 2)
 $coreVersion = $versionSplit[0]
+$assemblyVersion = "$coreVersion.0"
 $prereleaseSuffix = if ($versionSplit.Length -gt 1) { '-' + $versionSplit[1] } else { '' }
 
 function Test-ApplicationVersion([string] $Executable) {
@@ -52,8 +53,8 @@ function Test-ApplicationVersion([string] $Executable) {
         if ($process.ExitCode -ne 0) {
             throw "Published executable failed with exit code $($process.ExitCode)."
         }
-        if ($stdout -and $stdout -ne $coreVersion) {
-            throw "Published executable reported '$stdout', expected '$coreVersion'."
+        if ($stdout -and $stdout -ne $assemblyVersion -and $stdout -ne $coreVersion) {
+            throw "Published executable reported '$stdout', expected '$assemblyVersion' or '$coreVersion'."
         }
     }
     finally {
@@ -70,7 +71,7 @@ try {
         dotnet publish $project -c Release -r $RuntimeIdentifier --self-contained true `
             -p:PublishSingleFile=$singleFile -p:IncludeNativeLibrariesForSelfExtract=$includeNative `
             -p:PublishReadyToRun=true -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
-            "-p:Version=$Version" "-p:AssemblyVersion=$coreVersion" "-p:FileVersion=$coreVersion" -o $publish
+            "-p:Version=$Version" "-p:AssemblyVersion=$assemblyVersion" "-p:FileVersion=$assemblyVersion" -o $publish
         if ($LASTEXITCODE -ne 0) {
             throw "dotnet publish failed with exit code $LASTEXITCODE."
         }
@@ -84,8 +85,7 @@ try {
     if ($IsWindows) {
         $velopack = Join-Path $stage 'velopack'
         $icon = Join-Path $repository 'assets/icon.ico'
-        $versionParts = $coreVersion.Split('.')
-        $packVersion = '{0}.{1}.{2}{3}' -f [long]$versionParts[0], (([long]$versionParts[1] * 100) + [long]$versionParts[2]), [long]$versionParts[3], $prereleaseSuffix
+        $packVersion = $Version
         Push-Location -LiteralPath $repository
         try {
             dotnet tool restore

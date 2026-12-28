@@ -57,38 +57,54 @@ An available native report has `kind: "test-results"`, `format: "trx"`, `path: "
 
 For a Red TDD step, assess the native nonzero result and the identity of the expected failed assertion in the TRX. The script preserves that failure so the later Harness can make this determination from evidence.
 
-GitHub Actions runs the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`), a `format` job checking whitespace and style, and the native `verify` matrix on `ubuntu-latest` and `windows-latest`. Each native runner executes Full and Targeted checks via `./build/verify.ps1`, uploads available evidence even on failure, and builds and smoke-tests its package after successful verification.
+GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via the `solution` and `test-projects` workflow inputs), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest` and `windows-latest`, with macOS paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)) that executes Full and Targeted checks via `./build/verify.ps1`, uploads available evidence even on failure, and builds and smoke-tests its package after successful verification.
 
-Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development`, `main`, and tags; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners. Main release runs continue to queue through version allocation and publication.
+Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development` and `main`; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners.
 
 The **Retry unscheduled native verification** workflow runs after a completed PR workflow when present on the default branch. For the current revision of an open same-repository PR, it can retry up to two additional attempts when every unsuccessful job is a native verification that was canceled after waiting at least 14 minutes without an assigned runner or executed steps. Retries use a run-specific concurrency group to avoid displacing a newer PR revision. A completed job that failed compilation, tests, or packaging requires the normal failure investigation. The retry workflow uses GitHub's run and job metadata and does not check out pull-request content.
 
 ## GitHub Releases
 
-`development` is the integration branch and `main` is the release branch. After successful build, format, cross-platform verification and packaging on the current `development` revision, CI uses TedToolkit's shared `maintain-release-pr` action to open a draft **Release** pull request from `development` to `main` if one is needed. Review and merge that pull request to publish a release. Use a merge commit for promotion so `main` retains the promoted development history.
+`development` is the default integration branch and `main` is the official release branch. Official releases are driven by SemVer (`X.Y.Z`) GitHub Milestones through `.github/workflows/release.yml` (`Release from Milestone`), without scheduled Nightly builds or shared `TedToolkit/TedToolkit` release-PR automation.
 
-An administrator must establish `main` from the chosen initial integration baseline before enabling release CI and allow GitHub Actions to create pull requests in the repository's workflow permissions. Subsequent promotions reuse the same branch and shared action.
+When a target Milestone (for example `v0.1.0`) is ready, dispatch `.github/workflows/release.yml` with the Milestone title and source branch (`development` by default, or `hotfix/vX.Y.Z` for an out-of-band patch). The workflow:
 
-The workflow verifies the merged `main` revision again, then publishes and smoke-tests the application on each matching native runner. Official `main` releases follow TedToolkit's `yyyy.M.d.N` zero-based UTC daily version convention via `./build/resolve-release-version.ps1`: it reuses an existing non-prerelease release or draft for the current commit, and otherwise allocates the next daily version from existing non-prerelease tags and releases (published or draft) on the current UTC date. Pre-releases (such as `yyyy.M.d.N-nightly` from `development`) are ignored so they never collide with or displace official daily versions. The first official release of a UTC date uses `.0`, then increments the highest suffix, preserving historical gaps such as the legacy `2026.12.21.40` tag without rewriting public release history. All main packages use the same resolved version, and a retry reuses an existing release or draft for that commit (`-ExistingOnly` rechecks before publication). Main workflows queue from allocation through publication. Other CI jobs derive a provisional `.0` version from the checked-out commit's UTC date.
+1. Validates the Milestone title as SemVer (`X.Y.Z`, with optional prerelease label such as `v0.2.0-rc.1`), checks that the Milestone exists and has no remaining open Issues (unless `allow_open_issues` is enabled), and checks for tag/release conflicts via `./build/resolve-release-version.ps1`.
+2. Runs `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full verification and packaging across the maintained runners (`ubuntu-latest` and `windows-latest`; macOS targets are temporarily paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)).
+3. Promotes the verified source commit into `main` via a merge commit (never squash), creates annotated tag `vX.Y.Z`, generates release notes grouped from the Milestone's closed Issues, publishes the GitHub Release (with `SHA256SUMS`), and closes the Milestone as the final step (so a failed build or upload never leaves a Milestone closed prematurely).
 
-### Nightly pre-releases (`development`)
+### How to trigger a release
 
-`.github/workflows/nightly.yml` runs daily at `20:00 UTC` (`04:00 UTC+8`) or via `workflow_dispatch` against `development`. It resolves a daily prerelease version `yyyy.M.d.N-nightly` via `./build/resolve-release-version.ps1 -Nightly`, verifies the full suite on Windows x64 and Linux x64, and publishes both verified packages as a GitHub **Pre-release**. These builds are offered only to installations configured on `UpdateChannel.Prerelease` and are ignored by `build/resolve-release-version.ps1` for `main` releases.
+- **Option 1 — GitHub Web UI**:
+  1. Confirm all Issues in the target SemVer Milestone (for example `v0.1.0`) are closed.
+  2. Open **Actions** → **Release from Milestone** → **Run workflow** (keep branch `development`).
+  3. Enter `milestone` (e.g. `v0.1.0`), adjust optional inputs only if needed, and click **Run workflow**.
+- **Option 2 — GitHub CLI**:
 
-Both release workflows require these files and generate `SHA256SUMS` over them before publication.
+  ```powershell
+  gh workflow run release.yml -R TedToolkit/DevAgents -f milestone=v0.1.0
+  ```
 
-- `DevAgents-windows-x64.exe`, `releases.win-x64.json` and the full Velopack package named in that feed
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `milestone` | *(required)* | SemVer Milestone title (e.g. `v0.1.0` or `v0.2.0-rc.1`). |
+| `source_ref` | `development` | Source branch to promote into `main` (`development` or `hotfix/vX.Y.Z`). |
+| `allow_open_issues` | `false` | Allow releasing even if the Milestone still has open Issues. |
+| `close_milestone` | `true` | Automatically close the Milestone after the GitHub Release is published. |
+
+A GitHub Release is published only when all maintained verified assets are present, together with `LICENSE`, `SHA256SUMS`, and generated release notes:
+
+- `DevAgents-windows-x64.exe`, `releases.win-x64.json`, and the Velopack `.nupkg`
 - `DevAgents-linux-x64.tar.gz`
-- `LICENSE`
 
-A failed release upload can be retried using the same draft and version. If a workflow failed before creating its draft, re-run all jobs to resolve the current available version again, since another main workflow may have subsequently published the previously allocated number. Publication checks the candidate's existing release again and rejects a conflicting version or tag.
+A failed release upload can be retried on the same revision using the same draft and tag. Publication checks the candidate's existing tag and release again and rejects conflicting revisions.
 
 The Windows installer and Linux archive include the .NET runtime and application dependencies. Install Git, Codex and their authentication prerequisites separately. To inspect the embedded version, pass `--version` to the executable.
 
 To build and verify a local package, select the identifier matching your native system (`win-x64` or `linux-x64`) and a new or empty output directory.
 
 ```powershell
-pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win-x64 -Version 0.1.0.0 -OutputDirectory artifacts/release/local
+pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win-x64 -Version 0.1.0 -OutputDirectory artifacts/release/local
 ```
 
 The script verifies the published application version and package contents. These packages use self-contained managed publishing. Native AOT qualification is covered separately below.

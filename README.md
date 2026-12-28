@@ -27,9 +27,9 @@ Download the package for your platform from [GitHub Releases](https://github.com
 | Windows x64 | `DevAgents-windows-x64.exe` | Run the Velopack installer and launch **DevAgents** from the Start Menu. |
 | Linux x64 | `DevAgents-linux-x64.tar.gz` | Extract the archive and run `./devagents/DevAgents` in a graphical desktop session. |
 
-Releases also include `SHA256SUMS` for checksum verification. Earlier releases (such as `2026.12.21.40`) used versioned portable archives (`DevAgents-<version>-*`).
+Releases also include `SHA256SUMS` for checksum verification.
 
-macOS maintenance is temporarily paused for Apple silicon and Intel. New stable and nightly releases omit macOS packages. Earlier downloads remain available. Follow [issue #154](https://github.com/TedToolkit/DevAgents/issues/154) for progress on restoring support.
+macOS maintenance is temporarily paused for Apple silicon and Intel. New releases omit macOS packages. Follow [issue #154](https://github.com/TedToolkit/DevAgents/issues/154) for progress on restoring support.
 
 ### Install or uninstall with an AI agent
 
