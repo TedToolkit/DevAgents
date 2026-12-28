@@ -389,6 +389,17 @@ internal sealed partial class TaskWorkflowExecutionTests
         {
             await Assert.That(coordinator.LastError!).Contains("Check task storage");
             await Assert.That(coordinator.LastError!).Contains(tree);
+
+            // A direct retry after storage recovers can still see a Running attempt.
+            Directory.Delete(Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json"));
+            File.SetAttributes(gitFile, FileAttributes.Normal);
+            await File.WriteAllTextAsync(gitFile, "invalid gitfile").ConfigureAwait(false);
+            await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+            await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(coordinator.LastError!).Contains("Git status failed");
+            await Assert.That(writeAttempt).IsEqualTo(1);
+            await Assert.That((await File.ReadAllBytesAsync(index).ConfigureAwait(false)).SequenceEqual(originalIndex)).IsTrue();
+            await File.WriteAllTextAsync(gitFile, pointer).ConfigureAwait(false);
             await AssertMixedChangesAsync(tree).ConfigureAwait(false);
             return;
         }

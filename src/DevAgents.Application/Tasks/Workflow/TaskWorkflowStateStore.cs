@@ -479,7 +479,7 @@ internal sealed class TaskWorkflowStateStore(
         return stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Passed;
     }
 
-    private static bool HasRunningAttempt(PreparedTask task)
+    internal static bool HasRunningAttempt(PreparedTask task)
     {
         return task.WorkflowRevisions?.Any(rev =>
             rev.Stages.Concat(rev.Slices.SelectMany(slice => slice.Stages))

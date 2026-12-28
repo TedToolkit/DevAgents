@@ -479,6 +479,16 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 return;
             }
 
+            // Pause is durable before cancellation. Settlement may have failed after the writer returned.
+            if (task.ControlHistory?.Any(item => item.Action == TaskControlAction.Pause) == true
+                && TaskWorkflowStateStore.HasRunningAttempt(task))
+            {
+                await _stateStore.ReconcileOrphanedProjectRunsAsync(
+                    projectStateId, project, checkout, id => id != taskId, token).ConfigureAwait(false);
+                initialData = await _store.ReadAsync(projectStateId, project, checkout, token).ConfigureAwait(false);
+                task = initialData.Tasks.Single(item => item.Id == taskId);
+            }
+
             // 1. Mandatory Validation Gate (0-token reuse when current DefinitionRevision is already validated).
             if (!TaskWorkflowStateStore.HasPassedValidationForCurrentDefinition(task))
             {
