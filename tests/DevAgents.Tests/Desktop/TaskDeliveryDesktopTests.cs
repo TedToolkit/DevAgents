@@ -22,37 +22,40 @@ namespace DevAgents.Tests;
 internal sealed class TaskDeliveryDesktopTests
 {
     [Test]
+    [NotInParallel("DesktopHeadless")]
     public async Task DeliveryViewModelSwitchesSummaryDetailsAndTriggersLazyDiffAndActionsAsync()
     {
-        using var fixture = new WorkspaceFixture();
-        var repo = await fixture.RegisterAsync().ConfigureAwait(false);
-        var reg = fixture.Service.State.Projects.Single().Registration;
-        var project = new ProjectObservation(reg, null, new(IssueSyncState.Fresh, [], new([], [], []), null, null, null, null), null);
-        var artifact = new TaskDeliveryArtifactSummary(
-            "C:/deliveries/task-1/files",
-            1,
-            2048,
-            DateTimeOffset.UtcNow,
-            ExpiresAt: DateTimeOffset.UtcNow.AddHours(24),
-            Entries: [new("app.zip", TaskDeliveryArtifactCategory.CompiledOutput, 2048),]);
-        var delivery = new TaskDeliveryRecord(
-            "feat/test",
-            "C:/wt",
-            TaskDeliveryMode.DirectCommit,
-            LastCommitSha: "abc1234",
-            BaseCommitSha: "def5678",
-            DeliveryPhase: TaskDeliveryPhases.MERGED,
-            StatusMessage: "Delivered cleanly.",
-            Artifacts: artifact,
-            DiffFilesChanged: 1,
-            DiffInsertions: 10,
-            DiffDeletions: 2,
-            DeliveryTakeaway: "Delivered cleanly.");
-        var workflowRevision = new TaskWorkflowRevision(
-            1,
-            1,
-            [
-                new TaskWorkflowStage(1, "Planning", TaskWorkflowStageKind.Planning,
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var fixture = new WorkspaceFixture();
+            var repo = await fixture.RegisterAsync().ConfigureAwait(false);
+            var reg = fixture.Service.State.Projects.Single().Registration;
+            var project = new ProjectObservation(reg, null, new(IssueSyncState.Fresh, [], new([], [], []), null, null, null, null), null);
+            var artifact = new TaskDeliveryArtifactSummary(
+                "C:/deliveries/task-1/files",
+                1,
+                2048,
+                DateTimeOffset.UtcNow,
+                ExpiresAt: DateTimeOffset.UtcNow.AddHours(24),
+                Entries: [new("app.zip", TaskDeliveryArtifactCategory.CompiledOutput, 2048),]);
+            var delivery = new TaskDeliveryRecord(
+                "feat/test",
+                "C:/wt",
+                TaskDeliveryMode.DirectCommit,
+                LastCommitSha: "abc1234",
+                BaseCommitSha: "def5678",
+                DeliveryPhase: TaskDeliveryPhases.MERGED,
+                StatusMessage: "Delivered cleanly.",
+                Artifacts: artifact,
+                DiffFilesChanged: 1,
+                DiffInsertions: 10,
+                DiffDeletions: 2,
+                DeliveryTakeaway: "Delivered cleanly.");
+            var workflowRevision = new TaskWorkflowRevision(
+                1,
+                1,
+                [
+                    new TaskWorkflowStage(1, "Planning", TaskWorkflowStageKind.Planning,
                 [
                     new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Agent,
                         DateTimeOffset.UtcNow.AddMinutes(-3), DateTimeOffset.UtcNow.AddMinutes(-2),
@@ -64,136 +67,143 @@ internal sealed class TaskDeliveryDesktopTests
                         DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddMinutes(-1),
                         "abc1234", "Verified", []),
                 ]),
-            ],
-            [],
-            TaskWorkflowProfile.CodeTdd);
-        var task = new PreparedTask(
-            1,
-            [new(1, "Test Task", "Development", "Obj", "Ctx", [], [], [], "development", "", [], [], ""),],
-            WorkflowRevisions: [workflowRevision,],
-            Delivery: delivery);
-        var overview = new TaskOverview(task, PreparedTaskStatus.Done, null);
+                ],
+                [],
+                TaskWorkflowProfile.CodeTdd);
+            var task = new PreparedTask(
+                1,
+                [new(1, "Test Task", "Development", "Obj", "Ctx", [], [], [], "development", "", [], [], ""),],
+                WorkflowRevisions: [workflowRevision,],
+                Delivery: delivery);
+            var overview = new TaskOverview(task, PreparedTaskStatus.Done, null);
 
-        var stubService = new StubDeliveryTaskService();
-        var entry = WorkspaceNavigationBuilder.CreateEntry(null, project);
-        var vm = new TaskDeliveryViewModel(
-            stubService,
-            TimeProvider.System,
-            () => "C:/ws",
-            () => project,
-            () => entry,
-            () => overview,
-            () => Task.CompletedTask);
+            var stubService = new StubDeliveryTaskService();
+            var entry = WorkspaceNavigationBuilder.CreateEntry(null, project);
+            var vm = new TaskDeliveryViewModel(
+                stubService,
+                TimeProvider.System,
+                () => "C:/ws",
+                () => project,
+                () => entry,
+                () => overview,
+                () => Task.CompletedTask);
 
-        vm.Bind(overview, DeliveryDetailLevel.Summary, resetDetailMode: true);
-        await Assert.That(vm.IsSummaryMode).IsTrue();
-        await Assert.That(((ISolidColorBrush)vm.DeliveryPhaseBadgeBrush).Color).IsEqualTo(Color.Parse("#8250DF"));
-        await Assert.That(vm.DeliveryPhaseIcon).IsEqualTo(MaterialIconKind.SourceMerge);
-        await Assert.That(vm.HasStatusMessage).IsTrue();
-        await Assert.That(vm.HasTakeaway).IsFalse();
-        await Assert.That(vm.HasSummaryDiffStat).IsTrue();
-        await Assert.That(vm.SummaryDiffFilesText).IsEqualTo("1 file(s)");
-        await Assert.That(vm.SummaryDiffInsertionsText).IsEqualTo("+10");
-        await Assert.That(vm.SummaryDiffDeletionsText).IsEqualTo("-2");
-        await Assert.That(vm.HasArtifacts).IsTrue();
-        await Assert.That(vm.HasWorkflowStages).IsTrue();
-        await Assert.That(vm.WorkflowStages.Count).IsEqualTo(2);
-        await Assert.That(vm.DiffFiles.Count).IsEqualTo(0);
-        await Assert.That(stubService.SummaryCalls).IsEqualTo(0);
-        await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
-        await Assert.That(vm.CommitUrl).IsNotNull();
-        await Assert.That(vm.CompareUrl).IsNotNull();
+            vm.Bind(overview, DeliveryDetailLevel.Summary, resetDetailMode: true);
+            await Assert.That(vm.IsSummaryMode).IsTrue();
+            await Assert.That(((ISolidColorBrush)vm.DeliveryPhaseBadgeBrush).Color).IsEqualTo(Color.Parse("#8250DF"));
+            await Assert.That(vm.DeliveryPhaseIcon).IsEqualTo(MaterialIconKind.SourceMerge);
+            await Assert.That(vm.HasStatusMessage).IsTrue();
+            await Assert.That(vm.HasTakeaway).IsFalse();
+            await Assert.That(vm.HasSummaryDiffStat).IsTrue();
+            await Assert.That(vm.SummaryDiffFilesText).IsEqualTo("1 file(s)");
+            await Assert.That(vm.SummaryDiffInsertionsText).IsEqualTo("+10");
+            await Assert.That(vm.SummaryDiffDeletionsText).IsEqualTo("-2");
+            await Assert.That(vm.HasArtifacts).IsTrue();
+            await Assert.That(vm.HasWorkflowStages).IsTrue();
+            await Assert.That(vm.WorkflowStages.Count).IsEqualTo(2);
+            await Assert.That(vm.DiffFiles.Count).IsEqualTo(0);
+            await Assert.That(stubService.SummaryCalls).IsEqualTo(0);
+            await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
+            await Assert.That(vm.CommitUrl).IsNotNull();
+            await Assert.That(vm.CompareUrl).IsNotNull();
 
-        vm.SelectDetailsModeCommand.Execute(null);
-        await Assert.That(vm.IsDetailsMode).IsTrue();
-        await Assert.That(stubService.SummaryCalls).IsEqualTo(0);
+            vm.SelectDetailsModeCommand.Execute(null);
+            await Assert.That(vm.IsDetailsMode).IsTrue();
+            await Assert.That(stubService.SummaryCalls).IsEqualTo(0);
 
-        vm.SelectCodeDiffModeCommand.Execute(null);
-        for (var i = 0; i < 40 && (vm.IsLoadingDiff || vm.DiffFiles.Count == 0); i++)
-        {
-            await Task.Delay(25).ConfigureAwait(false);
-        }
+            vm.SelectCodeDiffModeCommand.Execute(null);
+            for (var i = 0; i < 40 && (vm.IsLoadingDiff || vm.DiffFiles.Count == 0); i++)
+            {
+                await Task.Delay(25).ConfigureAwait(false);
+            }
 
-        await Assert.That(vm.IsCodeDiffMode).IsTrue();
-        await Assert.That(stubService.SummaryCalls).IsEqualTo(1);
-        await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
-        await Assert.That(vm.DiffFiles.Count).IsEqualTo(1);
-        await Assert.That(vm.FilteredDiffFiles.Count).IsEqualTo(1);
-        await Assert.That(vm.HasMultipleDiffFiles).IsFalse();
-        var file = vm.DiffFiles[0];
-        await Assert.That(file.IsExpanded).IsFalse();
-        await Assert.That(file.IsLoaded).IsFalse();
-        await Assert.That(file.DiffStatBlock0).IsNotNull();
+            await Assert.That(vm.IsCodeDiffMode).IsTrue();
+            await Assert.That(stubService.SummaryCalls).IsEqualTo(1);
+            await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
+            await Assert.That(vm.DiffFiles.Count).IsEqualTo(1);
+            await Assert.That(vm.FilteredDiffFiles.Count).IsEqualTo(1);
+            await Assert.That(vm.HasMultipleDiffFiles).IsFalse();
+            var file = vm.DiffFiles[0];
+            await Assert.That(file.IsExpanded).IsFalse();
+            await Assert.That(file.IsLoaded).IsFalse();
+            await Assert.That(file.DiffStatBlock0).IsNotNull();
 
-        file.IsExpanded = true;
-        for (var i = 0; i < 40 && (file.IsLoading || !file.IsLoaded); i++)
-        {
-            await Task.Delay(25).ConfigureAwait(false);
-        }
+            file.IsExpanded = true;
+            for (var i = 0; i < 40 && (file.IsLoading || !file.IsLoaded); i++)
+            {
+                await Task.Delay(25).ConfigureAwait(false);
+            }
 
-        await Assert.That(stubService.FileDiffCalls).IsEqualTo(1);
-        await Assert.That(file.IsLoaded).IsTrue();
-        await Assert.That(file.Lines.Count).IsEqualTo(3);
-        await Assert.That(file.Lines[0].Prefix).IsEqualTo("");
-        await Assert.That(file.Lines[1].ForegroundBrush).IsEqualTo(ThemeBrushes.TextPrimary);
-        await Assert.That(file.Lines[2].ForegroundBrush).IsEqualTo(ThemeBrushes.DiffAddedText);
-        await Assert.That(file.DiffStatBlocks.Count).IsEqualTo(5);
-        await Assert.That(file.RemoteFileUrl).IsNotNull();
+            await Assert.That(stubService.FileDiffCalls).IsEqualTo(1);
+            await Assert.That(file.IsLoaded).IsTrue();
+            await Assert.That(file.Lines.Count).IsEqualTo(3);
+            await Assert.That(file.Lines[0].Prefix).IsEqualTo("");
+            await Assert.That(file.Lines[1].ForegroundBrush).IsEqualTo(ThemeBrushes.TextPrimary);
+            await Assert.That(file.Lines[2].ForegroundBrush).IsEqualTo(ThemeBrushes.DiffAddedText);
+            await Assert.That(file.DiffStatBlocks.Count).IsEqualTo(5);
+            await Assert.That(file.RemoteFileUrl).IsNotNull();
 
-        file.IsViewed = true;
-        await Assert.That(file.IsExpanded).IsFalse();
-        await Assert.That(vm.ViewedProgressText).Contains("1 / 1");
+            file.IsViewed = true;
+            await Assert.That(file.IsExpanded).IsFalse();
+            await Assert.That(vm.ViewedProgressText).Contains("1 / 1");
 
-        await vm.MarkReviewedCommand.ExecuteAsync(null).ConfigureAwait(false);
-        await Assert.That(stubService.MarkReviewedCalls).IsEqualTo(1);
-        await Assert.That(vm.IsReviewed).IsTrue();
+            await vm.MarkReviewedCommand.ExecuteAsync(null).ConfigureAwait(false);
+            await Assert.That(stubService.MarkReviewedCalls).IsEqualTo(1);
+            await Assert.That(vm.IsReviewed).IsTrue();
 
-        var stateOnlyDelivery = new TaskDeliveryRecord("feat/state", "C:/wt", TaskDeliveryMode.PullRequest, State: "Merged");
-        var stateOnlyOverview = new TaskOverview(
-            new PreparedTask(2, [new(1, "State Fallback", "Development", "Obj", "Ctx", [], [], [], "development", "", [], [], ""),],
-                Delivery: stateOnlyDelivery),
-            PreparedTaskStatus.Done,
-            null);
-        vm.Bind(stateOnlyOverview, DeliveryDetailLevel.Summary, resetDetailMode: true);
-        await Assert.That(((ISolidColorBrush)vm.DeliveryPhaseBadgeBrush).Color).IsEqualTo(Color.Parse("#8250DF"));
-        await Assert.That(vm.DeliveryPhaseIcon).IsEqualTo(MaterialIconKind.SourceMerge);
+            var stateOnlyDelivery = new TaskDeliveryRecord("feat/state", "C:/wt", TaskDeliveryMode.PullRequest, State: "Merged");
+            var stateOnlyOverview = new TaskOverview(
+                new PreparedTask(2, [new(1, "State Fallback", "Development", "Obj", "Ctx", [], [], [], "development", "", [], [], ""),],
+                    Delivery: stateOnlyDelivery),
+                PreparedTaskStatus.Done,
+                null);
+            vm.Bind(stateOnlyOverview, DeliveryDetailLevel.Summary, resetDetailMode: true);
+            await Assert.That(((ISolidColorBrush)vm.DeliveryPhaseBadgeBrush).Color).IsEqualTo(Color.Parse("#8250DF"));
+            await Assert.That(vm.DeliveryPhaseIcon).IsEqualTo(MaterialIconKind.SourceMerge);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     [Test]
+    [NotInParallel("DesktopHeadless")]
     public async Task DeliveryViewModelStreamsManyDiffFilesProgressivelyAllCollapsedAsync()
     {
-        var files = Enumerable.Range(1, 50)
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var files = Enumerable.Range(1, 50)
             .Select(i => new TaskDeliveryDiffFileEntry($"src/File{i}.cs", TaskDeliveryDiffFileStatus.Modified, i, 1))
             .ToArray();
-        var stubService = new StubDeliveryTaskService(files);
-        var ghRepo = new RepositoryIdentity(RepositoryPlatform.GitHub, new("https://github.com/"), 1);
-        var ghReg = new ProjectRegistration(ghRepo, Guid.NewGuid(), 1, "TedToolkit/DevAgents", "development", "C:/gh",
-            "https://github.com/TedToolkit/DevAgents.git", null, new IssueIntakeRule(AssigneeMode.Any, null, [], null), 120);
-        var project = new ProjectObservation(ghReg, null, new(IssueSyncState.Fresh, [], new([], [], []), null, null, null, null), null);
-        var delivery = new TaskDeliveryRecord("feat/many", "C:/wt", TaskDeliveryMode.DirectCommit, LastCommitSha: "abc1234");
-        var task = new PreparedTask(1, [new(1, "Many Files", "Development", "Obj", "Ctx", [], [], [], "development", "", [], [], ""),],
-            Delivery: delivery);
-        var overview = new TaskOverview(task, PreparedTaskStatus.Done, null);
-        var vm = new TaskDeliveryViewModel(
-            stubService,
-            TimeProvider.System,
-            () => "C:/ws",
-            () => project,
-            () => WorkspaceNavigationBuilder.CreateEntry(null, project),
-            () => overview,
-            () => Task.CompletedTask);
+            var stubService = new StubDeliveryTaskService(files);
+            var ghRepo = new RepositoryIdentity(RepositoryPlatform.GitHub, new("https://github.com/"), 1);
+            var ghReg = new ProjectRegistration(ghRepo, Guid.NewGuid(), 1, "TedToolkit/DevAgents", "development", "C:/gh",
+                "https://github.com/TedToolkit/DevAgents.git", null, new IssueIntakeRule(AssigneeMode.Any, null, [], null), 120);
+            var project = new ProjectObservation(ghReg, null, new(IssueSyncState.Fresh, [], new([], [], []), null, null, null, null), null);
+            var delivery = new TaskDeliveryRecord("feat/many", "C:/wt", TaskDeliveryMode.DirectCommit, LastCommitSha: "abc1234");
+            var task = new PreparedTask(1, [new(1, "Many Files", "Development", "Obj", "Ctx", [], [], [], "development", "", [], [], ""),],
+                Delivery: delivery);
+            var overview = new TaskOverview(task, PreparedTaskStatus.Done, null);
+            var vm = new TaskDeliveryViewModel(
+                stubService,
+                TimeProvider.System,
+                () => "C:/ws",
+                () => project,
+                () => WorkspaceNavigationBuilder.CreateEntry(null, project),
+                () => overview,
+                () => Task.CompletedTask);
 
-        vm.Bind(overview, DeliveryDetailLevel.Summary, resetDetailMode: true);
-        vm.SelectCodeDiffModeCommand.Execute(null);
-        for (var i = 0; i < 60 && (vm.IsLoadingDiff || vm.FilteredDiffFiles.Count < 50); i++)
-        {
-            await Task.Delay(25).ConfigureAwait(false);
-        }
+            vm.Bind(overview, DeliveryDetailLevel.Summary, resetDetailMode: true);
+            vm.SelectCodeDiffModeCommand.Execute(null);
+            for (var i = 0; i < 60 && (vm.IsLoadingDiff || vm.FilteredDiffFiles.Count < 50); i++)
+            {
+                await Task.Delay(25).ConfigureAwait(false);
+            }
 
-        await Assert.That(vm.DiffFiles.Count).IsEqualTo(50);
-        await Assert.That(vm.FilteredDiffFiles.Count).IsEqualTo(50);
-        await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
-        await Assert.That(vm.DiffFiles.All(f => !f.IsExpanded && !f.IsLoaded)).IsTrue();
+            await Assert.That(vm.DiffFiles.Count).IsEqualTo(50);
+            await Assert.That(vm.FilteredDiffFiles.Count).IsEqualTo(50);
+            await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
+            await Assert.That(vm.DiffFiles.All(f => !f.IsExpanded && !f.IsLoaded)).IsTrue();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     [Test]
