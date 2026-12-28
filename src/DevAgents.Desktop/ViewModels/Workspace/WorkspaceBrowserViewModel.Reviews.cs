@@ -534,29 +534,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         var previous = page.Reviews.Value;
         _ = LoadProjectReviewSummariesAsync(selected.Registration.Identity);
         return ReadProjectContentAsync(page, selected.Registration, page.Reviews, nameof(page.Reviews), async () =>
-            RetainEquivalentRows(previous,
+            ProjectRows.Retain(previous,
                 await _managedIssueService.ReadReviewsAsync(selected.Registration.Identity, CancellationToken.None).ConfigureAwait(false),
-                item => item.Id, ProjectContentJsonContext.Default.ManagedReview, AreReviewsEquivalent), reuse,
+                item => item.Id, ProjectRows.SameReview), reuse,
             reviews => ReviewsModel.ApplyLoaded(reviews));
     }
 
     private void ClearReviewData()
     {
         ReviewsModel.Clear();
-    }
-
-    private static bool MatchesReview(ManagedReview review, string query)
-    {
-        return ProjectReviewsViewModel.MatchesReview(review, query);
-    }
-
-    private static bool AreReviewsEquivalent(ManagedReview left, ManagedReview right)
-    {
-        return left.Id == right.Id
-            && left.NativeId == right.NativeId
-            && left.NativeNumber == right.NativeNumber
-            && left.NativeUrl == right.NativeUrl
-            && left.CandidateRevisions.SequenceEqual(right.CandidateRevisions, StringComparer.Ordinal);
     }
 
     private async Task<bool> NavigateToReviewAsync(int id)

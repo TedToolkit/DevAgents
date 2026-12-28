@@ -11,7 +11,6 @@ using Avalonia.Data.Converters;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
-using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Services;
 
@@ -21,14 +20,14 @@ internal sealed class TaskPresentationConverter : IValueConverter
     {
         return value switch
         {
-            PreparedTaskStatus status => WorkspaceBrowserViewModel.TaskStatusText(status),
-            PreparationStatus status => WorkspaceBrowserViewModel.PreparationStatusText(status),
+            PreparedTaskStatus status => TaskStatusPresentation.Text(status),
+            PreparationStatus status => TaskStatusPresentation.Text(status),
             PreparedTask { LastControlAction: TaskControlAction.Cancel, } => Localization.Tasks.Cancelled,
             PreparedTask { LastControlAction: TaskControlAction.Pause, } => Localization.Tasks.Paused,
             PreparedTask { QueueOrder: not null, } => Localization.Tasks.QueuedStatus,
             PreparedTask => Localization.Tasks.Backlog,
-            TaskPreparationItem item when parameter is "Status" => WorkspaceBrowserViewModel.PreparationStatusText(item.Request.Status),
-            TaskPreparationItem item => WorkspaceBrowserViewModel.PreparationStatusText(item.Request.Status) + " · " + item.SourceLabel,
+            TaskPreparationItem item when parameter is "Status" => TaskStatusPresentation.Text(item.Request.Status),
+            TaskPreparationItem item => TaskStatusPresentation.Text(item.Request.Status) + " · " + item.SourceLabel,
             _ => null,
         };
     }

@@ -522,7 +522,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }).ToArray(), item => (item.Task.Id, item.Task.PreviewNumber));
         WorkspaceNavigationBuilder.Reconcile(page.VisiblePreparations, string.IsNullOrWhiteSpace(query) ? requests
             : requests.Where(item => item.SourceLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || PreparationStatusText(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
+                || TaskStatusPresentation.Text(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
         OnPropertyChanged(nameof(HasVisibleProjectTasks));
         if (ShowTaskCanvas)
         {
@@ -969,7 +969,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private static string PreparationSummary(TaskPreparation result)
     {
-        var summary = $"{result.EffectiveTarget} · {PreparationStatusText(result.Status)} · "
+        var summary = $"{result.EffectiveTarget} · {TaskStatusPresentation.Text(result.Status)} · "
             + $"{result.TaskIds.Count} {Localization.Tasks.CountLabel}";
         return string.IsNullOrWhiteSpace(result.Diagnostic)
             ? summary
@@ -1116,134 +1116,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         var inventories = result.Inventories.ToDictionary(item => item.Source);
         var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
             string.Join(", ", request.Sources.Select(source => $"#{snapshots[source].Issue.Number}")))).ToArray();
-        var stableTasks = RetainEquivalentRows(previous?.Tasks, result.Tasks, item => (item.Task.Id, item.Task.PreviewNumber),
-            ProjectContentJsonContext.Default.TaskOverview, AreTaskOverviewsEquivalent);
-        var stableRequests = RetainEquivalentRows(previous?.Requests, requests, item => item.Request.Id,
-            ProjectContentJsonContext.Default.TaskPreparationItem);
+        var stableTasks = ProjectRows.Retain(previous?.Tasks, result.Tasks, item => (item.Task.Id, item.Task.PreviewNumber),
+            TaskRowComparer.SameOverview);
+        var stableRequests = ProjectRows.Retain(previous?.Requests, requests, item => item.Request.Id,
+            TaskRowComparer.SamePreparation);
         return new(stableTasks, stableRequests, snapshots, inventories);
-    }
-
-    private static bool AreTaskOverviewsEquivalent(TaskOverview old, TaskOverview current)
-    {
-        if (old.Status != current.Status
-            || old.CanQueue != current.CanQueue
-            || old.CanPause != current.CanPause
-            || old.CanCancel != current.CanCancel
-            || old.IsSample != current.IsSample
-            || old.IsRunning != current.IsRunning
-            || !string.Equals(old.Blocker, current.Blocker, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return AreTasksEquivalent(old.Task, current.Task);
-    }
-
-    private static bool AreTasksEquivalent(PreparedTask a, PreparedTask b)
-    {
-        if (a.Id != b.Id
-            || a.PreviewNumber != b.PreviewNumber
-            || a.QueueOrder != b.QueueOrder
-            || a.LastControlAction != b.LastControlAction
-            || a.IsDone != b.IsDone
-            || a.IsArchived != b.IsArchived
-            || a.Revisions.Count != b.Revisions.Count
-            || (a.ControlHistory?.Count ?? 0) != (b.ControlHistory?.Count ?? 0)
-            || a.Current.Revision != b.Current.Revision
-            || !string.Equals(a.Current.Title, b.Current.Title, StringComparison.Ordinal)
-            || !string.Equals(a.Current.TargetBranch, b.Current.TargetBranch, StringComparison.Ordinal)
-            || (a.Current.ConfirmationItems?.Count ?? 0) != (b.Current.ConfirmationItems?.Count ?? 0)
-            || !AreDeliveriesEquivalent(a.Delivery, b.Delivery))
-        {
-            return false;
-        }
-
-        var wra = a.WorkflowRevisions;
-        var wrb = b.WorkflowRevisions;
-        if ((wra?.Count ?? 0) != (wrb?.Count ?? 0))
-        {
-            return false;
-        }
-
-        if (wra is not { Count: > 0, })
-        {
-            return true;
-        }
-
-        var wa = wra[^1];
-        var wb = wrb![^1];
-        if (wa.Revision != wb.Revision
-            || wa.DefinitionRevision != wb.DefinitionRevision
-            || wa.Stages.Count != wb.Stages.Count
-            || wa.Slices.Count != wb.Slices.Count)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < wa.Stages.Count; i++)
-        {
-            if (!AreStagesEquivalent(wa.Stages[i], wb.Stages[i]))
-            {
-                return false;
-            }
-        }
-
-        for (var i = 0; i < wa.Slices.Count; i++)
-        {
-            if (wa.Slices[i].Id != wb.Slices[i].Id || wa.Slices[i].Stages.Count != wb.Slices[i].Stages.Count)
-            {
-                return false;
-            }
-
-            for (var j = 0; j < wa.Slices[i].Stages.Count; j++)
-            {
-                if (!AreStagesEquivalent(wa.Slices[i].Stages[j], wb.Slices[i].Stages[j]))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    private static bool AreDeliveriesEquivalent(TaskDeliveryRecord? a, TaskDeliveryRecord? b)
-    {
-        if (ReferenceEquals(a, b))
-        {
-            return true;
-        }
-
-        if (a is null || b is null)
-        {
-            return false;
-        }
-
-        return a.PullRequestNumber == b.PullRequestNumber
-            && a.IsDraft == b.IsDraft
-            && string.Equals(a.State, b.State, StringComparison.Ordinal)
-            && string.Equals(a.DeliveryPhase, b.DeliveryPhase, StringComparison.Ordinal)
-            && string.Equals(a.StatusMessage, b.StatusMessage, StringComparison.Ordinal);
-    }
-
-    private static bool AreStagesEquivalent(TaskWorkflowStage a, TaskWorkflowStage b)
-    {
-        if (a.Id != b.Id || a.Kind != b.Kind || a.Attempts.Count != b.Attempts.Count)
-        {
-            return false;
-        }
-
-        if (a.Attempts.Count == 0)
-        {
-            return true;
-        }
-
-        var la = a.Attempts[^1];
-        var lb = b.Attempts[^1];
-        return la.Number == lb.Number
-            && la.State == lb.State
-            && la.FinishedAt == lb.FinishedAt
-            && string.Equals(la.Summary, lb.Summary, StringComparison.Ordinal);
     }
 
     private void ApplyTaskData(ProjectPageViewModel.TaskData data)
@@ -1291,47 +1168,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     partial void OnSelectedIssueChanged(ObservedIssue? value)
     {
         OnPropertyChanged(nameof(LinkedTasks));
-    }
-
-    internal static string TaskStatusText(PreparedTaskStatus status)
-    {
-        return status switch
-        {
-            PreparedTaskStatus.Backlog => Localization.Tasks.Backlog,
-            PreparedTaskStatus.Ready => Localization.Tasks.Ready,
-            PreparedTaskStatus.Paused => Localization.Tasks.Paused,
-            PreparedTaskStatus.Cancelled => Localization.Tasks.Cancelled,
-            _ => Localization.Tasks.Blocked,
-        };
-    }
-
-    internal static string PreparationStatusText(PreparationStatus status)
-    {
-        return status switch
-        {
-            PreparationStatus.Preparing => Localization.Tasks.Preparing,
-            PreparationStatus.Prepared => Localization.Tasks.Prepared,
-            PreparationStatus.NeedsInput => Localization.Tasks.NeedsInput,
-            PreparationStatus.Interrupted => Localization.Tasks.Interrupted,
-            _ => Localization.Tasks.Failed,
-        };
-    }
-
-    private static string CheckText(PreparationCheck check)
-    {
-        return check switch
-        {
-            PreparationCheck.SourceAuthority => Localization.Tasks.CheckSourceAuthority,
-            PreparationCheck.TargetContext => Localization.Tasks.CheckTargetContext,
-            PreparationCheck.Coverage => Localization.Tasks.CheckCoverage,
-            PreparationCheck.UniqueIdentityAndIntent => Localization.Tasks.CheckUniqueIdentityAndIntent,
-            PreparationCheck.PrerequisiteGraph => Localization.Tasks.CheckPrerequisiteGraph,
-            PreparationCheck.AtomicAdmission => Localization.Tasks.CheckAtomicAdmission,
-            PreparationCheck.AtomicPreparation => Localization.Tasks.CheckAtomicPreparation,
-            PreparationCheck.StructuredPlannerResult => Localization.Tasks.CheckStructuredPlannerResult,
-            PreparationCheck.ExistingCoverage => Localization.Tasks.CheckExistingCoverage,
-            _ => check.ToString(),
-        };
     }
 
     private static void AppendItems(StringBuilder text, IReadOnlyList<string> items)

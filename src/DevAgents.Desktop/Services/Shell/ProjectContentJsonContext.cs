@@ -7,12 +7,9 @@
 
 using System.Text.Json.Serialization;
 
-using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 
 namespace DevAgents.Desktop.Services;
 
-[JsonSerializable(typeof(TaskOverview))]
 [JsonSerializable(typeof(TaskPreparationItem))]
-[JsonSerializable(typeof(ManagedReview))]
 internal sealed partial class ProjectContentJsonContext : JsonSerializerContext;

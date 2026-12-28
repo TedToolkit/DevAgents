@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
@@ -21,56 +20,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         var count = Math.Clamp(Environment.ProcessorCount / 2, 3, 6);
         return new(count, count);
-    }
-
-    private static IReadOnlyList<T> RetainEquivalentRows<T, TKey>(IReadOnlyList<T>? previous, IReadOnlyList<T> current,
-        Func<T, TKey> key, JsonTypeInfo<T> type, Func<T, T, bool>? equivalent = null)
-        where T : class
-        where TKey : notnull
-    {
-        if (previous is not { Count: > 0, })
-        {
-            return current;
-        }
-
-        if (current.Count == 0)
-        {
-            return current;
-        }
-
-        var existing = new Dictionary<TKey, T>(previous.Count);
-        foreach (var item in previous)
-        {
-            existing[key(item)] = item;
-        }
-
-        var result = new T[current.Count];
-        var allUnchanged = previous.Count == current.Count;
-        var comparer = EqualityComparer<T>.Default;
-        for (var i = 0; i < current.Count; i++)
-        {
-            var item = current[i];
-            if (existing.TryGetValue(key(item), out var old)
-                && (ReferenceEquals(old, item) || comparer.Equals(old, item)
-                    || (equivalent is not null
-                        ? equivalent(old, item)
-                        : JsonSerializer.SerializeToUtf8Bytes(old, type).AsSpan()
-                            .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(item, type)))))
-            {
-                result[i] = old;
-                if (allUnchanged && !ReferenceEquals(old, previous[i]))
-                {
-                    allUnchanged = false;
-                }
-            }
-            else
-            {
-                result[i] = item;
-                allUnchanged = false;
-            }
-        }
-
-        return allUnchanged ? previous : result;
     }
 
     private void PublishCachedProjectContent()

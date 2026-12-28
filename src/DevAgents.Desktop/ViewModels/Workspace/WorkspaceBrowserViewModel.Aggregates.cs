@@ -203,7 +203,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         var reviews = AggregateReviews;
         var query = ReviewSearch;
         _aggregateReviewFilterWork = FilterAggregateRowsAsync(_aggregateReviewFilterWork, reviews, query,
-            item => MatchesReview(item.Review, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase),
+            item => ProjectReviewsViewModel.MatchesReview(item.Review, query)
+                || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase),
             () => generation == _aggregateReviewFilterGeneration, rows => VisibleAggregateReviews = rows);
     }
 
@@ -803,7 +804,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         ApplyReviewOptions(projection.ReviewOptions);
 
-        if (!SameRows(AggregateTasks, projection.Tasks, SameTaskDisplay))
+        if (!ProjectRows.Same(AggregateTasks, projection.Tasks, TaskRowComparer.SameDisplay))
         {
             var erroredEmptyIds = projection.Projects
                 .Where(item => !string.IsNullOrEmpty(item.Observation.Diagnostic))
@@ -825,8 +826,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        if (!sameProjects || !SameRows(AggregateReviews, projection.Reviews,
-                (left, right) => left.ProjectPath == right.ProjectPath && AreReviewsEquivalent(left.Review, right.Review)))
+        if (!sameProjects || !ProjectRows.Same(AggregateReviews, projection.Reviews,
+                (left, right) => left.ProjectPath == right.ProjectPath && ProjectRows.SameReview(left.Review, right.Review)))
         {
             AggregateReviews = projection.Reviews;
         }
@@ -836,18 +837,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         FilterIssues();
         FilterReviews();
         NotifyActionAvailabilityChanged();
-    }
-
-    private static bool SameRows<T>(IReadOnlyList<T> previous, IReadOnlyList<T> current, Func<T, T, bool> equivalent)
-    {
-        return previous.Count == current.Count && previous.Zip(current, equivalent).All(same => same);
-    }
-
-    private static bool SameTaskDisplay(AggregateTaskItem first, AggregateTaskItem second)
-    {
-        return first.Selection == second.Selection && first.ProjectPath == second.ProjectPath
-            && first.ProjectName == second.ProjectName && first.FullName == second.FullName && first.IsRunning == second.IsRunning
-            && (ReferenceEquals(first.Task, second.Task) || AreTasksEquivalent(first.Task, second.Task));
     }
 
     private static bool SameOwner(ScopeProject first, ScopeProject second)

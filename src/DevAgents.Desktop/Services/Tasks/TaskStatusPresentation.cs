@@ -184,6 +184,47 @@ internal static class TaskStatusPresentation
             ? TaskControlAction.Start : TaskControlAction.Pause;
     }
 
+    internal static string Text(PreparedTaskStatus status)
+    {
+        return status switch
+        {
+            PreparedTaskStatus.Backlog => Localization.Tasks.Backlog,
+            PreparedTaskStatus.Ready => Localization.Tasks.Ready,
+            PreparedTaskStatus.Paused => Localization.Tasks.Paused,
+            PreparedTaskStatus.Cancelled => Localization.Tasks.Cancelled,
+            _ => Localization.Tasks.Blocked,
+        };
+    }
+
+    internal static string Text(PreparationStatus status)
+    {
+        return status switch
+        {
+            PreparationStatus.Preparing => Localization.Tasks.Preparing,
+            PreparationStatus.Prepared => Localization.Tasks.Prepared,
+            PreparationStatus.NeedsInput => Localization.Tasks.NeedsInput,
+            PreparationStatus.Interrupted => Localization.Tasks.Interrupted,
+            _ => Localization.Tasks.Failed,
+        };
+    }
+
+    internal static string Text(PreparationCheck check)
+    {
+        return check switch
+        {
+            PreparationCheck.SourceAuthority => Localization.Tasks.CheckSourceAuthority,
+            PreparationCheck.TargetContext => Localization.Tasks.CheckTargetContext,
+            PreparationCheck.Coverage => Localization.Tasks.CheckCoverage,
+            PreparationCheck.UniqueIdentityAndIntent => Localization.Tasks.CheckUniqueIdentityAndIntent,
+            PreparationCheck.PrerequisiteGraph => Localization.Tasks.CheckPrerequisiteGraph,
+            PreparationCheck.AtomicAdmission => Localization.Tasks.CheckAtomicAdmission,
+            PreparationCheck.AtomicPreparation => Localization.Tasks.CheckAtomicPreparation,
+            PreparationCheck.StructuredPlannerResult => Localization.Tasks.CheckStructuredPlannerResult,
+            PreparationCheck.ExistingCoverage => Localization.Tasks.CheckExistingCoverage,
+            _ => check.ToString(),
+        };
+    }
+
     internal static string Text(TaskDisplayStatus? status)
     {
         return status switch

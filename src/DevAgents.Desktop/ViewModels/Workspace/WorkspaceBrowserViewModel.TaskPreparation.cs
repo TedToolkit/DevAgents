@@ -171,7 +171,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             var text = new StringBuilder();
             var request = selected.Request;
-            text.AppendLine(CultureInfo.CurrentCulture, $"{PreparationStatusText(request.Status)} · {selected.SourceLabel}")
+            text.AppendLine(CultureInfo.CurrentCulture, $"{TaskStatusPresentation.Text(request.Status)} · {selected.SourceLabel}")
                 .AppendLine(request.Diagnostic)
                 .AppendLine(CultureInfo.CurrentCulture, $"Target: {request.EffectiveTarget} · {request.PlanningRevision}")
                 .AppendLine().AppendLine(Localization.Tasks.AssessedByPlanner).AppendLine(request.Rationale)
@@ -186,7 +186,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 text.AppendLine(CultureInfo.CurrentCulture, $"{receipt.VerifiedAt:g} · {receipt.Id}");
                 foreach (var check in receipt.Checks)
                 {
-                    text.AppendLine(CultureInfo.CurrentCulture, $"✓ {CheckText(check)}");
+                    text.AppendLine(CultureInfo.CurrentCulture, $"✓ {TaskStatusPresentation.Text(check)}");
                 }
 
                 foreach (var revision in receipt.TaskRevisions)

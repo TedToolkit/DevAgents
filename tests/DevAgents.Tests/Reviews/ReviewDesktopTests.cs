@@ -19,6 +19,23 @@ namespace DevAgents.Tests;
 internal sealed class ReviewDesktopTests
 {
     [Test]
+    public async Task RefreshRetainsEquivalentReviewRowsAcrossReorderingAndRevisionChangesAsync()
+    {
+        var first = new ManagedReview(1, 201, 11, new("https://github.com/owner/repo/pull/11"), ["a",]);
+        var second = new ManagedReview(2, 202, 12, new("https://github.com/owner/repo/pull/12"), ["b",]);
+        ManagedReview[] previous = [first, second,];
+        var refreshed = first with { CandidateRevisions = ["a",], };
+        var unchanged = ProjectRows.Retain(previous, [refreshed, second,], item => item.Id, ProjectRows.SameReview);
+        await Assert.That(unchanged).IsSameReferenceAs(previous);
+
+        var revised = second with { CandidateRevisions = ["b", "c",], };
+        var reordered = ProjectRows.Retain(previous, [revised, refreshed,], item => item.Id, ProjectRows.SameReview);
+        await Assert.That(reordered[0]).IsSameReferenceAs(revised);
+        await Assert.That(reordered[1]).IsSameReferenceAs(first);
+        await Assert.That(ProjectRows.Same(previous, reordered, ProjectRows.SameReview)).IsFalse();
+    }
+
+    [Test]
     public async Task ReviewsTabDefaultsToReviewerAtMeAndOpensReviewDetailWithBackForwardAsync()
     {
         using var fixture = new WorkspaceFixture();
