@@ -82,19 +82,25 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
         }
     }
 
-    private async Task<ManagedProjectData> ReadInternalAsync(Guid projectStateId, RepositoryIdentity project, string checkout)
+    private async Task<string> PrepareReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        CancellationToken cancellationToken)
     {
-        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, CancellationToken.None).ConfigureAwait(false);
-        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, CancellationToken.None)
+        await RepositoryLocalProjectStore.RequireActiveStorageAsync(checkout, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
         var indexPath = ProjectStoragePaths.IssueIndexFile(checkout);
         var legacyPath = ProjectStoragePaths.IssueLegacyStateFile(checkout);
         if (!File.Exists(indexPath) && File.Exists(legacyPath))
         {
-            var unitOfWork = await BeginUnitOfWorkAsync(projectStateId, project, checkout, CancellationToken.None).ConfigureAwait(false);
+            var unitOfWork = await BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
             await unitOfWork.DisposeAsync().ConfigureAwait(false);
         }
 
+        return indexPath;
+    }
+
+    private async Task<ManagedProjectData> ReadInternalAsync(Guid projectStateId, RepositoryIdentity project, string checkout)
+    {
+        _ = await PrepareReadAsync(projectStateId, project, checkout, CancellationToken.None).ConfigureAwait(false);
         return await ReadShardedSnapshotAsync(checkout, projectStateId, project, CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -106,17 +112,7 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
             return null;
         }
 
-        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
-            .ConfigureAwait(false);
-        var indexPath = ProjectStoragePaths.IssueIndexFile(checkout);
-        var legacyPath = ProjectStoragePaths.IssueLegacyStateFile(checkout);
-        if (!File.Exists(indexPath) && File.Exists(legacyPath))
-        {
-            var unitOfWork = await BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
-            await unitOfWork.DisposeAsync().ConfigureAwait(false);
-        }
-
+        var indexPath = await PrepareReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         var directory = ProjectStoragePaths.SubdirectoryFor(checkout, "issues");
         var commitLock = await ProjectStoreFiles.AcquireSharedCommitAsync(directory, _fileLockOptions.ProjectStoreRetryDelay,
             cancellationToken).ConfigureAwait(false);
@@ -309,8 +305,7 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
 
         public async Task CommitAsync(ManagedProjectData data, CancellationToken cancellationToken)
         {
-            await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-            await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, Data.ProjectStateId, Data.Project, cancellationToken)
+            await RepositoryLocalProjectStore.RequireActiveStorageAsync(checkout, Data.ProjectStateId, Data.Project, cancellationToken)
                 .ConfigureAwait(false);
             if (data.Revision != Data.Revision)
             {

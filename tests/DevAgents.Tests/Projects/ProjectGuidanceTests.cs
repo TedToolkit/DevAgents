@@ -11,6 +11,8 @@ using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Workspaces;
+using DevAgents.Infrastructure.Chat;
+using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Tasks;
 using DevAgents.Infrastructure.Workspaces;
 
@@ -280,7 +282,25 @@ internal sealed class ProjectGuidanceTests
         await Assert.That(File.Exists(Path.Combine(storage, "project.json"))).IsFalse();
     }
 
-    /// <summary>Tracked project metadata remains protected during reopen and subsequent Task access.</summary>
+    [Test]
+    public async Task UntrackedStorageStillRejectsReadsForAnotherProjectAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var otherStateId = Guid.NewGuid();
+        var tasks = new FileTaskRepository(Path.Combine(fixture.Root, "legacy"));
+        var issues = new FileManagedIssueRepository();
+        var chat = new ChatProjectStore(Path.Combine(fixture.Root, "legacy-chat"));
+
+        await Assert.That(() => tasks.ReadAsync(otherStateId, identity, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => issues.ReadAsync(otherStateId, identity, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => chat.ReadProjectAsync(otherStateId, identity, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+    }
+
+    /// <summary>Tracked metadata blocks project reads, writes and reopen.</summary>
     [Test]
     public async Task ExistingTrackedStorageRejectsReopenAndTaskMutationAsync()
     {
@@ -299,7 +319,18 @@ internal sealed class ProjectGuidanceTests
         }
 
         await Assert.That(() => fixture.Store.OpenAsync(fixture.Root, CancellationToken.None)).Throws<InvalidOperationException>();
-        await Assert.That(() => tasks.BeginUnitOfWorkAsync(registration.ProjectStateId, identity, fixture.Checkout, CancellationToken.None))
+        var issues = new FileManagedIssueRepository();
+        var chat = new ChatProjectStore(Path.Combine(fixture.Root, "legacy-chat"));
+        var stateId = registration.ProjectStateId;
+        await Assert.That(() => tasks.FindTaskAsync(stateId, identity, fixture.Checkout, 1, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => tasks.ReadPreviewAsync(stateId, identity, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => issues.FindIssueAsync(stateId, identity, fixture.Checkout, 1, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => chat.ReadProjectAsync(stateId, identity, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => tasks.BeginUnitOfWorkAsync(stateId, identity, fixture.Checkout, CancellationToken.None))
             .Throws<InvalidOperationException>();
         await Assert.That(await File.ReadAllTextAsync(path).ConfigureAwait(false)).IsEqualTo(original);
     }

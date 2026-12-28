@@ -52,8 +52,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
     public async Task<ChatProjectData> ReadProjectAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken, IReadOnlyDictionary<int, Guid>? legacyTaskIds = null)
     {
-        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
+        await RepositoryLocalProjectStore.RequireActiveStorageAsync(checkout, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
         var path = LocalPath(checkout);
         if (!File.Exists(path) && (File.Exists(PathFor(projectStateId, project)) || File.Exists(PreviousLocalPath(checkout))))
@@ -589,8 +588,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
         {
             if (checkout is not null)
             {
-                await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-                await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, Data.WorkspaceId, Data.Project, cancellationToken)
+                await RepositoryLocalProjectStore.RequireActiveStorageAsync(checkout, Data.WorkspaceId, Data.Project, cancellationToken)
                     .ConfigureAwait(false);
             }
 

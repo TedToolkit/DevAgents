@@ -115,6 +115,13 @@ internal static class RepositoryLocalProjectStore
         return configuration;
     }
 
+    internal static async Task RequireActiveStorageAsync(string checkout, Guid projectStateId, RepositoryIdentity project,
+        CancellationToken cancellationToken)
+    {
+        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
+        await RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken).ConfigureAwait(false);
+    }
+
     internal static async Task RequireActiveProjectAsync(string checkout, Guid projectStateId, RepositoryIdentity project,
         CancellationToken cancellationToken)
     {

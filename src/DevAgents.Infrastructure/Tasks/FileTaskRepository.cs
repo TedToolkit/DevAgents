@@ -56,10 +56,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
     public async Task<TaskProjectData> ReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken)
     {
-        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
-            .ConfigureAwait(false);
-        await EnsureShardedIfLegacyExistsAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        await PrepareReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         return await ReadCoreAsync(checkout, projectStateId, project, cancellationToken).ConfigureAwait(false);
     }
 
@@ -71,10 +68,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
             return null;
         }
 
-        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
-            .ConfigureAwait(false);
-        await EnsureShardedIfLegacyExistsAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        await PrepareReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
 
         var directory = ProjectStoragePaths.SubdirectoryFor(checkout, "tasks");
         var commitLock = await ProjectStoreFiles.AcquireSharedCommitAsync(directory, _fileLockOptions.ProjectStoreRetryDelay,
@@ -98,10 +92,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
             return null;
         }
 
-        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
-            .ConfigureAwait(false);
-        await EnsureShardedIfLegacyExistsAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        await PrepareReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
 
         var directory = ProjectStoragePaths.SubdirectoryFor(checkout, "tasks");
         var commitLock = await ProjectStoreFiles.AcquireSharedCommitAsync(directory, _fileLockOptions.ProjectStoreRetryDelay,
@@ -178,9 +169,11 @@ public sealed partial class FileTaskRepository : ITaskRepository
         }
     }
 
-    private async Task EnsureShardedIfLegacyExistsAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+    private async Task PrepareReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken)
     {
+        await RepositoryLocalProjectStore.RequireActiveStorageAsync(checkout, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
         var indexPath = ProjectStoragePaths.TaskIndexFile(checkout);
         var legacyPath = ProjectStoragePaths.TaskStateFile(checkout);
         if (File.Exists(indexPath) || (!File.Exists(legacyPath) && !File.Exists(PathFor(projectStateId, project))))
@@ -488,8 +481,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
 
         private async Task WriteCoreAsync(TaskProjectData data, VerifiedTaskAdmission? admission, CancellationToken cancellationToken)
         {
-            await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-            await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, Data.WorkspaceId, Data.Project, cancellationToken)
+            await RepositoryLocalProjectStore.RequireActiveStorageAsync(checkout, Data.WorkspaceId, Data.Project, cancellationToken)
                 .ConfigureAwait(false);
             await ProjectStoragePaths.InitializeAsync(checkout, cancellationToken).ConfigureAwait(false);
 

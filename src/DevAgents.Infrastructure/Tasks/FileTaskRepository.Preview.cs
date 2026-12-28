@@ -17,8 +17,7 @@ public sealed partial class FileTaskRepository
     public async Task<TaskProjectView> ReadPreviewAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken)
     {
-        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
+        await RepositoryLocalProjectStore.RequireActiveStorageAsync(checkout, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
         try
         {
