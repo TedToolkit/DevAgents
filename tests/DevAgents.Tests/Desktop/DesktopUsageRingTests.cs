@@ -11,7 +11,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -77,7 +76,6 @@ internal sealed class DesktopUsageRingTests
             using var workspace = new WorkspaceFixture();
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 workspace.Service,
                 appearance);
             var window = new MainWindow() { DataContext = model, };
@@ -150,7 +148,6 @@ internal sealed class DesktopUsageRingTests
             using var workspace = new WorkspaceFixture();
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 workspace.Service,
                 appearance);
             await model.CheckConnectionCommand.ExecuteAsync(null).ConfigureAwait(true);
@@ -194,7 +191,6 @@ internal sealed class DesktopUsageRingTests
             using var workspace = new WorkspaceFixture();
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 workspace.Service,
                 appearance);
 
@@ -232,7 +228,6 @@ internal sealed class DesktopUsageRingTests
         var usingCreditsSnapshot = new RuntimeSnapshot(
             RuntimeKind.Codex,
             RuntimeConnection.Connected,
-            true,
             "key-1",
             "Plus",
             ObservationState.Current,
@@ -268,7 +263,6 @@ internal sealed class DesktopUsageRingTests
         var unavailableRegistered = new RuntimeSnapshot(
             RuntimeKind.Gemini,
             RuntimeConnection.SignInRequired,
-            true,
             null,
             null,
             ObservationState.Unknown,
@@ -381,7 +375,6 @@ internal sealed class DesktopUsageRingTests
         var geminiMultiPoolCredits = new RuntimeSnapshot(
             RuntimeKind.Gemini,
             RuntimeConnection.Connected,
-            true,
             "gem-1",
             "Google AI Pro",
             ObservationState.Current,
@@ -453,13 +446,5 @@ internal sealed class DesktopUsageRingTests
         await Assert.That(geminiHealthyPopup[0].HasStatusBadge).IsFalse();
         await Assert.That(geminiHealthyPopup[0].Groups[0].HasStatusBadge).IsFalse();
         await Assert.That(geminiHealthyPopup[0].Groups[1].HasStatusBadge).IsFalse();
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
     }
 }

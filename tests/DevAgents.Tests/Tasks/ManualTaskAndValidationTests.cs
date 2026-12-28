@@ -9,7 +9,6 @@ using System.Diagnostics;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -220,7 +219,10 @@ internal sealed class ManualTaskAndValidationTests
     }
 
     [Test]
-    public async Task GeminiCompletedResponseWithoutPassengerTelemetryPassesPlannerCheckAsync()
+    [Arguments(RuntimeKind.Codex)]
+    [Arguments(RuntimeKind.Gemini)]
+    [Arguments(RuntimeKind.Acp)]
+    public async Task CompletedResponseWithoutToolTelemetryPassesPlannerCheckAsync(RuntimeKind kind)
     {
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
@@ -228,7 +230,7 @@ internal sealed class ManualTaskAndValidationTests
         var branch = fixture.Service.State.Projects.Single().Registration.LastKnownDefaultBranch;
         var proposal = new PlannerProposal(
             [new(source.Issue.Id, source.Revision, [new("r1", "Implement Gemini support"),]),],
-            [new("task", branch, "Gemini Task", "Support Gemini without passenger telemetry", "Context",
+            [new("task", branch, "Gemini Task", "Support Gemini without tool telemetry", "Context",
                 ["src/DevAgents/Program.cs",], ["Keep AOT compatible",],
                 [new("c1", "Works as expected", "Unit tests pass"),], branch,
                 [new(source.Issue.Id, source.Revision, "r1", ["c1",]),], [], "Working Gemini support"),],
@@ -237,7 +239,7 @@ internal sealed class ManualTaskAndValidationTests
             "Single cohesive task");
         var runtimeFixture = new RuntimeFixture()
         {
-            Result = new(RuntimeKind.Gemini, "gemini-2.5-pro", null, "s1", "r1", AgentRunStatus.Completed, false,
+            Result = new(kind, "test-model", null, "s1", "r1", AgentRunStatus.Completed, false,
                 JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal), [], null),
         };
         using var runtime = runtimeFixture.CreateService();
@@ -353,7 +355,7 @@ internal sealed class ManualTaskAndValidationTests
         {
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, service);
+                fixture.Service, appearance, service);
             var window = new DevAgents.Desktop.Views.MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -556,7 +558,7 @@ internal sealed class ManualTaskAndValidationTests
         {
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, service);
+                fixture.Service, appearance, service);
             var window = new DevAgents.Desktop.Views.MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -776,14 +778,6 @@ internal sealed class ManualTaskAndValidationTests
         finally
         {
             browser.PropertyChanged -= OnChanged;
-        }
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 }
