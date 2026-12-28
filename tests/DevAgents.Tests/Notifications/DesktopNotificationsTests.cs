@@ -53,14 +53,15 @@ internal sealed class DesktopNotificationsTests
                     clock,
                     TimeZoneInfo.Utc);
 
-                var model = new WorkspaceViewModel(
+                var workspace = new WorkspaceViewModel(
                     new DesktopChatFixture(),
                     runtime,
                     workspaceFixture.Service,
                     appearance,
                     activity: activity,
                     notifications: notifications);
-                var settings = new RuntimeSettingsView() { DataContext = model, };
+                var model = workspace.Notifications;
+                var settings = new RuntimeSettingsView() { DataContext = workspace, };
                 var window = new Window() { Content = settings, };
                 window.Show();
                 Dispatcher.UIThread.RunJobs();
@@ -70,59 +71,61 @@ internal sealed class DesktopNotificationsTests
                     settings.SelectNotifications();
                     Dispatcher.UIThread.RunJobs();
 
-                    await Assert.That(model.EmailSecretPlaceholder).DoesNotContain("keep saved");
-                    await Assert.That(model.ShowEmptyEmailState).IsTrue();
-                    await Assert.That(model.ShowSavedEmailRow).IsFalse();
+                    await Assert.That(model.Email.SecretPlaceholder).DoesNotContain("keep saved");
+                    await Assert.That(model.Email.ShowEmptyEmailState).IsTrue();
+                    await Assert.That(model.Email.ShowSavedEmailRow).IsFalse();
                     await Assert.That(model.IsEmailEditorOpen).IsFalse();
-                    await Assert.That(settings.FindControl<StackPanel>("EmptyEmailStatePanel")!.IsVisible).IsTrue();
+                    var panel = settings.FindControl<NotificationSettingsView>("NotificationsPanel")!;
+                    await Assert.That(panel.FindControl<StackPanel>("EmptyEmailStatePanel")!.IsVisible).IsTrue();
 
                     // Open the add-email flyout and verify progressive disclosure.
-                    model.OpenEmailEditorCommand.Execute(null);
+                    await Assert.That(panel.DataContext).IsSameReferenceAs(model);
+                    panel.FindControl<Button>("ConnectEmailButton")!.Command!.Execute(null);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.IsEmailEditorOpen).IsTrue();
-                    await Assert.That(model.ShowEmailNextStep).IsFalse();
-                    await Assert.That(model.ShowEmailHelpLink).IsFalse();
+                    await Assert.That(model.Email.ShowEmailNextStep).IsFalse();
+                    await Assert.That(model.Email.ShowEmailHelpLink).IsFalse();
 
                     // Typing a QQ address auto-detects QQMail preset, reveals next step + QQ guide link, and keeps advanced collapsed.
-                    model.EmailFromAddress = "me@qq.com";
+                    model.Email.FromAddress = "me@qq.com";
                     Dispatcher.UIThread.RunJobs();
 
-                    await Assert.That(model.ShowEmailNextStep).IsTrue();
-                    await Assert.That(model.ShowEmailSecretEditor).IsTrue();
-                    await Assert.That(model.ShowSavedEmailSecretChip).IsFalse();
-                    await Assert.That(model.ShowEmailHelpLink).IsTrue();
-                    await Assert.That(model.EmailProviderHelpLinkText).Contains("QQ");
-                    await Assert.That(model.EmailProviderPresetIndex).IsEqualTo((int)EmailProviderPreset.QQMail);
-                    await Assert.That(model.EmailSmtpHost).IsEqualTo("smtp.qq.com");
-                    await Assert.That(model.EmailSmtpPort).IsEqualTo(465);
-                    await Assert.That(model.IsEmailAdvancedExpanded).IsFalse();
-                    await Assert.That(model.HasEmailProviderHelpUrl).IsTrue();
-                    await Assert.That(model.EmailProviderHelpUrl).IsEqualTo("https://service.mail.qq.com/detail/0/75");
-                    await Assert.That(model.EmailDetectionSummary).Contains("smtp.qq.com:465");
+                    await Assert.That(model.Email.ShowEmailNextStep).IsTrue();
+                    await Assert.That(model.Email.ShowEmailSecretEditor).IsTrue();
+                    await Assert.That(model.Email.ShowSavedEmailSecretChip).IsFalse();
+                    await Assert.That(model.Email.ShowEmailHelpLink).IsTrue();
+                    await Assert.That(model.Email.ProviderHelpLinkText).Contains("QQ");
+                    await Assert.That(model.Email.ProviderPresetIndex).IsEqualTo((int)EmailProviderPreset.QQMail);
+                    await Assert.That(model.Email.SmtpHost).IsEqualTo("smtp.qq.com");
+                    await Assert.That(model.Email.SmtpPort).IsEqualTo(465);
+                    await Assert.That(model.Email.IsEmailAdvancedExpanded).IsFalse();
+                    await Assert.That(model.Email.HasEmailProviderHelpUrl).IsTrue();
+                    await Assert.That(model.Email.ProviderHelpUrl).IsEqualTo("https://service.mail.qq.com/detail/0/75");
+                    await Assert.That(model.Email.DetectionSummary).Contains("smtp.qq.com:465");
 
                     // Unknown domain automatically switches to CustomSmtp and expands Advanced settings.
-                    model.EmailFromAddress = "me@mycompany.org";
+                    model.Email.FromAddress = "me@mycompany.org";
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.ShowEmailNextStep).IsTrue();
-                    await Assert.That(model.ShowEmailHelpLink).IsFalse();
-                    await Assert.That(model.EmailProviderPresetIndex).IsEqualTo((int)EmailProviderPreset.CustomSmtp);
-                    await Assert.That(model.IsEmailAdvancedExpanded).IsTrue();
-                    await Assert.That(model.HasEmailProviderHelpUrl).IsFalse();
+                    await Assert.That(model.Email.ShowEmailNextStep).IsTrue();
+                    await Assert.That(model.Email.ShowEmailHelpLink).IsFalse();
+                    await Assert.That(model.Email.ProviderPresetIndex).IsEqualTo((int)EmailProviderPreset.CustomSmtp);
+                    await Assert.That(model.Email.IsEmailAdvancedExpanded).IsTrue();
+                    await Assert.That(model.Email.HasEmailProviderHelpUrl).IsFalse();
 
-                    var presetSelector = settings.FindControl<ComboBox>("EmailPresetSelector")!;
+                    var presetSelector = panel.FindControl<ComboBox>("EmailPresetSelector")!;
                     presetSelector.SelectedIndex = (int)EmailProviderPreset.QQMail;
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.IsEmailAdvancedExpanded).IsFalse();
+                    await Assert.That(model.Email.IsEmailAdvancedExpanded).IsFalse();
 
-                    var submitButton = settings.FindControl<Button>("ConnectEmailSubmitButton")!;
+                    var submitButton = panel.FindControl<Button>("ConnectEmailSubmitButton")!;
                     await Assert.That(submitButton.Classes.Contains("primary")).IsTrue();
 
                     // Toggling a rule while flyout is open must auto-save without wiping the unsaved email draft.
-                    model.EmailFromAddress = "me@qq.com";
-                    model.EmailSecretInput = "qq-auth-code";
+                    model.Email.FromAddress = "me@qq.com";
+                    model.Email.SecretInput = "qq-auth-code";
                     model.NotifyInformational = true;
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.EmailFromAddress).IsEqualTo("me@qq.com");
+                    await Assert.That(model.Email.FromAddress).IsEqualTo("me@qq.com");
 
                     // Connect persists the account, auto-closes the flyout, and shows no "saved" banner.
                     await model.ConnectEmailAccountCommand.ExecuteAsync(null).ConfigureAwait(true);
@@ -134,10 +137,10 @@ internal sealed class DesktopNotificationsTests
                     await Assert.That(notifications.State.Settings.EffectiveEmail.Enabled).IsTrue();
                     await Assert.That(notifications.State.Settings.EffectiveEmail.FromAddress).IsEqualTo("me@qq.com");
                     await Assert.That(notifications.State.HasStoredCredential).IsTrue();
-                    await Assert.That(model.ShowSavedEmailRow).IsTrue();
-                    await Assert.That(model.ShowEmptyEmailState).IsFalse();
-                    await Assert.That(model.SavedEmailAddressDisplay).IsEqualTo("me@qq.com");
-                    await Assert.That(model.IsEmailAccountConnected).IsTrue();
+                    await Assert.That(model.Email.ShowSavedEmailRow).IsTrue();
+                    await Assert.That(model.Email.ShowEmptyEmailState).IsFalse();
+                    await Assert.That(model.Email.SavedEmailAddressDisplay).IsEqualTo("me@qq.com");
+                    await Assert.That(model.Email.IsEmailAccountConnected).IsTrue();
 
                     // Sending a test email from the connected row reports status without altering settings.
                     await model.SendTestEmailCommand.ExecuteAsync(null).ConfigureAwait(true);
@@ -150,31 +153,31 @@ internal sealed class DesktopNotificationsTests
                     model.OpenEmailEditorCommand.Execute(null);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.IsEmailEditorOpen).IsTrue();
-                    await Assert.That(model.ShowSavedEmailSecretChip).IsTrue();
-                    await Assert.That(model.ShowEmailSecretEditor).IsFalse();
-                    await Assert.That(model.ShowEmailHelpLink).IsFalse();
+                    await Assert.That(model.Email.ShowSavedEmailSecretChip).IsTrue();
+                    await Assert.That(model.Email.ShowEmailSecretEditor).IsFalse();
+                    await Assert.That(model.Email.ShowEmailHelpLink).IsFalse();
 
                     // Clicking Change reveals the password editor + Keep saved button + setup guide + reveal toggle.
-                    model.BeginReplaceEmailSecretCommand.Execute(null);
+                    model.Email.BeginReplaceEmailSecretCommand.Execute(null);
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.ShowSavedEmailSecretChip).IsFalse();
-                    await Assert.That(model.ShowEmailSecretEditor).IsTrue();
-                    await Assert.That(model.ShowCancelReplaceEmailSecret).IsTrue();
-                    await Assert.That(model.ShowEmailHelpLink).IsTrue();
-                    await Assert.That(model.EmailSecretPlaceholder).DoesNotContain("keep saved");
-                    await Assert.That(model.EmailSecretPasswordChar).IsEqualTo('•');
-                    model.ToggleRevealEmailSecretCommand.Execute(null);
-                    await Assert.That(model.EmailSecretPasswordChar).IsEqualTo('\0');
+                    await Assert.That(model.Email.ShowSavedEmailSecretChip).IsFalse();
+                    await Assert.That(model.Email.ShowEmailSecretEditor).IsTrue();
+                    await Assert.That(model.Email.ShowCancelReplaceEmailSecret).IsTrue();
+                    await Assert.That(model.Email.ShowEmailHelpLink).IsTrue();
+                    await Assert.That(model.Email.SecretPlaceholder).DoesNotContain("keep saved");
+                    await Assert.That(model.Email.SecretPasswordChar).IsEqualTo('•');
+                    model.Email.ToggleRevealEmailSecretCommand.Execute(null);
+                    await Assert.That(model.Email.SecretPasswordChar).IsEqualTo('\0');
 
-                    model.CancelReplaceEmailSecretCommand.Execute(null);
+                    model.Email.CancelReplaceEmailSecretCommand.Execute(null);
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.ShowSavedEmailSecretChip).IsTrue();
-                    await Assert.That(model.ShowEmailSecretEditor).IsFalse();
+                    await Assert.That(model.Email.ShowSavedEmailSecretChip).IsTrue();
+                    await Assert.That(model.Email.ShowEmailSecretEditor).IsFalse();
 
                     model.CancelEditEmailAccountCommand.Execute(null);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.IsEmailEditorOpen).IsFalse();
-                    await Assert.That(model.ShowSavedEmailRow).IsTrue();
+                    await Assert.That(model.Email.ShowSavedEmailRow).IsTrue();
 
                     var projectId = Guid.NewGuid();
                     await notifications.SetProjectOverrideAsync(
@@ -187,14 +190,14 @@ internal sealed class DesktopNotificationsTests
                     // Remove clears account and returns cleanly to the empty state card with no banner.
                     await model.RemoveEmailAccountCommand.ExecuteAsync(null).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(model.HasConfiguredEmailAccount).IsFalse();
-                    await Assert.That(model.ShowEmptyEmailState).IsTrue();
+                    await Assert.That(model.Email.HasConfiguredEmailAccount).IsFalse();
+                    await Assert.That(model.Email.ShowEmptyEmailState).IsTrue();
                     await Assert.That(model.NotificationStatus).IsNull();
                 }
                 finally
                 {
                     window.Close();
-                    model.Dispose();
+                    workspace.Dispose();
                 }
 
                 return true;
@@ -253,14 +256,15 @@ internal sealed class DesktopNotificationsTests
                     clock,
                     TimeZoneInfo.Utc);
 
-                var model = new WorkspaceViewModel(
+                var workspace = new WorkspaceViewModel(
                     new DesktopChatFixture(),
                     runtime,
                     workspaceFixture.Service,
                     appearance,
                     activity: activity,
                     notifications: notifications);
-                var settings = new RuntimeSettingsView() { DataContext = model, };
+                var model = workspace.Notifications;
+                var settings = new RuntimeSettingsView() { DataContext = workspace, };
                 var window = new Window() { Content = settings, };
                 window.Show();
                 Dispatcher.UIThread.RunJobs();
@@ -270,18 +274,18 @@ internal sealed class DesktopNotificationsTests
                     settings.SelectNotifications();
                     Dispatcher.UIThread.RunJobs();
 
-                    await Assert.That(model.HasConfiguredEmailAccount).IsTrue();
-                    await Assert.That(model.ShowSavedEmailRow).IsTrue();
-                    await Assert.That(model.ShowEmptyEmailState).IsFalse();
+                    await Assert.That(model.Email.HasConfiguredEmailAccount).IsTrue();
+                    await Assert.That(model.Email.ShowSavedEmailRow).IsTrue();
+                    await Assert.That(model.Email.ShowEmptyEmailState).IsFalse();
                     await Assert.That(model.IsEmailEditorOpen).IsFalse();
-                    await Assert.That(model.SavedEmailAddressDisplay).IsEqualTo("saved@gmail.com");
-                    await Assert.That(model.IsEmailAccountConnected).IsTrue();
+                    await Assert.That(model.Email.SavedEmailAddressDisplay).IsEqualTo("saved@gmail.com");
+                    await Assert.That(model.Email.IsEmailAccountConnected).IsTrue();
                     await Assert.That(model.NotificationStatus).IsNull();
                 }
                 finally
                 {
                     window.Close();
-                    model.Dispose();
+                    workspace.Dispose();
                 }
 
                 return true;

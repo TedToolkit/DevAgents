@@ -90,7 +90,7 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        viewModel.SetWindowFocused(IsActive && IsShownAndUnminimized);
+        viewModel.Notifications.SetWindowFocused(IsActive && IsShownAndUnminimized);
     }
 
     private WorkspaceViewModel? _surfaceHookedModel;
