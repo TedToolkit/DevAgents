@@ -59,37 +59,36 @@ For a Red TDD step, assess the native nonzero result and the identity of the exp
 
 GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via the `solution` and `test-projects` workflow inputs), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest` and `windows-latest`, with macOS paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)) that executes Full and Targeted checks via `./build/verify.ps1`, uploads available evidence even on failure, and builds and smoke-tests its package after successful verification.
 
-Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development` and `main`; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners.
+Feature branches run the complete workflow through their pull requests. Push-triggered CI runs on `development` (and manual dispatch remains available), while merges into `main` trigger the dedicated release workflow. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners.
 
 The **Retry unscheduled native verification** workflow runs after a completed PR workflow when present on the default branch. For the current revision of an open same-repository PR, it can retry up to two additional attempts when every unsuccessful job is a native verification that was canceled after waiting at least 14 minutes without an assigned runner or executed steps. Retries use a run-specific concurrency group to avoid displacing a newer PR revision. A completed job that failed compilation, tests, or packaging requires the normal failure investigation. The retry workflow uses GitHub's run and job metadata and does not check out pull-request content.
 
 ## GitHub Releases
 
-`development` is the default integration branch and `main` is the official release branch. Official releases are driven by SemVer (`X.Y.Z`) GitHub Milestones through `.github/workflows/release.yml` (`Release from Milestone`), without scheduled Nightly builds or shared `TedToolkit/TedToolkit` release-PR automation.
+`development` is the default integration branch and `main` is the official release branch. Official releases are driven by SemVer (`X.Y.Z`) GitHub Milestones and published automatically whenever a Release PR is merged into `main` via `.github/workflows/release.yml` (`Release from Milestone`), without scheduled Nightly builds or shared `TedToolkit/TedToolkit` release-PR automation.
 
-When a target Milestone (for example `v0.1.0`) is ready, dispatch `.github/workflows/release.yml` with the Milestone title and source branch (`development` by default, or `hotfix/vX.Y.Z` for an out-of-band patch). The workflow:
+### How to publish a release
 
-1. Validates the Milestone title as SemVer (`X.Y.Z`, with optional prerelease label such as `v0.2.0-rc.1`), checks that the Milestone exists and has no remaining open Issues (unless `allow_open_issues` is enabled), and checks for tag/release conflicts via `./build/resolve-release-version.ps1`.
-2. Runs `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full verification and packaging across the maintained runners (`ubuntu-latest` and `windows-latest`; macOS targets are temporarily paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)).
-3. Promotes the verified source commit into `main` via a merge commit (never squash), creates annotated tag `vX.Y.Z`, generates release notes grouped from the Milestone's closed Issues, publishes the GitHub Release (with `SHA256SUMS`), and closes the Milestone as the final step (so a failed build or upload never leaves a Milestone closed prematurely).
+1. Confirm the target SemVer Milestone (for example `0.1.0`) exists and its scoped Issues are merged into `development` (or `hotfix/X.Y.Z` for an out-of-band patch).
+2. Open a Pull Request targeting `main` and assign the SemVer Milestone (e.g. `0.1.0`) in the PR's **Milestone** field.
+   - The PR `format` check verifies that a valid SemVer Milestone is assigned and warns if that Milestone still has open Issues.
+3. Wait for all required CI checks to pass, then merge into `main` using **Merge Commit** (never Squash Merge).
+4. `.github/workflows/release.yml` automatically triggers on `push` to `main` and:
+   - Resolves the SemVer Milestone from the merged Release PR via `./build/resolve-release-version.ps1`.
+   - Runs `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full verification and packaging across the maintained runners (`ubuntu-latest` and `windows-latest`; macOS targets are temporarily paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)).
+   - Creates annotated tag `vX.Y.Z` on `main`, generates release notes grouped from the Milestone's closed Issues, publishes the GitHub Release (with `SHA256SUMS`), and closes the Milestone as the final step (so a failed build or upload never leaves a Milestone closed prematurely).
 
-### How to trigger a release
+### Retrying or overriding a release manually
 
-- **Option 1 — GitHub Web UI**:
-  1. Confirm all Issues in the target SemVer Milestone (for example `v0.1.0`) are closed.
-  2. Open **Actions** → **Release from Milestone** → **Run workflow** (keep branch `development`).
-  3. Enter `milestone` (e.g. `v0.1.0`), adjust optional inputs only if needed, and click **Run workflow**.
-- **Option 2 — GitHub CLI**:
+If a release run on `main` fails partway through or needs an explicit Milestone override, re-run the failed workflow run or dispatch `.github/workflows/release.yml` against `main`:
 
-  ```powershell
-  gh workflow run release.yml -R TedToolkit/DevAgents -f milestone=v0.1.0
-  ```
+```powershell
+gh workflow run release.yml -R TedToolkit/DevAgents --ref main -f milestone=0.1.0
+```
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| `milestone` | *(required)* | SemVer Milestone title (e.g. `v0.1.0` or `v0.2.0-rc.1`). |
-| `source_ref` | `development` | Source branch to promote into `main` (`development` or `hotfix/vX.Y.Z`). |
-| `allow_open_issues` | `false` | Allow releasing even if the Milestone still has open Issues. |
+| `milestone` | `''` *(auto-detected)* | Optional SemVer Milestone override (e.g. `0.1.0` or `0.2.0-rc.1`); defaults to the Milestone on the PR merged into `main`. |
 | `close_milestone` | `true` | Automatically close the Milestone after the GitHub Release is published. |
 
 A GitHub Release is published only when all maintained verified assets are present, together with `LICENSE`, `SHA256SUMS`, and generated release notes:

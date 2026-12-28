@@ -8,15 +8,15 @@ Each GitHub feature owns **one distinct dimension** so metadata never duplicates
 
 | GitHub Feature | Single Responsibility | How `DevAgents` Uses It |
 | --- | --- | --- |
-| **Issue Types** | *What kind of work is this?* | `Epic` (parent tracking goal), `Feature` (new capability), `Task` (scoped engineering work), `Bug` (defect/regression). Replaces redundant `bug` / `enhancement` labels. |
+| **Issue Types** | *What kind of work is this?* | `Feature` (new capability), `Task` (scoped engineering work), `Bug` (defect/regression). Replaces redundant `bug` / `enhancement` labels without adding a separate `Epic` type. |
 | **Issue Fields** | *Priority, effort, and schedule* | Organization-level fields (`Priority`: Urgent / High / Medium / Low; `Effort`: High / Medium / Low; `Start date`; `Target date`). Priority and effort live here, never in Labels. |
-| **Sub-issues** | *Work breakdown & progress* | Strict two-level hierarchy: `Epic` (parent) -> atomic leaf `Feature` / `Task` / `Bug`. Only leaf Issues are dispatched for implementation; parent Epics track aggregate progress. |
+| **Sub-issues** | *Work breakdown & progress* | Two-level hierarchy: parent tracking `Feature` or `Task` -> atomic leaf `Feature` / `Task` / `Bug`. Only leaf Issues are dispatched for implementation; parent tracking Issues aggregate progress. |
 | **Dependencies (`blocked_by`)** | *Technical ordering* | Native `blocked_by` / `blocking` links define prerequisite order. Only leaf Issues with all blockers closed enter active execution. |
-| **Milestones** | *Release target* | SemVer release targets (`vX.Y.Z`, e.g. `v0.1.0`, `v0.2.0`). Milestones define release scope and drive release publication. |
+| **Milestones** | *Release target* | SemVer release targets (`0.1.0`, `0.1.1`, `0.2.0`; optional `v` prefix). Milestones define release scope and drive release publication. |
 | **Discussions** | *Open-ended ideation & Q&A* | Ideas, Architecture RFCs, and user Q&A live in GitHub Discussions. Promote agreed proposals to Issues via **Create issue from discussion**. |
 | **Assignees** | *Active ownership lock* | Assigned = claimed / actively in progress (human or DevAgents worktree). Unassigned = available in the pool. |
 | **Linked PRs & State Reasons** | *Delivery closure* | Use `Closes #N` in PR bodies for full completion, `Refs #N` for partial delivery. Close Issues with accurate State Reasons (`Completed`, `Not planned`, `Duplicate`). |
-| **Pinned Issues & Projects (v2)** | *Navigation & execution board* | Pin up to 3 high-signal Issues (active Epic, roadmap index). Use a GitHub Project (v2) board for views (Kanban, Ready/Unblocked Queue, Roadmap, Epic tree) and status automation. |
+| **Pinned Issues & Projects (v2)** | *Navigation & execution board* | Pin up to 3 high-signal Issues (active parent tracking Issue, roadmap index). Use a GitHub Project (v2) board for views (Kanban, Ready/Unblocked Queue, Roadmap, Sub-issue hierarchy) and status automation. |
 | **Labels** | *Minimal community flags* | Keep Labels minimal (e.g. `good first issue`, `help wanted`). Avoid duplicating Type, Priority, or Status in Labels. |
 
 ## End-to-end Issue lifecycle
@@ -24,7 +24,7 @@ Each GitHub feature owns **one distinct dimension** so metadata never duplicates
 ```mermaid
 flowchart LR
     A["Discussions or YAML Issue Form"] --> B["Triage<br/>Set Type, Priority Field, Milestone"]
-    B -->|"Large initiative"| C["Epic Parent Issue<br/>Break down Sub-issues & blocked_by"]
+    B -->|"Large initiative"| C["Parent Tracking Issue (Feature / Task)<br/>Break down Sub-issues & blocked_by"]
     C --> D["Leaf Issue<br/>Scope, Acceptance Criteria, Verification"]
     B -->|"Scoped work / Bug"| D
     D -->|"Clear & unblocked"| E["Ready Queue<br/>Project Status = Ready"]
@@ -39,7 +39,7 @@ flowchart LR
   - `bug-report.yml` (`type: "Bug"`): Captures affected capability area, OS, version/SHA, provider/runtime context, reproduction steps, and Flight Recorder (`Ctrl+Shift+D` / `Cmd+Shift+D`) diagnostics.
   - `feature-request.yml` (`type: "Feature"`): Captures target area, goal, proposed UX, scope/non-goals, and optional acceptance criteria.
   - `engineering-task.yml` (`type: "Task"`): Captures affected architecture layers, scope/constraints, verifiable acceptance criteria, and `./build/verify.ps1` plan; reminds maintainers to set sidebar `Priority`/`Effort`, `Milestone`, `Parent Issue`, and `Blocked by`.
-  - `config.yml`: Routes open-ended `Q&A` and `Ideas` to GitHub Discussions while keeping blank Issues enabled for `Epic` tracking.
+  - `config.yml`: Routes open-ended `Q&A` and `Ideas` to GitHub Discussions while keeping blank Issues enabled for parent tracking Issues.
 - **Pull Request Template (`.github/PULL_REQUEST_TEMPLATE.md`)**: Enforces `Closes #N` / `Refs #N` linking, compatibility/migration notes, `./build/verify.ps1` & `dotnet format` evidence, and layering/localization checks.
 
 ## Dogfooding alignment with DevAgents
@@ -53,33 +53,34 @@ flowchart LR
 `DevAgents` uses a **dual-trunk (`development` + `main`) roll-forward model** aligned with Milestone-driven SemVer releases:
 
 1. **`development` (default integration branch)**
-   - Always tracks the **currently active Milestone** (for example `v0.1.0`, then `v0.1.1` or `v0.2.0`).
+   - Always tracks the **currently active Milestone** (for example `0.1.0`, then `0.1.1` or `0.2.0`).
    - PRs targeting the active Milestone merge into `development` via **Squash Merge** with `Closes #N`, keeping one clean commit per Issue/Task and automatically closing Issues and advancing Milestone progress upon merge.
 2. **Holding future-Milestone work**
-   - PRs targeting a later Milestone (for example `v0.2.0` features while `v0.1.1` is active) remain open/draft on their feature branches—or integrate on an optional temporary `milestone/<version>` branch (using DevAgents' `Target branch` Issue Field when applicable) if multiple PRs must be combined—and merge into `development` only once that Milestone becomes active.
+   - PRs targeting a later Milestone (for example `0.2.0` features while `0.1.1` is active) remain open/draft on their feature branches—or integrate on an optional temporary `milestone/<version>` branch (using DevAgents' `Target branch` Issue Field when applicable) if multiple PRs must be combined—and merge into `development` only once that Milestone becomes active.
 3. **`main` (official release branch)**
    - Always matches the latest published official SemVer release (`vX.Y.Z`).
-   - Never receives direct feature PRs. Promoted from `development` via **Merge Commit** (or fast-forward), **never Squash Merge**, preserving per-PR history and `git bisect` utility.
+   - Never receives direct feature PRs. Promoted from `development` (or `hotfix/X.Y.Z`) via a Release Pull Request using **Merge Commit**, **never Squash Merge**, preserving per-PR history and `git bisect` utility.
 4. **Short-lived task & hotfix branches**
    - `feat/*`, `fix/*`, `refactor/*`, and `docs/*` branch from `development` and are deleted after merge.
-   - An optional `hotfix/vX.Y.Z` branch from `main` is used only for urgent out-of-band fixes when `development` already holds unreleased next-minor work; otherwise releases strictly **roll forward** (once `v0.2.0` ships, `v0.1.x` receives no further patches).
+   - An optional `hotfix/X.Y.Z` branch from `main` is used only for urgent out-of-band fixes when `development` already holds unreleased next-minor work; otherwise releases strictly **roll forward** (once `0.2.0` ships, `0.1.x` receives no further patches).
 
 ## Milestone-Driven SemVer Releases (No Nightly)
 
-- **Version format**: Standard SemVer (`X.Y.Z`, e.g. `0.1.0`, `0.1.1`, `0.2.0`, `1.0.0`).
+- **Version format**: Standard SemVer (`X.Y.Z`, e.g. `0.1.0`, `0.1.1`, `0.2.0`, `1.0.0`; Git tags use `vX.Y.Z`).
 - **No Nightly & no shared release-PR automation**: Scheduled Nightly pre-releases and the shared `TedToolkit/TedToolkit` release-PR action are retired.
 - **Release flow**:
-  1. Complete and merge all required Issues for the active Milestone into `development`.
-  2. Trigger the **Release from Milestone** workflow (`.github/workflows/release.yml`) from GitHub Actions or via `gh workflow run release.yml -R TedToolkit/DevAgents -f milestone=vX.Y.Z`.
-  3. CI validates the Milestone and version, runs verification and packaging across the maintained CI targets (see [Development verification](verification.md#github-releases)), promotes `development` into `main` via **Merge Commit**, creates immutable tag `vX.Y.Z`, generates release notes from the Milestone's closed Issues, publishes the GitHub Release, and closes the Milestone only after publication succeeds.
+  1. Complete and merge target Issues for the active Milestone into `development` (or `hotfix/X.Y.Z`).
+  2. Open a Pull Request into `main`, assign the target SemVer Milestone (e.g. `0.1.0`) to the PR, and wait for required CI checks (including Release PR Milestone validation) to pass.
+  3. Merge the PR into `main` via **Merge Commit** (never Squash Merge).
+  4. Merging into `main` automatically triggers **Release from Milestone** (`.github/workflows/release.yml`), which resolves the Milestone from the merged PR, builds and verifies the release assets with that SemVer version, creates immutable tag `vX.Y.Z`, generates release notes from the Milestone's closed Issues, publishes the GitHub Release, and closes the Milestone only after publication succeeds. (Manual `workflow_dispatch` on `main` remains available for retries.)
 
-## Recommended Repository Rulesets
+## Repository Rulesets
 
-Configure 4 GitHub Repository Rulesets to enforce the branching and merge policy consistently across human and AI contributors:
+Four active GitHub Repository Rulesets enforce the branching and merge policy consistently across human and AI contributors:
 
 | Ruleset | Target Pattern | Core Rules |
 | --- | --- | --- |
-| **Protect `main`** | `refs/heads/main` | Block deletion and force push; require **Merge Commit** only (disable Squash); require passing CI checks; only maintainer / Release Workflow bypass. |
-| **Protect `development`** | `refs/heads/development` | Block deletion and force push; require PR + passing CI checks; allow **Squash** (leaf PRs) and **Merge Commit** (branch promotion). |
-| **Protect `milestone/*` & `hotfix/*`** | `refs/heads/milestone/*`, `refs/heads/hotfix/*` | Block force push; require PR + passing CI checks; allow maintainer deletion after merge. |
-| **Protect release tags** | `refs/tags/v*` | Block force-update and deletion; restrict creation to maintainer / Release Workflow. |
+| **Protect `main`** | `refs/heads/main` | Block deletion and force push; require PR with **Merge Commit** only (disable Squash) and passing CI checks; no bypass needed because release automation runs after merge into `main`. |
+| **Protect `development`** | `refs/heads/development` | Block deletion and force push; require PR (**Squash** only) + strict passing CI checks. |
+| **Protect `milestone/*` & `hotfix/*`** | `refs/heads/milestone/*`, `refs/heads/hotfix/*` | Block force push; require PR (`squash` or `merge`) + passing CI checks; allow deletion after merge. |
+| **Protect release tags** | `refs/tags/v*` | Block `update` and `deletion` so published tags remain immutable while `release.yml` can create new `vX.Y.Z` tags using `GITHUB_TOKEN`. |

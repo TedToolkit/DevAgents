@@ -1,22 +1,16 @@
 name: Release from Milestone
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       milestone:
-        description: 'GitHub Milestone title in SemVer format (e.g. v0.1.0)'
-        required: true
-        type: string
-      source_ref:
-        description: 'Source branch to promote into main (normally development or hotfix/vX.Y.Z)'
+        description: 'Optional SemVer Milestone override (e.g. 0.1.0); defaults to the Milestone on the PR merged into main'
         required: false
-        default: 'development'
+        default: ''
         type: string
-      allow_open_issues:
-        description: 'Allow releasing even if the Milestone still has open issues'
-        required: false
-        default: false
-        type: boolean
       close_milestone:
         description: 'Close the Milestone after publishing the GitHub Release'
         required: false
@@ -27,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: devagents-milestone-release
+  group: devagents-release-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -36,17 +30,18 @@ jobs:
     permissions:
       contents: read
       issues: read
+      pull-requests: read
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
       milestone_number: ${{ steps.resolve.outputs.milestone_number }}
       milestone_title: ${{ steps.resolve.outputs.milestone_title }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
-      source_sha: ${{ steps.resolve.outputs.source_sha }}
+      release_sha: ${{ steps.resolve.outputs.release_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Resolve Milestone and SemVer release version
@@ -54,23 +49,28 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GITHUB_REF: ${{ github.ref }}
           INPUT_MILESTONE: ${{ inputs.milestone }}
-          ALLOW_OPEN: ${{ inputs.allow_open_issues }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $sourceSha = (git rev-parse HEAD).Trim()
-          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($sourceSha)) {
-            throw 'Could not resolve source revision.'
+          if ($env:GITHUB_REF -cne 'refs/heads/main') {
+            throw "Release workflow must run against 'refs/heads/main', got '$env:GITHUB_REF'."
+          }
+
+          $releaseSha = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($releaseSha)) {
+            throw 'Could not resolve release revision.'
           }
 
           $argsList = @(
             '-Repository', $env:GITHUB_REPOSITORY,
-            '-Milestone', $env:INPUT_MILESTONE,
-            '-Revision', $sourceSha,
+            '-Revision', $releaseSha,
+            '-TargetBranch', 'main',
+            '-AllowOpenIssues',
             '-AsJson'
           )
-          if ($env:ALLOW_OPEN -eq 'true') {
-            $argsList += '-AllowOpenIssues'
+          if (-not [string]::IsNullOrWhiteSpace($env:INPUT_MILESTONE)) {
+            $argsList += @('-Milestone', $env:INPUT_MILESTONE)
           }
 
           $resolved = & ./build/resolve-release-version.ps1 @argsList | ConvertFrom-Json
@@ -79,7 +79,7 @@ jobs:
           "milestone_number=$($resolved.milestoneNumber)" >> $env:GITHUB_OUTPUT
           "milestone_title=$($resolved.milestoneTitle)" >> $env:GITHUB_OUTPUT
           "prerelease=$($resolved.prerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          "source_sha=$sourceSha" >> $env:GITHUB_OUTPUT
+          "release_sha=$releaseSha" >> $env:GITHUB_OUTPUT
 
   format:
     needs: prepare
@@ -87,7 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.prepare.outputs.source_sha }}
+          ref: ${{ needs.prepare.outputs.release_sha }}
           persist-credentials: false
       - name: Test release version resolution
         shell: pwsh
@@ -127,7 +127,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.prepare.outputs.source_sha }}
+          ref: ${{ needs.prepare.outputs.release_sha }}
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
         if: runner.os == 'Windows'
@@ -185,37 +185,26 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ needs.prepare.outputs.release_sha }}
           fetch-depth: 0
-      - name: Promote source revision to main and create release tag
+      - name: Create annotated release tag on main
         id: tag
         env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 
-          git fetch origin "$SOURCE_SHA"
-          if ! git merge-base --is-ancestor "$SOURCE_SHA" HEAD; then
-            git merge --no-ff -m "chore(release): publish $TAG" "$SOURCE_SHA"
-            git push origin main
-          fi
-
-          release_sha="$(git rev-parse HEAD)"
-          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
-
           existing_tag_sha="$(git rev-list -n 1 "refs/tags/$TAG" 2>/dev/null || true)"
           if [[ -n "$existing_tag_sha" ]]; then
-            if [[ "$existing_tag_sha" != "$release_sha" ]]; then
-              echo "Tag $TAG already exists on $existing_tag_sha instead of $release_sha." >&2
+            if [[ "$existing_tag_sha" != "$RELEASE_SHA" ]]; then
+              echo "Tag $TAG already exists on $existing_tag_sha instead of $RELEASE_SHA." >&2
               exit 1
             fi
           else
-            git tag -a "$TAG" -m "Release $TAG" "$release_sha"
+            git tag -a "$TAG" -m "Release $TAG" "$RELEASE_SHA"
             git push origin "refs/tags/$TAG"
           fi
       - uses: actions/download-artifact@v7
@@ -229,11 +218,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           TAG: ${{ needs.prepare.outputs.tag }}
-          RELEASE_SHA: ${{ steps.tag.outputs.release_sha }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
           MILESTONE_NUMBER: ${{ needs.prepare.outputs.milestone_number }}
           MILESTONE_TITLE: ${{ needs.prepare.outputs.milestone_title }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
-          CLOSE_MILESTONE: ${{ inputs.close_milestone }}
+          CLOSE_MILESTONE: ${{ github.event_name != 'workflow_dispatch' || inputs.close_milestone }}
         run: |
           set -euo pipefail
           win_feed="release/releases.win-x64.json"
