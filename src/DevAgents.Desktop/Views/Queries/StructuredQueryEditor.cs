@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="StructuredQueryEditorController.cs" company="TedToolkit">
+// <copyright file="StructuredQueryEditor.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
@@ -12,44 +12,38 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 
+using CommunityToolkit.Mvvm.Input;
+
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
 
-internal sealed class StructuredQueryEditorController
+internal abstract partial class StructuredQueryEditor : UserControl
 {
-    private readonly UserControl _owner;
-
-    private readonly TextBox _searchBox;
-
-    private readonly ListBox _suggestions;
-
-    private readonly Button _moreFilters;
-
-    private readonly string _optionTemplateKey;
-
     private readonly StructuredQueryEditorAdapter _adapter;
+
+    private TextBox _searchBox = null!;
+
+    private ListBox _suggestions = null!;
+
+    private Button _moreFilters = null!;
 
     private string? _appliedQuery;
 
     private bool _clearingQuery;
 
-    public StructuredQueryEditorController(
-        UserControl owner,
-        TextBox searchBox,
-        ListBox suggestions,
-        Button moreFilters,
-        string optionTemplateKey,
-        StructuredQueryEditorAdapter adapter)
+    protected StructuredQueryEditor(StructuredQueryEditorAdapter adapter)
     {
-        _owner = owner;
+        _adapter = adapter;
+    }
+
+    protected void ConnectEditor(TextBox searchBox, ListBox suggestions, Button moreFilters)
+    {
         _searchBox = searchBox;
         _suggestions = suggestions;
         _moreFilters = moreFilters;
-        _optionTemplateKey = optionTemplateKey;
-        _adapter = adapter;
 
         PopupCoordinator.Register(moreFilters.Flyout);
         PopupCoordinator.RegisterInline(searchBox, suggestions);
@@ -60,11 +54,11 @@ internal sealed class StructuredQueryEditorController
     {
         get
         {
-            return _owner.DataContext as WorkspaceBrowserViewModel;
+            return DataContext as WorkspaceBrowserViewModel;
         }
     }
 
-    public void QueryTextChanged(object? sender, TextChangedEventArgs args)
+    protected void QueryTextChanged(object? sender, TextChangedEventArgs args)
     {
         if (_clearingQuery)
         {
@@ -91,7 +85,7 @@ internal sealed class StructuredQueryEditorController
         });
     }
 
-    public void QueryFocused(object? sender, RoutedEventArgs args)
+    protected void QueryFocused(object? sender, RoutedEventArgs args)
     {
         PopupCoordinator.CloseActive();
         if (_appliedQuery == _searchBox.Text)
@@ -103,7 +97,7 @@ internal sealed class StructuredQueryEditorController
         PopulateSuggestions();
     }
 
-    public void QueryLostFocus(object? sender, RoutedEventArgs args)
+    protected void QueryLostFocus(object? sender, RoutedEventArgs args)
     {
         Dispatcher.UIThread.Post(() =>
         {
@@ -116,17 +110,7 @@ internal sealed class StructuredQueryEditorController
         }, DispatcherPriority.Background);
     }
 
-    public void ChooseSuggestion(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not Button { DataContext: QuerySuggestion suggestion, })
-        {
-            return;
-        }
-
-        ApplySuggestion(suggestion);
-    }
-
-    public void OpenFilter(object? sender, RoutedEventArgs args)
+    protected void OpenFilter(object? sender, RoutedEventArgs args)
     {
         if (Model is not { } model || sender is not Button { Tag: string qualifier, } button)
         {
@@ -136,7 +120,7 @@ internal sealed class StructuredQueryEditorController
         OpenFilterFor(button, qualifier, model);
     }
 
-    public void OpenMoreFilter(object? sender, RoutedEventArgs args)
+    protected void OpenMoreFilter(object? sender, RoutedEventArgs args)
     {
         if (Model is not { } model || sender is not MenuItem { Tag: string qualifier, })
         {
@@ -145,7 +129,7 @@ internal sealed class StructuredQueryEditorController
 
         Dispatcher.UIThread.Post(() =>
         {
-            if (!ReferenceEquals(_owner.DataContext, model))
+            if (!ReferenceEquals(DataContext, model))
             {
                 return;
             }
@@ -154,9 +138,10 @@ internal sealed class StructuredQueryEditorController
         }, DispatcherPriority.Background);
     }
 
-    public void RemoveFilter(object? sender, RoutedEventArgs args)
+    [RelayCommand]
+    private void RemoveFilter(QueryChip chip)
     {
-        if (Model is not { } model || sender is not Button { DataContext: QueryChip chip, })
+        if (Model is not { } model)
         {
             return;
         }
@@ -164,7 +149,7 @@ internal sealed class StructuredQueryEditorController
         _adapter.RemoveChip(model, chip);
     }
 
-    public void ClearQuery(object? sender, RoutedEventArgs args)
+    protected void ClearQuery(object? sender, RoutedEventArgs args)
     {
         if (Model is not { } model)
         {
@@ -256,6 +241,7 @@ internal sealed class StructuredQueryEditorController
         args.Handled = true;
     }
 
+    [RelayCommand]
     private void ApplySuggestion(QuerySuggestion suggestion)
     {
         if (Model is not { } model)
@@ -305,7 +291,7 @@ internal sealed class StructuredQueryEditorController
         var list = new ListBox()
         {
             ItemsSource = options,
-            ItemTemplate = (IDataTemplate)_owner.Resources[_optionTemplateKey]!,
+            ItemTemplate = (IDataTemplate)this.FindResource("FilterOptionTemplate")!,
             MaxHeight = 250,
         };
         list.Classes.Add("issueFilterOptions");

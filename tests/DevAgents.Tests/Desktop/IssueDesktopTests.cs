@@ -703,11 +703,15 @@ internal sealed class IssueDesktopTests
                     .Any(item => item.Option.Value == "issue-author")).IsTrue();
                 var completion = suggestions.GetVisualDescendants().OfType<Button>()
                     .Single(button => button.DataContext is QuerySuggestion { Option.Value: "issue-author", });
-                completion.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                completion.Command!.Execute(completion.CommandParameter);
                 await Assert.That(model.Browser.Search).IsEqualTo("author:issue-author ");
                 await Assert.That(model.Browser.IssueQueryChips.Count).IsEqualTo(1);
                 await Assert.That(queryInput.Text).IsNullOrEmpty();
                 await Assert.That(suggestions.IsVisible).IsFalse();
+                Dispatcher.UIThread.RunJobs();
+                var chip = view.GetVisualDescendants().OfType<Button>().Single(button => button.DataContext is QueryChip);
+                chip.Command!.Execute(chip.CommandParameter);
+                await Assert.That(model.Browser.IssueQueryChips).IsEmpty();
                 model.Browser.Search = "nonexistent-query";
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.VisibleIssues).IsEmpty();

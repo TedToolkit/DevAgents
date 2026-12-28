@@ -1,0 +1,42 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:services="using:DevAgents.Desktop.Services"
+                    xmlns:icons="using:Material.Icons.Avalonia"
+                    xmlns:views="using:DevAgents.Desktop.Views">
+    <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
+    <DataTemplate x:Key="FilterOptionTemplate" x:DataType="services:QueryOption">
+        <StackPanel Orientation="Horizontal" Spacing="7" Margin="2,0">
+            <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center"
+                    IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
+            <TextBlock Text="{Binding DisplayValue}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Tooltip}" services:TrimmedTextTooltip.Enabled="{Binding !HasAdditionalTooltip}" />
+        </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="QueryChipTemplate" x:DataType="services:QueryChip">
+        <Button Classes="queryChip" Margin="0,0,5,0"
+                Command="{Binding RemoveFilterCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:StructuredQueryEditor}}" CommandParameter="{Binding}"
+                ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="3">
+                <TextBlock Text="{Binding Prefix}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
+                <Border Grid.Column="1" Width="9" Height="9" CornerRadius="3" VerticalAlignment="Center"
+                        IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}" />
+                <TextBlock Grid.Column="2" Text="{Binding DisplayValue}" ToolTip.Tip="{Binding Tooltip}" TextTrimming="CharacterEllipsis"
+                           FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <icons:MaterialIcon Grid.Column="3" Kind="Close" Width="12" Height="12" />
+            </Grid>
+        </Button>
+    </DataTemplate>
+    <DataTemplate x:Key="QuerySuggestionTemplate" x:DataType="services:QuerySuggestion">
+        <Button Classes="nav" Command="{Binding ApplySuggestionCommand, RelativeSource={RelativeSource FindAncestor, AncestorType=views:StructuredQueryEditor}}" CommandParameter="{Binding}" Padding="4,1" MinHeight="24">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="{Binding Option.Prefix}" Foreground="{DynamicResource LinkBrush}" FontWeight="SemiBold" />
+                <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center"
+                        IsVisible="{Binding Option.Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        Background="{Binding Option.Color, Converter={StaticResource IssueLabelBrush}}" />
+                <TextBlock Text="{Binding Option.SuggestionValue}" />
+            </StackPanel>
+        </Button>
+    </DataTemplate>
+</ResourceDictionary>

@@ -56,10 +56,12 @@ internal sealed class ReviewDesktopTests
                 await Assert.That(browser.VisibleObservedReviews.Single().PullRequest.Number).IsEqualTo(11);
 
                 var editor = view.GetVisualDescendants().OfType<ReviewQueryEditor>().Single();
-                var chip = editor.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("queryChip"));
+                var chip = editor.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.IsVisible && button.Classes.Contains("queryChip"));
                 await Assert.That(((QueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
 
-                browser.ClearReviewQuery();
+                chip.Command!.Execute(chip.CommandParameter);
+                await Assert.That(browser.ReviewQueryChips).IsEmpty();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(2);

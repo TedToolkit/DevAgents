@@ -26,6 +26,8 @@ internal sealed class QueryFlowPanel : Panel
 
     private const double GAP = 4;
 
+    private readonly List<Control> _generatedChips = [];
+
     public IReadOnlyList<QueryChip>? Chips
     {
         get
@@ -60,23 +62,24 @@ internal sealed class QueryFlowPanel : Panel
             return;
         }
 
-        foreach (var child in Children.Where(child => child is not TextBox).ToArray())
+        foreach (var child in _generatedChips)
         {
             Children.Remove(child);
         }
 
+        _generatedChips.Clear();
         if (ChipTemplate is not { } template)
         {
             return;
         }
 
-        var index = 0;
         foreach (var chip in Chips ?? [])
         {
             if (template.Build(chip) is { } control)
             {
                 control.DataContext = chip;
-                Children.Insert(index++, control);
+                Children.Insert(_generatedChips.Count, control);
+                _generatedChips.Add(control);
             }
         }
     }

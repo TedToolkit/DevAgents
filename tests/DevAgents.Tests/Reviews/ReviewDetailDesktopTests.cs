@@ -80,6 +80,16 @@ internal sealed class ReviewDetailDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(1);
 
+                browser.ReviewSearch = "author:someone ";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.ReviewQueryChips.Count).IsEqualTo(1);
+                var statusChip = queryEditor.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Command == browser.ClearReviewStatusFilterCommand);
+                await Assert.That(statusChip.IsVisible).IsTrue();
+                statusChip.Command!.Execute(null);
+                await Assert.That(browser.HasReviewStatusFilter).IsFalse();
+                await Assert.That(browser.ReviewQueryChips.Count).IsEqualTo(1);
+                browser.ReviewSearch = "";
                 browser.ShowAllReviewStatusesCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(1);
