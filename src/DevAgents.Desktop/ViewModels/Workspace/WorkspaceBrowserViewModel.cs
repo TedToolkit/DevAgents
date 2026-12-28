@@ -1547,7 +1547,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                     ClearManagedIssueData();
                 }
 
-                if (_activeProjectPage?.Reviews.Value is null)
+                if (!_openingDirectReview && _activeProjectPage?.Reviews.Value is null && (projectIdentityChanged || !IsReviewDetailOpen))
                 {
                     ClearReviewData();
                 }

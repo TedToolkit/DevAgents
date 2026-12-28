@@ -31,6 +31,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private bool _updatingReviewQuery;
 
+    private bool _openingDirectReview;
+
     private long _reviewFilterGeneration;
 
     private Task _reviewFilterWork = Task.CompletedTask;
@@ -601,7 +603,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         if (_managedIssueService is null || SelectedProject is not { } selected || _activeProjectPage is not { } page)
         {
-            ClearReviewData();
+            if (!_openingDirectReview)
+            {
+                ClearReviewData();
+            }
+
             return Task.CompletedTask;
         }
 

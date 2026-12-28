@@ -74,7 +74,27 @@ internal sealed class ReviewDetailDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(1);
 
-                await browser.OpenScopeReviewAsync(browser.VisibleObservedReviews.Single()).ConfigureAwait(true);
+                var overviewStates = new List<bool>();
+                var reviewDetailStates = new List<bool>();
+                browser.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(WorkspaceBrowserViewModel.ShowProjectOverview))
+                    {
+                        overviewStates.Add(browser.ShowProjectOverview);
+                    }
+                    else if (args.PropertyName == nameof(WorkspaceBrowserViewModel.IsReviewDetailOpen))
+                    {
+                        reviewDetailStates.Add(browser.IsReviewDetailOpen);
+                    }
+                };
+
+                var openTask = browser.OpenScopeReviewAsync(browser.VisibleObservedReviews.Single());
+                await Assert.That(browser.IsReviewDetailOpen).IsTrue();
+                await Assert.That(browser.ShowProjectOverview).IsFalse();
+                await openTask.ConfigureAwait(true);
+
+                await Assert.That(reviewDetailStates).DoesNotContain(false);
+                await Assert.That(overviewStates).DoesNotContain(true);
                 await Task.Delay(50).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
