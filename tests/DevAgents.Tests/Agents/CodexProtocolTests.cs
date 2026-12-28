@@ -234,16 +234,20 @@ internal sealed class CodexProtocolTests
 
     /// <summary>Preserves MCP tool call evidence from item/completed notifications and tolerates same-account routing updates.</summary>
     [Test]
-    public async Task SummaryTurnViewAndRoutingReadyAccountUpdateStillCompleteAsync()
+    [Arguments("summary-and-routing-ready")]
+    [Arguments("summary-late-tool")]
+    public async Task SummaryTurnViewAndRoutingReadyAccountUpdateStillCompleteAsync(string scenario)
     {
-        using var fixture = new CodexProtocolFixture("summary-and-routing-ready");
+        using var fixture = new CodexProtocolFixture(scenario);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
-        await Assert.That(result.ToolCalls.Any(
-            call => call.Server == "passenger" && call.Tool == "workspace" && call.Status == AgentRunStatus.Completed)).IsTrue();
+        await Assert.That(result.ToolCalls.Count).IsEqualTo(1);
+        await Assert.That(result.ToolCalls[0].Server).IsEqualTo("passenger");
+        await Assert.That(result.ToolCalls[0].Tool).IsEqualTo("workspace");
+        await Assert.That(result.ToolCalls[0].Status).IsEqualTo(AgentRunStatus.Completed);
     }
 
     /// <summary>Downgrading authentication mode mid-turn interrupts execution.</summary>
