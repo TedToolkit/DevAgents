@@ -6,8 +6,6 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
-using System.Diagnostics;
-using System.Globalization;
 
 using Avalonia.Media;
 
@@ -54,13 +52,7 @@ internal sealed partial class ReviewDetailViewModel
     {
         get
         {
-            if (DiffFiles.Count == 0)
-            {
-                return "";
-            }
-
-            var viewed = DiffFiles.Count(f => f.IsViewed);
-            return string.Create(CultureInfo.InvariantCulture, $"{viewed} / {DiffFiles.Count} {Localization.Tasks.DeliveryViewed}");
+            return CodeDiffNavigationHelper.FormatViewedProgress(DiffFiles);
         }
     }
 
@@ -108,12 +100,7 @@ internal sealed partial class ReviewDetailViewModel
     [RelayCommand]
     private static void OpenLocalDiffFile(TaskDeliveryDiffFileItem? item)
     {
-        if (item?.CanOpenLocalFile != true || string.IsNullOrWhiteSpace(item.LocalFilePath))
-        {
-            return;
-        }
-
-        using var process = Process.Start(new ProcessStartInfo(item.LocalFilePath) { UseShellExecute = true, });
+        CodeDiffNavigationHelper.OpenLocalFile(item);
     }
 
     [RelayCommand]
@@ -188,8 +175,7 @@ internal sealed partial class ReviewDetailViewModel
             DiffFilterText = "";
         }
 
-        var target = DiffFiles.FirstOrDefault(f => string.Equals(f.Path, filePath, StringComparison.Ordinal))
-            ?? DiffFiles.FirstOrDefault(f => string.Equals(f.Path, filePath, StringComparison.OrdinalIgnoreCase));
+        var target = CodeDiffNavigationHelper.FindFileByPath(DiffFiles, filePath);
         if (target is null)
         {
             return;
@@ -258,10 +244,9 @@ internal sealed partial class ReviewDetailViewModel
         DiffUnavailableReason = "";
         var totalIns = snapshot.Files.Sum(f => f.Insertions);
         var totalDel = snapshot.Files.Sum(f => f.Deletions);
-        TotalInsertionsText = string.Create(CultureInfo.InvariantCulture, $"+{totalIns}");
-        TotalDeletionsText = string.Create(CultureInfo.InvariantCulture, $"-{totalDel}");
-        DiffSummaryFilesText = string.Create(CultureInfo.InvariantCulture,
-            $"{snapshot.Files.Count} {Localization.Tasks.DeliveryFilesChanged}");
+        TotalInsertionsText = CodeDiffNavigationHelper.FormatSignedCount('+', totalIns);
+        TotalDeletionsText = CodeDiffNavigationHelper.FormatSignedCount('-', totalDel);
+        DiffSummaryFilesText = CodeDiffNavigationHelper.FormatSummaryFiles(snapshot.Files.Count);
 
         var checkoutRoot = _project?.Registration.CheckoutPath;
         var items = new List<TaskDeliveryDiffFileItem>(snapshot.Files.Count);
@@ -400,10 +385,7 @@ internal sealed partial class ReviewDetailViewModel
 
     private void ApplyDiffFilter()
     {
-        var query = DiffFilterText.Trim();
-        var matching = string.IsNullOrEmpty(query)
-            ? DiffFiles
-            : DiffFiles.Where(f => f.Path.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var matching = CodeDiffNavigationHelper.FilterFiles(DiffFiles, DiffFilterText, matchDisplayPath: false);
 
         WorkspaceNavigationBuilder.Reconcile(FilteredDiffFiles, matching);
         RebuildFileTree();
@@ -412,40 +394,24 @@ internal sealed partial class ReviewDetailViewModel
 
     private void RebuildFileTree()
     {
-        var tree = CodeDiffFileTreeBuilder.Build(FilteredDiffFiles);
-        WorkspaceNavigationBuilder.Reconcile(FileTreeItems, tree);
+        CodeDiffNavigationHelper.RebuildTree(FileTreeItems, FilteredDiffFiles);
     }
 
     private void EnsureSelectedDiffFile(IReadOnlyList<TaskDeliveryDiffFileItem> matching)
     {
-        if (matching.Count == 0)
-        {
-            SelectedDiffFile = null;
-            SelectedTreeFilePath = null;
-            return;
-        }
-
-        if (SelectedDiffFile is not null && matching.Contains(SelectedDiffFile))
-        {
-            return;
-        }
-
-        SelectedDiffFile = matching[0];
-        SelectedTreeFilePath = matching[0].Path;
+        var target = CodeDiffNavigationHelper.ResolveSelection(matching, SelectedDiffFile);
+        SelectedDiffFile = target;
+        SelectedTreeFilePath = target?.Path;
     }
 
     private void StepSelectedDiffFile(int delta)
     {
-        if (FilteredDiffFiles.Count == 0)
+        var target = CodeDiffNavigationHelper.StepSelection(FilteredDiffFiles, SelectedDiffFile, delta);
+        if (target is null)
         {
             return;
         }
 
-        var index = SelectedDiffFile is null ? -1 : FilteredDiffFiles.IndexOf(SelectedDiffFile);
-        var nextIndex = index < 0
-            ? 0
-            : Math.Clamp(index + delta, 0, FilteredDiffFiles.Count - 1);
-        var target = FilteredDiffFiles[nextIndex];
         SelectedDiffFile = target;
         SelectedTreeFilePath = target.Path;
     }

@@ -11,8 +11,10 @@ using System.Windows.Input;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
@@ -110,6 +112,22 @@ internal sealed partial class CodeDiffViewer : UserControl
 
     public static readonly StyledProperty<ICommand?> OpenRemoteFileCommandProperty =
         AvaloniaProperty.Register<CodeDiffViewer, ICommand?>(nameof(OpenRemoteFileCommand));
+
+    public static readonly StyledProperty<bool> IsWordWrapEnabledProperty =
+        AvaloniaProperty.Register<CodeDiffViewer, bool>(
+            nameof(IsWordWrapEnabled),
+            defaultValue: false,
+            defaultBindingMode: BindingMode.TwoWay);
+
+    public static readonly DirectProperty<CodeDiffViewer, TextWrapping> CodeLineTextWrappingProperty =
+        AvaloniaProperty.RegisterDirect<CodeDiffViewer, TextWrapping>(
+            nameof(CodeLineTextWrapping),
+            o => o.CodeLineTextWrapping);
+
+    public static readonly DirectProperty<CodeDiffViewer, ScrollBarVisibility> DiffHorizontalScrollBarVisibilityProperty =
+        AvaloniaProperty.RegisterDirect<CodeDiffViewer, ScrollBarVisibility>(
+            nameof(DiffHorizontalScrollBarVisibility),
+            o => o.DiffHorizontalScrollBarVisibility);
 
     private bool _syncingTreeSelection;
 
@@ -456,6 +474,35 @@ internal sealed partial class CodeDiffViewer : UserControl
         }
     }
 
+    public bool IsWordWrapEnabled
+    {
+        get
+        {
+            return GetValue(IsWordWrapEnabledProperty);
+        }
+
+        set
+        {
+            SetValue(IsWordWrapEnabledProperty, value);
+        }
+    }
+
+    public TextWrapping CodeLineTextWrapping
+    {
+        get
+        {
+            return IsWordWrapEnabled ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        }
+    }
+
+    public ScrollBarVisibility DiffHorizontalScrollBarVisibility
+    {
+        get
+        {
+            return IsWordWrapEnabled ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        }
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -468,6 +515,13 @@ internal sealed partial class CodeDiffViewer : UserControl
         else if (change.Property == ViewedProgressTextProperty)
         {
             RaisePropertyChanged(HasViewedProgressProperty, !HasViewedProgress, HasViewedProgress);
+        }
+        else if (change.Property == IsWordWrapEnabledProperty)
+        {
+            var prevWrap = change.OldValue is true ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            var prevScroll = change.OldValue is true ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            RaisePropertyChanged(CodeLineTextWrappingProperty, prevWrap, CodeLineTextWrapping);
+            RaisePropertyChanged(DiffHorizontalScrollBarVisibilityProperty, prevScroll, DiffHorizontalScrollBarVisibility);
         }
         else if (change.Property == SelectedFileProperty)
         {
@@ -529,6 +583,11 @@ internal sealed partial class CodeDiffViewer : UserControl
         }
 
         command.Execute(fileNode);
+    }
+
+    private void OnToggleWordWrapClick(object? sender, RoutedEventArgs args)
+    {
+        IsWordWrapEnabled = !IsWordWrapEnabled;
     }
 
     private void OnNonSelectableListSelectionChanged(object? sender, SelectionChangedEventArgs args)

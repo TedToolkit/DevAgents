@@ -99,6 +99,13 @@
                     <Border Classes="metaBadge" Padding="7,2" IsVisible="{Binding #RootControl.HasViewedProgress}">
                         <TextBlock Text="{Binding #RootControl.ViewedProgressText}" FontSize="11.5" Classes="muted" />
                     </Border>
+
+                    <StackPanel x:Name="LoadingDiffIndicator" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                IsVisible="{Binding #RootControl.IsLoading}">
+                        <suki:CircleProgressBar Width="14" Height="14" StrokeWidth="2" IsIndeterminate="{Binding #RootControl.IsLoading}" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" FontSize="12" Classes="muted"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
                 </WrapPanel>
 
                 <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center"
@@ -118,11 +125,6 @@
                              PlaceholderText="{DynamicResource Loc.Tasks.DeliveryDiffFilterPlaceholder}" />
                 </WrapPanel>
             </Grid>
-
-            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding #RootControl.IsLoading}">
-                <suki:CircleProgressBar Width="15" Height="15" StrokeWidth="2" IsIndeterminate="{Binding #RootControl.IsLoading}" />
-                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" VerticalAlignment="Center" />
-            </StackPanel>
 
             <StackPanel Spacing="6" IsVisible="{Binding #RootControl.HasUnavailableReason}">
                 <TextBlock Text="{Binding #RootControl.UnavailableReason}" Classes="muted" TextWrapping="Wrap" />
@@ -240,22 +242,24 @@
                     <!-- Selected File Header -->
                     <Border Grid.Row="0" Classes="diffFileHeader">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <WrapPanel ItemSpacing="8" LineSpacing="3" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                    <Border Padding="5,1" CornerRadius="4" Background="{DynamicResource SurfaceBadgeBrush}">
+                            <Grid RowDefinitions="Auto,Auto" RowSpacing="4" VerticalAlignment="Center">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                    <Border Padding="5,1" CornerRadius="4" Background="{DynamicResource SurfaceBadgeBrush}"
+                                            VerticalAlignment="Top" Margin="0,1,0,0">
                                         <TextBlock Text="{Binding #RootControl.SelectedFile.StatusBadge, FallbackValue=''}"
                                                    Foreground="{Binding #RootControl.SelectedFile.StatusBrush, FallbackValue={x:Static Brushes.Gray}}"
                                                    FontWeight="Bold" FontFamily="Cascadia Mono, Consolas, monospace"
                                                    FontSize="11" ToolTip.Tip="{Binding #RootControl.SelectedFile.StatusLabel}" />
                                     </Border>
-                                    <TextBlock Text="{Binding #RootControl.SelectedFile.DisplayPath, FallbackValue=''}"
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding #RootControl.SelectedFile.DisplayPath, FallbackValue=''}"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                FontFamily="Cascadia Mono, Consolas, monospace"
-                                               FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"
+                                               FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"
                                                ToolTip.Tip="{Binding #RootControl.SelectedFile.DisplayPath}" VerticalAlignment="Center" />
-                                </StackPanel>
+                                </Grid>
 
-                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
                                             ToolTip.Tip="{Binding #RootControl.SelectedFile.StatsText}">
                                     <TextBlock Text="{Binding #RootControl.SelectedFile.InsertionsText, FallbackValue=''}"
                                                Foreground="{DynamicResource StatusSuccessBrush}"
@@ -280,9 +284,9 @@
                                                 Background="{Binding #RootControl.SelectedFile.DiffStatBlock4, FallbackValue={x:Static Brushes.Transparent}}" />
                                     </StackPanel>
                                 </StackPanel>
-                            </WrapPanel>
+                            </Grid>
 
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
                                 <Border CornerRadius="8" Padding="6,2"
                                         Background="{DynamicResource StatusWarningBrush}"
                                         IsVisible="{Binding #RootControl.SelectedFile.HasFindingBadge, FallbackValue=False}">
@@ -295,6 +299,13 @@
                                     <TextBlock Text="{Binding #RootControl.SelectedFile.OpenThreadCount, FallbackValue=0, StringFormat='{}{0} thread'}"
                                                FontSize="10.5" FontWeight="SemiBold" Foreground="White" />
                                 </Border>
+
+                                <Button x:Name="ToggleWordWrapButton" Classes="breadcrumb"
+                                        Classes.selected="{Binding #RootControl.IsWordWrapEnabled}"
+                                        Padding="5,3" Click="OnToggleWordWrapClick"
+                                        ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryWrapLines}">
+                                    <icons:MaterialIcon Kind="Wrap" Width="14" Height="14" />
+                                </Button>
 
                                 <CheckBox IsChecked="{Binding #RootControl.SelectedFile.IsViewed, Mode=TwoWay}"
                                           Content="{DynamicResource Loc.Tasks.DeliveryViewed}"
@@ -347,7 +358,7 @@
                              IsVisible="{Binding #RootControl.SelectedFile.HasLines, FallbackValue=False}"
                              AutoScrollToSelectedItem="False"
                              SelectionChanged="OnNonSelectableListSelectionChanged"
-                             ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="{Binding #RootControl.DiffHorizontalScrollBarVisibility}"
                              ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="models:TaskDeliveryDiffLineItem">
@@ -375,7 +386,8 @@
                                             <TextBlock Grid.Column="3" Text="{Binding CodeText}"
                                                        Foreground="{Binding ForegroundBrush}"
                                                        FontFamily="Cascadia Mono, Consolas, monospace"
-                                                       FontSize="12" Padding="4,1" TextWrapping="NoWrap" />
+                                                       FontSize="12" Padding="4,1"
+                                                       TextWrapping="{Binding #RootControl.CodeLineTextWrapping}" />
                                         </Grid>
                                     </Border>
 

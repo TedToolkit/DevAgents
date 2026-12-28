@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
-using System.Globalization;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -83,13 +82,7 @@ internal sealed partial class TaskDeliveryViewModel
     {
         get
         {
-            if (DiffFiles.Count == 0)
-            {
-                return "";
-            }
-
-            var viewed = DiffFiles.Count(f => f.IsViewed);
-            return string.Create(CultureInfo.InvariantCulture, $"{viewed} / {DiffFiles.Count} {Localization.Tasks.DeliveryViewed}");
+            return CodeDiffNavigationHelper.FormatViewedProgress(DiffFiles);
         }
     }
 
@@ -139,9 +132,7 @@ internal sealed partial class TaskDeliveryViewModel
             DiffFilterText = "";
         }
 
-        var target = treeItem.File
-            ?? DiffFiles.FirstOrDefault(f => string.Equals(f.Path, treeItem.FullPath, StringComparison.Ordinal))
-            ?? DiffFiles.FirstOrDefault(f => string.Equals(f.Path, treeItem.FullPath, StringComparison.OrdinalIgnoreCase));
+        var target = treeItem.File ?? CodeDiffNavigationHelper.FindFileByPath(DiffFiles, treeItem.FullPath);
         SelectFile(target);
     }
 
@@ -266,10 +257,9 @@ internal sealed partial class TaskDeliveryViewModel
             }).ToArray();
 
             DiffFiles = items;
-            TotalInsertionsText = string.Create(CultureInfo.InvariantCulture, $"+{summary.TotalInsertions}");
-            TotalDeletionsText = string.Create(CultureInfo.InvariantCulture, $"-{summary.TotalDeletions}");
-            DiffSummaryFilesText = string.Create(CultureInfo.InvariantCulture,
-                $"{items.Length} {Localization.Tasks.DeliveryFilesChanged}");
+            TotalInsertionsText = CodeDiffNavigationHelper.FormatSignedCount('+', summary.TotalInsertions);
+            TotalDeletionsText = CodeDiffNavigationHelper.FormatSignedCount('-', summary.TotalDeletions);
+            DiffSummaryFilesText = CodeDiffNavigationHelper.FormatSummaryFiles(items.Length);
             if (!HasSummaryDiffStat && items.Length > 0)
             {
                 BindSummaryDiffStats(items.Length, summary.TotalInsertions, summary.TotalDeletions);
@@ -395,39 +385,23 @@ internal sealed partial class TaskDeliveryViewModel
 
     private void RebuildFileTree(IReadOnlyList<TaskDeliveryDiffFileItem>? sourceFiles = null)
     {
-        var files = sourceFiles ?? GetMatchingDiffFiles(DiffFiles);
-        var tree = CodeDiffFileTreeBuilder.Build(files);
-        WorkspaceNavigationBuilder.Reconcile(FileTreeItems, tree);
+        CodeDiffNavigationHelper.RebuildTree(FileTreeItems, sourceFiles ?? GetMatchingDiffFiles(DiffFiles));
     }
 
     private void EnsureSelectedDiffFile(IReadOnlyList<TaskDeliveryDiffFileItem> matching)
     {
-        if (matching.Count == 0)
-        {
-            SelectFile(null);
-            return;
-        }
-
-        if (SelectedDiffFile is not null && matching.Contains(SelectedDiffFile))
-        {
-            return;
-        }
-
-        SelectFile(matching[0]);
+        SelectFile(CodeDiffNavigationHelper.ResolveSelection(matching, SelectedDiffFile));
     }
 
     private void StepSelectedDiffFile(int delta)
     {
-        if (FilteredDiffFiles.Count == 0)
+        var target = CodeDiffNavigationHelper.StepSelection(FilteredDiffFiles, SelectedDiffFile, delta);
+        if (target is null)
         {
             return;
         }
 
-        var index = SelectedDiffFile is null ? -1 : FilteredDiffFiles.IndexOf(SelectedDiffFile);
-        var nextIndex = index < 0
-            ? 0
-            : Math.Clamp(index + delta, 0, FilteredDiffFiles.Count - 1);
-        SelectFile(FilteredDiffFiles[nextIndex]);
+        SelectFile(target);
     }
 
     private void SelectFile(TaskDeliveryDiffFileItem? target)
@@ -481,13 +455,7 @@ internal sealed partial class TaskDeliveryViewModel
 
     private IReadOnlyList<TaskDeliveryDiffFileItem> GetMatchingDiffFiles(IReadOnlyList<TaskDeliveryDiffFileItem> items)
     {
-        if (string.IsNullOrWhiteSpace(DiffFilterText))
-        {
-            return items;
-        }
-
-        var filter = DiffFilterText.Trim();
-        return items.Where(f => f.DisplayPath.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return CodeDiffNavigationHelper.FilterFiles(items, DiffFilterText, matchDisplayPath: true);
     }
 
     private void CancelDiffLoading()
