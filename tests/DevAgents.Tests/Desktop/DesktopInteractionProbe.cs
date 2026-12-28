@@ -14,9 +14,11 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Tasks;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Controls;
@@ -25,6 +27,8 @@ using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Tasks;
+
+using Microsoft.Extensions.Options;
 
 using TUnit.Core.Executors;
 
@@ -69,8 +73,11 @@ internal sealed class DesktopInteractionProbe
         var admitted = new TaskPreparationService(fixture.Service, store, provider.CreateWorkflow(runtime), TimeProvider.System);
         var tasks = new SampleTaskService(fixture.Service, admitted, previews, TimeProvider.System);
         var chat = new DesktopChatFixture();
+
+        // Replay the poll explicitly. The default five-second timer can race a scroll in a slower build.
+        var options = Options.Create(new WorkspaceServiceOptions() { ChatRefreshInterval = TimeSpan.FromHours(1), });
         var start = Stopwatch.GetTimestamp();
-        using var model = new WorkspaceViewModel(chat, runtime, fixture.Service, appearance, tasks);
+        using var model = new WorkspaceViewModel(chat, runtime, fixture.Service, appearance, tasks, workspaceOptions: options);
         var modelReady = Stopwatch.GetTimestamp();
         using var lifetime = new ClassicDesktopStyleApplicationLifetime() { ShutdownMode = ShutdownMode.OnExplicitShutdown, };
         AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
@@ -342,6 +349,17 @@ internal sealed class DesktopInteractionProbe
         var scroll = view.FindControl<ScrollViewer>("IssuesScrollViewer")!;
         await recorder.MeasureAsync("issue-scroll", scroll.ScrollToEnd, () => scroll.Offset.Y > 0, scroll).ConfigureAwait(true);
         await recorder.MeasureAsync("issue-top", scroll.ScrollToHome, () => scroll.Offset.Y == 0, scroll).ConfigureAwait(true);
+        Button Assignee()
+        {
+            return view.GetVisualDescendants().OfType<Button>().First(item =>
+                item.Tag is "assignee" && item.Classes.Contains("issueMetadata") && item.IsEffectivelyVisible);
+        }
+
+        var query = browser.Search;
+        await recorder.MeasureAsync("issue-assignee", () => Invoke(Assignee()),
+            () => browser.Search != query && browser.VisibleIssues.Count == 80).ConfigureAwait(true);
+        await recorder.MeasureAsync("issue-assignee-clear", () => Invoke(Assignee()),
+            () => browser.Search == query).ConfigureAwait(true);
         var selection = view.GetVisualDescendants().OfType<CheckBox>().First(box =>
             box.Name == "IssueSelectionCheckBox" && box.IsEffectivelyEnabled);
         await recorder.MeasureAsync("issue-select", () => Invoke(selection),
@@ -388,6 +406,16 @@ internal sealed class DesktopInteractionProbe
                     () => browser.VisibleObservedReviews.Count == 1, search).ConfigureAwait(true);
                 await recorder.MeasureAsync("review-clear", () => Enter(search, ""),
                     () => browser.VisibleObservedReviews.Count == 40, search).ConfigureAwait(true);
+                Button Branch()
+                {
+                    return view.GetVisualDescendants().OfType<Button>().First(item => item.Name == "ReviewRowBranchButton");
+                }
+
+                var prior = browser.ReviewSearch;
+                await recorder.MeasureAsync("review-branch", () => Invoke(Branch()),
+                    () => browser.ReviewSearch != prior && browser.VisibleObservedReviews.Count == 40).ConfigureAwait(true);
+                await recorder.MeasureAsync("review-branch-clear", () => Invoke(Branch()),
+                    () => browser.ReviewSearch == prior).ConfigureAwait(true);
                 await DiagramAsync(editor.FindControl<Button>("ReviewStatusFlowButton")!, "review-flow", recorder).ConfigureAwait(true);
                 var review = view.GetVisualDescendants().OfType<Button>().First(button => button.Name == "ReviewTitleButton");
                 await recorder.MeasureAsync("review-detail", () => Invoke(review), () => browser.IsReviewDetailOpen).ConfigureAwait(true);
@@ -510,7 +538,12 @@ internal sealed class DesktopInteractionProbe
         }
 
         var scroll = window.FindControl<ScrollViewer>("ChatPanelScroll")!;
-        await Task.Delay(50).ConfigureAwait(true);
+        Task? poll = null;
+        await recorder.MeasureAsync("chat-poll", () => poll = model.RefreshChatCommand.ExecuteAsync(null),
+            () => poll!.IsCompletedSuccessfully && model.VisibleChatMessages[^1].Text == history[^1].Text).ConfigureAwait(true);
+        await Dispatcher.UIThread.InvokeAsync(scroll.ScrollToEnd, DispatcherPriority.ApplicationIdle);
+        await NativeInteractionRecorder.UntilAsync(() => scroll.Offset.Y > 0, "chat scroll origin").ConfigureAwait(true);
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.ApplicationIdle);
         await recorder.MeasureAsync("chat-scroll", scroll.ScrollToHome, () => scroll.Offset.Y == 0, scroll).ConfigureAwait(true);
         await recorder.MeasureAsync("chat-bottom", scroll.ScrollToEnd, () => scroll.Offset.Y > 0, scroll).ConfigureAwait(true);
         if (recorder.Iteration == 1)
