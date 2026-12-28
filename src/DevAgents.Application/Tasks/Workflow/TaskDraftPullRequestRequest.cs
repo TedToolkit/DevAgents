@@ -5,14 +5,10 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using DevAgents.Application.Contracts.Dtos;
-
 namespace DevAgents.Application.Tasks;
 
 public sealed record TaskDraftPullRequestRequest(
-    RepositoryIdentity Project,
-    string BranchName,
-    string TargetBranch,
+    TaskPullRequestIdentity Identity,
     string Title,
     string Body,
     int? ExistingPullRequestNumber = null,
