@@ -7,6 +7,7 @@
     <PackageReference Include="KeySharp" />
     <PackageReference Include="NGitLab" />
     <PackageReference Include="Octokit" />
+    <PackageReference Include="System.Speech" />
     <PackageReference Include="TedToolkit.DependencyInjection" />
     <PackageReference Include="Velopack" />
     <ProjectReference Include="../DevAgents.Application/DevAgents.Application.csproj" />
