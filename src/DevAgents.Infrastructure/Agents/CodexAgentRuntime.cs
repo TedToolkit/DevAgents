@@ -194,10 +194,55 @@ public sealed class CodexAgentRuntime(
         return RunCoreAsync(request, progress, writable: true, cancellationToken);
     }
 
+    public Task<bool> IsSessionArchivedAsync(
+        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(IsSessionArchivedInHome(sessionId, profileDirectory));
+    }
+
+    internal static bool IsSessionArchivedInHome(string sessionId, string? profileDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return false;
+        }
+
+        var trimmed = sessionId.Trim();
+        if (trimmed.IndexOfAny(['/', '\\', '*', '?',]) >= 0)
+        {
+            return false;
+        }
+
+        var codexHome = !string.IsNullOrWhiteSpace(profileDirectory)
+            ? profileDirectory
+            : Environment.GetEnvironmentVariable("CODEX_HOME");
+        if (string.IsNullOrWhiteSpace(codexHome))
+        {
+            codexHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
+        }
+
+        var archivedDir = Path.Combine(codexHome, "archived_sessions");
+        if (!Directory.Exists(archivedDir))
+        {
+            return false;
+        }
+
+        try
+        {
+            return Directory.EnumerateFiles(archivedDir, $"*-{trimmed}.jsonl", SearchOption.TopDirectoryOnly).Any();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public async Task ArchiveSessionAsync(
         string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(sessionId))
+        if (string.IsNullOrWhiteSpace(sessionId)
+            || await IsSessionArchivedAsync(sessionId, workingDirectory, profileDirectory, cancellationToken)
+                .ConfigureAwait(false))
         {
             return;
         }
@@ -211,8 +256,7 @@ public sealed class CodexAgentRuntime(
             await using var lifetime = codex.ConfigureAwait(false);
             await TryArchiveThreadAsync(codex, sessionId, _runtimeOptions.CleanupTimeout).ConfigureAwait(false);
         }
-        catch (Exception exception) when (IsMissingExecutable(exception) || IsConnectionFailure(exception)
-            || exception is OperationCanceledException)
+        catch (Exception exception) when (IsMissingExecutable(exception) || IsArchiveCleanupFailure(exception))
         {
             // Best-effort archive cleanup.
         }
@@ -811,12 +855,33 @@ public sealed class CodexAgentRuntime(
         try
         {
             using var cleanup = new CancellationTokenSource(cleanupTimeout);
-            await codex.ArchiveThreadAsync(threadId, cleanup.Token).ConfigureAwait(false);
+            try
+            {
+                await codex.ArchiveThreadAsync(threadId, cleanup.Token).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsActiveWriterArchiveError(exception))
+            {
+                await Task.Delay(250, cleanup.Token).ConfigureAwait(false);
+                await codex.ArchiveThreadAsync(threadId, cleanup.Token).ConfigureAwait(false);
+            }
         }
-        catch (Exception exception) when (IsConnectionFailure(exception) || exception is OperationCanceledException)
+        catch (Exception exception) when (IsArchiveCleanupFailure(exception))
         {
-            // Best-effort archival should never fail a completed stage.
+            // Best-effort archival should never fail a completed stage or crash UI cleanup.
         }
+    }
+
+    private static bool IsActiveWriterArchiveError(Exception exception)
+    {
+        return string.Equals(exception.GetType().Name, "JsonRpcRemoteException", StringComparison.Ordinal)
+            && exception.Message.Contains("active writer", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsArchiveCleanupFailure(Exception exception)
+    {
+        return IsConnectionFailure(exception)
+            || exception is OperationCanceledException or InvalidOperationException
+            || string.Equals(exception.GetType().Name, "JsonRpcRemoteException", StringComparison.Ordinal);
     }
 
     private sealed class AtomicTokenUsageBox

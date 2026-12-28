@@ -802,7 +802,12 @@
                                               IsEnabled="{Binding CanEditOutputLanguage}" HorizontalAlignment="Stretch" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" Margin="0,8,0,0" />
+                            <StackPanel Spacing="4" Margin="0,8,0,0">
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" />
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSectionHint}"
+                                           Classes="muted"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
                             <views:InheritedSettingRow x:Name="ChatAgentInheritanceMode"
                                                        Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
                                                        Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"

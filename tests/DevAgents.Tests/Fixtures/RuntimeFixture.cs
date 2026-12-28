@@ -76,6 +76,8 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 
     public List<(string SessionId, string? ProfileDirectory)> ArchivedSessionDetails { get; } = [];
 
+    public HashSet<string> ExternallyArchivedSessions { get; } = [];
+
     public AgentRunResult Result { get; set; } = new(RuntimeKind.Codex, "model-a", "high", "session", "turn",
         AgentRunStatus.Completed, false, "response", [new AgentToolCall("passenger", "workspace", AgentRunStatus.Completed),], null);
 
@@ -157,5 +159,11 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
         ArchivedSessions.Add(sessionId);
         ArchivedSessionDetails.Add((sessionId, profileDirectory));
         return Task.CompletedTask;
+    }
+
+    public Task<bool> IsSessionArchivedAsync(
+        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(ExternallyArchivedSessions.Contains(sessionId));
     }
 }

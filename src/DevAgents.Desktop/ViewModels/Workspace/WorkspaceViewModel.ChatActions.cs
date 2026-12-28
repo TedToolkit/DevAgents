@@ -423,13 +423,18 @@ internal sealed partial class WorkspaceViewModel
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var optimistic = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", displayText,
             ModeId: mode, IsPresetTrigger: isPreset);
+        var (expectedRuntime, expectedTooltip, expectedModelDisplay) = ResolveExpectedChatRuntime(ChatMessages);
         _chatStore.InFlight[key] = new(
             cts,
             optimistic,
             DateTimeOffset.UtcNow,
             ChatScopeTitle,
             AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(scope.Project)),
-            IconForContext(scope));
+            IconForContext(scope),
+            expectedRuntime,
+            expectedTooltip,
+            expectedModelDisplay);
+        _ = RefineInFlightChatRuntimeAsync(key, ResolveProjectChatSettingsScope(scope.Project));
 
         if (!string.IsNullOrEmpty(Prompt) && (Prompt == text || string.IsNullOrWhiteSpace(text)))
         {
@@ -443,9 +448,12 @@ internal sealed partial class WorkspaceViewModel
         RebuildActiveChatSessionItems();
 
         var completed = false;
+        var targetBranch = mode == ChatModeId.AuditBranch && !string.IsNullOrWhiteSpace(SelectedAuditBranch)
+            ? SelectedAuditBranch.Trim()
+            : null;
         try
         {
-            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token)
+            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token, targetBranch)
                 .ConfigureAwait(true);
             _chatStore.ProjectCache[key] = snapshot;
             completed = true;

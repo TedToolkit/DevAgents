@@ -55,6 +55,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        var hadMessages = ChatMessages.Count > 0;
         if (!ChatMessages.SequenceEqual(snapshot.Messages))
         {
             ChatMessages = snapshot.Messages;
@@ -63,6 +64,21 @@ internal sealed partial class WorkspaceViewModel
         if (!PendingDecisions.Select(item => item.Decision).SequenceEqual(snapshot.Pending))
         {
             PendingDecisions = snapshot.Pending.Select(ToDecisionItem).ToArray();
+        }
+
+        if (hadMessages && ChatMessages.Count == 0 && !HasPendingChatDecisions && CurrentConversationKey.IsValid)
+        {
+            _chatStore.ActiveSessions.Remove(CurrentConversationKey);
+            _chatStore.AuditBranches.Remove(CurrentConversationKey);
+            _chatStore.Stopped.Remove(CurrentConversationKey);
+            SelectedAuditBranch = null;
+            AvailableAuditBranches = [];
+            RefreshChatModesForCurrentScope();
+        }
+        else if (ChatMessages.Count > 0 && CurrentConversationKey.IsValid
+            && !_chatStore.ActiveSessions.ContainsKey(CurrentConversationKey))
+        {
+            RefreshChatModesForCurrentScope();
         }
 
         RefreshConversationPresentation();
@@ -95,8 +111,16 @@ internal sealed partial class WorkspaceViewModel
             ModeId: mode, IsPresetTrigger: isPreset);
         var scopeTitle = DescribeAggregateTitle(scope);
         var label = DescribeAggregateProjectLabel(scope);
+        var (expectedRuntime, expectedTooltip, expectedModelDisplay) = ResolveExpectedChatRuntime(ChatMessages);
         _chatStore.InFlight[key] = new(cts, optimistic, DateTimeOffset.UtcNow,
-            scopeTitle, label, MaterialIconKind.ForumOutline);
+            scopeTitle, label, MaterialIconKind.ForumOutline, expectedRuntime, expectedTooltip, expectedModelDisplay);
+        _ = RefineInFlightChatRuntimeAsync(
+            key,
+            new WorkspaceSettingsScope(
+                scope.WorkspacePath,
+                Provider: scope.Provider,
+                Server: scope.Server,
+                NamespacePath: scope.GroupPath));
         if (textOverride is null || Prompt == textOverride)
         {
             Prompt = "";

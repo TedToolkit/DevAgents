@@ -26,7 +26,9 @@ internal sealed record ChatMessageItem(
     IReadOnlyList<ChatQuestionAnswerItem>? StructuredAnswers = null,
     ChatModeSwitchSuggestionItem? ModeSwitchSuggestion = null,
     string? PresetTriggerText = null,
-    MaterialIconKind PresetTriggerIcon = MaterialIconKind.LightningBoltOutline)
+    MaterialIconKind PresetTriggerIcon = MaterialIconKind.LightningBoltOutline,
+    IReadOnlyList<ChatQuestionAnswerItem>? AnsweredItems = null,
+    string? AnsweredText = null)
 {
     public string DisplayAuthor
     {
@@ -235,6 +237,86 @@ internal sealed record ChatMessageItem(
         }
     }
 
+    public bool IsLongMessage
+    {
+        get
+        {
+            return IsAgent && IsLongMarkdown(Message.Text);
+        }
+    }
+
+    public double BodyMaxHeight
+    {
+        get
+        {
+            return IsLongMessage ? 220 : double.PositiveInfinity;
+        }
+    }
+
+    public bool HasQuestionsInMessage
+    {
+        get
+        {
+            return Message.Questions is { Count: > 0, };
+        }
+    }
+
+    public bool HasPendingQuestion
+    {
+        get
+        {
+            return HasQuestionsInMessage && QuestionChin is not null;
+        }
+    }
+
+    public bool IsAnsweredQuestion
+    {
+        get
+        {
+            return HasQuestionsInMessage && QuestionChin is null;
+        }
+    }
+
+    public bool ShowExpandBar
+    {
+        get
+        {
+            return IsLongMessage || HasQuestionsInMessage;
+        }
+    }
+
+    public bool ShowQuestionStatusBadge
+    {
+        get
+        {
+            return HasQuestionsInMessage;
+        }
+    }
+
+    public bool HasAnsweredReply
+    {
+        get
+        {
+            return (AnsweredItems is { Count: > 0, }) || !string.IsNullOrWhiteSpace(AnsweredText);
+        }
+    }
+
+    public string ExpandButtonText
+    {
+        get
+        {
+            return HasPendingQuestion ? Localization.Chat.ExpandAndAnswer : Localization.Chat.ExpandMessage;
+        }
+    }
+
+    public string QuestionStatusBadgeText
+    {
+        get
+        {
+            return HasPendingQuestion ? Localization.Chat.QuestionPendingBadge : Localization.Chat.QuestionAnsweredBadge;
+        }
+    }
+
     internal static ChatMessageItem FromMessage(
         ChatMessage message,
         bool isPendingOptimistic = false,
@@ -242,7 +324,9 @@ internal sealed record ChatMessageItem(
         INotifyPropertyChanged? actionEventCard = null,
         ChatModeSwitchSuggestionItem? modeSwitchSuggestion = null,
         string? presetTriggerText = null,
-        MaterialIconKind presetTriggerIcon = MaterialIconKind.LightningBoltOutline)
+        MaterialIconKind presetTriggerIcon = MaterialIconKind.LightningBoltOutline,
+        IReadOnlyList<ChatQuestionAnswerItem>? answeredItems = null,
+        string? answeredText = null)
     {
         var isOwnerRaw = string.Equals(message.Author, "Owner", StringComparison.OrdinalIgnoreCase);
         var isPresetTrigger = isOwnerRaw && message.IsPresetTrigger && actionEventCard is null;
@@ -256,7 +340,19 @@ internal sealed record ChatMessageItem(
         var isAgent = !isOwner && !isPresetTrigger && !isHarness && actionEventCard is null;
         var structuredAnswers = isOwner ? ParseStructuredAnswers(message.Text) : null;
         return new(message, isOwner, isAgent, isHarness, isPresetTrigger, isPendingOptimistic, questionChin, actionEventCard,
-            structuredAnswers, modeSwitchSuggestion, presetTriggerText, presetTriggerIcon);
+            structuredAnswers, modeSwitchSuggestion, presetTriggerText, presetTriggerIcon, answeredItems, answeredText);
+    }
+
+    internal static string FormatModelDisplay(RuntimeKind runtime, string? modelId, string? reasoningEffort)
+    {
+        var model = string.IsNullOrWhiteSpace(modelId) ? null : modelId.Trim();
+        var effort = string.IsNullOrWhiteSpace(reasoningEffort) ? null : reasoningEffort.Trim();
+        if (model is null)
+        {
+            return runtime.ToString();
+        }
+
+        return effort is null ? model : $"{model} · {effort}";
     }
 
     private static string FormatModelDisplay(ChatMessage message)
@@ -271,14 +367,7 @@ internal sealed record ChatMessageItem(
             return "";
         }
 
-        var model = string.IsNullOrWhiteSpace(message.ModelId) ? null : message.ModelId.Trim();
-        var effort = string.IsNullOrWhiteSpace(message.ReasoningEffort) ? null : message.ReasoningEffort.Trim();
-        if (model is null)
-        {
-            return message.Runtime.Value.ToString();
-        }
-
-        return effort is null ? model : $"{model} · {effort}";
+        return FormatModelDisplay(message.Runtime.Value, message.ModelId, message.ReasoningEffort);
     }
 
     private static string FormatCompactTokens(AgentTokenUsage? usage)
@@ -307,7 +396,12 @@ internal sealed record ChatMessageItem(
     private static ChatQuestionAnswerItem[] ParseStructuredAnswers(string text)
     {
         var lines = text.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (lines.Length < 2)
+        if (lines.Length == 0)
+        {
+            return Array.Empty<ChatQuestionAnswerItem>();
+        }
+
+        if (lines.Length == 1 && !lines[0].StartsWith("- ", StringComparison.Ordinal))
         {
             return Array.Empty<ChatQuestionAnswerItem>();
         }
@@ -316,15 +410,40 @@ internal sealed record ChatMessageItem(
         for (var index = 0; index < lines.Length; index++)
         {
             var line = lines[index];
-            var separator = line.IndexOf(": ", StringComparison.Ordinal);
-            if (separator <= 0 || separator >= line.Length - 2)
+            var normalized = line.StartsWith("- ", StringComparison.Ordinal) ? line[2..].TrimStart() : line;
+            var separator = normalized.IndexOf(": ", StringComparison.Ordinal);
+            if (separator <= 0 || separator >= normalized.Length - 2)
             {
                 return Array.Empty<ChatQuestionAnswerItem>();
             }
 
-            items[index] = new(line[..separator].Trim(), line[(separator + 2)..].Trim(), index > 0);
+            items[index] = new(normalized[..separator].Trim(), normalized[(separator + 2)..].Trim(), index > 0);
         }
 
         return items;
+    }
+
+    internal static bool IsLongMarkdown(string text, int minLength = 480, int minLineBreaks = 9)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        if (text.Length >= minLength)
+        {
+            return true;
+        }
+
+        var lineBreaks = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\n' && ++lineBreaks >= minLineBreaks)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

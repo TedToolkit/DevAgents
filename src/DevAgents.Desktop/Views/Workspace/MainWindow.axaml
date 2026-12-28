@@ -444,11 +444,11 @@
                                                            Background="Transparent"
                                                            ToolTip.Tip="{Binding TrailingIconTooltip}">
                                                         <icons:MaterialIcon Kind="LightningBoltOutline" Width="15" Height="15"
-                                                                            IsVisible="{Binding IsZeroTyping}"
+                                                                            IsVisible="{Binding AutoRunOnSelect}"
                                                                             Foreground="{DynamicResource IconCategoryExecutionBrush}"
                                                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                         <icons:MaterialIcon Kind="ChevronRight" Width="16" Height="16"
-                                                                            IsVisible="{Binding !IsZeroTyping}"
+                                                                            IsVisible="{Binding !AutoRunOnSelect}"
                                                                             Foreground="{DynamicResource TextMutedBrush}"
                                                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     </Panel>
@@ -532,55 +532,6 @@
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
-                                                </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <ItemsControl ItemsSource="{Binding ChatDecisions}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:ChatDecisionItem">
-                                            <Border BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1"
-                                                    CornerRadius="7" Padding="10" Margin="0,0,0,10">
-                                                <StackPanel Spacing="6">
-                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                                        <TextBlock Text="{Binding Status}" FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource AccentTextBrush}" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding Version}" Classes="muted" />
-                                                    </Grid>
-                                                    <TextBlock Text="{Binding Decision.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                    <TextBlock Text="{Binding Destination}" Classes="muted" TextWrapping="Wrap" />
-                                                    <SelectableTextBlock Text="{Binding Decision.Destination}" IsVisible="{Binding HasDistinctDestination}"
-                                                                         TextWrapping="Wrap" FontSize="12" />
-                                                    <ScrollViewer MaxHeight="210" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
-                                                                  Background="{DynamicResource SurfaceInsetBrush}" Padding="8">
-                                                        <SelectableTextBlock x:Name="DecisionMarkdownPreview" Text="{Binding Decision.Markdown}"
-                                                                             TextWrapping="Wrap" FontSize="12" />
-                                                    </ScrollViewer>
-                                                    <TextBlock Text="{Binding Decision.Diagnostic}" IsVisible="{Binding HasDiagnostic}" TextWrapping="Wrap" />
-                                                    <SelectableTextBlock Text="{Binding Decision.Issue.Url}" IsVisible="{Binding HasIssue}"
-                                                                         Foreground="{DynamicResource LinkBrush}" TextWrapping="Wrap" />
-                                                    <Button x:Name="OpenPublishedIssueButton" Content="{DynamicResource Loc.Issues.OpenOnGitHub}"
-                                                            IsVisible="{Binding HasIssue}" HorizontalAlignment="Left" Click="OpenPublishedIssue" />
-                                                    <WrapPanel IsEnabled="{Binding !$parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).IsChatBusy}">
-                                                        <Button x:Name="ApproveDecisionButton" Classes="primary" Content="{DynamicResource Loc.Chat.Approve}"
-                                                                IsVisible="{Binding CanDecide}"
-                                                                Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).ApproveDecisionCommand}"
-                                                                CommandParameter="{Binding Decision}"
-                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
-                                                        <Button Classes="danger" Content="{DynamicResource Loc.Chat.Reject}" IsVisible="{Binding CanDecide}"
-                                                                Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RejectDecisionCommand}"
-                                                                CommandParameter="{Binding Decision}"
-                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
-                                                        <Button x:Name="ReviseDecisionButton" Content="{DynamicResource Loc.Chat.Revise}" IsVisible="{Binding CanDecide}"
-                                                                Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).ReviseDecisionCommand}"
-                                                                CommandParameter="{Binding Decision}"
-                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
-                                                        <Button Content="{DynamicResource Loc.Tasks.Retry}" IsVisible="{Binding CanRetry}"
-                                                                Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RetryDecisionCommand}"
-                                                                CommandParameter="{Binding Decision}"
-                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
-                                                    </WrapPanel>
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>
@@ -690,12 +641,40 @@
                                                                     Padding="0"
                                                                     ClipToBounds="True">
                                                                 <StackPanel>
-                                                                    <Border Padding="11,8">
-                                                                        <views:MarkdownDocumentView Markdown="{Binding Text}" />
+                                                                    <Border Padding="11,8"
+                                                                            MaxHeight="{Binding BodyMaxHeight}"
+                                                                            ClipToBounds="True">
+                                                                        <StackPanel>
+                                                                            <views:MarkdownDocumentView Markdown="{Binding Text}" />
+                                                                        </StackPanel>
                                                                     </Border>
-                                                                    <views:ChatQuestionCard DataContext="{Binding QuestionChin}"
-                                                                                            SubmitCommand="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).SubmitChatQuestionsCommand}"
-                                                                                            IsVisible="{Binding $parent[StackPanel].((models:ChatMessageItem)DataContext).HasQuestionChin}" />
+                                                                    <Border IsVisible="{Binding ShowExpandBar}"
+                                                                            BorderBrush="{DynamicResource BorderOutlineBrush}"
+                                                                            BorderThickness="0,1,0,0"
+                                                                            Background="{DynamicResource SurfaceRaisedBrush}"
+                                                                            Padding="6,4">
+                                                                        <Button x:Name="ExpandChatMessageButton"
+                                                                                Classes="chatExpandAction"
+                                                                                Classes.pending="{Binding HasPendingQuestion}"
+                                                                                HorizontalAlignment="Stretch"
+                                                                                HorizontalContentAlignment="Center"
+                                                                                Click="ExpandChatMessageClicked"
+                                                                                ToolTip.Tip="{DynamicResource Loc.Chat.ExpandMessageTip}">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                                                <Border Classes="badge chatExpandBadge"
+                                                                                        IsVisible="{Binding ShowQuestionStatusBadge}"
+                                                                                        Padding="6,1"
+                                                                                        VerticalAlignment="Center">
+                                                                                    <TextBlock Text="{Binding QuestionStatusBadgeText}"
+                                                                                               FontSize="10.5"
+                                                                                               FontWeight="SemiBold" />
+                                                                                </Border>
+                                                                                <icons:MaterialIcon Kind="ArrowExpandAll" Width="13" Height="13" />
+                                                                                <TextBlock Text="{Binding ExpandButtonText}"
+                                                                                           FontSize="12" FontWeight="SemiBold" />
+                                                                            </StackPanel>
+                                                                        </Button>
+                                                                    </Border>
                                                                 </StackPanel>
                                                             </Border>
                                                             <Button x:Name="SuggestedModeSwitchButton"
@@ -756,25 +735,122 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <Grid IsVisible="{Binding IsCurrentConversationWaiting}"
-                                      ColumnDefinitions="Auto,*"
-                                      ColumnSpacing="7"
-                                      Margin="0,0,12,8">
-                                    <Border Grid.Column="0" Classes="chatAvatar agent" VerticalAlignment="Top">
-                                        <icons:MaterialIcon Kind="RobotOutline"
-                                                            Width="14" Height="14"
-                                                            Foreground="{DynamicResource AccentTextBrush}" />
-                                    </Border>
-                                    <Border Grid.Column="1"
-                                            Classes="chatAgentCard"
-                                            HorizontalAlignment="Left">
-                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2" IsIndeterminate="True" />
-                                            <TextBlock Text="{DynamicResource Loc.Chat.Thinking}" Classes="muted" FontSize="12.5"
-                                                       VerticalAlignment="Center" />
+                                <ItemsControl ItemsSource="{Binding ChatDecisions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="models:ChatDecisionItem">
+                                            <Border Classes="chatAgentCard"
+                                                    Padding="0"
+                                                    ClipToBounds="True"
+                                                    Margin="0,0,0,10">
+                                                <StackPanel>
+                                                    <StackPanel Spacing="6" Margin="11,10,11,8">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                            <TextBlock Text="{Binding Status}" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource AccentTextBrush}"
+                                                                       VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Version}" Classes="muted"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
+                                                        <TextBlock Text="{Binding Decision.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Destination}" Classes="muted" TextWrapping="Wrap" />
+                                                        <SelectableTextBlock Text="{Binding Decision.Destination}" IsVisible="{Binding HasDistinctDestination}"
+                                                                             TextWrapping="Wrap" FontSize="12" />
+                                                    </StackPanel>
+                                                    <Border Padding="11,6"
+                                                            MaxHeight="{Binding BodyMaxHeight}"
+                                                            ClipToBounds="True">
+                                                        <StackPanel>
+                                                            <views:MarkdownDocumentView x:Name="DecisionMarkdownPreview"
+                                                                                        Markdown="{Binding Decision.Markdown}" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <StackPanel Spacing="6" Margin="11,4,11,8"
+                                                                IsVisible="{Binding !CanDecide}">
+                                                        <TextBlock Text="{Binding Decision.Diagnostic}" IsVisible="{Binding HasDiagnostic}" TextWrapping="Wrap" />
+                                                        <SelectableTextBlock Text="{Binding Decision.Issue.Url}" IsVisible="{Binding HasIssue}"
+                                                                             Foreground="{DynamicResource LinkBrush}" TextWrapping="Wrap" />
+                                                        <Button x:Name="OpenPublishedIssueButton" Content="{DynamicResource Loc.Issues.OpenOnGitHub}"
+                                                                IsVisible="{Binding HasIssue}" HorizontalAlignment="Left" Click="OpenPublishedIssue" />
+                                                        <Button Content="{DynamicResource Loc.Tasks.Retry}" IsVisible="{Binding CanRetry}"
+                                                                HorizontalAlignment="Left"
+                                                                IsEnabled="{Binding !$parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).IsChatBusy}"
+                                                                Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).RetryDecisionCommand}"
+                                                                CommandParameter="{Binding Decision}"
+                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}" />
+                                                    </StackPanel>
+                                                    <Border BorderBrush="{DynamicResource BorderOutlineBrush}"
+                                                            BorderThickness="0,1,0,0"
+                                                            Background="{DynamicResource SurfaceRaisedBrush}"
+                                                            Padding="6,4">
+                                                        <Button x:Name="ExpandChatDecisionButton"
+                                                                Classes="chatExpandAction"
+                                                                Classes.pending="{Binding CanDecide}"
+                                                                HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Center"
+                                                                Click="ExpandChatDecisionClicked"
+                                                                ToolTip.Tip="{DynamicResource Loc.Chat.ExpandMessageTip}">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                                <Border Classes="badge chatExpandBadge"
+                                                                        Padding="6,1"
+                                                                        VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding ExpandBadgeText}"
+                                                                               FontSize="10.5"
+                                                                               FontWeight="SemiBold" />
+                                                                </Border>
+                                                                <icons:MaterialIcon Kind="ArrowExpandAll" Width="13" Height="13" />
+                                                                <TextBlock Text="{Binding ExpandButtonText}"
+                                                                           FontSize="12" FontWeight="SemiBold" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Border Classes="chatMessageRow"
+                                        Background="Transparent"
+                                        IsVisible="{Binding IsCurrentConversationWaiting}"
+                                        Margin="0,0,12,8">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                        <Border Grid.Column="0"
+                                                Classes="chatAvatar agent"
+                                                VerticalAlignment="Top"
+                                                ToolTip.Tip="{Binding WaitingChatAvatarTooltip}">
+                                            <Panel>
+                                                <controls:RuntimeBrandLogo x:Name="WaitingChatRuntimeLogo"
+                                                                           Runtime="{Binding WaitingChatRuntime}"
+                                                                           Width="14" Height="14"
+                                                                           IsVisible="{Binding HasWaitingChatRuntime}" />
+                                                <icons:MaterialIcon x:Name="WaitingChatFallbackIcon"
+                                                                    Kind="RobotOutline"
+                                                                    Width="14" Height="14"
+                                                                    Foreground="{DynamicResource AccentTextBrush}"
+                                                                    IsVisible="{Binding ShowWaitingChatFallbackRobot}" />
+                                            </Panel>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <Border Classes="chatAgentCard"
+                                                    HorizontalAlignment="Left">
+                                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                    <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2" IsIndeterminate="True" />
+                                                    <TextBlock Text="{DynamicResource Loc.Chat.Thinking}" Classes="muted" FontSize="12.5"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                            <WrapPanel ItemSpacing="6" LineSpacing="2" Margin="4,0,0,0"
+                                                       ToolTip.Tip="{Binding WaitingChatHoverMetaLabel}">
+                                                <TextBlock Text="{Binding WaitingChatModelDisplayText}"
+                                                           Classes="muted" FontSize="11"
+                                                           VerticalAlignment="Center"
+                                                           IsVisible="{Binding HasWaitingChatModelDisplay}" />
+                                                <TextBlock Classes="chatHoverMeta"
+                                                           Text="{Binding WaitingChatHoverMetaLabel}"
+                                                           VerticalAlignment="Center" />
+                                            </WrapPanel>
                                         </StackPanel>
-                                    </Border>
-                                </Grid>
+                                    </Grid>
+                                </Border>
                                 <Border x:Name="StoppedChatBanner"
                                         Classes="chatStoppedBar"
                                         IsVisible="{Binding HasStoppedChatTurn}"
@@ -840,7 +916,30 @@
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
                         <Border Classes="composer">
                         <StackPanel Spacing="5">
+                        <Grid x:Name="AuditBranchSelectorBar"
+                              IsVisible="{Binding ShowAuditBranchSelector}"
+                              ColumnDefinitions="Auto,*"
+                              ColumnSpacing="6"
+                              Margin="2,2,2,2">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
+                                                    Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Chat.AuditTargetBranch}"
+                                           Classes="muted" FontSize="11.5" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1"
+                                      x:Name="AuditBranchComboBox"
+                                      ItemsSource="{Binding AvailableAuditBranches}"
+                                      SelectedItem="{Binding SelectedAuditBranch, Mode=TwoWay}"
+                                      IsEnabled="{Binding !IsChatBusy}"
+                                      HorizontalAlignment="Stretch"
+                                      FontSize="12"
+                                      Padding="8,3"
+                                      MinHeight="26" />
+                        </Grid>
                         <TextBox x:Name="ChatPromptBox" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
+                                 IsEnabled="{Binding !HasPendingChatInteraction}"
                                  TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
                                  PlaceholderText="{Binding ActiveChatPromptPlaceholder}"
                                  KeyDown="ChatPromptBoxKeyDown" />
@@ -1033,7 +1132,7 @@
                     </Grid>
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft" Opening="AgentSessionsFlyoutOpening">
-                            <StackPanel Width="340" Spacing="10">
+                            <StackPanel Width="300" Spacing="10">
                                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                                     <TextBlock Text="{DynamicResource Loc.StatusBar.AgentSessionsTitle}" FontSize="13"
                                                Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
@@ -1105,43 +1204,30 @@
                                             <ItemsControl ItemsSource="{Binding ActiveChatSessions}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="models:ActiveChatSessionItem">
-                                                        <Button Classes="statusSummaryItem" Click="ActiveChatSessionClicked">
+                                                        <Button Classes="statusSummaryItem"
+                                                                Click="ActiveChatSessionClicked"
+                                                                ToolTip.Tip="{Binding ToolTipText}">
                                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                                                <icons:MaterialIcon Kind="{Binding Icon}" Width="15" Height="15"
+                                                                <icons:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14"
                                                                                     Foreground="{DynamicResource AccentTextBrush}"
-                                                                                    VerticalAlignment="Top" Margin="0,2,0,0" />
-                                                                <StackPanel Grid.Column="1" Spacing="2">
-                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                                    VerticalAlignment="Center" />
+                                                                <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
+                                                                    <Panel Grid.Column="0" VerticalAlignment="Center">
                                                                         <Border Width="6" Height="6" CornerRadius="3"
                                                                                 Background="{DynamicResource AccentTextBrush}"
-                                                                                VerticalAlignment="Center"
                                                                                 IsVisible="{Binding HasUnreadReply}" />
-                                                                        <TextBlock Text="{Binding ScopeTitle}" FontSize="12.5" FontWeight="SemiBold"
-                                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                                   TextTrimming="CharacterEllipsis" />
-                                                                        <TextBlock Text="{Binding ProjectLabel}" Classes="muted" FontSize="11.5"
-                                                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                                    </StackPanel>
-                                                                    <TextBlock Text="{Binding PreviewText}" Classes="muted" FontSize="11.5"
-                                                                               TextTrimming="CharacterEllipsis"
-                                                                               IsVisible="{Binding HasPreview}" />
-                                                                </StackPanel>
-                                                                <StackPanel Grid.Column="2" Spacing="1" HorizontalAlignment="Right" VerticalAlignment="Top">
-                                                                    <TextBlock Text="{Binding TimestampLabel}" Classes="muted" FontSize="10.5"
-                                                                               HorizontalAlignment="Right" />
-                                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold"
-                                                                               Foreground="{DynamicResource StatusWarningBrush}"
-                                                                               IsVisible="{Binding HasPendingDecision}"
-                                                                               HorizontalAlignment="Right" />
-                                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold"
-                                                                               Foreground="{DynamicResource AccentTextBrush}"
-                                                                               IsVisible="{Binding ShowUnreadOnly}"
-                                                                               HorizontalAlignment="Right" />
-                                                                    <TextBlock Text="{Binding StatusLabel}" FontSize="10.5"
-                                                                               Foreground="{DynamicResource TextMutedBrush}"
-                                                                               IsVisible="{Binding ShowDefaultStatus}"
-                                                                               HorizontalAlignment="Right" />
-                                                                </StackPanel>
+                                                                        <Border Width="6" Height="6" CornerRadius="3"
+                                                                                Background="{DynamicResource StatusWarningBrush}"
+                                                                                IsVisible="{Binding ShowPendingDot}" />
+                                                                    </Panel>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding ScopeTitle}" FontSize="12.5" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                    <TextBlock Grid.Column="2" Text="{Binding ProjectLabel}" Classes="muted" FontSize="11.5"
+                                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                </Grid>
+                                                                <TextBlock Grid.Column="2" Text="{Binding TimestampLabel}" Classes="muted" FontSize="11"
+                                                                           VerticalAlignment="Center" HorizontalAlignment="Right" />
                                                             </Grid>
                                                         </Button>
                                                     </DataTemplate>

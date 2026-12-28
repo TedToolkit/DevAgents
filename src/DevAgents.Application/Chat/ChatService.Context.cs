@@ -45,12 +45,83 @@ internal sealed partial class ChatService
 
         RequireContext(context);
         var messages = data.Conversation(context);
+        data = await TryFinishArchivedConversationAsync(context, data, messages, cancellationToken).ConfigureAwait(false);
+        messages = data.Conversation(context);
         var visibleMessageIds = messages.Select(item => item.Id).ToHashSet();
         return new(context, messages,
             data.Proposals.Where(item => item.Decision.Context == context
                 && (visibleMessageIds.Contains(item.SourceMessageId) || item.Decision.RequiresAttention()))
                 .Select(item => item.Decision).ToArray(),
             pending, agents.InteractiveBusy);
+    }
+
+    private async Task<ChatProjectData> TryFinishArchivedConversationAsync(
+        ChatContext context,
+        ChatProjectData data,
+        IReadOnlyList<ChatMessage> messages,
+        CancellationToken cancellationToken)
+    {
+        if (messages.Count == 0
+            || data.Proposals.Any(item => item.Decision.Context == context && item.Decision.RequiresAttention()))
+        {
+            return data;
+        }
+
+        var (sessionId, runtime, profile) = ResolveResumeSession(messages);
+        if (runtime is null || string.IsNullOrWhiteSpace(sessionId))
+        {
+            return data;
+        }
+
+        var location = TaskPreparationService.ProjectLocation(workspace.State, context.Project);
+        bool archived;
+        try
+        {
+            archived = await agents.IsSessionArchivedAsync(
+                    runtime.Value, sessionId, location.Checkout, profile, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsExpectedFailure(exception))
+        {
+            return data;
+        }
+
+        if (!archived)
+        {
+            return data;
+        }
+
+        IReadOnlyList<AgentSessionRef> sessionsToArchive = Array.Empty<AgentSessionRef>();
+        ChatProjectData resultData;
+        var claim = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var currentMessages = claim.Data.Conversation(context);
+            if (currentMessages.Count == 0
+                || claim.Data.Proposals.Any(item => item.Decision.Context == context && item.Decision.RequiresAttention()))
+            {
+                return claim.Data;
+            }
+
+            var (currentSessionId, currentRuntime, _) = ResolveResumeSession(currentMessages);
+            if (currentRuntime != runtime || !string.Equals(currentSessionId, sessionId, StringComparison.Ordinal))
+            {
+                return claim.Data;
+            }
+
+            sessionsToArchive = AgentSessionRef.FromMessages(currentMessages, location.Checkout);
+            var cleared = claim.Data.ClearConversation(context);
+            if (!ReferenceEquals(cleared, claim.Data))
+            {
+                await claim.WriteAsync(cleared, cancellationToken).ConfigureAwait(false);
+                InvalidateActiveSessionCache(context.Project);
+            }
+
+            resultData = cleared;
+        }
+
+        await agents.ArchiveSessionsAsync(sessionsToArchive, CancellationToken.None).ConfigureAwait(false);
+        return resultData;
     }
 
     public async Task<ChatSnapshot> ClearAsync(ChatContext context, CancellationToken cancellationToken)

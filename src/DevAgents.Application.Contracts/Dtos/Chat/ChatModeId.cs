@@ -32,4 +32,6 @@ public enum ChatModeId
     AuditSetup = 10,
 
     AuditSettings = 11,
+
+    AuditBranch = 12,
 }

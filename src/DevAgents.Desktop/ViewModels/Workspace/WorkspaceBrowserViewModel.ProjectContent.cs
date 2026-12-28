@@ -15,7 +15,13 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private static readonly SemaphoreSlim _backgroundPreloadGate = new(2, 2);
+    private static readonly SemaphoreSlim _backgroundPreloadGate = CreatePreloadGate();
+
+    private static SemaphoreSlim CreatePreloadGate()
+    {
+        var count = Math.Clamp(Environment.ProcessorCount / 2, 3, 6);
+        return new(count, count);
+    }
 
     private static IReadOnlyList<T> RetainEquivalentRows<T, TKey>(IReadOnlyList<T>? previous, IReadOnlyList<T> current,
         Func<T, TKey> key, JsonTypeInfo<T> type, Func<T, T, bool>? equivalent = null)

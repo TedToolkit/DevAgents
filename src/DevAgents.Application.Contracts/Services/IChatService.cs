@@ -28,7 +28,7 @@ public interface IChatService
         CancellationToken cancellationToken);
 
     Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId, int? expectedRevision,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, string? targetBranch = null);
 
     Task<ChatSnapshot> DecideAsync(ChatContext context, Guid proposalId, int revision, bool approve, CancellationToken cancellationToken);
 

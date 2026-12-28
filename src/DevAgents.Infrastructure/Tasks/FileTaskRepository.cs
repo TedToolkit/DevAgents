@@ -284,12 +284,12 @@ public sealed partial class FileTaskRepository : ITaskRepository
         }
     }
 
-    private Task<FileStream> AcquireAsync(string path, in CancellationToken cancellationToken)
+    private Task<Stream> AcquireAsync(string path, in CancellationToken cancellationToken)
     {
         return AcquireExclusiveLockAsync(path, _fileLockOptions.ProjectStoreRetryDelay, cancellationToken);
     }
 
-    private static Task<FileStream> AcquireExclusiveLockAsync(string path, in TimeSpan retryDelay, in CancellationToken cancellationToken)
+    private static Task<Stream> AcquireExclusiveLockAsync(string path, in TimeSpan retryDelay, in CancellationToken cancellationToken)
     {
         return FileLock.AcquireAsync(path, null, retryDelay, cancellationToken, ProjectStoragePaths.RequireOrdinaryFile);
     }
@@ -299,6 +299,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
     {
         var path = ProjectStoragePaths.CommitLockFile(directory);
         ProjectStoragePaths.RequireOrdinaryFile(path);
+        var backoff = FileLock.InitialBackoff(retryDelay);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -321,7 +322,8 @@ public sealed partial class FileTaskRepository : ITaskRepository
             }
             catch (IOException)
             {
-                await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(backoff, cancellationToken).ConfigureAwait(false);
+                backoff = FileLock.NextBackoff(backoff, retryDelay);
             }
         }
     }
@@ -387,28 +389,23 @@ public sealed partial class FileTaskRepository : ITaskRepository
         }
 
         var tasks = new PreparedTask[index.TaskIds.Count];
-        if (index.TaskIds.Count > 0)
-        {
-            var options = new ParallelOptions()
-            {
-                CancellationToken = cancellationToken,
-                MaxDegreeOfParallelism = 6,
-            };
-            await Parallel.ForEachAsync(Enumerable.Range(0, index.TaskIds.Count), options, async (i, token) =>
-                tasks[i] = await ReadTaskItemAsync(checkout, index.TaskIds[i], token).ConfigureAwait(false)).ConfigureAwait(false);
-        }
-
         var preparations = new TaskPreparation[index.PreparationIds.Count];
-        if (index.PreparationIds.Count > 0)
+        if (index.TaskIds.Count > 0 || index.PreparationIds.Count > 0)
         {
             var options = new ParallelOptions()
             {
                 CancellationToken = cancellationToken,
-                MaxDegreeOfParallelism = 6,
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 6, 16),
             };
-            await Parallel.ForEachAsync(Enumerable.Range(0, index.PreparationIds.Count), options, async (i, token) =>
-                preparations[i] = await ReadPreparationItemAsync(checkout, index.PreparationIds[i], token).ConfigureAwait(false))
-                .ConfigureAwait(false);
+            var tasksRead = index.TaskIds.Count > 0
+                ? Parallel.ForEachAsync(Enumerable.Range(0, index.TaskIds.Count), options, async (i, token) =>
+                    tasks[i] = await ReadTaskItemAsync(checkout, index.TaskIds[i], token).ConfigureAwait(false))
+                : Task.CompletedTask;
+            var preparationsRead = index.PreparationIds.Count > 0
+                ? Parallel.ForEachAsync(Enumerable.Range(0, index.PreparationIds.Count), options, async (i, token) =>
+                    preparations[i] = await ReadPreparationItemAsync(checkout, index.PreparationIds[i], token).ConfigureAwait(false))
+                : Task.CompletedTask;
+            await Task.WhenAll(tasksRead, preparationsRead).ConfigureAwait(false);
         }
 
         var data = new TaskProjectData(TaskProjectData.CURRENT_SCHEMA_VERSION, index.WorkspaceId, index.Project, index.Revision,
@@ -620,7 +617,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
         _indexCache.Set(indexPath, index);
     }
 
-    private sealed class TaskUnitOfWork(FileTaskRepository owner, FileStream claim, TaskProjectData data,
+    private sealed class TaskUnitOfWork(FileTaskRepository owner, Stream claim, TaskProjectData data,
         string checkout, TimeSpan retryDelay) : ITaskUnitOfWork
     {
         public TaskProjectData Data { get; private set; } = data;

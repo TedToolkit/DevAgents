@@ -24,27 +24,19 @@ internal sealed record ActiveChatSessionItem(
     bool HasUnreadReply,
     AggregateChatScope? AggregateScope = null)
 {
-    public bool HasPreview
+    public bool ShowPendingDot
     {
         get
         {
-            return !string.IsNullOrWhiteSpace(PreviewText);
+            return HasPendingDecision && !HasUnreadReply;
         }
     }
 
-    public bool ShowUnreadOnly
+    public string ToolTipText
     {
         get
         {
-            return HasUnreadReply && !HasPendingDecision;
-        }
-    }
-
-    public bool ShowDefaultStatus
-    {
-        get
-        {
-            return !HasUnreadReply && !HasPendingDecision;
+            return string.IsNullOrWhiteSpace(PreviewText) ? StatusLabel : $"{StatusLabel} · {PreviewText}";
         }
     }
 }

@@ -37,6 +37,8 @@ internal sealed class DesktopChatFixture : IChatService
 
     public string? SentText { get; private set; }
 
+    public string? SentTargetBranch { get; private set; }
+
     public Guid? SentProposal { get; private set; }
 
     public int? SentRevision { get; private set; }
@@ -105,10 +107,11 @@ internal sealed class DesktopChatFixture : IChatService
     }
 
     public Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
-        int? expectedRevision, CancellationToken cancellationToken)
+        int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null)
     {
         SentContext = context;
         SentMode = mode;
+        SentTargetBranch = targetBranch;
         SentIntent = proposalId is not null
             ? ChatIntent.ReviseProposal
             : mode switch
