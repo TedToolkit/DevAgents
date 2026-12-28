@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
@@ -15,6 +14,7 @@ using DevAgents.Infrastructure;
 
 namespace DevAgents.Tests;
 
+[NotInParallel("LoopbackHttp")]
 internal sealed class RepositoryProviderTests
 {
     [Test]
@@ -108,17 +108,12 @@ internal sealed class RepositoryProviderTests
 
     private sealed class LocalServer : IDisposable
     {
-        private readonly HttpListener _listener = new();
+        private readonly HttpListener _listener;
 
         public LocalServer()
         {
-            using var socket = new TcpListener(IPAddress.Loopback, 0);
-            socket.Start();
-            var port = ((IPEndPoint)socket.LocalEndpoint).Port;
-            socket.Stop();
-            Address = new($"http://127.0.0.1:{port}/");
-            _listener.Prefixes.Add(Address.AbsoluteUri);
-            _listener.Start();
+            _listener = LoopbackHttp.Start(out var address);
+            Address = address;
         }
 
         public Uri Address { get; }
