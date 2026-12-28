@@ -167,9 +167,12 @@
                             </ItemsControl>
                         </WrapPanel>
 
-                        <Border Classes="panel" Padding="14">
-                            <views:MarkdownDocumentView Markdown="{Binding ReviewDetailSource.PullRequest.Body}" />
-                        </Border>
+                        <Border Height="1" Background="{DynamicResource BorderDividerBrush}" />
+
+                        <views:MarkdownDocumentView x:Name="ReviewBodyMarkdown"
+                                                    Markdown="{Binding ReviewDetailSource.PullRequest.Body}"
+                                                    BaseUri="{Binding ReviewDetailSource.PullRequest.Url}"
+                                                    IsVirtualizationEnabled="False" />
 
                         <!-- Review Round History -->
                         <Border Classes="panel" Padding="12" IsVisible="{Binding ReviewDetail.HasRounds}">

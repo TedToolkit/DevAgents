@@ -102,6 +102,49 @@ internal sealed class ReviewDetailDesktopTests
                 window.UpdateLayout();
 
                 var detailView = view.GetVisualDescendants().OfType<ReviewDetailView>().Single();
+                var reviewMarkdown = detailView.FindControl<MarkdownDocumentView>("ReviewBodyMarkdown");
+                await Assert.That(reviewMarkdown).IsNotNull();
+                await Assert.That((reviewMarkdown!.Parent as Border)?.Classes.Contains("panel") ?? false).IsFalse();
+
+                // Markdown links must render with opaque foreground in both Light and Dark themes
+                var app = Avalonia.Application.Current!;
+                foreach (var variant in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark, })
+                {
+                    await Assert.That(app.TryGetResource("SystemAccentColorDark2", variant, out var dark2)
+                        && dark2 is Avalonia.Media.Color { A: 255, }).IsTrue();
+                    await Assert.That(app.TryGetResource("SystemAccentColorLight2", variant, out var light2)
+                        && light2 is Avalonia.Media.Color { A: 255, }).IsTrue();
+                }
+
+                var linkProbe = new MarkdownDocumentView()
+                {
+                    Markdown = "See ([d9aef4c](https://example.com/commit/d9aef4c))",
+                    IsVirtualizationEnabled = false,
+                };
+                var probeWindow = new Window() { Content = linkProbe, Width = 600, Height = 200, };
+                probeWindow.Show();
+                try
+                {
+                    await Task.Delay(80).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    probeWindow.UpdateLayout();
+                    var linkBrush = linkProbe.GetVisualDescendants()
+                        .OfType<TextBlock>()
+                        .SelectMany(tb => FlattenInlines(tb.Inlines))
+                        .FirstOrDefault(inline => inline.Text?.Contains("d9aef4c", StringComparison.Ordinal) == true)
+                        ?.Foreground as Avalonia.Media.ISolidColorBrush
+                        ?? linkProbe.GetVisualDescendants()
+                            .OfType<TextBlock>()
+                            .FirstOrDefault(tb => tb.Text?.Contains("d9aef4c", StringComparison.Ordinal) == true)
+                            ?.Foreground as Avalonia.Media.ISolidColorBrush;
+                    await Assert.That(linkBrush).IsNotNull();
+                    await Assert.That(linkBrush!.Color.A).IsEqualTo((byte)255);
+                }
+                finally
+                {
+                    probeWindow.Close();
+                }
+
                 var tabs = detailView.FindControl<TabControl>("ReviewDetailTabs")!;
                 await Assert.That(tabs.ItemCount).IsEqualTo(3);
 
@@ -355,6 +398,30 @@ internal sealed class ReviewDetailDesktopTests
             }
 
             return Task.FromResult(new ReviewPublishResult(true, false, "sha-new", round, "Published."));
+        }
+    }
+
+    private static IEnumerable<Avalonia.Controls.Documents.Run> FlattenInlines(
+        Avalonia.Controls.Documents.InlineCollection? inlines)
+    {
+        if (inlines is null)
+        {
+            yield break;
+        }
+
+        foreach (var inline in inlines)
+        {
+            if (inline is Avalonia.Controls.Documents.Run run)
+            {
+                yield return run;
+            }
+            else if (inline is Avalonia.Controls.Documents.Span span)
+            {
+                foreach (var nested in FlattenInlines(span.Inlines))
+                {
+                    yield return nested;
+                }
+            }
         }
     }
 }
