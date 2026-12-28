@@ -1203,6 +1203,7 @@ internal sealed class WorkspaceNavigationTests
                 new(id, id, id, new($"https://github.com/owner/repo/pull/{id}"), [$"candidate-{id}",]), command)).ToArray();
             browser.AggregateTasks = tasks;
             browser.AggregateReviews = reviews;
+            browser.ReviewSearch = "";
             await Assert.That(browser.VisibleAggregateTasks).IsSameReferenceAs(tasks);
             await Assert.That(browser.VisibleAggregateReviews).IsSameReferenceAs(reviews);
 

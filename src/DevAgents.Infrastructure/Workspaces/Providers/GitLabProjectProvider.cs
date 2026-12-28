@@ -259,6 +259,61 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         }
     }
 
+    public Task<IReadOnlyList<NativePullRequest>> ListPullRequestsAsync(Uri apiBaseUri, long id, string token,
+        in CancellationToken cancellationToken)
+    {
+        var cancellation = cancellationToken;
+        return ReadAsync<IReadOnlyList<NativePullRequest>>(apiBaseUri, token, "list Merge Requests", async client =>
+        {
+            var labelsTask = ListLabelsAsync(client, id, cancellation);
+            var mergeRequestsTask = RunBlockingAsync(() => client.GetMergeRequest(id)
+                .Get(new MergeRequestQuery() { PerPage = 100, State = MergeRequestState.opened, })
+                .ToArray(), cancellation);
+            await Task.WhenAll(labelsTask, mergeRequestsTask).ConfigureAwait(false);
+            var labels = await labelsTask.ConfigureAwait(false);
+            var mergeRequests = await mergeRequestsTask.ConfigureAwait(false);
+            var labelMap = labels
+                .GroupBy(label => label.Name, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+            var forkProjectIds = mergeRequests
+                .Select(mr => mr.SourceProjectId)
+                .Where(sourceId => sourceId > 0 && sourceId != id)
+                .Distinct()
+                .ToArray();
+            var sourceRepositoryUrls = new ConcurrentDictionary<long, Uri>();
+            if (forkProjectIds.Length > 0)
+            {
+                await Parallel.ForEachAsync(forkProjectIds,
+                    new ParallelOptions() { MaxDegreeOfParallelism = 4, CancellationToken = cancellation, },
+                    async (sourceProjectId, token) =>
+                    {
+                        try
+                        {
+                            var sourceProject = await client.Projects.GetByIdAsync(sourceProjectId, new SingleProjectQuery(), token)
+                                .ConfigureAwait(false);
+                            if (Uri.TryCreate(sourceProject.WebUrl, UriKind.Absolute, out var sourceUrl))
+                            {
+                                sourceRepositoryUrls[sourceProjectId] = sourceUrl;
+                            }
+                        }
+                        catch (GitLabException)
+                        {
+                            // Skip private or deleted fork projects without failing MR listing.
+                        }
+                        catch (HttpRequestException)
+                        {
+                            // Skip transient fork project lookup errors without failing MR listing.
+                        }
+                    }).ConfigureAwait(false);
+            }
+
+            return mergeRequests
+                .Select(mr => Map(mr, labelMap, sourceRepositoryUrls))
+                .Where(item => item.IsOpen)
+                .ToArray();
+        }, cancellation);
+    }
+
     public async Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
         var projectTask = ReadAsync(apiBaseUri, token, "read repository metadata",
@@ -507,6 +562,79 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         return new(issue.Id, checked((int)issue.IssueId), issue.Title, issue.Description, new Uri(issue.WebUrl), state, null,
             assignees, labels, issue.Milestone is { } milestone ? Map(milestone) : null, utc, author)
         { CreatedAt = issue.CreatedAt != default ? ToUtc(issue.CreatedAt) : null, };
+    }
+
+    internal static NativePullRequest Map(
+        MergeRequest mergeRequest,
+        Dictionary<string, Label> labelMap,
+        IReadOnlyDictionary<long, Uri>? sourceRepositoryUrls = null)
+    {
+        var state = string.Equals(mergeRequest.State, "opened", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mergeRequest.State, "open", StringComparison.OrdinalIgnoreCase)
+            ? "open" : mergeRequest.State;
+        IEnumerable<User> rawAssignees = Array.Empty<User>();
+        if (mergeRequest.Assignees is { Length: > 0, })
+        {
+            rawAssignees = mergeRequest.Assignees;
+        }
+        else if (mergeRequest.Assignee is { } singleAssignee)
+        {
+            rawAssignees = [singleAssignee,];
+        }
+
+        var assignees = rawAssignees
+            .Where(item => item is not null)
+            .GroupBy(item => item.Id)
+            .Select(group => Map(group.First()))
+            .ToArray();
+        var reviewers = (mergeRequest.Reviewers ?? Array.Empty<User>())
+            .Where(item => item is not null)
+            .GroupBy(item => item.Id)
+            .Select(group => Map(group.First()))
+            .ToArray();
+        var labels = (mergeRequest.Labels ?? Array.Empty<string>())
+            .Select(name => labelMap.TryGetValue(name, out var matched) ? Map(matched) : new NativeLabel(0, name, ""))
+            .ToArray();
+        var utc = ToUtc(mergeRequest.UpdatedAt != default ? mergeRequest.UpdatedAt : mergeRequest.CreatedAt);
+        var author = mergeRequest.Author is { } nativeAuthor ? Map(nativeAuthor) : null;
+        Uri? sourceRepositoryUrl = null;
+        if (sourceRepositoryUrls is not null
+            && mergeRequest.SourceProjectId != mergeRequest.TargetProjectId
+            && sourceRepositoryUrls.TryGetValue(mergeRequest.SourceProjectId, out var forkUrl))
+        {
+            sourceRepositoryUrl = forkUrl;
+        }
+
+        return new(
+            mergeRequest.Id,
+            checked((int)mergeRequest.Iid),
+            mergeRequest.Title,
+            mergeRequest.Description,
+            new Uri(mergeRequest.WebUrl),
+            state,
+            mergeRequest.SourceBranch ?? "",
+            mergeRequest.TargetBranch ?? "",
+            mergeRequest.Sha,
+            mergeRequest.Draft,
+            reviewers,
+            assignees,
+            labels,
+            mergeRequest.Milestone is { } milestone ? Map(milestone) : null,
+            utc,
+            author)
+        {
+            CreatedAt = mergeRequest.CreatedAt != default ? ToUtc(mergeRequest.CreatedAt) : null,
+            SourceRepositoryUrl = sourceRepositoryUrl,
+        };
+    }
+
+    private static NativeAccount Map(User user)
+    {
+        return new(user.Id, user.Username)
+        {
+            DisplayName = user.Name,
+            AvatarUrl = Uri.TryCreate(user.AvatarURL, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null,
+        };
     }
 
     private static DateTimeOffset ToUtc(in DateTime timestamp)

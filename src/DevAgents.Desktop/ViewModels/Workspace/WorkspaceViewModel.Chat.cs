@@ -413,7 +413,8 @@ internal sealed partial class WorkspaceViewModel
             }
         }
 
-        if (property is nameof(Browser.SelectedProjectTab) or nameof(Browser.IsIssueDetailOpen) or nameof(Browser.IsTaskDetailOpen))
+        if (property is nameof(Browser.SelectedProjectTab) or nameof(Browser.IsIssueDetailOpen)
+            or nameof(Browser.IsTaskDetailOpen) or nameof(Browser.IsReviewDetailOpen))
         {
             SelectChatForProjectTab();
         }

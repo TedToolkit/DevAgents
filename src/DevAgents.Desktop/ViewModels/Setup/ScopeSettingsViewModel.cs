@@ -68,14 +68,16 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
         DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
         OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE,
-        DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE);
+        DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE,
+        DefaultReviewQuery: WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY);
 
     private WorkspaceScopeOverrides _parentOverrides = new(
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS,
         DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
         DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
         OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE,
-        DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE);
+        DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE,
+        DefaultReviewQuery: WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY);
 
     private bool _applyingScopeSettings;
 
@@ -164,6 +166,10 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
     public partial bool InheritDefaultIssueQuery { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditDefaultReviewQuery))]
+    public partial bool InheritDefaultReviewQuery { get; set; } = true;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditDefaultDeliveryMode))]
     public partial bool InheritDefaultDeliveryMode { get; set; } = true;
 
@@ -182,6 +188,10 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DefaultIssueQueryAssignedToMe))]
     public partial string DefaultIssueQuery { get; set; } = WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DefaultReviewQueryReviewerIsMe))]
+    public partial string DefaultReviewQuery { get; set; } = WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DefaultDeliveryModeIndex))]
@@ -283,6 +293,33 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
             }
 
             DefaultIssueQuery = query;
+        }
+    }
+
+    public bool CanEditDefaultReviewQuery
+    {
+        get
+        {
+            return !InheritDefaultReviewQuery || !CanInheritScopeSettings;
+        }
+    }
+
+    public bool DefaultReviewQueryReviewerIsMe
+    {
+        get
+        {
+            return DefaultReviewQuery.Contains("reviewer:@me", StringComparison.OrdinalIgnoreCase);
+        }
+
+        set
+        {
+            var query = value ? WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY : "";
+            if (DefaultReviewQueryReviewerIsMe == value && string.Equals(DefaultReviewQuery, query, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            DefaultReviewQuery = query;
         }
     }
 
@@ -485,6 +522,8 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
                     .ToString(CultureInfo.InvariantCulture);
                 InheritDefaultIssueQuery = CanInheritScopeSettings && settings.Overrides.DefaultIssueQuery is null;
                 DefaultIssueQuery = settings.Effective.DefaultIssueQuery ?? WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY;
+                InheritDefaultReviewQuery = CanInheritScopeSettings && settings.Overrides.DefaultReviewQuery is null;
+                DefaultReviewQuery = settings.Effective.DefaultReviewQuery ?? WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY;
                 InheritDefaultDeliveryMode = CanInheritScopeSettings && settings.Overrides.DefaultDeliveryMode is null;
                 DefaultDeliveryMode = settings.Effective.DefaultDeliveryMode ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
                 InheritDeleteRemoteBranchAfterMerge = CanInheritScopeSettings && settings.Overrides.DeleteRemoteBranchAfterMerge is null;
@@ -500,6 +539,7 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
             OnPropertyChanged(nameof(CanInheritScopeConnection));
             OnPropertyChanged(nameof(CanEditScopeInterval));
             OnPropertyChanged(nameof(CanEditDefaultIssueQuery));
+            OnPropertyChanged(nameof(CanEditDefaultReviewQuery));
             OnPropertyChanged(nameof(CanEditDefaultDeliveryMode));
             OnPropertyChanged(nameof(CanEditDeleteRemoteBranchAfterMerge));
             OnPropertyChanged(nameof(CanEditOutputLanguage));
@@ -610,6 +650,32 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
     partial void OnDefaultIssueQueryChanged(string value)
     {
         SaveDefaultIssueQuery(value);
+    }
+
+    partial void OnInheritDefaultReviewQueryChanged(bool value)
+    {
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
+        {
+            return;
+        }
+
+        var effectiveQuery = (value ? _parentOverrides.DefaultReviewQuery : _effectiveOverrides.DefaultReviewQuery)
+            ?? WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { DefaultReviewQuery = effectiveQuery, };
+            DefaultReviewQuery = effectiveQuery;
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            DefaultReviewQuery = value ? null : effectiveQuery,
+        });
+    }
+
+    partial void OnDefaultReviewQueryChanged(string value)
+    {
+        SaveDefaultReviewQuery(value);
     }
 
     partial void OnInheritDefaultDeliveryModeChanged(bool value)
@@ -739,6 +805,17 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
 
         _effectiveOverrides = _effectiveOverrides with { DefaultIssueQuery = query, };
         QueueScopeSettings(_currentOverrides with { DefaultIssueQuery = query, });
+    }
+
+    private void SaveDefaultReviewQuery(string query)
+    {
+        if (!CanMutateScopeSetting(CanEditDefaultReviewQuery))
+        {
+            return;
+        }
+
+        _effectiveOverrides = _effectiveOverrides with { DefaultReviewQuery = query, };
+        QueueScopeSettings(_currentOverrides with { DefaultReviewQuery = query, });
     }
 
     private void SaveDefaultDeliveryMode(TaskDeliveryMode mode)

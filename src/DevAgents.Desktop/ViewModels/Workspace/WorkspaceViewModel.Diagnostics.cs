@@ -275,13 +275,20 @@ internal sealed partial class WorkspaceViewModel
             return "IssueDetail";
         }
 
+        if (Browser.IsReviewDetailOpen)
+        {
+            return "ReviewDetail";
+        }
+
         if (Browser.HasProject)
         {
             return Browser.SelectedProjectTab switch
             {
                 0 => "ProjectIssues",
                 1 => "ProjectTasks",
-                2 => "ProjectSetup",
+                2 => "ProjectReviews",
+                3 => "ProjectSettings",
+                4 => "ProjectSetup",
                 _ => $"ProjectTab{Browser.SelectedProjectTab}",
             };
         }

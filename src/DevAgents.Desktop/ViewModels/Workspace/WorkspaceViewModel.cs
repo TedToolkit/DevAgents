@@ -121,6 +121,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             if (projectPresenceChanged || args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
                 or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen) or nameof(Browser.IsAtRoot)
                 or nameof(Browser.IsIssueDetailOpen) or nameof(Browser.IssueDetailReference) or nameof(Browser.IssueDetailNativeReference)
+                or nameof(Browser.IsReviewDetailOpen) or nameof(Browser.ReviewDetailReference)
+                or nameof(Browser.ReviewDetailNativeReference)
                 or nameof(Browser.SelectedProjectTab) or nameof(Browser.IsTaskDetailOpen)
                 or nameof(Browser.TaskDetailTab) or nameof(Browser.TaskDetailReference))
             {

@@ -212,6 +212,18 @@ public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePubl
         }, cancellationToken);
     }
 
+    public Task<IReadOnlyList<NativePullRequest>> ListPullRequestsAsync(Uri apiBaseUri, long id, string token,
+        in CancellationToken cancellationToken)
+    {
+        return ReadAsync<IReadOnlyList<NativePullRequest>>(apiBaseUri, token, "list Pull Requests", async client =>
+        {
+            var request = new PullRequestRequest() { State = ItemStateFilter.Open, };
+            var pullRequests = await client.PullRequest.GetAllForRepository(id, request, new ApiOptions() { PageSize = 100, })
+                .ConfigureAwait(false);
+            return pullRequests.Where(item => item.State.Value == ItemState.Open).Select(Map).ToArray();
+        }, cancellationToken);
+    }
+
     public Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,
         in CancellationToken cancellationToken)
     {
@@ -308,6 +320,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePubl
             "read repository metadata" => "Metadata: Read",
             "read the target branch" => "Contents: Read",
             "read the signed-in account" => "an active personal access token",
+            "list Pull Requests" => "Pull requests: Read",
             _ => "Issues: Read",
         };
         return $" Check {permission}, the token's resource owner, selected repositories, and any organization approval requirements.";
@@ -370,6 +383,53 @@ public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePubl
             issue.Milestone is { } milestone ? Map(milestone) : null, issue.UpdatedAt ?? issue.CreatedAt,
             issue.User is { } user ? Map(user) : null)
         { CreatedAt = issue.CreatedAt != default ? issue.CreatedAt : null, };
+    }
+
+    internal static NativePullRequest Map(PullRequest pullRequest)
+    {
+        IEnumerable<User> rawAssignees = Array.Empty<User>();
+        if (pullRequest.Assignees is { Count: > 0, })
+        {
+            rawAssignees = pullRequest.Assignees;
+        }
+        else if (pullRequest.Assignee is { } singleAssignee)
+        {
+            rawAssignees = [singleAssignee,];
+        }
+
+        var assignees = rawAssignees
+            .Where(item => item is not null)
+            .GroupBy(item => item.Login, StringComparer.OrdinalIgnoreCase)
+            .Select(group => Map(group.First()))
+            .ToArray();
+        var reviewers = (pullRequest.RequestedReviewers ?? Array.Empty<User>())
+            .Where(item => item is not null)
+            .GroupBy(item => item.Login, StringComparer.OrdinalIgnoreCase)
+            .Select(group => Map(group.First()))
+            .ToArray();
+        var sourceRepositoryUrl = Uri.TryCreate(pullRequest.Head?.Repository?.HtmlUrl, UriKind.Absolute, out var parsedSourceRepo)
+            ? parsedSourceRepo : null;
+        return new(
+            pullRequest.Id,
+            pullRequest.Number,
+            pullRequest.Title,
+            pullRequest.Body,
+            new Uri(pullRequest.HtmlUrl),
+            pullRequest.State.Value == ItemState.Open ? "open" : "closed",
+            pullRequest.Head?.Ref ?? "",
+            pullRequest.Base?.Ref ?? "",
+            pullRequest.Head?.Sha,
+            pullRequest.Draft,
+            reviewers,
+            assignees,
+            (pullRequest.Labels ?? Array.Empty<Label>()).Select(Map).ToArray(),
+            pullRequest.Milestone is { } milestone ? Map(milestone) : null,
+            pullRequest.UpdatedAt != default ? pullRequest.UpdatedAt : pullRequest.CreatedAt,
+            pullRequest.User is { } user ? Map(user) : null)
+        {
+            CreatedAt = pullRequest.CreatedAt != default ? pullRequest.CreatedAt : null,
+            SourceRepositoryUrl = sourceRepositoryUrl,
+        };
     }
 
     private static NativeIssue Map(GitHubIssue issue)
