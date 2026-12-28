@@ -1086,7 +1086,7 @@
     "DeliverySourceIssues": "关联 Issue",
     "DeliveryOverview": "交付概览",
     "DeliveryWorkflowBreakdown": "工作流明细",
-    "DeliveryRawPrNotes": "原始 PR 与执行说明"
+    "DeliveryRawPrNotes": "PR 摘要"
   },
   "Updates": {
     "AutoCheck": "自动检查更新",

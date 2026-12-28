@@ -1086,7 +1086,7 @@
     "DeliverySourceIssues": "Source issues",
     "DeliveryOverview": "配信概要",
     "DeliveryWorkflowBreakdown": "ワークフロー内訳",
-    "DeliveryRawPrNotes": "生の PR・実行メモ"
+    "DeliveryRawPrNotes": "PR サマリー"
   },
   "Updates": {
     "AutoCheck": "自動的に更新を確認",

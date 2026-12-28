@@ -1086,7 +1086,7 @@
     "DeliverySourceIssues": "Source issues",
     "DeliveryOverview": "Обзор доставки",
     "DeliveryWorkflowBreakdown": "Детализация рабочего процесса",
-    "DeliveryRawPrNotes": "Исходные заметки PR и выполнения"
+    "DeliveryRawPrNotes": "Сводка PR"
   },
   "Updates": {
     "AutoCheck": "Проверять обновления автоматически",

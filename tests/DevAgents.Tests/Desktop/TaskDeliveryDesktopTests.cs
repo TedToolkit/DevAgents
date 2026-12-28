@@ -105,10 +105,12 @@ internal sealed class TaskDeliveryDesktopTests
         await Assert.That(stubService.SummaryCalls).IsEqualTo(1);
         await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
         await Assert.That(vm.DiffFiles.Count).IsEqualTo(1);
+        await Assert.That(vm.FilteredDiffFiles.Count).IsEqualTo(1);
         await Assert.That(vm.HasMultipleDiffFiles).IsFalse();
         var file = vm.DiffFiles[0];
         await Assert.That(file.IsExpanded).IsFalse();
         await Assert.That(file.IsLoaded).IsFalse();
+        await Assert.That(file.DiffStatBlock0).IsNotNull();
 
         file.IsExpanded = true;
         for (var i = 0; i < 40 && (file.IsLoading || !file.IsLoaded); i++)
@@ -132,6 +134,43 @@ internal sealed class TaskDeliveryDesktopTests
         await vm.MarkReviewedCommand.ExecuteAsync(null).ConfigureAwait(false);
         await Assert.That(stubService.MarkReviewedCalls).IsEqualTo(1);
         await Assert.That(vm.IsReviewed).IsTrue();
+    }
+
+    [Test]
+    public async Task DeliveryViewModelStreamsManyDiffFilesProgressivelyAllCollapsedAsync()
+    {
+        var files = Enumerable.Range(1, 50)
+            .Select(i => new TaskDeliveryDiffFileEntry($"src/File{i}.cs", TaskDeliveryDiffFileStatus.Modified, i, 1))
+            .ToArray();
+        var stubService = new StubDeliveryTaskService(files);
+        var ghRepo = new RepositoryIdentity(RepositoryPlatform.GitHub, new("https://github.com/"), 1);
+        var ghReg = new ProjectRegistration(ghRepo, Guid.NewGuid(), 1, "TedToolkit/DevAgents", "development", "C:/gh",
+            "https://github.com/TedToolkit/DevAgents.git", null, new IssueIntakeRule(AssigneeMode.Any, null, [], null), 120);
+        var project = new ProjectObservation(ghReg, null, new(IssueSyncState.Fresh, [], new([], [], []), null, null, null, null), null);
+        var delivery = new TaskDeliveryRecord("feat/many", "C:/wt", TaskDeliveryMode.DirectCommit, LastCommitSha: "abc1234");
+        var task = new PreparedTask(1, [new(1, "Many Files", "Development", "Obj", "Ctx", [], [], [], "development", "", [], [], ""),],
+            Delivery: delivery);
+        var overview = new TaskOverview(task, PreparedTaskStatus.Done, null);
+        var vm = new TaskDeliveryViewModel(
+            stubService,
+            TimeProvider.System,
+            () => "C:/ws",
+            () => project,
+            () => WorkspaceNavigationBuilder.CreateEntry(null, project),
+            () => overview,
+            () => Task.CompletedTask);
+
+        vm.Bind(overview, DeliveryDetailLevel.Summary, resetDetailMode: true);
+        vm.SelectCodeDiffModeCommand.Execute(null);
+        for (var i = 0; i < 60 && (vm.IsLoadingDiff || vm.FilteredDiffFiles.Count < 50); i++)
+        {
+            await Task.Delay(25).ConfigureAwait(false);
+        }
+
+        await Assert.That(vm.DiffFiles.Count).IsEqualTo(50);
+        await Assert.That(vm.FilteredDiffFiles.Count).IsEqualTo(50);
+        await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
+        await Assert.That(vm.DiffFiles.All(f => !f.IsExpanded && !f.IsLoaded)).IsTrue();
     }
 
     [Test]
@@ -185,8 +224,11 @@ internal sealed class TaskDeliveryDesktopTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
-    private sealed class StubDeliveryTaskService : ITaskService
+    private sealed class StubDeliveryTaskService(IReadOnlyList<TaskDeliveryDiffFileEntry>? diffFiles = null) : ITaskService
     {
+        private readonly IReadOnlyList<TaskDeliveryDiffFileEntry> _diffFiles = diffFiles
+            ?? [new("src/Program.cs", TaskDeliveryDiffFileStatus.Modified, 10, 2),];
+
         public int SummaryCalls { get; private set; }
 
         public int FileDiffCalls { get; private set; }
@@ -232,9 +274,9 @@ internal sealed class TaskDeliveryDesktopTests
             SummaryCalls++;
             return Task.FromResult(new TaskDeliveryDiffSummary(
                 true,
-                [new("src/Program.cs", TaskDeliveryDiffFileStatus.Modified, 10, 2),],
-                10,
-                2,
+                _diffFiles,
+                _diffFiles.Sum(f => f.Insertions),
+                _diffFiles.Sum(f => f.Deletions),
                 "Git"));
         }
 

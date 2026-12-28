@@ -158,6 +158,46 @@ internal sealed partial class TaskDeliveryDiffFileItem : ObservableObject
 
     public IReadOnlyList<IBrush> DiffStatBlocks { get; }
 
+    public IBrush DiffStatBlock0
+    {
+        get
+        {
+            return DiffStatBlocks[0];
+        }
+    }
+
+    public IBrush DiffStatBlock1
+    {
+        get
+        {
+            return DiffStatBlocks[1];
+        }
+    }
+
+    public IBrush DiffStatBlock2
+    {
+        get
+        {
+            return DiffStatBlocks[2];
+        }
+    }
+
+    public IBrush DiffStatBlock3
+    {
+        get
+        {
+            return DiffStatBlocks[3];
+        }
+    }
+
+    public IBrush DiffStatBlock4
+    {
+        get
+        {
+            return DiffStatBlocks[4];
+        }
+    }
+
     public bool HasRemoteFileUrl
     {
         get

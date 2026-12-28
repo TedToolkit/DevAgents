@@ -1086,7 +1086,7 @@
     "DeliverySourceIssues": "Source issues",
     "DeliveryOverview": "Resumo da entrega",
     "DeliveryWorkflowBreakdown": "Detalhamento do fluxo de trabalho",
-    "DeliveryRawPrNotes": "Notas brutas de PR e execução"
+    "DeliveryRawPrNotes": "Resumo do PR"
   },
   "Updates": {
     "AutoCheck": "Procurar atualizações automaticamente",

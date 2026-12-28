@@ -1086,7 +1086,7 @@
     "DeliverySourceIssues": "Source issues",
     "DeliveryOverview": "Delivery overview",
     "DeliveryWorkflowBreakdown": "Workflow breakdown",
-    "DeliveryRawPrNotes": "Raw PR & execution notes"
+    "DeliveryRawPrNotes": "PR summary"
   },
   "Updates": {
     "AutoCheck": "Check for updates automatically",

@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -21,6 +22,10 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskDeliveryViewModel : ObservableObject
 {
+    private const int DIFF_FILE_BATCH_SIZE = 20;
+
+    private static readonly SemaphoreSlim _fileDiffSemaphore = new(3, 3);
+
     private static readonly Regex _hunkHeaderRegex = new(
         @"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -46,6 +51,8 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     private string? _loadedCommitSha;
 
     private int _diffLoadGeneration;
+
+    private int _filterGeneration;
 
     public TaskDeliveryViewModel(
         ITaskService? taskService,
@@ -280,8 +287,10 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDiffFiles), nameof(HasMultipleDiffFiles), nameof(FilteredDiffFiles), nameof(ViewedProgressText))]
+    [NotifyPropertyChangedFor(nameof(HasDiffFiles), nameof(HasMultipleDiffFiles), nameof(ViewedProgressText))]
     public partial IReadOnlyList<TaskDeliveryDiffFileItem> DiffFiles { get; set; } = [];
+
+    public ObservableCollection<TaskDeliveryDiffFileItem> FilteredDiffFiles { get; } = [];
 
     public bool HasDiffFiles
     {
@@ -300,21 +309,11 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FilteredDiffFiles))]
     public partial string DiffFilterText { get; set; } = "";
 
-    public IReadOnlyList<TaskDeliveryDiffFileItem> FilteredDiffFiles
+    partial void OnDiffFilterTextChanged(string value)
     {
-        get
-        {
-            if (string.IsNullOrWhiteSpace(DiffFilterText))
-            {
-                return DiffFiles;
-            }
-
-            var filter = DiffFilterText.Trim();
-            return DiffFiles.Where(f => f.DisplayPath.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
-        }
+        ApplyDiffFilter();
     }
 
     [ObservableProperty]
@@ -778,7 +777,13 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
 
     private void ResetDiff()
     {
+        unchecked
+        {
+            _filterGeneration++;
+        }
+
         DiffFiles = [];
+        FilteredDiffFiles.Clear();
         DiffFilterText = "";
         TotalInsertionsText = "";
         TotalDeletionsText = "";
@@ -959,6 +964,8 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
                 DiffStatText = string.Create(CultureInfo.InvariantCulture,
                     $"{items.Length} file(s) · +{summary.TotalInsertions} / -{summary.TotalDeletions}");
             }
+
+            await PopulateFilteredDiffFilesAsync(items, generation, cts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -996,13 +1003,21 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         {
             var (diff, lines) = await Task.Run(async () =>
             {
-                var fileDiff = await _taskService.ReadDeliveryFileDiffAsync(
-                    root, registration.ProjectStateId, registration.Identity, task.Id, item.Path, loadFull, token)
-                    .ConfigureAwait(false);
-                IReadOnlyList<TaskDeliveryDiffLineItem> parsedLines = fileDiff.IsBinary
-                    ? []
-                    : ParseUnifiedDiffLines(fileDiff.UnifiedDiff);
-                return (fileDiff, parsedLines);
+                await _fileDiffSemaphore.WaitAsync(token).ConfigureAwait(false);
+                try
+                {
+                    var fileDiff = await _taskService.ReadDeliveryFileDiffAsync(
+                        root, registration.ProjectStateId, registration.Identity, task.Id, item.Path, loadFull, token)
+                        .ConfigureAwait(false);
+                    IReadOnlyList<TaskDeliveryDiffLineItem> parsedLines = fileDiff.IsBinary
+                        ? []
+                        : ParseUnifiedDiffLines(fileDiff.UnifiedDiff);
+                    return (fileDiff, parsedLines);
+                }
+                finally
+                {
+                    _fileDiffSemaphore.Release();
+                }
             }, token).ConfigureAwait(true);
 
             if (_diffLoadGeneration != generation || token.IsCancellationRequested)
@@ -1035,6 +1050,83 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
                 item.IsLoading = false;
             }
         }
+    }
+
+    private void ApplyDiffFilter()
+    {
+        var filterGeneration = unchecked(++_filterGeneration);
+        var matching = GetMatchingDiffFiles(DiffFiles);
+        FilteredDiffFiles.Clear();
+        if (matching.Count <= DIFF_FILE_BATCH_SIZE)
+        {
+            foreach (var item in matching)
+            {
+                FilteredDiffFiles.Add(item);
+            }
+
+            return;
+        }
+
+        _ = StreamFilteredDiffFilesAsync(matching, filterGeneration, _diffLoadGeneration, _diffCts?.Token ?? CancellationToken.None);
+    }
+
+    private async Task PopulateFilteredDiffFilesAsync(
+        IReadOnlyList<TaskDeliveryDiffFileItem> items,
+        int loadGeneration,
+        CancellationToken token)
+    {
+        var filterGeneration = unchecked(++_filterGeneration);
+        var matching = GetMatchingDiffFiles(items);
+        FilteredDiffFiles.Clear();
+        await StreamFilteredDiffFilesCoreAsync(matching, filterGeneration, loadGeneration, token).ConfigureAwait(true);
+    }
+
+    private async Task StreamFilteredDiffFilesAsync(
+        IReadOnlyList<TaskDeliveryDiffFileItem> matching,
+        int filterGeneration,
+        int loadGeneration,
+        CancellationToken token)
+    {
+        try
+        {
+            await StreamFilteredDiffFilesCoreAsync(matching, filterGeneration, loadGeneration, token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore cancellation.
+        }
+    }
+
+    private async Task StreamFilteredDiffFilesCoreAsync(
+        IReadOnlyList<TaskDeliveryDiffFileItem> matching,
+        int filterGeneration,
+        int loadGeneration,
+        CancellationToken token)
+    {
+        for (var i = 0; i < matching.Count; i++)
+        {
+            if (_diffLoadGeneration != loadGeneration || _filterGeneration != filterGeneration || token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            FilteredDiffFiles.Add(matching[i]);
+            if ((i + 1) % DIFF_FILE_BATCH_SIZE == 0 && i + 1 < matching.Count)
+            {
+                await Task.Delay(1, token).ConfigureAwait(true);
+            }
+        }
+    }
+
+    private IReadOnlyList<TaskDeliveryDiffFileItem> GetMatchingDiffFiles(IReadOnlyList<TaskDeliveryDiffFileItem> items)
+    {
+        if (string.IsNullOrWhiteSpace(DiffFilterText))
+        {
+            return items;
+        }
+
+        var filter = DiffFilterText.Trim();
+        return items.Where(f => f.DisplayPath.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
     }
 
     private void CancelDiffLoading()

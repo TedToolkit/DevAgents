@@ -1086,7 +1086,7 @@
     "DeliverySourceIssues": "Source issues",
     "DeliveryOverview": "Leveringsoverzicht",
     "DeliveryWorkflowBreakdown": "Workflow-uitsplitsing",
-    "DeliveryRawPrNotes": "Ruwe PR- en uitvoeringsnotities"
+    "DeliveryRawPrNotes": "PR-samenvatting"
   },
   "Updates": {
     "AutoCheck": "Automatisch controleren op updates",
