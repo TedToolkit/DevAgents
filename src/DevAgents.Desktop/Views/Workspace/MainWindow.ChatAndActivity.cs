@@ -351,10 +351,9 @@ internal sealed partial class MainWindow
         await NavigationLinks.OpenExternalUriAsync(this, uri).ConfigureAwait(true);
     }
 
-    private void TaskStatusSummaryItemClicked(object? sender, RoutedEventArgs args)
+    private void TaskStatusSummaryItemClicked(object? sender, object? statusKey)
     {
-        if (DataContext is not WorkspaceViewModel viewModel
-            || sender is not Button { CommandParameter: TaskDisplayStatus status, })
+        if (sender is null || DataContext is not WorkspaceViewModel viewModel || statusKey is not TaskDisplayStatus status)
         {
             return;
         }
@@ -383,5 +382,38 @@ internal sealed partial class MainWindow
 
         TaskStatusSummaryButton.Flyout?.Hide();
         viewModel.Browser.OpenArchivedTasksCommand.Execute(null);
+    }
+
+    private void ReviewStatusSummaryItemClicked(object? sender, object? statusKey)
+    {
+        if (sender is null || DataContext is not WorkspaceViewModel viewModel || statusKey is not ReviewExecutionStatus status)
+        {
+            return;
+        }
+
+        ReviewStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenReviewsByStatusCommand.Execute(status);
+    }
+
+    private void ReviewStatusActiveClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ReviewStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenActiveReviewsCommand.Execute(null);
+    }
+
+    private void ReviewStatusArchivedClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ReviewStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenArchivedReviewsCommand.Execute(null);
     }
 }

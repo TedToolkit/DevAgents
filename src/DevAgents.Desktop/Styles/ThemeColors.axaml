@@ -45,6 +45,8 @@
             <SolidColorBrush x:Key="ActionForegroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="PrimarySplitDividerBrush" Color="#45FFFFFF" />
             <SolidColorBrush x:Key="LinkBrush" Color="#3769B9" />
+            <Color x:Key="SystemAccentColorDark2">#3769B9</Color>
+            <Color x:Key="SystemAccentColorLight2">#3769B9</Color>
             <SolidColorBrush x:Key="AccentTextBrush" Color="#2458B8" />
 
             <!-- Selection & Highlights -->
@@ -142,6 +144,8 @@
             <SolidColorBrush x:Key="ActionForegroundBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="PrimarySplitDividerBrush" Color="#45FFFFFF" />
             <SolidColorBrush x:Key="LinkBrush" Color="#8AB8FF" />
+            <Color x:Key="SystemAccentColorDark2">#8AB8FF</Color>
+            <Color x:Key="SystemAccentColorLight2">#8AB8FF</Color>
             <SolidColorBrush x:Key="AccentTextBrush" Color="#94BFFF" />
 
             <!-- Selection & Highlights -->

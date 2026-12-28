@@ -16,8 +16,19 @@ internal sealed record TaskDeliveryDiffLineItem(
     string OldLineNumberText,
     string NewLineNumberText,
     string Prefix,
-    string CodeText)
+    string CodeText,
+    int? OldLineNumber = null,
+    int? NewLineNumber = null,
+    IReadOnlyList<CodeDiffInlineAnnotation>? Annotations = null)
 {
+    public bool HasAnnotations
+    {
+        get
+        {
+            return Annotations is { Count: > 0, };
+        }
+    }
+
     public IBrush BackgroundBrush
     {
         get

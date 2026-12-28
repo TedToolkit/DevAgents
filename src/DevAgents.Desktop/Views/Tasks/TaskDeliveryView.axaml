@@ -3,8 +3,8 @@
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
-             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
              x:Class="DevAgents.Desktop.Views.TaskDeliveryView"
              x:DataType="vm:WorkspaceBrowserViewModel">
     <UserControl.Styles>
@@ -28,62 +28,6 @@
             <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
-        </Style>
-        <Style Selector="Button.diffFileToggle">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Cursor" Value="Hand" />
-        </Style>
-        <Style Selector="Button.diffFileToggle:pointerover">
-            <Setter Property="Opacity" Value="0.85" />
-        </Style>
-        <Style Selector="ListBox.diffFileList, ListBox.diffLines">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Cursor" Value="Arrow" />
-        </Style>
-        <Style Selector="ListBox.diffFileList > ListBoxItem, ListBox.diffLines > ListBoxItem">
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Cursor" Value="Arrow" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Template">
-                <ControlTemplate>
-                    <ContentPresenter Name="PART_ContentPresenter"
-                                      Content="{TemplateBinding Content}"
-                                      ContentTemplate="{TemplateBinding ContentTemplate}"
-                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-                </ControlTemplate>
-            </Setter>
-        </Style>
-        <Style Selector="Border.diffFileCard">
-            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Margin" Value="0,0,0,8" />
-        </Style>
-        <Style Selector="Border.diffFileHeader">
-            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
-            <Setter Property="CornerRadius" Value="7" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="12,8" />
-        </Style>
-        <Style Selector="Border.diffFileHeader.expanded">
-            <Setter Property="CornerRadius" Value="7,7,0,0" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
         </Style>
     </UserControl.Styles>
     <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="0,12,8,4">
@@ -470,210 +414,33 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- 3. Code Diff View (Virtualized, Clean PR-Style) -->
-            <Grid RowDefinitions="Auto,*" RowSpacing="10" IsVisible="{Binding Delivery.IsCodeDiffMode}">
-                <!-- Sticky Compact Toolbar + Status -->
-                <StackPanel Grid.Row="0" Spacing="8">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                        <WrapPanel ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Delivery.DiffSummaryFilesText}" Classes="muted" FontSize="12"
-                                       VerticalAlignment="Center" IsVisible="{Binding Delivery.HasDiffFiles}" />
-                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
-                                        IsVisible="{Binding Delivery.HasDiffFiles}">
-                                <TextBlock Text="{Binding Delivery.TotalInsertionsText}"
-                                           Foreground="{DynamicResource StatusSuccessBrush}"
-                                           FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12" />
-                                <TextBlock Text="{Binding Delivery.TotalDeletionsText}"
-                                           Foreground="{DynamicResource StatusDangerBrush}"
-                                           FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12" />
-                            </StackPanel>
-                            <Border Classes="metaBadge" Padding="7,2" IsVisible="{Binding Delivery.HasDiffFiles}">
-                                <TextBlock Text="{Binding Delivery.ViewedProgressText}" FontSize="11.5" Classes="muted" />
-                            </Border>
-                        </WrapPanel>
-                        <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center"
-                                   IsVisible="{Binding Delivery.HasMultipleDiffFiles}">
-                            <Button Classes="breadcrumb" Padding="7,3"
-                                    Command="{Binding Delivery.ExpandAllDiffFilesCommand}">
-                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryExpandAll}" FontSize="11.5" />
-                            </Button>
-                            <Button Classes="breadcrumb" Padding="7,3"
-                                    Command="{Binding Delivery.CollapseAllDiffFilesCommand}">
-                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCollapseAll}" FontSize="11.5" />
-                            </Button>
-                            <TextBox Width="200"
-                                     Text="{Binding Delivery.DiffFilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     PlaceholderText="{DynamicResource Loc.Tasks.DeliveryDiffFilterPlaceholder}" />
-                        </WrapPanel>
-                    </Grid>
-
-                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Delivery.IsLoadingDiff}">
-                        <suki:CircleProgressBar Width="15" Height="15" StrokeWidth="2" IsIndeterminate="{Binding Delivery.IsLoadingDiff}" />
-                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" VerticalAlignment="Center" />
-                    </StackPanel>
-
-                    <StackPanel Spacing="6" IsVisible="{Binding Delivery.HasDiffUnavailableReason}">
-                        <TextBlock Text="{Binding Delivery.DiffUnavailableReason}" Classes="muted" TextWrapping="Wrap" />
-                        <Button Classes="breadcrumb issueMetadata link" Padding="6,2" HorizontalAlignment="Left"
-                                IsVisible="{Binding Delivery.HasPullRequestUrl}"
-                                Command="{Binding Delivery.OpenUrlCommand}"
-                                CommandParameter="{Binding Delivery.PullRequestUrl}">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <icons:MaterialIcon Kind="OpenInNew" Width="13" Height="13" />
-                                <TextBlock Text="{Binding Delivery.PullRequestLabel}" FontWeight="SemiBold" FontSize="12" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </StackPanel>
-
-                <!-- Virtualized Per-File Diff Cards -->
-                <ListBox Grid.Row="1" Classes="diffFileList" ItemsSource="{Binding Delivery.FilteredDiffFiles}"
-                         IsVisible="{Binding Delivery.HasDiffFiles}"
-                         AutoScrollToSelectedItem="False"
-                         SelectionChanged="OnNonSelectableListSelectionChanged"
-                         ScrollViewer.VerticalScrollBarVisibility="Auto"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:TaskDeliveryDiffFileItem">
-                            <Border Classes="diffFileCard">
-                                <StackPanel>
-                                    <!-- File Header Bar -->
-                                    <Border Classes="diffFileHeader" Classes.expanded="{Binding IsExpanded}">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                            <Button Grid.Column="0" Classes="diffFileToggle"
-                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                                    Command="{Binding ToggleExpandedCommand}">
-                                                <WrapPanel ItemSpacing="8" LineSpacing="3" VerticalAlignment="Center">
-                                                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                                        <Panel VerticalAlignment="Center">
-                                                            <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16"
-                                                                                IsVisible="{Binding IsExpanded}" />
-                                                            <icons:MaterialIcon Kind="ChevronRight" Width="16" Height="16"
-                                                                                IsVisible="{Binding !IsExpanded}" />
-                                                        </Panel>
-                                                        <Border Padding="5,1" CornerRadius="4" Background="{DynamicResource SurfaceBadgeBrush}">
-                                                            <TextBlock Text="{Binding StatusBadge}" Foreground="{Binding StatusBrush}"
-                                                                       FontWeight="Bold" FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                       FontSize="11" ToolTip.Tip="{Binding StatusLabel}" />
-                                                        </Border>
-                                                        <TextBlock Text="{Binding DisplayPath}"
-                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                   FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                   FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"
-                                                                   ToolTip.Tip="{Binding DisplayPath}" VerticalAlignment="Center" />
-                                                    </StackPanel>
-                                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding InsertionsText}"
-                                                                   Foreground="{DynamicResource StatusSuccessBrush}"
-                                                                   FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                   FontWeight="SemiBold" FontSize="11.5"
-                                                                   IsVisible="{Binding HasInsertions}" />
-                                                        <TextBlock Text="{Binding DeletionsText}"
-                                                                   Foreground="{DynamicResource StatusDangerBrush}"
-                                                                   FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                   FontWeight="SemiBold" FontSize="11.5"
-                                                                   IsVisible="{Binding HasDeletions}" />
-                                                        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                                            <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock0}" />
-                                                            <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock1}" />
-                                                            <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock2}" />
-                                                            <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock3}" />
-                                                            <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock4}" />
-                                                        </StackPanel>
-                                                    </StackPanel>
-                                                </WrapPanel>
-                                            </Button>
-
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <CheckBox IsChecked="{Binding IsViewed, Mode=TwoWay}"
-                                                          Content="{DynamicResource Loc.Tasks.DeliveryViewed}"
-                                                          FontSize="11.5" VerticalAlignment="Center" />
-                                                <StackPanel Orientation="Horizontal" Spacing="4" MinWidth="56"
-                                                            HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                    <Button Classes="breadcrumb" Padding="5,3"
-                                                            IsVisible="{Binding CanOpenLocalFile}"
-                                                            Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.OpenLocalDiffFileCommand}"
-                                                            CommandParameter="{Binding .}"
-                                                            ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryOpenLocal}">
-                                                        <icons:MaterialIcon Kind="FileDocumentOutline" Width="14" Height="14" />
-                                                    </Button>
-                                                    <Button Classes="breadcrumb" Padding="5,3"
-                                                            IsVisible="{Binding HasRemoteFileUrl}"
-                                                            Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.OpenUrlCommand}"
-                                                            CommandParameter="{Binding RemoteFileUrl}"
-                                                            ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryViewRemote}">
-                                                        <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
-                                                    </Button>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-
-                                    <!-- Collapsible File Diff Body -->
-                                    <StackPanel IsVisible="{Binding IsExpanded}">
-                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,8"
-                                                    IsVisible="{Binding IsLoading}">
-                                            <suki:CircleProgressBar Width="14" Height="14" StrokeWidth="2"
-                                                                    IsIndeterminate="{Binding IsLoading}" />
-                                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" FontSize="12" />
-                                        </StackPanel>
-
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="12,8"
-                                              IsVisible="{Binding HasNotice}">
-                                            <TextBlock Text="{Binding Notice}" Classes="muted" FontSize="12"
-                                                       VerticalAlignment="Center" TextWrapping="Wrap" />
-                                            <Button Grid.Column="1" Classes="breadcrumb" Padding="8,3"
-                                                    Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.LoadFullFileDiffCommand}"
-                                                    CommandParameter="{Binding .}"
-                                                    IsVisible="{Binding IsTruncated}">
-                                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadFullDiff}" FontSize="11.5" />
-                                            </Button>
-                                        </Grid>
-
-                                        <ListBox Classes="diffLines" ItemsSource="{Binding Lines}" MaxHeight="520"
-                                                 IsVisible="{Binding HasLines}"
-                                                 AutoScrollToSelectedItem="False"
-                                                 SelectionChanged="OnNonSelectableListSelectionChanged"
-                                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                                                 ScrollViewer.VerticalScrollBarVisibility="Auto">
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate x:DataType="models:TaskDeliveryDiffLineItem">
-                                                    <Border Background="{Binding BackgroundBrush}">
-                                                        <Grid ColumnDefinitions="40,40,18,*" ColumnSpacing="0">
-                                                            <Border Grid.Column="0" Background="{Binding GutterBackgroundBrush}"
-                                                                    BorderBrush="{DynamicResource BorderDividerBrush}"
-                                                                    BorderThickness="0,0,1,0" Padding="4,1">
-                                                                <TextBlock Text="{Binding OldLineNumberText}" Classes="muted"
-                                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
-                                                                           HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                            </Border>
-                                                            <Border Grid.Column="1" Background="{Binding GutterBackgroundBrush}"
-                                                                    BorderBrush="{DynamicResource BorderDividerBrush}"
-                                                                    BorderThickness="0,0,1,0" Padding="4,1">
-                                                                <TextBlock Text="{Binding NewLineNumberText}" Classes="muted"
-                                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
-                                                                           HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                            </Border>
-                                                            <TextBlock Grid.Column="2" Text="{Binding Prefix}"
-                                                                       Foreground="{Binding ForegroundBrush}"
-                                                                       FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="3" Text="{Binding CodeText}"
-                                                                       Foreground="{Binding ForegroundBrush}"
-                                                                       FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                       FontSize="12" Padding="4,1" TextWrapping="NoWrap" />
-                                                        </Grid>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </Grid>
+            <!-- 3. Code Diff View (Shared Master-Detail CodeDiffViewer) -->
+            <controls:CodeDiffViewer x:Name="DeliveryDiffViewer"
+                                     IsVisible="{Binding Delivery.IsCodeDiffMode}"
+                                     ShowFileTree="True"
+                                     IsFileTreeExpanded="{Binding Delivery.IsFileTreeExpanded}"
+                                     FileTreeItems="{Binding Delivery.FileTreeItems}"
+                                     SelectedFile="{Binding Delivery.SelectedDiffFile}"
+                                     HasFiles="{Binding Delivery.HasDiffFiles}"
+                                     HasMultipleFiles="{Binding Delivery.HasMultipleDiffFiles}"
+                                     ViewedProgressText="{Binding Delivery.ViewedProgressText}"
+                                     FilterText="{Binding Delivery.DiffFilterText, Mode=TwoWay}"
+                                     TotalInsertionsText="{Binding Delivery.TotalInsertionsText}"
+                                     TotalDeletionsText="{Binding Delivery.TotalDeletionsText}"
+                                     SummaryFilesText="{Binding Delivery.DiffSummaryFilesText}"
+                                     IsLoading="{Binding Delivery.IsLoadingDiff}"
+                                     UnavailableReason="{Binding Delivery.DiffUnavailableReason}"
+                                     HasUnavailableReason="{Binding Delivery.HasDiffUnavailableReason}"
+                                     FallbackLinkUrl="{Binding Delivery.PullRequestUrl}"
+                                     FallbackLinkLabel="{Binding Delivery.PullRequestLabel}"
+                                     FallbackLinkCommand="{Binding Delivery.OpenUrlCommand}"
+                                     PreviousFileCommand="{Binding Delivery.SelectPreviousDiffFileCommand}"
+                                     NextFileCommand="{Binding Delivery.SelectNextDiffFileCommand}"
+                                     ToggleFileTreeCommand="{Binding Delivery.ToggleFileTreeCommand}"
+                                     SelectTreeFileCommand="{Binding Delivery.SelectTreeFileCommand}"
+                                     LoadFullFileDiffCommand="{Binding Delivery.LoadFullFileDiffCommand}"
+                                     OpenLocalFileCommand="{Binding Delivery.OpenLocalDiffFileCommand}"
+                                     OpenRemoteFileCommand="{Binding Delivery.OpenUrlCommand}" />
         </Panel>
     </Grid>
 </UserControl>

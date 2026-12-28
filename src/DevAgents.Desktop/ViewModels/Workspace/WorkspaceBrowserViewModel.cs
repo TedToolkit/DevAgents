@@ -30,6 +30,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 {
     private readonly IWorkspaceService _workspace;
 
+    private readonly IReviewWorkflowService? _reviewWorkflow;
+
     private readonly IRuntimeService? _runtime;
 
     private readonly ITaskService? _taskService;
@@ -79,10 +81,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
     public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
         IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null,
         WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null,
+        IReviewWorkflowService? reviewWorkflow = null,
         INotificationService? notifications = null)
     {
         _workspace = workspace;
         _runtime = runtime;
+        _reviewWorkflow = reviewWorkflow;
         _taskService = tasks;
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
@@ -135,6 +139,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             () => LoadTaskDataAsync());
         ReviewsModel = new(() => SelectedProject, () => _activeProjectPage, RefreshAggregateReviewFilter);
         ReviewsModel.PropertyChanged += OnReviewsChildPropertyChanged;
+        ReviewDetail = new(reviewWorkflow, status => Status = status);
         IssueAnnotations = new(
             _managedIssueService,
             () => DetailIssue,
@@ -173,6 +178,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             _runtime.Changed += OnRuntimeChanged;
         }
 
+        if (_reviewWorkflow is not null)
+        {
+            _reviewWorkflow.WorkflowChanged += OnReviewWorkflowChanged;
+        }
+
         RefreshLocalization();
         NavigationActivated += (_, _) => RecordNavigation();
         RecordNavigation();
@@ -185,6 +195,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
     public TaskWorkflowViewModel Workflow { get; }
 
     public TaskDeliveryViewModel Delivery { get; }
+
+    public ReviewDetailViewModel ReviewDetail { get; }
 
     public ProjectReviewsViewModel ReviewsModel { get; }
 
@@ -217,11 +229,24 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             OnPropertyChanged(nameof(ReviewDetailProject));
             OnPropertyChanged(nameof(ReviewDetailSourceBranchUrl));
             OnPropertyChanged(nameof(ReviewDetailTargetBranchUrl));
+            if (IsReviewDetailOpen)
+            {
+                ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview, !_openingDirectReview);
+            }
         }
 
         if (args.PropertyName != nameof(IsReviewDetailOpen))
         {
             return;
+        }
+
+        if (IsReviewDetailOpen)
+        {
+            ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview, !_openingDirectReview);
+        }
+        else
+        {
+            ReviewDetail.Reset();
         }
 
         OnPropertyChanged(nameof(ShowProjectOverview));
@@ -1528,7 +1553,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                     ClearManagedIssueData();
                 }
 
-                if (_activeProjectPage?.Reviews.Value is null)
+                if (!_openingDirectReview && _activeProjectPage?.Reviews.Value is null && (projectIdentityChanged || !IsReviewDetailOpen))
                 {
                     ClearReviewData();
                 }

@@ -476,6 +476,11 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 published = CreateState(_state.Preference,
                     "Maximum concurrent Tasks must be at least 1.");
             }
+            else if (preference.MaxConcurrentReviews is < 1)
+            {
+                published = CreateState(_state.Preference,
+                    "Maximum concurrent Reviews must be at least 1.");
+            }
             else
             {
                 var intervalChanged = _state.Preference.EffectiveUsageRefreshIntervalSeconds

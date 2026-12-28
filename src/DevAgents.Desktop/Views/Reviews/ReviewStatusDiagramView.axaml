@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.ReviewStatusDiagramView"
+             Width="560">
+    <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{DynamicResource Loc.Reviews.StatusFlow}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextHeadingBrush}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Reviews.StatusFlowHint}" Classes="muted"
+                       VerticalAlignment="Center" />
+        </Grid>
+
+        <WrapPanel x:Name="StatusNodesPanel" Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" />
+
+        <Border Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
+                BorderThickness="1" CornerRadius="8" Padding="10,8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <icons:MaterialIcon x:Name="InspectedStatusIcon" Width="18" Height="18" VerticalAlignment="Top" Margin="0,2,0,0" />
+                <StackPanel Grid.Column="1" Spacing="3">
+                    <TextBlock x:Name="InspectedStatusTitle" FontWeight="SemiBold" Foreground="{DynamicResource TextHeadingBrush}" />
+                    <TextBlock x:Name="InspectedStatusDescription" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock x:Name="InspectedStatusActions" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextWrapping="Wrap" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </StackPanel>
+</UserControl>

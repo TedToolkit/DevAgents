@@ -16,4 +16,5 @@ namespace DevAgents.Agents.Review;
     WriteIndented = false)]
 [JsonSerializable(typeof(TaskReviewPayload))]
 [JsonSerializable(typeof(TaskReviewFindingPayload))]
+[JsonSerializable(typeof(ReviewThreadEvaluationPayload))]
 public sealed partial class AgentReviewJsonContext : JsonSerializerContext;

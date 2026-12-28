@@ -15,14 +15,4 @@ internal sealed partial class TaskDeliveryView : UserControl
     {
         InitializeComponent();
     }
-
-    private void OnNonSelectableListSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (sender is not ListBox { SelectedItem: not null, } listBox)
-        {
-            return;
-        }
-
-        listBox.SelectedItem = null;
-    }
 }

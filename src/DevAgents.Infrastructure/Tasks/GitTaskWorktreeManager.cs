@@ -10,6 +10,7 @@ using System.Text;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 
 using TedToolkit.DependencyInjection;
 
@@ -342,56 +343,10 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         throw new InvalidOperationException($"Target revision `{targetRevision}` could not be resolved in `{checkout}`.");
     }
 
-    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunGitAsync(
-        string workingDirectory, IReadOnlyList<string> args, CancellationToken cancellationToken,
+    private static Task<(int ExitCode, string Stdout, string Stderr)> RunGitAsync(
+        string workingDirectory, IReadOnlyList<string> args, in CancellationToken cancellationToken,
         TaskGitCommitIdentity? identity = null)
     {
-        var startInfo = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in args)
-        {
-            startInfo.ArgumentList.Add(arg);
-        }
-
-        startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        startInfo.Environment["GIT_AUTHOR_NAME"] = identity?.AuthorName ?? "DevAgents";
-        startInfo.Environment["GIT_AUTHOR_EMAIL"] = identity?.AuthorEmail ?? "devagents@local";
-        startInfo.Environment["GIT_COMMITTER_NAME"] = identity?.CommitterName ?? "DevAgents";
-        startInfo.Environment["GIT_COMMITTER_EMAIL"] = identity?.CommitterEmail ?? "devagents@local";
-
-        using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Could not start git process.");
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        try
-        {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            try
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-            }
-            catch (InvalidOperationException)
-            {
-                // Already exited.
-            }
-
-            throw;
-        }
-
-        return (process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));
+        return GitWorktreeUtilities.RunGitAsync(workingDirectory, args, cancellationToken, identity);
     }
 }

@@ -540,9 +540,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void RefreshTaskStatusSummary()
     {
-        var counts = new Dictionary<TaskDisplayStatus, int>();
-        var activeTotal = 0;
-        var archivedTotal = 0;
+        var statuses = new List<TaskDisplayStatus>();
         if (IsAggregateScope)
         {
             if (AggregateTasks.Count > 0)
@@ -553,18 +551,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 foreach (var item in AggregateTasks)
                 {
                     var siblings = projectGroups.GetValueOrDefault(item.Selection.ProjectStateId);
-                    var status = item.IsRunning
+                    statuses.Add(item.IsRunning
                         ? TaskStatusPresentation.Resolve(item)
-                        : TaskStatusPresentation.Resolve(item.Task, siblings);
-                    counts[status] = counts.GetValueOrDefault(status) + 1;
-                    if (TaskStatusPresentation.IsArchived(status))
-                    {
-                        archivedTotal++;
-                    }
-                    else
-                    {
-                        activeTotal++;
-                    }
+                        : TaskStatusPresentation.Resolve(item.Task, siblings));
                 }
             }
         }
@@ -572,53 +561,27 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             foreach (var item in ProjectTasks)
             {
-                var status = TaskStatusPresentation.Resolve(item);
-                counts[status] = counts.GetValueOrDefault(status) + 1;
-                if (TaskStatusPresentation.IsArchived(status))
-                {
-                    archivedTotal++;
-                }
-                else
-                {
-                    activeTotal++;
-                }
+                statuses.Add(TaskStatusPresentation.Resolve(item));
             }
         }
 
-        var summary = new TaskStatusChoice[_statusDisplayOrder.Length];
-        var activeSummary = new List<TaskStatusChoice>(8);
-        var archivedSummary = new List<TaskStatusChoice>(2);
-        var highlights = new List<TaskStatusChoice>(4);
-        for (var i = 0; i < _statusDisplayOrder.Length; i++)
-        {
-            var status = _statusDisplayOrder[i];
-            var choice = new TaskStatusChoice(status, counts.GetValueOrDefault(status));
-            summary[i] = choice;
-            if (TaskStatusPresentation.IsArchived(status))
-            {
-                archivedSummary.Add(choice);
-            }
-            else
-            {
-                activeSummary.Add(choice);
-            }
-
-            if (choice.Count > 0 && status is TaskDisplayStatus.NeedsInput or TaskDisplayStatus.NeedsConfirmation
-                or TaskDisplayStatus.Failed or TaskDisplayStatus.Delivering or TaskDisplayStatus.Running)
-            {
-                highlights.Add(choice);
-            }
-        }
+        var snapshot = StatusSummaryBuilder.Build(
+            statuses,
+            _statusDisplayOrder,
+            TaskStatusPresentation.IsArchived,
+            static status => status is TaskDisplayStatus.NeedsInput or TaskDisplayStatus.NeedsConfirmation
+                or TaskDisplayStatus.Failed or TaskDisplayStatus.Delivering or TaskDisplayStatus.Running,
+            static (status, count) => new TaskStatusChoice(status, count));
 
         var hadHighlights = _taskStatusHighlights.Length > 0;
         var previousActiveTotal = _taskSummaryTotal;
         var previousArchivedTotal = _taskArchivedTotal;
-        _taskStatusSummary = summary;
-        _activeTaskStatusSummary = activeSummary.ToArray();
-        _archivedTaskStatusSummary = archivedSummary.ToArray();
-        _taskStatusHighlights = highlights.ToArray();
-        _taskSummaryTotal = activeTotal;
-        _taskArchivedTotal = archivedTotal;
+        _taskStatusSummary = snapshot.All;
+        _activeTaskStatusSummary = snapshot.Active;
+        _archivedTaskStatusSummary = snapshot.Archived;
+        _taskStatusHighlights = snapshot.Highlights;
+        _taskSummaryTotal = snapshot.ActiveTotal;
+        _taskArchivedTotal = snapshot.ArchivedTotal;
         OnPropertyChanged(nameof(TaskStatusSummary));
         OnPropertyChanged(nameof(ActiveTaskStatusSummary));
         OnPropertyChanged(nameof(ArchivedTaskStatusSummary));
@@ -628,13 +591,13 @@ internal sealed partial class WorkspaceBrowserViewModel
             OnPropertyChanged(nameof(HasTaskStatusHighlights));
         }
 
-        if (previousActiveTotal != activeTotal)
+        if (previousActiveTotal != snapshot.ActiveTotal)
         {
             OnPropertyChanged(nameof(TaskSummaryTotal));
             OnPropertyChanged(nameof(HasActiveTasks));
         }
 
-        if (previousArchivedTotal == archivedTotal)
+        if (previousArchivedTotal == snapshot.ArchivedTotal)
         {
             return;
         }

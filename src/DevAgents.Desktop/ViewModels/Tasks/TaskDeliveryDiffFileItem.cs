@@ -242,6 +242,33 @@ internal sealed partial class TaskDeliveryDiffFileItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasLines))]
     public partial IReadOnlyList<TaskDeliveryDiffLineItem> Lines { get; set; } = [];
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFindingBadge))]
+    public partial int FindingCount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOpenThreadBadge))]
+    public partial int OpenThreadCount { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsHighlighted { get; set; }
+
+    public bool HasFindingBadge
+    {
+        get
+        {
+            return FindingCount > 0;
+        }
+    }
+
+    public bool HasOpenThreadBadge
+    {
+        get
+        {
+            return OpenThreadCount > 0;
+        }
+    }
+
     public bool HasLines
     {
         get
