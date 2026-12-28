@@ -61,15 +61,42 @@ internal sealed class ReviewDesktopTests
 
                 browser.ClearReviewQuery();
                 Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
                 await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(2);
+
+                var branchButton = view.GetVisualDescendants().OfType<Button>()
+                    .First(button => button.Name == "ReviewRowBranchButton");
+                var branchTexts = branchButton.GetVisualDescendants().OfType<TextBlock>()
+                    .Select(text => text.Text)
+                    .OfType<string>()
+                    .Where(text => !string.IsNullOrEmpty(text))
+                    .ToArray();
+                await Assert.That(branchTexts).IsEquivalentTo(["development",]);
+
+                branchButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.ReviewSearch).Contains("base:development");
 
                 await browser.OpenScopeReviewAsync(browser.VisibleObservedReviews.First(item => item.PullRequest.Number == 11))
                     .ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
                 await Assert.That(browser.IsReviewDetailOpen).IsTrue();
                 await Assert.That(browser.ShowProjectOverview).IsFalse();
                 await Assert.That(browser.ReviewDetailReference).IsEqualTo("PR #11");
                 await Assert.That(browser.CanNavigateBack).IsTrue();
+                await Assert.That(browser.ReviewDetailSourceBranchUrl)
+                    .IsEqualTo(new Uri("https://github.com/owner/repo/tree/feat/mine"));
+                await Assert.That(browser.ReviewDetailTargetBranchUrl)
+                    .IsEqualTo(new Uri("https://github.com/owner/repo/tree/development"));
+
+                var detailView = view.GetVisualDescendants().OfType<ReviewDetailView>().Single();
+                var detailSourceBranch = detailView.FindControl<Button>("ReviewDetailSourceBranchButton")!;
+                var detailTargetBranch = detailView.FindControl<Button>("ReviewDetailTargetBranchButton")!;
+                await Assert.That(detailSourceBranch.IsVisible).IsTrue();
+                await Assert.That(detailSourceBranch.IsEnabled).IsTrue();
+                await Assert.That(detailTargetBranch.IsVisible).IsTrue();
+                await Assert.That(detailTargetBranch.IsEnabled).IsTrue();
 
                 await browser.NavigateBackCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();

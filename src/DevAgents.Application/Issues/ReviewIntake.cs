@@ -29,6 +29,7 @@ public static class ReviewIntake
             state = pullRequest.State,
             sourceBranch = pullRequest.SourceBranch,
             targetBranch = pullRequest.TargetBranch,
+            sourceRepositoryUrl = pullRequest.SourceRepositoryUrl?.AbsoluteUri,
             headSha = pullRequest.HeadSha,
             isDraft = pullRequest.IsDraft,
             reviewers = pullRequest.Reviewers.OrderBy(item => item.Id).Select(item => new { id = Id(item.Id), login = item.Login, }),

@@ -31,6 +31,9 @@ public sealed record NativePullRequest(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? CreatedAt { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Uri? SourceRepositoryUrl { get; init; }
+
     [JsonIgnore]
     public DateTime? CreatedAtLocal
     {

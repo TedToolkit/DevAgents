@@ -29,10 +29,27 @@
             </Border>
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
                         IsVisible="{Binding ReviewDetailSource.PullRequest.TargetBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
-                <icons:MaterialIcon Kind="SourceBranch" Width="15" Height="15" Foreground="{DynamicResource IconCategoryGitBrush}" />
-                <TextBlock Text="{Binding ReviewDetailSource.PullRequest.SourceBranch}" FontSize="12" />
-                <TextBlock Text="→" Classes="muted" FontSize="12" />
-                <TextBlock Text="{Binding ReviewDetailSource.PullRequest.TargetBranch}" FontSize="12" FontWeight="SemiBold" />
+                <icons:MaterialIcon Kind="SourceBranch" Width="15" Height="15" VerticalAlignment="Center"
+                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
+                <Button x:Name="ReviewDetailSourceBranchButton" Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="source"
+                        Click="OpenReviewBranch" VerticalAlignment="Center"
+                        IsVisible="{Binding ReviewDetailSource.PullRequest.SourceBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}"
+                        IsEnabled="{Binding ReviewDetailSourceBranchUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="{Binding ReviewDetailSourceBranchUrl}"
+                        AutomationProperties.Name="{Binding ReviewDetailSource.PullRequest.SourceBranch}">
+                    <TextBlock Text="{Binding ReviewDetailSource.PullRequest.SourceBranch}" FontSize="12"
+                               Foreground="{DynamicResource LinkBrush}" />
+                </Button>
+                <TextBlock Text="→" Classes="muted" FontSize="12" VerticalAlignment="Center"
+                           IsVisible="{Binding ReviewDetailSource.PullRequest.SourceBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                <Button x:Name="ReviewDetailTargetBranchButton" Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="target"
+                        Click="OpenReviewBranch" VerticalAlignment="Center"
+                        IsEnabled="{Binding ReviewDetailTargetBranchUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="{Binding ReviewDetailTargetBranchUrl}"
+                        AutomationProperties.Name="{Binding ReviewDetailSource.PullRequest.TargetBranch}">
+                    <TextBlock Text="{Binding ReviewDetailSource.PullRequest.TargetBranch}" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource LinkBrush}" />
+                </Button>
             </StackPanel>
             <ItemsControl ItemsSource="{Binding ReviewDetailSource.PullRequest.Labels}" VerticalAlignment="Center">
                 <ItemsControl.ItemsPanel>

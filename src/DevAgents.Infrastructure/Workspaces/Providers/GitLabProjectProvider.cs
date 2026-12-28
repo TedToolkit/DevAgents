@@ -218,11 +218,38 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
             var labelMap = labels
                 .GroupBy(label => label.Name, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-            return await RunBlockingAsync(() => client.GetMergeRequest(id)
+            var mergeRequests = await RunBlockingAsync(() => client.GetMergeRequest(id)
                 .Get(new MergeRequestQuery() { PerPage = 100, State = MergeRequestState.opened, })
-                .Select(mr => Map(mr, labelMap))
-                .Where(item => item.IsOpen)
                 .ToArray(), cancellation).ConfigureAwait(false);
+            var sourceRepositoryUrls = new Dictionary<long, Uri>();
+            foreach (var sourceProjectId in mergeRequests
+                .Select(mr => mr.SourceProjectId)
+                .Where(sourceId => sourceId > 0 && sourceId != id)
+                .Distinct())
+            {
+                try
+                {
+                    var sourceProject = await client.Projects.GetByIdAsync(sourceProjectId, new SingleProjectQuery(), cancellation)
+                        .ConfigureAwait(false);
+                    if (Uri.TryCreate(sourceProject.WebUrl, UriKind.Absolute, out var sourceUrl))
+                    {
+                        sourceRepositoryUrls[sourceProjectId] = sourceUrl;
+                    }
+                }
+                catch (GitLabException)
+                {
+                    // Skip private or deleted fork projects without failing MR listing.
+                }
+                catch (HttpRequestException)
+                {
+                    // Skip transient fork project lookup errors without failing MR listing.
+                }
+            }
+
+            return mergeRequests
+                .Select(mr => Map(mr, labelMap, sourceRepositoryUrls))
+                .Where(item => item.IsOpen)
+                .ToArray();
         }, cancellation);
     }
 
@@ -476,7 +503,10 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         { CreatedAt = issue.CreatedAt != default ? ToUtc(issue.CreatedAt) : null, };
     }
 
-    internal static NativePullRequest Map(MergeRequest mergeRequest, Dictionary<string, Label> labelMap)
+    internal static NativePullRequest Map(
+        MergeRequest mergeRequest,
+        Dictionary<string, Label> labelMap,
+        IReadOnlyDictionary<long, Uri>? sourceRepositoryUrls = null)
     {
         var state = string.Equals(mergeRequest.State, "opened", StringComparison.OrdinalIgnoreCase)
             || string.Equals(mergeRequest.State, "open", StringComparison.OrdinalIgnoreCase)
@@ -506,6 +536,14 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
             .ToArray();
         var utc = ToUtc(mergeRequest.UpdatedAt != default ? mergeRequest.UpdatedAt : mergeRequest.CreatedAt);
         var author = mergeRequest.Author is { } nativeAuthor ? Map(nativeAuthor) : null;
+        Uri? sourceRepositoryUrl = null;
+        if (sourceRepositoryUrls is not null
+            && mergeRequest.SourceProjectId != mergeRequest.TargetProjectId
+            && sourceRepositoryUrls.TryGetValue(mergeRequest.SourceProjectId, out var forkUrl))
+        {
+            sourceRepositoryUrl = forkUrl;
+        }
+
         return new(
             mergeRequest.Id,
             checked((int)mergeRequest.Iid),
@@ -523,7 +561,10 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
             mergeRequest.Milestone is { } milestone ? Map(milestone) : null,
             utc,
             author)
-        { CreatedAt = mergeRequest.CreatedAt != default ? ToUtc(mergeRequest.CreatedAt) : null, };
+        {
+            CreatedAt = mergeRequest.CreatedAt != default ? ToUtc(mergeRequest.CreatedAt) : null,
+            SourceRepositoryUrl = sourceRepositoryUrl,
+        };
     }
 
     private static NativeAccount Map(User user)

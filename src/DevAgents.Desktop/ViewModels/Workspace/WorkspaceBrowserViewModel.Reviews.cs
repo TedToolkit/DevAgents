@@ -137,6 +137,30 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public ProjectObservation? ReviewDetailProject
+    {
+        get
+        {
+            return ReviewDetailSource is { } source ? ReviewProject(source) : SelectedProject;
+        }
+    }
+
+    public Uri? ReviewDetailSourceBranchUrl
+    {
+        get
+        {
+            return ReviewBranchUrl.Build(ReviewDetailSource?.PullRequest, ReviewDetailProject, isSourceBranch: true);
+        }
+    }
+
+    public Uri? ReviewDetailTargetBranchUrl
+    {
+        get
+        {
+            return ReviewBranchUrl.Build(ReviewDetailSource?.PullRequest, ReviewDetailProject, isSourceBranch: false);
+        }
+    }
+
     public string ReviewSearch
     {
         get

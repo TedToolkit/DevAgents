@@ -395,6 +395,8 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             .GroupBy(item => item.Login, StringComparer.OrdinalIgnoreCase)
             .Select(group => Map(group.First()))
             .ToArray();
+        var sourceRepositoryUrl = Uri.TryCreate(pullRequest.Head?.Repository?.HtmlUrl, UriKind.Absolute, out var parsedSourceRepo)
+            ? parsedSourceRepo : null;
         return new(
             pullRequest.Id,
             pullRequest.Number,
@@ -412,7 +414,10 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             pullRequest.Milestone is { } milestone ? Map(milestone) : null,
             pullRequest.UpdatedAt != default ? pullRequest.UpdatedAt : pullRequest.CreatedAt,
             pullRequest.User is { } user ? Map(user) : null)
-        { CreatedAt = pullRequest.CreatedAt != default ? pullRequest.CreatedAt : null, };
+        {
+            CreatedAt = pullRequest.CreatedAt != default ? pullRequest.CreatedAt : null,
+            SourceRepositoryUrl = sourceRepositoryUrl,
+        };
     }
 
     private static NativeIssue Map(GitHubIssue issue)

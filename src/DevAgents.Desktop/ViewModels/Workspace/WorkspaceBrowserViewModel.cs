@@ -200,6 +200,13 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         }
 
         OnPropertyChanged(args.PropertyName);
+        if (args.PropertyName == nameof(ReviewDetailSource))
+        {
+            OnPropertyChanged(nameof(ReviewDetailProject));
+            OnPropertyChanged(nameof(ReviewDetailSourceBranchUrl));
+            OnPropertyChanged(nameof(ReviewDetailTargetBranchUrl));
+        }
+
         if (args.PropertyName != nameof(IsReviewDetailOpen))
         {
             return;

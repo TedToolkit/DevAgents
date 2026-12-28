@@ -104,13 +104,21 @@
                                             <TextBlock Text="{DynamicResource Loc.Reviews.DraftBadge}" Classes="muted" FontSize="11" />
                                         </Border>
                                     </Button>
-                                    <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="base" CommandParameter="{Binding PullRequest.TargetBranch}"
-                                            Click="FilterReviewMetadata" IsVisible="{Binding PullRequest.TargetBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                    <Button x:Name="ReviewRowBranchButton" Classes="breadcrumb issueMetadata" Padding="3,1" Tag="base"
+                                            CommandParameter="{Binding PullRequest.TargetBranch}" Click="FilterReviewMetadata"
+                                            IsVisible="{Binding PullRequest.TargetBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <ToolTip.Tip>
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Text="{Binding PullRequest.SourceBranch}"
+                                                           IsVisible="{Binding PullRequest.SourceBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                <TextBlock Text="→" Classes="muted"
+                                                           IsVisible="{Binding PullRequest.SourceBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                <TextBlock Text="{Binding PullRequest.TargetBranch}" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </ToolTip.Tip>
                                         <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                                             <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                            <TextBlock Text="{Binding PullRequest.SourceBranch}" FontSize="12" MaxWidth="140" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="→" Classes="muted" FontSize="12" />
-                                            <TextBlock Text="{Binding PullRequest.TargetBranch}" FontSize="12" FontWeight="SemiBold" MaxWidth="140" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding PullRequest.TargetBranch}" FontSize="12" MaxWidth="220" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </Button>
                                     <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="author" CommandParameter="{Binding PullRequest.Author.Login}"

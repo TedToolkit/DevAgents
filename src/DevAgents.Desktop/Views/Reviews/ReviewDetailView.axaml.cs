@@ -27,7 +27,27 @@ internal sealed partial class ReviewDetailView : UserControl
         }
 
         var url = model.ReviewDetailSource?.PullRequest.Url ?? model.DetailReview?.NativeUrl;
-        if (!WorkspaceBrowserView.CanOpenIssueUrl(url, model.SelectedProject) || url is null)
+        if (!WorkspaceBrowserView.CanOpenIssueUrl(url, model.ReviewDetailProject) || url is null)
+        {
+            return;
+        }
+
+        await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
+    }
+
+    private async void OpenReviewBranch(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model
+            || TopLevel.GetTopLevel(this) is not { } top
+            || sender is not Button { Tag: string side, })
+        {
+            return;
+        }
+
+        var url = string.Equals(side, "source", StringComparison.Ordinal)
+            ? model.ReviewDetailSourceBranchUrl
+            : model.ReviewDetailTargetBranchUrl;
+        if (!WorkspaceBrowserView.CanOpenIssueUrl(url, model.ReviewDetailProject) || url is null)
         {
             return;
         }
