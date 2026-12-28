@@ -321,8 +321,22 @@ internal sealed class ChatImageAnnotationTests
         Dispatcher.UIThread.RunJobs();
         window.FinishChatTransition();
         Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+
+        // The compositor may still hit the previous header's buttons after the layout swap.
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(2);
+        do
+        {
+            window.UpdateLayout();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+            if (RoleAtCenter(title) == WindowDecorationsElementRole.TitleBar)
+            {
+                break;
+            }
+
+            await Task.Delay(16).ConfigureAwait(true);
+        }
+        while (DateTimeOffset.UtcNow < deadline);
+
         await Assert.That(window.ExtendClientAreaToDecorationsHint).IsTrue();
         await Assert.That(title.FontWeight).IsEqualTo(FontWeight.Bold);
         await Assert.That(RoleAtCenter(title)).IsEqualTo(WindowDecorationsElementRole.TitleBar);
