@@ -46,6 +46,14 @@ internal sealed record ChatModeOptionItem(
         }
     }
 
+    public bool AutoRunOnSelect
+    {
+        get
+        {
+            return Definition.ShowAsQuickPreset && IsZeroTyping;
+        }
+    }
+
     public bool IsDeterministic
     {
         get

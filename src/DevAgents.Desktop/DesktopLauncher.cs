@@ -45,7 +45,7 @@ public static partial class DesktopLauncher
             Dispatcher.UIThread.UnhandledException += uiExceptionHandler;
         }
 
-        DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State);
+        DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State, viewModel.ShortcutOverrides);
 
         var mainWindow = new MainWindow() { DataContext = viewModel, };
         using var tray = new DesktopTrayController(

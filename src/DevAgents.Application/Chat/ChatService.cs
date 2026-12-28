@@ -317,10 +317,12 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
     private ChatMessage Message(string author, string text, string? runId = null, IReadOnlyList<ChatQuestion>? questions = null,
         ChatActionEvent? actionEvent = null, ChatModeId? modeId = null, ChatModeSwitchSuggestion? suggestedModeSwitch = null,
         bool isPresetTrigger = false, RuntimeKind? runtime = null, string? modelId = null, string? reasoningEffort = null,
-        AgentTokenUsage? tokenUsage = null, string? sessionId = null, string? profileDirectory = null)
+        AgentTokenUsage? tokenUsage = null, string? sessionId = null, string? profileDirectory = null,
+        BranchAuditPlan? auditPlan = null)
     {
         return new(Guid.NewGuid(), time.GetUtcNow(), author, text, runId, questions, actionEvent, modeId,
-            suggestedModeSwitch, isPresetTrigger, runtime, modelId, reasoningEffort, tokenUsage, sessionId, profileDirectory);
+            suggestedModeSwitch, isPresetTrigger, runtime, modelId, reasoningEffort, tokenUsage, sessionId, profileDirectory,
+            auditPlan);
     }
 
     private static string RecentHistory(IChatProjectClaim claim, ChatContext scope)

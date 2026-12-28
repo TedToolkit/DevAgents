@@ -14,6 +14,7 @@ using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
@@ -215,7 +216,10 @@ internal sealed partial class ChatService
             }
             else
             {
-                await PublishWithScopeAsync(claim, proposal, receipt, ScopeInput.Empty, cancellationToken).ConfigureAwait(false);
+                var scopeInput = string.IsNullOrWhiteSpace(proposal.TargetBranch)
+                    ? ScopeInput.Empty
+                    : new ScopeInput(proposal.TargetBranch, [], "");
+                await PublishWithScopeAsync(claim, proposal, receipt, scopeInput, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (IssuePublicationRejectedException)
@@ -343,11 +347,13 @@ internal sealed partial class ChatService
 
             await workspace.CheckChatTextWhileAuthorityHeldAsync(decision.Context, IssueText(published), CancellationToken.None)
                 .ConfigureAwait(false);
-            await UpdateAsync(claim, proposal, ChatDecisionState.Completed, "Published native Issue.", CancellationToken.None, published)
+            await UpdateAsync(claim, proposal, ChatDecisionState.Completed, "Published native Issue.",
+                    CancellationToken.None, published)
                 .ConfigureAwait(false);
+            var actionEvent = new ChatActionEvent(ChatEventKind.Success, "Published Issue", $"#{published.Number}", published.Url,
+                Details: [new("Title", published.Title),]);
             await AppendAsync(claim, decision.Context, Message("Harness", $"Published Issue #{published.Number}.",
-                    actionEvent: new(ChatEventKind.Success, "Published Issue", $"#{published.Number}", published.Url,
-                        Details: [new("Title", published.Title),])),
+                    actionEvent: actionEvent),
                 CancellationToken.None).ConfigureAwait(false);
             await store.ResolvePublicationAsync(decision.Context.Project, proposal.OperationMarker!, CancellationToken.None)
                 .ConfigureAwait(false);

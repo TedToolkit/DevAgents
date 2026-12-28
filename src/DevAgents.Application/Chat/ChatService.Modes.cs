@@ -22,7 +22,7 @@ namespace DevAgents.Application.Chat;
 internal sealed partial class ChatService
 {
     public async Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
-        int? expectedRevision, CancellationToken cancellationToken)
+        int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null)
     {
         context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         if (!Enum.IsDefined(mode) || !_modes.IsAllowed(context, mode))
@@ -59,7 +59,8 @@ internal sealed partial class ChatService
             await AppendAsync(claim, context, owner, cancellationToken).ConfigureAwait(false);
             try
             {
-                await ProcessModeAsync(claim, context, owner, mode, trimmed, prior, cancellationToken).ConfigureAwait(false);
+                await ProcessModeAsync(claim, context, owner, mode, trimmed, prior, cancellationToken, targetBranch)
+                    .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -83,7 +84,7 @@ internal sealed partial class ChatService
     }
 
     private async Task ProcessModeAsync(IChatProjectClaim claim, ChatContext context, ChatMessage owner, ChatModeId mode,
-        string? customText, ChatProposal? prior, CancellationToken cancellationToken)
+        string? customText, ChatProposal? prior, CancellationToken cancellationToken, string? targetBranch = null)
     {
         switch (mode)
         {
@@ -139,6 +140,10 @@ internal sealed partial class ChatService
 
             case ChatModeId.AnalyzeIssueDefinition:
                 await AnalyzeIssueDefinitionAsync(claim, context, owner, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ChatModeId.AuditBranch:
+                await AuditBranchAsync(claim, context, owner, customText, targetBranch, cancellationToken).ConfigureAwait(false);
                 break;
 
             default:
@@ -591,6 +596,7 @@ internal sealed partial class ChatService
             ChatModeId.SummarizeFindings => "Summarize review status and key findings.",
             ChatModeId.AuditSetup => "Audit `.devagents/setup.json` context categories and verification readiness.",
             ChatModeId.AuditSettings => "Audit inherited and overridden settings for this scope.",
+            ChatModeId.AuditBranch => "Audit this branch for technical issues and plan candidate Issues.",
             _ => "Discuss current scope.",
         };
     }

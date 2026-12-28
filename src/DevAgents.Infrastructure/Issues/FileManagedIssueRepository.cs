@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -32,6 +33,9 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
     private readonly FileStatCache<ManagedIssue> _issueCache = new();
 
     private readonly FileStatCache<ManagedReview> _reviewCache = new();
+
+    private readonly ConcurrentDictionary<(string Checkout, Guid ProjectStateId, RepositoryIdentity Project),
+        Lazy<Task<ManagedProjectData>>> _inFlightReads = [];
 
     public bool AreEquivalent(ManagedProjectData left, ManagedProjectData right)
     {
@@ -61,18 +65,34 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
     public async Task<ManagedProjectData> ReadAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
         CancellationToken cancellationToken)
     {
-        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, cancellationToken)
+        var key = (WorkspacePaths.Resolve(checkout, "."), projectStateId, project);
+        var entry = _inFlightReads.GetOrAdd(
+            key,
+            k => new(() => ReadInternalAsync(k.ProjectStateId, k.Project, k.Checkout), LazyThreadSafetyMode.ExecutionAndPublication));
+        try
+        {
+            return await entry.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _inFlightReads.TryRemove(new KeyValuePair<(string, Guid, RepositoryIdentity), Lazy<Task<ManagedProjectData>>>(key, entry));
+        }
+    }
+
+    private async Task<ManagedProjectData> ReadInternalAsync(Guid projectStateId, RepositoryIdentity project, string checkout)
+    {
+        await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, CancellationToken.None).ConfigureAwait(false);
+        await RepositoryLocalProjectStore.RequireActiveProjectAsync(checkout, projectStateId, project, CancellationToken.None)
             .ConfigureAwait(false);
         var indexPath = ProjectStoragePaths.IssueIndexFile(checkout);
         var legacyPath = ProjectStoragePaths.IssueLegacyStateFile(checkout);
         if (!File.Exists(indexPath) && File.Exists(legacyPath))
         {
-            var unitOfWork = await BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+            var unitOfWork = await BeginUnitOfWorkAsync(projectStateId, project, checkout, CancellationToken.None).ConfigureAwait(false);
             await unitOfWork.DisposeAsync().ConfigureAwait(false);
         }
 
-        return await ReadShardedSnapshotAsync(checkout, projectStateId, project, cancellationToken).ConfigureAwait(false);
+        return await ReadShardedSnapshotAsync(checkout, projectStateId, project, CancellationToken.None).ConfigureAwait(false);
     }
 
     public async Task<ManagedIssue?> FindIssueAsync(Guid projectStateId, RepositoryIdentity project, string checkout, int issueId,
@@ -221,29 +241,23 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
         }
 
         var issues = new ManagedIssue[index.IssueIds.Count];
-        if (index.IssueIds.Count > 0)
-        {
-            var options = new ParallelOptions()
-            {
-                CancellationToken = cancellationToken,
-                MaxDegreeOfParallelism = 6,
-            };
-            await Parallel.ForEachAsync(Enumerable.Range(0, index.IssueIds.Count), options, async (i, token) =>
-                issues[i] = await ReadIssueItemAsync(checkout, index.IssueIds[i], token).ConfigureAwait(false))
-                .ConfigureAwait(false);
-        }
-
         var reviews = new ManagedReview[index.ReviewIds.Count];
-        if (index.ReviewIds.Count > 0)
+        if (index.IssueIds.Count > 0 || index.ReviewIds.Count > 0)
         {
             var options = new ParallelOptions()
             {
                 CancellationToken = cancellationToken,
-                MaxDegreeOfParallelism = 6,
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 6, 16),
             };
-            await Parallel.ForEachAsync(Enumerable.Range(0, index.ReviewIds.Count), options, async (i, token) =>
-                reviews[i] = await ReadReviewItemAsync(checkout, index.ReviewIds[i], token).ConfigureAwait(false))
-                .ConfigureAwait(false);
+            var issuesRead = index.IssueIds.Count > 0
+                ? Parallel.ForEachAsync(Enumerable.Range(0, index.IssueIds.Count), options, async (i, token) =>
+                    issues[i] = await ReadIssueItemAsync(checkout, index.IssueIds[i], token).ConfigureAwait(false))
+                : Task.CompletedTask;
+            var reviewsRead = index.ReviewIds.Count > 0
+                ? Parallel.ForEachAsync(Enumerable.Range(0, index.ReviewIds.Count), options, async (i, token) =>
+                    reviews[i] = await ReadReviewItemAsync(checkout, index.ReviewIds[i], token).ConfigureAwait(false))
+                : Task.CompletedTask;
+            await Task.WhenAll(issuesRead, reviewsRead).ConfigureAwait(false);
         }
 
         var state = new ManagedProjectData(1, index.ProjectStateId, index.Project, index.Revision, index.LastIssueId,
@@ -423,7 +437,7 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
         _indexCache.Set(indexPath, index);
     }
 
-    private static Task<FileStream> AcquireExclusiveLockAsync(string path, in TimeSpan retryDelay, in CancellationToken cancellationToken)
+    private static Task<Stream> AcquireExclusiveLockAsync(string path, in TimeSpan retryDelay, in CancellationToken cancellationToken)
     {
         return FileLock.AcquireAsync(path, null, retryDelay, cancellationToken, ProjectStoragePaths.RequireOrdinaryFile);
     }
@@ -433,6 +447,7 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
     {
         var path = ProjectStoragePaths.CommitLockFile(directory);
         ProjectStoragePaths.RequireOrdinaryFile(path);
+        var backoff = FileLock.InitialBackoff(retryDelay);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -455,12 +470,13 @@ public sealed class FileManagedIssueRepository(IOptions<FileLockOptions>? fileLo
             }
             catch (IOException)
             {
-                await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(backoff, cancellationToken).ConfigureAwait(false);
+                backoff = FileLock.NextBackoff(backoff, retryDelay);
             }
         }
     }
 
-    private sealed class IssueUnitOfWork(FileManagedIssueRepository owner, FileStream claim, ManagedProjectData data,
+    private sealed class IssueUnitOfWork(FileManagedIssueRepository owner, Stream claim, ManagedProjectData data,
         string checkout, TimeSpan retryDelay)
         : IManagedIssueUnitOfWork
     {

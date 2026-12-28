@@ -887,7 +887,12 @@
 
                         <!-- Agents -->
                         <StackPanel x:Name="AgentsPanel" Spacing="14" IsVisible="False">
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" />
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSectionHint}"
+                                           Classes="muted"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
                             <views:SettingRow x:Name="ChatAgentAssignmentRow"
                                               Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
                                               Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"
