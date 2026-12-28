@@ -955,9 +955,22 @@
                             </Grid>
                         </StackPanel>
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
+                        <Button IsVisible="{Binding ShowProjectReview}" Classes.primary="{Binding HasProjectPlan}"
+                                HorizontalAlignment="Stretch" Content="{Binding ProjectApprovalLabel}" Command="{Binding ConfirmProjectCommand}"
+                                services:DisabledTooltip.Reason="{Binding ProjectApprovalDisabledReason}"
+                                IsEnabled="{Binding CanConfirmProject}" />
                         <Border x:Name="InlineChatHost">
                         <Border x:Name="ChatComposer" Classes="composer" DragDrop.AllowDrop="True">
                         <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
+                        <StackPanel Spacing="5">
+                        <ContentControl Content="{Binding ProjectPlanner}" HorizontalContentAlignment="Stretch"
+                                        IsVisible="{Binding ShowProjectPlanner}" IsEnabled="{Binding CanEditProjectLocation}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate x:DataType="vm:ProjectPlannerViewModel">
+                                    <views:ProjectDestinationBar />
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
                         <Grid x:Name="AuditBranchSelectorBar"
                               IsVisible="{Binding ShowAuditBranchSelector}"
                               ColumnDefinitions="Auto,*"
@@ -980,6 +993,7 @@
                                       Padding="8,3"
                                       MinHeight="26" />
                         </Grid>
+                        </StackPanel>
                         <ScrollViewer Grid.Row="1" MaxHeight="156" IsVisible="{Binding HasChatImage}"
                                       HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                             <ItemsControl x:Name="ChatImageStrip" ItemsSource="{Binding ChatImages}">

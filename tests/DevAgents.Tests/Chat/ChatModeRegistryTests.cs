@@ -85,7 +85,7 @@ internal sealed class ChatModeRegistryTests
 
         var aggregateIssues = registry.GetAggregateModes(new());
         await Assert.That(aggregateIssues.Select(item => item.Id).ToArray())
-            .IsEquivalentTo([ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage,]);
+            .IsEquivalentTo([ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.PlanProject,]);
         await Assert.That(registry.ResolveDefault(new AggregateChatScope()).Id).IsEqualTo(ChatModeId.Ask);
 
         var aggregateTasks = registry.GetAggregateModes(new(Tab: ChatTabKind.Tasks));

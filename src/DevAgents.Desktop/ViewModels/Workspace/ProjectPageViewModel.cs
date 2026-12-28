@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 
 using Avalonia.Collections;
@@ -336,26 +337,35 @@ internal sealed class ProjectPageViewModel
 
         private async Task<T?> LoadAsync(Func<Task<T>> read, long version)
         {
-            T result;
-            try
-            {
-                result = await Task.Run(read).ConfigureAwait(true);
-            }
-            catch (Exception exception) when (version != _version && exception is IOException or InvalidDataException
-                or InvalidOperationException or ArgumentException or UnauthorizedAccessException or JsonException
-                or OperationCanceledException)
-            {
-                return null;
-            }
+            // Observe checkout failures on the worker even if the window closes before the UI callback runs.
+            var (result, failure) = await Task.Run(() => ReadOnWorkerAsync(read)).ConfigureAwait(true);
 
             if (version != _version)
             {
                 return null;
             }
 
+            if (failure is not null)
+            {
+                ExceptionDispatchInfo.Throw(failure);
+            }
+
             Value = result;
             SuccessfulVersion = version;
             return result;
+        }
+
+        private static async Task<(T? Value, Exception? Failure)> ReadOnWorkerAsync(Func<Task<T>> read)
+        {
+            try
+            {
+                return (await read().ConfigureAwait(false), null);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
+                or ArgumentException or UnauthorizedAccessException or JsonException or OperationCanceledException)
+            {
+                return (null, exception);
+            }
         }
     }
 }

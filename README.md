@@ -112,6 +112,28 @@ Use **Mark area** to drag a rectangle on the enlarged image. Type or dictate a n
 
 Send shares only the original images in order with the selected Codex model. Each region includes its approximate position and pixel bounds measured from the original top left, with the right and bottom edges excluded. The text of the notes becomes part of the message. If image input is unavailable, choose a vision-capable model or remove the images before retrying. DevAgents keeps draft images in memory and excludes their bytes from repository conversation history.
 
+### Start a project in Chat
+
+Choose **Plan a Project** at the application root, in a Workspace or in a Group. Select a Workspace
+and enter a repository name above the Chat prompt. The folder defaults to the repository name. Override it with a
+relative path such as `tools/linkcheck`. Workspace and Group conversations keep their current scope.
+Choose the initial branch (default `main`). Open the Git menu to select a connected account, owner or group and
+visibility (private by default). Check the local path and generated origin URL before sending the brief.
+Connect a GitHub or GitLab account with permission to create repositories and push the initial branch.
+Install Git and PowerShell 7 (`pwsh`). With no recent Workspace, the proposed checkout goes under `~/DevAgentsProjects`.
+
+Discuss the first working example in Chat. Changing the destination requires a new review without another agent call.
+Review the destination and file contents. Send revisions in Chat or
+close the session to discard the proposal. The create button approves the displayed plan and starts publication.
+The host records a creation marker in the repository description for recovery. It commits the starter, runs the built-in
+`build/verify.ps1` for Git integrity, whitespace and JSON syntax, pushes the selected branch, sets it as the default and checks the remote revision.
+DevAgents registers the checkout, configures Setup and opens Project Chat with the brief, files and verification results.
+Follow the README for application-specific tests.
+
+If setup stops, correct the reported problem and select **Resume setup** in the original conversation.
+A revised plan for the same interrupted upload reuses the recorded repository ID. DevAgents refuses to replace
+unrelated checkouts or overwrite conflicting branches.
+
 ### Chat decisions and Issue publication
 
 Select a registered Project, managed Issue or prepared Task to open its conversation. The compact Chat header displays the active scope title, such as Project Chat or Issue 7 Chat, and provides a neutral gray clear icon to start a fresh conversation in that scope. Earlier messages and resolved proposals are archived from the conversation and excluded from future AI history, with pending decisions and durable audit evidence retained. Use the Issue Definition analysis action or Issue Chat to request structured requirements and revisions. Ask the agent to prepare an Issue, request changes to an existing proposal, or provide clarification for a blocked preparation. Task definition changes and native Issue publication require an explicit approval on the current decision card. The card contains the exact proposal and its destination. Revisions invalidate the earlier decision and retain its history. Messages, run references and decision history persist in the owning repository's `.devagents/conversations/state.json` and remain available across overlapping Workspace views. Interactive agent turns have one application-wide slot, while deterministic decisions and preparation remain independent of that capacity.

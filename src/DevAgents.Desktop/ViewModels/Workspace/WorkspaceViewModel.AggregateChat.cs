@@ -68,9 +68,7 @@ internal sealed partial class WorkspaceViewModel
 
         if (hadMessages && ChatMessages.Count == 0 && !HasPendingChatDecisions && CurrentConversationKey.IsValid)
         {
-            _chatStore.ActiveSessions.Remove(CurrentConversationKey);
-            _chatStore.AuditBranches.Remove(CurrentConversationKey);
-            _chatStore.Stopped.Remove(CurrentConversationKey);
+            _chatStore.RemoveSession(CurrentConversationKey);
             SelectedAuditBranch = null;
             AvailableAuditBranches = [];
             RefreshChatModesForCurrentScope();
@@ -101,6 +99,13 @@ internal sealed partial class WorkspaceViewModel
         }
 
         var mode = modeOverride ?? SelectedChatMode?.Id ?? ChatModeId.Ask;
+        var destination = mode == ChatModeId.PlanProject ? ProjectPlanner?.Destination : null;
+        if (mode == ChatModeId.PlanProject && destination is null)
+        {
+            ChatDiagnostic = ProjectPlanner?.Hint ?? Localization.Chat.ProjectChooseLocation;
+            return;
+        }
+
         _chatStore.ActiveSessions[key] = mode;
         _chatStore.Stopped.Remove(key);
         var rawText = textOverride ?? Prompt;
@@ -136,7 +141,10 @@ internal sealed partial class WorkspaceViewModel
         var completed = false;
         try
         {
-            var snapshot = await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token, images?.Originals).ConfigureAwait(true);
+            // Route attachments through mode validation so an unsupported plan keeps its draft and images.
+            var snapshot = destination is null || images is not null
+                ? await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token, images?.Originals).ConfigureAwait(true)
+                : await _chat.PlanProjectAsync(scope, destination, rawText!, cts.Token).ConfigureAwait(true);
             _chatStore.AggregateCache[key] = snapshot;
             if (images is not null)
             {

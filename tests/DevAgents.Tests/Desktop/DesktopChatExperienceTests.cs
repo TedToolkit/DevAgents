@@ -666,7 +666,7 @@ internal sealed class DesktopChatExperienceTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var chat = new DesktopChatFixture();
-            var model = new WorkspaceViewModel(
+            using var model = new WorkspaceViewModel(
                 chat,
                 runtime,
                 fixture.Service,
@@ -730,8 +730,10 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.IsChatSessionActive).IsFalse();
             await Assert.That(model.ShowChatSessionLauncher).IsTrue();
             await Assert.That(model.Prompt).IsEqualTo("");
+            await model.Browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     [Test]

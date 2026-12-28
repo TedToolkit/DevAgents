@@ -359,6 +359,9 @@ internal sealed class ChatModeServiceTests
             new ProjectObjectResolver(workspace.Service, tasks, issuesService));
 
         var image = new ChatImage("image/png", new byte[] { 3, 2, 1, });
+        await Assert.That(() => chat.SendAggregateModeAsync(aggregateScope, ChatModeId.PlanProject, "Plan",
+                CancellationToken.None, [image,]))
+            .Throws<InvalidOperationException>().WithMessageContaining("Switch to Ask", StringComparison.Ordinal);
         var snapshot = await chat.SendAggregateModeAsync(aggregateScope, ChatModeId.Ask, "Check aggregate",
                 CancellationToken.None, [image, image,])
             .ConfigureAwait(false);

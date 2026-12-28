@@ -465,7 +465,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 _cancelCatalogRead = null;
                 IsCatalogLoading = false;
-                if (!token.IsCancellationRequested)
+                if (!_disposed && !token.IsCancellationRequested)
                 {
                     RefreshAggregateScope();
                 }

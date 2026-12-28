@@ -432,6 +432,43 @@ internal sealed class WorkspaceNavigationTests
     }
 
     [Test]
+    public async Task DisposingBrowserDuringCatalogLoadAllowsMonitorShutdownAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            model.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName != nameof(model.IsCatalogLoading) || !model.IsCatalogLoading)
+                {
+                    return;
+                }
+
+                model.Dispose();
+                started.TrySetResult();
+            };
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            await Assert.That(model.IsCatalogLoading).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task CatalogMergeRetainsExistingGroupRowsAndFilteredProjectionAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
@@ -868,6 +905,20 @@ internal sealed class WorkspaceNavigationTests
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task MissingCheckoutReportsTheCurrentReadErrorAndAllowsRetryAsync()
+    {
+        var slot = new ProjectPageViewModel.ReadSlot<string>();
+        var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var read = slot.ReadAsync(() => pending.Task, false);
+        var shared = slot.ReadAsync(() => Task.FromResult("unexpected"), true);
+        await Assert.That(ReferenceEquals(shared, read)).IsTrue();
+        pending.SetException(new DirectoryNotFoundException("Checkout removed"));
+        await Assert.That(() => read).Throws<DirectoryNotFoundException>();
+        await Assert.That(slot.Value).IsNull();
+        await Assert.That(await slot.ReadAsync(() => Task.FromResult("restored"), true).ConfigureAwait(false)).IsEqualTo("restored");
     }
 
     [Test]

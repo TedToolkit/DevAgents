@@ -71,10 +71,18 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(CanConfirmProject))]
+    [NotifyPropertyChangedFor(nameof(ProjectApprovalDisabledReason))]
     public partial string Prompt { get; set; } = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
+    [NotifyPropertyChangedFor(nameof(HasProjectPlan))]
+    [NotifyPropertyChangedFor(nameof(ShowProjectReview))]
+    [NotifyPropertyChangedFor(nameof(CanConfirmProject))]
+    [NotifyPropertyChangedFor(nameof(ProjectApprovalDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(CanEditProjectLocation))]
+    [NotifyPropertyChangedFor(nameof(ProjectApprovalLabel))]
     public partial IReadOnlyList<ChatMessage> ChatMessages { get; set; } = [];
 
     [ObservableProperty]
@@ -144,6 +152,9 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(CanEditProjectLocation))]
+    [NotifyPropertyChangedFor(nameof(CanConfirmProject))]
+    [NotifyPropertyChangedFor(nameof(ProjectApprovalDisabledReason))]
     public partial bool IsChatBusy { get; set; }
 
     [ObservableProperty]
@@ -246,6 +257,7 @@ internal sealed partial class WorkspaceViewModel
         get
         {
             return CanTypeChatInput && !IsDictating && !IsAddingChatImages
+                && (!ShowProjectPlanner || ProjectPlanner?.Destination is not null)
                 && (!string.IsNullOrWhiteSpace(Prompt) || ChatImages.Any(image => image.Annotations.Count > 0)
                     || (IsChatSessionActive && SelectedChatMode?.IsZeroTyping == true && !IsRevisingProposal));
         }
@@ -263,6 +275,11 @@ internal sealed partial class WorkspaceViewModel
             if (IsChatBusy)
             {
                 return Localization.Disabled.ChatBusy;
+            }
+
+            if (ShowProjectPlanner && ProjectPlanner?.Destination is null)
+            {
+                return ProjectPlanner?.Hint ?? Localization.Chat.ProjectChooseLocation;
             }
 
             return HasPendingChatInteraction
@@ -734,9 +751,7 @@ internal sealed partial class WorkspaceViewModel
 
             if (hadMessages && ChatMessages.Count == 0 && !HasPendingChatDecisions && CurrentConversationKey.IsValid)
             {
-                _chatStore.ActiveSessions.Remove(CurrentConversationKey);
-                _chatStore.AuditBranches.Remove(CurrentConversationKey);
-                _chatStore.Stopped.Remove(CurrentConversationKey);
+                _chatStore.RemoveSession(CurrentConversationKey);
                 SelectedAuditBranch = null;
                 AvailableAuditBranches = [];
                 RefreshChatModesForCurrentScope();
