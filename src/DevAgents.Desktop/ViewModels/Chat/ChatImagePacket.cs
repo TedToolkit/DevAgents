@@ -12,7 +12,7 @@ using Avalonia;
 
 using DevAgents.Application.Contracts.Dtos;
 
-namespace DevAgents.Desktop.Models;
+namespace DevAgents.Desktop.ViewModels;
 
 internal sealed class ChatImagePacket
 {

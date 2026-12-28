@@ -1116,6 +1116,7 @@
                                     </Button>
                                     <Button Grid.Column="1" Classes="breadcrumb annotationRemove"
                                             IsVisible="{Binding IsGeneralAnnotationSelected}" IsEnabled="{Binding CanEditIssueAnnotations}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.IssueAnnotationsReadOnly}"
                                             Command="{Binding RemoveGeneralIssueAnnotationCommand}">
                                         <icons:MaterialIcon />
                                     </Button>

@@ -8,7 +8,9 @@
 using Avalonia;
 using Avalonia.Layout;
 
-namespace DevAgents.Desktop.Models;
+using DevAgents.Desktop.ViewModels;
+
+namespace DevAgents.Desktop.Views;
 
 /// <summary>One pointer gesture, always measured from its original pixels to avoid rounding drift.</summary>
 internal sealed class ChatRegionEdit(

@@ -16,7 +16,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Desktop.Controls;
-using DevAgents.Desktop.Models;
+using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
 

@@ -10,7 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 
-using DevAgents.Desktop.Models;
+using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
 

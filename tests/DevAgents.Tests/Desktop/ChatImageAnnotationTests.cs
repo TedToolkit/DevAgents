@@ -113,12 +113,12 @@ internal sealed class ChatImageAnnotationTests
                 var viewer = window.FindControl<Grid>("ChatImageViewer")!;
                 var tools = window.FindControl<StackPanel>("ChatImageTitleBar")!;
                 await Assert.That(tools.IsEffectivelyVisible).IsTrue();
+                await window.ChatImageLoad.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
                 await VerifyTitleBarAsync(window, window.FindControl<TextBlock>("ChatImagePosition")!).ConfigureAwait(true);
                 await Assert.That(window.FindControl<StackPanel>("TitleBarNavigation")!.IsVisible).IsFalse();
                 await Assert.That(tools.TranslatePoint(default, viewer)!.Value.Y < 0).IsTrue();
                 await Assert.That(window.FindControl<Canvas>("ChatImageViewport")!.Bounds.Top).IsLessThan(16d);
                 var detail = window.FindControl<Image>("ChatImageDetail")!;
-                await window.ChatImageLoad.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
                 await Assert.That(detail.Source).IsNotNull();
                 await Assert.That(ReferenceEquals(detail.Source, model.ChatImages[1].Preview)).IsFalse();
                 await VerifyZoomAndPanAsync(window, model.ChatImages[1]).ConfigureAwait(true);
@@ -246,6 +246,7 @@ internal sealed class ChatImageAnnotationTests
         Dispatcher.UIThread.RunJobs();
         window.FinishChatTransition();
         Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
         await Assert.That(window.ExtendClientAreaToDecorationsHint).IsTrue();
         await Assert.That(title.FontWeight).IsEqualTo(FontWeight.Bold);

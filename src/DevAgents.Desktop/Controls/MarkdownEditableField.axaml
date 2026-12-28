@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
@@ -40,6 +41,7 @@
                             VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
                             IsEnabled="{Binding !$parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).IsDictating}"
                             IsVisible="{Binding !#StopNoteButton.IsVisible}"
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.OperationInProgress}"
                             ToolTip.Tip="{DynamicResource Loc.Chat.StartDictation}"
                             AutomationProperties.Name="{DynamicResource Loc.Chat.StartDictation}">
                         <icons:MaterialIcon Kind="Microphone" Width="18" Height="18" />

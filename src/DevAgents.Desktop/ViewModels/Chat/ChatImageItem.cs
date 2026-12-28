@@ -14,7 +14,7 @@ using DevAgents.Application.Contracts.Dtos;
 
 using SkiaSharp;
 
-namespace DevAgents.Desktop.Models;
+namespace DevAgents.Desktop.ViewModels;
 
 internal sealed class ChatImageItem(ChatImage image, Bitmap preview)
 {

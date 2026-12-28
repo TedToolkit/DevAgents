@@ -9,7 +9,7 @@ using Avalonia;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
-namespace DevAgents.Desktop.Models;
+namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class ChatImageAnnotation(PixelRect bounds) : ObservableObject
 {

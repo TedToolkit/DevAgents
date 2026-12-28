@@ -115,7 +115,8 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="DrawChatRegionButton" Classes="breadcrumb" Click="BeginChatRegion"
-                            IsEnabled="{Binding CanTypeChatInput}">
+                            IsEnabled="{Binding CanTypeChatInput}"
+                            services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <icons:MaterialIcon Kind="CropFree" Width="18" Height="18" />
                             <TextBlock Text="{DynamicResource Loc.Chat.DrawRegion}" />
@@ -986,7 +987,7 @@
                                     <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="models:ChatImageItem">
+                                    <DataTemplate x:DataType="vm:ChatImageItem">
                                         <Grid Width="78" Height="76">
                                             <Button x:Name="ChatThumbnail" Classes="breadcrumb" Margin="3,6,7,3" Padding="0" CornerRadius="8"
                                                     ClipToBounds="True" Click="PreviewChatImage"
@@ -1009,6 +1010,7 @@
                                                     Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).RemoveChatImageCommand}"
                                                     CommandParameter="{Binding}"
                                                     IsEnabled="{Binding !$parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).IsSendingChat}"
+                                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}"
                                                     ToolTip.Tip="{DynamicResource Loc.Chat.RemoveImage}"
                                                     AutomationProperties.Name="{DynamicResource Loc.Chat.RemoveImage}">
                                                 <icons:MaterialIcon Kind="Close" Width="14" Height="14" />
@@ -1026,6 +1028,7 @@
                         <Grid x:Name="ChatInputActions" Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
                         <WrapPanel ItemSpacing="4" LineSpacing="4" VerticalAlignment="Center">
                             <Button x:Name="AttachChatImageButton" Classes="breadcrumb" Click="PickChatImage" IsEnabled="{Binding CanTypeChatInput}"
+                                    services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.AttachImage}"
                                     AutomationProperties.Name="{DynamicResource Loc.Chat.AttachImage}">
                                 <icons:MaterialIcon Kind="Plus" Width="20" Height="20" />
@@ -1056,6 +1059,7 @@
                                        Foreground="{DynamicResource TextDangerBrush}" />
                         </StackPanel>
                             <Button x:Name="DictateChatButton" Grid.Column="2" Classes="breadcrumb" Padding="7" CornerRadius="16" Command="{Binding StartDictationCommand}" IsVisible="{Binding !IsDictatingPrompt}" IsEnabled="{Binding CanTypeChatInput}"
+                                    services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.StartDictation}"
                                     AutomationProperties.Name="{DynamicResource Loc.Chat.StartDictation}">
                                 <icons:MaterialIcon Kind="Microphone" Width="17" Height="17" />
@@ -1208,7 +1212,7 @@
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <ItemsControl x:Name="ChatNoteChoices" Margin="0,0,4,0">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="models:ChatImageAnnotation">
+                                <DataTemplate x:DataType="vm:ChatImageAnnotation">
                                     <Border Classes="annotationCard chatNote" Classes.selected="{Binding IsSelected}"
                                             Tapped="ChatRegionTapped" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
