@@ -215,6 +215,7 @@ public sealed partial class WorkspaceService
         };
         var projectData = new (IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<PreparedTask> Tasks,
             IReadOnlyList<ManagedReview> Reviews, string? Diagnostic)[observations.Length];
+        var generations = new Guid?[observations.Length];
         if (!active)
         {
             var authority = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
@@ -255,13 +256,29 @@ public sealed partial class WorkspaceService
                         && credentialStates.GetValueOrDefault(connection.CredentialId);
                     var cached = !hasCredential ? null
                         : await ReadCacheSafeAsync(root, registration, connection!.CredentialId, token, true).ConfigureAwait(false);
-                    var issues = cached?.Issues ?? Empty(IssueSyncState.Disconnected, diagnostic);
+                    var reviews = cached?.Reviews;
+                    if (hasCredential && connection is not null)
+                    {
+                        generations[index] = connection.CredentialId;
+                        // A disk read can race the cache write. Never carry a live snapshot across credentials.
+                        var previous = directory.Projects[index];
+                        if (previous.CredentialGeneration == connection.CredentialId
+                            && cached?.Issues.State != IssueSyncState.Disconnected
+                            && previous.Project.Reviews is { FinishedAt: { } finished, } prior
+                            && prior.State is IssueSyncState.Fresh or IssueSyncState.Stale
+                            && (reviews is null or { State: IssueSyncState.Pending, } || reviews.FinishedAt < finished))
+                        {
+                            reviews = prior;
+                        }
+                    }
+
+                    var issues = cached?.Issues ?? Empty(hasCredential ? IssueSyncState.Pending : IssueSyncState.Disconnected,
+                        diagnostic);
                     if (issues.State == IssueSyncState.Fresh)
                     {
                         issues = issues with { State = IssueSyncState.Stale, };
                     }
 
-                    var reviews = cached?.Reviews;
                     if (reviews is { State: IssueSyncState.Fresh, })
                     {
                         reviews = reviews with { State = IssueSyncState.Stale, };
@@ -279,6 +296,7 @@ public sealed partial class WorkspaceService
                 if (bindings[index] is { } binding && (!ConnectionService.Matches(currentAuthority, binding)
                         || InvalidCredentialDiagnostic(binding) is not null))
                 {
+                    generations[index] = null;
                     observations[index] = new(observations[index].Registration, null, Empty(IssueSyncState.Disconnected), null)
                     { IsStartupPreview = true, };
                 }
@@ -286,9 +304,13 @@ public sealed partial class WorkspaceService
         }
         else
         {
+            var connected = current.Connections.Where(item => item.Connected).ToDictionary(item => item.Connection.Id);
             await Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
-                projectData[index] = await ReadCatalogProjectDataSafelyAsync(root, observations[index].Registration, token)
-                    .ConfigureAwait(false)).ConfigureAwait(false);
+            {
+                var registration = observations[index].Registration;
+                generations[index] = connected.GetValueOrDefault(registration.ConnectionId)?.CredentialGeneration;
+                projectData[index] = await ReadCatalogProjectDataSafelyAsync(root, registration, token).ConfigureAwait(false);
+            }).ConfigureAwait(false);
         }
 
         var projects = new WorkspaceProjectPreview[observations.Length];
@@ -298,7 +320,8 @@ public sealed partial class WorkspaceService
             var observation = data.Diagnostic is not null
                 ? observations[index] with { Diagnostic = data.Diagnostic, }
                 : observations[index];
-            projects[index] = new(observation, data.ManagedIssues, data.Tasks, data.Reviews);
+            projects[index] = new(observation, data.ManagedIssues, data.Tasks, data.Reviews)
+            { CredentialGeneration = generations[index], };
         }
 
         return new(checkouts, projects);

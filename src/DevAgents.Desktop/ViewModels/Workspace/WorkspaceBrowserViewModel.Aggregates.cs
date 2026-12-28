@@ -412,12 +412,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         IsCatalogLoading = true;
         try
         {
-            bool IsSyncDue(WorkspaceRootNode node)
-            {
-                return !SameWorkspacePath(node.Path, RootDirectory) && (node.NextSynchronizationAt is null
-                    || node.NextSynchronizationAt <= DateTimeOffset.UtcNow);
-            }
-
             var nodes = WorkspaceNodes.Where(item => item.Available).ToArray();
             using var localGate = new SemaphoreSlim(6, 6);
             await Task.WhenAll(nodes.Select(async node =>
@@ -425,13 +419,6 @@ internal sealed partial class WorkspaceBrowserViewModel
                 await localGate.WaitAsync(cancellation.Token).ConfigureAwait(true);
                 try
                 {
-                    // A scheduled sync reads local content too. Keep the last complete snapshot
-                    // visible instead of publishing a potentially empty startup cache first.
-                    if (node.Preview is not null && IsSyncDue(node))
-                    {
-                        return;
-                    }
-
                     if (node.Preview is null)
                     {
                         await UpdateCatalogNodeAsync(node, (path, _, _) => _workspace.ReadCatalogDirectoryAsync(path, cancellation.Token),
@@ -451,7 +438,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 }
             })).ConfigureAwait(true);
 
-            var staleNodes = nodes.Where(IsSyncDue).ToArray();
+            var staleNodes = nodes.Where(node => !SameWorkspacePath(node.Path, RootDirectory) && (node.NextSynchronizationAt is null
+                || node.NextSynchronizationAt <= DateTimeOffset.UtcNow)).ToArray();
             await ReadCatalogStageAsync(staleNodes,
                 (path, preview, progress) => _workspace.SynchronizeCatalogAsync(path, cancellation.Token, progress, preview),
                 true, generation, 4, cancellation.Token).ConfigureAwait(true);
@@ -737,11 +725,14 @@ internal sealed partial class WorkspaceBrowserViewModel
             .Concat(ReviewQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path,
                 DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
             .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
-        var tasks = projects.SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
-            new AggregateTaskItem(project.Path, project.Entry.DisplayName, project.Registration.LastKnownFullName ?? project.Path,
-                task, new(project.Root.Path, project.Registration.ProjectStateId, project.Registration.Identity, task.Id),
-                new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task)),
-                IsRunning: _taskService?.IsTaskRunning(project.Registration.ProjectStateId, task.Id) == true))).ToArray();
+        // Keep task ordering stable as projects alternate between fresh and stale.
+        var tasks = projects.OrderBy(project => project.Root.Path, WorkspacePathComparer)
+            .ThenBy(project => project.Path, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
+                new AggregateTaskItem(project.Path, project.Entry.DisplayName, project.Registration.LastKnownFullName ?? project.Path,
+                    task, new(project.Root.Path, project.Registration.ProjectStateId, project.Registration.Identity, task.Id),
+                    new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task)),
+                    IsRunning: _taskService?.IsTaskRunning(project.Registration.ProjectStateId, task.Id) == true))).ToArray();
         var reviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Select(review =>
             new AggregateReviewItem(project.Path, review, new AsyncRelayCommand(() => OpenScopeReviewAsync(project, review.Id)))))
             .ToArray();
@@ -801,7 +792,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         ApplyReviewOptions(projection.ReviewOptions);
 
-        if (!sameProjects || AggregateTasks.Count != projection.Tasks.Count
+        if (AggregateTasks.Count != projection.Tasks.Count
             || !AggregateTasks.Zip(projection.Tasks).All(pair => SameTaskDisplay(pair.First, pair.Second)))
         {
             var erroredEmptyIds = projection.Projects
