@@ -105,7 +105,34 @@ internal sealed class ProjectPageViewModel
 
     internal static bool ReconcileReviewRows(AvaloniaList<ObservedReview> rows, IReadOnlyList<ObservedReview> reviews)
     {
-        if (reviews.Count == 0)
+        return ReconcileRows(rows, reviews, ReviewIdentity, static (previous, review) =>
+            previous.Revision == review.Revision
+            && previous.PullRequest.Author == review.PullRequest.Author
+            && previous.PullRequest.CreatedAt == review.PullRequest.CreatedAt
+            && previous.PullRequest.Url == review.PullRequest.Url
+            && previous.PullRequest.Reviewers.SequenceEqual(review.PullRequest.Reviewers)
+            && previous.PullRequest.Assignees.SequenceEqual(review.PullRequest.Assignees));
+    }
+
+    internal static bool ReconcileIssueRows(AvaloniaList<ObservedIssue> rows, IReadOnlyList<ObservedIssue> issues)
+    {
+        return ReconcileRows(rows, issues, Identity, static (previous, issue) =>
+            previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
+            && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
+            && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
+            && (previous.Issue.Fields ?? []).SequenceEqual(issue.Issue.Fields ?? [])
+            && previous.Issue.CreatedAt == issue.Issue.CreatedAt
+            && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees));
+    }
+
+    private static bool ReconcileRows<T, TKey>(
+        AvaloniaList<T> rows,
+        IReadOnlyList<T> items,
+        Func<T, TKey> keySelector,
+        Func<T, T, bool> isUnchanged)
+        where TKey : notnull
+    {
+        if (items.Count == 0)
         {
             if (rows.Count == 0)
             {
@@ -116,12 +143,12 @@ internal sealed class ProjectPageViewModel
             return true;
         }
 
-        var wanted = reviews.Select(ReviewIdentity).ToHashSet();
+        var wanted = items.Select(keySelector).ToHashSet();
         var changed = false;
         var removedCount = 0;
         for (var index = rows.Count - 1; index >= 0; index--)
         {
-            if (!wanted.Contains(ReviewIdentity(rows[index])))
+            if (!wanted.Contains(keySelector(rows[index])))
             {
                 removedCount++;
             }
@@ -130,69 +157,63 @@ internal sealed class ProjectPageViewModel
         if (rows.Count == 0 || removedCount > rows.Count / 2)
         {
             rows.Clear();
-            rows.AddRange(reviews);
+            rows.AddRange(items);
             return true;
         }
 
         for (var index = rows.Count - 1; index >= 0; index--)
         {
-            if (!wanted.Contains(ReviewIdentity(rows[index])))
+            if (!wanted.Contains(keySelector(rows[index])))
             {
                 rows.RemoveAt(index);
                 changed = true;
             }
         }
 
-        var indexByIdentity = new Dictionary<(Uri Url, long NativeId), int>(rows.Count);
+        var indexByIdentity = new Dictionary<TKey, int>(rows.Count);
         for (var i = 0; i < rows.Count; i++)
         {
-            indexByIdentity[ReviewIdentity(rows[i])] = i;
+            indexByIdentity[keySelector(rows[i])] = i;
         }
 
-        for (var index = 0; index < reviews.Count; index++)
+        for (var index = 0; index < items.Count; index++)
         {
             if (index >= rows.Count)
             {
-                rows.AddRange(reviews.Skip(index));
+                rows.AddRange(items.Skip(index));
                 return true;
             }
 
-            var review = reviews[index];
-            var targetId = ReviewIdentity(review);
-            if (ReviewIdentity(rows[index]) != targetId)
+            var item = items[index];
+            var targetId = keySelector(item);
+            if (!EqualityComparer<TKey>.Default.Equals(keySelector(rows[index]), targetId))
             {
                 if (indexByIdentity.TryGetValue(targetId, out var existingIndex) && existingIndex > index)
                 {
                     rows.Move(existingIndex, index);
                     for (var k = index; k <= existingIndex; k++)
                     {
-                        indexByIdentity[ReviewIdentity(rows[k])] = k;
+                        indexByIdentity[keySelector(rows[k])] = k;
                     }
                 }
                 else
                 {
-                    rows.Insert(index, review);
+                    rows.Insert(index, item);
                     for (var k = index; k < rows.Count; k++)
                     {
-                        indexByIdentity[ReviewIdentity(rows[k])] = k;
+                        indexByIdentity[keySelector(rows[k])] = k;
                     }
                 }
 
                 changed = true;
             }
 
-            var previous = rows[index];
-            if (previous.Revision == review.Revision
-                && previous.PullRequest.Author == review.PullRequest.Author
-                && previous.PullRequest.CreatedAt == review.PullRequest.CreatedAt
-                && previous.PullRequest.Url == review.PullRequest.Url
-                && previous.PullRequest.Reviewers.SequenceEqual(review.PullRequest.Reviewers)
-                && previous.PullRequest.Assignees.SequenceEqual(review.PullRequest.Assignees))
+            if (isUnchanged(rows[index], item))
             {
                 continue;
             }
 
-            rows[index] = review;
+            rows[index] = item;
             changed = true;
         }
 
@@ -202,102 +223,6 @@ internal sealed class ProjectPageViewModel
     private static (Uri Url, long NativeId) ReviewIdentity(ObservedReview review)
     {
         return (review.PullRequest.Url, review.PullRequest.Id);
-    }
-
-    internal static bool ReconcileIssueRows(AvaloniaList<ObservedIssue> rows, IReadOnlyList<ObservedIssue> issues)
-    {
-        if (issues.Count == 0)
-        {
-            if (rows.Count == 0)
-            {
-                return false;
-            }
-
-            rows.Clear();
-            return true;
-        }
-
-        var wanted = issues.Select(Identity).ToHashSet();
-        var changed = false;
-        var removedCount = 0;
-        for (var index = rows.Count - 1; index >= 0; index--)
-        {
-            if (!wanted.Contains(Identity(rows[index])))
-            {
-                removedCount++;
-            }
-        }
-
-        if (rows.Count == 0 || removedCount > rows.Count / 2)
-        {
-            rows.Clear();
-            rows.AddRange(issues);
-            return true;
-        }
-
-        for (var index = rows.Count - 1; index >= 0; index--)
-        {
-            if (!wanted.Contains(Identity(rows[index])))
-            {
-                rows.RemoveAt(index);
-                changed = true;
-            }
-        }
-
-        var indexByIdentity = new Dictionary<(Uri Url, long NativeId), int>(rows.Count);
-        for (var i = 0; i < rows.Count; i++)
-        {
-            indexByIdentity[Identity(rows[i])] = i;
-        }
-
-        for (var index = 0; index < issues.Count; index++)
-        {
-            if (index >= rows.Count)
-            {
-                rows.AddRange(issues.Skip(index));
-                return true;
-            }
-
-            var issue = issues[index];
-            var targetId = Identity(issue);
-            if (Identity(rows[index]) != targetId)
-            {
-                if (indexByIdentity.TryGetValue(targetId, out var existingIndex) && existingIndex > index)
-                {
-                    rows.Move(existingIndex, index);
-                    for (var k = index; k <= existingIndex; k++)
-                    {
-                        indexByIdentity[Identity(rows[k])] = k;
-                    }
-                }
-                else
-                {
-                    rows.Insert(index, issue);
-                    for (var k = index; k < rows.Count; k++)
-                    {
-                        indexByIdentity[Identity(rows[k])] = k;
-                    }
-                }
-
-                changed = true;
-            }
-
-            var previous = rows[index];
-            if (previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
-                && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
-                && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
-                && (previous.Issue.Fields ?? []).SequenceEqual(issue.Issue.Fields ?? [])
-                && previous.Issue.CreatedAt == issue.Issue.CreatedAt
-                && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees))
-            {
-                continue;
-            }
-
-            rows[index] = issue;
-            changed = true;
-        }
-
-        return changed;
     }
 
     private static (Uri Url, long NativeId) Identity(ObservedIssue issue)

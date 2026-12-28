@@ -431,7 +431,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         (int OpenCount, IReadOnlyList<ObservedReview> Reviews) Compute()
         {
             var open = sources.SelectMany(source => source).DistinctBy(ReviewIdentity).Where(review => review.PullRequest.IsOpen).ToArray();
-            var rows = ReviewSearchServiceApply(open, managed, query, login,
+            var rows = Services.ReviewSearch.Apply(open, managed, query, login,
                 aggregate ? review => owners.GetValueOrDefault(ReviewIdentity(review))?.Path : null,
                 aggregate ? OwnerLogin : null);
             return (open.Length, rows);
@@ -468,17 +468,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             Publish(Compute());
         }
-    }
-
-    private static IReadOnlyList<ObservedReview> ReviewSearchServiceApply(
-        IReadOnlyList<ObservedReview> open,
-        IReadOnlyList<ManagedReview> managed,
-        string query,
-        string? login,
-        Func<ObservedReview, string?>? projectPath,
-        Func<ObservedReview, string?>? projectLogin)
-    {
-        return Services.ReviewSearch.Apply(open, managed, query, login, projectPath, projectLogin);
     }
 
     private void ApplyFilteredReviews(int openCount, IReadOnlyList<ObservedReview> reviews)

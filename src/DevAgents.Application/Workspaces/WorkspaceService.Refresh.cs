@@ -605,7 +605,10 @@ public sealed partial class WorkspaceService
             {
                 if (currentObservation.State == IssueSyncState.Fresh)
                 {
-                    var avatars = LoadIssueAccountAvatarsAsync(slot, registration, connection, token, currentObservation,
+                    var avatars = LoadAccountAvatarsAsync(slot, registration, connection, token,
+                        IssueAccounts(currentObservation).ToArray(), currentObservation.AccountAvatars,
+                        current => IssueAccounts(current.Issues), current => current.Issues.AccountAvatars,
+                        (current, map) => current with { Issues = current.Issues with { AccountAvatars = map, }, },
                         _issueAvatarReads, workspaceLifetime.Token);
                     slot.IssueAvatarInFlight = avatars;
                     TrackFlight(avatars);
@@ -613,7 +616,12 @@ public sealed partial class WorkspaceService
 
                 if (currentReviews?.State == IssueSyncState.Fresh)
                 {
-                    var reviewAvatars = LoadReviewAccountAvatarsAsync(slot, registration, connection, token, currentReviews,
+                    var reviewAvatars = LoadAccountAvatarsAsync(slot, registration, connection, token,
+                        ReviewAccounts(currentReviews).ToArray(), currentReviews.AccountAvatars,
+                        current => current.Reviews is null ? [] : ReviewAccounts(current.Reviews),
+                        current => current.Reviews?.AccountAvatars,
+                        (current, map) => current.Reviews is null ? current
+                            : current with { Reviews = current.Reviews with { AccountAvatars = map, }, },
                         _issueAvatarReads, workspaceLifetime.Token);
                     TrackFlight(reviewAvatars);
                 }
@@ -929,14 +937,16 @@ public sealed partial class WorkspaceService
 
     private sealed record GroupAvatarRead(DateTimeOffset StartedAt, Lazy<Task<string?>> Read);
 
-    private async Task LoadIssueAccountAvatarsAsync(RefreshSlot slot, ProjectRegistration project, CatalogConnection connection,
-        string token, IssueObservation observation, ConcurrentDictionary<(Guid CredentialId, string Url), Lazy<Task<string?>>> reads,
-        CancellationToken workspaceToken)
+    private async Task LoadAccountAvatarsAsync(RefreshSlot slot, ProjectRegistration project, CatalogConnection connection,
+        string token, NativeAccount[] accounts, IReadOnlyDictionary<string, string>? initialAvatars,
+        Func<ProjectObservation, IEnumerable<NativeAccount>> selectAccounts,
+        Func<ProjectObservation, IReadOnlyDictionary<string, string>?> selectExisting,
+        Func<ProjectObservation, IReadOnlyDictionary<string, string>, ProjectObservation> applyAvatars,
+        ConcurrentDictionary<(Guid CredentialId, string Url), Lazy<Task<string?>>> reads, CancellationToken workspaceToken)
     {
         try
         {
-            var accounts = IssueAccounts(observation).ToArray();
-            if (accounts.Length == 0 && observation.AccountAvatars is null)
+            if (accounts.Length == 0 && initialAvatars is null)
             {
                 return;
             }
@@ -945,7 +955,7 @@ public sealed partial class WorkspaceService
             {
                 var url = account.AvatarUrl!.OriginalString;
                 var key = (connection.CredentialId, url);
-                if (observation.AccountAvatars?.TryGetValue(url, out var cached) == true)
+                if (initialAvatars?.TryGetValue(url, out var cached) == true)
                 {
                     reads.TryAdd(key, new(() => Task.FromResult<string?>(cached)));
                     return (Url: url, Data: (string?)cached);
@@ -964,8 +974,8 @@ public sealed partial class WorkspaceService
             })).ConfigureAwait(false);
             await PublishObservationAsync(slot, project, connection, token, current =>
             {
-                var urls = IssueAccounts(current.Issues).Select(account => account.AvatarUrl!.OriginalString).ToHashSet();
-                var previous = current.Issues.AccountAvatars;
+                var urls = selectAccounts(current).Select(account => account.AvatarUrl!.OriginalString).ToHashSet();
+                var previous = selectExisting(current);
                 var avatars = previous?.Where(pair => urls.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value)
                     ?? [];
                 foreach (var item in downloaded)
@@ -982,74 +992,7 @@ public sealed partial class WorkspaceService
                     return current;
                 }
 
-                return current with { Issues = current.Issues with { AccountAvatars = avatars, }, };
-            }, slot.Token, cacheAfterUpdate: true).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
-        {
-            // Avatar hydration follows the project and workspace lifetime.
-        }
-    }
-
-    private async Task LoadReviewAccountAvatarsAsync(RefreshSlot slot, ProjectRegistration project, CatalogConnection connection,
-        string token, ReviewObservation observation, ConcurrentDictionary<(Guid CredentialId, string Url), Lazy<Task<string?>>> reads,
-        CancellationToken workspaceToken)
-    {
-        try
-        {
-            var accounts = ReviewAccounts(observation).ToArray();
-            if (accounts.Length == 0 && observation.AccountAvatars is null)
-            {
-                return;
-            }
-
-            var downloaded = await Task.WhenAll(accounts.Select(async account =>
-            {
-                var url = account.AvatarUrl!.OriginalString;
-                var key = (connection.CredentialId, url);
-                if (observation.AccountAvatars?.TryGetValue(url, out var cached) == true)
-                {
-                    reads.TryAdd(key, new(() => Task.FromResult<string?>(cached)));
-                    return (Url: url, Data: (string?)cached);
-                }
-
-                var read = reads.GetOrAdd(key, _ => new(() => ReadIssueAccountAvatarAsync(connection, account, token, workspaceToken)));
-                var flight = read.Value;
-                TrackFlight(flight);
-                var data = await flight.WaitAsync(slot.Token).ConfigureAwait(false);
-                if (data is null)
-                {
-                    reads.TryRemove(new KeyValuePair<(Guid CredentialId, string Url), Lazy<Task<string?>>>(key, read));
-                }
-
-                return (Url: url, Data: data);
-            })).ConfigureAwait(false);
-            await PublishObservationAsync(slot, project, connection, token, current =>
-            {
-                if (current.Reviews is null)
-                {
-                    return current;
-                }
-
-                var urls = ReviewAccounts(current.Reviews).Select(account => account.AvatarUrl!.OriginalString).ToHashSet();
-                var previous = current.Reviews.AccountAvatars;
-                var avatars = previous?.Where(pair => urls.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value)
-                    ?? [];
-                foreach (var item in downloaded)
-                {
-                    if (item.Data is not null && urls.Contains(item.Url))
-                    {
-                        avatars[item.Url] = item.Data;
-                    }
-                }
-
-                if (avatars.Count == (previous?.Count ?? 0)
-                    && avatars.All(pair => previous?.TryGetValue(pair.Key, out var old) == true && old == pair.Value))
-                {
-                    return current;
-                }
-
-                return current with { Reviews = current.Reviews with { AccountAvatars = avatars, }, };
+                return applyAvatars(current, avatars);
             }, slot.Token, cacheAfterUpdate: true).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
