@@ -14,8 +14,7 @@ namespace DevAgents.Infrastructure.Agents;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(AcpProtocolModels.JsonRpcRequest<AcpProtocolModels.InitializeParams>))]
-[JsonSerializable(typeof(AcpProtocolModels.JsonRpcRequest<AcpProtocolModels.SessionNewParams>))]
-[JsonSerializable(typeof(AcpProtocolModels.JsonRpcRequest<AcpProtocolModels.SessionLoadParams>))]
+[JsonSerializable(typeof(AcpProtocolModels.JsonRpcRequest<AcpProtocolModels.SessionParams>))]
 [JsonSerializable(typeof(AcpProtocolModels.JsonRpcRequest<AcpProtocolModels.SessionSetModelParams>))]
 [JsonSerializable(typeof(AcpProtocolModels.JsonRpcRequest<AcpProtocolModels.SessionPromptParams>))]
 [JsonSerializable(typeof(AcpProtocolModels.JsonRpcNotification<AcpProtocolModels.SessionCancelParams>))]
