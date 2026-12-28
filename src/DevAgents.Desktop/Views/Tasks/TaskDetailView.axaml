@@ -74,7 +74,9 @@
                                     IsSuggesting="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).IsSuggestingFieldFix}" />
                             </StackPanel>
                             <TextBlock Text="{DynamicResource Loc.Tasks.TitleDescription}" Classes="muted" TextWrapping="Wrap" />
-                            <TextBox Text="{Binding Title, Mode=TwoWay}" LostFocus="TaskTitleLostFocus" />
+                            <controls:MarkdownEditableField x:Name="TaskTitleEditor" Text="{Binding Title, Mode=TwoWay}"
+                                UsePreview="False" AcceptsReturn="False" LostFocus="TaskTitleLostFocus"
+                                IsReadOnly="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}" />
                         </StackPanel>
                         <StackPanel Spacing="5" IsVisible="{Binding CanEditTargetBranch}">
                             <StackPanel Orientation="Horizontal" Spacing="6">

@@ -73,19 +73,19 @@ internal sealed class ChatModeRegistryTests
     }
 
     [Test]
-    public async Task GatesIssueDraftModesToGitHubAndResolvesAggregateModesAsync()
+    public async Task AllowsIssueDraftModesForGitLabAndResolvesAggregateModesAsync()
     {
         var registry = new ChatModeRegistry();
         var workspaceId = Guid.NewGuid();
 
         var gitlabIssues = registry.GetModes(new(workspaceId, _gitlabProject, Tab: ChatTabKind.Issues));
-        await Assert.That(gitlabIssues.Any(item => item.Id is ChatModeId.DraftIssue or ChatModeId.FollowUpIssue)).IsFalse();
-        await Assert.That(registry.IsAllowed(new ChatContext(workspaceId, _gitlabProject, TaskId: 1), ChatModeId.FollowUpIssue)).IsFalse();
+        await Assert.That(gitlabIssues.Any(item => item.Id == ChatModeId.DraftIssue)).IsTrue();
+        await Assert.That(registry.IsAllowed(new ChatContext(workspaceId, _gitlabProject, TaskId: 1), ChatModeId.FollowUpIssue)).IsTrue();
         await Assert.That(registry.IsAllowed(new ChatContext(workspaceId, _gitlabProject, TaskId: 1), ChatModeId.ExplainBlockers)).IsTrue();
 
         var aggregateIssues = registry.GetAggregateModes(new());
         await Assert.That(aggregateIssues.Select(item => item.Id).ToArray())
-            .IsEquivalentTo([ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage,]);
+            .IsEquivalentTo([ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.PlanProject,]);
         await Assert.That(registry.ResolveDefault(new AggregateChatScope()).Id).IsEqualTo(ChatModeId.Ask);
 
         var aggregateTasks = registry.GetAggregateModes(new(Tab: ChatTabKind.Tasks));

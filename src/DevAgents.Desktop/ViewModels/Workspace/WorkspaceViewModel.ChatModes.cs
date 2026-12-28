@@ -49,7 +49,8 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return IsChatSessionActive && ChatScope is not null && SelectedChatMode?.Id == ChatModeId.AuditBranch;
+            return IsChatSessionActive && ChatScope is not null
+                && SelectedChatMode?.Id is ChatModeId.AuditBranch or ChatModeId.DraftIssue;
         }
     }
 
@@ -183,6 +184,7 @@ internal sealed partial class WorkspaceViewModel
         OnPropertyChanged(nameof(SendChatDisabledReason));
         OnPropertyChanged(nameof(ActiveChatPromptPlaceholder));
         OnPropertyChanged(nameof(ShowAuditBranchSelector));
+        RefreshProjectPlanner();
     }
 
     private void RefreshChatModesForCurrentScope()
@@ -229,7 +231,7 @@ internal sealed partial class WorkspaceViewModel
         AvailableChatModes = options;
         SelectedChatMode = options.FirstOrDefault(item => item.IsSelected) ?? options[0];
         NotifyChatLifecycleChanged();
-        if (SelectedChatMode?.Id != ChatModeId.AuditBranch || ChatScope is not { } auditScope)
+        if (SelectedChatMode?.Id is not (ChatModeId.AuditBranch or ChatModeId.DraftIssue) || ChatScope is not { } auditScope)
         {
             return;
         }
@@ -240,7 +242,7 @@ internal sealed partial class WorkspaceViewModel
     partial void OnSelectedChatModeChanged(ChatModeOptionItem? value)
     {
         OnPropertyChanged(nameof(ShowAuditBranchSelector));
-        if (value?.Id != ChatModeId.AuditBranch || ChatScope is not { } scope)
+        if (value?.Id is not (ChatModeId.AuditBranch or ChatModeId.DraftIssue) || ChatScope is not { } scope)
         {
             return;
         }
@@ -395,7 +397,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         RefreshChatModesForCurrentScope();
-        if (SelectedChatMode?.Id != modeId || !SelectedChatMode.AutoRunOnSelect)
+        if (HasChatImage || IsDictating || SelectedChatMode?.Id != modeId || !SelectedChatMode.AutoRunOnSelect)
         {
             return;
         }
@@ -440,12 +442,12 @@ internal sealed partial class WorkspaceViewModel
 
         if (key.IsValid)
         {
-            _chatStore.ActiveSessions.Remove(key);
-            _chatStore.AuditBranches.Remove(key);
+            _chatStore.RemoveSession(key);
             _chatStore.Drafts.Remove(key);
-            _chatStore.Stopped.Remove(key);
         }
 
+        CancelDictation();
+        ClearChatImages(key);
         SelectedAuditBranch = null;
         AvailableAuditBranches = [];
         Prompt = "";
@@ -501,6 +503,7 @@ internal sealed partial class WorkspaceViewModel
         {
             ChatModeId.RecentDigest => Localization.Chat.ModeRecentDigest,
             ChatModeId.BacklogTriage => Localization.Chat.ModeBacklogTriage,
+            ChatModeId.PlanProject => Localization.Chat.ModePlanProject,
             ChatModeId.DraftIssue => Localization.Chat.ModeDraftIssue,
             ChatModeId.AnalyzeIssueDefinition => Localization.Chat.ModeAnalyzeIssueDefinition,
             ChatModeId.FollowUpIssue => Localization.Chat.ModeFollowUpIssue,
@@ -521,6 +524,7 @@ internal sealed partial class WorkspaceViewModel
         {
             ChatModeId.RecentDigest => Localization.Chat.ModeRecentDigestDesc,
             ChatModeId.BacklogTriage => Localization.Chat.ModeBacklogTriageDesc,
+            ChatModeId.PlanProject => Localization.Chat.ModePlanProjectDesc,
             ChatModeId.DraftIssue => Localization.Chat.ModeDraftIssueDesc,
             ChatModeId.AnalyzeIssueDefinition => Localization.Chat.ModeAnalyzeIssueDefinitionDesc,
             ChatModeId.FollowUpIssue => Localization.Chat.ModeFollowUpIssueDesc,
@@ -541,6 +545,7 @@ internal sealed partial class WorkspaceViewModel
         {
             ChatModeId.RecentDigest => Localization.Chat.ModeRecentDigestPlaceholder,
             ChatModeId.BacklogTriage => Localization.Chat.ModeBacklogTriagePlaceholder,
+            ChatModeId.PlanProject => Localization.Chat.ModePlanProjectPlaceholder,
             ChatModeId.DraftIssue => Localization.Chat.ModeDraftIssuePlaceholder,
             ChatModeId.AnalyzeIssueDefinition => Localization.Chat.ModeAnalyzeIssueDefinitionPlaceholder,
             ChatModeId.FollowUpIssue => Localization.Chat.ModeFollowUpIssuePlaceholder,
@@ -561,6 +566,7 @@ internal sealed partial class WorkspaceViewModel
         {
             ChatModeId.RecentDigest => MaterialIconKind.History,
             ChatModeId.BacklogTriage => MaterialIconKind.FormatListChecks,
+            ChatModeId.PlanProject => MaterialIconKind.FolderPlus,
             ChatModeId.DraftIssue => MaterialIconKind.PlusCircleOutline,
             ChatModeId.AnalyzeIssueDefinition => MaterialIconKind.FileDocumentCheckOutline,
             ChatModeId.FollowUpIssue => MaterialIconKind.SourceBranchPlus,

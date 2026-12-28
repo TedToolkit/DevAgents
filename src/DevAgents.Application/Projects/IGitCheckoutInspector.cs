@@ -11,6 +11,14 @@ namespace DevAgents.Application.Projects;
 
 public interface IGitCheckoutInspector
 {
+#pragma warning disable RCS1231 // Asynchronous implementations cannot use in parameters.
+    Task InitializeProjectAsync(ProjectLaunchPlan plan, Uri remote, string token, Func<string, Task> saveRevision,
+        CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Git initialization is unavailable.");
+    }
+#pragma warning restore RCS1231
+
     Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken);
@@ -57,7 +65,7 @@ public interface IGitCheckoutInspector
 
     Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
         ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken,
-        string? defaultBranch = null, string? remoteName = null);
+        string? defaultBranch = null, string? remoteName = null, RepositoryPlatform? platform = null);
 
     Task<string?> ResolveLocalBranchRevisionAsync(string checkout, string branch, string? remoteName,
         in CancellationToken cancellationToken)
@@ -65,7 +73,8 @@ public interface IGitCheckoutInspector
         return Task.FromResult<string?>(null);
     }
 
-    Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision, CancellationToken cancellationToken);
+    Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision, CancellationToken cancellationToken,
+        RepositoryPlatform? platform = null);
 
     Task<IReadOnlyDictionary<string, string>> ReadProjectContextFilesAsync(string checkout, string revision,
         IReadOnlyList<string> paths, int maxTotalBytes, CancellationToken cancellationToken);

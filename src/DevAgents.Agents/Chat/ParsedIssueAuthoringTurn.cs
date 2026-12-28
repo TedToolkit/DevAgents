@@ -1,17 +1,16 @@
 // -----------------------------------------------------------------------
-// <copyright file="IGitHubIssuePublisher.cs" company="TedToolkit">
+// <copyright file="ParsedIssueAuthoringTurn.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
 // -----------------------------------------------------------------------
 
-using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 
-namespace DevAgents.Application.Projects;
+namespace DevAgents.Agents.Chat;
 
-public interface IGitHubIssuePublisher
-{
-    Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-        CancellationToken cancellationToken);
-}
+public sealed record ParsedIssueAuthoringTurn(
+    bool ShouldClarify,
+    string Reply,
+    IReadOnlyList<ChatQuestion>? Questions,
+    ParsedIssueDraft? Draft);

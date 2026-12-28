@@ -11,12 +11,41 @@ namespace DevAgents.Application.Contracts.Services;
 
 public interface IChatService
 {
+#pragma warning disable RCS1231 // Asynchronous implementations cannot use in parameters.
+    Task<IReadOnlyList<string>> ListProjectGroupsAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<string>>([]);
+    }
+
+    Task<ProjectLocations> GetProjectLocationsAsync(AggregateChatScope scope, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new ProjectLocations([], []));
+    }
+
+    Task<AggregateChatSnapshot> ReviewProjectDestinationAsync(AggregateChatScope scope, Guid messageId,
+        ProjectDestination destination, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Project review is unavailable.");
+    }
+
+    Task<AggregateChatSnapshot> PlanProjectAsync(AggregateChatScope scope, ProjectDestination destination, string text,
+        CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Project planning is unavailable.");
+    }
+
+    Task<ProjectLaunchResult> ConfirmProjectAsync(AggregateChatScope scope, Guid messageId, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Project creation is unavailable.");
+    }
+#pragma warning restore RCS1231
+
     Task<AggregateChatSnapshot> ReadAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken);
 
     Task<AggregateChatSnapshot> SendAggregateAsync(AggregateChatScope scope, string text, CancellationToken cancellationToken);
 
     Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null);
 
     Task<AggregateChatSnapshot> ClearAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken);
 
@@ -36,7 +65,7 @@ public interface IChatService
     }
 
     Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId, int? expectedRevision,
-        CancellationToken cancellationToken, string? targetBranch = null);
+        CancellationToken cancellationToken, string? targetBranch = null, IReadOnlyList<ChatImage>? images = null);
 
     Task<ChatSnapshot> DecideAsync(ChatContext context, Guid proposalId, int revision, bool approve, CancellationToken cancellationToken);
 

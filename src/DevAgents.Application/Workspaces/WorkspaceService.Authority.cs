@@ -419,7 +419,7 @@ public sealed partial class WorkspaceService
                     ? null
                     : await setupStore.ReadAsync(directory, cancellationToken).ConfigureAwait(false);
                 setup = await git.InspectProjectSetupAsync(directory, branch, branch, savedSetup, cancellationToken,
-                    registration.LastKnownDefaultBranch, registration.RemoteName).ConfigureAwait(false);
+                    registration.LastKnownDefaultBranch, registration.RemoteName, registration.Identity.Provider).ConfigureAwait(false);
             }
 
             if (setup is { RevisionAvailable: true, })
@@ -747,6 +747,16 @@ public sealed partial class WorkspaceService
         return git.OpenPlanningCheckoutAsync(checkoutDirectory, revision, cancellationToken);
     }
 
+    internal Task<IReadOnlyDictionary<string, string>> ReadChatProjectContextFilesAsync(
+        string checkoutDirectory,
+        string revision,
+        IReadOnlyList<string> paths,
+        int maxTotalBytes,
+        in CancellationToken cancellationToken)
+    {
+        return git.ReadProjectContextFilesAsync(checkoutDirectory, revision, paths, maxTotalBytes, cancellationToken);
+    }
+
     private async Task<TaskBranchContext> ReadBranchAsync(string directory, ProjectRegistration registration, string branch,
         string token, CancellationToken cancellationToken, string? repositoryFullName = null)
     {
@@ -778,7 +788,7 @@ public sealed partial class WorkspaceService
                 ? null
                 : await setupStore.ReadAsync(directory, cancellationToken).ConfigureAwait(false);
             var setup = await git.InspectProjectSetupAsync(directory, branch, revision, savedSetup, cancellationToken,
-                defaultBranch, registration.RemoteName).ConfigureAwait(false);
+                defaultBranch, registration.RemoteName, identity.Provider).ConfigureAwait(false);
             if (repositoryFullName is not null && !setup.RevisionAvailable)
             {
                 var fetchUri = ProviderEndpoints.RepositoryFetchUri(identity, repositoryFullName);
@@ -789,7 +799,7 @@ public sealed partial class WorkspaceService
                 }
 
                 setup = await git.InspectProjectSetupAsync(directory, branch, revision, savedSetup, cancellationToken,
-                    defaultBranch, registration.RemoteName).ConfigureAwait(false);
+                    defaultBranch, registration.RemoteName, identity.Provider).ConfigureAwait(false);
             }
 
             if (!setup.RevisionAvailable)

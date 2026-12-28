@@ -18,6 +18,35 @@ namespace DevAgents.Tests;
 internal sealed class CodexProtocolTests
 {
     [Test]
+    [Arguments("safe", true)]
+    [Arguments("summary-and-routing-ready", false)]
+    public async Task ChatInputSendsOrderedImagesOnlyToAVisionModelAsync(string scenario, bool supportsImages)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var image = new ChatImage("image/png", new byte[] { 1, 2, 3, });
+        var request = new AgentRunRequest(fixture.Workspace, "Explain this", new RuntimePreference(),
+            state.AccountKey!, true, Images: [image, new ChatImage("image/jpeg", new byte[] { 4, 5, 6, }),]);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        var turns = fixture.ReadRequests().Where(item => item.GetProperty("method").GetString() == "turn/start").ToArray();
+        if (!supportsImages)
+        {
+            await Assert.That(turns.Length).IsEqualTo(0);
+            await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Failed);
+            return;
+        }
+
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        var input = turns.Single().GetProperty("params").GetProperty("input");
+        await Assert.That(input.GetArrayLength()).IsEqualTo(3);
+        await Assert.That(input[0].GetProperty("text").GetString()).IsEqualTo("Explain this");
+        await Assert.That(input[1].GetProperty("type").GetString()).IsEqualTo("image");
+        await Assert.That(input[1].GetProperty("url").GetString()).IsEqualTo("data:image/png;base64,AQID");
+        await Assert.That(input[2].GetProperty("url").GetString()).IsEqualTo("data:image/jpeg;base64,BAUG");
+    }
+
+    [Test]
     public async Task WindowsPackagedCodexDiscoveryUsesNativeExportsAsync()
     {
         if (!OperatingSystem.IsWindows())
@@ -190,6 +219,7 @@ internal sealed class CodexProtocolTests
             var thread = threadRequest.GetProperty("params");
             await Assert.That(thread.GetProperty("sandbox").GetString()).IsEqualTo("read-only");
             await Assert.That(thread.GetRawText()).DoesNotContain("mcp_servers");
+            await Assert.That(requests.Any(item => item.GetProperty("method").GetString() == "thread/turns/list")).IsFalse();
             var turn = requests.Single(item => item.GetProperty("method").GetString() == "turn/start").GetProperty("params");
             await Assert.That(turn.GetProperty("model").GetString()).IsEqualTo("model-a");
             await Assert.That(turn.GetProperty("effort").GetString()).IsEqualTo("high");
@@ -244,20 +274,43 @@ internal sealed class CodexProtocolTests
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
-        await Assert.That(result.ToolCalls.Any(
-            call => call.Server == "fixture" && call.Tool == "workspace" && call.Status == AgentRunStatus.Completed)).IsTrue();
+        await Assert.That(result.ToolCalls.Single()).IsEqualTo(new AgentToolCall("fixture", "workspace", AgentRunStatus.Completed));
+    }
+
+    /// <summary>Recovers a tool call when the SDK delivers a summary before its item notification.</summary>
+    [Test]
+    [Arguments("summary-missing-item", 1)]
+    [Arguments("summary-other-turn", 0)]
+    [Arguments("summary-read-unavailable", 0)]
+    public async Task SummaryTurnRecoversMissingToolCallOnlyForMatchingTurnAsync(string scenario, int expectedCalls)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(result.ToolCalls.Count).IsEqualTo(expectedCalls);
+        var read = fixture.ReadRequests()
+            .Single(item => item.GetProperty("method").GetString() == "thread/turns/list").GetProperty("params");
+        await Assert.That(read.GetProperty("threadId").GetString()).IsEqualTo("thread-fixture");
+        await Assert.That(read.GetProperty("itemsView").GetString()).IsEqualTo("full");
+        await Assert.That(read.GetProperty("limit").GetInt32()).IsEqualTo(1);
     }
 
     /// <summary>Downgrading authentication mode mid-turn interrupts execution.</summary>
     [Test]
-    public async Task AccountAuthDowngradeInterruptsExecutionAsync()
+    [Arguments("account-auth-downgrade")]
+    [Arguments("summary-account-downgrade")]
+    public async Task AccountAuthDowngradeInterruptsExecutionAsync(string scenario)
     {
-        using var fixture = new CodexProtocolFixture("account-auth-downgrade");
+        using var fixture = new CodexProtocolFixture(scenario);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Interrupted);
+        await Assert.That(fixture.ReadRequests().Count(item => item.GetProperty("method").GetString() == "turn/start")).IsEqualTo(1);
     }
 
     /// <summary>The caller credential is scrubbed on the actual native preflight subprocess as well as execution.</summary>

@@ -52,11 +52,22 @@ public sealed partial class WorkspaceService
 
     public async Task RefreshIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_workspaceCancellation is not { IsCancellationRequested: false, } workspace)
+        {
+            return;
+        }
+
+        if (!await WaitForSelectionGateAsync(workspace, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         Task refresh;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_slots.TryGetValue(identity, out var slot) || !_connected.Contains(slot.Observation.Registration.ConnectionId)
+            if (workspace.IsCancellationRequested || !_slots.TryGetValue(identity, out var slot)
+                || !_connected.Contains(slot.Observation.Registration.ConnectionId)
                 || slot.Due > DateTimeOffset.UtcNow)
             {
                 return;
@@ -70,6 +81,26 @@ public sealed partial class WorkspaceService
         }
 
         await refresh.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> WaitForSelectionGateAsync(CancellationTokenSource workspace, CancellationToken cancellationToken)
+    {
+        // A queued selection belongs to the workspace in which it was made.
+        try
+        {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, workspace.Token);
+            return await TryEnterWorkspaceAsync(wait.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && workspace.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (ObjectDisposedException) when (workspace.IsCancellationRequested)
+        {
+            // Reset canceled and disposed the workspace before the wait could register.
+            cancellationToken.ThrowIfCancellationRequested();
+            return false;
+        }
     }
 
     public async Task RefreshDueAsync(CancellationToken cancellationToken)
@@ -102,17 +133,22 @@ public sealed partial class WorkspaceService
 
     public async Task MonitorAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(_workspaceOptions.SchedulerTickInterval);
         try
         {
-            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _catalogLifetime.Token);
+            using var timer = new PeriodicTimer(_workspaceOptions.SchedulerTickInterval);
+            while (await timer.WaitForNextTickAsync(lifetime.Token).ConfigureAwait(false))
             {
-                await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
+                await ScheduleDueAsync(lifetime.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _catalogLifetime.IsCancellationRequested)
         {
-            // Window shutdown owns cancellation.
+            // The window or the workspace service closed.
+        }
+        catch (ObjectDisposedException) when (_catalogLifetime.IsCancellationRequested)
+        {
+            // The service can be disposed between a timer tick and gate acquisition.
         }
     }
 
@@ -220,7 +256,7 @@ public sealed partial class WorkspaceService
     {
         var cancellationToken = slot.Token;
         var verificationReads = _accountVerificationReads;
-        var workspaceToken = _workspaceCancellation?.Token ?? cancellationToken;
+        var workspaceToken = slot.WorkspaceToken;
         NativeRepository? repository = null;
         GuidanceObservation? guidance = null;
         ProjectSetupObservation? setup = null;
@@ -601,7 +637,7 @@ public sealed partial class WorkspaceService
 
             Publish();
             ScheduleCacheWrite(slot);
-            if (token is not null && _workspaceCancellation is { } workspaceLifetime)
+            if (token is not null && !workspaceToken.IsCancellationRequested)
             {
                 if (currentObservation.State == IssueSyncState.Fresh)
                 {
@@ -609,7 +645,7 @@ public sealed partial class WorkspaceService
                         IssueAccounts(currentObservation).ToArray(), currentObservation.AccountAvatars,
                         current => IssueAccounts(current.Issues), current => current.Issues.AccountAvatars,
                         (current, map) => current with { Issues = current.Issues with { AccountAvatars = map, }, },
-                        _issueAvatarReads, workspaceLifetime.Token);
+                        _issueAvatarReads, workspaceToken);
                     slot.IssueAvatarInFlight = avatars;
                     TrackFlight(avatars);
                 }
@@ -622,7 +658,7 @@ public sealed partial class WorkspaceService
                         current => current.Reviews?.AccountAvatars,
                         (current, map) => current.Reviews is null ? current
                             : current with { Reviews = current.Reviews with { AccountAvatars = map, }, },
-                        _issueAvatarReads, workspaceLifetime.Token);
+                        _issueAvatarReads, workspaceToken);
                     TrackFlight(reviewAvatars);
                 }
             }
@@ -728,7 +764,7 @@ public sealed partial class WorkspaceService
                         ? null
                         : await git.InspectProjectSetupAsync(checkout, branch, revision,
                             await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false), cancellationToken,
-                            branch, project.RemoteName)
+                            branch, project.RemoteName, project.Identity.Provider)
                             .ConfigureAwait(false);
                     return (guidance, unavailableSetup,
                         "The remote target revision could not be fetched into the checkout. Check repository access and refresh.");
@@ -739,7 +775,7 @@ public sealed partial class WorkspaceService
                 ? null
                 : await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false);
             var setup = await git.InspectProjectSetupAsync(checkout, branch, revision, savedSetup, cancellationToken,
-                branch, project.RemoteName)
+                branch, project.RemoteName, project.Identity.Provider)
                 .ConfigureAwait(false);
             return (guidance, setup, null);
         }

@@ -57,6 +57,15 @@ internal sealed partial class MainWindow : SukiWindow
     public MainWindow()
     {
         InitializeComponent();
+        ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
+        ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
+        ChatComposer.AddHandler(DragDrop.DropEvent, DropChatImages, RoutingStrategies.Bubble, handledEventsToo: true);
+        var usageFlyout = (WorkspaceFlyout)RuntimeUsageButton.Flyout!;
+        UsagePopupPresenter.Content = usageFlyout.Content;
+        usageFlyout.UseInlineHost(RuntimeUsageButton, UsagePopupHost);
+        RuntimeUsageButton.Loaded += (_, _) =>
+            Dispatcher.UIThread.Post(PrepareUsagePresenter, DispatcherPriority.ApplicationIdle);
+        Deactivated += (_, _) => usageFlyout.Hide();
         _stickyHeaders = new(NavigationTree);
         StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
@@ -68,6 +77,7 @@ internal sealed partial class MainWindow : SukiWindow
         DataContextChanged += (_, _) => AttachDeferredSurfaceHooks();
         Opened += OnOpened;
         Closing += OnClosing;
+        Closed += (_, _) => FinishChatTransition();
         Activated += (_, _) => UpdateWindowFocusState();
         Deactivated += (_, _) => UpdateWindowFocusState();
         VisibilityStateChanged += (_, _) => UpdateWindowFocusState();
@@ -84,6 +94,16 @@ internal sealed partial class MainWindow : SukiWindow
     }
 
     private WorkspaceViewModel? _surfaceHookedModel;
+
+    private void PrepareUsagePresenter()
+    {
+        if (!IsVisible || UsagePopupHost.IsVisible || !RuntimeUsageButton.IsEffectivelyVisible)
+        {
+            return;
+        }
+
+        UsagePopupPresenter.Measure(Size.Infinity);
+    }
 
     private void AttachDeferredSurfaceHooks()
     {
@@ -164,6 +184,11 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
+        if (!IsShownAndUnminimized && DataContext is WorkspaceViewModel { IsDictating: true, } model)
+        {
+            model.StopDictationCommand.Execute(null);
+        }
+
         VisibilityStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -203,7 +228,7 @@ internal sealed partial class MainWindow : SukiWindow
     internal void OpenSettingsFromTray()
     {
         RestoreFromTray();
-        if (DataContext is not WorkspaceViewModel viewModel)
+        if (IsChatFocused || DataContext is not WorkspaceViewModel viewModel)
         {
             return;
         }
@@ -214,7 +239,7 @@ internal sealed partial class MainWindow : SukiWindow
     internal void OpenPendingDecisionsFromTray()
     {
         RestoreFromTray();
-        if (DataContext is not WorkspaceViewModel viewModel)
+        if (IsChatFocused || DataContext is not WorkspaceViewModel viewModel)
         {
             return;
         }
@@ -277,6 +302,7 @@ internal sealed partial class MainWindow : SukiWindow
         _closing = true;
         try
         {
+            CloseChatImage();
             Hide();
             await _monitorCancellation.CancelAsync().ConfigureAwait(true);
             if (DataContext is WorkspaceViewModel viewModel)

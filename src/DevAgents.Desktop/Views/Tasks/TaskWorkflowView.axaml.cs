@@ -9,6 +9,7 @@ using System.ComponentModel;
 
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 
 using DevAgents.Desktop.ViewModels;
@@ -22,6 +23,7 @@ internal sealed partial class TaskWorkflowView : UserControl
     public TaskWorkflowView()
     {
         InitializeComponent();
+        WorkflowNeedsInputBox.AddHandler(KeyDownEvent, OnWorkflowNeedsInputKeyDown, RoutingStrategies.Tunnel);
         DataContextChanged += OnDataContextChanged;
     }
 

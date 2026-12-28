@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 
@@ -83,7 +82,15 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
         ArgumentNullException.ThrowIfNull(item);
         _rawMarkdown = item.Decision.Markdown;
         HeaderTitle.Text = item.Decision.Title;
-        HeaderSubtitle.Text = $"{item.Status} · {item.Version} · {item.Destination}";
+        HeaderSubtitle.Text = item.HasMilestone
+            ? $"{item.Status} · {item.Version} · {item.Milestone} · {item.Destination}"
+            : $"{item.Status} · {item.Version} · {item.Destination}";
+        if (item.HasLabels)
+        {
+            DecisionLabelsList.ItemsSource = item.Labels;
+            DecisionLabelsList.IsVisible = true;
+        }
+
         ReaderMarkdownView.Markdown = _rawMarkdown;
 
         DecisionIcon.IsVisible = true;
@@ -105,31 +112,7 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
 
     public event EventHandler? CloseRequested;
 
-    public void ConfigureForHostSize(double hostWidth, double hostHeight)
-    {
-        if (hostWidth > 0)
-        {
-            Width = Math.Clamp(hostWidth - 96, 480, 880);
-        }
-
-        if (hostHeight <= 0)
-        {
-            return;
-        }
-
-        MaxHeight = Math.Clamp(hostHeight - 96, 360, 760);
-    }
-
-    private void DialogKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (args.Key != Key.Escape)
-        {
-            return;
-        }
-
-        args.Handled = true;
-        CloseRequested?.Invoke(this, EventArgs.Empty);
-    }
+    public Control TitleBar { get; set; } = null!;
 
     private async void CopyClicked(object? sender, RoutedEventArgs args)
     {
@@ -141,11 +124,6 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
         await clipboard.SetTextAsync(_rawMarkdown).ConfigureAwait(true);
         CopyIcon.Kind = MaterialIconKind.Check;
         CopyLabel.Text = Localization.Chat.CopiedMessage;
-    }
-
-    private void CloseClicked(object? sender, RoutedEventArgs args)
-    {
-        CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void ShowAnsweredMessageSummary(ChatMessageItem item)

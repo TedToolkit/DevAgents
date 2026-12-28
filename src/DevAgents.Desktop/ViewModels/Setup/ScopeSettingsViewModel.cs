@@ -1268,7 +1268,7 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
             editor.Load(snapshots,
                 FindRoleAssignment(currentOverrides.AgentAssignments, editor.Role),
                 FindRoleAssignment(parentOverrides.AgentAssignments, editor.Role),
-                canInherit, enabled, allowCreditsOverage);
+                canInherit, enabled, allowCreditsOverage, _runtime);
         }
     }
 
@@ -1295,7 +1295,7 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
 
         foreach (var editor in AgentRoleEditors())
         {
-            if (editor.ToOverride() is { } roleOverride)
+            if (editor.OverrideForSave is { } roleOverride)
             {
                 updated.Add(roleOverride);
             }

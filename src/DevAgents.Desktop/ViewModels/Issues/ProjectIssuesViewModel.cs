@@ -81,7 +81,34 @@ internal sealed partial class ProjectIssuesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IssueLinkedTaskText))]
     [NotifyPropertyChangedFor(nameof(IssuePreparationRequests))]
     [NotifyPropertyChangedFor(nameof(HasIssuePreparationRequests))]
+    [NotifyPropertyChangedFor(nameof(IssueRelationships))]
+    [NotifyPropertyChangedFor(nameof(HasIssueRelationships))]
+    [NotifyPropertyChangedFor(nameof(IssueRelationshipsIncomplete))]
     public partial ObservedIssue? IssueDetailSource { get; set; }
+
+    public IReadOnlyList<IssueRelationshipRow> IssueRelationships { get; private set; } = [];
+
+    public bool HasIssueRelationships
+    {
+        get
+        {
+            return IssueRelationships.Count > 0;
+        }
+    }
+
+    partial void OnIssueDetailSourceChanged(ObservedIssue? value)
+    {
+        IssueRelationships = IssueRelationshipRow.Create(value?.Issue);
+    }
+
+    public bool IssueRelationshipsIncomplete
+    {
+        get
+        {
+            return IssueDetailSource is { } source && (source.Issue.Relationships is { } links
+                ? !links.IsComplete : _getSelectedProject()?.Registration.Identity.Provider == RepositoryPlatform.GitHub);
+        }
+    }
 
     public bool CanOpenIssueDetail
     {
@@ -275,6 +302,8 @@ internal sealed partial class ProjectIssuesViewModel : ObservableObject
 
     internal void RefreshLocalization()
     {
+        IssueRelationships = IssueRelationshipRow.Create(IssueDetailSource?.Issue);
+        OnPropertyChanged(nameof(IssueRelationships));
         OnPropertyChanged(nameof(IssueHistoryText));
         OnPropertyChanged(nameof(IssueLinkedTaskText));
     }

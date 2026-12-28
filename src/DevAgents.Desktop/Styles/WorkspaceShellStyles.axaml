@@ -144,7 +144,7 @@
                             </ScrollViewer>
                             <ContentPresenter Grid.Column="2"
                                               Content="{TemplateBinding InnerRightContent}"
-                                              VerticalAlignment="Center" />
+                                              VerticalContentAlignment="Stretch" />
                         </Grid>
                     </Border>
                 </ControlTemplate>
@@ -206,12 +206,10 @@
                                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             </Panel>
-                            <icons:MaterialIcon Grid.Column="1"
-                                                Kind="UnfoldMoreHorizontal"
-                                                Width="15"
-                                                Height="15"
-                                                VerticalAlignment="Center"
-                                                Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Border x:Name="SelectorIndicator" Grid.Column="1" VerticalAlignment="Center">
+                                <icons:MaterialIcon Kind="UnfoldMoreHorizontal" Width="15" Height="15"
+                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </Border>
                             <Popup Name="PART_Popup"
                                    IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"
                                    MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"

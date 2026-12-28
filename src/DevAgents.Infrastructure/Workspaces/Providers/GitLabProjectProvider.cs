@@ -9,6 +9,8 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 
+using DevAgents.Application.Authorization;
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Projects;
@@ -23,7 +25,9 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IProjectProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? providerOptions = null) : IProjectProvider
+[Singleton<IPlatformIssuePublisher>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
+public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? providerOptions = null)
+    : IProjectProvider, IPlatformIssuePublisher
 {
     private readonly ProviderClientOptions _providerOptions = providerOptions?.Value ?? new();
 
@@ -35,6 +39,68 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         {
             return RepositoryPlatform.GitLab;
         }
+    }
+
+    public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
+        CancellationToken cancellationToken, IReadOnlyList<string>? labels = null, NativeMilestone? milestone = null)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+        var project = receipt.Scope.Project;
+        if (project.Provider != RepositoryPlatform.GitLab || project.RepositoryId <= 0
+            || receipt.Effect != AgentEffect.WriteRemoteIssueOrComment
+            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body, labels, milestone?.Title))
+        {
+            throw new IssuePublicationRejectedException("Issue publication requires approval of this exact destination and payload.");
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+        var client = CreateClient(project.ApiBaseUri, token, _providerOptions.GitLabApiTimeout);
+        var server = ResolveServerUrl(project.ApiBaseUri);
+        try
+        {
+            var request = new IssueCreate() { ProjectId = project.RepositoryId, Title = title, Description = body, };
+            if (labels is { Count: > 0, })
+            {
+                var joined = string.Join(',', labels.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()));
+                if (!string.IsNullOrEmpty(joined))
+                {
+                    request.Labels = joined;
+                }
+            }
+
+            if (milestone is { Id: > 0, })
+            {
+                request.MileStoneId = milestone.Id;
+            }
+
+            var issue = await client.Issues.CreateAsync(request, cancellationToken).ConfigureAwait(false);
+            return Map(issue, new Dictionary<string, Label>(StringComparer.Ordinal));
+        }
+        catch (GitLabException exception) when ((int)exception.StatusCode is 400 or 401 or 403 or 404 or 422 or 429)
+        {
+            throw new IssuePublicationRejectedException("The provider rejected Issue publication. Review access and retry.");
+        }
+        catch (Exception exception) when (exception is GitLabException or HttpRequestException or OperationCanceledException)
+        {
+            throw TranslateReadException(exception, "publish Issue", server, null,
+                _providerOptions.RateLimitFallbackDelay, cancellationToken);
+        }
+    }
+
+    public Task<IReadOnlyList<string>> ListProjectGroupsAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync<IReadOnlyList<string>>(apiBaseUri, token, "list groups", async client =>
+        {
+            var query = new GroupQuery() { MinAccessLevel = AccessLevel.Developer, };
+            var paths = new List<string>();
+            await foreach (var group in client.Groups.GetAsync(query).WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                paths.Add(group.FullPath);
+            }
+
+            return paths;
+        }, cancellationToken);
     }
 
     public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
@@ -55,6 +121,50 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         ArgumentNullException.ThrowIfNull(apiBaseUri);
         ArgumentNullException.ThrowIfNull(account);
         return ProjectAvatarReader.ReadGitLabAccountAsync(apiBaseUri, account.AvatarUrl, token, cancellationToken);
+    }
+
+    public Task EnsureDefaultBranchAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync(apiBaseUri, token, "set the default branch", async client =>
+        {
+            var current = await client.Projects.GetByIdAsync(id, new SingleProjectQuery(), cancellationToken).ConfigureAwait(false);
+            if (current.DefaultBranch == branch)
+            {
+                return current.Id;
+            }
+
+            var update = new ProjectUpdate() { DefaultBranch = branch, };
+            var updated = await client.Projects.UpdateAsync(id, update, cancellationToken).ConfigureAwait(false);
+            return updated.DefaultBranch == branch ? updated.Id : throw new InvalidOperationException("Check the GitLab default branch.");
+        }, cancellationToken);
+    }
+
+    public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return ReadAsync(apiBaseUri, token, "create a project", async client =>
+        {
+            var request = new ProjectCreate()
+            {
+                Name = plan.Name,
+                Description = plan.CreationMarker,
+                Path = plan.Name,
+                VisibilityLevel = plan.IsPrivate ? VisibilityLevel.Private : VisibilityLevel.Public,
+            };
+            if (!string.Equals(plan.NamespacePath, plan.Account.LastKnownLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                var group = await client.Groups.GetGroupAsync(plan.NamespacePath, cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(group.FullPath, plan.NamespacePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException("The GitLab namespace changed.");
+                }
+
+                request.NamespaceId = group.Id;
+            }
+
+            return Map(await client.Projects.CreateAsync(request, cancellationToken).ConfigureAwait(false));
+        }, cancellationToken, plan.FullName);
     }
 
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
@@ -460,7 +570,8 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         var ownerId = project.Owner?.Id ?? project.Namespace?.Id ?? 0;
         var hasIssues = !string.Equals(project.IssuesAccessLevel, "disabled", StringComparison.OrdinalIgnoreCase);
         return new(project.Id, ownerId, project.PathWithNamespace, project.DefaultBranch ?? "", hasIssues,
-            project.Description, Uri.TryCreate(project.AvatarUrl, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null);
+            project.Description, Uri.TryCreate(project.AvatarUrl, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null)
+        { IsPrivate = project.VisibilityLevel == VisibilityLevel.Private, };
     }
 
     private static NativeLabel Map(Label label)

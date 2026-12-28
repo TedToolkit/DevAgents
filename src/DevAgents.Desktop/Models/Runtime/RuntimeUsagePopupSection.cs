@@ -19,8 +19,39 @@ internal sealed record RuntimeUsagePopupSection(
     string? StatusBadge = null,
     RuntimeUsagePopupCredits? Credits = null,
     Guid? ProfileId = null,
-    bool CanReconnect = false)
+    bool CanReconnect = false,
+    bool IsPreferred = false,
+    bool IsHighlighted = false)
 {
+    public bool HasSameContent(RuntimeUsagePopupSection other)
+    {
+        // Record equality compares the nested lists by reference. Compare their rendered values instead.
+        if (Groups.Count != other.Groups.Count || this with { Groups = other.Groups, } != other)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < Groups.Count; index++)
+        {
+            var group = Groups[index];
+            var next = other.Groups[index];
+            if (group with { Rows = next.Rows, } != next || !group.Rows.SequenceEqual(next.Rows))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public bool ShowPreference
+    {
+        get
+        {
+            return IsPreferred || !IsUnavailable;
+        }
+    }
+
     public bool HasAccountSubtitle
     {
         get

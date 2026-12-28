@@ -118,8 +118,60 @@ internal sealed partial class MainWindow
 
     private async void OnWindowKeyDown(object? sender, KeyEventArgs args)
     {
+        if (ChatTransitionLayer.IsVisible)
+        {
+            FinishChatTransition();
+        }
+
+        if (args.Key == Key.Escape && RuntimeUsageButton.Flyout is { IsOpen: true, } usageFlyout)
+        {
+            usageFlyout.Hide();
+            RuntimeUsageButton.Focus();
+            args.Handled = true;
+            return;
+        }
+
         if (DataContext is not WorkspaceViewModel viewModel)
         {
+            return;
+        }
+
+        if (args.Key == Key.Escape && args.Source is IssueAnnotationHighlightLayer highlights && highlights.CancelResize())
+        {
+            args.Handled = true;
+            return;
+        }
+
+        if (ChatImageViewer.IsVisible && !DesktopShortcuts.IsTextInput(args.Source)
+            && _activeConfirmation is null && PopupCoordinator.Active is null
+            && args.KeyModifiers == KeyModifiers.None && args.Key is Key.Left or Key.Right)
+        {
+            MoveChatImage(args.Key == Key.Left ? -1 : 1);
+            args.Handled = true;
+            return;
+        }
+
+        if (IsChatFocused && _activeConfirmation is null && args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+        {
+            if (PopupCoordinator.Active is not null)
+            {
+                PopupCoordinator.CloseActive();
+            }
+            else if (_regionEdit is not null)
+            {
+                ResetRegionDrag();
+                LayoutChatRegions();
+            }
+            else if (ChatDrawingLayer.IsVisible || _selectedChatNote is not null)
+            {
+                FinishChatAnnotation(sender, args);
+            }
+            else
+            {
+                CollapseChatView();
+            }
+
+            args.Handled = true;
             return;
         }
 
@@ -222,12 +274,22 @@ internal sealed partial class MainWindow
             return;
         }
 
-        DesktopShortcuts.HandleKeyDown(args, isTextInput, isChatPromptInput, viewModel.ShortcutOverrides, actions);
+        DesktopShortcuts.HandleKeyDown(args, isTextInput, isChatPromptInput, viewModel.ShortcutOverrides, actions, IsChatFocused);
     }
 
     private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs args)
     {
+        if (ChatTransitionLayer.IsVisible)
+        {
+            FinishChatTransition();
+        }
+
         if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        if (IsChatFocused)
         {
             return;
         }

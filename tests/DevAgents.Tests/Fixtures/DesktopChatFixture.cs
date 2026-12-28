@@ -18,6 +18,39 @@ internal sealed class DesktopChatFixture : IChatService
 
     public ChatDecision? Decision { get; set; }
 
+    public ProjectLaunchResult? ProjectResult { get; set; }
+
+    public ProjectLaunchPlan? ProposedProject { get; set; }
+
+    public ProjectDestination? ReviewedDestination { get; private set; }
+
+    public Task<AggregateChatSnapshot> ReviewProjectDestinationAsync(AggregateChatScope scope, Guid messageId,
+        ProjectDestination destination, CancellationToken cancellationToken)
+    {
+        var latest = AggregateMessages[^1];
+        if (latest.Id != messageId || latest.LaunchPlan is not { } plan)
+        {
+            throw new InvalidOperationException("Unexpected destination review.");
+        }
+
+        ReviewedDestination = destination;
+        var revised = plan with { DefaultBranch = destination.DefaultBranch, };
+        AggregateMessages = [.. AggregateMessages, latest with { Id = Guid.NewGuid(), LaunchPlan = revised, },];
+        return ReadAggregateAsync(scope, cancellationToken);
+    }
+
+    public Task<ProjectLaunchResult> ConfirmProjectAsync(AggregateChatScope scope, Guid messageId,
+        CancellationToken cancellationToken)
+    {
+        if (AggregateMessages[^1].Id != messageId || ProjectResult is null)
+        {
+            throw new InvalidOperationException("Unexpected project confirmation.");
+        }
+
+        AggregateMessages = [];
+        return Task.FromResult(ProjectResult);
+    }
+
     public InvalidDataException? ReadFailure { get; set; }
 
     public IReadOnlyList<ChatMessage> Messages { get; set; } = [];
@@ -34,6 +67,8 @@ internal sealed class DesktopChatFixture : IChatService
     public ChatIntent? SentIntent { get; private set; }
 
     public ChatModeId? SentMode { get; private set; }
+
+    public IReadOnlyList<ChatImage>? SentImages { get; private set; }
 
     public string? SentText { get; private set; }
 
@@ -61,14 +96,45 @@ internal sealed class DesktopChatFixture : IChatService
         return SendAggregateModeAsync(scope, ChatModeId.Ask, text, cancellationToken);
     }
 
-    public Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
+    public IReadOnlyList<string> ProjectGroups { get; set; } = [];
+
+    public Task<IReadOnlyList<string>> ListProjectGroupsAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(ProjectGroups);
+    }
+
+    public ProjectLocations Locations { get; set; } = new([], []);
+
+    public Task<ProjectLocations> GetProjectLocationsAsync(AggregateChatScope scope, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(Locations);
+    }
+
+    public ProjectDestination? SentDestination { get; private set; }
+
+    public Task<AggregateChatSnapshot> PlanProjectAsync(AggregateChatScope scope, ProjectDestination destination, string text,
         CancellationToken cancellationToken)
+    {
+        SentDestination = destination;
+        return SendAggregateModeAsync(scope, ChatModeId.PlanProject, text, cancellationToken);
+    }
+
+    public Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
+        CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
     {
         SentDiscussionScope = scope;
         SentAggregateMode = mode;
+        SentImages = images;
         SentText = text;
         var display = string.IsNullOrWhiteSpace(text) ? mode.ToString() : text;
         AggregateMessages = [.. AggregateMessages, new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", display, ModeId: mode),];
+        if (mode == ChatModeId.PlanProject && ProposedProject is not null)
+        {
+            var plan = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Review", ModeId: mode,
+                LaunchPlan: ProposedProject);
+            AggregateMessages = [.. AggregateMessages, plan,];
+        }
+
         return ReadAggregateAsync(scope, cancellationToken);
     }
 
@@ -107,10 +173,11 @@ internal sealed class DesktopChatFixture : IChatService
     }
 
     public Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
-        int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null)
+        int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null, IReadOnlyList<ChatImage>? images = null)
     {
         SentContext = context;
         SentMode = mode;
+        SentImages = images;
         SentTargetBranch = targetBranch;
         SentIntent = proposalId is not null
             ? ChatIntent.ReviseProposal

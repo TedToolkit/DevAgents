@@ -35,7 +35,14 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         InitializeComponent();
         PopupCoordinator.Register(ProjectConnectionPicker.Flyout);
         PopupCoordinator.Register(TaskStatusFilterButton.Flyout);
-        ScrollBarAutoReveal.Attach(IssuesScrollViewer);
+        ScrollBarAutoReveal.Attach(IssuesScrollViewer, IssueViewport);
+        var headers = new IssueStickyHeaders(IssuesScrollViewer, IssueList, StickyIssueRows);
+        StickyIssueRows.ItemsSource = headers.Rows;
+        StickyIssueRows.PointerWheelChanged += (_, args) =>
+        {
+            IssuesScrollViewer.Offset = new(0, IssuesScrollViewer.Offset.Y - (args.Delta.Y * 48));
+            args.Handled = true;
+        };
         ScrollBarAutoReveal.Attach(AggregateTasksScrollViewer);
         ScrollBarAutoReveal.Attach(ProjectTasksScrollViewer);
         IssueHighlights.Attach(IssueBodyMarkdown);
@@ -169,7 +176,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         AnnotationSelectionPopup.IsVisible = false;
         _pendingAnnotation = null;
         IssueBodyMarkdown.ClearSelection();
-        SelectAnnotationCard(item, true);
+        SelectAnnotationCard(item);
     }
 
     private void AnnotationPaneVisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
@@ -177,6 +184,11 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         if (args.Property != IsVisibleProperty)
         {
             return;
+        }
+
+        if (!IssueAnnotationsPane.IsVisible)
+        {
+            SetAnnotationSelection(null);
         }
 
         var column = IssueContentColumns.ColumnDefinitions[2];
@@ -211,9 +223,16 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             {
                 ShowAnnotationPopup(start, end);
             }
-            else if (Math.Abs(end.X - start.X) < 5 && Math.Abs(end.Y - start.Y) < 5 && IssueHighlights.AnnotationAt(end) is { } item)
+            else if (Math.Abs(end.X - start.X) < 5 && Math.Abs(end.Y - start.Y) < 5)
             {
-                SelectAnnotationCard(item, false);
+                if (IssueHighlights.AnnotationAt(end) is { } item)
+                {
+                    SelectAnnotationCard(item);
+                }
+                else
+                {
+                    FinishIssueAnnotation(this, args);
+                }
             }
         });
     }
@@ -264,7 +283,97 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         _pendingAnnotation = null;
     }
 
-    private void SelectAnnotationCard(IssueAnnotationCommentViewModel item, bool focusEditor)
+    private void IssueBadgeTapped(object? sender, TappedEventArgs args)
+    {
+        if (args.Source is not Border { DataContext: IssueAnnotationCommentViewModel item, })
+        {
+            return;
+        }
+
+        SelectAnnotationCard(item);
+        args.Handled = true;
+    }
+
+    private void AnnotationPaneTapped(object? sender, TappedEventArgs args)
+    {
+        if (!AnnotationInteraction.IsBackground(args.Source))
+        {
+            return;
+        }
+
+        FinishIssueAnnotation(sender, args);
+    }
+
+    private void AnnotationCardTapped(object? sender, TappedEventArgs args)
+    {
+        if (sender is not Border card || !AnnotationInteraction.IsCardTap(args.Source, card))
+        {
+            return;
+        }
+
+        if (card.DataContext is IssueAnnotationCommentViewModel item)
+        {
+            SelectAnnotationCard(item);
+            IssueHighlights.Locate(item);
+        }
+        else
+        {
+            SelectGeneralAnnotation(sender, args);
+        }
+
+        args.Handled = true;
+    }
+
+    private void AnnotationEditorFocused(object? sender, RoutedEventArgs args)
+    {
+        if (sender is MarkdownEditableField { DataContext: IssueAnnotationCommentViewModel item, })
+        {
+            if (!item.IsSelected)
+            {
+                SetAnnotationSelection(item);
+                IssueHighlights.Locate(item);
+            }
+        }
+        else
+        {
+            SetAnnotationSelection(null, true);
+        }
+    }
+
+    private void SelectGeneralAnnotation(object? sender, RoutedEventArgs args)
+    {
+        SetAnnotationSelection(null, true);
+        IssueAnnotationEditor.FocusEditor();
+    }
+
+    private void FinishIssueAnnotation(object? sender, RoutedEventArgs args)
+    {
+        SetAnnotationSelection(null);
+        if (!IssueAnnotationsPane.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        TopLevel.GetTopLevel(this)?.FocusManager?.Focus(null);
+    }
+
+    private void SetAnnotationSelection(IssueAnnotationCommentViewModel? item, bool general = false)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel model)
+        {
+            return;
+        }
+
+        model.IsGeneralAnnotationSelected = general;
+        foreach (var comment in model.IssueAnnotationComments)
+        {
+            comment.IsSelected = comment == item;
+        }
+
+        IssueHighlights.UpdateSelection();
+    }
+
+    private void SelectAnnotationCard(IssueAnnotationCommentViewModel item)
     {
         if (DataContext is not WorkspaceBrowserViewModel model)
         {
@@ -272,23 +381,19 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         }
 
         model.HideIssueAnnotations = false;
-        model.IsGeneralAnnotationSelected = false;
-        foreach (var comment in model.IssueAnnotationComments)
-        {
-            comment.IsSelected = comment == item;
-        }
-
+        SetAnnotationSelection(item);
         Dispatcher.UIThread.Post(() =>
         {
-            var editor = IssueAnnotationsPane.GetVisualDescendants().OfType<TextBox>()
-                .FirstOrDefault(control => control.Name == "IssueAnnotationCommentEditor" && control.DataContext == item);
-            editor?.BringIntoView();
-            if (!focusEditor)
+            if (!item.IsSelected)
             {
                 return;
             }
 
-            editor?.Focus();
+            var editor = IssueAnnotationsPane.GetVisualDescendants().OfType<MarkdownEditableField>()
+                .FirstOrDefault(control => control.DataContext == item);
+            editor?.FocusEditor();
+            editor?.GetVisualAncestors().OfType<Border>()
+                .FirstOrDefault(border => border.Classes.Contains("annotationCard"))?.BringIntoView();
         }, DispatcherPriority.Loaded);
     }
 
@@ -330,18 +435,14 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
         if (next < generalOffset)
         {
-            model.IsGeneralAnnotationSelected = true;
-            foreach (var comment in comments)
-            {
-                comment.IsSelected = false;
-            }
-
+            SetAnnotationSelection(null, true);
             IssueAnnotationEditor.BringIntoView();
+            IssueAnnotationEditor.FocusEditor();
             return;
         }
 
         var item = comments[next - generalOffset];
-        SelectAnnotationCard(item, false);
+        SelectAnnotationCard(item);
         IssueHighlights.Locate(item);
     }
 
@@ -365,7 +466,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             return;
         }
 
-        SelectAnnotationCard(item, false);
+        SelectAnnotationCard(item);
         IssueHighlights.Locate(item);
     }
 
@@ -427,7 +528,8 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
         var issue = (sender as Button)?.DataContext as ObservedIssue
             ?? (model.IsIssueDetailOpen ? model.IssueDetailSource : model.SelectedIssue);
-        if (issue?.Issue.Url is not { } url || !CanOpenIssueUrl(url, model.IssueProject(issue))
+        var url = (sender as Button)?.DataContext is IssueRelationshipRow row ? row.Link.Url : issue?.Issue.Url;
+        if (issue is null || url is null || !CanOpenIssueUrl(url, model.IssueProject(issue))
             || TopLevel.GetTopLevel(this) is not { } top)
         {
             return;

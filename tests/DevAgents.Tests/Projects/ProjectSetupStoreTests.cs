@@ -192,4 +192,62 @@ internal sealed class ProjectSetupStoreTests
         await Assert.That(() => store.WriteAsync(fixture.Checkout, unsafeBranch, CancellationToken.None))
             .Throws<ArgumentException>();
     }
+
+    [Test]
+    public async Task RoundTripsIssuesCategoryAndLoadsLegacyV2WithoutIssuesFieldAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var store = new RepositoryLocalProjectSetupStore();
+
+        var branches = new Dictionary<string, ProjectSetupBranchOverride>(StringComparer.Ordinal)
+        {
+            ["release"] = new(
+                Categories: new Dictionary<ProjectContextCategory, ProjectSetupCategoryOverride>()
+                { { ProjectContextCategory.Issues, new([".github/ISSUE_TEMPLATE/release.yml",], "Use release template.") }, }),
+        };
+
+        var config = new ProjectSetupConfiguration(
+            "build/verify.ps1",
+            ["/README.md",],
+            [],
+            [],
+            [],
+            ["docs/commits.md",],
+            [],
+            BranchOverrides: branches,
+            Issues: [".github/ISSUE_TEMPLATE/**", "docs/issues/**",],
+            IssuesPrompt: "Follow the bug report template.");
+
+        await store.WriteAsync(fixture.Checkout, config, CancellationToken.None).ConfigureAwait(false);
+        var loaded = await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(loaded).IsNotNull();
+        await Assert.That((loaded!.Issues ?? []).SequenceEqual([".github/ISSUE_TEMPLATE/**", "docs/issues/**",])).IsTrue();
+        await Assert.That(loaded.IssuesPrompt).IsEqualTo("Follow the bug report template.");
+
+        var resolvedRelease = loaded.ResolveForBranch("release", "main");
+        await Assert.That((resolvedRelease.Issues ?? []).SequenceEqual([".github/ISSUE_TEMPLATE/release.yml",])).IsTrue();
+        await Assert.That(resolvedRelease.IssuesPrompt).IsEqualTo("Use release template.");
+
+        var setupPath = Path.Combine(fixture.Checkout, ".devagents", "setup.json");
+        await File.WriteAllTextAsync(setupPath, """
+            {
+              "schemaVersion": 2,
+              "verificationScript": "build/verify.ps1",
+              "categories": {
+                "product": { "patterns": ["/README.md"] },
+                "principles": { "patterns": [] },
+                "architecture": { "patterns": [] },
+                "testing": { "patterns": [] },
+                "delivery": { "patterns": ["docs/commits.md"] },
+                "other": { "patterns": [] }
+              }
+            }
+            """).ConfigureAwait(false);
+
+        var legacyLoaded = await store.ReadAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(legacyLoaded).IsNotNull();
+        await Assert.That(legacyLoaded!.Issues ?? []).IsEmpty();
+        await Assert.That(legacyLoaded.IssuesPrompt).IsNull();
+    }
 }

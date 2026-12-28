@@ -16,8 +16,6 @@ namespace DevAgents.Agents.Chat;
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(BranchAuditPlanResponse))]
 [JsonSerializable(typeof(BranchAuditCandidateResponse))]
-[JsonSerializable(typeof(BranchAuditDraftsResponse))]
-[JsonSerializable(typeof(BranchAuditDraftItemResponse))]
 [JsonSerializable(typeof(BranchAuditPlan))]
 [JsonSerializable(typeof(BranchAuditCandidate[]))]
 internal sealed partial class BranchAuditJsonContext : JsonSerializerContext;

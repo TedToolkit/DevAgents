@@ -253,7 +253,7 @@ public sealed class CodexAgentRuntime(
             await using var lifetime = codex.ConfigureAwait(false);
             await TryArchiveThreadAsync(codex, sessionId, _runtimeOptions.CleanupTimeout).ConfigureAwait(false);
         }
-        catch (Exception exception) when (IsMissingExecutable(exception) || IsArchiveCleanupFailure(exception))
+        catch (Exception exception) when (IsMissingExecutable(exception) || IsOptionalRequestFailure(exception))
         {
             // Best-effort archive cleanup.
         }
@@ -405,7 +405,7 @@ public sealed class CodexAgentRuntime(
                 {
                     models[model.Model] = new(model.Model, model.DisplayName,
                         model.SupportedReasoningEfforts.Select(effort => effort.ReasoningEffort).ToArray(),
-                        model.DefaultReasoningEffort, model.IsDefault);
+                        model.DefaultReasoningEffort, model.IsDefault, model.InputModalities?.Contains("image") == true);
                 }
 
                 cursor = page.NextCursor;
@@ -506,6 +506,17 @@ public sealed class CodexAgentRuntime(
                 AgentRunStatus.Failed, true, null, [], error ?? "The runtime account changed before dispatch.");
         }
 
+        if (request.Images is { Count: > 0, })
+        {
+            var selected = thread.Thread.Model ?? request.Preference.ModelId;
+            var capability = final.Models.FirstOrDefault(item => selected is null ? item.IsDefault : item.Id == selected);
+            if (capability?.SupportsImages != true)
+            {
+                return new AgentRunResult(Kind, selected, request.Preference.ReasoningEffort, thread.Id, null,
+                    AgentRunStatus.Failed, true, null, [], "The selected model does not advertise image input.");
+            }
+        }
+
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var observedCalls = new ConcurrentQueue<(string? Id, AgentToolCall Call)>();
         var tokenUsageBox = new AtomicTokenUsageBox();
@@ -572,10 +583,9 @@ public sealed class CodexAgentRuntime(
                     }
                 }
                 else if (notification is ItemCompletedNotification completed
-                    && string.Equals(completed.ThreadId, threadId, StringComparison.Ordinal)
-                    && TryReadMcpToolCall(completed, out var callId, out var toolCall))
+                    && string.Equals(completed.ThreadId, threadId, StringComparison.Ordinal))
                 {
-                    observedCalls.Enqueue((callId, toolCall));
+                    ObserveMcpToolCall(completed.Item, observedCalls, completed.ItemId);
                 }
                 else if (notification is ThreadTokenUsageUpdatedNotification tokenUsage
                     && string.Equals(tokenUsage.ThreadId, threadId, StringComparison.Ordinal)
@@ -614,9 +624,15 @@ public sealed class CodexAgentRuntime(
         TaskCompletionSource turnObserved,
         CancellationToken cancellationToken)
     {
+        var input = new List<TurnInputItem>() { TurnInputItem.Text(request.Prompt), };
+        foreach (var image in request.Images ?? [])
+        {
+            input.Add(TurnInputItem.ImageUrl($"data:{image.MediaType};base64,{Convert.ToBase64String(image.Content.Span)}"));
+        }
+
         var turn = await codex.StartTurnAsync(thread.Id, new TurnStartOptions()
         {
-            Input = [TurnInputItem.Text(request.Prompt),],
+            Input = input,
             OutputSchema = request.OutputSchema,
             Model = request.Preference.ModelId is { } model ? (CodexModel?)CodexModel.Parse(model) : null,
             Effort = request.Preference.ReasoningEffort is { } effort ? (CodexReasoningEffort?)CodexReasoningEffort.Parse(effort) : null,
@@ -654,10 +670,15 @@ public sealed class CodexAgentRuntime(
         try
         {
             await turnObserved.Task.WaitAsync(drain.Token).ConfigureAwait(false);
+            if (result.TerminalTurn.ValueKind == JsonValueKind.Object && ReadJsonString(result.TerminalTurn, "itemsView") == "summary")
+            {
+                await ReadSummaryToolCallsAsync(codex, result, observedCalls, drain.Token).ConfigureAwait(false);
+            }
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (IsOptionalRequestFailure(exception))
         {
-            // Proceed with any tool calls already captured on the result or observer queue.
+            // A disconnect during history lookup must not retry a completed turn.
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         var calls = CollectToolCalls(observedCalls, result.Items);
@@ -710,31 +731,62 @@ public sealed class CodexAgentRuntime(
         return calls.ToArray();
     }
 
-    private static bool TryReadMcpToolCall(
-        ItemCompletedNotification completed, out string? callId, out AgentToolCall toolCall)
+    private static async Task ReadSummaryToolCallsAsync(
+        CodexAppServerClient codex,
+        CodexTurnResult result,
+        ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
+        CancellationToken cancellationToken)
     {
-        callId = string.IsNullOrWhiteSpace(completed.ItemId) ? null : completed.ItemId;
-        toolCall = default!;
-        var item = completed.Item;
-        if (!string.Equals(completed.ItemType, "mcpToolCall", StringComparison.Ordinal)
-            || item.ValueKind != JsonValueKind.Object)
+        // The SDK dispatches notifications concurrently. A summary can arrive before its item/completed events.
+        var page = await codex.CallAsync("thread/turns/list", new
         {
-            return false;
+            threadId = result.ThreadId,
+            itemsView = "full",
+            limit = 1,
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (page.ValueKind != JsonValueKind.Object || !page.TryGetProperty("data", out var turns)
+            || turns.ValueKind != JsonValueKind.Array || turns.GetArrayLength() == 0)
+        {
+            return;
         }
 
-        callId ??= ReadJsonString(item, "id");
+        var turn = turns[0];
+        if (turn.ValueKind != JsonValueKind.Object || ReadJsonString(turn, "id") != result.TurnId
+            || !turn.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object && ReadJsonString(item, "status") is "completed" or "failed")
+            {
+                ObserveMcpToolCall(item, observedCalls);
+            }
+        }
+    }
+
+    private static void ObserveMcpToolCall(
+        in JsonElement item, ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls, string? itemId = null)
+    {
+        if (item.ValueKind != JsonValueKind.Object || ReadJsonString(item, "type") != "mcpToolCall")
+        {
+            return;
+        }
+
+        var callId = string.IsNullOrWhiteSpace(itemId) ? ReadJsonString(item, "id") : itemId;
         var server = ReadJsonString(item, "server");
         var tool = ReadJsonString(item, "tool");
         if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(tool))
         {
-            return false;
+            return;
         }
 
         var status = string.Equals(ReadJsonString(item, "status"), "completed", StringComparison.OrdinalIgnoreCase)
             ? AgentRunStatus.Completed
             : AgentRunStatus.Failed;
-        toolCall = new(server, tool, status);
-        return true;
+        observedCalls.Enqueue((callId, new AgentToolCall(server, tool, status)));
     }
 
     private static string? ReadJsonString(in JsonElement element, string property)
@@ -832,7 +884,7 @@ public sealed class CodexAgentRuntime(
                 await codex.ArchiveThreadAsync(threadId, cleanup.Token).ConfigureAwait(false);
             }
         }
-        catch (Exception exception) when (IsArchiveCleanupFailure(exception))
+        catch (Exception exception) when (IsOptionalRequestFailure(exception))
         {
             // Best-effort archival should never fail a completed stage or crash UI cleanup.
         }
@@ -844,10 +896,9 @@ public sealed class CodexAgentRuntime(
             && exception.Message.Contains("active writer", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsArchiveCleanupFailure(Exception exception)
+    private static bool IsOptionalRequestFailure(Exception exception)
     {
-        return IsConnectionFailure(exception)
-            || exception is OperationCanceledException or InvalidOperationException
+        return IsConnectionFailure(exception) || exception is OperationCanceledException
             || string.Equals(exception.GetType().Name, "JsonRpcRemoteException", StringComparison.Ordinal);
     }
 

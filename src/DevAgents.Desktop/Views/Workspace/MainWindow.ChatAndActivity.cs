@@ -37,11 +37,21 @@ internal sealed partial class MainWindow
 
         if (args.PropertyName is nameof(WorkspaceViewModel.ChatScope) or nameof(WorkspaceViewModel.DiscussionScope))
         {
+            CloseChatImage();
+            SetChatEditorExpanded(false);
             _lastPendingDecision = null;
             _followChatBottom = true;
             model.ShowJumpToLatestChat = false;
             ScrollChatToBottom();
             return;
+        }
+
+        if ((args.PropertyName == nameof(WorkspaceViewModel.ShowChat) && !model.ShowChat)
+            || (args.PropertyName == nameof(WorkspaceViewModel.IsChatSessionActive) && !model.IsChatSessionActive)
+            || (args.PropertyName == nameof(WorkspaceViewModel.IsSendingChat) && model.IsSendingChat))
+        {
+            CloseChatImage();
+            SetChatEditorExpanded(false);
         }
 
         if (args.PropertyName == nameof(WorkspaceViewModel.IsChatSessionActive)
@@ -119,14 +129,29 @@ internal sealed partial class MainWindow
         Dispatcher.UIThread.Post(() => ChatPanelScroll.ScrollToEnd(), DispatcherPriority.Background);
     }
 
-    private void UsageFlyoutOpening(object? sender, EventArgs args)
+    private void UsageFlyoutOpened(object? sender, EventArgs args)
     {
-        if (DataContext is not WorkspaceViewModel viewModel)
+        // Present the last snapshot first. A closed popup must not start a delayed refresh.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (sender is not WorkspaceFlyout { IsOpen: true, } || DataContext is not WorkspaceViewModel model)
+            {
+                return;
+            }
+
+            model.TryRefreshUsageOnPopupOpen();
+        }, DispatcherPriority.Background);
+    }
+
+    private void UsagePreferenceTipOpening(object? sender, CancelRoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: RuntimeUsagePopupRow { Preference: { } window, }, } button
+            || DataContext is not WorkspaceViewModel model)
         {
             return;
         }
 
-        viewModel.TryRefreshUsageOnPopupOpen();
+        button.SetCurrentValue(ToolTip.TipProperty, model.GetUsagePreferenceTip(window));
     }
 
     private void ActivityButtonPointerEntered(object? sender, Avalonia.Input.PointerEventArgs args)
@@ -258,6 +283,27 @@ internal sealed partial class MainWindow
         }
 
         ShowSettings(viewModel, RuntimeSettingsSection.Ai);
+    }
+
+    private async void PreferProviderClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: RuntimeUsagePopupSection section, } || DataContext is not WorkspaceViewModel model)
+        {
+            return;
+        }
+
+        await model.TogglePreferredProviderAsync(section.Runtime).ConfigureAwait(true);
+    }
+
+    private void PreferUntilResetClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: RuntimeUsagePopupRow { Preference: { } window, }, }
+            || DataContext is not WorkspaceViewModel model || !model.PreferUntilResetCommand.CanExecute(window))
+        {
+            return;
+        }
+
+        model.PreferUntilResetCommand.Execute(window);
     }
 
     private void ReconnectFromUsageFlyout(object? sender, RoutedEventArgs args)

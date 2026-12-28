@@ -168,6 +168,18 @@ internal sealed partial class IssueAnnotationsViewModel : ObservableObject, IDis
         return item;
     }
 
+    internal void ResizeComment(IssueAnnotationCommentViewModel item, string quote, int offset)
+    {
+        if (!CanEditIssueAnnotations || !item.IsSelected || !IssueAnnotationComments.Contains(item)
+            || _getIssueDetailSource() is not { } source || string.IsNullOrWhiteSpace(quote) || offset < 0)
+        {
+            return;
+        }
+
+        item.UpdateRange(source.Revision, quote, offset);
+        ScheduleAnnotationSave();
+    }
+
     internal async Task<bool> FlushAsync()
     {
         var root = _getRootDirectory();
@@ -267,7 +279,7 @@ internal sealed partial class IssueAnnotationsViewModel : ObservableObject, IDis
     [RelayCommand]
     private void RemoveIssueAnnotationComment(IssueAnnotationCommentViewModel? item)
     {
-        if (!CanEditIssueAnnotations || item is null || !IssueAnnotationComments.Contains(item))
+        if (!CanEditIssueAnnotations || item is not { IsSelected: true, } || !IssueAnnotationComments.Contains(item))
         {
             return;
         }
@@ -280,7 +292,7 @@ internal sealed partial class IssueAnnotationsViewModel : ObservableObject, IDis
     [RelayCommand]
     private void RemoveGeneralIssueAnnotation()
     {
-        if (!CanEditIssueAnnotations)
+        if (!CanEditIssueAnnotations || !IsGeneralAnnotationSelected)
         {
             return;
         }
@@ -288,6 +300,14 @@ internal sealed partial class IssueAnnotationsViewModel : ObservableObject, IDis
         HasGeneralIssueAnnotation = false;
         IsGeneralAnnotationSelected = false;
         IssueAnnotationDraft = "";
+    }
+
+    partial void OnIssueAnnotationCommentsChanged(IReadOnlyList<IssueAnnotationCommentViewModel> value)
+    {
+        for (var index = 0; index < value.Count; index++)
+        {
+            value[index].Number = index + 1;
+        }
     }
 
     partial void OnIssueAnnotationDraftChanged(string value)

@@ -4,7 +4,7 @@ Use acceptance tests to define the overall observable outcome of behavior change
 
 ## Verification entry point
 
-Install PowerShell 7 and the .NET SDK selected by `global.json`. Use the same entry point on Windows, macOS, and Linux:
+Install PowerShell 7 and the .NET SDK selected by `global.json`. Windows x64 and Linux x64 are the maintained targets. [Issue #154](https://github.com/TedToolkit/DevAgents/issues/154) tracks restoring macOS maintenance, native CI and release packages. The macOS code and local packaging helpers remain available for that work.
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File ./build/verify.ps1
@@ -20,6 +20,22 @@ The script resolves the repository root from its own location, including when ca
 | `-Filter` | Required and nonblank in Targeted mode; prohibited in Full mode. Passed unchanged as one TUnit treenode filter argument. A selection with zero executed tests fails. |
 | `-MaximumParallelTests` | Limits concurrent TUnit tests. Defaults to clamping host CPU cores between four and eight to scale throughput while avoiding child-process oversubscription. |
 | `-OutputDirectory` | A new or empty directory, either absolute or relative to the repository root. By default, each invocation allocates a unique ignored directory under `artifacts/verification/`. One invocation exclusively claims each directory. Use a fresh directory for retries. |
+
+## Native desktop UI checks
+
+Use the usage popup as a worked example. Run this explicit test alone on an interactive Windows desktop. Avalonia's native and headless backends need separate processes.
+
+```powershell
+dotnet build tests/DevAgents.Tests/DevAgents.Tests.csproj -c Release
+dotnet tests/DevAgents.Tests/bin/Release/net11.0/DevAgents.Tests.dll --treenode-filter '/*/*/DesktopUsagePopupProbe/MeasureUsagePopupAsync' --minimum-expected-tests 1
+```
+
+The [probe](../../tests/DevAgents.Tests/Desktop/DesktopUsagePopupProbe.cs) opens its own window with two simulated providers and five usage rows. Each run writes `samples.csv` and PNGs of the usage popup, three footer states and a three-icon assignment row under `TestResults/usage-*` beside the test assembly.
+
+1. Reproduce the interaction through the real control. Wait for populated data. Start a monotonic timer immediately before invoking the button. Stop at the first render-thread draw inside the popup. This measures invoke-to-draw latency. Physical input and monitor presentation are outside that interval. An `Opened` event alone can fire before rendering.
+2. Keep the first open separate from six reopens. Check that content appears and actually hides between samples. Take screenshots outside the timed loop. For comparisons, alternate baseline and candidate across at least three fresh processes each. Keep fixtures, build configuration, window size and display scale fixed. Report medians, ranges and the build identities with the raw samples.
+3. Compare normal and selected images at native resolution. Find the bounding box of changed pixels. At 100% scale only the bottom three rows should change here. Compare the marker center `(minX + maxX + 1) / 2` with the midpoint of the outer ring edges measured using `TranslatePoint` in footer coordinates. For other scales, convert layout units to pixels first.
+4. Preserve stable layout invariants such as centers, gaps and clipping in [headless tests](../../tests/DevAgents.Tests/Desktop/DesktopRuntimeSettingsTests.cs). Keep machine-dependent timings out of CI assertions.
 
 ## Verification evidence (schema version 1)
 
@@ -41,42 +57,57 @@ An available native report has `kind: "test-results"`, `format: "trx"`, `path: "
 
 For a Red TDD step, assess the native nonzero result and the identity of the expected failed assertion in the TRX. The script preserves that failure so the later Harness can make this determination from evidence.
 
-GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via the `solution` and `test-projects` workflow inputs), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`, and `macos-15-intel`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each target uploads its available evidence even when verification fails; failed required invocations fail the job. After verification succeeds on a runner, that runner builds, extracts and verifies its release archive.
+GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via the `solution` and `test-projects` workflow inputs), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest` and `windows-latest`, with macOS paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)) that executes Full and Targeted checks via `./build/verify.ps1`, uploads available evidence even on failure, and builds and smoke-tests its package after successful verification.
 
-Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development`, `main`, and tags; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners. Main release runs continue to queue through version allocation and publication.
+Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development` and `main`; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners.
 
 The **Retry unscheduled native verification** workflow runs after a completed PR workflow when present on the default branch. For the current revision of an open same-repository PR, it can retry up to two additional attempts when every unsuccessful job is a native verification that was canceled after waiting at least 14 minutes without an assigned runner or executed steps. Retries use a run-specific concurrency group to avoid displacing a newer PR revision. A completed job that failed compilation, tests, or packaging requires the normal failure investigation. The retry workflow uses GitHub's run and job metadata and does not check out pull-request content.
 
 ## GitHub Releases
 
-`development` is the integration branch and `main` is the release branch. After successful build, format, cross-platform verification and packaging on the current `development` revision, CI uses TedToolkit's shared `maintain-release-pr` action to open a draft **Release** pull request from `development` to `main` if one is needed. Review and merge that pull request to publish a release. Use a merge commit for promotion so `main` retains the promoted development history.
+`development` is the default integration branch and `main` is the official release branch. Official releases are driven by SemVer (`X.Y.Z`) GitHub Milestones through `.github/workflows/release.yml` (`Release from Milestone`), without scheduled Nightly builds or shared `TedToolkit/TedToolkit` release-PR automation.
 
-An administrator must establish `main` from the chosen initial integration baseline before enabling release CI and allow GitHub Actions to create pull requests in the repository's workflow permissions. Subsequent promotions reuse the same branch and shared action.
+When a target Milestone (for example `v0.1.0`) is ready, dispatch `.github/workflows/release.yml` with the Milestone title and source branch (`development` by default, or `hotfix/vX.Y.Z` for an out-of-band patch). The workflow:
 
-The workflow verifies the merged `main` revision again, then publishes and smoke-tests the application on each matching native runner. Official `main` releases follow TedToolkit's `yyyy.M.d.N` zero-based UTC daily version convention via `./build/resolve-release-version.ps1`: it reuses an existing non-prerelease release or draft for the current commit, and otherwise allocates the next daily version from existing non-prerelease tags and releases (published or draft) on the current UTC date. Pre-releases (such as `yyyy.M.d.N-nightly` from `development`) are ignored so they never collide with or displace official daily versions. The first official release of a UTC date uses `.0`, then increments the highest suffix, preserving historical gaps such as the legacy `2026.12.21.40` tag without rewriting public release history. All main packages use the same resolved version, and a retry reuses an existing release or draft for that commit (`-ExistingOnly` rechecks before publication). Main workflows queue from allocation through publication. Other CI jobs derive a provisional `.0` version from the checked-out commit's UTC date.
+1. Validates the Milestone title as SemVer (`X.Y.Z`, with optional prerelease label such as `v0.2.0-rc.1`), checks that the Milestone exists and has no remaining open Issues (unless `allow_open_issues` is enabled), and checks for tag/release conflicts via `./build/resolve-release-version.ps1`.
+2. Runs `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full verification and packaging across the maintained runners (`ubuntu-latest` and `windows-latest`; macOS targets are temporarily paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)).
+3. Promotes the verified source commit into `main` via a merge commit (never squash), creates annotated tag `vX.Y.Z`, generates release notes grouped from the Milestone's closed Issues, publishes the GitHub Release (with `SHA256SUMS`), and closes the Milestone as the final step (so a failed build or upload never leaves a Milestone closed prematurely).
 
-### Nightly pre-releases (`development`)
+### How to trigger a release
 
-`.github/workflows/nightly.yml` runs on a daily schedule at `20:00 UTC` (`04:00 UTC+8`, plus manual `workflow_dispatch`) against the `development` branch. It verifies the full test suite across all four platform runners, resolves a daily prerelease version `yyyy.M.d.N-nightly` via `./build/resolve-release-version.ps1 -Nightly` (incrementing `N` past any existing tags or releases on that UTC date), and publishes all verified platform packages as a GitHub **Pre-release** (`--prerelease`). These builds are offered only to installations configured on `UpdateChannel.Prerelease` and are ignored by `build/resolve-release-version.ps1` for `main` releases.
+- **Option 1 — GitHub Web UI**:
+  1. Confirm all Issues in the target SemVer Milestone (for example `v0.1.0`) are closed.
+  2. Open **Actions** → **Release from Milestone** → **Run workflow** (keep branch `development`).
+  3. Enter `milestone` (e.g. `v0.1.0`), adjust optional inputs only if needed, and click **Run workflow**.
+- **Option 2 — GitHub CLI**:
 
-A GitHub Release is published only when all of these verified assets are present, together with `LICENSE`, and generated release notes:
+  ```powershell
+  gh workflow run release.yml -R TedToolkit/DevAgents -f milestone=v0.1.0
+  ```
 
-- `DevAgents-<version>-win-x64.exe` and `DevAgents-<version>-win-x64.zip`
-- `DevAgents-<version>-linux-x64.tar.gz`
-- `DevAgents-<version>-osx-arm64.tar.gz`
-- `DevAgents-<version>-osx-x64.tar.gz`
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `milestone` | *(required)* | SemVer Milestone title (e.g. `v0.1.0` or `v0.2.0-rc.1`). |
+| `source_ref` | `development` | Source branch to promote into `main` (`development` or `hotfix/vX.Y.Z`). |
+| `allow_open_issues` | `false` | Allow releasing even if the Milestone still has open Issues. |
+| `close_milestone` | `true` | Automatically close the Milestone after the GitHub Release is published. |
 
-A failed release upload can be retried using the same draft and version. If a workflow failed before creating its draft, re-run all jobs to resolve the current available version again, since another main workflow may have subsequently published the previously allocated number. Publication checks the candidate's existing release again and rejects a conflicting version or tag.
+A GitHub Release is published only when all maintained verified assets are present, together with `LICENSE`, `SHA256SUMS`, and generated release notes:
 
-Each archive contains the self-contained application and both repository license files. The Windows ZIP contains `DevAgents.exe`, the Linux archive contains the executable `DevAgents`, and the macOS archives contain an ad-hoc signed `DevAgents.app`. Executables bundle the .NET runtime, application assemblies, and native runtime libraries into one file. Keep Git, Codex and their existing authentication prerequisites installed separately. To inspect the embedded version, pass `--version` to the executable. macOS Developer ID signing and notarization require separate signing credentials.
+- `DevAgents-windows-x64.exe`, `releases.win-x64.json`, and the Velopack `.nupkg`
+- `DevAgents-linux-x64.tar.gz`
 
-To build and verify a local package from the same entry point, select the identifier matching your native system (`win-x64`, `linux-x64`, `osx-arm64`, or `osx-x64`) and a new or empty output directory:
+A failed release upload can be retried on the same revision using the same draft and tag. Publication checks the candidate's existing tag and release again and rejects conflicting revisions.
+
+The Windows installer and Linux archive include the .NET runtime and application dependencies. Install Git, Codex and their authentication prerequisites separately. To inspect the embedded version, pass `--version` to the executable.
+
+To build and verify a local package, select the identifier matching your native system (`win-x64` or `linux-x64`) and a new or empty output directory.
 
 ```powershell
-pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win-x64 -Version 0.1.0.0 -OutputDirectory artifacts/release/local
+pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win-x64 -Version 0.1.0 -OutputDirectory artifacts/release/local
 ```
 
-The script fails if publishing does not succeed, the output needs runtime sidecar files, the archive cannot be extracted, or the extracted executable cannot report the expected version. Windows also verifies the direct EXE, and macOS checks the extracted app bundle signature. The portable packages use self-contained managed publishing; Native AOT qualification is covered separately below.
+The script verifies the published application version and package contents. These packages use self-contained managed publishing. Native AOT qualification is covered separately below.
 
 For desktop interaction changes, verify the affected Avalonia views and commands using actual controls.
 

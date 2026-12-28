@@ -88,12 +88,6 @@ public sealed partial class WorkspaceService
         return _scopeSettings.ResolveEffectiveDeliveryArtifactQuotaMegabytes(State, project);
     }
 
-    internal static (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(
-        AgentRoleAssignment? assignment)
-    {
-        return WorkspaceScopeSettingsCoordinator.PreviewExecutor(assignment);
-    }
-
     internal AgentRoleAssignment? ResolveEffectiveAgentAssignment(RepositoryIdentity project, AgentRole role)
     {
         return _scopeSettings.ResolveEffectiveAgentAssignment(State, project, role);

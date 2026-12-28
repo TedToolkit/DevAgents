@@ -89,9 +89,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         IChatModeRegistry? chatModes = null,
         IDiagnosticsService? diagnostics = null,
         INotificationService? notifications = null,
-        ILogger<WorkspaceViewModel>? logger = null)
+        ILogger<WorkspaceViewModel>? logger = null,
+        IChatDictationService? dictation = null)
     {
         _chat = chat;
+        _dictation = dictation;
         _runtime = runtime;
         _workspace = workspace;
         _appearance = appearance;
@@ -117,6 +119,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         Browser.TaskFieldSuggestionRequested += RequestTaskFieldSuggestionInChatAsync;
         Browser.PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName == nameof(Browser.Connections))
+            {
+                foreach (var planner in _chatStore.ProjectPlanners.Values)
+                {
+                    planner.UpdateAccounts(Browser.Connections);
+                }
+            }
+
             var projectPresenceChanged = _hasProjectBreadcrumb != Browser.HasProject;
             _hasProjectBreadcrumb = Browser.HasProject;
             if (projectPresenceChanged || args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
@@ -422,6 +432,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     partial void OnShowChatChanged(bool value)
     {
+        if (!value)
+        {
+            CancelDictation();
+        }
+
         ConstrainPaneWidths();
         if (value)
         {
@@ -685,6 +700,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public async Task StopAsync()
     {
         _stopping = true;
+        CancelDictation();
         _chatGeneration++;
         PropertyChanged -= OnWorkspaceActivityDependencyChanged;
         ActivityFeed.PropertyChanged -= OnActivityFeedPropertyChanged;
@@ -732,6 +748,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        CancelDictation();
+        foreach (var attachment in _chatImages.Values.SelectMany(items => items))
+        {
+            attachment.Preview.Dispose();
+        }
+
+        _chatImages.Clear();
         if (_notifications is not null)
         {
             _notifications.Changed -= NotificationSettingsChanged;

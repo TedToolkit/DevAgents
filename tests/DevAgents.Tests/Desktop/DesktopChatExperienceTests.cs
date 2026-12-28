@@ -6,6 +6,8 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 
 using DevAgents.Application.Chat;
@@ -13,6 +15,7 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -20,6 +23,245 @@ namespace DevAgents.Tests;
 
 internal sealed class DesktopChatExperienceTests
 {
+    [Test]
+    public async Task ChatInputOffersDictationAttachmentsAndFullPageEditingAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var window = new MainWindow();
+            await Assert.That(window.FindControl<Button>("ExpandChatInputButton")).IsNotNull();
+            await Assert.That(window.FindControl<Button>("DictateChatButton")).IsNotNull();
+            await Assert.That(window.FindControl<Button>("AttachChatImageButton")).IsNotNull();
+            await Assert.That(window.FindControl<ItemsControl>("ChatImageStrip")).IsNotNull();
+            var actions = window.FindControl<Grid>("ChatInputActions")!;
+            var microphone = window.FindControl<Button>("DictateChatButton")!;
+            var send = window.FindControl<Button>("SendChatButton")!;
+            await Assert.That(actions.Children.Contains(microphone)).IsTrue();
+            await Assert.That(Grid.GetColumn(microphone) + 1).IsEqualTo(Grid.GetColumn(send));
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ChatInputExpansionAndReaderIsolateWorkspaceUntilEscapeAsync(bool reader)
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            using var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.Ask).ConfigureAwait(true);
+            var window = new MainWindow() { DataContext = model, };
+            var box = window.FindControl<TextBox>("ChatPromptBox")!;
+            var workspace = window.FindControl<SplitView>("NavigationSplitView")!;
+            var navigation = window.FindControl<StackPanel>("TitleBarNavigation")!;
+            var actions = window.FindControl<StackPanel>("TitleBarActions")!;
+            var footer = window.FindControl<Border>("WorkspaceFooter")!;
+            var showNavigation = model.ShowNavigation;
+            var showChat = model.ShowChat;
+            model.Prompt = "Draft";
+            box.CaretIndex = 5;
+            using var data = new DataTransfer();
+            data.Add(DataTransferItem.CreateText(" text"));
+            await window.PasteChatDataAsync(model, model.CurrentConversationKey, data).ConfigureAwait(true);
+            await Assert.That(model.Prompt).IsEqualTo("Draft text");
+
+            if (reader)
+            {
+                var message = ChatMessageItem.FromMessage(new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Reply"));
+                window.ShowChatReader(new ChatMessageReaderDialog(message));
+                await Assert.That(window.ActiveOverlay).IsNotNull();
+            }
+            else
+            {
+                window.SetChatEditorExpanded(true);
+                await Assert.That(box.IsEnabled).IsTrue();
+            }
+
+            var header = window.FindControl<StackPanel>("ExpandedChatTitleBar")!;
+            await Assert.That(header.IsVisible).IsTrue();
+            await Assert.That(window.FindControl<Border>("ChatReaderTitleHost")!.IsVisible).IsEqualTo(reader);
+            await Assert.That(window.FindControl<TextBlock>("ChatEditorTitleBar")!.IsVisible).IsEqualTo(!reader);
+            await Assert.That(workspace.IsVisible || workspace.IsEnabled).IsFalse();
+            await Assert.That(navigation.IsVisible || actions.IsVisible || footer.IsVisible).IsFalse();
+            PressKey(window, Key.B, DesktopShortcuts.PrimaryModifier);
+            PressKey(window, Key.J, DesktopShortcuts.PrimaryModifier);
+            await Assert.That(model.ShowNavigation).IsEqualTo(showNavigation);
+            await Assert.That(model.ShowChat).IsEqualTo(showChat);
+            PressKey(window, Key.Escape, KeyModifiers.None);
+            await Assert.That(workspace.IsVisible && workspace.IsEnabled).IsTrue();
+            await Assert.That(header.IsVisible).IsFalse();
+            await Assert.That(navigation.IsVisible && actions.IsVisible && footer.IsVisible).IsTrue();
+            await Assert.That(window.ActiveOverlay).IsNull();
+            await Assert.That(model.Prompt).IsEqualTo("Draft text");
+            await model.Browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static void PressKey(MainWindow window, Key key, KeyModifiers modifiers)
+    {
+        window.RaiseEvent(new KeyEventArgs()
+        {
+            RoutedEvent = InputElement.KeyDownEvent,
+            Key = key,
+            KeyModifiers = modifiers,
+            Source = window,
+        });
+    }
+
+    [Test]
+    public async Task ChatInputRejectsUnrecognizedAndOversizedFilesAsync()
+    {
+        var invalid = new MemoryStream("not an image"u8.ToArray());
+        await using var invalidLifetime = invalid.ConfigureAwait(false);
+        await Assert.That(() => MainWindow.ReadImageAsync(invalid)).Throws<InvalidDataException>();
+
+        var large = new MemoryStream(new byte[ChatImage.MAX_BYTES + 1]);
+        await using var largeLifetime = large.ConfigureAwait(false);
+        await Assert.That(() => MainWindow.ReadImageAsync(large)).Throws<InvalidDataException>();
+
+        var png = new MemoryStream(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, });
+        await using var pngLifetime = png.ConfigureAwait(false);
+        var image = await MainWindow.ReadImageAsync(png).ConfigureAwait(false);
+        await Assert.That(image.MediaType).IsEqualTo("image/png");
+        await Assert.That(image.Content.ToArray()).IsEquivalentTo(png.ToArray());
+    }
+
+    [Test]
+    public async Task ChatInputCombinesDictationEditingAndImageOnceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var speech = new TestDictation();
+            using var model = new WorkspaceViewModel(chat, runtime, fixture.Service, appearance, dictation: speech);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.Ask).ConfigureAwait(true);
+            var window = new MainWindow() { DataContext = model, };
+            var box = window.FindControl<TextBox>("ChatPromptBox")!;
+            var scope = model.ChatScope;
+            model.Prompt = "Explain";
+            var measured = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            model.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName != nameof(model.DictationLevels) || !model.DictationLevels.Any(level => level > 3))
+                {
+                    return;
+                }
+
+                measured.TrySetResult();
+            };
+            var dictation = model.StartDictationCommand.ExecuteAsync(null);
+            await measured.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            await Assert.That(model.IsDictating).IsTrue();
+            await Assert.That(model.CanSendChat).IsFalse();
+            model.StopDictationCommand.Execute(null);
+            await dictation.ConfigureAwait(true);
+            await Assert.That(model.Prompt).IsEqualTo("Explain this screenshot");
+            await Assert.That(chat.SentText).IsNull();
+            var image = new ChatImage("image/png", new byte[] { 1, 2, 3, });
+            model.AttachChatImage(image, new RenderTargetBitmap(new Avalonia.PixelSize(8, 8)));
+            var second = new ChatImage("image/jpeg", new byte[] { 4, 5, 6, });
+            model.AttachChatImage(image, new RenderTargetBitmap(new Avalonia.PixelSize(8, 8)));
+            model.AttachChatImage(second, new RenderTargetBitmap(new Avalonia.PixelSize(8, 8)));
+            var first = model.ChatImages[0];
+            model.RemoveChatImageCommand.Execute(model.ChatImages[1]);
+            await Assert.That(model.ChatImages.Count).IsEqualTo(2);
+            await Assert.That(model.ChatImages[0]).IsSameReferenceAs(first);
+            window.SetChatEditorExpanded(true);
+            await Assert.That(double.IsPositiveInfinity(box.MaxHeight)).IsTrue();
+            box.Text = "Explain this screenshot in detail";
+            window.SetChatEditorExpanded(false);
+            window.SetChatEditorExpanded(true);
+            await Assert.That(model.HasChatImage).IsTrue();
+            await Assert.That(model.Prompt).IsEqualTo("Explain this screenshot in detail");
+            await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.SentContext).IsEqualTo(scope);
+            await Assert.That(chat.SentText).IsEqualTo("Explain this screenshot in detail");
+            await Assert.That(chat.SentImages!.Count).IsEqualTo(2);
+            await Assert.That(chat.SentImages[0]).IsSameReferenceAs(image);
+            await Assert.That(chat.SentImages[1]).IsSameReferenceAs(second);
+            await Assert.That(chat.Messages.Count).IsEqualTo(1);
+            await Assert.That(model.HasChatImage).IsFalse();
+            await Assert.That(model.Prompt).IsEqualTo("");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ChatInputKeepsFailedDraftInItsConversationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture() { DelayedResult = new(), };
+            var speech = new TestDictation() { Denied = true, };
+            using var model = new WorkspaceViewModel(chat, runtime, fixture.Service, appearance, dictation: speech);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.Ask).ConfigureAwait(true);
+            model.Prompt = "Keep this";
+            await model.StartDictationCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.HasChatDiagnostic).IsTrue();
+            await Assert.That(model.IsDictating).IsFalse();
+            await Assert.That(model.Prompt).IsEqualTo("Keep this");
+            model.AttachChatImage(new ChatImage("image/jpeg", new byte[] { 1, }), new RenderTargetBitmap(new Avalonia.PixelSize(8, 8)));
+            model.AttachChatImage(new ChatImage("image/png", new byte[] { 2, }), new RenderTargetBitmap(new Avalonia.PixelSize(8, 8)));
+            chat.DelayedResult.SetException(new InvalidOperationException("Image not supported"));
+            await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.ChatDiagnostic).IsEqualTo("Image not supported");
+            speech.Denied = false;
+            var recording = model.StartDictationCommand.ExecuteAsync(null);
+            model.Browser.SelectedProjectTab = 1;
+            Dispatcher.UIThread.RunJobs();
+            await recording.ConfigureAwait(true);
+            await Assert.That(model.HasChatImage).IsFalse();
+            await Assert.That(model.Prompt).IsEqualTo("");
+            model.Browser.SelectedProjectTab = 0;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.Prompt).IsEqualTo("Keep this");
+            await Assert.That(model.ChatImages.Count).IsEqualTo(2);
+            model.RemoveChatImageCommand.Execute(model.ChatImages[0]);
+            await Assert.That(model.HasChatImage).IsTrue();
+            model.RemoveChatImageCommand.Execute(model.ChatImages[0]);
+            await Assert.That(model.HasChatImage).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private sealed class TestDictation : IChatDictationService
+    {
+        public bool Denied { get; set; }
+
+        public async Task<string> DictateAsync(Task stop, IProgress<int> audioLevel, CancellationToken cancellationToken)
+        {
+            if (Denied)
+            {
+                throw new UnauthorizedAccessException();
+            }
+
+            audioLevel.Report(65);
+            await stop.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return "this screenshot";
+        }
+    }
+
     [Test]
     public async Task SwitchingTabsUpdatesChatScopePreservesDraftsAndDoesNotLeakIssueContextAsync()
     {
@@ -92,7 +334,7 @@ internal sealed class DesktopChatExperienceTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var chat = new DesktopChatFixture() { DelayedResult = new(), };
-            var model = new WorkspaceViewModel(
+            using var model = new WorkspaceViewModel(
                 chat,
                 runtime,
                 fixture.Service,
@@ -147,8 +389,10 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.HasUnreadChatReplies).IsTrue();
             model.MarkAllChatsReadCommand.Execute(null);
             await Assert.That(model.HasUnreadChatReplies).IsFalse();
+            await model.Browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     [Test]
@@ -422,7 +666,7 @@ internal sealed class DesktopChatExperienceTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var chat = new DesktopChatFixture();
-            var model = new WorkspaceViewModel(
+            using var model = new WorkspaceViewModel(
                 chat,
                 runtime,
                 fixture.Service,
@@ -486,8 +730,10 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.IsChatSessionActive).IsFalse();
             await Assert.That(model.ShowChatSessionLauncher).IsTrue();
             await Assert.That(model.Prompt).IsEqualTo("");
+            await model.Browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     [Test]
@@ -603,6 +849,14 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(chat.SentMode).IsEqualTo(ChatModeId.AuditBranch);
             await Assert.That(chat.SentTargetBranch).IsEqualTo("release/2.0");
 
+            await viewModel.StartChatSessionCommand.ExecuteAsync(ChatModeId.DraftIssue).ConfigureAwait(true);
+            await Assert.That(viewModel.ShowAuditBranchSelector).IsTrue();
+            viewModel.SelectedAuditBranch = "release/2.0";
+            viewModel.Prompt = "Draft an Issue on release/2.0";
+            await viewModel.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.SentMode).IsEqualTo(ChatModeId.DraftIssue);
+            await Assert.That(chat.SentTargetBranch).IsEqualTo("release/2.0");
+
             var project = fixture.Service.State.Projects.Single().Registration;
             var context = new ChatContext(project.ProjectStateId, project.Identity, Tab: ChatTabKind.Issues);
             var publishedDecision = new ChatDecision(
@@ -625,9 +879,24 @@ internal sealed class DesktopChatExperienceTests
                     [],
                     null,
                     DateTimeOffset.UtcNow,
-                    new NativeAccount(1, "octocat")));
+                    new NativeAccount(1, "octocat")),
+                Labels: ["bug",],
+                Milestone: "v1.0");
             var item = new DevAgents.Desktop.Models.ChatDecisionItem(publishedDecision, "owner/repo");
             await Assert.That(item.HasIssue).IsTrue();
+            await Assert.That(item.OpenIssueLabel).IsEqualTo(DevAgents.Desktop.Localization.Issues.OpenOnGitHub);
+            await Assert.That(item.HasLabels).IsTrue();
+            await Assert.That(item.HasMilestone).IsTrue();
+            await Assert.That(item.Milestone).IsEqualTo("v1.0");
+
+            var gitlabContext = new ChatContext(
+                Guid.NewGuid(),
+                new(RepositoryPlatform.GitLab, new Uri("https://gitlab.com/api/v4"), 200),
+                Tab: ChatTabKind.Issues);
+            var gitlabDecisionItem = new DevAgents.Desktop.Models.ChatDecisionItem(
+                publishedDecision with { Context = gitlabContext, },
+                "group/repo");
+            await Assert.That(gitlabDecisionItem.OpenIssueLabel).IsEqualTo(DevAgents.Desktop.Localization.Issues.OpenOnGitLab);
 
             var pendingSession = new DevAgents.Desktop.Models.ActiveChatSessionItem(
                 context,
@@ -723,8 +992,8 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(longOwner.IsLongMessage).IsFalse();
 
             var msgDialog = new DevAgents.Desktop.Views.ChatMessageReaderDialog(longAgent);
-            msgDialog.ConfigureForHostSize(1200, 900);
-            await Assert.That(msgDialog.Width).IsEqualTo(880d);
+            await Assert.That(double.IsNaN(msgDialog.Width)).IsTrue();
+            await Assert.That(double.IsPositiveInfinity(msgDialog.MaxHeight)).IsTrue();
 
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
@@ -760,8 +1029,8 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(viewModel.ChatDecisions.Count).IsEqualTo(1);
 
             var decisionDialog = new DevAgents.Desktop.Views.ChatMessageReaderDialog(viewModel.ChatDecisions[0]);
-            decisionDialog.ConfigureForHostSize(1200, 900);
-            await Assert.That(decisionDialog.Width).IsEqualTo(880d);
+            await Assert.That(double.IsNaN(decisionDialog.Width)).IsTrue();
+            await Assert.That(double.IsPositiveInfinity(decisionDialog.MaxHeight)).IsTrue();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

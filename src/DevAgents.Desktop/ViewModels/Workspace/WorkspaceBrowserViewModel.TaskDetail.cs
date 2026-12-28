@@ -953,6 +953,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSubmitWorkflowNeedsInput))]
+    [NotifyCanExecuteChangedFor(nameof(SubmitWorkflowNeedsInputCommand))]
+    public partial bool IsDictatingWorkflowInput { get; internal set; }
+
     public bool CanRespondToWorkflowNeedsInput
     {
         get
@@ -1038,6 +1043,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             return CanRespondToWorkflowNeedsInput
                 && !IsSubmittingWorkflowNeedsInput
+                && !IsDictatingWorkflowInput
                 && !string.IsNullOrWhiteSpace(WorkflowNeedsInputText);
         }
     }

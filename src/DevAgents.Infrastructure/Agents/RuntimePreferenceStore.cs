@@ -132,6 +132,7 @@ public sealed class RuntimePreferenceStore(RuntimePreferenceStoreOptions options
             && (preference.ModelId is null || !string.IsNullOrWhiteSpace(preference.ModelId))
             && (preference.ReasoningEffort is null || !string.IsNullOrWhiteSpace(preference.ReasoningEffort))
             && preference.UsageRefreshIntervalSeconds is null or >= 0
+            && (preference.Priority?.PreferredProvider is not { } preferred || Enum.IsDefined(preferred))
             && preference.Profiles?.All(IsValidProfile) != false)
         {
             return;
