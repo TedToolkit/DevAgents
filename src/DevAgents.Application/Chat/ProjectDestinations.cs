@@ -55,8 +55,8 @@ internal sealed record ProjectDestinations(ProviderConnection[] Accounts, string
             throw new InvalidOperationException("Select an available workspace and connected account, then request a revised plan.");
         }
 
-        if (draft.Files is null || draft.Files.Any(item => item is null || string.IsNullOrWhiteSpace(item.Path)
-                || string.IsNullOrWhiteSpace(item.Content))
+        if (draft.Files?.Any(item => item is null || string.IsNullOrWhiteSpace(item.Path)
+                || string.IsNullOrWhiteSpace(item.Content)) is not false
             || string.IsNullOrWhiteSpace(draft.Owner) || string.IsNullOrWhiteSpace(draft.Name) || string.IsNullOrWhiteSpace(draft.Brief))
         {
             throw new InvalidDataException("Request a complete project name, namespace, brief and starter files.");

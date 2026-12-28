@@ -248,6 +248,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public bool InterruptUpload { get; set; }
 
+    public bool InterruptAfterCommit { get; set; }
+
     /// <inheritdoc/>
     public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
         CancellationToken cancellationToken)
@@ -259,7 +261,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     }
 
     /// <inheritdoc/>
-    public Task InitializeProjectAsync(ProjectLaunchPlan plan, Uri remote, string token, CancellationToken cancellationToken)
+    public async Task InitializeProjectAsync(ProjectLaunchPlan plan, Uri remote, string token, Func<string, Task> saveRevision,
+        CancellationToken cancellationToken)
     {
         ProjectUploads++;
         if (InterruptUpload)
@@ -269,7 +272,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
         Directory.CreateDirectory(plan.Checkout);
         EnsureCheckoutMarker(plan.Checkout);
-        return Task.CompletedTask;
+        await saveRevision("approved-revision").ConfigureAwait(false);
+        if (InterruptAfterCommit)
+        {
+            throw new IOException("Simulated lost publication acknowledgement.");
+        }
     }
 
     public async Task<RepositoryIdentity> RegisterAsync()

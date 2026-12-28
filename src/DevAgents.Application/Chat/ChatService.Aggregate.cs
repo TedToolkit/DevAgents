@@ -227,9 +227,9 @@ internal sealed partial class ChatService
             var previous = claim.Data.Messages.Select(item => item.LaunchPlan)
                 .LastOrDefault(item => item?.ApprovedAt is not null && item.Account.Id == plan.Account.Id && item.Root == plan.Root
                     && item.FullName == plan.FullName && item.IsPrivate == plan.IsPrivate);
-            if (previous?.Published is true)
+            if (previous?.ApprovedRevision is not null || previous?.Published is true)
             {
-                var notice = Message("Harness", "Publication finished. Resume registration before revising files in Project Chat.",
+                var notice = Message("Harness", "Resume the approved upload first. Continue revisions in Project Chat.",
                     modeId: ChatModeId.PlanProject) with { LaunchPlan = previous, };
                 await AppendAggregateAsync(claim, notice, cancellationToken).ConfigureAwait(false);
                 return;

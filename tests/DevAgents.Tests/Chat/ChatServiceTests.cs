@@ -236,9 +236,20 @@ internal sealed class ChatServiceTests
         await Assert.That(revision.LaunchPlan?.RepositoryId).IsEqualTo(workspace.Repository.Id);
         await Assert.That(() => reopened.ConfirmProjectAsync(scope, review.Id, CancellationToken.None))
             .Throws<InvalidOperationException>();
-        var created = await reopened.ConfirmProjectAsync(scope, revision.Id, CancellationToken.None).ConfigureAwait(false);
+        workspace.InterruptAfterCommit = true;
+        await Assert.That(() => reopened.ConfirmProjectAsync(scope, revision.Id, CancellationToken.None)).Throws<IOException>();
+        var progress = await reopened.ReadAggregateAsync(scope, CancellationToken.None).ConfigureAwait(false);
+        var checkpoint = progress.Messages[^1].LaunchPlan!;
+        await Assert.That(checkpoint.ApprovedRevision).IsEqualTo("approved-revision");
+        workspace.InterruptAfterCommit = false;
+        var resumed = await reopened.SendAggregateModeAsync(scope, ChatModeId.PlanProject, "Update the docs", CancellationToken.None)
+            .ConfigureAwait(false);
+        var retry = resumed.Messages[^1];
+        await Assert.That(retry.LaunchPlan?.ApprovedAt).IsEqualTo(checkpoint.ApprovedAt);
+        await Assert.That(retry.LaunchPlan?.ApprovedRevision).IsEqualTo(checkpoint.ApprovedRevision);
+        var created = await reopened.ConfirmProjectAsync(scope, retry.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(workspace.CreatedRepositories).IsEqualTo(1);
-        await Assert.That(workspace.ProjectUploads).IsEqualTo(2);
+        await Assert.That(workspace.ProjectUploads).IsEqualTo(3);
         var context = new ChatContext(workspace.Service.State.Manifest!.Projects.Single().ProjectStateId, created.Project);
         var project = await reopened.ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(project.Messages.Single().Text).Contains("CLI link checker");

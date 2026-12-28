@@ -123,7 +123,11 @@ public sealed partial class WorkspaceService
         if (!plan.Published)
         {
             var remote = ProviderEndpoints.RepositoryFetchUri(identity, plan.FullName);
-            await git.InitializeProjectAsync(plan, remote, token, cancellationToken).ConfigureAwait(false);
+            await git.InitializeProjectAsync(plan, remote, token, revision =>
+            {
+                plan = plan with { ApprovedRevision = revision, };
+                return checkpoint(plan);
+            }, cancellationToken).ConfigureAwait(false);
             await checkpoint(plan with { Published = true, }).ConfigureAwait(false);
         }
 

@@ -17,7 +17,8 @@ namespace DevAgents.Infrastructure.Workspaces;
 
 public sealed partial class GitCheckoutInspector
 {
-    public async Task InitializeProjectAsync(ProjectLaunchPlan plan, Uri remote, string token, CancellationToken cancellationToken)
+    public async Task InitializeProjectAsync(ProjectLaunchPlan plan, Uri remote, string token, Func<string, Task> saveRevision,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(remote);
@@ -28,17 +29,27 @@ public sealed partial class GitCheckoutInspector
 
         var username = plan.Account.Provider == RepositoryPlatform.GitHub ? "x-access-token" : "oauth2";
         var authorization = Convert.ToBase64String(Encoding.UTF8.GetBytes(username + ":" + token));
-        await PublishStarterAsync(plan, remote.AbsoluteUri, authorization, cancellationToken).ConfigureAwait(false);
+        await PublishStarterAsync(plan, remote.AbsoluteUri, authorization, cancellationToken, saveRevision).ConfigureAwait(false);
     }
 
     internal static async Task PublishStarterAsync(ProjectLaunchPlan plan, string remote, string? authorization,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<string, Task>? saveRevision = null)
     {
         var stage = Directory.CreateDirectory(Path.Combine(plan.Root, ".devagents-stage-" + Guid.NewGuid().ToString("N"))).FullName;
         try
         {
             var environment = StarterEnvironment(plan);
             var revision = await CommitStarterAsync(stage, plan, remote, environment, cancellationToken).ConfigureAwait(false);
+            if (plan.ApprovedRevision is { } approved && approved != revision)
+            {
+                throw new InvalidOperationException("The approved revision changed. Inspect the existing checkout before continuing.");
+            }
+
+            if (saveRevision is not null)
+            {
+                await saveRevision(revision).ConfigureAwait(false);
+            }
+
             if (authorization is not null)
             {
                 environment["GIT_CONFIG_COUNT"] = "1";

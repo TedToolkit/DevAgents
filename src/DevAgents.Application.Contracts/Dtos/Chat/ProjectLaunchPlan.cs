@@ -18,7 +18,8 @@ public sealed record ProjectLaunchPlan(
     Guid OperationId = default,
     DateTimeOffset? ApprovedAt = null,
     long? RepositoryId = null,
-    bool Published = false)
+    bool Published = false,
+    string? ApprovedRevision = null)
 {
     public string CreationMarker
     {
