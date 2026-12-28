@@ -135,13 +135,14 @@ internal sealed class CatalogRefreshTests
                 popup.ShowAt(button);
                 Dispatcher.UIThread.RunJobs();
                 var content = (Control)popup.Content!;
-                var queued = content.GetVisualDescendants().OfType<Button>()
-                    .Single(row => row.CommandParameter is TaskDisplayStatus.Queued);
-                await Assert.That(queued.IsEffectivelyEnabled).IsTrue();
-                queued.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var status = browser.TaskSummary.Active.Single(item => item.HasCount).Status;
+                var active = content.GetVisualDescendants().OfType<Button>()
+                    .Single(row => Equals(row.CommandParameter, status));
+                await Assert.That(active.IsEffectivelyEnabled).IsTrue();
+                active.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(popup.IsOpen).IsFalse();
                 await Assert.That(browser.SelectedProjectTab).IsEqualTo(ProjectTabIndex.TASKS);
-                await Assert.That(browser.TaskFilter.Status).IsEqualTo(TaskDisplayStatus.Queued);
+                await Assert.That(browser.TaskFilter.Status).IsEqualTo(status);
 
                 popup.ShowAt(button);
                 Dispatcher.UIThread.RunJobs();
