@@ -284,7 +284,6 @@ internal sealed class DesktopAppearanceTests
     }
 
     /// <summary>Every localization resource referenced by a desktop view is available at runtime.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DesktopMarkupUsesRegisteredLocalizationResourcesAsync()
     {

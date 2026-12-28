@@ -14,7 +14,6 @@ namespace DevAgents.Tests;
 internal sealed class AgentWorkflowTests
 {
     /// <summary>Allows only one interactive turn while a second waits or cancels.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task InteractiveTurnsDoNotOverlapAsync()
     {
@@ -64,7 +63,6 @@ internal sealed class AgentWorkflowTests
     }
 
     /// <summary>Allows manually requested preparation independently of the Chat slot, retaining its established usage policy.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task BackgroundPreparationIsIndependentAsync()
     {

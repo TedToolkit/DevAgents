@@ -66,7 +66,8 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
             DefaultDeliveryDetailLevel: WorkspaceScopeOverrides.DEFAULT_DELIVERY_DETAIL_LEVEL,
             DeliveryArtifactRetentionHours: WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_RETENTION_HOURS,
             DeliveryReviewCleanupAction: WorkspaceScopeOverrides.DEFAULT_DELIVERY_REVIEW_CLEANUP_ACTION,
-            DeliveryArtifactQuotaMegabytes: WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES);
+            DeliveryArtifactQuotaMegabytes: WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES,
+            DefaultReviewQuery: WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY);
         var parent = effective;
         var overrides = new WorkspaceScopeOverrides();
         var hasExplicitConnection = false;
@@ -102,7 +103,8 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
                 overrides.DefaultDeliveryDetailLevel ?? effective.DefaultDeliveryDetailLevel,
                 overrides.DeliveryArtifactRetentionHours ?? effective.DeliveryArtifactRetentionHours,
                 overrides.DeliveryReviewCleanupAction ?? effective.DeliveryReviewCleanupAction,
-                overrides.DeliveryArtifactQuotaMegabytes ?? effective.DeliveryArtifactQuotaMegabytes);
+                overrides.DeliveryArtifactQuotaMegabytes ?? effective.DeliveryArtifactQuotaMegabytes,
+                overrides.DefaultReviewQuery ?? effective.DefaultReviewQuery);
         }
 
         if (project is not null && !hasExplicitConnection)

@@ -21,7 +21,6 @@ namespace DevAgents.Tests;
 internal sealed class ConsoleLoggingTests
 {
     /// <summary>Verifies the packaged application version remains machine-readable alongside console logging.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task VersionKeepsConsoleDiagnosticsSeparateAsync()
     {
@@ -33,7 +32,6 @@ internal sealed class ConsoleLoggingTests
     }
 
     /// <summary>Verifies that CLI diagnostics reach standard error while preserving failed exit and output.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task FailedAnalysisWritesSafeConsoleDiagnosticsAsync()
     {
@@ -50,7 +48,6 @@ internal sealed class ConsoleLoggingTests
     }
 
     /// <summary>Verifies that an existing CLI result and exit code are preserved when diagnostics are redirected.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RuntimeCheckKeepsConsoleDiagnosticsSeparateAsync()
     {
@@ -108,7 +105,6 @@ internal sealed class ConsoleLoggingTests
     }
 
     /// <summary>Verifies that agent results are logged by severity without including source prompts or responses.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(AgentRunStatus.Completed, LogLevel.Information)]
     [Arguments(AgentRunStatus.Failed, LogLevel.Warning)]
@@ -131,7 +127,6 @@ internal sealed class ConsoleLoggingTests
     }
 
     /// <summary>Verifies that repeated runtime failures are diagnosed without disclosing subscription details.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RuntimeLogsConnectionChangesAsync()
     {
@@ -152,7 +147,6 @@ internal sealed class ConsoleLoggingTests
     }
 
     /// <summary>Verifies workspace synchronization logs outcomes without exposing provider messages.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task WorkspaceLogsSynchronizationOutcomeAsync()
     {
@@ -178,7 +172,6 @@ internal sealed class ConsoleLoggingTests
     }
 
     /// <summary>Verifies that repository connection and registration failures do not log credentials.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task WorkspaceConnectionFailuresExcludeCredentialsAsync()
     {

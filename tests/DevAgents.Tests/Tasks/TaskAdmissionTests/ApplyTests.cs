@@ -20,7 +20,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// One native Issue can produce several independent Tasks with its exact source revision.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task SplitsIndependentRequirementsAsync()
     {
@@ -52,7 +51,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// Two allocations of the same source requirement cannot create separate Tasks.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RejectsDuplicateCoverageAsync()
     {
@@ -67,7 +65,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// Equivalent requirements from distinct native Issues reuse a stable Task identity with a new source revision.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ReusesExistingDeliveryAsync()
     {
@@ -90,7 +87,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// A proposal cannot introduce a cycle between two new deliveries.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RejectsDependencyCycleAsync()
     {
@@ -104,7 +100,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// Partial coverage freezes the entire source inventory and rejects renumbered retries.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task FreezesPartiallyAdmittedRequirementsAsync()
     {
@@ -128,7 +123,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// Identical delivery intent from a new Issue cannot create a second Task.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RejectsDuplicateIntentFromDistinctIssueAsync()
     {
@@ -143,7 +137,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// Cosmetic title, delivery or proof changes cannot create another Task for the same change and result.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RejectsDuplicateDespiteDifferentProofAsync()
     {
@@ -164,7 +157,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// A delivery must describe the intended change and how its acceptance result will be verified.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("scope")]
     [Arguments("objective")]
@@ -186,7 +178,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// An independent delivery is admitted while work depending on an unresolved requirement is retained for clarification.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task PropagatesUnresolvedPrerequisitesAsync()
     {
@@ -217,7 +208,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// A requirement cannot be allocated to a Task on a different target branch.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RejectsIncompatibleRequirementTargetAsync()
     {
@@ -230,7 +220,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// Equivalent requirements on explicitly distinct branches are independent deliveries even within a single native Issue.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task AllowsIdenticalOutcomeOnDistinctTargetsAsync()
     {
@@ -250,7 +239,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// A Task distinguishes a delivered outcome from behavior explicitly required to remain intact.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RetainsOutcomeAndFrameCriteriaAsync()
     {
@@ -273,7 +261,6 @@ internal sealed class ApplyTests
     /// <summary>
     /// A Frame requirement cannot be mapped to a change outcome, and an Outcome cannot be satisfied by Frame-only evidence.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(TaskCriterionKind.Frame, TaskCriterionKind.Outcome)]
     [Arguments(TaskCriterionKind.Outcome, TaskCriterionKind.Frame)]

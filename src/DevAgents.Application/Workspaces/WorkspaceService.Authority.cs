@@ -454,7 +454,8 @@ public sealed partial class WorkspaceService
             ProjectSetupObservation? setup = null;
             if (includeGuidance)
             {
-                var target = await ReadBranchAsync(authority.Directory, registration, branch, authority.Token, ct)
+                var target = await ReadBranchAsync(authority.Directory, registration, branch, authority.Token, ct,
+                        authority.Repository.FullName)
                     .ConfigureAwait(false);
                 if (target.Diagnostic is { } diagnostic)
                 {
@@ -740,15 +741,38 @@ public sealed partial class WorkspaceService
         return repository;
     }
 
+    internal Task<PlanningCheckout> OpenChatPlanningCheckoutAsync(string checkoutDirectory, string revision,
+        in CancellationToken cancellationToken)
+    {
+        return git.OpenPlanningCheckoutAsync(checkoutDirectory, revision, cancellationToken);
+    }
+
     private async Task<TaskBranchContext> ReadBranchAsync(string directory, ProjectRegistration registration, string branch,
         string token, CancellationToken cancellationToken, string? repositoryFullName = null)
     {
         var identity = registration.Identity;
         try
         {
-            var revision = await Provider(identity.Provider)
-                .GetTargetRevisionAsync(identity.ApiBaseUri, identity.RepositoryId, branch, token, cancellationToken)
-                .ConfigureAwait(false);
+            string revision;
+            try
+            {
+                revision = await Provider(identity.Provider)
+                    .GetTargetRevisionAsync(identity.ApiBaseUri, identity.RepositoryId, branch, token, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !exception.Transient)
+            {
+                var localRevision = await git.ResolveLocalBranchRevisionAsync(
+                        directory, branch, registration.RemoteName, cancellationToken)
+                    .ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(localRevision))
+                {
+                    return new(branch, "", new Dictionary<string, string>(), "The target branch cannot be verified.");
+                }
+
+                revision = localRevision;
+            }
+
             var defaultBranch = registration.LastKnownDefaultBranch;
             var savedSetup = setupStore is null
                 ? null

@@ -41,18 +41,24 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseChat))]
+    [NotifyPropertyChangedFor(nameof(HasPendingChatInteraction))]
+    [NotifyPropertyChangedFor(nameof(CanTypeChatInput))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(ShowRetryPreparationAction))]
     [NotifyPropertyChangedFor(nameof(PreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasPreparationQuestions))]
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     public partial ChatContext? ChatScope { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseChat))]
+    [NotifyPropertyChangedFor(nameof(HasPendingChatInteraction))]
+    [NotifyPropertyChangedFor(nameof(CanTypeChatInput))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     public partial AggregateChatScope? DiscussionScope { get; set; }
 
     [ObservableProperty]
@@ -76,10 +82,48 @@ internal sealed partial class WorkspaceViewModel
     public partial IReadOnlyList<ChatMessageItem> VisibleChatMessages { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingChatInteraction))]
+    [NotifyPropertyChangedFor(nameof(CanTypeChatInput))]
+    [NotifyPropertyChangedFor(nameof(CanSendChat))]
+    [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     public partial ChatQuestionCardViewModel? ActiveChatQuestionCard { get; set; }
 
     [ObservableProperty]
     public partial bool IsCurrentConversationWaiting { get; set; }
+
+    [ObservableProperty]
+    public partial RuntimeKind WaitingChatRuntime { get; set; } = RuntimeKind.Codex;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowWaitingChatFallbackRobot))]
+    public partial bool HasWaitingChatRuntime { get; set; }
+
+    public bool ShowWaitingChatFallbackRobot
+    {
+        get
+        {
+            return !HasWaitingChatRuntime;
+        }
+    }
+
+    [ObservableProperty]
+    public partial string WaitingChatAvatarTooltip { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWaitingChatModelDisplay))]
+    public partial string WaitingChatModelDisplayText { get; set; } = "";
+
+    public bool HasWaitingChatModelDisplay
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(WaitingChatModelDisplayText);
+        }
+    }
+
+    [ObservableProperty]
+    public partial string WaitingChatHoverMetaLabel { get; set; } = "";
 
     [ObservableProperty]
     public partial bool ShowJumpToLatestChat { get; set; }
@@ -96,6 +140,7 @@ internal sealed partial class WorkspaceViewModel
     public partial IReadOnlyList<ChatDecisionItem> PendingDecisions { get; set; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanTypeChatInput))]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
@@ -120,6 +165,11 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRevisingProposal))]
+    [NotifyPropertyChangedFor(nameof(HasPendingChatInteraction))]
+    [NotifyPropertyChangedFor(nameof(CanTypeChatInput))]
+    [NotifyPropertyChangedFor(nameof(CanSendChat))]
+    [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     public partial string RevisionTargetTitle { get; set; } = "";
 
     partial void OnChatDecisionsChanged(IReadOnlyList<ChatDecisionItem> value)
@@ -175,11 +225,27 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
+    public bool HasPendingChatInteraction
+    {
+        get
+        {
+            return !IsRevisingProposal && (ActiveChatQuestionCard is not null || HasPendingChatDecisions);
+        }
+    }
+
+    public bool CanTypeChatInput
+    {
+        get
+        {
+            return CanUseChat && !IsChatBusy && !HasPendingChatInteraction;
+        }
+    }
+
     public bool CanSendChat
     {
         get
         {
-            return CanUseChat && !IsChatBusy
+            return CanTypeChatInput
                 && (!string.IsNullOrWhiteSpace(Prompt)
                     || (IsChatSessionActive && SelectedChatMode?.IsZeroTyping == true && !IsRevisingProposal));
         }
@@ -194,7 +260,14 @@ internal sealed partial class WorkspaceViewModel
                 return Localization.Disabled.ChatNoScope;
             }
 
-            return IsChatBusy ? Localization.Disabled.ChatBusy : Localization.Disabled.ChatEnterPrompt;
+            if (IsChatBusy)
+            {
+                return Localization.Disabled.ChatBusy;
+            }
+
+            return HasPendingChatInteraction
+                ? Localization.Disabled.ChatPendingInteraction
+                : Localization.Disabled.ChatEnterPrompt;
         }
     }
 
@@ -340,7 +413,8 @@ internal sealed partial class WorkspaceViewModel
             }
         }
 
-        if (property is nameof(Browser.SelectedProjectTab) or nameof(Browser.IsIssueDetailOpen) or nameof(Browser.IsTaskDetailOpen))
+        if (property is nameof(Browser.SelectedProjectTab) or nameof(Browser.IsIssueDetailOpen)
+            or nameof(Browser.IsTaskDetailOpen) or nameof(Browser.IsReviewDetailOpen))
         {
             SelectChatForProjectTab();
         }
@@ -644,6 +718,7 @@ internal sealed partial class WorkspaceViewModel
         _chatStore.ProjectCache[ChatConversationKey.FromProject(snapshot.Context)] = snapshot;
         if (snapshot.Context == ChatScope)
         {
+            var hadMessages = ChatMessages.Count > 0;
             if (!ChatMessages.SequenceEqual(snapshot.Messages))
             {
                 ChatMessages = snapshot.Messages;
@@ -653,6 +728,21 @@ internal sealed partial class WorkspaceViewModel
             if (!ChatDecisions.Select(item => item.Decision).SequenceEqual(decisions))
             {
                 ChatDecisions = decisions.Select(ToDecisionItem).ToArray();
+            }
+
+            if (hadMessages && ChatMessages.Count == 0 && !HasPendingChatDecisions && CurrentConversationKey.IsValid)
+            {
+                _chatStore.ActiveSessions.Remove(CurrentConversationKey);
+                _chatStore.AuditBranches.Remove(CurrentConversationKey);
+                _chatStore.Stopped.Remove(CurrentConversationKey);
+                SelectedAuditBranch = null;
+                AvailableAuditBranches = [];
+                RefreshChatModesForCurrentScope();
+            }
+            else if (ChatMessages.Count > 0 && CurrentConversationKey.IsValid
+                && !_chatStore.ActiveSessions.ContainsKey(CurrentConversationKey))
+            {
+                RefreshChatModesForCurrentScope();
             }
 
             RefreshConversationPresentation();
@@ -683,8 +773,11 @@ internal sealed partial class WorkspaceViewModel
 
     private void SyncCurrentConversationBusyState()
     {
-        var waiting = CurrentConversationKey.IsValid && _chatStore.InFlight.ContainsKey(CurrentConversationKey);
+        InFlightChatRequest? inFlight = null;
+        var waiting = CurrentConversationKey.IsValid
+            && _chatStore.InFlight.TryGetValue(CurrentConversationKey, out inFlight);
         IsCurrentConversationWaiting = waiting;
+        ApplyWaitingChatAvatar(waiting ? inFlight : null);
         IsSendingChat = waiting;
         IsChatBusy = waiting;
         NotifyChatLifecycleChanged();
@@ -725,11 +818,32 @@ internal sealed partial class WorkspaceViewModel
             var modeSwitch = index == ChatMessages.Count - 1 && !waiting
                 ? BuildModeSwitchSuggestionViewModel(message.SuggestedModeSwitch)
                 : null;
+            IReadOnlyList<ChatQuestionAnswerItem>? answeredItems = null;
+            string? answeredText = null;
+            if (message.Questions is { Count: > 0, } && chin is null && index + 1 < ChatMessages.Count)
+            {
+                var nextMessage = ChatMessages[index + 1];
+                if (string.Equals(nextMessage.Author, "Owner", StringComparison.OrdinalIgnoreCase))
+                {
+                    var nextItem = CreateChatMessageItem(nextMessage);
+                    if (nextItem.HasStructuredAnswers)
+                    {
+                        answeredItems = nextItem.Answers;
+                    }
+                    else
+                    {
+                        answeredText = nextMessage.Text;
+                    }
+                }
+            }
+
             items.Add(CreateChatMessageItem(
                 message,
                 questionChin: chin,
                 actionEventCard: actionCard,
-                modeSwitchSuggestion: modeSwitch));
+                modeSwitchSuggestion: modeSwitch,
+                answeredItems: answeredItems,
+                answeredText: answeredText));
         }
 
         if (waiting && inFlight is not null)
@@ -744,9 +858,162 @@ internal sealed partial class WorkspaceViewModel
 
         VisibleChatMessages = items;
         IsCurrentConversationWaiting = waiting;
+        ApplyWaitingChatAvatar(waiting ? inFlight : null);
         HasStoppedChatTurn = !waiting && key.IsValid && _chatStore.Stopped.ContainsKey(key);
         ActiveChatQuestionCard = activeCard;
         NotifyChatLifecycleChanged();
+    }
+
+    private void ApplyWaitingChatAvatar(InFlightChatRequest? inFlight)
+    {
+        if (inFlight?.Runtime is { } runtime)
+        {
+            HasWaitingChatRuntime = true;
+            WaitingChatRuntime = runtime;
+            WaitingChatAvatarTooltip = string.IsNullOrWhiteSpace(inFlight.AvatarTooltip)
+                ? runtime.ToString()
+                : inFlight.AvatarTooltip;
+            WaitingChatModelDisplayText = inFlight.ModelDisplayText ?? "";
+            var time = inFlight.StartedAt.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
+            WaitingChatHoverMetaLabel = $"{runtime} · {time}";
+            return;
+        }
+
+        HasWaitingChatRuntime = false;
+        WaitingChatRuntime = RuntimeKind.Codex;
+        WaitingChatAvatarTooltip = Localization.Chat.Thinking;
+        WaitingChatModelDisplayText = "";
+        WaitingChatHoverMetaLabel = inFlight is null
+            ? ""
+            : inFlight.StartedAt.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
+    }
+
+    private (RuntimeKind? Runtime, string Tooltip, string ModelDisplayText) ResolveExpectedChatRuntime(
+        IReadOnlyList<ChatMessage> messages)
+    {
+        if (Browser.ScopeSettings.IsScopeSettingsReady
+            && Browser.ScopeSettings.ChatAgentRole.Candidates.FirstOrDefault() is { SelectedProfileIndex: >= 0, } scopeCandidate)
+        {
+            return (
+                scopeCandidate.Runtime,
+                FormatWaitingAvatarTooltip(scopeCandidate.Runtime, scopeCandidate.FullModelLabel, scopeCandidate.EffortDisplayLabel),
+                ChatMessageItem.FormatModelDisplay(
+                    scopeCandidate.Runtime, scopeCandidate.FullModelLabel, scopeCandidate.EffortDisplayLabel));
+        }
+
+        if (ApplicationChatAgentRole.Candidates.FirstOrDefault() is { SelectedProfileIndex: >= 0, } appCandidate)
+        {
+            return (
+                appCandidate.Runtime,
+                FormatWaitingAvatarTooltip(appCandidate.Runtime, appCandidate.FullModelLabel, appCandidate.EffortDisplayLabel),
+                ChatMessageItem.FormatModelDisplay(
+                    appCandidate.Runtime, appCandidate.FullModelLabel, appCandidate.EffortDisplayLabel));
+        }
+
+        if (messages.LastOrDefault(msg => msg.Runtime is not null) is { Runtime: { } priorRuntime, } priorMsg)
+        {
+            return (
+                priorRuntime,
+                FormatWaitingAvatarTooltip(priorRuntime, priorMsg.ModelId, priorMsg.ReasoningEffort),
+                ChatMessageItem.FormatModelDisplay(priorRuntime, priorMsg.ModelId, priorMsg.ReasoningEffort));
+        }
+
+        var preference = _runtime.State.Preference;
+        var profile = preference.SelectedProfileId is { } profileId
+            ? _runtime.State.AllRuntimes.FirstOrDefault(item => item.ProfileId == profileId)
+            : null;
+        var resolvedRuntime = profile?.Runtime ?? preference.Runtime;
+        return (
+            resolvedRuntime,
+            FormatWaitingAvatarTooltip(resolvedRuntime, preference.ModelId, preference.ReasoningEffort),
+            ChatMessageItem.FormatModelDisplay(resolvedRuntime, preference.ModelId, preference.ReasoningEffort));
+    }
+
+    private async Task RefineInFlightChatRuntimeAsync(ChatConversationKey key, WorkspaceSettingsScope settingsScope)
+    {
+        try
+        {
+            var settings = await _workspace.ReadScopeSettingsAsync(settingsScope, CancellationToken.None).ConfigureAwait(true);
+            var assignment = settings.Effective.AgentAssignments?.FirstOrDefault(item => item.Role == AgentRole.Chat);
+            if (assignment is null)
+            {
+                return;
+            }
+
+            var candidates = assignment.ResolveCandidates();
+            if (candidates.Count == 0)
+            {
+                return;
+            }
+
+            var candidate = candidates[0];
+
+            var profile = candidate.ProfileId is { } profileId
+                ? _runtime.State.AllRuntimes.FirstOrDefault(item => item.ProfileId == profileId)
+                : null;
+            var resolvedRuntime = candidate.Runtime ?? profile?.Runtime ?? _runtime.State.Preference.Runtime;
+            var modelId = string.IsNullOrWhiteSpace(candidate.ModelId) ? _runtime.State.Preference.ModelId : candidate.ModelId;
+            var effort = string.IsNullOrWhiteSpace(candidate.ReasoningEffort)
+                ? _runtime.State.Preference.ReasoningEffort
+                : candidate.ReasoningEffort;
+            var tooltip = FormatWaitingAvatarTooltip(resolvedRuntime, modelId, effort);
+            var modelDisplay = ChatMessageItem.FormatModelDisplay(resolvedRuntime, modelId, effort);
+
+            if (!_chatStore.InFlight.TryGetValue(key, out var existing))
+            {
+                return;
+            }
+
+            var updated = existing with
+            {
+                Runtime = resolvedRuntime,
+                AvatarTooltip = tooltip,
+                ModelDisplayText = modelDisplay,
+            };
+            _chatStore.InFlight[key] = updated;
+            if (CurrentConversationKey == key)
+            {
+                ApplyWaitingChatAvatar(updated);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException
+            or OperationCanceledException or ObjectDisposedException)
+        {
+            // Keep synchronous fallback runtime when scope settings are unavailable.
+        }
+    }
+
+    private WorkspaceSettingsScope ResolveProjectChatSettingsScope(RepositoryIdentity project)
+    {
+        var registration = _workspace.State.Projects
+            .FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
+        if (registration is null)
+        {
+            return new(_workspace.State.Root, ProjectIdentity: project);
+        }
+
+        var name = registration.LastKnownFullName;
+        var separator = name.LastIndexOf('/', StringComparison.Ordinal);
+        var server = RepositoryIdentity.ServerLabel(project.Provider, project.ApiBaseUri);
+        return new(
+            _workspace.State.Root,
+            project.Provider,
+            server,
+            separator > 0 ? name[..separator] : null,
+            registration.ProjectStateId,
+            project);
+    }
+
+    private static string FormatWaitingAvatarTooltip(RuntimeKind runtime, string? modelId, string? effort)
+    {
+        var model = string.IsNullOrWhiteSpace(modelId) ? null : modelId.Trim();
+        var reasoning = string.IsNullOrWhiteSpace(effort) ? null : effort.Trim();
+        if (model is null)
+        {
+            return runtime.ToString();
+        }
+
+        return reasoning is null ? $"{runtime} · {model}" : $"{runtime} · {model} ({reasoning})";
     }
 
     private static ChatMessageItem CreateChatMessageItem(
@@ -754,7 +1021,9 @@ internal sealed partial class WorkspaceViewModel
         bool isPendingOptimistic = false,
         ChatQuestionCardViewModel? questionChin = null,
         ChatActionEventViewModel? actionEventCard = null,
-        ChatModeSwitchSuggestionItem? modeSwitchSuggestion = null)
+        ChatModeSwitchSuggestionItem? modeSwitchSuggestion = null,
+        IReadOnlyList<ChatQuestionAnswerItem>? answeredItems = null,
+        string? answeredText = null)
     {
         var presetLabel = message.IsPresetTrigger && message.ModeId is { } presetMode
             ? LocalizeChatModeLabel(presetMode)
@@ -769,6 +1038,8 @@ internal sealed partial class WorkspaceViewModel
             actionEventCard: actionEventCard,
             modeSwitchSuggestion: modeSwitchSuggestion,
             presetTriggerText: presetLabel,
-            presetTriggerIcon: presetIcon);
+            presetTriggerIcon: presetIcon,
+            answeredItems: answeredItems,
+            answeredText: answeredText);
     }
 }

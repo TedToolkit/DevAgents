@@ -167,7 +167,6 @@ internal sealed class ProjectGuidanceTests
     /// <summary>
     /// Project-managed content is excluded even when it contains independent Git checkouts.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DiscoveryDoesNotEnterDevAgentsStorageAsync()
     {
@@ -186,7 +185,6 @@ internal sealed class ProjectGuidanceTests
     /// <summary>
     /// Opening a managed worktree resolves the original repository and its existing registration.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task OpeningLinkedWorktreeOpensOwningRepositoryAsync()
     {
@@ -236,7 +234,6 @@ internal sealed class ProjectGuidanceTests
     }
 
     /// <summary>Registration preserves existing tracked repository files and refuses to write local coordination data among them.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RegistrationRejectsTrackedDevAgentsStorageAsync()
     {
@@ -259,7 +256,6 @@ internal sealed class ProjectGuidanceTests
     }
 
     /// <summary>Managed data cannot be registered when the existing ignore pattern does not ignore every file.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("!project.json\n", false)]
     [Arguments(" *\n", false)]
@@ -285,7 +281,6 @@ internal sealed class ProjectGuidanceTests
     }
 
     /// <summary>Tracked project metadata remains protected during reopen and subsequent Task access.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ExistingTrackedStorageRejectsReopenAndTaskMutationAsync()
     {
@@ -310,7 +305,6 @@ internal sealed class ProjectGuidanceTests
     }
 
     /// <summary>Legacy registration in a verified independent repository's separate Git metadata directory is migrated.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task SeparateGitDirectoryLegacyRegistrationMigratesAsync()
     {
@@ -395,7 +389,6 @@ internal sealed class ProjectGuidanceTests
     /// <summary>
     /// Task preparation reads required committed guidance without changing a dirty checkout.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ReadPreparationGuidanceUsesExactCommitAsync()
     {

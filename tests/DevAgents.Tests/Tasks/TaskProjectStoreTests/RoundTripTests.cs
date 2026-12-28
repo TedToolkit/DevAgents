@@ -22,7 +22,6 @@ internal sealed class RoundTripTests
     /// <summary>
     /// A local preparation request is reconstructed from the persisted project document.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RestoresRequestAndIsolatesProjectAsync()
     {
@@ -58,7 +57,6 @@ internal sealed class RoundTripTests
     /// <summary>
     /// Existing preparation history migrates to the owning checkout with its identity and original document preserved.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task MigratesLegacyStateIntoRepositoryAsync()
     {
@@ -97,7 +95,6 @@ internal sealed class RoundTripTests
     /// <summary>
     /// A persisted Preparing record is reported as interrupted after its operation claim is released.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ObservesInterruptedClaimAndRetainsCorruptStateAsync()
     {

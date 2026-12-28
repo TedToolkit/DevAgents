@@ -14,7 +14,6 @@ namespace DevAgents.Tests;
 internal sealed class CommandLineApplicationTests
 {
     /// <summary>Recognizes only the established CLI shapes.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task OnlyExactCommandShapesAreHandledAsync()
     {
@@ -31,7 +30,6 @@ internal sealed class CommandLineApplicationTests
     }
 
     /// <summary>Queries subscription state without using an Agent slot.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task CheckingSubscriptionDoesNotDispatchAnAgentAsync()
     {
@@ -56,7 +54,6 @@ internal sealed class CommandLineApplicationTests
     }
 
     /// <summary>Preserves the established exit status of read-only analysis.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(false, 0)]
     [Arguments(true, 1)]
@@ -81,7 +78,6 @@ internal sealed class CommandLineApplicationTests
     }
 
     /// <summary>Submits the issue objective to registered Project Chat and never performs a decision.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task IssueCommandSubmitsPendingWithoutApprovalAsync()
     {
@@ -109,7 +105,6 @@ internal sealed class CommandLineApplicationTests
     }
 
     /// <summary>Requires registration before a CLI issue submission and never invokes Chat for a mismatched destination.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task UnregisteredDestinationCannotSubmitAsync()
     {
@@ -183,7 +178,7 @@ internal sealed class CommandLineApplicationTests
         }
 
         public Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
-            int? expectedRevision, CancellationToken cancellationToken)
+            int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null)
         {
             return SendAsync(context, text ?? "", ChatIntent.Discuss, proposalId, expectedRevision, cancellationToken);
         }

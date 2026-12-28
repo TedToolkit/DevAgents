@@ -73,7 +73,7 @@ public sealed partial class ChatProjectStore
         return data;
     }
 
-    private sealed class AggregateClaim(string path, FileStream claim, AggregateChatHistory data) : IAggregateChatClaim
+    private sealed class AggregateClaim(string path, Stream claim, AggregateChatHistory data) : IAggregateChatClaim
     {
         public AggregateChatHistory Data { get; private set; } = data;
 

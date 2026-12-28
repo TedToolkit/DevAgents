@@ -150,7 +150,6 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     /// <summary>Verifies annotation revision history, frozen preparation provenance and stale coverage rejection.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task AnnotatedPreparationRetainsHistoryAndBlocksEditedCoverageAsync()
     {
@@ -229,7 +228,6 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     /// <summary>Verifies Task controls preserve identity, queue order and historical source coverage after cancellation.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task StartPauseResumeAndCancelPreserveTaskHistoryAsync()
     {
@@ -268,7 +266,6 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     /// <summary>Verifies that a Task owns revision-bound workflow stages and nested implementation slices.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task WorkflowRevisionsRoundTripWithoutRewritingEvidenceAsync()
     {

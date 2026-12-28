@@ -21,9 +21,12 @@ public sealed record WorkspaceScopeOverrides(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DeliveryDetailLevel? DefaultDeliveryDetailLevel = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryArtifactRetentionHours = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DeliveryReviewCleanupAction? DeliveryReviewCleanupAction = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryArtifactQuotaMegabytes = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeliveryArtifactQuotaMegabytes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DefaultReviewQuery = null)
 {
     public const string DEFAULT_ISSUE_QUERY = "assignee:@me ";
+
+    public const string DEFAULT_REVIEW_QUERY = "reviewer:@me ";
 
     public const TaskDeliveryMode DEFAULT_DELIVERY_MODE = TaskDeliveryMode.PullRequest;
 

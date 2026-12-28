@@ -218,7 +218,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Keeps GitLab Project discussion available without granting GitHub publication authority.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task GitLabProjectChatPreservesProviderBoundaryAsync()
     {
@@ -269,7 +268,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Keeps Task Chat focused after the real approval refreshes both selected Task and preparation records.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DesktopTaskApprovalKeepsItsConversationAsync()
     {
@@ -346,8 +344,12 @@ internal sealed class ChatServiceTests
                 var send = window.FindControl<Button>("SendChatButton")!;
                 await ((IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
-                var approve = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ApproveDecisionButton");
-                await ((IAsyncRelayCommand)approve.Command!).ExecuteAsync(approve.CommandParameter).ConfigureAwait(true);
+                var expand = window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "ExpandChatDecisionButton");
+                expand.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                var dialog = (ChatMessageReaderDialog)window.ActiveOverlay!;
+                var approve = dialog.FindControl<Button>("ApproveButton")!;
+                await ((IAsyncRelayCommand)approve.Command!).ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.ProjectTasks.Single().Task.Current.Revision).IsEqualTo(2);
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(original.Id);
@@ -365,7 +367,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Uses actual Desktop commands and a real ChatService to revise, approve and display a published native Issue.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DesktopIssueApprovalPublishesAndRefreshesAsync()
     {
@@ -394,8 +395,12 @@ internal sealed class ChatServiceTests
                 var initial = model.ChatDecisions.Single().Decision;
                 await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
 
-                var revise = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ReviseDecisionButton");
-                revise.Command!.Execute(revise.CommandParameter);
+                var expandForRevise = window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "ExpandChatDecisionButton" && button.IsEffectivelyVisible);
+                expandForRevise.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                var reviseDialog = (ChatMessageReaderDialog)window.ActiveOverlay!;
+                var revise = reviseDialog.FindControl<Button>("ReviseButton")!;
+                revise.Command!.Execute(null);
                 fixture.Runtime.Result = fixture.Runtime.Result with
                 {
                     FinalResponse = """{"title":"Revised verification","body":"Include acceptance criteria.","existingIssueNumber":null}""",
@@ -407,9 +412,14 @@ internal sealed class ChatServiceTests
                 await Assert.That(proposal.Id).IsEqualTo(initial.Id);
                 await Assert.That(proposal.Revision).IsEqualTo(2);
                 await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
-                var approve = window.GetVisualDescendants().OfType<Button>().Single(button =>
-                    button.Name == "ApproveDecisionButton" && button.IsEffectivelyVisible);
-                await ((IAsyncRelayCommand)approve.Command!).ExecuteAsync(approve.CommandParameter).ConfigureAwait(true);
+                var expandForApprove = window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "ExpandChatDecisionButton"
+                        && button.IsEffectivelyVisible
+                        && button.DataContext is DevAgents.Desktop.Models.ChatDecisionItem { CanDecide: true, });
+                expandForApprove.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                var approveDialog = (ChatMessageReaderDialog)window.ActiveOverlay!;
+                var approve = approveDialog.FindControl<Button>("ApproveButton")!;
+                await ((IAsyncRelayCommand)approve.Command!).ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(fixture.Publisher.Writes).IsEqualTo(1);
                 await Assert.That(fixture.Publisher.Body).IsEqualTo(proposal.Markdown);
@@ -432,7 +442,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Persists the exact Issue proposal and converges concurrent approvals on one native reference.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ApprovalPublishesExactPreviewOnceAsync()
     {
@@ -476,7 +485,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Rejecting a current card and trying to approve a superseded revision cannot publish.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RejectedAndSupersededCardsCannotPublishAsync()
     {
@@ -502,7 +510,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Relevant committed guidance changes stale the decision; a branch commit change with unchanged guidance does not.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -525,7 +532,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Reconciles a possibly sent operation after reopen using its exact marker without a second send.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -548,7 +554,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Holds a fresh approval for the same objective while an earlier publication may already have succeeded.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(false, false)]
     [Arguments(true, false)]
@@ -668,7 +673,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>An explicit relink preserves the owning uncertain publication and permits reconciliation at the new checkout.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RelinkedCheckoutReconcilesItsOriginalPublicationAsync()
     {
@@ -721,7 +725,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Project Chat history is shared by direct and ancestor views and preserved during an explicit relink.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ConversationSurvivesViewChangesAndRelinkAsync()
     {
@@ -754,7 +757,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Existing installation-scoped Chat state migrates byte-for-byte when its legacy project is opened.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task MigratesLegacyConversationWithoutChangingItsHistoryAsync()
     {
@@ -787,7 +789,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Rejects corrupted approval and completion state instead of showing a false decision on reopen.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -819,7 +820,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Prevents persistence of another registered Connection's credential in a matching native Issue's metadata.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task NativeDuplicateMetadataCannotPersistCredentialAsync()
     {
@@ -843,7 +843,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Reopens a Task proposal and admits it only under the original Connection authority.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(false)]
     [Arguments(true)]
@@ -902,7 +901,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Permits a retry of a provider-confirmed non-mutation but does not publish through the Agent author.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task DefiniteProviderRejectionAllowsRetryAsync()
     {
@@ -921,7 +919,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Reuses the existing native goal marker across local proposal requests without another model turn or write.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ExistingGoalReusesNativeReferenceAsync()
     {
@@ -937,7 +934,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Rejects incomplete model authoring and known credential input without publication.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task UntrustedOutputAndCredentialInputDoNotPublishAsync()
     {
@@ -957,7 +953,6 @@ internal sealed class ChatServiceTests
     }
 
     /// <summary>Supplies relevant conversation history and rejects decisions submitted from another Chat scope.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task IssueAuthorMaintainsScopedHistoryAndApprovalAsync()
     {

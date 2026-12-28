@@ -28,6 +28,14 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow
 {
+    internal Control? ActiveOverlay
+    {
+        get
+        {
+            return _activeOverlay;
+        }
+    }
+
     private async void OpenPublishedIssue(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ChatDecisionItem { Decision.Issue.Url: { } url, }, }
@@ -38,6 +46,42 @@ internal sealed partial class MainWindow
         }
 
         await top.Launcher.LaunchUriAsync(url).ConfigureAwait(true);
+    }
+
+    private void ExpandChatMessageClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatMessageItem item, })
+        {
+            return;
+        }
+
+        Func<Task>? onSubmitQuestions = DataContext is WorkspaceViewModel viewModel
+            ? () => viewModel.SubmitChatQuestionsCommand.ExecuteAsync(null)
+            : null;
+        var dialog = new ChatMessageReaderDialog(item, onSubmitQuestions);
+        dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
+        dialog.CloseRequested += (_, _) => _dialogs.DismissDialog();
+        ShowOverlay(dialog);
+    }
+
+    private void ExpandChatDecisionClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatDecisionItem item, }
+            || DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        var decision = item.Decision;
+        var dialog = new ChatMessageReaderDialog(
+            item,
+            onApprove: () => viewModel.ApproveDecisionCommand.ExecuteAsync(decision),
+            onReject: () => viewModel.RejectDecisionCommand.ExecuteAsync(decision),
+            onRevise: () => viewModel.ReviseDecisionCommand.Execute(decision),
+            isBusy: viewModel.IsChatBusy);
+        dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
+        dialog.CloseRequested += (_, _) => _dialogs.DismissDialog();
+        ShowOverlay(dialog);
     }
 
     private async void OpenFolderClicked(object? sender, RoutedEventArgs args)

@@ -40,6 +40,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private readonly IEngineeringToolsService _engineeringTools;
 
+    private readonly IWorkspaceService _workspace;
+
     private readonly IAppearanceService _appearance;
 
     private readonly BackgroundOperationScope _backgroundScope = new();
@@ -91,6 +93,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _chat = chat;
         _runtime = runtime;
         _engineeringTools = engineeringTools;
+        _workspace = workspace;
         _appearance = appearance;
         _tasks = tasks;
         _desktopPreferences = desktopPreferences;
@@ -118,6 +121,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             if (projectPresenceChanged || args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
                 or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen) or nameof(Browser.IsAtRoot)
                 or nameof(Browser.IsIssueDetailOpen) or nameof(Browser.IssueDetailReference) or nameof(Browser.IssueDetailNativeReference)
+                or nameof(Browser.IsReviewDetailOpen) or nameof(Browser.ReviewDetailReference)
+                or nameof(Browser.ReviewDetailNativeReference)
                 or nameof(Browser.SelectedProjectTab) or nameof(Browser.IsTaskDetailOpen)
                 or nameof(Browser.TaskDetailTab) or nameof(Browser.TaskDetailReference))
             {

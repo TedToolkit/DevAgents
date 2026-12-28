@@ -13,7 +13,6 @@ namespace DevAgents.Tests;
 internal sealed class RuntimeDispatchPolicyTests
 {
     /// <summary>Only establishes an automatic or interactive dispatch when the actual route and usage evidence satisfy policy.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(ObservationState.Current, true, true, true, true)]
     [Arguments(ObservationState.Current, true, true, false, true)]
@@ -36,7 +35,6 @@ internal sealed class RuntimeDispatchPolicyTests
     }
 
     /// <summary>Credits overage is opt-in when included usage is exhausted and requires usable account credits.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(false, true, true, true, false)]
     [Arguments(true, true, true, true, true)]
@@ -65,7 +63,6 @@ internal sealed class RuntimeDispatchPolicyTests
     }
 
     /// <summary>Unavailable explicit model and effort selections are preserved but rejected instead of silently replaced.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments("model-a", "high", true)]
     [Arguments("model-a", "unsupported", false)]
@@ -80,7 +77,6 @@ internal sealed class RuntimeDispatchPolicyTests
     }
 
     /// <summary>User-managed external runtimes require explicit acknowledgment and skip first-party quota gating.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(false, false, true, false)]
     [Arguments(true, false, true, true)]

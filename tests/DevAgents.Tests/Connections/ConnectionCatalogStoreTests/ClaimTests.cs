@@ -16,7 +16,6 @@ internal sealed class ClaimTests
     /// <summary>
     /// Competing store instances cannot overwrite a catalog while another process owns its write claim.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task SerializesWritersAcrossStoreInstancesAsync()
     {
@@ -64,7 +63,6 @@ internal sealed class ClaimTests
     /// <summary>
     /// A claim publishes one revision at a time, retains an immutable snapshot and releases its file lock only after completion.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task CoordinatesConcurrentWriteAndDisposalAsync()
     {
@@ -105,7 +103,6 @@ internal sealed class ClaimTests
     /// <summary>
     /// Removal is durable and an older writer cannot restore the removed identity or erase its tombstone.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RejectsStaleAndResurrectingWritesAsync()
     {
@@ -161,7 +158,6 @@ internal sealed class ClaimTests
     /// <summary>
     /// Allows renaming and a new credential reference while rejecting reuse of one identity for another account.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task PreservesLogicalAuthorityDuringCatalogUpdatesAsync()
     {

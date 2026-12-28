@@ -12,7 +12,6 @@ namespace DevAgents.Tests.AgentEffectPolicyTests;
 internal sealed class AllowsTests
 {
     /// <summary>Requires every grant, denies suspended and unsupported effects, and permanently excludes Agent credential access.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(AgentEffect.WriteRemoteIssueOrComment, AgentEffect.WriteRemoteIssueOrComment, AgentEffect.WriteRemoteIssueOrComment,
         AgentEffect.None, true)]
@@ -32,7 +31,6 @@ internal sealed class AllowsTests
     }
 
     /// <summary>Even overlapping grants cannot authorize a credential or an unsupported effect.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [Arguments(AgentEffect.HostCredentialAccess)]
     [Arguments((AgentEffect)(1 << 20))]

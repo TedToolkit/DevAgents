@@ -36,7 +36,6 @@ internal sealed class PreparationControlsTests
     /// <summary>
     /// Production controls select multiple native Issues, prepare their shared Task, and explicitly queue it.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     [NotInParallel("DesktopHeadless")]
     public async Task SharedTaskCanBePreparedAndQueuedAsync()
@@ -311,7 +310,6 @@ internal sealed class PreparationControlsTests
     /// <summary>
     /// Reopened production controls retain clarification and retry against the current selected Issue revision.
     /// </summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task ReopensAndRetriesClarificationAsync()
     {

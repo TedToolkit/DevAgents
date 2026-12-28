@@ -271,7 +271,6 @@ internal sealed class GitLabWorkspaceTests
     }
 
     /// <summary>A retired relink source reports its own diagnostic without preventing a sibling from attaching.</summary>
-    /// <returns>A <see cref="Task"/> representing the asynchronous unit test.</returns>
     [Test]
     public async Task RetiredCheckoutDoesNotPreventSiblingAttachmentAsync()
     {

@@ -413,33 +413,58 @@ internal sealed class WorkflowAndUiRegressionTests
     public async Task ConcurrentTaskControlAndOpenDetailRefreshPreserveStateAsync()
     {
         using var fixture = new WorkspaceFixture();
-        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var taskService = new TaskPreparationService(
+            fixture.Service,
+            new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
+            runtimeFixture.CreateWorkflow(runtime),
+            TimeProvider.System);
+        var task1 = await taskService.CreateManualTaskAsync(
+            fixture.Root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Documentation",
+                "Task A",
+                "Objective",
+                "Context",
+                ["docs/a.md",],
+                ["Keep relative links",],
+                [new TaskCriterion("c1", "docs/a.md exists", "file exists", TaskCriterionKind.Outcome),],
+                "development",
+                "docs/a.md"),
+            CancellationToken.None).ConfigureAwait(false);
+        var task2 = await taskService.CreateManualTaskAsync(
+            fixture.Root,
+            projectStateId,
+            project,
+            new TaskCreateRequest(
+                "Documentation",
+                "Task B",
+                "Objective B",
+                "Context",
+                ["docs/b.md",],
+                ["Keep relative links",],
+                [new TaskCriterion("c1", "docs/b.md exists", "file exists", TaskCriterionKind.Outcome),],
+                "development",
+                "docs/b.md"),
+            CancellationToken.None).ConfigureAwait(false);
 
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            var runtimeFixture = new RuntimeFixture();
-            using var runtime = runtimeFixture.CreateService();
-            var taskService = new TaskPreparationService(
-                fixture.Service,
-                new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
-                runtimeFixture.CreateWorkflow(runtime),
-                TimeProvider.System);
-            var browser = new WorkspaceBrowserViewModel(fixture.Service, tasks: taskService);
+            using var browser = new WorkspaceBrowserViewModel(fixture.Service, tasks: taskService);
             await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            await browser.LoadTaskDataForTestsAsync(reuse: true).ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
 
-            var def = new TaskDefinition(
-                1, "Documentation", "Task A", "Objective", "Context", ["docs/a.md",], ["Keep relative links",],
-                [new TaskCriterion("c1", "docs/a.md exists", "file exists", TaskCriterionKind.Outcome),],
-                "development", "manual-draft", [], [], "docs/a.md", IsManual: true);
-            var task1 = new PreparedTask(1, [def,], null);
-            var task2 = new PreparedTask(2, [def with { Title = "Task B", },], null);
-            var row1 = new TaskOverview(task1, PreparedTaskStatus.Backlog, null, true, false, false, false, false);
-            var row2 = new TaskOverview(task2, PreparedTaskStatus.Backlog, null, true, false, false, false, false);
-
-            browser.ProjectTasks = [row1, row2,];
+            var row1 = browser.ProjectTasks.Single(item => item.Task.Id == task1.Id);
+            var row2 = browser.ProjectTasks.Single(item => item.Task.Id == task2.Id);
             browser.OpenTaskDetail(row1);
             await Assert.That(browser.IsTaskDetailOpen).IsTrue();
-            await Assert.That(browser.SelectedTask?.Task.Id).IsEqualTo(1);
+            await Assert.That(browser.SelectedTask?.Task.Id).IsEqualTo(task1.Id);
             await Assert.That(browser.CanValidateRow(row2)).IsTrue();
 
             // Simulate transient project refresh (IsStartupPreview -> fresh) while Task detail is open.
@@ -448,8 +473,11 @@ internal sealed class WorkflowAndUiRegressionTests
             await Assert.That(browser.IsTaskDetailOpen).IsTrue();
             browser.SelectedProject = currentProject with { IsStartupPreview = false, };
             await Assert.That(browser.IsTaskDetailOpen).IsTrue();
-            await Assert.That(browser.SelectedTask?.Task.Id).IsEqualTo(1);
+            await browser.LoadTaskDataForTestsAsync(reuse: true).ConfigureAwait(true);
             Dispatcher.UIThread.RunJobs();
+            await Assert.That(browser.IsTaskDetailOpen).IsTrue();
+            await Assert.That(browser.SelectedTask?.Task.Id).IsEqualTo(task1.Id);
+            await Assert.That(browser.CanValidateRow(browser.ProjectTasks.Single(item => item.Task.Id == task2.Id))).IsTrue();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

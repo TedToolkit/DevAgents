@@ -1048,7 +1048,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return !IsIssueDetailOpen && !IsTaskDetailOpen;
+            return !IsIssueDetailOpen && !IsTaskDetailOpen && !IsReviewDetailOpen;
         }
     }
 

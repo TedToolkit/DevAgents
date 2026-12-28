@@ -23,7 +23,71 @@ internal sealed partial class ChatService
         ArgumentNullException.ThrowIfNull(scope);
         var history = await store.ReadAggregateAsync(scope, cancellationToken).ConfigureAwait(false);
         var pending = await ReadAggregatePendingAsync(scope, cancellationToken).ConfigureAwait(false);
+        history = await TryFinishArchivedAggregateConversationAsync(scope, history, pending, cancellationToken)
+            .ConfigureAwait(false);
         return new(scope, history.VisibleMessages, pending, agents.InteractiveBusy);
+    }
+
+    private async Task<AggregateChatHistory> TryFinishArchivedAggregateConversationAsync(
+        AggregateChatScope scope,
+        AggregateChatHistory history,
+        IReadOnlyList<ChatDecision> pending,
+        CancellationToken cancellationToken)
+    {
+        var messages = history.VisibleMessages;
+        if (messages.Count == 0 || pending.Count > 0)
+        {
+            return history;
+        }
+
+        var (sessionId, runtime, profile) = ResolveResumeSession(messages);
+        if (runtime is null || string.IsNullOrWhiteSpace(sessionId))
+        {
+            return history;
+        }
+
+        var workingDirectory = store.GetAggregateWorkingDirectory();
+        bool archived;
+        try
+        {
+            archived = await agents.IsSessionArchivedAsync(
+                    runtime.Value, sessionId, workingDirectory, profile, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsExpectedFailure(exception))
+        {
+            return history;
+        }
+
+        if (!archived)
+        {
+            return history;
+        }
+
+        IReadOnlyList<AgentSessionRef> sessionsToArchive = Array.Empty<AgentSessionRef>();
+        AggregateChatHistory resultHistory;
+        var claim = await store.ClaimAggregateAsync(scope, cancellationToken).ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var currentMessages = claim.Data.VisibleMessages;
+            if (currentMessages.Count == 0)
+            {
+                return claim.Data;
+            }
+
+            var (currentSessionId, currentRuntime, _) = ResolveResumeSession(currentMessages);
+            if (currentRuntime != runtime || !string.Equals(currentSessionId, sessionId, StringComparison.Ordinal))
+            {
+                return claim.Data;
+            }
+
+            sessionsToArchive = AgentSessionRef.FromMessages(currentMessages, workingDirectory);
+            resultHistory = claim.Data with { VisibleFrom = claim.Data.Messages.Count, };
+            await claim.WriteAsync(resultHistory, cancellationToken).ConfigureAwait(false);
+        }
+
+        await agents.ArchiveSessionsAsync(sessionsToArchive, CancellationToken.None).ConfigureAwait(false);
+        return resultHistory;
     }
 
     public async Task<AggregateChatSnapshot> ClearAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken)

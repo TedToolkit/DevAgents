@@ -766,6 +766,18 @@
                                               AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.DefaultIssueQuery}" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DefaultReviewQueryInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.DefaultReviewQuery}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DefaultReviewQueryDescription}"
+                                                       CanInherit="{Binding CanInheritScopeSettings}" IsInherited="{Binding InheritDefaultReviewQuery, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <CheckBox x:Name="DefaultReviewQueryReviewerIsMeCheckBox"
+                                              IsChecked="{Binding DefaultReviewQueryReviewerIsMe, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDefaultReviewQuery}"
+                                              HorizontalAlignment="Right"
+                                              AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.DefaultReviewQuery}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
                             <views:InheritedSettingRow x:Name="DefaultDeliveryModeInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.DefaultDeliveryMode}"
                                                        Description="{DynamicResource Loc.ProjectSettings.DefaultDeliveryModeDescription}"
                                                        EditorWidth="230"
@@ -860,7 +872,12 @@
                                               IsEnabled="{Binding CanEditOutputLanguage}" HorizontalAlignment="Stretch" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" Margin="0,8,0,0" />
+                            <StackPanel Spacing="4" Margin="0,8,0,0">
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" />
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSectionHint}"
+                                           Classes="muted"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
                             <views:InheritedSettingRow x:Name="ChatAgentInheritanceMode"
                                                        Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
                                                        Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"
@@ -1057,5 +1074,6 @@
         </Grid>
     </Grid>
     <views:TaskDetailView x:Name="TaskDetailPage" IsVisible="{Binding IsTaskDetailOpen}" />
+    <views:ReviewDetailView x:Name="ReviewDetailPage" IsVisible="{Binding IsReviewDetailOpen}" />
     </Panel>
 </UserControl>

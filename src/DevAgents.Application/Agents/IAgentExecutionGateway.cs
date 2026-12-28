@@ -18,4 +18,13 @@ public interface IAgentExecutionGateway
     Task ArchiveSessionAsync(
         RuntimeKind runtime, string sessionId, string workingDirectory, string? profileDirectory,
         CancellationToken cancellationToken);
+
+#pragma warning disable RCS1231
+    Task<bool> IsSessionArchivedAsync(
+        RuntimeKind runtime, string sessionId, string workingDirectory, string? profileDirectory,
+        CancellationToken cancellationToken)
+    {
+        return Task.FromResult(false);
+    }
+#pragma warning restore RCS1231
 }
