@@ -66,6 +66,30 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public IReadOnlyList<IssueRelationshipRow> IssueRelationships
+    {
+        get
+        {
+            return IssuesModel.IssueRelationships;
+        }
+    }
+
+    public bool HasIssueRelationships
+    {
+        get
+        {
+            return IssuesModel.HasIssueRelationships;
+        }
+    }
+
+    public bool IssueRelationshipsIncomplete
+    {
+        get
+        {
+            return IssuesModel.IssueRelationshipsIncomplete;
+        }
+    }
+
     public bool CanOpenIssueDetail
     {
         get

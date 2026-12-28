@@ -17,18 +17,21 @@ internal sealed class ScrollBarAutoReveal
 {
     private readonly ScrollViewer _viewer;
 
+    private readonly Control _interactionArea;
+
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1), };
 
     private ScrollBar? _bar;
 
-    private ScrollBarAutoReveal(ScrollViewer viewer)
+    private ScrollBarAutoReveal(ScrollViewer viewer, Control interactionArea)
     {
         _viewer = viewer;
+        _interactionArea = interactionArea;
     }
 
-    public static void Attach(ScrollViewer viewer)
+    public static void Attach(ScrollViewer viewer, Control? interactionArea = null)
     {
-        new ScrollBarAutoReveal(viewer).Connect();
+        new ScrollBarAutoReveal(viewer, interactionArea ?? viewer).Connect();
     }
 
     private void Connect()
@@ -37,10 +40,10 @@ internal sealed class ScrollBarAutoReveal
         _viewer.TemplateApplied += (_, args) =>
         {
             _bar = args.NameScope.Find<ScrollBar>("PART_VerticalScrollBar");
-            Update(_viewer.IsPointerOver);
+            Update(_interactionArea.IsPointerOver);
         };
-        _viewer.PointerEntered += (_, _) => Reveal();
-        _viewer.PointerExited += (_, _) => Hide();
+        _interactionArea.PointerEntered += (_, _) => Reveal();
+        _interactionArea.PointerExited += (_, _) => Hide();
         _viewer.ScrollChanged += (_, args) =>
         {
             if (args.OffsetDelta.Y == 0)
@@ -57,7 +60,7 @@ internal sealed class ScrollBarAutoReveal
     {
         Update(true);
         _timer.Stop();
-        if (_viewer.IsPointerOver)
+        if (_interactionArea.IsPointerOver)
         {
             return;
         }

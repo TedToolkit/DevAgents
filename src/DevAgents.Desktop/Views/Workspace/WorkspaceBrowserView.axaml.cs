@@ -35,7 +35,14 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         InitializeComponent();
         PopupCoordinator.Register(ProjectConnectionPicker.Flyout);
         PopupCoordinator.Register(TaskStatusFilterButton.Flyout);
-        ScrollBarAutoReveal.Attach(IssuesScrollViewer);
+        ScrollBarAutoReveal.Attach(IssuesScrollViewer, IssueViewport);
+        var headers = new IssueStickyHeaders(IssuesScrollViewer, IssueList, StickyIssueRows);
+        StickyIssueRows.ItemsSource = headers.Rows;
+        StickyIssueRows.PointerWheelChanged += (_, args) =>
+        {
+            IssuesScrollViewer.Offset = new(0, IssuesScrollViewer.Offset.Y - (args.Delta.Y * 48));
+            args.Handled = true;
+        };
         ScrollBarAutoReveal.Attach(AggregateTasksScrollViewer);
         ScrollBarAutoReveal.Attach(ProjectTasksScrollViewer);
         IssueHighlights.Attach(IssueBodyMarkdown);
@@ -521,7 +528,8 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
         var issue = (sender as Button)?.DataContext as ObservedIssue
             ?? (model.IsIssueDetailOpen ? model.IssueDetailSource : model.SelectedIssue);
-        if (issue?.Issue.Url is not { } url || !CanOpenIssueUrl(url, model.IssueProject(issue))
+        var url = (sender as Button)?.DataContext is IssueRelationshipRow row ? row.Link.Url : issue?.Issue.Url;
+        if (issue is null || url is null || !CanOpenIssueUrl(url, model.IssueProject(issue))
             || TopLevel.GetTopLevel(this) is not { } top)
         {
             return;
