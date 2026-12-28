@@ -81,6 +81,9 @@ function Assert-Version {
         if ($Failure -and $_.Exception.Message.Contains($Failure)) { return }
         throw
     }
+    finally {
+        $global:LASTEXITCODE = 0
+    }
 
     if ($Failure) { throw "Expected failure containing '$Failure', but succeeded with '$($actual -join ',')'." }
     if (($actual -join '') -cne $Expected -or $actual.Count -gt 1) {
@@ -161,4 +164,5 @@ Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -MilestonesRespo
 Assert-Version -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$openPlain010]]" -PullsApiExitCode 1 -Failure 'Could not read pull requests'
 Assert-Version -Milestone '0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$openPlain010WithOneOpenItem]]" -OpenIssuesApiExitCode 1 -Failure 'Could not read open issues'
 
+$global:LASTEXITCODE = 0
 Write-Host 'Release version resolution passed all 36 scenarios.'
