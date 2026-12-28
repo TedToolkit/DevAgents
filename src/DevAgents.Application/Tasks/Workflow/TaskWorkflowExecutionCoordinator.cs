@@ -781,9 +781,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         var sameTree = task.Delivery is { } delivery
             && string.Equals(TaskBranchNamer.ToWorktreeFolderName(delivery.BranchName),
                 TaskBranchNamer.ToWorktreeFolderName(branchName), StringComparison.OrdinalIgnoreCase);
+
+        // A failed retry has no checkpoint and cannot release an earlier interruption.
         return revisions.Any(revision => (sameTree || revision == revisions[^1])
             && revision.Slices.SelectMany(slice => slice.Stages).Any(stage =>
-                stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Interrupted));
+                stage.Attempts.LastOrDefault(attempt => attempt.State is TaskWorkflowAttemptState.Interrupted
+                    or TaskWorkflowAttemptState.Passed)?.State == TaskWorkflowAttemptState.Interrupted));
     }
 
     private string? ResolveCheckoutForSettle(in Guid projectStateId, RepositoryIdentity project, string? checkout)

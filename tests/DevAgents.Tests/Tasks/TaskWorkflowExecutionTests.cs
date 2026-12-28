@@ -285,6 +285,11 @@ internal sealed partial class TaskWorkflowExecutionTests
             remoteRefs = await RunGitAsync(origin, ["for-each-ref",]).ConfigureAwait(false);
             resumedPrompt = request.Prompt;
             resumedDraft = await File.ReadAllTextAsync(docPath, ct).ConfigureAwait(false);
+            if (writeAttempt == 2)
+            {
+                return CompletedResult("") with { Status = AgentRunStatus.Failed, Diagnostic = "Retry before checkpoint.", };
+            }
+
             await File.WriteAllTextAsync(docPath, "# Final Guide\n\nSee [README](../README.md).\n", ct).ConfigureAwait(false);
             return CompletedResult("Completed final guide.");
         };
@@ -438,6 +443,12 @@ internal sealed partial class TaskWorkflowExecutionTests
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
 
+        await Assert.That(writeAttempt).IsEqualTo(2);
+        await Assert.That(resumedHead).IsEqualTo(pausedHead);
+        await Assert.That(remoteRefs).IsEqualTo("");
+        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(writeAttempt).IsEqualTo(3);
         await Assert.That(resumedHead).IsEqualTo(pausedHead);
         await Assert.That(remoteRefs).IsEqualTo("");
         await Assert.That(resumedDraft).IsEqualTo(draft);
