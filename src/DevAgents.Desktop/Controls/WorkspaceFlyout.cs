@@ -8,6 +8,7 @@
 using System.ComponentModel;
 
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 
 using DevAgents.Desktop.Services;
 
@@ -23,6 +24,9 @@ internal sealed class WorkspaceFlyout : Flyout
         FlyoutPresenterClasses.Add("workspacePopup");
         PopupCoordinator.Register(this);
     }
+
+    /// <summary>Constructs infrequently used popup controls on first open and retains their state across reopens.</summary>
+    public IDataTemplate? DeferredContent { get; set; }
 
     public bool IsCompact
     {
@@ -48,6 +52,7 @@ internal sealed class WorkspaceFlyout : Flyout
     {
         if (_inlineHost is null)
         {
+            Content ??= DeferredContent?.Build(placementTarget.DataContext);
             return base.ShowAtCore(placementTarget, showAtPointer);
         }
 

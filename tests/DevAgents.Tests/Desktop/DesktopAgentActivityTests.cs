@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -194,11 +195,13 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.FilteredActivityMessages[0].IsWarningAccent).IsTrue();
                     await Assert.That(model.FilteredActivityMessages[1].IsInfoAccent).IsTrue();
                     await Assert.That(model.FilteredActivityMessages[2].IsInfoAccent).IsTrue();
-                    await Assert.That(window.StatusBar.FindControl<TextBox>("ActivitySearchBox")).IsNotNull();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
 
-                    model.OpenActivityPopup();
+                    var activityPopup = (Flyout)activityButton.Flyout!;
+                    activityPopup.ShowAt(activityButton);
                     Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
+                    var popupFields = ((Control)activityPopup.Content!).GetLogicalDescendants().OfType<TextBox>();
+                    await Assert.That(popupFields.Any(field => field.Name == "ActivitySearchBox")).IsTrue();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(3);
 
                     var existingItem = model.VisibleActivityMessages[0];
@@ -221,7 +224,7 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(4);
                     await Assert.That(model.VisibleActivityMessages[0]).IsSameReferenceAs(existingItem);
 
-                    model.CloseActivityPopup();
+                    activityPopup.Hide();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
 
                     // Unavailable target degrades gracefully without throwing.

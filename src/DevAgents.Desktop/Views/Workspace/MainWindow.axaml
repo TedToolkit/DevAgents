@@ -144,106 +144,110 @@
                 <Button.Flyout>
                     <controls:WorkspaceFlyout Placement="BottomEdgeAlignedRight"
                                               Opening="DiagnosticsFlyoutOpening">
-                        <StackPanel Width="360" Spacing="10">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <TextBlock Text="{DynamicResource Loc.Diagnostics.FlyoutTitle}"
-                                           FontSize="13.5" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextHeadingBrush}"
-                                           VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                    <Button Classes="breadcrumb"
-                                            Command="{Binding OpenDiagnosticBundleFolderCommand}"
-                                            ToolTip.Tip="{DynamicResource Loc.Diagnostics.OpenSnapshot}"
-                                            AutomationProperties.Name="{DynamicResource Loc.Diagnostics.OpenSnapshot}"
-                                            Padding="4">
-                                        <icons:MaterialIcon Kind="FolderOutline" Width="15" Height="15"
-                                                            Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                        <controls:WorkspaceFlyout.DeferredContent>
+                            <DataTemplate x:DataType="vm:WorkspaceViewModel">
+                                <StackPanel Width="360" Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="{DynamicResource Loc.Diagnostics.FlyoutTitle}"
+                                                   FontSize="13.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextHeadingBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                            <Button Classes="breadcrumb"
+                                                    Command="{Binding OpenDiagnosticBundleFolderCommand}"
+                                                    ToolTip.Tip="{DynamicResource Loc.Diagnostics.OpenSnapshot}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.Diagnostics.OpenSnapshot}"
+                                                    Padding="4">
+                                                <icons:MaterialIcon Kind="FolderOutline" Width="15" Height="15"
+                                                                    Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                                            </Button>
+                                            <Button Classes="breadcrumb"
+                                                    Command="{Binding OpenLogsFolderCommand}"
+                                                    ToolTip.Tip="{DynamicResource Loc.Diagnostics.OpenLogs}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.Diagnostics.OpenLogs}"
+                                                    Padding="4">
+                                                <icons:MaterialIcon Kind="FolderTextOutline" Width="15" Height="15"
+                                                                    Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border Classes="statusPopupCard" Padding="10,8">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="{DynamicResource Loc.Diagnostics.TargetContextLabel}"
+                                                       FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock x:Name="DiagnosticsContextPreviewText"
+                                                       Text="{Binding DiagnosticContextPreview}"
+                                                       FontSize="12" FontWeight="Medium"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="{DynamicResource Loc.Diagnostics.CategoryLabel}"
+                                                   FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                                            <Button Classes="breadcrumb"
+                                                    Classes.active="{Binding IsBugCategorySelected}"
+                                                    Command="{Binding SelectDiagnosticCategoryCommand}"
+                                                    CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.Bug}"
+                                                    Content="{DynamicResource Loc.Diagnostics.CategoryBug}"
+                                                    Padding="8,4" />
+                                            <Button Classes="breadcrumb"
+                                                    Classes.active="{Binding IsAiQualityCategorySelected}"
+                                                    Command="{Binding SelectDiagnosticCategoryCommand}"
+                                                    CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.AiQuality}"
+                                                    Content="{DynamicResource Loc.Diagnostics.CategoryAiQuality}"
+                                                    Padding="8,4" />
+                                            <Button Classes="breadcrumb"
+                                                    Classes.active="{Binding IsUiUxCategorySelected}"
+                                                    Command="{Binding SelectDiagnosticCategoryCommand}"
+                                                    CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.UiUx}"
+                                                    Content="{DynamicResource Loc.Diagnostics.CategoryUiUx}"
+                                                    Padding="8,4" />
+                                            <Button Classes="breadcrumb"
+                                                    Classes.active="{Binding IsPerformanceCategorySelected}"
+                                                    Command="{Binding SelectDiagnosticCategoryCommand}"
+                                                    CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.Performance}"
+                                                    Content="{DynamicResource Loc.Diagnostics.CategoryPerformance}"
+                                                    Padding="8,4" />
+                                            <Button Classes="breadcrumb"
+                                                    Classes.active="{Binding IsOtherCategorySelected}"
+                                                    Command="{Binding SelectDiagnosticCategoryCommand}"
+                                                    CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.Other}"
+                                                    Content="{DynamicResource Loc.Diagnostics.CategoryOther}"
+                                                    Padding="8,4" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <TextBox x:Name="DiagnosticsNoteBox"
+                                             Text="{Binding DiagnosticNote}"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             VerticalContentAlignment="Top"
+                                             TextAlignment="Left"
+                                             MinHeight="72"
+                                             MaxHeight="132"
+                                             PlaceholderText="{DynamicResource Loc.Diagnostics.NotePlaceholder}"
+                                             AutomationProperties.Name="{DynamicResource Loc.Diagnostics.NotePlaceholder}" />
+                                    <Button x:Name="CaptureDiagnosticsActionButton"
+                                            Classes="Flat"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Center"
+                                            IsEnabled="{Binding CanCaptureDiagnostics}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.OperationInProgress}"
+                                            Click="CaptureDiagnosticsClicked">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <icons:MaterialIcon Kind="ContentCopy" Width="15" Height="15" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource Loc.Diagnostics.CaptureAndCopy}" VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </Button>
-                                    <Button Classes="breadcrumb"
-                                            Command="{Binding OpenLogsFolderCommand}"
-                                            ToolTip.Tip="{DynamicResource Loc.Diagnostics.OpenLogs}"
-                                            AutomationProperties.Name="{DynamicResource Loc.Diagnostics.OpenLogs}"
-                                            Padding="4">
-                                        <icons:MaterialIcon Kind="FolderTextOutline" Width="15" Height="15"
-                                                            Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
-                                    </Button>
-                                </StackPanel>
-                            </Grid>
-                            <Border Classes="statusPopupCard" Padding="10,8">
-                                <StackPanel Spacing="3">
-                                    <TextBlock Text="{DynamicResource Loc.Diagnostics.TargetContextLabel}"
-                                               FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                    <TextBlock x:Name="DiagnosticsContextPreviewText"
-                                               Text="{Binding DiagnosticContextPreview}"
-                                               FontSize="12" FontWeight="Medium"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                    <TextBlock Text="{Binding DiagnosticErrorMessage}"
+                                               IsVisible="{Binding HasDiagnosticError}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource TextDangerBrush}"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
-                            </Border>
-                            <StackPanel Spacing="5">
-                                <TextBlock Text="{DynamicResource Loc.Diagnostics.CategoryLabel}"
-                                           FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
-                                    <Button Classes="breadcrumb"
-                                            Classes.active="{Binding IsBugCategorySelected}"
-                                            Command="{Binding SelectDiagnosticCategoryCommand}"
-                                            CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.Bug}"
-                                            Content="{DynamicResource Loc.Diagnostics.CategoryBug}"
-                                            Padding="8,4" />
-                                    <Button Classes="breadcrumb"
-                                            Classes.active="{Binding IsAiQualityCategorySelected}"
-                                            Command="{Binding SelectDiagnosticCategoryCommand}"
-                                            CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.AiQuality}"
-                                            Content="{DynamicResource Loc.Diagnostics.CategoryAiQuality}"
-                                            Padding="8,4" />
-                                    <Button Classes="breadcrumb"
-                                            Classes.active="{Binding IsUiUxCategorySelected}"
-                                            Command="{Binding SelectDiagnosticCategoryCommand}"
-                                            CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.UiUx}"
-                                            Content="{DynamicResource Loc.Diagnostics.CategoryUiUx}"
-                                            Padding="8,4" />
-                                    <Button Classes="breadcrumb"
-                                            Classes.active="{Binding IsPerformanceCategorySelected}"
-                                            Command="{Binding SelectDiagnosticCategoryCommand}"
-                                            CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.Performance}"
-                                            Content="{DynamicResource Loc.Diagnostics.CategoryPerformance}"
-                                            Padding="8,4" />
-                                    <Button Classes="breadcrumb"
-                                            Classes.active="{Binding IsOtherCategorySelected}"
-                                            Command="{Binding SelectDiagnosticCategoryCommand}"
-                                            CommandParameter="{x:Static dto:DiagnosticFeedbackCategory.Other}"
-                                            Content="{DynamicResource Loc.Diagnostics.CategoryOther}"
-                                            Padding="8,4" />
-                                </WrapPanel>
-                            </StackPanel>
-                            <TextBox x:Name="DiagnosticsNoteBox"
-                                     Text="{Binding DiagnosticNote}"
-                                     AcceptsReturn="True"
-                                     TextWrapping="Wrap"
-                                     VerticalContentAlignment="Top"
-                                     TextAlignment="Left"
-                                     MinHeight="72"
-                                     MaxHeight="132"
-                                     PlaceholderText="{DynamicResource Loc.Diagnostics.NotePlaceholder}"
-                                     AutomationProperties.Name="{DynamicResource Loc.Diagnostics.NotePlaceholder}" />
-                            <Button x:Name="CaptureDiagnosticsActionButton"
-                                    Classes="Flat"
-                                    HorizontalAlignment="Stretch"
-                                    HorizontalContentAlignment="Center"
-                                    IsEnabled="{Binding CanCaptureDiagnostics}"
-                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.OperationInProgress}"
-                                    Click="CaptureDiagnosticsClicked">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <icons:MaterialIcon Kind="ContentCopy" Width="15" Height="15" VerticalAlignment="Center" />
-                                    <TextBlock Text="{DynamicResource Loc.Diagnostics.CaptureAndCopy}" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                            <TextBlock Text="{Binding DiagnosticErrorMessage}"
-                                       IsVisible="{Binding HasDiagnosticError}"
-                                       FontSize="11.5"
-                                       Foreground="{DynamicResource TextDangerBrush}"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
+                            </DataTemplate>
+                        </controls:WorkspaceFlyout.DeferredContent>
                     </controls:WorkspaceFlyout>
                 </Button.Flyout>
             </Button>
@@ -579,9 +583,9 @@
                                 </ItemsControl>
                                 <ItemsControl ItemsSource="{Binding VisibleChatMessages}">
                                     <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:ChatMessageItem">
-                                            <Border Classes="chatMessageRow" Margin="0,0,0,2">
-                                                <Panel>
+                                        <views:ChatMessageTemplate>
+                                            <views:ChatMessageTemplate.Owner>
+                                                <DataTemplate x:DataType="models:ChatMessageItem">
                                                     <Grid IsVisible="{Binding IsOwner}"
                                                           ColumnDefinitions="*,Auto"
                                                           ColumnSpacing="7"
@@ -632,6 +636,10 @@
                                                                                 Foreground="{DynamicResource AccentTextBrush}" />
                                                         </Border>
                                                     </Grid>
+                                                </DataTemplate>
+                                            </views:ChatMessageTemplate.Owner>
+                                            <views:ChatMessageTemplate.Preset>
+                                                <DataTemplate x:DataType="models:ChatMessageItem">
                                                     <Grid IsVisible="{Binding IsPresetTrigger}"
                                                           ColumnDefinitions="*,Auto,*"
                                                           ColumnSpacing="8"
@@ -657,6 +665,10 @@
                                                         <Border Grid.Column="2" Height="1" Background="{DynamicResource BorderDividerBrush}"
                                                                 VerticalAlignment="Center" Opacity="0.7" />
                                                     </Grid>
+                                                </DataTemplate>
+                                            </views:ChatMessageTemplate.Preset>
+                                            <views:ChatMessageTemplate.Agent>
+                                                <DataTemplate x:DataType="models:ChatMessageItem">
                                                     <Grid IsVisible="{Binding IsAgent}"
                                                           ColumnDefinitions="Auto,*"
                                                           ColumnSpacing="7"
@@ -754,6 +766,10 @@
                                                             </WrapPanel>
                                                         </StackPanel>
                                                     </Grid>
+                                                </DataTemplate>
+                                            </views:ChatMessageTemplate.Agent>
+                                            <views:ChatMessageTemplate.Harness>
+                                                <DataTemplate x:DataType="models:ChatMessageItem">
                                                     <StackPanel IsVisible="{Binding IsHarness}" Spacing="1">
                                                         <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8" Margin="0,2,0,0">
                                                             <Border Grid.Column="0" Height="1" Background="{DynamicResource BorderDividerBrush}"
@@ -768,11 +784,15 @@
                                                                    HorizontalAlignment="Center"
                                                                    Margin="0,1,0,0" />
                                                     </StackPanel>
+                                                </DataTemplate>
+                                            </views:ChatMessageTemplate.Harness>
+                                            <views:ChatMessageTemplate.Action>
+                                                <DataTemplate x:DataType="models:ChatMessageItem">
                                                     <views:ChatActionEventRow DataContext="{Binding ActionEventCard}"
                                                                               IsVisible="{Binding $parent[Panel].((models:ChatMessageItem)DataContext).IsActionEvent}" />
-                                                </Panel>
-                                            </Border>
-                                        </DataTemplate>
+                                                </DataTemplate>
+                                            </views:ChatMessageTemplate.Action>
+                                        </views:ChatMessageTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                                 <ItemsControl ItemsSource="{Binding ChatDecisions}">

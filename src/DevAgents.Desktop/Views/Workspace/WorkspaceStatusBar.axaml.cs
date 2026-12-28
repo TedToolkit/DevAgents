@@ -12,6 +12,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 
 using DevAgents.Desktop.Controls;
@@ -137,6 +138,16 @@ internal sealed partial class WorkspaceStatusBar : Grid
         }
 
         viewModel.SetActivityTickerHovered(false);
+    }
+
+    private ScrollViewer AgentActivityScrollViewer
+    {
+        get
+        {
+            var popup = (WorkspaceFlyout)AgentActivityButton.Flyout!;
+            return ((Control)popup.Content!).GetLogicalDescendants().OfType<ScrollViewer>()
+                .Single(item => item.Name == "AgentActivityScrollViewer");
+        }
     }
 
     private void ActivityFlyoutOpening(object? sender, EventArgs args)
