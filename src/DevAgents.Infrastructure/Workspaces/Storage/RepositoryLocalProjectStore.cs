@@ -79,6 +79,14 @@ internal static class RepositoryLocalProjectStore
         };
     }
 
+    internal static async Task<bool> MatchesProjectBindingAsync(string checkout, ProjectRegistration project,
+        CancellationToken cancellationToken)
+    {
+        var configuration = await ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
+        return configuration?.IsActive() == true && configuration.Matches(project)
+            && configuration.ConnectionId == project.ConnectionId && configuration.ExpectedAccountId == project.ConnectionAccountId;
+    }
+
     internal static async Task<ProjectConfiguration?> ReadConfigurationAsync(string checkout, CancellationToken cancellationToken)
     {
         var path = ConfigurationPath(checkout);

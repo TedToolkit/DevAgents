@@ -1,0 +1,252 @@
+// -----------------------------------------------------------------------
+// <copyright file="CatalogRefreshTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Tasks;
+using DevAgents.Application.Workspaces;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Views;
+using DevAgents.Infrastructure.Tasks;
+using DevAgents.Infrastructure.Workspaces;
+
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace DevAgents.Tests;
+
+internal sealed class CatalogRefreshTests
+{
+    [Test]
+    [Arguments(ProjectTabIndex.TASKS)]
+    [Arguments(ProjectTabIndex.REVIEWS)]
+    public async Task BackgroundSyncKeepsVisibleRowsAndScrollPositionAsync(int tab)
+    {
+        const int count = 16;
+        var store = new FileTaskRepository();
+        using var fixture = new WorkspaceFixture(taskPreviews: new(store));
+        fixture.PullRequests = Enumerable.Range(1, count).Select(CreateReview).ToArray();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var tasks = Enumerable.Range(1, count).Select(id => CreateTask(id, $"Task {id}")).ToArray();
+        await store.UpdatePreviewAsync(stateId, project, fixture.Checkout, view => (view with { Tasks = tasks, }, true),
+            CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var browser = new WorkspaceBrowserViewModel(fixture.Service,
+                workspaceOptions: new() { SchedulerTickInterval = TimeSpan.FromMilliseconds(30), });
+            using var cancellation = new CancellationTokenSource();
+            var monitor = browser.MonitorAsync(cancellation.Token);
+            var view = new WorkspaceBrowserView() { DataContext = browser, };
+            var window = new Window() { Content = view, Width = 960, Height = 540, };
+            window.Show();
+            try
+            {
+                browser.SelectedProjectTab = tab;
+                await WaitUntilAsync(() => !browser.IsCatalogLoading && browser.VisibleAggregateTasks.Count == count
+                    && browser.VisibleObservedReviews.Count == count).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var isTasks = tab == ProjectTabIndex.TASKS;
+                var scroll = view.GetVisualDescendants().OfType<ScrollViewer>()
+                    .Single(item => item.Name == (isTasks ? "AggregateTasksScrollViewer" : "ReviewsScrollViewer"));
+                scroll.Offset = new(0, 180);
+                window.UpdateLayout();
+                var offset = scroll.Offset;
+                await Assert.That(offset.Y).IsGreaterThan(0);
+                var list = (ItemsControl)scroll.Content!;
+                var source = list.ItemsSource;
+                var first = list.Items[0];
+                browser.SelectedObservedReview = browser.VisibleObservedReviews[0];
+                var selected = browser.SelectedObservedReview;
+
+                // The inactive workspace has a live snapshot but no on-disk observation cache.
+                fixture.IssueStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                fixture.IssueGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var node = browser.RegisteredWorkspaceNodes.Single();
+                node.NextSynchronizationAt = DateTimeOffset.UtcNow;
+                await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(true);
+                window.UpdateLayout();
+                await Assert.That(list.ItemCount).IsEqualTo(count);
+                await Assert.That(list.ItemsSource).IsSameReferenceAs(source);
+                await Assert.That(list.Items[0]).IsSameReferenceAs(first);
+                await Assert.That(scroll.Offset).IsEqualTo(offset);
+
+                fixture.IssueGate.SetResult();
+                await WaitUntilAsync(() => !browser.IsCatalogLoading).ConfigureAwait(true);
+                window.UpdateLayout();
+                await Assert.That(list.Items[0]).IsSameReferenceAs(first);
+                await Assert.That(browser.SelectedObservedReview).IsSameReferenceAs(selected);
+                await Assert.That(scroll.Offset).IsEqualTo(offset);
+
+                fixture.PullRequests = [];
+                await store.UpdatePreviewAsync(stateId, project, fixture.Checkout, view => (view with { Tasks = [], }, true),
+                    CancellationToken.None).ConfigureAwait(true);
+                node.NextSynchronizationAt = DateTimeOffset.UtcNow;
+                await WaitUntilAsync(() => !browser.IsCatalogLoading && list.ItemCount == 0).ConfigureAwait(true);
+            }
+            finally
+            {
+                fixture.IssueGate?.TrySetResult();
+                window.Close();
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task OpenProjectKeepsSelectedTaskAndReviewDuringSlowRefreshAsync()
+    {
+        var store = new FileTaskRepository();
+        var previews = new TaskPreviewStore(store);
+        using var fixture = new WorkspaceFixture(taskPreviews: previews);
+        fixture.PullRequests = [CreateReview(1),];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var admitted = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+        var samples = new SampleTaskService(fixture.Service, admitted, previews, TimeProvider.System);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+        await samples.PrepareGroupedAsync(project, [source,], false, CancellationToken.None).ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var browser = new WorkspaceBrowserViewModel(fixture.Service, tasks: samples);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = browser.MonitorAsync(cancellation.Token);
+            try
+            {
+                browser.SelectEntryCommand.Execute(browser.Groups.Single().AllProjects.Single());
+                await browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
+                await WaitUntilAsync(() => browser.VisibleProjectTasks.Count > 0 && browser.VisibleObservedReviews.Count == 1)
+                    .ConfigureAwait(true);
+                var task = browser.VisibleProjectTasks[0];
+                var review = browser.VisibleObservedReviews[0];
+                browser.SelectedTask = task;
+                browser.SelectedObservedReview = review;
+                fixture.IssueStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                fixture.IssueGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var refresh = fixture.Service.RefreshAsync(project, cancellation.Token);
+                await fixture.IssueStarted.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(true);
+                await Assert.That(browser.VisibleProjectTasks[0]).IsSameReferenceAs(task);
+                await Assert.That(browser.VisibleObservedReviews[0]).IsSameReferenceAs(review);
+                fixture.IssueGate.SetResult();
+                await refresh.ConfigureAwait(true);
+                await browser.RefreshTaskDataAsync().ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.SelectedTask).IsSameReferenceAs(task);
+                await Assert.That(browser.SelectedObservedReview).IsSameReferenceAs(review);
+            }
+            finally
+            {
+                fixture.IssueGate?.TrySetResult();
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task DiskRefreshKeepsLiveReviewsOnlyWhileTheConnectionIsValidAsync()
+    {
+        var store = new FileTaskRepository();
+        using var fixture = new WorkspaceFixture(taskPreviews: new(store));
+        fixture.PullRequests = [CreateReview(1),];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var service = fixture.Service;
+        var root = service.State.Root!;
+        var snapshot = await service.ReadCatalogPreviewAsync(root, CancellationToken.None).ConfigureAwait(false);
+        var stateId = snapshot.Projects.Single().Project.Registration.ProjectStateId;
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await service.LoadConnectionsAsync(CancellationToken.None).ConfigureAwait(false);
+        var task = CreateTask(1, "Local edit");
+        await store.UpdatePreviewAsync(stateId, project, fixture.Checkout, view => (view with { Tasks = [task,], }, true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var refreshed = await service.ReadCatalogContentAsync(root, snapshot, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(refreshed.Projects.Single().Tasks.Single().Current.Title).IsEqualTo("Local edit");
+        await Assert.That(refreshed.Projects.Single().Project.Reviews?.Reviews.Single().PullRequest.Number).IsEqualTo(1);
+
+        var otherGeneration = snapshot with
+        {
+            Projects = [snapshot.Projects.Single() with { CredentialGeneration = Guid.NewGuid(), },],
+        };
+        var replaced = await service.ReadCatalogContentAsync(root, otherGeneration, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(replaced.Projects.Single().Project.Reviews).IsNull();
+
+        var registration = snapshot.Projects.Single().Project.Registration;
+        await RepositoryLocalProjectStore.WriteAsync(fixture.Checkout, registration with { ConnectionId = Guid.NewGuid(), },
+            CancellationToken.None).ConfigureAwait(false);
+        var rebound = await service.ReadCatalogContentAsync(root, refreshed, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(rebound.Projects.Single().Project.Reviews).IsNull();
+        await RepositoryLocalProjectStore.WriteAsync(fixture.Checkout, registration, CancellationToken.None).ConfigureAwait(false);
+
+        fixture.EndCredentialSessions();
+        var revoked = await service.ReadCatalogContentAsync(root, refreshed, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(revoked.Projects.Single().Project.Reviews).IsNull();
+        await Assert.That(revoked.Projects.Single().Project.Issues.State).IsEqualTo(IssueSyncState.Disconnected);
+    }
+
+    [Test]
+    [Arguments(-1, 1)]
+    [Arguments(1, 0)]
+    public async Task DiskRefreshUsesTheLatestCompletedReviewListAsync(int cacheOffsetSeconds, int expectedCount)
+    {
+        using var fixture = new WorkspaceFixture() { PullRequests = [CreateReview(1),], };
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var root = fixture.Service.State.Root!;
+        var snapshot = await fixture.Service.ReadCatalogPreviewAsync(root, CancellationToken.None).ConfigureAwait(false);
+        var preview = snapshot.Projects.Single();
+        var project = preview.Project;
+        var generation = preview.CredentialGeneration!.Value;
+        var finished = project.Reviews!.FinishedAt!.Value.AddSeconds(cacheOffsetSeconds);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        using var cache = new WorkspaceCacheStore(Path.Combine(root, "cache"));
+        var cached = new CachedProjectObservation(project.Registration.Identity, null, project.Issues, null, generation)
+        { Reviews = new(IssueSyncState.Fresh, [], finished, finished, null, null), };
+        await cache.WriteAsync(fixture.Checkout, project.Registration, generation, cached, CancellationToken.None)
+            .ConfigureAwait(false);
+        using var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache);
+        var refreshed = await service.ReadCatalogContentAsync(root, snapshot, CancellationToken.None).ConfigureAwait(false);
+        var reviews = refreshed.Projects.Single().Project.Reviews;
+        await Assert.That(reviews?.Reviews.Count).IsEqualTo(expectedCount);
+        await Assert.That(reviews?.State).IsEqualTo(IssueSyncState.Stale);
+    }
+
+    private static NativePullRequest CreateReview(int id)
+    {
+        return new(id, id, $"Review {id}", "Body", new($"https://github.com/owner/repo/pull/{id}"), "open",
+            "feature", "development", $"sha{id}", false, [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow);
+    }
+
+    private static TaskOverview CreateTask(int id, string title)
+    {
+        return new(new(-id, [new(1, "development", title, "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),]),
+            PreparedTaskStatus.Ready, null, IsSample: true);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (!condition())
+        {
+            await Task.Delay(20, timeout.Token).ConfigureAwait(true);
+        }
+    }
+}
