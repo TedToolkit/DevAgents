@@ -315,7 +315,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         StopWorkflowDurationTimer();
         _backgroundScope.Dispose();
         CancelCatalogRefresh();
-        _taskPreloadCancellation?.Dispose();
+        CancelTaskPreload();
     }
 
     public event EventHandler? NavigationActivated;
@@ -1321,7 +1321,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     private Task RefreshSelectedIfDueAsync(RepositoryIdentity identity, in CancellationToken cancellationToken)
     {
-        if (_activeProjectPage is not { } page)
+        if (_disposed || cancellationToken.IsCancellationRequested || _activeProjectPage is not { } page)
         {
             return Task.CompletedTask;
         }
@@ -1334,30 +1334,24 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         return page.RefreshWork;
     }
 
-    private async Task RefreshProjectIfDueCoreAsync(
-        ProjectPageViewModel page, RepositoryIdentity identity, CancellationToken cancellationToken)
+    private async Task RefreshProjectIfDueCoreAsync(ProjectPageViewModel page, RepositoryIdentity identity,
+        CancellationToken cancellationToken)
     {
         var root = RootDirectory;
         var authorityVersion = page.AuthorityVersion;
-        bool IsCurrentPage()
-        {
-            return !cancellationToken.IsCancellationRequested && ReferenceEquals(_activeProjectPage, page)
-                && page.AuthorityVersion == authorityVersion && SameWorkspacePath(RootDirectory, root)
-                && SelectedProject?.Registration.Identity == identity;
-        }
-
         try
         {
             await Task.Run(() => SameWorkspacePath(_workspace.State.Root, root)
-                ? _workspace.RefreshIfDueAsync(identity, cancellationToken) : Task.CompletedTask, cancellationToken)
+                    ? _workspace.RefreshIfDueAsync(identity, cancellationToken) : Task.CompletedTask, cancellationToken)
                 .ConfigureAwait(true);
-            if (_taskService is not null && SameWorkspacePath(_workspace.State.Root, root))
+            if (_taskService is not null && !cancellationToken.IsCancellationRequested && SameWorkspacePath(_workspace.State.Root, root))
             {
                 try
                 {
                     await Task.Run(() => _taskService.RefreshOpenDeliveriesAsync(identity, cancellationToken), cancellationToken)
                         .ConfigureAwait(true);
-                    if (IsCurrentPage())
+                    if (!cancellationToken.IsCancellationRequested && ReferenceEquals(_activeProjectPage, page)
+                        && page.AuthorityVersion == authorityVersion && SelectedProject?.Registration.Identity == identity)
                     {
                         await LoadTaskDataAsync(reuse: true).ConfigureAwait(true);
                     }
@@ -1372,7 +1366,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         catch (Exception exception) when (exception is IOException or InvalidOperationException or OperationCanceledException
             or UnauthorizedAccessException or HttpRequestException)
         {
-            if (IsCurrentPage())
+            if (!cancellationToken.IsCancellationRequested && ReferenceEquals(_activeProjectPage, page)
+                && page.AuthorityVersion == authorityVersion && SameWorkspacePath(RootDirectory, root)
+                && SelectedProject?.Registration.Identity == identity)
             {
                 Status = exception.Message;
             }

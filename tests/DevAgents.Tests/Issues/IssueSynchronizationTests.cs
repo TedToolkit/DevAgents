@@ -93,19 +93,47 @@ internal sealed class IssueSynchronizationTests
     }
 
     [Test]
-    public async Task QueuedSelectionRefreshIsCanceledAfterWorkspaceShutdownAsync()
+    public async Task WorkspaceDisposalStopsAnActiveRefreshMonitorAsync()
     {
         var fixture = new WorkspaceFixture();
-        RepositoryIdentity identity;
+        Task monitor;
         using (fixture)
         {
-            identity = await fixture.RegisterAsync().ConfigureAwait(false);
+            monitor = fixture.Service.MonitorAsync(CancellationToken.None);
         }
 
-        var refresh = fixture.Service.RefreshIfDueAsync(identity, CancellationToken.None);
-        await Assert.That(() => refresh).Throws<OperationCanceledException>();
-        await Assert.That(refresh.IsCanceled).IsTrue();
-        await Assert.That(fixture.Reads).IsEqualTo(1);
+        await monitor.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task DelayedWindowCloseAfterWorkspaceDisposalCompletesAsync()
+    {
+        var fixture = new WorkspaceFixture();
+        var service = fixture.Service;
+        using (fixture)
+        {
+            await fixture.RegisterAsync().ConfigureAwait(false);
+        }
+
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task QueuedSelectionRefreshAfterWorkspaceDisposalDoesNotAccessTheProviderAsync()
+    {
+        Func<Task> refresh;
+        int reads;
+        var fixture = new WorkspaceFixture();
+        using (fixture)
+        {
+            var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+            var service = fixture.Service;
+            reads = fixture.Reads;
+            refresh = () => service.RefreshIfDueAsync(identity, CancellationToken.None);
+        }
+
+        await refresh().ConfigureAwait(false);
+        await Assert.That(fixture.Reads).IsEqualTo(reads);
     }
 
     [Test]

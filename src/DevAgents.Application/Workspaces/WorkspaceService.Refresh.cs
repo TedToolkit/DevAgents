@@ -52,8 +52,12 @@ public sealed partial class WorkspaceService
 
     public async Task RefreshIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
     {
+        if (!await TryEnterWorkspaceAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         Task refresh;
-        await WaitForRefreshGateAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (!_slots.TryGetValue(identity, out var slot) || !_connected.Contains(slot.Observation.Registration.ConnectionId)
@@ -70,20 +74,6 @@ public sealed partial class WorkspaceService
         }
 
         await refresh.WaitAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task WaitForRefreshGateAsync(CancellationToken cancellationToken)
-    {
-        // Selection changes can queue a refresh just before the workspace shuts down.
-        try
-        {
-            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _serviceLifetime.Token);
-            await _gate.WaitAsync(lifetime.Token).ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException) when (_serviceLifetime.IsCancellationRequested)
-        {
-            throw new OperationCanceledException(new CancellationToken(canceled: true));
-        }
     }
 
     public async Task RefreshDueAsync(CancellationToken cancellationToken)
@@ -116,17 +106,22 @@ public sealed partial class WorkspaceService
 
     public async Task MonitorAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(_workspaceOptions.SchedulerTickInterval);
         try
         {
-            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _catalogLifetime.Token);
+            using var timer = new PeriodicTimer(_workspaceOptions.SchedulerTickInterval);
+            while (await timer.WaitForNextTickAsync(lifetime.Token).ConfigureAwait(false))
             {
-                await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
+                await ScheduleDueAsync(lifetime.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _catalogLifetime.IsCancellationRequested)
         {
-            // Window shutdown owns cancellation.
+            // The window or the workspace service closed.
+        }
+        catch (ObjectDisposedException) when (_catalogLifetime.IsCancellationRequested)
+        {
+            // The service can be disposed between a timer tick and gate acquisition.
         }
     }
 
@@ -234,7 +229,7 @@ public sealed partial class WorkspaceService
     {
         var cancellationToken = slot.Token;
         var verificationReads = _accountVerificationReads;
-        var workspaceToken = _workspaceCancellation?.Token ?? cancellationToken;
+        var workspaceToken = slot.WorkspaceToken;
         NativeRepository? repository = null;
         GuidanceObservation? guidance = null;
         ProjectSetupObservation? setup = null;
@@ -615,7 +610,7 @@ public sealed partial class WorkspaceService
 
             Publish();
             ScheduleCacheWrite(slot);
-            if (token is not null && _workspaceCancellation is { } workspaceLifetime)
+            if (token is not null && !workspaceToken.IsCancellationRequested)
             {
                 if (currentObservation.State == IssueSyncState.Fresh)
                 {
@@ -623,7 +618,7 @@ public sealed partial class WorkspaceService
                         IssueAccounts(currentObservation).ToArray(), currentObservation.AccountAvatars,
                         current => IssueAccounts(current.Issues), current => current.Issues.AccountAvatars,
                         (current, map) => current with { Issues = current.Issues with { AccountAvatars = map, }, },
-                        _issueAvatarReads, workspaceLifetime.Token);
+                        _issueAvatarReads, workspaceToken);
                     slot.IssueAvatarInFlight = avatars;
                     TrackFlight(avatars);
                 }
@@ -636,7 +631,7 @@ public sealed partial class WorkspaceService
                         current => current.Reviews?.AccountAvatars,
                         (current, map) => current.Reviews is null ? current
                             : current with { Reviews = current.Reviews with { AccountAvatars = map, }, },
-                        _issueAvatarReads, workspaceLifetime.Token);
+                        _issueAvatarReads, workspaceToken);
                     TrackFlight(reviewAvatars);
                 }
             }

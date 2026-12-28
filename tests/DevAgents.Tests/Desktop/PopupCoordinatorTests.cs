@@ -8,6 +8,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -160,6 +161,92 @@ internal sealed class PopupCoordinatorTests
                 PopupCoordinator.CloseActive();
                 await cancellation.CancelAsync().ConfigureAwait(true);
                 await monitor.ConfigureAwait(true);
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task MainWindowOpensTaskStatusTooltipAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var window = new MainWindow();
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var button = window.FindControl<Button>("TaskStatusSummaryButton")!;
+                ToolTip.SetIsOpen(button, true);
+                await Assert.That(ToolTip.GetIsOpen(button)).IsTrue();
+                ToolTip.SetIsOpen(button, false);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TooltipTimerCannotOpenWithoutAnOverlayHostAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var target = new Button() { Content = "Settings", };
+            ToolTip.SetTip(target, "Open settings");
+            ToolTip.SetShouldUseOverlayLayer(target, true);
+            var window = new Window()
+            {
+                Width = 360,
+                Height = 240,
+                Template = new FuncControlTemplate<Window>((_, _) => target),
+            };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(target.IsEffectivelyVisible).IsTrue();
+                await Assert.That(TopLevel.GetTopLevel(target)).IsEqualTo(window);
+                ToolTip.SetIsOpen(target, true);
+                await Assert.That(ToolTip.GetIsOpen(target)).IsFalse();
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task DelayedTooltipOpeningChecksTheCurrentHostAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var target = new Button() { Content = "Settings", };
+            ToolTip.SetTip(target, "Open settings");
+            var window = new Window() { Width = 360, Height = 240, Content = target, };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var active = new CancelRoutedEventArgs(ToolTip.ToolTipOpeningEvent, target);
+                target.RaiseEvent(active);
+                await Assert.That(active.Cancel).IsFalse();
+
+                window.Content = null;
+                var delayed = new CancelRoutedEventArgs(ToolTip.ToolTipOpeningEvent, target);
+                target.RaiseEvent(delayed);
+                await Assert.That(delayed.Cancel).IsTrue();
+            }
+            finally
+            {
                 window.Close();
             }
 

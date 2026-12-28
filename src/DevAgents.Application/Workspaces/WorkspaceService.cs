@@ -48,8 +48,6 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     private readonly WorkspaceSetupCoordinator _setup = new(git, setupStore);
 
-    private readonly CancellationTokenSource _serviceLifetime = new();
-
     private readonly SemaphoreSlim _gate = new(1);
 
     private readonly SemaphoreSlim _refreshConcurrency = CreateConcurrencyGate(
@@ -391,7 +389,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
 
         Task[] pending;
-        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        if (!await TryEnterWorkspaceAsync(CancellationToken.None).ConfigureAwait(false))
+        {
+            return;
+        }
+
         try
         {
             lock (_flights)
@@ -447,6 +449,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var repository = await Provider(connection.Provider)
                 .FindRepositoryAsync(connection.ApiBaseUri, projectPath, token, cancellationToken).ConfigureAwait(false);
             identity = new(connection.Provider, connection.ApiBaseUri, repository.Id);
+            if (selection?.ExpectedIdentity is { } expected && expected != identity)
+            {
+                throw new InvalidOperationException("The created repository identity changed. Check the provider.");
+            }
+
             var existing = manifest.Projects.FirstOrDefault(item => item.Identity == identity);
             if (existing is not null && !relink)
             {
@@ -617,13 +624,13 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
     public void Dispose()
     {
-        _serviceLifetime.Cancel();
+        _catalogLifetime.Cancel();
         Reset();
         _refreshConcurrency.Dispose();
         _metadataConcurrency.Dispose();
         _avatarConcurrency.Dispose();
         _catalogSyncGate.Dispose();
-        _serviceLifetime.Dispose();
+        _catalogLifetime.Dispose();
         _gate.Dispose();
     }
 
@@ -744,6 +751,20 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         _document = await manifests.WriteAsync(_root!, manifest, _document!.Revision, cancellationToken).ConfigureAwait(false);
     }
 
+    private async Task<bool> TryEnterWorkspaceAsync(CancellationToken cancellationToken)
+    {
+        // Window cleanup and queued selection changes can outlive the service.
+        try
+        {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (ObjectDisposedException) when (_catalogLifetime.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
     private void ReleaseGate()
     {
         try
@@ -796,10 +817,13 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         public RefreshSlot(ProjectRegistration project, in CancellationToken workspaceCancellation)
         {
+            WorkspaceToken = workspaceCancellation;
             _cancellation = CancellationTokenSource.CreateLinkedTokenSource(workspaceCancellation);
             Token = _cancellation.Token;
             Observation = new(project, null, Empty(IssueSyncState.Pending), null);
         }
+
+        public CancellationToken WorkspaceToken { get; }
 
         public CancellationToken Token { get; }
 
