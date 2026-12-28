@@ -19,7 +19,7 @@ namespace DevAgents.Application.Tasks;
 internal sealed partial class TargetBranchDeliveryCoordinator(
     WorkspaceService workspace,
     ITaskWorktreeManager worktrees,
-    TaskWorkflowVerificationExecutor verification,
+    ITaskVerificationRunner verifier,
     ITaskDeliveryPublisher? deliveryPublisher,
     TaskWorkflowStateStore stateStore,
     TimeProvider time,
@@ -30,6 +30,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
     TimeSpan? checkPollInterval = null,
     TimeSpan? maxCiGateWait = null)
 {
+    private readonly TaskWorkflowVerificationExecutor _verification = new(verifier, stateStore, raiseStateChanged);
+
     private readonly ConcurrentDictionary<TargetBranchKey, SemaphoreSlim> _branchGates = [];
 
     private readonly ConcurrentDictionary<TargetBranchKey, int> _activeTaskByBranch = [];
@@ -708,7 +710,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         var workflow = task.WorkflowRevisions is { Count: > 0, } revisions
             ? revisions[^1]
             : throw new WorkflowAttemptException($"Task {task.Id} has no workflow for post-rebase verification.");
-        var (_, reverify) = await verification.ExecuteAsync(
+        var (_, reverify) = await _verification.ExecuteAsync(
             projectStateId, project, checkout, task.Id, workflow,
             new TaskVerificationRequest(
                 projectStateId,

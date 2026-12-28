@@ -132,7 +132,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         });
         _verification = new(verifier, _stateStore, RaiseStateChanged);
         _gatekeeper = new(
-            workspace, worktrees, _verification, deliveryPublisher, _stateStore, time, logger,
+            workspace, worktrees, verifier, deliveryPublisher, _stateStore, time, logger,
             RaiseStateChanged, PublishActivityAsync, deliveryCheckPollInterval, deliveryMaxCiGateWait);
         _deliveryExecutor = new(
             workspace, worktrees, deliveryPublisher, _stateStore, _gatekeeper, time, logger);
