@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -25,6 +26,8 @@ using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Appearance;
+
+using Material.Icons.Avalonia;
 
 using SukiUI;
 
@@ -62,35 +65,40 @@ internal sealed class DesktopAppearanceTests
 
                 try
                 {
-                    settings.SelectGeneral();
+                    async Task WaitForAppearanceAsync()
+                    {
+                        await model.PendingAppearanceSave.ConfigureAwait(true);
+                        Dispatcher.UIThread.RunJobs();
+                    }
+
+                    settings.SelectAppearance();
                     Dispatcher.UIThread.RunJobs();
 
                     var languageSelector = settings.FindControl<ComboBox>("LanguageSelector")!;
                     var themeSelector = settings.FindControl<ComboBox>("ThemeSelector")!;
+                    var paletteSelector = settings.FindControl<ItemsControl>("PaletteSelector")!;
                     await Assert.That(languageSelector.ItemCount).IsEqualTo(11);
                     await Assert.That(themeSelector.ItemCount).IsEqualTo(3);
+                    await Assert.That(paletteSelector.ItemCount).IsEqualTo(7);
                     await Assert.That(Localization.Issues.SearchQueryPlaceholder).Contains("Search issues");
 
-                    var generalPanel = settings.FindControl<Control>("GeneralPanel")!;
-                    var appearanceTexts = generalPanel.GetVisualDescendants()
+                    var appearancePanel = settings.FindControl<Control>("AppearancePanel")!;
+                    var appearanceTexts = appearancePanel.GetVisualDescendants()
                         .OfType<TextBlock>()
                         .Select(text => text.Text)
                         .ToArray();
                     await Assert.That(appearanceTexts).DoesNotContain("Unavailable");
 
                     themeSelector.SelectedIndex = 2;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Dark);
 
                     themeSelector.SelectedIndex = 1;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Light);
 
                     themeSelector.SelectedIndex = 0;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Default);
 
                     int FindLanguageIndex(AppearanceLanguage target)
@@ -111,8 +119,7 @@ internal sealed class DesktopAppearanceTests
                     var systemIndex = FindLanguageIndex(AppearanceLanguage.System);
 
                     languageSelector.SelectedIndex = chineseIndex;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(LocalizationSettings.Culture).IsEqualTo("zh-CN");
                     await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("zh-CN");
                     await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("外观");
@@ -135,8 +142,7 @@ internal sealed class DesktopAppearanceTests
                         await Assert.That(welcomeTexts).Contains("添加工作区");
 
                         languageSelector.SelectedIndex = englishIndex;
-                        await Task.Delay(50).ConfigureAwait(true);
-                        Dispatcher.UIThread.RunJobs();
+                        await WaitForAppearanceAsync().ConfigureAwait(true);
                         await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
                         await Assert.That(Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale).IsEqualTo("en-US");
                         await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
@@ -165,8 +171,7 @@ internal sealed class DesktopAppearanceTests
                     foreach (var (language, expectedCulture, expectedHeading, expectedSukiClose) in allLanguages)
                     {
                         languageSelector.SelectedIndex = FindLanguageIndex(language);
-                        await Task.Delay(50).ConfigureAwait(true);
-                        Dispatcher.UIThread.RunJobs();
+                        await WaitForAppearanceAsync().ConfigureAwait(true);
                         await Assert.That(LocalizationSettings.Culture).IsEqualTo(expectedCulture);
                         var sukiLocale = Avalonia.Application.Current!.Styles.OfType<SukiTheme>().First().Locale;
                         await Assert.That(sukiLocale).IsEqualTo(expectedCulture);
@@ -178,24 +183,25 @@ internal sealed class DesktopAppearanceTests
 
                     cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
                     languageSelector.SelectedIndex = systemIndex;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(LocalizationSettings.Culture).IsEqualTo("fr-FR");
                     await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Apparence");
 
                     cultureProvider.CurrentUICulture = CultureInfo.GetCultureInfo("ko-KR");
                     languageSelector.SelectedIndex = chineseIndex;
-                    await Task.Delay(50).ConfigureAwait(true);
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     languageSelector.SelectedIndex = systemIndex;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(LocalizationSettings.Culture).IsEqualTo("en-US");
                     await Assert.That(settings.FindControl<TextBlock>("AppearanceHeading")!.Text).IsEqualTo("Appearance");
 
                     languageSelector.SelectedIndex = chineseIndex;
                     themeSelector.SelectedIndex = 2;
-                    await Task.Delay(50).ConfigureAwait(true);
-                    Dispatcher.UIThread.RunJobs();
+                    model.SelectPaletteCommand.Execute(AppearancePalette.Nord);
+                    model.SelectPaletteCommand.Execute(AppearancePalette.Catppuccin);
+                    model.SelectPaletteCommand.Execute(AppearancePalette.WarmPaper);
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+                    await Assert.That(model.SelectedPalette).IsEqualTo(AppearancePalette.WarmPaper);
                     await model.StopAsync().ConfigureAwait(true);
                 }
                 finally
@@ -207,8 +213,12 @@ internal sealed class DesktopAppearanceTests
                     new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)),
                     cultureProvider);
                 await Assert.That(reopenedAppearance.State.Preference)
-                    .IsEqualTo(new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.Dark));
+                    .IsEqualTo(new AppearancePreference(
+                        AppearanceLanguage.SimplifiedChinese,
+                        AppearanceTheme.Dark,
+                        AppearancePalette.WarmPaper));
                 await Assert.That(reopenedAppearance.State.ResolvedCulture).IsEqualTo("zh-CN");
+                DesktopThemePalettes.Apply(Avalonia.Application.Current!, AppearancePalette.Slate);
                 return true;
             }, CancellationToken.None).ConfigureAwait(false);
         }
@@ -330,6 +340,16 @@ internal sealed class DesktopAppearanceTests
                 "GraphEdgeBrush",
                 "AnnotationHighlightBrush",
                 "UsageTrackBrush",
+                "IconCategoryWorkspaceBrush",
+                "IconCategoryCodeBrush",
+                "IconCategoryExecutionBrush",
+                "IconCategoryAiBrush",
+                "IconCategoryGitBrush",
+                "IconCategoryDangerBrush",
+                "BrandCodexBrush",
+                "BrandClaudeBrush",
+                "BrandGeminiBrush",
+                "BrandAcpBrush",
             ];
 
             try
@@ -348,6 +368,9 @@ internal sealed class DesktopAppearanceTests
                 var lightStatusInfo = ThemeBrushes.StatusInfo.Color;
                 var lightGraphEdge = ThemeBrushes.GraphEdge.Color;
                 var lightUsageTrack = ThemeBrushes.UsageTrack.Color;
+                var lightWorkspace = ThemeBrushes.IconCategoryWorkspace.Color;
+                var lightAi = ThemeBrushes.IconCategoryAi.Color;
+                var lightBrandClaude = ThemeBrushes.BrandClaude.Color;
 
                 app.RequestedThemeVariant = ThemeVariant.Dark;
                 Dispatcher.UIThread.RunJobs();
@@ -361,7 +384,10 @@ internal sealed class DesktopAppearanceTests
                 }
 
                 if (ThemeBrushes.StatusInfo.Color == lightStatusInfo || ThemeBrushes.GraphEdge.Color == lightGraphEdge
-                    || ThemeBrushes.UsageTrack.Color == lightUsageTrack)
+                    || ThemeBrushes.UsageTrack.Color == lightUsageTrack
+                    || ThemeBrushes.IconCategoryWorkspace.Color == lightWorkspace
+                    || ThemeBrushes.IconCategoryAi.Color == lightAi
+                    || ThemeBrushes.BrandClaude.Color == lightBrandClaude)
                 {
                     throw new InvalidOperationException("ThemeBrushes did not update when RequestedThemeVariant switched to Dark.");
                 }
@@ -370,6 +396,379 @@ internal sealed class DesktopAppearanceTests
             {
                 app.RequestedThemeVariant = previous;
                 Dispatcher.UIThread.RunJobs();
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task AllBuiltInThemePalettesProvideCompleteLightAndDarkTokensAndSyncBrushesAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            var app = Avalonia.Application.Current!;
+            var previousVariant = app.RequestedThemeVariant;
+            string[] expectedKeys =
+            [
+                "SurfacePanelBrush",
+                "SurfaceCanvasBrush",
+                "SurfaceRaisedBrush",
+                "SurfaceInsetBrush",
+                "SurfaceBadgeBrush",
+                "SurfaceHoverBrush",
+                "SurfaceFooterBrush",
+                "SurfaceSelectedBrush",
+                "InputSurfaceBrush",
+                "InputSurfaceHoverBrush",
+                "InputSurfaceDisabledBrush",
+                "InputBorderBrush",
+                "InputBorderHoverBrush",
+                "InputBorderFocusBrush",
+                "PopupSurfaceBrush",
+                "PopupBorderBrush",
+                "BorderSelectionBrush",
+                "BorderOutlineBrush",
+                "BorderDividerBrush",
+                "GraphEdgeBrush",
+                "TextMutedBrush",
+                "TextSecondaryBrush",
+                "TextPrimaryBrush",
+                "TextHeadingBrush",
+                "TextDangerBrush",
+                "ActionPrimaryBrush",
+                "ActionPrimaryHoverBrush",
+                "ActionDangerBrush",
+                "ActionDangerHoverBrush",
+                "ActionForegroundBrush",
+                "PrimarySplitDividerBrush",
+                "LinkBrush",
+                "AccentTextBrush",
+                "TextSelectionBrush",
+                "TextSelectionForegroundBrush",
+                "AnnotationHighlightBrush",
+                "AnnotationQuoteBorderBrush",
+                "StatusInfoBrush",
+                "StatusSuccessBrush",
+                "StatusWarningBrush",
+                "StatusDangerBrush",
+                "StatusNeutralBrush",
+                "StatusCreditsBrush",
+                "ActivityStateInfoSurfaceBrush",
+                "ActivityStateInfoBorderBrush",
+                "ActivityStateSuccessSurfaceBrush",
+                "ActivityStateSuccessBorderBrush",
+                "ActivityStateWarningSurfaceBrush",
+                "ActivityStateWarningBorderBrush",
+                "ActivityStateDangerSurfaceBrush",
+                "ActivityStateDangerBorderBrush",
+                "UsageTrackBrush",
+                "UsageUnavailableBrush",
+                "UsageWashBrush",
+                "UsageCreditsTrackBrush",
+                "UsageCutoutBrush",
+                "IconCategoryWorkspaceBrush",
+                "IconCategoryCodeBrush",
+                "IconCategoryExecutionBrush",
+                "IconCategoryAiBrush",
+                "IconCategoryGitBrush",
+                "IconCategoryDangerBrush",
+                "BrandCodexBrush",
+                "BrandClaudeBrush",
+                "BrandGeminiBrush",
+                "BrandAcpBrush",
+            ];
+
+            var builtInPalettes = Enum.GetValues<AppearancePalette>()
+                .Where(palette => palette != AppearancePalette.Custom)
+                .ToArray();
+            var seenCanvasColors = new HashSet<Avalonia.Media.Color>();
+            try
+            {
+                app.RequestedThemeVariant = ThemeVariant.Light;
+                DesktopThemePalettes.Apply(app, AppearancePalette.Slate);
+                app.TryGetResource("SurfaceCanvasBrush", ThemeVariant.Light, out var slateBrush);
+                DesktopThemePalettes.Apply(app, AppearancePalette.WarmPaper);
+                app.TryGetResource("SurfaceCanvasBrush", ThemeVariant.Light, out var warmPaperBrush);
+                if (!ReferenceEquals(slateBrush, warmPaperBrush))
+                {
+                    throw new InvalidOperationException("Expected in-place brush mutation without replacing resource instances.");
+                }
+
+                foreach (var palette in builtInPalettes)
+                {
+                    app.RequestedThemeVariant = ThemeVariant.Light;
+                    DesktopThemePalettes.Apply(app, palette);
+                    Dispatcher.UIThread.RunJobs();
+                    foreach (var key in expectedKeys)
+                    {
+                        if (!app.TryGetResource(key, ThemeVariant.Light, out var lightValue)
+                            || lightValue is not Avalonia.Media.ISolidColorBrush)
+                        {
+                            throw new InvalidOperationException($"Missing Light brush '{key}' in palette {palette}.");
+                        }
+                    }
+
+                    app.TryGetResource("SurfaceCanvasBrush", ThemeVariant.Light, out var lightCanvasRes);
+                    var lightCanvas = ((Avalonia.Media.ISolidColorBrush)lightCanvasRes!).Color;
+                    seenCanvasColors.Add(lightCanvas);
+
+                    app.RequestedThemeVariant = ThemeVariant.Dark;
+                    DesktopThemePalettes.Apply(app, palette);
+                    Dispatcher.UIThread.RunJobs();
+                    foreach (var key in expectedKeys)
+                    {
+                        if (!app.TryGetResource(key, ThemeVariant.Dark, out var darkValue)
+                            || darkValue is not Avalonia.Media.ISolidColorBrush)
+                        {
+                            throw new InvalidOperationException($"Missing Dark brush '{key}' in palette {palette}.");
+                        }
+                    }
+
+                    app.TryGetResource("SurfaceCanvasBrush", ThemeVariant.Dark, out var darkCanvasRes);
+                    var darkCanvas = ((Avalonia.Media.ISolidColorBrush)darkCanvasRes!).Color;
+                    if (darkCanvas == lightCanvas)
+                    {
+                        throw new InvalidOperationException($"Expected distinct Light/Dark canvas colors for {palette}.");
+                    }
+
+                    var lightPreview = DesktopThemePalettes.GetPreview(palette, isDark: false);
+                    var darkPreview = DesktopThemePalettes.GetPreview(palette, isDark: true);
+                    if (lightPreview == darkPreview)
+                    {
+                        throw new InvalidOperationException($"Expected distinct Light/Dark previews for {palette}.");
+                    }
+                }
+
+                if (DesktopThemePalettes.KnownBrushKeys.Count != 66)
+                {
+                    var count = DesktopThemePalettes.KnownBrushKeys.Count;
+                    throw new InvalidOperationException($"Expected 66 known brush keys, found {count}.");
+                }
+
+                if (seenCanvasColors.Count != builtInPalettes.Length)
+                {
+                    throw new InvalidOperationException("Expected every built-in palette to define a distinct canvas color.");
+                }
+            }
+            finally
+            {
+                app.RequestedThemeVariant = previousVariant;
+                DesktopThemePalettes.Apply(app, AppearancePalette.Slate);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task CustomThemePaletteOverridesExportImportAndResetWorkAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-custom-theme-{Guid.NewGuid():N}");
+        var path = Path.Combine(root, "appearance.json");
+        try
+        {
+            await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+            {
+                var store = new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path));
+                using var appearance = new AppearanceService(store, new AppearanceFixture());
+                using var runtime = new RuntimeFixture().CreateService();
+                var tools = new EngineeringToolsService(new StubPassenger());
+                using var workspaceFixture = new WorkspaceFixture();
+                var model = new WorkspaceViewModel(
+                    new DesktopChatFixture(),
+                    runtime,
+                    tools,
+                    workspaceFixture.Service,
+                    appearance);
+                var settings = new RuntimeSettingsView() { DataContext = model, };
+                var window = new Window() { Content = settings, };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                try
+                {
+                    async Task WaitForAppearanceAsync()
+                    {
+                        await model.PendingAppearanceSave.ConfigureAwait(true);
+                        Dispatcher.UIThread.RunJobs();
+                    }
+
+                    settings.SelectAppearance();
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(settings.FindControl<Control>("AppearancePanel")!.IsVisible).IsTrue();
+                    await Assert.That(settings.FindControl<Control>("GeneralPanel")!.IsVisible).IsFalse();
+
+                    var generalIconColor = ((ISolidColorBrush)settings.FindControl<Button>("GeneralNavButton")!
+                        .GetVisualDescendants().OfType<MaterialIcon>().First().Foreground!).Color;
+                    var appearanceIconColor = ((ISolidColorBrush)settings.FindControl<Button>("AppearanceNavButton")!
+                        .GetVisualDescendants().OfType<MaterialIcon>().First().Foreground!).Color;
+                    var shortcutsIconColor = ((ISolidColorBrush)settings.FindControl<Button>("ShortcutsNavButton")!
+                        .GetVisualDescendants().OfType<MaterialIcon>().First().Foreground!).Color;
+                    await Assert.That(generalIconColor).IsNotEqualTo(appearanceIconColor);
+                    await Assert.That(appearanceIconColor).IsNotEqualTo(shortcutsIconColor);
+                    await Assert.That(generalIconColor).IsNotEqualTo(shortcutsIconColor);
+
+                    model.SelectPaletteCommand.Execute(AppearancePalette.Custom);
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+                    await Assert.That(model.IsCustomPaletteSelected).IsTrue();
+
+                    model.SetCustomEditingVariantCommand.Execute(false);
+                    var panelItem = model.CustomColorGroups
+                        .SelectMany(group => group.Items)
+                        .First(item => item.Key == "SurfacePanelBrush");
+                    panelItem.HexText = "#112233";
+                    panelItem.CommitHexText();
+                    panelItem.PreparePicker();
+                    await Assert.That(panelItem.Hue).IsGreaterThan(0);
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+
+                    var app = Avalonia.Application.Current!;
+                    app.TryGetResource("SurfacePanelBrush", ThemeVariant.Light, out var lightPanel);
+                    await Assert.That(((Avalonia.Media.ISolidColorBrush)lightPanel!).Color)
+                        .IsEqualTo(Avalonia.Media.Color.Parse("#112233"));
+
+                    model.SetCustomEditingVariantCommand.Execute(true);
+                    var panelItemAfterToggle = model.CustomColorGroups
+                        .SelectMany(group => group.Items)
+                        .First(item => item.Key == "SurfacePanelBrush");
+                    await Assert.That(ReferenceEquals(panelItem, panelItemAfterToggle)).IsTrue();
+                    var aiItem = model.CustomColorGroups
+                        .SelectMany(group => group.Items)
+                        .First(item => item.Key == "IconCategoryAiBrush");
+                    aiItem.HexText = "#AABBCC";
+                    aiItem.CommitHexText();
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+
+                    model.SelectedTheme = model.ThemeOptions[2];
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+                    await Assert.That(ThemeBrushes.IconCategoryAi.Color)
+                        .IsEqualTo(Avalonia.Media.Color.Parse("#AABBCC"));
+
+                    var exportedJson = model.ExportCustomThemeJson();
+                    await Assert.That(exportedJson).Contains("#112233");
+                    await Assert.That(exportedJson).Contains("#AABBCC");
+
+                    model.ResetCustomThemeCommand.Execute(null);
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+                    var aiItemAfterReset = model.CustomColorGroups
+                        .SelectMany(group => group.Items)
+                        .First(item => item.Key == "IconCategoryAiBrush");
+                    await Assert.That(ReferenceEquals(aiItem, aiItemAfterReset)).IsTrue();
+                    await Assert.That(ThemeBrushes.IconCategoryAi.Color)
+                        .IsNotEqualTo(Avalonia.Media.Color.Parse("#AABBCC"));
+
+                    var invalidImported = await model.ImportCustomThemeJsonAsync("{\"basePalette\":\"Custom\"}").ConfigureAwait(true);
+                    await Assert.That(invalidImported).IsFalse();
+
+                    var imported = await model.ImportCustomThemeJsonAsync(exportedJson).ConfigureAwait(true);
+                    await Assert.That(imported).IsTrue();
+                    await Assert.That(ThemeBrushes.IconCategoryAi.Color)
+                        .IsEqualTo(Avalonia.Media.Color.Parse("#AABBCC"));
+
+                    await model.StopAsync().ConfigureAwait(true);
+                }
+                finally
+                {
+                    window.Close();
+                    Avalonia.Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+                    DesktopThemePalettes.Apply(Avalonia.Application.Current!, AppearancePalette.Slate);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                return true;
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task SemanticIconCategoriesCoverWorkflowStagesActionsAndBrandsAsync()
+    {
+        var expectedStageKinds = new (TaskWorkflowStageKind Kind, Avalonia.Media.IBrush KindBrush, Avalonia.Media.IBrush RoleBrush)[]
+        {
+            (TaskWorkflowStageKind.Validation, ThemeBrushes.IconCategoryAi, ThemeBrushes.IconCategoryAi),
+            (TaskWorkflowStageKind.Planning, ThemeBrushes.IconCategoryAi, ThemeBrushes.IconCategoryAi),
+            (TaskWorkflowStageKind.AcceptanceTest, ThemeBrushes.IconCategoryDanger, ThemeBrushes.IconCategoryCode),
+            (TaskWorkflowStageKind.Test, ThemeBrushes.IconCategoryDanger, ThemeBrushes.IconCategoryCode),
+            (TaskWorkflowStageKind.Implementation, ThemeBrushes.IconCategoryExecution, ThemeBrushes.IconCategoryCode),
+            (TaskWorkflowStageKind.Refactoring, ThemeBrushes.IconCategoryCode, ThemeBrushes.IconCategoryCode),
+            (TaskWorkflowStageKind.Verification, ThemeBrushes.IconCategoryExecution, ThemeBrushes.IconCategoryExecution),
+            (TaskWorkflowStageKind.Review, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryGit),
+            (TaskWorkflowStageKind.Delivery, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryExecution),
+            (TaskWorkflowStageKind.IssueCoordination, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryAi),
+        };
+        foreach (var (kind, expectedKindBrush, expectedRoleBrush) in expectedStageKinds)
+        {
+            var stage = new TaskWorkflowStageItem(new TaskWorkflowStage(
+                1,
+                $"{kind} Stage",
+                kind,
+                []));
+            await Assert.That(stage.KindBrush).IsEqualTo(expectedKindBrush);
+            await Assert.That(stage.AgentRoleBrush).IsEqualTo(expectedRoleBrush);
+        }
+
+        var converter = new TaskDisplayStatusConverter();
+        await Assert.That(converter.Convert(
+                TaskDisplayStatus.Backlog,
+                typeof(Avalonia.Media.IBrush),
+                "PrimaryIconBrush",
+                CultureInfo.InvariantCulture))
+            .IsEqualTo(ThemeBrushes.IconCategoryExecution);
+        await Assert.That(converter.Convert(
+                TaskDisplayStatus.Running,
+                typeof(Avalonia.Media.IBrush),
+                "PrimaryIconBrush",
+                CultureInfo.InvariantCulture))
+            .IsEqualTo(ThemeBrushes.IconCategoryWorkspace);
+        await Assert.That(converter.Convert(
+                TaskDisplayStatus.NeedsConfirmation,
+                typeof(Avalonia.Media.IBrush),
+                "PrimaryIconBrush",
+                CultureInfo.InvariantCulture))
+            .IsEqualTo(ThemeBrushes.IconCategoryAi);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
+        {
+            var logo = new RuntimeBrandLogo() { Runtime = RuntimeKind.Codex, };
+            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.BrandCodex))
+            {
+                throw new InvalidOperationException("Expected Codex brand brush.");
+            }
+
+            logo.Runtime = RuntimeKind.ClaudeCode;
+            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.BrandClaude))
+            {
+                throw new InvalidOperationException("Expected Claude brand brush.");
+            }
+
+            logo.Runtime = RuntimeKind.Gemini;
+            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.BrandGemini))
+            {
+                throw new InvalidOperationException("Expected Gemini brand brush.");
+            }
+
+            logo.Runtime = RuntimeKind.Acp;
+            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.BrandAcp))
+            {
+                throw new InvalidOperationException("Expected ACP brand brush.");
+            }
+
+            logo.IconBrush = ThemeBrushes.StatusNeutral;
+            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.StatusNeutral))
+            {
+                throw new InvalidOperationException("Expected explicit IconBrush override to win.");
             }
 
             return Task.FromResult(true);

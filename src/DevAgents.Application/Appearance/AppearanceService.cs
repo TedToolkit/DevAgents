@@ -64,7 +64,10 @@ public sealed class AppearanceService : IAppearanceService, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!Enum.IsDefined(preference.Language) || !Enum.IsDefined(preference.Theme))
+            if (!Enum.IsDefined(preference.Language)
+                || !Enum.IsDefined(preference.Theme)
+                || !Enum.IsDefined(preference.Palette)
+                || !CustomThemePalette.IsValid(preference.CustomTheme))
             {
                 return Publish(CreateState(_state.Preference, "The selected appearance preference is invalid."));
             }

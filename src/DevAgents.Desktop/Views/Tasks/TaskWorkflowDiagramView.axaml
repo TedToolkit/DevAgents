@@ -17,21 +17,21 @@
                     <Button x:Name="CodeTddProfileButton" Classes="viewOption active" Padding="8,4" CornerRadius="5"
                             Click="CodeTddProfileClicked">
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                            <icons:MaterialIcon Kind="CodeBraces" Width="14" Height="14" />
+                            <icons:MaterialIcon Kind="CodeBraces" Width="14" Height="14" Foreground="{DynamicResource IconCategoryCodeBrush}" />
                             <TextBlock Text="{DynamicResource Loc.Tasks.WorkflowProfileCodeTdd}" FontSize="12" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="DocumentationProfileButton" Classes="viewOption" Padding="8,4" CornerRadius="5"
                             Click="DocumentationProfileClicked">
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                            <icons:MaterialIcon Kind="FileDocumentEditOutline" Width="14" Height="14" />
+                            <icons:MaterialIcon Kind="FileDocumentEditOutline" Width="14" Height="14" Foreground="{DynamicResource IconCategoryCodeBrush}" />
                             <TextBlock Text="{DynamicResource Loc.Tasks.WorkflowProfileDocumentation}" FontSize="12" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="InvestigationProfileButton" Classes="viewOption" Padding="8,4" CornerRadius="5"
                             Click="InvestigationProfileClicked">
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                            <icons:MaterialIcon Kind="Telescope" Width="14" Height="14" />
+                            <icons:MaterialIcon Kind="Telescope" Width="14" Height="14" Foreground="{DynamicResource IconCategoryAiBrush}" />
                             <TextBlock Text="{DynamicResource Loc.Tasks.WorkflowProfileInvestigation}" FontSize="12" />
                         </StackPanel>
                     </Button>

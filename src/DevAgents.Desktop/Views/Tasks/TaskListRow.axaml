@@ -28,7 +28,8 @@
                     CommandParameter="{Binding #Row.Task.Current.TargetBranch}" ToolTip.Tip="{Binding #Row.Task.Current.TargetBranch}"
                     services:TrimmedTextTooltip.Enabled="True">
                 <StackPanel Orientation="Horizontal" Spacing="3">
-                    <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" VerticalAlignment="Center" />
+                    <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" VerticalAlignment="Center"
+                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
                     <TextBlock Text="{Binding #Row.Task.Current.TargetBranch}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="220" />
                 </StackPanel>
             </Button>
@@ -36,15 +37,15 @@
         <StackPanel Grid.Column="1" Grid.RowSpan="2" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Right">
             <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.Tasks.RelatedIssues}">
-                    <icons:MaterialIcon Kind="LinkVariant" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" />
+                    <icons:MaterialIcon Kind="LinkVariant" Width="14" Height="14" Foreground="{DynamicResource IconCategoryGitBrush}" />
                     <TextBlock Text="{Binding #Row.Task.Current.Sources.Count}" Classes="muted" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.Tasks.Dependencies}">
-                    <icons:MaterialIcon Kind="SourceMerge" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" />
+                    <icons:MaterialIcon Kind="SourceMerge" Width="14" Height="14" Foreground="{DynamicResource IconCategoryGitBrush}" />
                     <TextBlock Text="{Binding #Row.Task.Current.Prerequisites.Count}" Classes="muted" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="3" ToolTip.Tip="{DynamicResource Loc.Tasks.DownstreamTasks}">
-                    <icons:MaterialIcon Kind="ArrowRightCircleOutline" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" />
+                    <icons:MaterialIcon Kind="ArrowRightCircleOutline" Width="14" Height="14" Foreground="{DynamicResource IconCategoryCodeBrush}" />
                     <TextBlock x:Name="TaskDownstreamNumber" Classes="muted" VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource Loc.Tasks.DownstreamTasks}">
                         <TextBlock.Text>
                             <MultiBinding Converter="{StaticResource TaskDownstreamCount}">

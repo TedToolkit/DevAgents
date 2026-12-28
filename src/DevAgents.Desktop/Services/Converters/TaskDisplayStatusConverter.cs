@@ -41,6 +41,10 @@ internal sealed class TaskDisplayStatusConverter : IValueConverter
                 => MaterialIconKind.ClipboardCheckOutline,
             "PrimaryIcon" => TaskStatusPresentation.PrimaryAction(value) == TaskControlAction.Start
                 ? MaterialIconKind.Play : MaterialIconKind.Pause,
+            "PrimaryIconBrush" when TaskStatusPresentation.IsValidationPrimary(value)
+                => ThemeBrushes.IconCategoryAi,
+            "PrimaryIconBrush" => TaskStatusPresentation.PrimaryAction(value) == TaskControlAction.Start
+                ? ThemeBrushes.IconCategoryExecution : ThemeBrushes.IconCategoryWorkspace,
             "Icon" => TaskStatusPresentation.Icon(state),
             "Brush" => TaskStatusPresentation.Brush(state),
             "Text" => TaskStatusPresentation.Text(state),

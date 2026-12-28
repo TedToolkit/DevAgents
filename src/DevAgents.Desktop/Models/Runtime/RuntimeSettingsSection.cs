@@ -11,11 +11,13 @@ internal enum RuntimeSettingsSection
 {
     General = 0,
 
-    Shortcuts = 1,
+    Appearance = 1,
 
-    Ai = 2,
+    Shortcuts = 2,
 
-    Agents = 3,
+    Ai = 3,
 
-    Connections = 4,
+    Agents = 4,
+
+    Connections = 5,
 }

@@ -153,7 +153,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             var icon = new MaterialIcon()
             {
                 Kind = spec.Icon,
-                Foreground = spec.IsHarness ? ThemeBrushes.StatusSuccess : ThemeBrushes.StatusInfo,
+                Foreground = spec.IconBrush,
                 Width = 15,
                 Height = 15,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -243,7 +243,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
         var focus = active ?? WorkflowGuideNodeId.Validation;
         var spec = DescribeNode(_selectedProfile, focus);
         InspectedStageIcon.Kind = spec.Icon;
-        InspectedStageIcon.Foreground = spec.IsHarness ? ThemeBrushes.StatusSuccess : ThemeBrushes.StatusInfo;
+        InspectedStageIcon.Foreground = spec.IconBrush;
         InspectedStageTitle.Text = spec.Title;
         InspectedStageActor.Text = spec.ActorBadge;
         InspectedStageDescription.Text = spec.Description;
@@ -268,7 +268,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             WorkflowGuideNodeId.Validation => new(
                 Localization.Tasks.StageValidation,
                 MaterialIconKind.ClipboardCheckOutline,
-                false,
+                ThemeBrushes.IconCategoryAi,
                 Localization.Tasks.WorkflowActorHarnessOrValidation,
                 Localization.Tasks.WorkflowActorHarnessOrValidationFull,
                 Localization.Tasks.StageDescValidation,
@@ -276,7 +276,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             WorkflowGuideNodeId.Planning => new(
                 Localization.Tasks.WorkflowNodePlanning,
                 MaterialIconKind.FormatListChecks,
-                false,
+                ThemeBrushes.IconCategoryAi,
                 Localization.Tasks.WorkflowActorPlanner,
                 Localization.Tasks.WorkflowActorPlannerFull,
                 Localization.Tasks.StageDescPlanning,
@@ -286,7 +286,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             WorkflowGuideNodeId.AcceptanceTest => new(
                 Localization.Tasks.WorkflowNodeAcceptanceTest,
                 MaterialIconKind.FlaskOutline,
-                false,
+                ThemeBrushes.IconCategoryDanger,
                 Localization.Tasks.WorkflowActorDeveloperConditional,
                 Localization.Tasks.WorkflowActorDeveloperConditionalFull,
                 Localization.Tasks.WorkflowNodeDescAcceptanceTest,
@@ -294,7 +294,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             WorkflowGuideNodeId.SliceTest => new(
                 Localization.Tasks.WorkflowNodeSliceTest,
                 MaterialIconKind.FlaskOutline,
-                false,
+                ThemeBrushes.IconCategoryDanger,
                 Localization.Tasks.WorkflowActorDeveloper,
                 Localization.Tasks.WorkflowActorDeveloperTestsFull,
                 Localization.Tasks.StageDescTest,
@@ -302,7 +302,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             WorkflowGuideNodeId.SliceImplement => new(
                 Localization.Tasks.WorkflowNodeSliceImplement,
                 MaterialIconKind.CodeBraces,
-                false,
+                ThemeBrushes.IconCategoryExecution,
                 Localization.Tasks.WorkflowActorDeveloper,
                 Localization.Tasks.WorkflowActorDeveloperCodeFull,
                 Localization.Tasks.StageDescImplementation,
@@ -310,7 +310,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             WorkflowGuideNodeId.SliceRefactor => new(
                 Localization.Tasks.WorkflowNodeSliceRefactor,
                 MaterialIconKind.WrenchOutline,
-                false,
+                ThemeBrushes.IconCategoryCode,
                 Localization.Tasks.WorkflowActorDeveloperConditional,
                 Localization.Tasks.WorkflowActorDeveloperConditionalFull,
                 Localization.Tasks.StageDescRefactoring,
@@ -318,7 +318,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             WorkflowGuideNodeId.DocImplementation => new(
                 Localization.Tasks.WorkflowNodeDocImplement,
                 MaterialIconKind.FileDocumentEditOutline,
-                false,
+                ThemeBrushes.IconCategoryExecution,
                 Localization.Tasks.WorkflowActorDeveloper,
                 Localization.Tasks.WorkflowActorDeveloperDocFull,
                 Localization.Tasks.WorkflowNodeDescDocImplement,
@@ -326,7 +326,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             WorkflowGuideNodeId.Investigation => new(
                 Localization.Tasks.WorkflowNodeInvestigation,
                 MaterialIconKind.Telescope,
-                false,
+                ThemeBrushes.IconCategoryAi,
                 Localization.Tasks.WorkflowActorDeveloperReadOnly,
                 Localization.Tasks.WorkflowActorDeveloperReadOnlyFull,
                 Localization.Tasks.WorkflowNodeDescInvestigation,
@@ -334,7 +334,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             WorkflowGuideNodeId.Verification => new(
                 Localization.Tasks.WorkflowNodeVerification,
                 MaterialIconKind.ShieldCheckOutline,
-                true,
+                ThemeBrushes.IconCategoryExecution,
                 Localization.Tasks.WorkflowActorHarness,
                 Localization.Tasks.WorkflowActorHarnessFull,
                 Localization.Tasks.StageDescVerification,
@@ -347,7 +347,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
             WorkflowGuideNodeId.Review => new(
                 Localization.Tasks.WorkflowNodeReview,
                 MaterialIconKind.EyeCheckOutline,
-                false,
+                ThemeBrushes.IconCategoryGit,
                 profile == TaskWorkflowProfile.CodeTdd
                     ? Localization.Tasks.WorkflowActorReviewer
                     : Localization.Tasks.WorkflowActorReviewerOptional,
@@ -361,7 +361,7 @@ internal sealed partial class TaskWorkflowDiagramView : UserControl
     private sealed record NodeSpec(
         string Title,
         MaterialIconKind Icon,
-        bool IsHarness,
+        IBrush IconBrush,
         string ShortActor,
         string ActorBadge,
         string Description,

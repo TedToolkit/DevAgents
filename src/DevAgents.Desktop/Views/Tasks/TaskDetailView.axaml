@@ -265,7 +265,8 @@
                                                                         Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}"
                                                                         CommandParameter="{Binding Issue}" ToolTip.Tip="{Binding Issue.Title}">
                                                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                                                        <icons:MaterialIcon Kind="LinkVariant" Width="14" Height="14" />
+                                                                        <icons:MaterialIcon Kind="LinkVariant" Width="14" Height="14"
+                                                                                            Foreground="{DynamicResource IconCategoryGitBrush}" />
                                                                         <TextBlock Text="{Binding Issue.Reference}" FontWeight="SemiBold" FontSize="12" />
                                                                     </StackPanel>
                                                                 </Button>
@@ -351,7 +352,8 @@
                                                     Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskPrerequisiteCommand}"
                                                     CommandParameter="{Binding Prerequisite}">
                                                     <WrapPanel ItemSpacing="7">
-                                                        <icons:MaterialIcon Kind="SourceMerge" Width="15" Height="15" />
+                                                        <icons:MaterialIcon Kind="SourceMerge" Width="15" Height="15"
+                                                                            Foreground="{DynamicResource IconCategoryGitBrush}" />
                                                         <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" />
                                                         <TextBlock Text="{Binding Task.Current.Title}" TextWrapping="Wrap" />
                                                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
@@ -423,7 +425,8 @@
                                                     Command="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}"
                                                     CommandParameter="{Binding .}">
                                                 <WrapPanel ItemSpacing="7">
-                                                    <icons:MaterialIcon Kind="LinkVariant" Width="15" Height="15" />
+                                                    <icons:MaterialIcon Kind="LinkVariant" Width="15" Height="15"
+                                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
                                                     <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" />
                                                     <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
                                                 </WrapPanel>

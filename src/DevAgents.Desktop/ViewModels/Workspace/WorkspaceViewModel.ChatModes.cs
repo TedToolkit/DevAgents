@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia.Media;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -358,7 +360,8 @@ internal sealed partial class WorkspaceViewModel
             LocalizeChatModeDescription(definition.Id),
             LocalizeChatModePlaceholder(definition.Id),
             IconForChatMode(definition.Id),
-            isSelected);
+            isSelected,
+            BrushForChatMode(definition.Id));
     }
 
     private static string LocalizeChatModeLabel(ChatModeId mode)
@@ -434,6 +437,17 @@ internal sealed partial class WorkspaceViewModel
             ChatModeId.AuditSetup => MaterialIconKind.ShieldCheckOutline,
             ChatModeId.AuditSettings => MaterialIconKind.TuneVariant,
             _ => MaterialIconKind.MessageTextOutline,
+        };
+    }
+
+    private static SolidColorBrush BrushForChatMode(ChatModeId mode)
+    {
+        return mode switch
+        {
+            ChatModeId.ExplainBlockers => Services.ThemeBrushes.IconCategoryDanger,
+            ChatModeId.AuditSetup or ChatModeId.AuditSettings => Services.ThemeBrushes.IconCategoryExecution,
+            ChatModeId.RecentDigest or ChatModeId.FollowUpIssue => Services.ThemeBrushes.IconCategoryGit,
+            _ => Services.ThemeBrushes.IconCategoryAi,
         };
     }
 
