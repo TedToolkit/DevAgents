@@ -144,6 +144,7 @@
     "PreviousImage": "Vorige afbeelding",
     "NextImage": "Volgende afbeelding",
     "DrawRegion": "Markeren",
+    "ZoomHint": "Scroll om te zoomen · Sleep met de middelste muisknop om te verschuiven · Klik op het percentage om passend te maken",
     "DrawRegionHint": "Sleep over de afbeelding om een gebied te markeren",
     "RegionPlaceholder": "Wat moet hier veranderen?",
     "RemoveImage": "Afbeelding verwijderen",

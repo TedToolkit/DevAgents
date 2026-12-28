@@ -32,6 +32,9 @@ internal sealed partial class WorkspaceViewModel
     private Action? _cancelDictation;
 
     [ObservableProperty]
+    public partial bool IsDictatingPrompt { get; private set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     public partial bool IsDictating { get; private set; }
 
@@ -127,13 +130,81 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
-    private async Task StartDictationAsync(ChatImageAnnotation? note)
+    private async Task StartDictationAsync()
     {
         if (!CanTypeChatInput || IsDictating)
         {
             return;
         }
 
+        IsDictatingPrompt = true;
+        try
+        {
+            await RecordSpeechAsync(text => Prompt = AppendSpeech(Prompt, text), message => ChatDiagnostic = message).ConfigureAwait(true);
+        }
+        finally
+        {
+            IsDictatingPrompt = false;
+        }
+    }
+
+    internal Task DictateAnnotationAsync(object target, Action<string> report)
+    {
+        if (IsDictating)
+        {
+            return Task.CompletedTask;
+        }
+
+        var scope = ChatScope;
+        var issue = Browser.DetailIssue?.Id;
+        bool CanEditTarget()
+        {
+            if (target is ChatImageAnnotation note)
+            {
+                return CanTypeChatInput && ChatImages.Any(image => image.Annotations.Contains(note));
+            }
+
+            return Browser.IsIssueDetailOpen && Browser.CanEditIssueAnnotations && ChatScope == scope && Browser.DetailIssue?.Id == issue
+                && (target is IssueAnnotationCommentViewModel comment
+                    ? Browser.IssueAnnotationComments.Contains(comment)
+                    : ReferenceEquals(target, Browser) && Browser.HasGeneralIssueAnnotation);
+        }
+
+        void Append(string text)
+        {
+            // Recognition may finish after navigation, deletion or a change of selection.
+            if (!CanEditTarget())
+            {
+                return;
+            }
+
+            switch (target)
+            {
+                case ChatImageAnnotation note:
+                    note.Text = AppendSpeech(note.Text, text);
+                    break;
+
+                case IssueAnnotationCommentViewModel comment:
+                    comment.Markdown = AppendSpeech(comment.Markdown, text);
+                    break;
+
+                default:
+                    Browser.IssueAnnotationDraft = AppendSpeech(Browser.IssueAnnotationDraft, text);
+                    break;
+            }
+        }
+
+        return CanEditTarget() ? RecordSpeechAsync(Append, report) : Task.CompletedTask;
+    }
+
+    private static string AppendSpeech(string original, string text)
+    {
+        var separator = original.Length == 0 || char.IsWhiteSpace(original[^1]) ? "" : " ";
+        return original + separator + text.Trim();
+    }
+
+    private async Task RecordSpeechAsync(Action<string> append, Action<string> report)
+    {
         using var cancellation = new CancellationTokenSource();
         _cancelDictation = cancellation.Cancel;
         _stopDictation = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -151,7 +222,7 @@ internal sealed partial class WorkspaceViewModel
         };
         timer.Start();
         IsDictating = true;
-        ChatDiagnostic = "";
+        report("");
         try
         {
             if (_dictation is null)
@@ -163,21 +234,11 @@ internal sealed partial class WorkspaceViewModel
             cancellation.Token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(result))
             {
-                ChatDiagnostic = Localization.Chat.NoSpeech;
+                report(Localization.Chat.NoSpeech);
                 return;
             }
 
-            var original = note?.Text ?? Prompt;
-            var separator = original.Length == 0 || char.IsWhiteSpace(original[^1]) ? "" : " ";
-            var transcript = original + separator + result.Trim();
-            if (note is null)
-            {
-                Prompt = transcript;
-            }
-            else
-            {
-                note.Text = transcript;
-            }
+            append(result);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -187,7 +248,7 @@ internal sealed partial class WorkspaceViewModel
         {
             if (!cancellation.IsCancellationRequested)
             {
-                ChatDiagnostic = Localization.Chat.DictationFailed;
+                report(Localization.Chat.DictationFailed);
             }
         }
         finally

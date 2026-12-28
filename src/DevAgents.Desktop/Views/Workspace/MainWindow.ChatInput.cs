@@ -295,7 +295,10 @@ internal sealed partial class MainWindow
         try
         {
             var size = item.OriginalSize;
-            var width = Math.Clamp((int)(1600d * size.Width / Math.Max(size.Width, size.Height)), 1, size.Width);
+
+            // Keep screenshot detail for zooming, with a bounded preview for very large images.
+            var scale = Math.Min(8192d / Math.Max(size.Width, size.Height), Math.Sqrt(24000000d / size.Width / size.Height));
+            var width = Math.Clamp((int)(scale * size.Width), 1, size.Width);
             ChatImageDetail.Source = CreatePreview(item.Image, width);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -309,6 +312,7 @@ internal sealed partial class MainWindow
         }
 
         previous?.Dispose();
+        ResetImageView();
         _previewedChatImage = item;
         ResetChatAnnotation();
         UpdateChatImageNavigation();
@@ -360,6 +364,7 @@ internal sealed partial class MainWindow
         }
 
         ChatImageViewer.IsVisible = false;
+        ResetImageView();
         _previewedChatImage = null;
         ResetChatAnnotation();
         var bitmap = ChatImageDetail.Source as Bitmap;

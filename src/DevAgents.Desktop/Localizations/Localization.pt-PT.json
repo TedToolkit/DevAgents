@@ -144,6 +144,7 @@
     "PreviousImage": "Imagem anterior",
     "NextImage": "Imagem seguinte",
     "DrawRegion": "Marcar área",
+    "ZoomHint": "Roda para ampliar · Arraste com o botão do meio para mover · Clique na percentagem para ajustar",
     "DrawRegionHint": "Arraste na imagem para marcar uma área",
     "RegionPlaceholder": "O que deve mudar aqui?",
     "RemoveImage": "Remover imagem",

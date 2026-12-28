@@ -325,7 +325,7 @@ internal sealed class IssueDesktopTests
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                fixture.Service, appearance, tasks, managedIssues: issues);
+                fixture.Service, appearance, tasks, managedIssues: issues, dictation: new ChatImageAnnotationTests.NoteSpeech());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -581,6 +581,27 @@ internal sealed class IssueDesktopTests
                 var removeComment = annotationPane.GetVisualDescendants().OfType<Button>()
                     .Single(item => item.Name == "RemoveIssueAnnotationButton");
                 await Assert.That(removeComment.Classes.Contains("annotationRemove")).IsTrue();
+                var actions = annotationPane.GetVisualDescendants().OfType<AnnotationActions>()
+                    .Single(control => control.DataContext == commentItem);
+                await Assert.That(actions.IsEffectivelyVisible).IsTrue();
+                var card = actions.GetVisualAncestors().OfType<Border>().First(border => border.Classes.Contains("annotationCard"));
+                await Assert.That(card.Classes.Contains("selected")).IsTrue();
+                await Assert.That(commentItem.Number).IsEqualTo(1);
+                var microphone = actions.FindControl<Button>("DictateNoteButton")!;
+                var micPoint = microphone.TranslatePoint(new Rect(microphone.Bounds.Size).Center, window)!.Value;
+                var prompt = model.Prompt;
+                window.MouseDown(micPoint, MouseButton.Left);
+                window.MouseUp(micPoint, MouseButton.Left);
+                window.MouseMove(new Point(1, 1));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(commentItem.Markdown).IsEqualTo("this button");
+                await Assert.That(model.Prompt).IsEqualTo(prompt);
+                actions.FindControl<Button>("FinishNoteButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(commentItem.IsSelected).IsFalse();
+                await Assert.That(actions.IsVisible).IsFalse();
+                commentEditor.Focus();
+                await Assert.That(commentItem.IsSelected).IsTrue();
                 commentEditor.Text = "Clarify the selected requirement.";
                 var secondOffset = highlights.CaptureOffset("existing behavior", null, null);
                 var second = model.Browser.AddIssueAnnotationComment("existing behavior", secondOffset)!;

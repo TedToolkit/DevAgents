@@ -290,6 +290,14 @@ internal sealed partial class IssueAnnotationsViewModel : ObservableObject, IDis
         IssueAnnotationDraft = "";
     }
 
+    partial void OnIssueAnnotationCommentsChanged(IReadOnlyList<IssueAnnotationCommentViewModel> value)
+    {
+        for (var index = 0; index < value.Count; index++)
+        {
+            value[index].Number = index + 1;
+        }
+    }
+
     partial void OnIssueAnnotationDraftChanged(string value)
     {
         ScheduleAnnotationSave();

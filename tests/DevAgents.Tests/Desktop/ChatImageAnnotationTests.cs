@@ -77,6 +77,7 @@ internal sealed class ChatImageAnnotationTests
                 var preview = strip.GetVisualDescendants().OfType<Button>().Last(button => button.Classes.Contains("breadcrumb"));
                 Click(preview);
                 var viewer = window.FindControl<Grid>("ChatImageViewer")!;
+                await VerifyZoomAndPanAsync(window, model.ChatImages[1]).ConfigureAwait(true);
                 Click(window.FindControl<Button>("DrawChatRegionButton")!);
                 Press(window, PhysicalKey.Escape);
                 await Assert.That(viewer.IsVisible).IsTrue();
@@ -103,6 +104,7 @@ internal sealed class ChatImageAnnotationTests
                 var center = microphone.TranslatePoint(new Point(microphone.Bounds.Width / 2, microphone.Bounds.Height / 2), window)!.Value;
                 window.MouseDown(center, MouseButton.Left);
                 window.MouseUp(center, MouseButton.Left);
+                window.MouseMove(new Point(1, 1));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(note.Text).IsEqualTo("Move this button");
                 await VerifyRegionEditingAsync(window, layer, note).ConfigureAwait(true);
@@ -181,6 +183,51 @@ internal sealed class ChatImageAnnotationTests
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static async Task VerifyZoomAndPanAsync(MainWindow window, ChatImageItem item)
+    {
+        var surface = window.FindControl<Grid>("ChatImageSurface")!;
+        var fit = surface.Bounds;
+        var anchor = surface.TranslatePoint(new Point(fit.Width * 0.4, fit.Height / 2), window)!.Value;
+        window.MouseWheel(anchor, new Vector(0, 5), RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        var zoomed = surface.Bounds;
+        await Assert.That(zoomed.Width > fit.Width * 2).IsTrue();
+        var local = window.TranslatePoint(anchor, surface)!.Value;
+        await Assert.That(Math.Abs((local.X / zoomed.Width) - 0.4)).IsLessThan(0.002);
+        Click(window.FindControl<Button>("DrawChatRegionButton")!);
+        await Assert.That(surface.Bounds).IsEqualTo(zoomed);
+        var end = new Point(anchor.X + 40, anchor.Y - 25);
+        window.MouseDown(anchor, MouseButton.Middle);
+        window.MouseMove(end, RawInputModifiers.MiddleMouseButton);
+        window.MouseUp(end, MouseButton.Middle);
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(surface.Bounds.X - zoomed.X).IsEqualTo(40d);
+        await Assert.That(surface.Bounds.Y - zoomed.Y).IsEqualTo(-25d);
+        await Assert.That(item.Annotations.Count).IsEqualTo(0);
+        var corner = surface.TranslatePoint(new Point(zoomed.Width * 0.45, zoomed.Height * 0.6), window)!.Value;
+        window.MouseDown(end, MouseButton.Left);
+        window.MouseMove(corner, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(corner, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        var note = item.Annotations.Single();
+        await Assert.That(Math.Abs(note.Bounds.X - 768)).IsLessThan(3);
+        await Assert.That(Math.Abs(note.Bounds.Y - 540)).IsLessThan(3);
+        await Assert.That(Math.Abs(note.Bounds.Right - 864)).IsLessThan(3);
+        await Assert.That(Math.Abs(note.Bounds.Bottom - 648)).IsLessThan(3);
+        await Assert.That(note.IsSelected).IsTrue();
+        var original = note.Bounds;
+        Click(window.FindControl<Button>("FitChatImageButton")!);
+        var blank = surface.TranslatePoint(new Point(10, 10), window)!.Value;
+        window.MouseDown(blank, MouseButton.Left);
+        window.MouseUp(blank, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(note.IsSelected).IsFalse();
+        await Assert.That(note.Bounds).IsEqualTo(original);
+        await Assert.That(surface.IsEffectivelyVisible).IsTrue();
+        Click(window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "DeleteChatNoteButton"));
+        await Assert.That(surface.Bounds).IsEqualTo(fit);
     }
 
     private static async Task VerifyRegionEditingAsync(MainWindow window, Canvas layer, ChatImageAnnotation note)
@@ -335,7 +382,7 @@ internal sealed class ChatImageAnnotationTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private sealed class NoteSpeech : IChatDictationService
+    internal sealed class NoteSpeech : IChatDictationService
     {
         public Task<string> DictateAsync(Task stop, IProgress<int> audioLevel, CancellationToken cancellationToken)
         {

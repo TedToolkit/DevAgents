@@ -197,6 +197,7 @@
         </Style>
 
         <Style Selector="Border.annotationCard">
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="6" />
@@ -266,8 +267,8 @@
         <Style Selector="Border.chatRegionIndex.selected TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextSelectionForegroundBrush}" />
         </Style>
-        <Style Selector="Border.annotationCard.chatNote">
-            <Setter Property="Background" Value="Transparent" />
+        <Style Selector="Border.annotationCard.selected Border.annotationQuote">
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
         </Style>
         <Style Selector="Border.annotationQuote">
             <Setter Property="BorderBrush" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
@@ -275,6 +276,7 @@
             <Setter Property="Padding" Value="8,2" />
         </Style>
         <Style Selector="TextBox.annotationEditor">
+            <Setter Property="MaxHeight" Value="160" />
             <Setter Property="AcceptsReturn" Value="True" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="MinHeight" Value="62" />

@@ -94,9 +94,26 @@ internal sealed class IssueAnnotationHighlightLayer : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        foreach (var marker in _highlights)
+        foreach (var marker in _highlights.Where(marker => !marker.Annotation.IsSelected))
         {
             context.DrawRectangle(ThemeBrushes.AnnotationHighlight, null, marker.Bounds, 2, 2);
+        }
+
+        if (!this.TryFindResource("TextSelectionBrush", ActualThemeVariant, out var selection) || selection is not IBrush fill
+            || !this.TryFindResource("LinkBrush", ActualThemeVariant, out var link) || link is not IBrush stroke)
+        {
+            return;
+        }
+
+        var outline = new Pen(stroke);
+        foreach (var marker in _highlights.Where(marker => marker.Annotation.IsSelected))
+        {
+            using (context.PushOpacity(0.22))
+            {
+                context.DrawRectangle(fill, null, marker.Bounds, 2, 2);
+            }
+
+            context.DrawRectangle(null, outline, marker.Bounds, 2, 2);
         }
     }
 

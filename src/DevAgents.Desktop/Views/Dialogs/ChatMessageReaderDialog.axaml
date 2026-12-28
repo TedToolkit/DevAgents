@@ -88,7 +88,7 @@
                                 ToolTip.Tip="{DynamicResource Loc.Chat.CollapseInput}"
                                 AutomationProperties.Name="{DynamicResource Loc.Chat.CollapseInput}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="Esc" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                                <TextBlock Text="Esc" Foreground="{DynamicResource TextDangerBrush}" FontSize="12" VerticalAlignment="Center" />
                                 <icons:MaterialIcon Kind="FullscreenExit" Width="19" Height="19" />
                             </StackPanel>
                         </Button>

@@ -144,6 +144,7 @@
     "PreviousImage": "Previous image",
     "NextImage": "Next image",
     "DrawRegion": "Mark area",
+    "ZoomHint": "Scroll to zoom · Drag with the middle mouse button to pan · Click the percentage to fit",
     "DrawRegionHint": "Drag over the image to mark an area",
     "RegionPlaceholder": "What should change here?",
     "RemoveImage": "Remove image",

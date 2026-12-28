@@ -317,6 +317,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.PreviousImage"] = Localization.Chat.PreviousImage,
             ["Loc.Chat.NextImage"] = Localization.Chat.NextImage,
             ["Loc.Chat.DrawRegion"] = Localization.Chat.DrawRegion,
+            ["Loc.Chat.ZoomHint"] = Localization.Chat.ZoomHint,
             ["Loc.Chat.DrawRegionHint"] = Localization.Chat.DrawRegionHint,
             ["Loc.Chat.RegionPlaceholder"] = Localization.Chat.RegionPlaceholder,
             ["Loc.Chat.RemoveImage"] = Localization.Chat.RemoveImage,

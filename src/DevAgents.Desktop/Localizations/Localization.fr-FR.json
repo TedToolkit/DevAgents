@@ -144,6 +144,7 @@
     "PreviousImage": "Image précédente",
     "NextImage": "Image suivante",
     "DrawRegion": "Encadrer",
+    "ZoomHint": "Molette pour zoomer · Glisser avec le bouton central pour déplacer · Cliquer sur le pourcentage pour ajuster",
     "DrawRegionHint": "Faites glisser sur l’image pour encadrer une zone",
     "RegionPlaceholder": "Que faut-il modifier ici ?",
     "RemoveImage": "Retirer l’image",

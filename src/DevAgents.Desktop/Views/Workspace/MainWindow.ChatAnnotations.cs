@@ -16,7 +16,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Desktop.Models;
-using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
 
@@ -30,12 +29,6 @@ internal sealed partial class MainWindow
 
     private IPointer? _regionPointer;
 
-    private void ChatViewportResized(object? sender, SizeChangedEventArgs args)
-    {
-        ResetRegionDrag();
-        LayoutChatRegions();
-    }
-
     private void LayoutChatRegions()
     {
         var view = ChatImageViewport.Bounds.Size;
@@ -46,9 +39,11 @@ internal sealed partial class MainWindow
         }
 
         var size = item.OriginalSize;
-        var scale = Math.Min(view.Width / size.Width, view.Height / size.Height);
+        var scale = _chatZoom * Math.Min(view.Width / size.Width, view.Height / size.Height);
         ChatImageSurface.Width = size.Width * scale;
         ChatImageSurface.Height = size.Height * scale;
+        PositionChatImage(_imageOrigin);
+        ChatZoomLevel.Text = _chatZoom.ToString("P0", CultureInfo.CurrentCulture);
 
         // Draw smaller regions last so nested rectangles remain clickable.
         var badges = new List<Rect>();
@@ -231,6 +226,7 @@ internal sealed partial class MainWindow
         }
 
         args.Handled = true;
+        RevealChatRegion(note);
         EditChatNote(note);
     }
 
@@ -347,11 +343,6 @@ internal sealed partial class MainWindow
                 _selectedChatNote.IsSelected = false;
             }
 
-            if (DataContext is WorkspaceViewModel { IsDictating: true, } model)
-            {
-                model.StopDictationCommand.Execute(null);
-            }
-
             _selectedChatNote = note;
             if (note is not null)
             {
@@ -364,11 +355,12 @@ internal sealed partial class MainWindow
 
     private void ChatNoteFocused(object? sender, RoutedEventArgs args)
     {
-        if (sender is not TextBox { DataContext: ChatImageAnnotation note, })
+        if (sender is not TextBox { DataContext: ChatImageAnnotation { IsSelected: false, } note, })
         {
             return;
         }
 
+        RevealChatRegion(note);
         SelectChatNote(note);
     }
 
@@ -379,6 +371,7 @@ internal sealed partial class MainWindow
             return;
         }
 
+        RevealChatRegion(note);
         EditChatNote(note);
     }
 
@@ -393,7 +386,9 @@ internal sealed partial class MainWindow
         var next = ReferenceEquals(sender, NextChatNoteButton);
         var start = next ? -1 : 0;
         var index = _selectedChatNote is null ? start : notes.IndexOf(_selectedChatNote);
-        EditChatNote(notes[(index + (next ? 1 : -1) + notes.Count) % notes.Count]);
+        var note = notes[(index + (next ? 1 : -1) + notes.Count) % notes.Count];
+        RevealChatRegion(note);
+        EditChatNote(note);
     }
 
     private void RemoveChatNote(object? sender, RoutedEventArgs args)
@@ -421,13 +416,25 @@ internal sealed partial class MainWindow
 
     private void ChatImageTapped(object? sender, TappedEventArgs args)
     {
-        if (_selectedChatNote is not null)
+        args.Handled = true;
+        if (_chatZoom > 1 || _previewedChatImage is { Annotations.Count: > 0, })
         {
             FinishChatAnnotation(sender, args);
             return;
         }
 
         CloseChatImage();
+    }
+
+    private void ChatBackgroundTapped(object? sender, TappedEventArgs args)
+    {
+        if (_selectedChatNote is null || !AnnotationActions.IsBackground(args.Source, ChatImageSurface))
+        {
+            return;
+        }
+
+        FinishChatAnnotation(sender, args);
+        args.Handled = true;
     }
 
     private void ResetChatAnnotation()

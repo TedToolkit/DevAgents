@@ -144,6 +144,7 @@
     "PreviousImage": "Vorheriges Bild",
     "NextImage": "Nächstes Bild",
     "DrawRegion": "Bereich markieren",
+    "ZoomHint": "Mausrad zum Zoomen · Mit mittlerer Maustaste verschieben · Zum Einpassen auf Prozentwert klicken",
     "DrawRegionHint": "Auf dem Bild ziehen, um einen Bereich zu markieren",
     "RegionPlaceholder": "Was soll sich hier ändern?",
     "RemoveImage": "Bild entfernen",

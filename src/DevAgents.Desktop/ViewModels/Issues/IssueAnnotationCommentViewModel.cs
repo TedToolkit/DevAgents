@@ -22,6 +22,9 @@ internal sealed partial class IssueAnnotationCommentViewModel : ObservableObject
         TextOffset = comment.TextOffset;
     }
 
+    [ObservableProperty]
+    public partial int Number { get; set; }
+
     public Guid Id { get; }
 
     public string SourceRevision { get; }
