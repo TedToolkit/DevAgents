@@ -70,8 +70,8 @@ flowchart LR
 - **No Nightly & no shared release-PR automation**: Scheduled Nightly pre-releases and the shared `TedToolkit/TedToolkit` release-PR action are retired.
 - **Release flow**:
   1. Complete and merge all required Issues for the active Milestone into `development`.
-  2. Trigger the Milestone release workflow for `vX.Y.Z`.
-  3. CI validates the Milestone and version, promotes `development` into `main` via **Merge Commit**, creates immutable tag `vX.Y.Z`, runs cross-platform verification and packaging across all 4 targets, generates release notes from the Milestone's closed Issues and PRs, publishes the GitHub Release, and closes the Milestone.
+  2. Trigger the **Release from Milestone** workflow (`.github/workflows/release.yml`) from GitHub Actions or via `gh workflow run release.yml -R TedToolkit/DevAgents -f milestone=vX.Y.Z`.
+  3. CI validates the Milestone and version, runs verification and packaging across the maintained CI targets (see [Development verification](verification.md#github-releases)), promotes `development` into `main` via **Merge Commit**, creates immutable tag `vX.Y.Z`, generates release notes from the Milestone's closed Issues, publishes the GitHub Release, and closes the Milestone only after publication succeeds.
 
 ## Recommended Repository Rulesets
 

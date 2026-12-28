@@ -2,6 +2,7 @@
 $ErrorActionPreference = 'Stop'
 
 $revision = '1111111111111111111111111111111111111111'
+$otherRevision = '2222222222222222222222222222222222222222'
 $scriptUnderTest = Join-Path $PSScriptRoot 'resolve-release-version.ps1'
 
 function git {
@@ -13,27 +14,49 @@ function git {
 
 function gh {
     $global:LASTEXITCODE = $ApiExitCode
-    $Response
+    if ($args[0] -eq 'api' -and $args[3] -like '*/milestones*') {
+        if ($MilestoneApiExitCode -ne 0) {
+            $global:LASTEXITCODE = $MilestoneApiExitCode
+        }
+        return $MilestonesResponse
+    }
+    if ($args[0] -eq 'api' -and $args[3] -like '*/releases*') {
+        if ($ReleaseApiExitCode -ne 0) {
+            $global:LASTEXITCODE = $ReleaseApiExitCode
+        }
+        return $ReleasesResponse
+    }
+    throw "Unexpected gh arguments: $args"
 }
 
 function Assert-Version {
     param(
-        [string] $Response = '[[]]',
-        [string[]] $RevisionTags = @(),
-        [string[]] $AllTags = @(),
+        [Parameter(Mandatory)]
+        [string] $Milestone,
+        [string] $Repository = '',
         [string] $TargetRevision = '',
         [switch] $ExistingOnly,
-        [switch] $Nightly,
-        [DateTime] $DateUtc = ([DateTime]::new(2026, 12, 26, 12, 0, 0, [DateTimeKind]::Utc)),
+        [switch] $AllowOpenIssues,
+        [switch] $AsJson,
+        [string] $MilestonesResponse = '[[]]',
+        [string] $ReleasesResponse = '[[]]',
+        [string[]] $RevisionTags = @(),
+        [string[]] $AllTags = @(),
         [int] $GitExitCode = 0,
         [int] $ApiExitCode = 0,
+        [int] $MilestoneApiExitCode = 0,
+        [int] $ReleaseApiExitCode = 0,
         [string] $Expected = '',
         [string] $Failure = ''
     )
-    $params = @{ Repository = 'test/devagents'; DateUtc = $DateUtc }
+
+    $params = @{ Milestone = $Milestone }
+    if ($Repository) { $params['Repository'] = $Repository }
     if ($TargetRevision) { $params['Revision'] = $TargetRevision }
     if ($ExistingOnly) { $params['ExistingOnly'] = $true }
-    if ($Nightly) { $params['Nightly'] = $true }
+    if ($AllowOpenIssues) { $params['AllowOpenIssues'] = $true }
+    if ($AsJson) { $params['AsJson'] = $true }
+
     try {
         $actual = @(& $scriptUnderTest @params)
     }
@@ -41,59 +64,61 @@ function Assert-Version {
         if ($Failure -and $_.Exception.Message.Contains($Failure)) { return }
         throw
     }
-    if ($Failure) { throw "Expected failure: $Failure" }
+
+    if ($Failure) { throw "Expected failure containing '$Failure', but succeeded with '$($actual -join ',')'." }
     if (($actual -join '') -cne $Expected -or $actual.Count -gt 1) {
-        throw "Expected version '$Expected', got '$($actual -join ',')'."
+        throw "Expected '$Expected', got '$($actual -join ',')'."
     }
 }
 
-$dec21 = [DateTime]::new(2026, 12, 21, 15, 0, 0, [DateTimeKind]::Utc)
-$dec22 = [DateTime]::new(2026, 12, 22, 0, 5, 0, [DateTimeKind]::Utc)
-$dec25 = [DateTime]::new(2026, 12, 25, 20, 0, 0, [DateTimeKind]::Utc)
-$dec26 = [DateTime]::new(2026, 12, 26, 12, 0, 0, [DateTimeKind]::Utc)
+$closedV010 = '{"number":1,"title":"v0.1.0","state":"closed","open_issues":0}'
+$openV010 = '{"number":1,"title":"v0.1.0","state":"open","open_issues":2}'
+$closedV020Rc1 = '{"number":2,"title":"v0.2.0-rc.1","state":"closed","open_issues":0}'
+$draftV010 = '{"tag_name":"v0.1.0","draft":true,"prerelease":false,"target_commitish":"1111111111111111111111111111111111111111"}'
+$draftOtherV010 = '{"tag_name":"v0.1.0","draft":true,"prerelease":false,"target_commitish":"2222222222222222222222222222222222222222"}'
+$publishedV010 = '{"tag_name":"v0.1.0","draft":false,"prerelease":false,"target_commitish":"1111111111111111111111111111111111111111"}'
+$publishedOtherV010 = '{"tag_name":"v0.1.0","draft":false,"prerelease":false,"target_commitish":"2222222222222222222222222222222222222222"}'
 
-$published = '{"tag_name":"2026.12.21.40","draft":false,"target_commitish":"main"}'
-$other = '{"tag_name":"2026.12.22.0","draft":false,"target_commitish":"1111111111111111111111111111111111111111"}'
-$draft = '{"tag_name":"2026.12.22.1","draft":true,"target_commitish":"1111111111111111111111111111111111111111"}'
-$nightly = '{"tag_name":"2026.12.25.0-nightly","draft":false,"prerelease":true,"target_commitish":"1111111111111111111111111111111111111111"}'
-$nonDaily = '{"tag_name":"0.1.0","draft":false,"prerelease":false,"target_commitish":"1111111111111111111111111111111111111111"}'
+# Pure SemVer parsing without repository lookup
+Assert-Version -Milestone 'v0.1.0' -Expected '0.1.0'
+Assert-Version -Milestone '0.1.0' -Expected '0.1.0'
+Assert-Version -Milestone ' v0.2.0-rc.1 ' -Expected '0.2.0-rc.1'
+Assert-Version -Milestone 'v1.2.3-beta.10' -AsJson -Expected '{"version":"1.2.3-beta.10","tag":"v1.2.3-beta.10","milestoneNumber":null,"milestoneTitle":"v1.2.3-beta.10","prerelease":true}'
+Assert-Version -Milestone 'v0.1.0' -AsJson -Expected '{"version":"0.1.0","tag":"v0.1.0","milestoneNumber":null,"milestoneTitle":"v0.1.0","prerelease":false}'
 
-# Existing-only lookup
-Assert-Version -TargetRevision $revision -ExistingOnly
-Assert-Version -TargetRevision $revision -ExistingOnly -Response "[[$other],[$published]]" -RevisionTags '2026.12.21.40' -Expected '2026.12.21.40'
-Assert-Version -TargetRevision $revision -ExistingOnly -Response "[[$other],[$published]]"
-Assert-Version -TargetRevision $revision -ExistingOnly -Response "[[$draft]]" -Expected '2026.12.22.1'
-Assert-Version -TargetRevision $revision -ExistingOnly -Response "[[$nightly]]" -RevisionTags '2026.12.25.0-nightly' -Expected ''
-Assert-Version -TargetRevision $revision -ExistingOnly -Response "[[$draft]]" -AllTags '2026.12.22.1' -Failure 'targets a different revision'
-Assert-Version -TargetRevision $revision -ExistingOnly -Response "[[$other,$draft]]" -RevisionTags '2026.12.22.0' -Failure 'Multiple releases'
-Assert-Version -TargetRevision $revision -ExistingOnly -Response "[[$nonDaily]]" -RevisionTags '0.1.0' -Failure 'does not use the daily version convention'
+# Invalid SemVer milestones
+Assert-Version -Milestone '2026.12.21.40' -Failure 'does not use a valid SemVer'
+Assert-Version -Milestone 'v01.0.0' -Failure 'does not use a valid SemVer'
+Assert-Version -Milestone 'Backlog' -Failure 'does not use a valid SemVer'
+Assert-Version -Milestone 'v0.1.0+build1' -Failure 'does not use a valid SemVer'
 
-# Official lookup + daily allocation
-Assert-Version -TargetRevision $revision -Response "[[$published]]" -RevisionTags '2026.12.21.40' -DateUtc $dec26 -Expected '2026.12.21.40'
-Assert-Version -TargetRevision $revision -Response "[[$draft]]" -DateUtc $dec26 -Expected '2026.12.22.1'
-Assert-Version -TargetRevision $revision -DateUtc $dec26 -Expected '2026.12.26.0'
-Assert-Version -TargetRevision $revision -DateUtc $dec26 -Response '[[{"tag_name":"2026.12.26.0-nightly","draft":false,"prerelease":true,"target_commitish":"main"}]]' -AllTags '2026.12.26.0-nightly' -Expected '2026.12.26.0'
-Assert-Version -TargetRevision $revision -DateUtc $dec26 -Response '[[{"tag_name":"2026.12.26.1-nightly","draft":false,"prerelease":true,"target_commitish":"main"},{"tag_name":"2026.12.26.0","draft":false,"prerelease":false,"target_commitish":"main"}]]' -AllTags @('2026.12.26.0', '2026.12.26.1-nightly') -Expected '2026.12.26.1'
-Assert-Version -DateUtc $dec26 -Response '[[{"tag_name":"2026.12.26.1","draft":false,"prerelease":false}],[{"tag_name":"2026.12.26.0","draft":false,"prerelease":false}]]' -Expected '2026.12.26.2'
-Assert-Version -DateUtc $dec21 -Response "[[$published]]" -AllTags '2026.12.21.40' -Expected '2026.12.21.41'
-Assert-Version -DateUtc $dec22 -Response "[[$published]]" -AllTags '2026.12.21.40' -Expected '2026.12.22.0'
-Assert-Version -DateUtc $dec26 -Response '[[{"tag_name":"2026.12.26.0","draft":true,"prerelease":false}]]' -Expected '2026.12.26.1'
-Assert-Version -DateUtc $dec26 -AllTags '2026.12.26.2' -Expected '2026.12.26.3'
-Assert-Version -DateUtc $dec26 -Response '[[{"tag_name":"2026.12.26.0","draft":false,"prerelease":true}]]' -Expected '2026.12.26.0'
+# Repository milestone lookup and open-issue guard
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$closedV010]]" -Expected '0.1.0'
+Assert-Version -Milestone 'v0.2.0-rc.1' -Repository 'test/devagents' -TargetRevision $revision -AsJson -MilestonesResponse "[[$closedV020Rc1]]" -Expected '{"version":"0.2.0-rc.1","tag":"v0.2.0-rc.1","milestoneNumber":2,"milestoneTitle":"v0.2.0-rc.1","prerelease":true}'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$openV010]]" -Failure 'still has 2 open issue(s)'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -AllowOpenIssues -MilestonesResponse "[[$openV010]]" -Expected '0.1.0'
+Assert-Version -Milestone 'v0.9.0' -Repository 'test/devagents' -MilestonesResponse "[[$closedV010]]" -Failure "was not found in repository 'test/devagents'"
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -MilestonesResponse "[[$closedV010,$closedV010]]" -Failure 'Multiple milestones matched'
 
-# Nightly allocation
-Assert-Version -Nightly -DateUtc $dec25 -Expected '2026.12.25.0-nightly'
-Assert-Version -Nightly -DateUtc $dec25 -Response '[[{"tag_name":"2026.12.25.0-nightly"}]]' -Expected '2026.12.25.1-nightly'
-Assert-Version -Nightly -DateUtc $dec25 -Response '[[{"tag_name":"2026.12.25.0"}]]' -Expected '2026.12.25.1-nightly'
-Assert-Version -Nightly -DateUtc $dec25 -Response '[[{"tag_name":"2026.12.25.1-nightly"}]]' -AllTags '2026.12.25.3' -Expected '2026.12.25.4-nightly'
-Assert-Version -Nightly -DateUtc $dec25 -Response '[[{"tag_name":"2026.12.24.9-nightly"}]]' -AllTags '2026.12.24.10' -Expected '2026.12.25.0-nightly'
+# Same-revision retries vs conflicts
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$closedV010]]" -ReleasesResponse "[[$draftV010]]" -Expected '0.1.0'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$closedV010]]" -ReleasesResponse "[[$publishedV010]]" -RevisionTags 'v0.1.0' -AllTags 'v0.1.0' -Expected '0.1.0'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$closedV010]]" -AllTags 'v0.1.0' -Failure 'already exists on a different revision'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$closedV010]]" -ReleasesResponse "[[$draftOtherV010]]" -Failure 'targets a different revision'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$closedV010]]" -ReleasesResponse "[[$publishedOtherV010]]" -Failure 'already exists for a different revision'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$closedV010]]" -ReleasesResponse "[[$draftV010,$publishedV010]]" -Failure 'Multiple releases use the same tag'
 
-# Validation & error handling
-Assert-Version -ExistingOnly -Failure '-ExistingOnly requires -Revision'
-Assert-Version -Nightly -TargetRevision $revision -Failure '-Nightly cannot be combined'
-Assert-Version -GitExitCode 1 -Failure 'Could not inspect repository tags'
-Assert-Version -ApiExitCode 1 -Failure 'Could not read repository releases'
-Assert-Version -Response '[{"error":"unexpected"}]' -Failure 'Invalid paginated release response'
-Assert-Version -Response '[[{}]]' -Failure 'Invalid release record'
+# ExistingOnly mode
+Assert-Version -Milestone 'v0.1.0' -ExistingOnly -Failure '-ExistingOnly requires both -Revision and -Repository'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -ExistingOnly -MilestonesResponse "[[$closedV010]]" -Expected ''
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -ExistingOnly -MilestonesResponse "[[$closedV010]]" -ReleasesResponse "[[$draftV010]]" -Expected '0.1.0'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -ExistingOnly -MilestonesResponse "[[$closedV010]]" -RevisionTags 'v0.1.0' -AllTags 'v0.1.0' -Expected '0.1.0'
 
-Write-Host 'Release version resolution passed all 30 scenarios.'
+# Error handling
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -MilestoneApiExitCode 1 -Failure 'Could not read repository milestones'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -MilestonesResponse '[{"error":"unexpected"}]' -Failure 'Invalid paginated milestone response'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -MilestonesResponse "[[$closedV010]]" -GitExitCode 1 -Failure 'Could not inspect repository tags'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -MilestonesResponse "[[$closedV010]]" -ReleaseApiExitCode 1 -Failure 'Could not read repository releases'
+Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -MilestonesResponse "[[$closedV010]]" -ReleasesResponse '[[{}]]' -Failure 'Invalid release record'
+
+Write-Host 'Release version resolution passed all 27 scenarios.'
