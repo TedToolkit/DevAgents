@@ -384,6 +384,9 @@ internal sealed class ProviderTaskDeliveryPublisherTests
                     _ => Draft(7),
                 };
                 var bytes = Encoding.UTF8.GetBytes(json);
+
+                // Keep consecutive provider writes independent of loopback connection reuse.
+                response.KeepAlive = false;
                 response.ContentType = "application/json";
                 response.ContentLength64 = bytes.Length;
                 await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
