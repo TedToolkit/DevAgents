@@ -8,4 +8,7 @@
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record NativeRepository(long Id, long OwnerId, string FullName, string DefaultBranch, bool HasIssues,
-    string? Description = null, Uri? AvatarUrl = null);
+    string? Description = null, Uri? AvatarUrl = null)
+{
+    public bool? IsPrivate { get; init; }
+}

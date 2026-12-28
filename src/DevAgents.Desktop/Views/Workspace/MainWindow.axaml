@@ -914,8 +914,20 @@
                             </Grid>
                         </StackPanel>
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
+                        <Button IsVisible="{Binding ShowProjectReview}" Classes.primary="{Binding HasProjectPlan}"
+                                HorizontalAlignment="Stretch" Content="{Binding ProjectApprovalLabel}" Command="{Binding ConfirmProjectCommand}"
+                                services:DisabledTooltip.Reason="{Binding ProjectApprovalDisabledReason}"
+                                IsEnabled="{Binding CanConfirmProject}" />
                         <Border Classes="composer">
                         <StackPanel Spacing="5">
+                        <ContentControl Content="{Binding ProjectPlanner}" HorizontalContentAlignment="Stretch"
+                                        IsVisible="{Binding ShowProjectPlanner}" IsEnabled="{Binding CanEditProjectLocation}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate x:DataType="vm:ProjectPlannerViewModel">
+                                    <views:ProjectDestinationBar />
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
                         <Grid x:Name="AuditBranchSelectorBar"
                               IsVisible="{Binding ShowAuditBranchSelector}"
                               ColumnDefinitions="Auto,*"
