@@ -13,7 +13,7 @@ using Material.Icons;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed record TaskStatusChoice(TaskDisplayStatus Status, int Count) : IStatusSummaryChoice
+internal sealed record TaskStatusChoice(TaskDisplayStatus Status, int Count) : IStatusDiagramChoice<TaskDisplayStatus>
 {
     public object StatusKey
     {

@@ -5,13 +5,12 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Globalization;
-
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
@@ -42,14 +41,11 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
         ReviewExecutionStatus.Cancelled,
     ];
 
-    private readonly Dictionary<ReviewExecutionStatus, (Button Button, Border Badge, TextBlock Count)> _nodes = [];
-
-    private ReviewExecutionStatus? _pinnedStatus;
-
-    private ReviewExecutionStatus? _hoveredStatus;
+    private readonly StatusDiagramNodes<ReviewExecutionStatus> _nodes;
 
     public ReviewStatusDiagramView()
     {
+        _nodes = new(UpdateInspection);
         InitializeComponent();
         BuildNodes();
         UpdateInspection();
@@ -86,113 +82,43 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
         base.OnPropertyChanged(change);
         if (change.Property == CurrentStatusProperty)
         {
-            _pinnedStatus = null;
-            UpdateInspection();
+            _nodes.Pin(null);
         }
         else if (change.Property == StatusCountsProperty)
         {
-            UpdateCounts();
+            _nodes.UpdateCounts(StatusCounts);
         }
+    }
+
+    private static Button CreateButton(MaterialIcon icon, TextBlock label, Border badge)
+    {
+        var row = new StackPanel()
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Children = { icon, label, badge, },
+        };
+        return new()
+        {
+            Content = row,
+            Padding = new(10, 6),
+        };
     }
 
     private void BuildNodes()
     {
         foreach (var status in _statuses)
         {
-            var icon = new MaterialIcon()
-            {
-                Kind = ReviewStatusPresentation.Icon(status),
-                Foreground = ReviewStatusPresentation.Brush(status),
-                Width = 15,
-                Height = 15,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var label = new TextBlock()
-            {
-                Text = ReviewStatusPresentation.Text(status),
-                FontSize = 11.5,
-                FontWeight = Avalonia.Media.FontWeight.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var countText = new TextBlock()
-            {
-                FontSize = 10.5,
-                FontWeight = Avalonia.Media.FontWeight.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var badge = new Border()
-            {
-                IsVisible = false,
-                Padding = new(4, 1),
-                Child = countText,
-            };
-            badge.Classes.Add("metaBadge");
-
-            var row = new StackPanel()
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 6,
-                Children = { icon, label, badge, },
-            };
-            var button = new Button()
-            {
-                Content = row,
-                Padding = new(10, 6),
-                Tag = status,
-            };
-            button.Classes.Add("statusDiagramNode");
-            button.PointerEntered += (_, _) =>
-            {
-                _hoveredStatus = status;
-                UpdateInspection();
-            };
-            button.PointerExited += (_, _) =>
-            {
-                if (_hoveredStatus != status)
-                {
-                    return;
-                }
-
-                _hoveredStatus = null;
-                UpdateInspection();
-            };
-            button.Click += (_, _) =>
-            {
-                _pinnedStatus = _pinnedStatus == status ? null : status;
-                UpdateInspection();
-            };
-
-            StatusNodesPanel.Children.Add(button);
-            _nodes[status] = (button, badge, countText);
+            StatusNodesPanel.Children.Add(_nodes.Add(new ReviewStatusChoice(status, 0), CreateButton));
         }
 
-        UpdateCounts();
-    }
-
-    private void UpdateCounts()
-    {
-        var counts = StatusCounts?.ToDictionary(item => item.Status, item => item.Count);
-        foreach (var (status, (_, badge, countText)) in _nodes)
-        {
-            if (counts is not null && counts.TryGetValue(status, out var count) && count > 0)
-            {
-                countText.Text = count.ToString(CultureInfo.InvariantCulture);
-                badge.IsVisible = true;
-            }
-            else
-            {
-                badge.IsVisible = false;
-            }
-        }
+        _nodes.UpdateCounts(StatusCounts);
     }
 
     private void UpdateInspection()
     {
-        var focus = _hoveredStatus ?? _pinnedStatus ?? CurrentStatus;
-        foreach (var (status, (button, _, _)) in _nodes)
-        {
-            button.Classes.Set("active", status == focus);
-        }
+        var focus = _nodes.InspectedStatus ?? CurrentStatus;
+        _nodes.Highlight(focus);
 
         InspectedStatusIcon.Kind = ReviewStatusPresentation.Icon(focus);
         InspectedStatusIcon.Foreground = ReviewStatusPresentation.Brush(focus);

@@ -7,7 +7,6 @@
 
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
 
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
@@ -27,14 +26,11 @@ internal sealed partial class TaskStatusDiagramView : UserControl
 
     private static readonly TaskDisplayStatus[] _statuses = Enum.GetValues<TaskDisplayStatus>();
 
-    private readonly Dictionary<TaskDisplayStatus, (Button Button, Border Badge, TextBlock Count)> _nodes = [];
-
-    private TaskDisplayStatus? _pinnedStatus;
-
-    private TaskDisplayStatus? _hoveredStatus;
+    private readonly StatusDiagramNodes<TaskDisplayStatus> _nodes;
 
     public TaskStatusDiagramView()
     {
+        _nodes = new(UpdateInspection);
         InitializeComponent();
         BuildNodes();
         UpdateInspection();
@@ -70,14 +66,13 @@ internal sealed partial class TaskStatusDiagramView : UserControl
     {
         get
         {
-            return _hoveredStatus ?? _pinnedStatus ?? CurrentStatus;
+            return _nodes.InspectedStatus ?? CurrentStatus;
         }
     }
 
     internal void InspectStatus(TaskDisplayStatus? status)
     {
-        _pinnedStatus = status;
-        UpdateInspection();
+        _nodes.Pin(status);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -85,112 +80,46 @@ internal sealed partial class TaskStatusDiagramView : UserControl
         base.OnPropertyChanged(change);
         if (change.Property == CurrentStatusProperty)
         {
-            _pinnedStatus = null;
-            UpdateInspection();
+            _nodes.Pin(null);
         }
         else if (change.Property == StatusCountsProperty)
         {
-            UpdateCounts();
+            _nodes.UpdateCounts(StatusCounts);
         }
+    }
+
+    private static Button CreateButton(MaterialIcon icon, TextBlock label, Border badge)
+    {
+        label.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+        var row = new Grid()
+        {
+            ColumnDefinitions = new("Auto,*,Auto"),
+            ColumnSpacing = 5,
+            Children = { icon, label, badge, },
+        };
+        Grid.SetColumn(label, 1);
+        Grid.SetColumn(badge, 2);
+
+        return new()
+        {
+            Width = TaskStatusDiagramEdges.NODE_WIDTH,
+            Height = TaskStatusDiagramEdges.NODE_HEIGHT,
+            Content = row,
+        };
     }
 
     private void BuildNodes()
     {
         foreach (var status in _statuses)
         {
-            var icon = new MaterialIcon()
-            {
-                Kind = TaskStatusPresentation.Icon(status),
-                Foreground = TaskStatusPresentation.Brush(status),
-                Width = 15,
-                Height = 15,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var label = new TextBlock()
-            {
-                Text = TaskStatusPresentation.Text(status),
-                FontSize = 11.5,
-                FontWeight = Avalonia.Media.FontWeight.SemiBold,
-                TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var countText = new TextBlock()
-            {
-                FontSize = 10.5,
-                FontWeight = Avalonia.Media.FontWeight.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var badge = new Border()
-            {
-                IsVisible = false,
-                Padding = new(4, 1),
-                Child = countText,
-            };
-            badge.Classes.Add("metaBadge");
-
-            var row = new Grid()
-            {
-                ColumnDefinitions = new("Auto,*,Auto"),
-                ColumnSpacing = 5,
-                Children = { icon, label, badge, },
-            };
-            Grid.SetColumn(label, 1);
-            Grid.SetColumn(badge, 2);
-
-            var button = new Button()
-            {
-                Width = TaskStatusDiagramEdges.NODE_WIDTH,
-                Height = TaskStatusDiagramEdges.NODE_HEIGHT,
-                Content = row,
-                Tag = status,
-            };
-            button.Classes.Add("statusDiagramNode");
-            button.PointerEntered += (_, _) =>
-            {
-                _hoveredStatus = status;
-                UpdateInspection();
-            };
-            button.PointerExited += (_, _) =>
-            {
-                if (_hoveredStatus != status)
-                {
-                    return;
-                }
-
-                _hoveredStatus = null;
-                UpdateInspection();
-            };
-            button.Click += (_, _) =>
-            {
-                _pinnedStatus = _pinnedStatus == status ? null : status;
-                UpdateInspection();
-            };
-
+            var button = _nodes.Add(new TaskStatusChoice(status, 0), CreateButton);
             var position = TaskStatusDiagramEdges.PositionOf(status);
             Canvas.SetLeft(button, position.X);
             Canvas.SetTop(button, position.Y);
             NodeCanvas.Children.Add(button);
-            _nodes[status] = (button, badge, countText);
         }
 
-        UpdateCounts();
-    }
-
-    private void UpdateCounts()
-    {
-        var counts = StatusCounts?.ToDictionary(item => item.Status, item => item.Count);
-        foreach (var (status, (_, badge, countText)) in _nodes)
-        {
-            if (counts is not null && counts.TryGetValue(status, out var count) && count > 0)
-            {
-                countText.Text = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                badge.IsVisible = true;
-            }
-            else
-            {
-                badge.IsVisible = false;
-            }
-        }
+        _nodes.UpdateCounts(StatusCounts);
     }
 
     private void UpdateInspection()
@@ -198,11 +127,7 @@ internal sealed partial class TaskStatusDiagramView : UserControl
         var active = InspectedStatus;
         var reachable = active is { } selected ? TaskStatusDiagramEdges.OutgoingTargets(selected) : null;
         DiagramEdges.HighlightedStatus = active;
-        foreach (var (status, (button, _, _)) in _nodes)
-        {
-            button.Classes.Set("active", status == active);
-            button.Classes.Set("reachable", reachable?.Contains(status) == true);
-        }
+        _nodes.Highlight(active, reachable);
 
         var focus = active ?? TaskDisplayStatus.Backlog;
         InspectedStatusIcon.Kind = TaskStatusPresentation.Icon(focus);
