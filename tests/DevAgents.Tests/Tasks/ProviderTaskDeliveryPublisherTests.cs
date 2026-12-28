@@ -231,6 +231,8 @@ internal sealed class ProviderTaskDeliveryPublisherTests
     {
         private readonly HttpListener _listener = new();
 
+        private readonly Lock _acceptLock = new();
+
         private readonly Task _loop;
 
         private readonly Uri _address;
@@ -342,22 +344,43 @@ internal sealed class ProviderTaskDeliveryPublisherTests
 
         public async ValueTask DisposeAsync()
         {
-            _listener.Close();
+            lock (_acceptLock)
+            {
+                _listener.Close();
+            }
+
+            await _loop.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        }
+
+        private async Task<HttpListenerContext?> AcceptAsync()
+        {
+            Task<HttpListenerContext> pending;
+
+            // Close must not run between checking the listener and registering the next accept.
+            lock (_acceptLock)
+            {
+                if (!_listener.IsListening)
+                {
+                    return null;
+                }
+
+                pending = _listener.GetContextAsync();
+            }
+
             try
             {
-                await _loop.ConfigureAwait(false);
+                return await pending.ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException)
+            catch (Exception ex) when (!_listener.IsListening && ex is HttpListenerException or ObjectDisposedException)
             {
-                // Listener closed while waiting for the next request.
+                return null;
             }
         }
 
         private async Task ServeAsync()
         {
-            while (_listener.IsListening)
+            while (await AcceptAsync().ConfigureAwait(false) is { } context)
             {
-                var context = await _listener.GetContextAsync().ConfigureAwait(false);
                 using var response = context.Response;
                 var request = context.Request;
                 var path = request.Url!.AbsolutePath;
