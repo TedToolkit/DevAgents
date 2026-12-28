@@ -7,7 +7,6 @@
 
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -23,10 +22,6 @@ internal sealed partial class TaskDeliveryViewModel
     private const int DIFF_FILE_BATCH_SIZE = 20;
 
     private static readonly SemaphoreSlim _fileDiffSemaphore = new(3, 3);
-
-    private static readonly Regex _hunkHeaderRegex = new(
-        @"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private CancellationTokenSource? _diffCts;
 
@@ -413,72 +408,6 @@ internal sealed partial class TaskDeliveryViewModel
 
     private static List<TaskDeliveryDiffLineItem> ParseUnifiedDiffLines(string unifiedDiff)
     {
-        if (string.IsNullOrEmpty(unifiedDiff))
-        {
-            return [];
-        }
-
-        var lines = unifiedDiff.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var items = new List<TaskDeliveryDiffLineItem>(lines.Length);
-        var oldLine = 0;
-        var newLine = 0;
-
-        foreach (var line in lines)
-        {
-            if (line.StartsWith("diff --git ", StringComparison.Ordinal)
-                || line.StartsWith("index ", StringComparison.Ordinal)
-                || line.StartsWith("new file mode ", StringComparison.Ordinal)
-                || line.StartsWith("deleted file mode ", StringComparison.Ordinal)
-                || line.StartsWith("similarity index ", StringComparison.Ordinal)
-                || line.StartsWith("rename from ", StringComparison.Ordinal)
-                || line.StartsWith("rename to ", StringComparison.Ordinal)
-                || line.StartsWith("--- ", StringComparison.Ordinal)
-                || line.StartsWith("+++ ", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (line.StartsWith("@@", StringComparison.Ordinal))
-            {
-                var match = _hunkHeaderRegex.Match(line);
-                if (match.Success)
-                {
-                    oldLine = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-                    newLine = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
-                }
-
-                items.Add(new(TaskDeliveryDiffLineKind.HunkHeader, "...", "...", "", line));
-                continue;
-            }
-
-            if (line.StartsWith('+', StringComparison.Ordinal))
-            {
-                var num = newLine > 0 ? newLine++.ToString(CultureInfo.InvariantCulture) : "";
-                var code = line.Length > 1 ? line[1..] : "";
-                items.Add(new(TaskDeliveryDiffLineKind.Added, "", num, "+", code));
-                continue;
-            }
-
-            if (line.StartsWith('-', StringComparison.Ordinal))
-            {
-                var num = oldLine > 0 ? oldLine++.ToString(CultureInfo.InvariantCulture) : "";
-                var code = line.Length > 1 ? line[1..] : "";
-                items.Add(new(TaskDeliveryDiffLineKind.Removed, num, "", "-", code));
-                continue;
-            }
-
-            if (line.StartsWith("\\ No newline at end of file", StringComparison.Ordinal))
-            {
-                items.Add(new(TaskDeliveryDiffLineKind.HunkHeader, "", "", "\\", line));
-                continue;
-            }
-
-            var oldCtx = oldLine > 0 ? oldLine++.ToString(CultureInfo.InvariantCulture) : "";
-            var newCtx = newLine > 0 ? newLine++.ToString(CultureInfo.InvariantCulture) : "";
-            var ctxCode = line.Length > 1 && line[0] == ' ' ? line[1..] : line;
-            items.Add(new(TaskDeliveryDiffLineKind.Context, oldCtx, newCtx, " ", ctxCode));
-        }
-
-        return items;
+        return UnifiedDiffParser.Parse(unifiedDiff);
     }
 }

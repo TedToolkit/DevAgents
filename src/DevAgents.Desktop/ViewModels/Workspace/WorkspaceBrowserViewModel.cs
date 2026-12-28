@@ -78,7 +78,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
         IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null,
-        WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null)
+        WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null,
+        IReviewWorkflowService? reviewWorkflow = null)
     {
         _workspace = workspace;
         _runtime = runtime;
@@ -133,6 +134,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             () => LoadTaskDataAsync());
         ReviewsModel = new(() => SelectedProject, () => _activeProjectPage, RefreshAggregateReviewFilter);
         ReviewsModel.PropertyChanged += OnReviewsChildPropertyChanged;
+        ReviewDetail = new(reviewWorkflow, status => Status = status);
         IssueAnnotations = new(
             _managedIssueService,
             () => DetailIssue,
@@ -184,6 +186,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     public TaskDeliveryViewModel Delivery { get; }
 
+    public ReviewDetailViewModel ReviewDetail { get; }
+
     public ProjectReviewsViewModel ReviewsModel { get; }
 
     public IssueAnnotationsViewModel IssueAnnotations { get; }
@@ -215,11 +219,24 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             OnPropertyChanged(nameof(ReviewDetailProject));
             OnPropertyChanged(nameof(ReviewDetailSourceBranchUrl));
             OnPropertyChanged(nameof(ReviewDetailTargetBranchUrl));
+            if (IsReviewDetailOpen)
+            {
+                ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview);
+            }
         }
 
         if (args.PropertyName != nameof(IsReviewDetailOpen))
         {
             return;
+        }
+
+        if (IsReviewDetailOpen)
+        {
+            ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview);
+        }
+        else
+        {
+            ReviewDetail.Reset();
         }
 
         OnPropertyChanged(nameof(ShowProjectOverview));

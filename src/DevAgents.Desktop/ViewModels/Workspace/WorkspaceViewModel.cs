@@ -86,7 +86,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         IAgentActivityService? activity = null,
         IChatModeRegistry? chatModes = null,
         IDiagnosticsService? diagnostics = null,
-        ILogger<WorkspaceViewModel>? logger = null)
+        ILogger<WorkspaceViewModel>? logger = null,
+        IReviewWorkflowService? reviewWorkflow = null)
     {
         _chat = chat;
         _runtime = runtime;
@@ -103,7 +104,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _runtimeOptions = runtimeOptions?.Value ?? new();
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
         Browser = new(workspace, tasks: tasks, managedIssues: managedIssues, resolver: resolver,
-            workspaceOptions: _workspaceOptions, runtime: runtime);
+            workspaceOptions: _workspaceOptions, runtime: runtime, reviewWorkflow: reviewWorkflow);
         Browser.ContextChanging += (_, _) =>
         {
             ClearSecondaryViews();
