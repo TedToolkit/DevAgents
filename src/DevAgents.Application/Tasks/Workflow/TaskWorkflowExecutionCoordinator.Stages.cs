@@ -127,6 +127,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 return (task, workflow, true, verificationStage.Attempts[^1].Summary ?? "Verification passed.");
             }
 
+            var tempArtifactsDir = _artifactStore is not null
+                ? Path.Combine(checkout, ".devagents", "deliveries", $"tmp-task-{task.Id}")
+                : null;
             var verifyRequest = new TaskVerificationRequest(
                 projectStateId,
                 worktree.WorktreePath,
@@ -139,7 +142,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 RunScript: profile == TaskWorkflowProfile.CodeTdd
                     || (profile == TaskWorkflowProfile.Documentation
                         && setup?.VerificationScriptPresent == true
-                        && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)));
+                        && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)),
+                DeliveryArtifactsDirectory: tempArtifactsDir);
 
             var (afterVerifyWorkflow, verifyOutcome) = await _verification.ExecuteAsync(
                 projectStateId, project, checkout, task.Id, workflow, verifyRequest, cancellationToken)
@@ -633,6 +637,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 [new(TaskWorkflowEvidenceKind.Assessed, devPayload.Summary, resolvedSha, resolvedSha),],
                 devResult, resolvedSha, cancellationToken).ConfigureAwait(false);
 
+            var tempArtifactsDir = _artifactStore is not null
+                ? Path.Combine(checkout, ".devagents", "deliveries", $"tmp-task-{task.Id}")
+                : null;
             var verifyRequest = new TaskVerificationRequest(
                 projectStateId,
                 worktree.WorktreePath,
@@ -645,7 +652,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 RunScript: profile == TaskWorkflowProfile.CodeTdd
                     || (profile == TaskWorkflowProfile.Documentation
                         && setup?.VerificationScriptPresent == true
-                        && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)));
+                        && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)),
+                DeliveryArtifactsDirectory: tempArtifactsDir);
 
             (workflow, var verifyOutcome) = await _verification.ExecuteAsync(
                 projectStateId, project, checkout, task.Id, workflow, verifyRequest, cancellationToken).ConfigureAwait(false);

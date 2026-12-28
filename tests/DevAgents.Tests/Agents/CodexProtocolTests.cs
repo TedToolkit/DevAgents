@@ -10,7 +10,6 @@ using System.Text.Json;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Runtimes;
 using DevAgents.Infrastructure.Agents;
-using DevAgents.Infrastructure.EngineeringTools;
 
 namespace DevAgents.Tests;
 
@@ -80,7 +79,7 @@ internal sealed class CodexProtocolTests
     public async Task MissingExecutableIsReportedBeforeLoginAsync()
     {
         var path = Path.Combine(Path.GetTempPath(), $"missing-codex-{Guid.NewGuid():N}", "codex");
-        var runtime = new CodexAgentRuntime(new CodexRuntimeOptions(path), TimeProvider.System, new PassengerInstallation());
+        var runtime = new CodexAgentRuntime(new CodexRuntimeOptions(path), TimeProvider.System);
         var browser = new LoginBrowser();
         var state = await runtime.InspectAsync(Environment.CurrentDirectory, null, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(state.Connection).IsEqualTo(RuntimeConnection.MissingRuntime);
@@ -162,19 +161,21 @@ internal sealed class CodexProtocolTests
             true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
-        await Assert.That(result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed)).IsTrue();
+        await Assert.That(result.ToolCalls.Any(call => call.Server == "fixture" && call.Status == AgentRunStatus.Completed)).IsTrue();
     }
 
     /// <summary>Uses scoped native thread/turn requests, passes the selected profile and preserves completed MCP result evidence.</summary>
     [Test]
-    public async Task ControlledIncludedOnlyRunUsesPassengerAndProfileAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ControlledIncludedOnlyRunUsesProfileAndRecordsMcpTelemetryAsync(bool resume)
     {
         using var fixture = new CodexProtocolFixture("safe");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(state.Usage.PaidFallbackExcluded).IsTrue();
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(RuntimeKind.Codex, "model-a", "high"),
-            state.AccountKey!, true, CredentialVariable: fixture.SecretName);
+            state.AccountKey!, true, CredentialVariable: fixture.SecretName, ResumeSessionId: resume ? "thread-fixture" : null);
         Environment.SetEnvironmentVariable(fixture.SecretName, "controlled-test-secret");
         try
         {
@@ -182,12 +183,14 @@ internal sealed class CodexProtocolTests
             await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
             await Assert.That(result.ModelId).IsEqualTo("model-a");
             await Assert.That(result.ReasoningEffort).IsEqualTo("high");
-            await Assert.That(result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed)).IsTrue();
+            await Assert.That(result.ToolCalls.Any(call => call.Server == "fixture" && call.Status == AgentRunStatus.Completed)).IsTrue();
             var requests = fixture.ReadRequests();
-            var thread = requests.Single(item => item.GetProperty("method").GetString() == "thread/start").GetProperty("params");
+            var threadRequest = requests.Single(item => item.GetProperty("method").GetString() is "thread/start" or "thread/resume");
+            await Assert.That(threadRequest.GetProperty("method").GetString()).IsEqualTo(resume ? "thread/resume" : "thread/start");
+            var thread = threadRequest.GetProperty("params");
             await Assert.That(thread.GetProperty("sandbox").GetString()).IsEqualTo("read-only");
-            var config = thread.GetProperty("config").GetRawText();
-            await Assert.That(config.Contains("DevAgents.slnx", StringComparison.Ordinal)).IsTrue();
+            await Assert.That(thread.GetRawText()).DoesNotContain("mcp_servers");
+            await Assert.That(requests.Any(item => item.GetProperty("method").GetString() == "thread/turns/list")).IsFalse();
             var turn = requests.Single(item => item.GetProperty("method").GetString() == "turn/start").GetProperty("params");
             await Assert.That(turn.GetProperty("model").GetString()).IsEqualTo("model-a");
             await Assert.That(turn.GetProperty("effort").GetString()).IsEqualTo("high");
@@ -242,8 +245,27 @@ internal sealed class CodexProtocolTests
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
-        await Assert.That(result.ToolCalls.Any(
-            call => call.Server == "passenger" && call.Tool == "workspace" && call.Status == AgentRunStatus.Completed)).IsTrue();
+        await Assert.That(result.ToolCalls.Single()).IsEqualTo(new AgentToolCall("fixture", "workspace", AgentRunStatus.Completed));
+    }
+
+    /// <summary>Recovers a tool call when the SDK delivers a summary before its item notification.</summary>
+    [Test]
+    [Arguments("summary-missing-item", 1)]
+    [Arguments("summary-other-turn", 0)]
+    public async Task SummaryTurnRecoversMissingToolCallOnlyForMatchingTurnAsync(string scenario, int expectedCalls)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(result.ToolCalls.Count).IsEqualTo(expectedCalls);
+        var read = fixture.ReadRequests()
+            .Single(item => item.GetProperty("method").GetString() == "thread/turns/list").GetProperty("params");
+        await Assert.That(read.GetProperty("threadId").GetString()).IsEqualTo("thread-fixture");
+        await Assert.That(read.GetProperty("itemsView").GetString()).IsEqualTo("full");
+        await Assert.That(read.GetProperty("limit").GetInt32()).IsEqualTo(1);
     }
 
     /// <summary>Downgrading authentication mode mid-turn interrupts execution.</summary>

@@ -8,7 +8,6 @@
 using System.Text.Json;
 
 using DevAgents.Infrastructure.Agents;
-using DevAgents.Infrastructure.EngineeringTools;
 
 namespace DevAgents.Tests;
 
@@ -17,6 +16,7 @@ internal sealed class CodexProtocolFixture : IDisposable
     private const string SERVER = """
         $ErrorActionPreference = 'Stop'
         $scenario = $args[0]
+        $summary = $scenario -like 'summary-*'
         $log = $args[1]
         $secretName = $args[2]
         $signedIn = $scenario -notin @('login-success', 'login-cancel', 'login-failure', 'logged-out')
@@ -77,7 +77,7 @@ internal sealed class CodexProtocolFixture : IDisposable
                         $bucket.primary=@{usedPercent=100;windowDurationMins=300;resetsAt=1797778800}
                         $bucket.rateLimitReachedType='rate_limit_reached'
                     }
-                    if ($scenario -in @('safe','account-change','contradictory-cap','contradictory-map','usage-limit','billing-change','summary-and-routing-ready','account-auth-downgrade')) {
+                    if ($summary -or $scenario -in @('safe','account-change','contradictory-cap','contradictory-map','usage-limit','billing-change','account-auth-downgrade')) {
                         $bucket.individualLimit=@{unit='credit';limit='0';used='0';remainingPercent=0;resetsAt=1798383600}
                         $bucket.spendControlReached=$true
                         if ($scenario -ne 'contradictory-cap') { $bucket.credits=@{hasCredits=$false;unlimited=$false;balance='0'} }
@@ -101,11 +101,19 @@ internal sealed class CodexProtocolFixture : IDisposable
                     }
                 }
                 'account/login/cancel' { Reply $id @{status='canceled'} }
-                'thread/start' {
+                { $_ -in @('thread/start', 'thread/resume') } {
                     Reply $id @{thread=@{id='thread-fixture';preview='';ephemeral=$false;modelProvider='openai';createdAt=1797770000;
                         updatedAt=1797770000;cwd=$message.params.cwd;cliVersion='0.160.0';source='cli';status=@{type='idle'};turns=@()};
                         model='model-a';modelProvider='openai';cwd=$message.params.cwd;approvalPolicy='never';sandbox=@{type='readOnly'};
                         reasoningEffort='high'}
+                }
+                'thread/turns/list' {
+                    $turnId = if ($scenario -eq 'summary-other-turn') {'previous-turn'} else {'turn-fixture'}
+                    $pending = $tool.Clone()
+                    $pending.id = 'mcp-pending'
+                    $pending.status = 'inProgress'
+                    $pending.result = $null
+                    Reply $id @{data=@(@{id=$turnId;status='completed';items=@($pending,$tool,$agent);itemsView='full';error=$null})}
                 }
                 'turn/start' {
                     $turn=@{id='turn-fixture';items=@();status='inProgress';error=$null}
@@ -131,12 +139,14 @@ internal sealed class CodexProtocolFixture : IDisposable
                         Notify 'account/updated' @{authMode='chatgpt';planType='plus';reason='workspaceRoutingReady'}
                     }
                     Notify 'item/agentMessage/delta' @{threadId='thread-fixture';turnId='turn-fixture';itemId='agent-1';delta='Fixture response'}
-                    $tool=@{id='mcp-1';type='mcpToolCall';server='passenger';tool='workspace';status='completed';arguments=@{};
+                    $tool=@{id='mcp-1';type='mcpToolCall';server='fixture';tool='workspace';status='completed';arguments=@{};
                         result=@{content=@()};error=$null;durationMs=1}
                     $agent=@{id='agent-1';type='agentMessage';text='Fixture response'}
-                    Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
+                    if ($scenario -notin @('summary-missing-item','summary-other-turn')) {
+                        Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
+                    }
                     Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$agent}
-                    if ($scenario -eq 'summary-and-routing-ready') {
+                    if ($summary) {
                         Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($agent);itemsView='summary';error=$null}}
                     } else {
                         Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($tool,$agent);error=$null}}
@@ -158,11 +168,8 @@ internal sealed class CodexProtocolFixture : IDisposable
         File.WriteAllText(Script, SERVER);
         File.WriteAllText(Path.Combine(_root, "DevAgents.slnx"), "<Solution />");
         SecretName = $"DEVAGENTS_TEST_SECRET_{Guid.NewGuid():N}";
-        Runtime = new(new CodexRuntimeOptions("pwsh")
-        {
-            PrefixArguments = ["-NoProfile", "-NonInteractive", "-File", Script, scenario, Log, SecretName,],
-            PassengerExecutableOverride = Script,
-        }, TimeProvider.System, new PassengerInstallation());
+        string[] arguments = ["-NoProfile", "-NonInteractive", "-File", Script, scenario, Log, SecretName,];
+        Runtime = new(new CodexRuntimeOptions("pwsh") { PrefixArguments = arguments, }, TimeProvider.System);
     }
 
     public CodexAgentRuntime Runtime { get; }

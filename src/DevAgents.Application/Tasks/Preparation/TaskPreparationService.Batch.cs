@@ -60,8 +60,8 @@ public sealed partial class TaskPreparationService
             captureRawResponse?.Invoke(result.FinalResponse);
         }
 
-        RequireCompletePlannerResult(result);
-        var proposal = JsonSerializer.Deserialize(result.FinalResponse!, PlannerJsonContext.Default.BatchPlannerProposal)
+        var response = RequireStructuredResponse(result);
+        var proposal = JsonSerializer.Deserialize(response, PlannerJsonContext.Default.BatchPlannerProposal)
             ?? throw new InvalidDataException("The Prepare agent returned no structured batch proposal.");
         return new(started, result, proposal);
     }

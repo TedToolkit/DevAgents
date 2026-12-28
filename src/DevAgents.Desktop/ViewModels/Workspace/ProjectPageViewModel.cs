@@ -21,6 +21,8 @@ internal sealed class ProjectPageViewModel
 {
     public AvaloniaList<ObservedIssue> Rows { get; } = [];
 
+    public AvaloniaList<ObservedReview> ReviewRows { get; } = [];
+
     public ObservableCollection<TaskOverview> VisibleTasks { get; } = [];
 
     public ObservableCollection<TaskPreparationItem> VisiblePreparations { get; } = [];
@@ -32,6 +34,30 @@ internal sealed class ProjectPageViewModel
     public long AuthorityVersion { get; private set; }
 
     public string Search { get; set; } = IssueQuery.DEFAULT_QUERY;
+
+    public string ReviewSearch { get; set; } = ReviewQuery.DEFAULT_QUERY;
+
+    public ReviewObservation? ReviewOptionsObservation { get; set; }
+
+    public IReadOnlyList<IssueQueryOption> ReviewOptions { get; set; } = ReviewQuery.Options(null);
+
+    public long ReviewOptionsVersion { get; set; }
+
+    public Task ReviewOptionsWork { get; set; } = Task.CompletedTask;
+
+    public long ReviewFilterVersion { get; set; }
+
+    public Task ReviewFilterWork { get; set; } = Task.CompletedTask;
+
+    public ReviewObservation? ReviewFilterObservation { get; set; }
+
+    public IReadOnlyList<ManagedReview>? ReviewFilterManaged { get; set; }
+
+    public string? ReviewFilterQuery { get; set; }
+
+    public string? ReviewFilterLogin { get; set; }
+
+    public bool HasReviewFilterResult { get; set; }
 
     public IssueObservation? OptionsObservation { get; set; }
 
@@ -72,9 +98,41 @@ internal sealed class ProjectPageViewModel
         ReconcileIssueRows(Rows, rows);
     }
 
+    public void StoreInactiveReviewRows(IReadOnlyList<ObservedReview> rows)
+    {
+        ReconcileReviewRows(ReviewRows, rows);
+    }
+
+    internal static bool ReconcileReviewRows(AvaloniaList<ObservedReview> rows, IReadOnlyList<ObservedReview> reviews)
+    {
+        return ReconcileRows(rows, reviews, ReviewIdentity, static (previous, review) =>
+            previous.Revision == review.Revision
+            && previous.PullRequest.Author == review.PullRequest.Author
+            && previous.PullRequest.CreatedAt == review.PullRequest.CreatedAt
+            && previous.PullRequest.Url == review.PullRequest.Url
+            && previous.PullRequest.Reviewers.SequenceEqual(review.PullRequest.Reviewers)
+            && previous.PullRequest.Assignees.SequenceEqual(review.PullRequest.Assignees));
+    }
+
     internal static bool ReconcileIssueRows(AvaloniaList<ObservedIssue> rows, IReadOnlyList<ObservedIssue> issues)
     {
-        if (issues.Count == 0)
+        return ReconcileRows(rows, issues, Identity, static (previous, issue) =>
+            previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
+            && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
+            && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
+            && (previous.Issue.Fields ?? []).SequenceEqual(issue.Issue.Fields ?? [])
+            && previous.Issue.CreatedAt == issue.Issue.CreatedAt
+            && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees));
+    }
+
+    private static bool ReconcileRows<T, TKey>(
+        AvaloniaList<T> rows,
+        IReadOnlyList<T> items,
+        Func<T, TKey> keySelector,
+        Func<T, T, bool> isUnchanged)
+        where TKey : notnull
+    {
+        if (items.Count == 0)
         {
             if (rows.Count == 0)
             {
@@ -85,12 +143,12 @@ internal sealed class ProjectPageViewModel
             return true;
         }
 
-        var wanted = issues.Select(Identity).ToHashSet();
+        var wanted = items.Select(keySelector).ToHashSet();
         var changed = false;
         var removedCount = 0;
         for (var index = rows.Count - 1; index >= 0; index--)
         {
-            if (!wanted.Contains(Identity(rows[index])))
+            if (!wanted.Contains(keySelector(rows[index])))
             {
                 removedCount++;
             }
@@ -99,73 +157,72 @@ internal sealed class ProjectPageViewModel
         if (rows.Count == 0 || removedCount > rows.Count / 2)
         {
             rows.Clear();
-            rows.AddRange(issues);
+            rows.AddRange(items);
             return true;
         }
 
         for (var index = rows.Count - 1; index >= 0; index--)
         {
-            if (!wanted.Contains(Identity(rows[index])))
+            if (!wanted.Contains(keySelector(rows[index])))
             {
                 rows.RemoveAt(index);
                 changed = true;
             }
         }
 
-        var indexByIdentity = new Dictionary<(Uri Url, long NativeId), int>(rows.Count);
+        var indexByIdentity = new Dictionary<TKey, int>(rows.Count);
         for (var i = 0; i < rows.Count; i++)
         {
-            indexByIdentity[Identity(rows[i])] = i;
+            indexByIdentity[keySelector(rows[i])] = i;
         }
 
-        for (var index = 0; index < issues.Count; index++)
+        for (var index = 0; index < items.Count; index++)
         {
             if (index >= rows.Count)
             {
-                rows.AddRange(issues.Skip(index));
+                rows.AddRange(items.Skip(index));
                 return true;
             }
 
-            var issue = issues[index];
-            var targetId = Identity(issue);
-            if (Identity(rows[index]) != targetId)
+            var item = items[index];
+            var targetId = keySelector(item);
+            if (!EqualityComparer<TKey>.Default.Equals(keySelector(rows[index]), targetId))
             {
                 if (indexByIdentity.TryGetValue(targetId, out var existingIndex) && existingIndex > index)
                 {
                     rows.Move(existingIndex, index);
                     for (var k = index; k <= existingIndex; k++)
                     {
-                        indexByIdentity[Identity(rows[k])] = k;
+                        indexByIdentity[keySelector(rows[k])] = k;
                     }
                 }
                 else
                 {
-                    rows.Insert(index, issue);
+                    rows.Insert(index, item);
                     for (var k = index; k < rows.Count; k++)
                     {
-                        indexByIdentity[Identity(rows[k])] = k;
+                        indexByIdentity[keySelector(rows[k])] = k;
                     }
                 }
 
                 changed = true;
             }
 
-            var previous = rows[index];
-            if (previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
-                && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
-                && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
-                && (previous.Issue.Fields ?? []).SequenceEqual(issue.Issue.Fields ?? [])
-                && previous.Issue.CreatedAt == issue.Issue.CreatedAt
-                && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees))
+            if (isUnchanged(rows[index], item))
             {
                 continue;
             }
 
-            rows[index] = issue;
+            rows[index] = item;
             changed = true;
         }
 
         return changed;
+    }
+
+    private static (Uri Url, long NativeId) ReviewIdentity(ObservedReview review)
+    {
+        return (review.PullRequest.Url, review.PullRequest.Id);
     }
 
     private static (Uri Url, long NativeId) Identity(ObservedIssue issue)
@@ -189,6 +246,18 @@ internal sealed class ProjectPageViewModel
         HasFilterResult = false;
         FilterWork = Task.CompletedTask;
         OptionsWork = Task.CompletedTask;
+        ReviewFilterVersion++;
+        ReviewOptionsVersion++;
+        ReviewRows.Clear();
+        ReviewOptionsObservation = null;
+        ReviewOptions = ReviewQuery.Options(null);
+        ReviewFilterObservation = null;
+        ReviewFilterManaged = null;
+        ReviewFilterQuery = null;
+        ReviewFilterLogin = null;
+        HasReviewFilterResult = false;
+        ReviewFilterWork = Task.CompletedTask;
+        ReviewOptionsWork = Task.CompletedTask;
         RefreshWork = Task.CompletedTask;
         IsRefreshing = false;
         ContentObservationTime = null;
@@ -204,6 +273,7 @@ internal sealed class ProjectPageViewModel
         Dictionary<TaskIssueSelection, ObservedIssue> IssueSnapshots, Dictionary<TaskIssueSelection, RequirementInventory> Inventories);
 
     /// <summary>Reuses a checkout's in-flight read and retains its last completed value.</summary>
+    /// <typeparam name="T"></typeparam>
     public sealed class ReadSlot<T>
         where T : class
     {

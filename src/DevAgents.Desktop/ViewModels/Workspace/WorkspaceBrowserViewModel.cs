@@ -78,7 +78,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
         IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null,
-        WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null)
+        WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null,
+        INotificationService? notifications = null)
     {
         _workspace = workspace;
         _runtime = runtime;
@@ -119,12 +120,21 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 OnPropertyChanged(nameof(ProjectConnections));
                 OnPropertyChanged(nameof(FilteredProjectConnections));
             },
-            () => _windowCancellation);
+            () => _windowCancellation,
+            notifications);
         ScopeSettings.PropertyChanged += OnScopeSettingsPropertyChanged;
         Workflow = new(() => SelectedTask, () => ViewedTaskDefinition, () => IsTaskDetailOpen);
         Workflow.PropertyChanged += OnForwardedChildPropertyChanged;
+        Delivery = new(
+            _taskService,
+            TimeProvider.System,
+            () => RootDirectory,
+            () => SelectedProject,
+            () => SelectedEntry,
+            () => SelectedTask,
+            () => LoadTaskDataAsync());
         ReviewsModel = new(() => SelectedProject, () => _activeProjectPage, RefreshAggregateReviewFilter);
-        ReviewsModel.PropertyChanged += OnForwardedChildPropertyChanged;
+        ReviewsModel.PropertyChanged += OnReviewsChildPropertyChanged;
         IssueAnnotations = new(
             _managedIssueService,
             () => DetailIssue,
@@ -174,6 +184,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     public TaskWorkflowViewModel Workflow { get; }
 
+    public TaskDeliveryViewModel Delivery { get; }
+
     public ProjectReviewsViewModel ReviewsModel { get; }
 
     public IssueAnnotationsViewModel IssueAnnotations { get; }
@@ -190,6 +202,29 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         }
 
         OnPropertyChanged(args.PropertyName);
+    }
+
+    private void OnReviewsChildPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (string.IsNullOrEmpty(args.PropertyName))
+        {
+            return;
+        }
+
+        OnPropertyChanged(args.PropertyName);
+        if (args.PropertyName == nameof(ReviewDetailSource))
+        {
+            OnPropertyChanged(nameof(ReviewDetailProject));
+            OnPropertyChanged(nameof(ReviewDetailSourceBranchUrl));
+            OnPropertyChanged(nameof(ReviewDetailTargetBranchUrl));
+        }
+
+        if (args.PropertyName != nameof(IsReviewDetailOpen))
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(ShowProjectOverview));
     }
 
     private void OnIssuesChildPropertyChanged(object? sender, PropertyChangedEventArgs args)
@@ -267,7 +302,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         ScopeSettings.PropertyChanged -= OnScopeSettingsPropertyChanged;
         Workflow.PropertyChanged -= OnForwardedChildPropertyChanged;
         Workflow.Dispose();
-        ReviewsModel.PropertyChanged -= OnForwardedChildPropertyChanged;
+        ReviewsModel.PropertyChanged -= OnReviewsChildPropertyChanged;
         IssueAnnotations.PropertyChanged -= OnForwardedChildPropertyChanged;
         IssueAnnotations.Dispose();
         IssuesModel.PropertyChanged -= OnIssuesChildPropertyChanged;
@@ -1428,6 +1463,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             IssuePresentationRevision++;
         }
 
+        if (scopeChanged || !ReferenceEquals(oldValue?.Reviews?.AccountAvatars, value?.Reviews?.AccountAvatars)
+            || !ReferenceEquals(oldValue?.Issues.AccountAvatars, value?.Issues.AccountAvatars))
+        {
+            ReviewPresentationRevision++;
+        }
+
         if (scopeChanged)
         {
             _restoringScopeDiagnostics = true;
@@ -1461,7 +1502,17 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                     _resettingTaskFilters = false;
                 }
 
-                ReviewSearch = "";
+                _resettingReviewScope = true;
+                try
+                {
+                    SetReviewQuery(_activeProjectPage?.ReviewSearch ?? AggregateReviewQuery(), true);
+                }
+                finally
+                {
+                    _resettingReviewScope = false;
+                }
+
+                SelectedObservedReview = null;
                 PreparationSelection = [];
                 if (!_openingDirectTask && _activeProjectPage?.Tasks.Value is null && (projectIdentityChanged || !IsTaskDetailOpen))
                 {
@@ -1481,6 +1532,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 PreparationMessage = "";
                 PublishCachedProjectContent();
                 OnPropertyChanged(nameof(VisibleIssues));
+                OnPropertyChanged(nameof(VisibleObservedReviews));
                 OnPropertyChanged(nameof(VisibleProjectTasks));
                 OnPropertyChanged(nameof(VisiblePreparationRequests));
                 OnPropertyChanged(nameof(VisibleReviews));
@@ -1511,6 +1563,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         QueueProjectPresentation(scopeChanged || !ReferenceEquals(oldValue?.Issues.Issues, value?.Issues.Issues)
                 || !ReferenceEquals(oldValue?.Issues.Choices, value?.Issues.Choices),
             scopeChanged || !ReferenceEquals(oldValue?.Issues, value?.Issues)
+                || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId);
+        QueueProjectReviewPresentation(scopeChanged || !ReferenceEquals(oldValue?.Reviews?.Reviews, value?.Reviews?.Reviews),
+            scopeChanged || !ReferenceEquals(oldValue?.Reviews, value?.Reviews)
                 || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId);
 
         NotifyActionAvailabilityChanged();

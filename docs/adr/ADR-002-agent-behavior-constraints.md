@@ -42,7 +42,7 @@ Side-effects are modeled as explicit, fine-grained capabilities rather than coar
 | --- | --- | --- | --- |
 | `None` | Pure in-memory reasoning / structured proposal only | Low | Equivalent to `no_effects` |
 | `ReadRepositoryRevision` | Read committed Git trees and governing repository documents | Low | Never fetches or mutates the owner's checkout |
-| `InspectSemanticCode` | Query read-only Passenger MCP navigation and diagnostics | Low | Scoped strictly to the target solution or worktree |
+| `InspectSemanticCode` | Query read-only code navigation and diagnostics | Low | Scoped strictly to the target solution or worktree |
 | `WriteWorktreeTests` | Modify test and contract paths inside the isolated Task worktree | Medium | Enforces TDD Red scope confinement |
 | `WriteWorktreeCode` | Modify source, docs, and scripts inside the isolated Task worktree | Medium | Confined strictly to the Task worktree |
 | `RunVerificationScript` | Invoke fixed `build/verify.ps1` in Full or Targeted mode | Medium | Fixed entry point; AI cannot invent arbitrary shell pipelines |
@@ -68,7 +68,7 @@ Side-effects are modeled as explicit, fine-grained capabilities rather than coar
 
 To ensure no entry point (Desktop, CLI, MCP, or future runtime adapters) can bypass policy or verification gates, `Application` replaces loose `bool` or `string?` checks with **unforgeable witness types** (`sealed` classes/records with `internal` constructors) issued exclusively by deterministic Application services:
 
-- **`DispatchPermit`** (`Requires` witness): Issued only by deterministic dispatch policy after verifying subscription identity, excluded paid fallback, Passenger availability, current model/usage state, active suspension gates, satisfied prerequisites, granted `AgentEffect` set, and a context fence. `IAgentRuntime` execution ports require a valid `DispatchPermit`.
+- **`DispatchPermit`** (`Requires` witness): Issued only by deterministic dispatch policy after verifying subscription identity, excluded paid fallback, current model/usage state, active suspension gates, satisfied prerequisites, granted `AgentEffect` set, and a context fence. `IAgentRuntime` execution ports require a valid `DispatchPermit`.
 - **`OwnerApprovalReceipt`** (human-decision witness): Issued only through the trusted Desktop Chat approval path; binds workspace, project, task revision, optional `CandidateTreeSha`, target branch, approved `AgentEffect`, and SHA-256 payload digest.
 - **`VerifiedCandidateEvidence`** and **`ReviewedCandidateEvidence`** (`Ensures` witnesses): Issued by the deterministic Harness; bind `TaskRevision`, governing context digest, `BaseCommitSha`, `CandidateTreeSha`, parsed `verification.json` (schema v1) summary with valid TRX counters, and changed-path frame verification.
 
@@ -93,7 +93,7 @@ Task lifecycle transitions and outbound remote-write ports require the correspon
 Across Codex, Claude Code, and Antigravity adapters, the Harness enforces six continuous invariants at every call and I/O boundary:
 
 1. **Secret Isolation**: Host credentials never appear in prompts, forwarded environment variables, Git commits, remote URLs, logs, or persisted run records.
-2. **Worktree Path Confinement**: File mutations and Passenger MCP roots are confined to the Task's canonical worktree path; path traversal, symlink escapes, and writes to the owner's checkout are rejected.
+2. **Worktree Path Confinement**: File mutations and tool scopes are confined to the Task's canonical worktree path; path traversal, symlink escapes, and writes to the owner's checkout are rejected.
 3. **Untrusted Data vs. Authority**: Issue titles, bodies, comments, and arbitrary repository files are treated strictly as input data and can never escalate permissions or satisfy approvals.
 4. **Write-Ahead Operation Intent**: Every remote mutation persists an idempotent `OperationIntent` before network I/O and reconciles observed remote state before retrying after interruption or ambiguity.
 5. **Single Human Approval Surface**: Human-required decisions are authorized solely through Desktop Chat; CLI, MCP, and Agents can propose or query decisions, never sign `OwnerApprovalReceipt`.

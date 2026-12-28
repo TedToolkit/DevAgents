@@ -23,7 +23,7 @@ Follow the procedures and guardrails below in order. Do not improvise around nat
 7. **Protect credentials and tokens.**
    Never print, log, echo, or exfiltrate host credentials, OAuth tokens, personal access tokens, or environment secrets.
 8. **Never touch external prerequisites or user repositories.**
-   During installation, troubleshooting, or uninstallation, **never** uninstall, modify, or clear authentication for external tools (`git`, Codex CLI / `~/.codex`, Antigravity or Gemini CLI / `~/.gemini`, Passenger IDE) or user Git repositories.
+   During installation, troubleshooting, or uninstallation, **never** uninstall, modify, or clear authentication for external tools (`git`, Codex CLI / `~/.codex`, Antigravity or Gemini CLI / `~/.gemini`) or user Git repositories.
 
 ---
 
@@ -38,11 +38,11 @@ Follow the procedures and guardrails below in order. Do not improvise around nat
 
 ### Current Release Assets
 
+macOS maintenance is [temporarily paused](https://github.com/TedToolkit/DevAgents/issues/154). New stable and nightly releases cover Windows x64 and Linux x64. On macOS, explain the pause and stop the installation unless the user explicitly selects an older release that includes a matching package. The macOS instructions below remain available for those releases and existing installations.
+
 | OS & Architecture | Release Asset | Format / Mechanism |
 | --- | --- | --- |
 | Windows x64 (`win-x64`) | `DevAgents-windows-x64.exe` | Velopack installer (pack ID `DevAgentsApp`) |
-| macOS Apple Silicon (`osx-arm64`) | `DevAgents-macos-arm64.dmg` | Disk image containing `DevAgents.app` |
-| macOS Intel (`osx-x64`) | `DevAgents-macos-x64.dmg` | Disk image containing `DevAgents.app` |
 | Linux x64 (`linux-x64`) | `DevAgents-linux-x64.tar.gz` | Archive extracting `devagents/DevAgents` |
 | All platforms | `SHA256SUMS` | SHA-256 checksums for all release assets |
 
@@ -56,7 +56,7 @@ Older releases (such as `2026.12.21.40`) used versioned portable filenames witho
 - macOS Intel: `DevAgents-<version>-osx-x64.tar.gz`
 - Linux x64: `DevAgents-<version>-linux-x64.tar.gz`
 
-Always inspect the asset list of the chosen release first. If the latest stable release only provides legacy portable assets, inform the user (and optionally mention the nightly pre-release channel if they specifically want the Windows Velopack installer or macOS `.dmg`).
+Always inspect the asset list of the chosen release first. For historical macOS disk images, match `DevAgents-macos-arm64.dmg` to Apple silicon or `DevAgents-macos-x64.dmg` to Intel.
 
 ### Unsupported Architectures
 
@@ -82,11 +82,6 @@ Run read-only checks to gather:
    - **Subscription-backed AI runtime (at least one recommended):**
      - Official Codex CLI: `codex --version` (or `DEVAGENTS_CODEX_EXECUTABLE`). Note that interactive `codex login` is owned by Codex.
      - Antigravity CLI (`agy`) or Gemini CLI (`gemini`), or `DEVAGENTS_GEMINI_EXECUTABLE` (optional/alternative).
-   - **Passenger IDE (optional, recommended for C# semantic tooling):**
-     - Windows: `%LOCALAPPDATA%\PassengerIDE\current\Passenger.exe` or `%LOCALAPPDATA%\PassengerIDE\Passenger.exe`
-     - macOS: `/Applications/Passenger.app/Contents/MacOS/Passenger`
-     - Linux: `~/.local/bin/passenger-ide`, `/usr/local/bin/passenger-ide`, or `/usr/bin/passenger-ide`
-     - Or `DEVAGENTS_PASSENGER_EXECUTABLE`.
 
 ### Step 2 — Confirm the Plan with the User
 
@@ -94,7 +89,7 @@ Before downloading or modifying anything, present:
 - Detected OS, architecture, and existing DevAgents status
 - Selected release tag, channel (`stable` or `nightly`), and exact asset filename
 - Target install location
-- Status of Git, Codex/Antigravity/Gemini CLI, and Passenger IDE
+- Status of Git and the selected agent CLI
 
 Wait for explicit user confirmation.
 
@@ -189,7 +184,7 @@ If verification fails, delete the temporary files and stop. If the chosen releas
 ### Step 5 — Verify and Hand Off
 
 1. Run `<DevAgents-executable> --version` and confirm it exits `0` and prints the installed version.
-2. Run `<DevAgents-executable> --check-codex` (inspects runtime and Passenger availability without starting a model turn).
+2. Run `<DevAgents-executable> --check-codex` (inspects runtime availability without starting a model turn).
 3. Remove the temporary download directory.
 4. Report clearly what is ready and what still requires manual user interaction:
    - Launching the desktop application
@@ -248,7 +243,7 @@ Each registered Git repository stores local Issues, annotations, Task definition
 
 #### External Tools Off-Limits
 
-Never remove or alter `git`, Codex CLI (`~/.codex`), Antigravity/Gemini CLI (`~/.gemini`), Passenger IDE, or repository source files.
+Never remove or alter `git`, Codex CLI (`~/.codex`), Antigravity/Gemini CLI (`~/.gemini`), or repository source files.
 
 ### Step 3 — Verify
 
@@ -260,8 +255,6 @@ Confirm the DevAgents executable/bundle is removed and summarize clearly what wa
 
 - **`--check-codex` reports missing runtime or authentication:**
   Confirm `codex --version` works in the user's shell and that they have completed `codex login` (or set `DEVAGENTS_CODEX_EXECUTABLE` / `DEVAGENTS_GEMINI_EXECUTABLE` if installed in a non-standard path).
-- **Passenger IDE is not detected:**
-  Verify one of the standard installation paths listed in Step 1, or ask the user whether they want to set `DEVAGENTS_PASSENGER_EXECUTABLE`.
 - **macOS Gatekeeper blocks opening `DevAgents.app`:**
   Explain that the bundle is ad-hoc signed and point to [Apple's guidance on opening downloaded apps](https://support.apple.com/en-us/102445).
 - **Linux `devagents` command not found or fails to open UI:**

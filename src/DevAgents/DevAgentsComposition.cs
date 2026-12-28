@@ -18,6 +18,7 @@ using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Appearance;
 using DevAgents.Infrastructure.Desktop;
 using DevAgents.Infrastructure.Diagnostics;
+using DevAgents.Infrastructure.Notifications;
 using DevAgents.Infrastructure.Workspaces;
 
 using Microsoft.Extensions.Configuration;
@@ -91,6 +92,7 @@ internal static class DevAgentsComposition
         var version = updates?.CurrentVersion ?? ReadApplicationVersion();
         services.AddSingleton(new DesktopPreferenceStoreOptions(Path.Combine(stateRoot, "desktop.json")));
         services.AddSingleton(new AgentActivityStoreOptions(Path.Combine(stateRoot, "activity.json")));
+        services.AddSingleton(new NotificationSettingsStoreOptions(Path.Combine(stateRoot, "notifications.json")));
         services.AddSingleton(new DiagnosticsStoreOptions(
             Path.Combine(stateRoot, "logs"),
             Path.Combine(stateRoot, "diagnostics"),

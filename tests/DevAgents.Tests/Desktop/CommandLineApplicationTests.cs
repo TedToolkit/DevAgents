@@ -73,7 +73,7 @@ internal sealed class CommandLineApplicationTests
             .ConfigureAwait(false);
         await Assert.That(result).IsEqualTo(expected);
         await Assert.That(fixture.RunCalls).IsEqualTo(1);
-        await Assert.That(output.ToString()).Contains("MCP passenger/workspace: Completed");
+        await Assert.That(output.ToString()).Contains("MCP fixture/workspace: Completed");
         await Assert.That(error.ToString()).IsEqualTo("");
     }
 

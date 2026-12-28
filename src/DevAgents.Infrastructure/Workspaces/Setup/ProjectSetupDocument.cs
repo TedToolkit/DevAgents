@@ -15,4 +15,6 @@ internal sealed record ProjectSetupDocument(
     ProjectSetupCategoriesDocument Categories,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? VerificationPrompt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyDictionary<string, ProjectSetupBranchOverrideDocument>? Branches = null);
+    IReadOnlyDictionary<string, ProjectSetupBranchOverrideDocument>? Branches = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ProjectSetupDeliveryArtifactsDocument? DeliveryArtifacts = null);

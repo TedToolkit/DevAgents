@@ -119,6 +119,36 @@ internal static class ProjectStoragePaths
         return Path.Combine(SubdirectoryFor(checkout, "tasks"), "preview.json");
     }
 
+    internal static string DeliveriesDirectory(string checkout)
+    {
+        return SubdirectoryFor(checkout, "deliveries");
+    }
+
+    internal static string TaskDeliveryDirectory(string checkout, int taskId)
+    {
+        return Path.Combine(DeliveriesDirectory(checkout), FormattableString.Invariant($"task-{taskId}"));
+    }
+
+    internal static string TaskDeliveryFilesDirectory(string checkout, int taskId)
+    {
+        return Path.Combine(TaskDeliveryDirectory(checkout, taskId), "files");
+    }
+
+    internal static string TaskDeliveryManifestFile(string checkout, int taskId)
+    {
+        return Path.Combine(TaskDeliveryDirectory(checkout, taskId), "manifest.json");
+    }
+
+    internal static string TaskDeliveryPatchFile(string checkout, int taskId)
+    {
+        return Path.Combine(TaskDeliveryDirectory(checkout, taskId), "diff.patch");
+    }
+
+    internal static string TaskDeliveryTempDirectory(string checkout, int taskId)
+    {
+        return Path.Combine(DeliveriesDirectory(checkout), FormattableString.Invariant($"tmp-task-{taskId}"));
+    }
+
     internal static string ConversationStateFile(string checkout)
     {
         return Path.Combine(SubdirectoryFor(checkout, "conversations"), "state.json");

@@ -1,15 +1,17 @@
 // -----------------------------------------------------------------------
-// <copyright file="IEngineeringToolsService.cs" company="TedToolkit">
+// <copyright file="TaskDeliverySubTab.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
 // -----------------------------------------------------------------------
 
-using DevAgents.Application.Contracts.Dtos;
+namespace DevAgents.Desktop.Models;
 
-namespace DevAgents.Application.Contracts.Services;
-
-public interface IEngineeringToolsService
+internal enum TaskDeliverySubTab
 {
-    EngineeringToolStatus InspectPassenger();
+    Summary = 0,
+
+    Details = 1,
+
+    CodeDiff = 2,
 }

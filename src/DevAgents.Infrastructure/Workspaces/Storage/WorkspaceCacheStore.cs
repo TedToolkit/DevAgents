@@ -115,6 +115,17 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
                     {
                         Presentation = observation.Presentation,
                         Setup = observation.Setup ?? existing.Observation.Setup,
+                        Reviews = observation.Reviews is { State: IssueSyncState.Fresh, }
+                            ? observation.Reviews
+                            : existing.Observation.Reviews ?? observation.Reviews,
+                    };
+                }
+                else if (observation.Reviews is null or { State: IssueSyncState.Pending, FinishedAt: null, }
+                    && existing.Observation.Reviews?.FinishedAt is not null)
+                {
+                    observation = observation with
+                    {
+                        Reviews = existing.Observation.Reviews,
                     };
                 }
             }

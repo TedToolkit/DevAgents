@@ -203,13 +203,13 @@ internal sealed partial class ChatService
             resumeSessionId: resumeSessionId,
             resumeSessionRuntime: resumeRuntime,
             resumeSessionProfileDirectory: resumeProfile).ConfigureAwait(false);
-        if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
+        if (result.GetCompleteResponse() is not { } response)
         {
             await agents.ArchiveSessionAsync(result, workingDirectory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidOperationException("The interactive runtime did not return a complete response.");
         }
 
-        var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(result.FinalResponse);
+        var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(response);
         var validSwitch = FilterModeSwitch(mode, suggestedSwitch,
             suggestedSwitch is not null && _modes.IsAllowed(scope, suggestedSwitch.TargetMode));
         await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);

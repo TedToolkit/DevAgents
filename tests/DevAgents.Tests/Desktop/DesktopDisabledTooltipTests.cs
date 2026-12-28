@@ -12,7 +12,6 @@ using Avalonia.Threading;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
@@ -80,7 +79,6 @@ internal sealed class DesktopDisabledTooltipTests
             var model = new WorkspaceViewModel(
                 new DesktopChatFixture(),
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 workspace.Service,
                 appearance,
                 chatModes: new ChatModeRegistry());
@@ -125,13 +123,5 @@ internal sealed class DesktopDisabledTooltipTests
         }, CancellationToken.None).ConfigureAwait(false);
 
         await Assert.That(passed).IsTrue();
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
     }
 }

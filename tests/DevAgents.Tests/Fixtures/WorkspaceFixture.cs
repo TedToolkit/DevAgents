@@ -153,7 +153,11 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         [new(91, 1, "Work", "Description", new Uri("https://github.com/owner/repo/issues/1"), "open", null, [new(7, "owner"),],
             [new(3, "bug", "123456"),], null, DateTimeOffset.UnixEpoch),];
 
+    public IReadOnlyList<NativePullRequest> PullRequests { get; set; } = [];
+
     public ProviderReadException? Failure { get; set; }
+
+    public ProviderReadException? PullRequestFailure { get; set; }
 
     public string? UnavailableBranch { get; set; }
 
@@ -416,6 +420,18 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         }
 
         return issues;
+    }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<NativePullRequest>> ListPullRequestsAsync(Uri apiBaseUri, long id, string token,
+        in CancellationToken cancellationToken)
+    {
+        if (PullRequestFailure is { } failure)
+        {
+            throw failure;
+        }
+
+        return Task.FromResult(PullRequests);
     }
 
     /// <inheritdoc/>
@@ -820,6 +836,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
             [new(30, "bug", "ff0000"),],
             [new(50, 2, "Sprint 1", "open"),]);
 
+        public IReadOnlyList<NativePullRequest> PullRequests { get; set; } = [];
+
         public ProviderReadException? RepositoryLookupFailure { get; set; }
 
         public Uri? LastApiBaseUri { get; private set; }
@@ -907,6 +925,14 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         {
             LastApiBaseUri = apiBaseUri;
             return Task.FromResult(Choices);
+        }
+
+        /// <inheritdoc/>
+        public Task<IReadOnlyList<NativePullRequest>> ListPullRequestsAsync(Uri apiBaseUri, long id, string token,
+            in CancellationToken cancellationToken)
+        {
+            LastApiBaseUri = apiBaseUri;
+            return Task.FromResult(PullRequests);
         }
     }
 }

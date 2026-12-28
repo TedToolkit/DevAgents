@@ -13,6 +13,21 @@ namespace DevAgents.Tests;
 
 internal sealed class AgentWorkflowTests
 {
+    /// <summary>Rejects incomplete or blank responses and keeps successful text verbatim.</summary>
+    [Test]
+    [Arguments(AgentRunStatus.Failed, false, "payload", null)]
+    [Arguments(AgentRunStatus.Completed, true, "payload", null)]
+    [Arguments(AgentRunStatus.Completed, false, null, null)]
+    [Arguments(AgentRunStatus.Completed, false, "", null)]
+    [Arguments(AgentRunStatus.Completed, false, " \t ", null)]
+    [Arguments(AgentRunStatus.Completed, false, "  payload\n", "  payload\n")]
+    public async Task CompleteResponsePreservesOnlyUsableTextAsync(
+        AgentRunStatus status, bool partial, string? text, string? expected)
+    {
+        var result = new RuntimeFixture().Result with { Status = status, IsPartial = partial, FinalResponse = text, };
+        await Assert.That(result.GetCompleteResponse()).IsEqualTo(expected);
+    }
+
     /// <summary>Allows only one interactive turn while a second waits or cancels.</summary>
     [Test]
     public async Task InteractiveTurnsDoNotOverlapAsync()
@@ -244,7 +259,6 @@ internal sealed class AgentWorkflowTests
             return Task.FromResult(new RuntimeSnapshot(
                 RuntimeKind.Gemini,
                 RuntimeConnection.Connected,
-                true,
                 "gemini-account",
                 "gemini-user",
                 ObservationState.Current,

@@ -9,7 +9,6 @@ using System.Text.Json;
 
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Runtimes;
 using DevAgents.Infrastructure.Agents;
 
@@ -120,13 +119,11 @@ internal sealed class GeminiRuntimeTests
         var missingPath = Path.Combine(Path.GetTempPath(), $"missing-gemini-{Guid.NewGuid():N}", "gemini.exe");
         var runtime = new GeminiAgentRuntime(
             new GeminiRuntimeOptions(missingPath),
-            new RuntimeTestClock(RuntimeFixture.ObservedAt),
-            new StubPassenger());
+            new RuntimeTestClock(RuntimeFixture.ObservedAt));
 
         var snapshot = await runtime.InspectAsync(Environment.CurrentDirectory, null, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(snapshot.Runtime).IsEqualTo(RuntimeKind.Gemini);
         await Assert.That(snapshot.Connection).IsEqualTo(RuntimeConnection.MissingRuntime);
-        await Assert.That(snapshot.PassengerAvailable).IsTrue();
     }
 
     [Test]
@@ -142,8 +139,7 @@ internal sealed class GeminiRuntimeTests
 
             var runtime = new GeminiAgentRuntime(
                 new GeminiRuntimeOptions(scriptPath) { ConfigDirectoryOverride = configDir, },
-                new RuntimeTestClock(RuntimeFixture.ObservedAt),
-                new StubPassenger());
+                new RuntimeTestClock(RuntimeFixture.ObservedAt));
 
             // No credentials yet -> SignInRequired.
             var signInSnapshot = await runtime.InspectAsync(root, null, CancellationToken.None).ConfigureAwait(false);
@@ -283,8 +279,7 @@ internal sealed class GeminiRuntimeTests
     {
         var runtime = new GeminiAgentRuntime(
             new GeminiRuntimeOptions("agy"),
-            new RuntimeTestClock(RuntimeFixture.ObservedAt),
-            new StubPassenger());
+            new RuntimeTestClock(RuntimeFixture.ObservedAt));
         using var schemaDoc = JsonDocument.Parse("""{"type":"object"}""");
         var readOnlyRequest = new AgentRunRequest(
             Environment.CurrentDirectory,
@@ -307,13 +302,5 @@ internal sealed class GeminiRuntimeTests
         await Assert.That(writableArgs).Contains("accept-edits");
         var writableSettings = writableArgs[writableArgs.IndexOf("--settings") + 1];
         await Assert.That(writableSettings).Contains("\"allow\":[\"command(*)\"]");
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
     }
 }
