@@ -95,6 +95,8 @@ internal sealed class ReviewDetailDesktopTests
 
                 await Assert.That(reviewDetailStates).DoesNotContain(false);
                 await Assert.That(overviewStates).DoesNotContain(true);
+                await Assert.That(browser.ReviewDetail.HasWorkflowError).IsFalse();
+                await Assert.That(browser.ReviewDetail.ShowEmptyFindingsState).IsFalse();
                 await Task.Delay(50).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();

@@ -1022,6 +1022,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 SelectedObservedReview = current;
                 SelectedProjectTab = ProjectTabIndex.REVIEWS;
                 ReviewsModel.OpenDetail(current);
+                ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview, workspaceReady: true);
                 RecordNavigation();
             }
             finally
@@ -1214,6 +1215,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 }
 
                 await NavigateToReviewAsync(id).ConfigureAwait(true);
+                ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview, workspaceReady: true);
             }
             finally
             {

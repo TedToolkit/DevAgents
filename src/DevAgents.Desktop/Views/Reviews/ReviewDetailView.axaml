@@ -239,125 +239,123 @@
                                          OpenLocalFileCommand="{Binding ReviewDetail.OpenLocalDiffFileCommand}" />
             </TabItem>
 
-            <!-- 3. REVIEW WORKFLOW -->
+            <!-- 3. FINDINGS WORKFLOW -->
             <TabItem Header="{DynamicResource Loc.Reviews.ReviewTab}">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,12,0,0">
-                    <!-- Status & 4-Stage Progress Card -->
-                    <Border Classes="panel" Padding="12">
-                        <StackPanel Spacing="8">
+                    <!-- Contextual Status & Diagnostic Banners (hidden when Idle) -->
+                    <StackPanel Spacing="6">
+                        <Border Classes="panel" Padding="10,8" IsVisible="{Binding ReviewDetail.IsExecutionActive}">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <StackPanel Spacing="3">
-                                    <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
-                                        <icons:MaterialIcon Kind="{Binding ReviewDetail.ExecutionStatusIcon}"
-                                                            Foreground="{Binding ReviewDetail.ExecutionStatusBrush}"
-                                                            Width="17" Height="17" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding ReviewDetail.ExecutionStatusText}" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding ReviewDetail.SelectedRoundLabel}" Classes="muted" FontSize="12"
-                                                   VerticalAlignment="Center" />
-                                        <Border CornerRadius="6" Padding="7,2" Background="{DynamicResource SurfaceInsetBrush}"
-                                                BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1"
-                                                IsVisible="{Binding ReviewDetail.HasIsolatedWorktree}">
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <icons:MaterialIcon Kind="FolderLockOutline" Width="12" Height="12"
-                                                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                                <TextBlock Text="{DynamicResource Loc.Reviews.IsolatedWorktree}" FontSize="11" />
-                                            </StackPanel>
-                                        </Border>
-                                    </WrapPanel>
-                                    <TextBlock Text="{Binding ReviewDetail.ExecutionStatusDescription}" Classes="muted"
-                                               FontSize="12" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <suki:Loading LoadingStyle="Simple" Width="15" Height="15" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ReviewDetail.ExecutionStatusText}" FontWeight="SemiBold"
+                                               FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ReviewDetail.LiveStageMessage}" Classes="muted" FontSize="12"
+                                               VerticalAlignment="Center" IsVisible="{Binding ReviewDetail.HasLiveStageMessage}" />
+                                    <TextBlock Text="{Binding ReviewDetail.BusyMessage}" Classes="muted" FontSize="12"
+                                               VerticalAlignment="Center" IsVisible="{Binding !ReviewDetail.HasLiveStageMessage}" />
                                 </StackPanel>
-                                <WrapPanel Grid.Column="1" Orientation="Horizontal" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
-                                    <Border CornerRadius="6" Padding="7,2" Background="{DynamicResource SurfaceInsetBrush}"
-                                            BorderBrush="{DynamicResource StatusSuccessBrush}" BorderThickness="1"
-                                            IsVisible="{Binding ReviewDetail.StageSyncCompleted}">
-                                        <TextBlock Text="1. Sync Snapshot" FontSize="11" />
-                                    </Border>
-                                    <Border CornerRadius="6" Padding="7,2" Background="{DynamicResource SurfaceInsetBrush}"
-                                            BorderBrush="{DynamicResource StatusSuccessBrush}" BorderThickness="1"
-                                            IsVisible="{Binding ReviewDetail.StageAiCompleted}">
-                                        <TextBlock Text="2. AI Review" FontSize="11" />
-                                    </Border>
-                                    <Border CornerRadius="6" Padding="7,2" Background="{DynamicResource SurfaceInsetBrush}"
-                                            BorderBrush="{DynamicResource StatusSuccessBrush}" BorderThickness="1"
-                                            IsVisible="{Binding ReviewDetail.StageTriageCompleted}">
-                                        <TextBlock Text="3. Human Triage" FontSize="11" />
-                                    </Border>
-                                    <Border CornerRadius="6" Padding="7,2" Background="{DynamicResource SurfaceInsetBrush}"
-                                            BorderBrush="{DynamicResource StatusSuccessBrush}" BorderThickness="1"
-                                            IsVisible="{Binding ReviewDetail.StagePublishedCompleted}">
-                                        <TextBlock Text="4. Published" FontSize="11" />
-                                    </Border>
-                                </WrapPanel>
+                                <Border Grid.Column="1" CornerRadius="6" Padding="7,2" Background="{DynamicResource SurfaceInsetBrush}"
+                                        BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1"
+                                        IsVisible="{Binding ReviewDetail.HasIsolatedWorktree}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <icons:MaterialIcon Kind="FolderLockOutline" Width="12" Height="12"
+                                                            Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.IsolatedWorktree}" FontSize="11" />
+                                    </StackPanel>
+                                </Border>
                             </Grid>
+                        </Border>
 
-                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ReviewDetail.IsExecutionActive}">
-                                <suki:Loading LoadingStyle="Simple" Width="15" Height="15" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding ReviewDetail.LiveStageMessage}" Classes="muted" FontSize="12"
-                                           VerticalAlignment="Center" IsVisible="{Binding ReviewDetail.HasLiveStageMessage}" />
-                                <TextBlock Text="{Binding ReviewDetail.BusyMessage}" Classes="muted" FontSize="12"
-                                           VerticalAlignment="Center" IsVisible="{Binding !ReviewDetail.HasLiveStageMessage}" />
-                            </StackPanel>
+                        <Border Classes="panel" Padding="9,7"
+                                IsVisible="{Binding ReviewDetail.IsViewingHistoricalRound}">
+                            <TextBlock Text="{DynamicResource Loc.Reviews.HistoricalRoundReadOnly}" Classes="muted" FontSize="12" />
+                        </Border>
 
-                            <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="8,6"
-                                    IsVisible="{Binding ReviewDetail.IsViewingHistoricalRound}">
-                                <TextBlock Text="{DynamicResource Loc.Reviews.HistoricalRoundReadOnly}" Classes="muted" FontSize="12" />
-                            </Border>
+                        <Border Classes="panel" BorderBrush="{DynamicResource StatusDangerBrush}"
+                                BorderThickness="1" Padding="9,7"
+                                IsVisible="{Binding ReviewDetail.HasWorkflowError}">
+                            <TextBlock Text="{Binding ReviewDetail.WorkflowError}"
+                                       Foreground="{DynamicResource StatusDangerBrush}" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
 
-                            <Border Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource StatusDangerBrush}"
-                                    BorderThickness="1" CornerRadius="6" Padding="8,6"
-                                    IsVisible="{Binding ReviewDetail.HasWorkflowError}">
-                                <TextBlock Text="{Binding ReviewDetail.WorkflowError}"
-                                           Foreground="{DynamicResource StatusDangerBrush}" FontSize="12" TextWrapping="Wrap" />
-                            </Border>
+                        <Border Classes="panel" BorderBrush="{DynamicResource StatusDangerBrush}"
+                                BorderThickness="1" Padding="9,7"
+                                IsVisible="{Binding ReviewDetail.HasSelectedRoundDiagnostic}">
+                            <TextBlock Text="{Binding ReviewDetail.SelectedRoundDiagnostic}"
+                                       Foreground="{DynamicResource StatusDangerBrush}" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
 
-                            <Border Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource StatusDangerBrush}"
-                                    BorderThickness="1" CornerRadius="6" Padding="8,6"
-                                    IsVisible="{Binding ReviewDetail.HasSelectedRoundDiagnostic}">
-                                <TextBlock Text="{Binding ReviewDetail.SelectedRoundDiagnostic}"
-                                           Foreground="{DynamicResource StatusDangerBrush}" FontSize="12" TextWrapping="Wrap" />
-                            </Border>
+                        <Border Classes="panel" BorderBrush="{DynamicResource StatusSuccessBrush}"
+                                BorderThickness="1" Padding="9,7"
+                                IsVisible="{Binding ReviewDetail.HasPublicationReceipt}">
+                            <TextBlock Text="{Binding ReviewDetail.PublicationReceiptSummary}"
+                                       Foreground="{DynamicResource StatusSuccessBrush}" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
 
-                            <Border Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource StatusSuccessBrush}"
-                                    BorderThickness="1" CornerRadius="6" Padding="8,6"
-                                    IsVisible="{Binding ReviewDetail.HasPublicationReceipt}">
-                                <TextBlock Text="{Binding ReviewDetail.PublicationReceiptSummary}"
-                                           Foreground="{DynamicResource StatusSuccessBrush}" FontSize="12" TextWrapping="Wrap" />
-                            </Border>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Triage Findings & Open Threads -->
+                    <!-- Clean Empty State + Structured Findings & Open Threads -->
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Spacing="12">
-                            <Border Classes="panel" Padding="14" IsVisible="{Binding !ReviewDetail.HasSelectedRound}">
-                                <TextBlock Text="{DynamicResource Loc.Reviews.NoRoundsYet}" Classes="muted" TextWrapping="Wrap" />
-                            </Border>
+                            <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        MaxWidth="440" Margin="0,48,0,0"
+                                        IsVisible="{Binding ReviewDetail.ShowEmptyFindingsState}">
+                                <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="34" Height="34"
+                                                    Foreground="{DynamicResource TextMutedBrush}" Opacity="0.65"
+                                                    HorizontalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Reviews.NoFindingsTitle}"
+                                           FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Reviews.NoRoundsYet}" Classes="muted"
+                                           FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
 
                             <!-- Review Summary -->
-                            <Border Classes="panel" Padding="12" IsVisible="{Binding ReviewDetail.HasAiSummary}">
-                                <StackPanel Spacing="6">
+                            <Border Classes="panel" Padding="14" IsVisible="{Binding ReviewDetail.HasAiSummary}">
+                                <StackPanel Spacing="8">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <TextBlock Text="{DynamicResource Loc.Reviews.AssessmentOverview}" Classes="section" />
-                                        <Border Grid.Column="1" Classes="metaBadge" Padding="7,2">
+                                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="ClipboardTextOutline" Width="16" Height="16"
+                                                                Foreground="{DynamicResource IconCategoryAiBrush}" />
+                                            <TextBlock Text="{DynamicResource Loc.Reviews.AssessmentOverview}" Classes="section"
+                                                       VerticalAlignment="Center" />
+                                            <Border Classes="metaBadge" Padding="6,1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding ReviewDetail.SelectedRoundLabel}" FontSize="11" Classes="muted" />
+                                            </Border>
+                                            <Border CornerRadius="6" Padding="6,1" Background="{DynamicResource SurfaceInsetBrush}"
+                                                    BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1"
+                                                    IsVisible="{Binding ReviewDetail.HasIsolatedWorktree}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <icons:MaterialIcon Kind="FolderLockOutline" Width="12" Height="12"
+                                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                                    <TextBlock Text="{DynamicResource Loc.Reviews.IsolatedWorktree}" FontSize="11" />
+                                                </StackPanel>
+                                            </Border>
+                                        </WrapPanel>
+                                        <Border Grid.Column="1" Classes="metaBadge" Padding="7,2" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding ReviewDetail.AssessmentCountsText}" FontSize="11" Classes="muted" />
                                         </Border>
                                     </Grid>
-                                    <TextBlock Text="{Binding ReviewDetail.AiSummaryText}" FontSize="12.5" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding ReviewDetail.AiSummaryText}" FontSize="12.5" LineHeight="19"
+                                               TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 
                             <!-- Missing & Incomplete Items -->
-                            <Border Classes="panel" Padding="12"
+                            <Border Classes="panel" Padding="14"
                                     BorderBrush="{DynamicResource StatusWarningBrush}" BorderThickness="1"
                                     IsVisible="{Binding ReviewDetail.HasMissingItems}">
                                 <StackPanel Spacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <icons:MaterialIcon Kind="AlertOutline" Width="16" Height="16"
-                                                            Foreground="{DynamicResource StatusWarningBrush}" />
-                                        <TextBlock Text="{DynamicResource Loc.Reviews.MissingItems}" Classes="section" />
-                                    </StackPanel>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="AlertOutline" Width="16" Height="16"
+                                                                Foreground="{DynamicResource StatusWarningBrush}" />
+                                            <TextBlock Text="{DynamicResource Loc.Reviews.MissingItems}" Classes="section"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Classes="metaBadge" Padding="6,1">
+                                            <TextBlock Text="{Binding ReviewDetail.MissingItems.Count}" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
                                     <ItemsControl ItemsSource="{Binding ReviewDetail.MissingItems}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
@@ -372,9 +370,19 @@
                             </Border>
 
                             <!-- Code Issues & Findings -->
-                            <Border Classes="panel" Padding="12" IsVisible="{Binding ReviewDetail.HasTriageFindings}">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="{DynamicResource Loc.Reviews.CodeFindings}" Classes="section" />
+                            <Border Classes="panel" Padding="14" IsVisible="{Binding ReviewDetail.HasTriageFindings}">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="CodeTagsCheck" Width="16" Height="16"
+                                                                Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                                            <TextBlock Text="{DynamicResource Loc.Reviews.CodeFindings}" Classes="section"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Classes="metaBadge" Padding="6,1">
+                                            <TextBlock Text="{Binding ReviewDetail.TriageFindings.Count}" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
                                     <ItemsControl ItemsSource="{Binding ReviewDetail.TriageFindings}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:ReviewFindingTriageItem">
@@ -429,9 +437,19 @@
                             </Border>
 
                             <!-- Open Native Threads -->
-                            <Border Classes="panel" Padding="12" IsVisible="{Binding ReviewDetail.HasTriageThreads}">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="{DynamicResource Loc.Reviews.OpenThreads}" Classes="section" />
+                            <Border Classes="panel" Padding="14" IsVisible="{Binding ReviewDetail.HasTriageThreads}">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="CommentTextMultipleOutline" Width="16" Height="16"
+                                                                Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                            <TextBlock Text="{DynamicResource Loc.Reviews.OpenThreads}" Classes="section"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Classes="metaBadge" Padding="6,1">
+                                            <TextBlock Text="{Binding ReviewDetail.TriageThreads.Count}" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
                                     <ItemsControl ItemsSource="{Binding ReviewDetail.TriageThreads}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:ReviewThreadTriageItem">

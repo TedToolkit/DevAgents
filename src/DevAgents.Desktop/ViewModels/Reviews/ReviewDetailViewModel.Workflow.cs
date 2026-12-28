@@ -46,7 +46,8 @@ internal sealed partial class ReviewDetailViewModel
         nameof(HasSelectedRoundDiagnostic),
         nameof(PublicationReceiptSummary),
         nameof(HasPublicationReceipt),
-        nameof(HasIsolatedWorktree))]
+        nameof(HasIsolatedWorktree),
+        nameof(ShowEmptyFindingsState))]
     public partial ReviewRound? SelectedRound { get; set; }
 
     [ObservableProperty]
@@ -61,7 +62,8 @@ internal sealed partial class ReviewDetailViewModel
         nameof(PrimaryActionBrush),
         nameof(CanRunPrimaryAction),
         nameof(CanCancelReview),
-        nameof(IsExecutionActive))]
+        nameof(IsExecutionActive),
+        nameof(ShowEmptyFindingsState))]
     public partial ReviewExecutionStatus? LiveExecutionStatus { get; set; }
 
     [ObservableProperty]
@@ -166,6 +168,14 @@ internal sealed partial class ReviewDetailViewModel
         }
     }
 
+    public bool ShowEmptyFindingsState
+    {
+        get
+        {
+            return !HasSelectedRound && !IsExecutionActive;
+        }
+    }
+
     public bool HasIsolatedWorktree
     {
         get
@@ -182,7 +192,8 @@ internal sealed partial class ReviewDetailViewModel
         nameof(CanPublishSelectedRound),
         nameof(CanRunPrimaryAction),
         nameof(CanCancelReview),
-        nameof(IsExecutionActive))]
+        nameof(IsExecutionActive),
+        nameof(ShowEmptyFindingsState))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]

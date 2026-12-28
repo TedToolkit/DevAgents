@@ -229,7 +229,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             OnPropertyChanged(nameof(ReviewDetailTargetBranchUrl));
             if (IsReviewDetailOpen)
             {
-                ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview);
+                ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview, !_openingDirectReview);
             }
         }
 
@@ -240,7 +240,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
         if (IsReviewDetailOpen)
         {
-            ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview);
+            ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview, !_openingDirectReview);
         }
         else
         {

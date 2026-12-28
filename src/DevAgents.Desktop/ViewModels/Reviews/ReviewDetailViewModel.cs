@@ -32,6 +32,8 @@ internal sealed partial class ReviewDetailViewModel : ObservableObject
 
     private ManagedReview? _managed;
 
+    private bool _stateLoadedForCurrentTarget;
+
     public ReviewDetailViewModel(IReviewWorkflowService? workflowService, Action<string> setStatus)
     {
         _workflowService = workflowService;
@@ -67,7 +69,11 @@ internal sealed partial class ReviewDetailViewModel : ObservableObject
 
     partial void OnSelectedTabIndexChanged(int value)
     {
-        if (value == 1 && DiffFiles.Count == 0 && !IsLoadingDiff && string.IsNullOrWhiteSpace(DiffUnavailableReason))
+        if (value == 1
+            && _stateLoadedForCurrentTarget
+            && DiffFiles.Count == 0
+            && !IsLoadingDiff
+            && string.IsNullOrWhiteSpace(DiffUnavailableReason))
         {
             _ = LoadDiffSnapshotAsync();
         }
@@ -148,7 +154,7 @@ internal sealed partial class ReviewDetailViewModel : ObservableObject
         }
     }
 
-    public void Bind(ProjectObservation? project, ObservedReview? source, ManagedReview? managed)
+    public void Bind(ProjectObservation? project, ObservedReview? source, ManagedReview? managed, bool workspaceReady = true)
     {
         var sameTarget = _project?.Registration.Identity == project?.Registration.Identity
             && _source?.PullRequest.Id == source?.PullRequest.Id
@@ -160,15 +166,23 @@ internal sealed partial class ReviewDetailViewModel : ObservableObject
 
         if (sameTarget)
         {
+            if (workspaceReady && (!_stateLoadedForCurrentTarget || HasWorkflowError))
+            {
+                WorkflowError = "";
+                _stateLoadedForCurrentTarget = true;
+                _ = LoadStateAsync();
+            }
+
             return;
         }
 
         ResetInternal(clearTabIndex: true);
-        if (project is null || source is null)
+        if (project is null || source is null || !workspaceReady)
         {
             return;
         }
 
+        _stateLoadedForCurrentTarget = true;
         _ = LoadStateAsync();
     }
 
@@ -190,6 +204,7 @@ internal sealed partial class ReviewDetailViewModel : ObservableObject
         _loadCts?.Cancel();
         _loadCts?.Dispose();
         _loadCts = null;
+        _stateLoadedForCurrentTarget = false;
 
         if (clearTabIndex)
         {

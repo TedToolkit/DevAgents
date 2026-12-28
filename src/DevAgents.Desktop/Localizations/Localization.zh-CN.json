@@ -113,7 +113,7 @@
     "VerdictRequestChanges": "请求修改",
     "VerdictApprove": "批准",
     "ReviewSummaryPlaceholder": "输入整体评审总结...",
-    "NoRoundsYet": "尚无评审轮次。请先同步快照以查看线程并运行 AI 评审。",
+    "NoRoundsYet": "点击右上角的「开始」，在隔离只读工作区中审查此 PR/MR 并生成结构化审查结果。",
     "HistoricalRoundReadOnly": "正在查看历史或已发布轮次（只读）。",
     "NewFindings": "新 AI 发现",
     "OpenThreads": "未解决原生线程",
@@ -158,7 +158,8 @@
     "CategoryArchitecture": "架构设计",
     "CategoryMissingRequirement": "需求遗漏",
     "CategoryMissingVerification": "测试遗漏",
-    "CategoryThreadFollowUp": "讨论跟进"
+    "CategoryThreadFollowUp": "讨论跟进",
+    "NoFindingsTitle": "暂无审查结果"
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents 对话",

@@ -827,6 +827,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Reviews.AssessmentOverview"] = Localization.Reviews.AssessmentOverview,
             ["Loc.Reviews.MissingItems"] = Localization.Reviews.MissingItems,
             ["Loc.Reviews.CodeFindings"] = Localization.Reviews.CodeFindings,
+            ["Loc.Reviews.NoFindingsTitle"] = Localization.Reviews.NoFindingsTitle,
         };
     }
 }
