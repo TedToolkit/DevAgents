@@ -1,132 +1,97 @@
 // -----------------------------------------------------------------------
-// <copyright file="MainWindow.ChatAndActivity.cs" company="TedToolkit">
+// <copyright file="WorkspaceStatusBar.axaml.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Windows.Input;
+
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 
-using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
-using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
-
-using SukiUI.Controls;
-using SukiUI.Dialogs;
 
 namespace DevAgents.Desktop.Views;
 
-internal sealed partial class MainWindow
+internal sealed partial class WorkspaceStatusBar : Grid
 {
-    private void OnChatChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    public WorkspaceStatusBar()
     {
-        if (sender is not WorkspaceViewModel model)
-        {
-            return;
-        }
+        InitializeComponent();
+        ConnectSummary(TaskStatusSummaryButton, browser => browser.OpenActiveTasksCommand,
+            browser => browser.OpenArchivedTasksCommand, browser => browser.OpenTasksByStatusCommand);
+        ConnectSummary(ReviewStatusSummaryButton, browser => browser.OpenActiveReviewsCommand,
+            browser => browser.OpenArchivedReviewsCommand, browser => browser.OpenReviewsByStatusCommand);
+    }
 
-        if (args.PropertyName is nameof(WorkspaceViewModel.ChatScope) or nameof(WorkspaceViewModel.DiscussionScope))
-        {
-            CloseChatImage();
-            SetChatEditorExpanded(false);
-            _lastPendingDecision = null;
-            _followChatBottom = true;
-            model.ShowJumpToLatestChat = false;
-            ScrollChatToBottom();
-            return;
-        }
+    public event EventHandler<RuntimeSettingsSection>? SettingsRequested;
 
-        if ((args.PropertyName == nameof(WorkspaceViewModel.ShowChat) && !model.ShowChat)
-            || (args.PropertyName == nameof(WorkspaceViewModel.IsChatSessionActive) && !model.IsChatSessionActive)
-            || (args.PropertyName == nameof(WorkspaceViewModel.IsSendingChat) && model.IsSendingChat))
+    internal void AttachUsageHost(ScrollViewer host, FlyoutPresenter presenter)
+    {
+        var flyout = (WorkspaceFlyout)RuntimeUsageButton.Flyout!;
+        presenter.Content = flyout.Content;
+        flyout.UseInlineHost(RuntimeUsageButton, host);
+        RuntimeUsageButton.Loaded += (_, _) => Dispatcher.UIThread.Post(() =>
         {
-            CloseChatImage();
-            SetChatEditorExpanded(false);
-        }
-
-        if (args.PropertyName == nameof(WorkspaceViewModel.IsChatSessionActive)
-            && model.IsChatSessionActive && !model.IsCurrentConversationWaiting)
-        {
-            Dispatcher.UIThread.Post(() => ChatPromptBox.Focus(), DispatcherPriority.Input);
-            return;
-        }
-
-        if (args.PropertyName is nameof(WorkspaceViewModel.VisibleChatMessages)
-            or nameof(WorkspaceViewModel.IsCurrentConversationWaiting)
-            or nameof(WorkspaceViewModel.ActiveChatQuestionCard))
-        {
-            if (_followChatBottom)
+            if (host.IsVisible || !RuntimeUsageButton.IsEffectivelyVisible)
             {
-                ScrollChatToBottom();
-            }
-            else if (args.PropertyName == nameof(WorkspaceViewModel.VisibleChatMessages) && model.VisibleChatMessages.Count > 0)
-            {
-                model.ShowJumpToLatestChat = true;
+                return;
             }
 
-            return;
-        }
-
-        if (args.PropertyName != nameof(WorkspaceViewModel.ChatDecisions)
-            || model.ChatDecisions.FirstOrDefault(item => item.CanDecide)?.Decision is not { } pending
-            || _lastPendingDecision == (pending.Id, pending.Revision))
-        {
-            return;
-        }
-
-        _lastPendingDecision = (pending.Id, pending.Revision);
-        ChatPanelScroll.ScrollToHome();
+            presenter.Measure(Size.Infinity);
+        }, DispatcherPriority.ApplicationIdle);
     }
 
-    private void ChatScrollChanged(object? sender, ScrollChangedEventArgs args)
+    internal bool DismissUsage(bool restoreFocus = false)
     {
-        var maxOffset = Math.Max(0, ChatPanelScroll.Extent.Height - ChatPanelScroll.Viewport.Height);
-        _followChatBottom = ChatPanelScroll.Offset.Y >= maxOffset - 24;
-        if (!_followChatBottom || DataContext is not WorkspaceViewModel { ShowJumpToLatestChat: true, } model)
+        if (RuntimeUsageButton.Flyout is not { IsOpen: true, } flyout)
         {
-            return;
+            return false;
         }
 
-        model.ShowJumpToLatestChat = false;
-    }
-
-    private void JumpToLatestChatClicked(object? sender, RoutedEventArgs args)
-    {
-        _followChatBottom = true;
-        if (DataContext is WorkspaceViewModel model)
+        flyout.Hide();
+        if (!restoreFocus)
         {
-            model.ShowJumpToLatestChat = false;
+            return true;
         }
 
-        ScrollChatToBottom();
+        RuntimeUsageButton.Focus();
+
+        return true;
     }
 
-    private void ChatPromptBoxKeyDown(object? sender, KeyEventArgs args)
+    private void ConnectSummary(Button button, Func<WorkspaceBrowserViewModel, ICommand> active,
+        Func<WorkspaceBrowserViewModel, ICommand> archived, Func<WorkspaceBrowserViewModel, ICommand> byStatus)
     {
-        if (DataContext is not WorkspaceViewModel model
-            || args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None
-            || !model.SendChatCommand.CanExecute(null) || !model.CanSendChat)
+        var flyout = (WorkspaceFlyout)button.Flyout!;
+        var content = (StatusSummaryFlyoutContent)flyout.Content!;
+        content.ActiveHeaderClicked += (_, _) => Navigate(active, null);
+        content.ArchivedHeaderClicked += (_, _) => Navigate(archived, null);
+        content.StatusItemClicked += (_, status) => Navigate(byStatus, status);
+
+        void Navigate(Func<WorkspaceBrowserViewModel, ICommand> select, object? parameter)
         {
-            return;
+            if (DataContext is not WorkspaceViewModel model)
+            {
+                return;
+            }
+
+            var command = select(model.Browser);
+            if (!command.CanExecute(parameter))
+            {
+                return;
+            }
+
+            flyout.Hide();
+            command.Execute(parameter);
         }
-
-        model.SendChatCommand.Execute(null);
-        args.Handled = true;
-    }
-
-    private void ScrollChatToBottom()
-    {
-        Dispatcher.UIThread.Post(() => ChatPanelScroll.ScrollToEnd(), DispatcherPriority.Background);
     }
 
     private void UsageFlyoutOpened(object? sender, EventArgs args)
@@ -276,13 +241,8 @@ internal sealed partial class MainWindow
 
     private void OpenSettingsFromUsageFlyout(object? sender, RoutedEventArgs args)
     {
-        RuntimeUsageButton.Flyout?.Hide();
-        if (DataContext is not WorkspaceViewModel viewModel)
-        {
-            return;
-        }
-
-        ShowSettings(viewModel, RuntimeSettingsSection.Ai);
+        DismissUsage();
+        SettingsRequested?.Invoke(this, RuntimeSettingsSection.Ai);
     }
 
     private async void PreferProviderClicked(object? sender, RoutedEventArgs args)
@@ -308,7 +268,7 @@ internal sealed partial class MainWindow
 
     private void ReconnectFromUsageFlyout(object? sender, RoutedEventArgs args)
     {
-        RuntimeUsageButton.Flyout?.Hide();
+        DismissUsage();
         if (sender is not Button { DataContext: RuntimeUsagePopupSection { ProfileId: { } profileId, CanReconnect: true, }, }
             || DataContext is not WorkspaceViewModel viewModel
             || !viewModel.ReconnectAiProfileCommand.CanExecute(profileId))
@@ -327,7 +287,7 @@ internal sealed partial class MainWindow
         }
 
         args.Handled = true;
-        ShowSettings(viewModel, RuntimeSettingsSection.General);
+        SettingsRequested?.Invoke(this, RuntimeSettingsSection.General);
     }
 
     private async void UpdateStatusClicked(object? sender, RoutedEventArgs args)
@@ -338,82 +298,5 @@ internal sealed partial class MainWindow
         }
 
         await viewModel.ActivateUpdateIndicatorCommand.ExecuteAsync(null).ConfigureAwait(true);
-    }
-
-    private void OnRestartToUpdateRequested(object? sender, EventArgs args)
-    {
-        RequestExplicitExit();
-    }
-
-    private async void OnExternalUpdateUriRequested(object? sender, Uri uri)
-    {
-        _ = sender;
-        await NavigationLinks.OpenExternalUriAsync(this, uri).ConfigureAwait(true);
-    }
-
-    private void TaskStatusSummaryItemClicked(object? sender, object? statusKey)
-    {
-        if (sender is null || DataContext is not WorkspaceViewModel viewModel || statusKey is not TaskDisplayStatus status)
-        {
-            return;
-        }
-
-        TaskStatusSummaryButton.Flyout?.Hide();
-        viewModel.Browser.OpenTasksByStatusCommand.Execute(status);
-    }
-
-    private void TaskStatusActiveClicked(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceViewModel viewModel)
-        {
-            return;
-        }
-
-        TaskStatusSummaryButton.Flyout?.Hide();
-        viewModel.Browser.OpenActiveTasksCommand.Execute(null);
-    }
-
-    private void TaskStatusArchivedClicked(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceViewModel viewModel)
-        {
-            return;
-        }
-
-        TaskStatusSummaryButton.Flyout?.Hide();
-        viewModel.Browser.OpenArchivedTasksCommand.Execute(null);
-    }
-
-    private void ReviewStatusSummaryItemClicked(object? sender, object? statusKey)
-    {
-        if (sender is null || DataContext is not WorkspaceViewModel viewModel || statusKey is not ReviewExecutionStatus status)
-        {
-            return;
-        }
-
-        ReviewStatusSummaryButton.Flyout?.Hide();
-        viewModel.Browser.OpenReviewsByStatusCommand.Execute(status);
-    }
-
-    private void ReviewStatusActiveClicked(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceViewModel viewModel)
-        {
-            return;
-        }
-
-        ReviewStatusSummaryButton.Flyout?.Hide();
-        viewModel.Browser.OpenActiveReviewsCommand.Execute(null);
-    }
-
-    private void ReviewStatusArchivedClicked(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceViewModel viewModel)
-        {
-            return;
-        }
-
-        ReviewStatusSummaryButton.Flyout?.Hide();
-        viewModel.Browser.OpenArchivedReviewsCommand.Execute(null);
     }
 }

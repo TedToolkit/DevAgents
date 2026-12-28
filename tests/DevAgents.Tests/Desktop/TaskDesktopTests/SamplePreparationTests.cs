@@ -259,7 +259,7 @@ internal sealed class SamplePreparationTests
                 }).IsTrue();
                 await Assert.That(detailStatusButton.Flyout is WorkspaceFlyout { Content: TaskStatusDiagramView, }).IsTrue();
                 var mainWindow = new MainWindow();
-                var summaryButton = mainWindow.FindControl<Button>("TaskStatusSummaryButton")!;
+                var summaryButton = mainWindow.StatusBar.FindControl<Button>("TaskStatusSummaryButton")!;
                 var summaryFlyout = (WorkspaceFlyout)summaryButton.Flyout!;
                 await Assert.That(summaryFlyout.Content is Control summaryContent
                     && summaryContent.GetVisualDescendants().OfType<TaskStatusDiagramView>().Any()).IsFalse();

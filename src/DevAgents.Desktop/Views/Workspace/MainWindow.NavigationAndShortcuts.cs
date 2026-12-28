@@ -123,10 +123,8 @@ internal sealed partial class MainWindow
             FinishChatTransition();
         }
 
-        if (args.Key == Key.Escape && RuntimeUsageButton.Flyout is { IsOpen: true, } usageFlyout)
+        if (args.Key == Key.Escape && StatusBar.DismissUsage(restoreFocus: true))
         {
-            usageFlyout.Hide();
-            RuntimeUsageButton.Focus();
             args.Handled = true;
             return;
         }

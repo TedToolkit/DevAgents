@@ -240,7 +240,7 @@ internal sealed class DesktopRuntimeSettingsTests
             var shell = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             shell.Closed += (_, _) => closed.TrySetResult();
-            var usage = shell.FindControl<Button>("RuntimeUsageButton")!;
+            var usage = shell.StatusBar.FindControl<Button>("RuntimeUsageButton")!;
             var popup = (DevAgents.Desktop.Controls.WorkspaceFlyout)usage.Flyout!;
             var panel = (Control)popup.Content!;
 
@@ -252,7 +252,7 @@ internal sealed class DesktopRuntimeSettingsTests
                 Dispatcher.UIThread.RunJobs();
                 shell.UpdateLayout();
                 await Assert.That(panel.IsEffectivelyVisible).IsTrue();
-                await Assert.That(shell.FindControl<TextBlock>("UsagePriorityMode")).IsNull();
+                await Assert.That(shell.StatusBar.FindControl<TextBlock>("UsagePriorityMode")).IsNull();
                 await Assert.That(model.RuntimeUsageIndicatorGroups.Single().IsPreferred).IsFalse();
                 shell.UpdateLayout();
                 var initialRing = usage.GetVisualDescendants().OfType<DevAgents.Desktop.Controls.UsageRing>().Single();

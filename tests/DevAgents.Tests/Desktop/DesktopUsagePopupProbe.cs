@@ -88,7 +88,7 @@ internal sealed class DesktopUsagePopupProbe
     {
         try
         {
-            var button = window.FindControl<Button>("RuntimeUsageButton")!;
+            var button = window.StatusBar.FindControl<Button>("RuntimeUsageButton")!;
             var ready = Stopwatch.StartNew();
             while ((!button.IsEffectivelyVisible || model.UsagePopupSections.Count != 2 || !model.CanRefreshRuntime)
                 && ready.Elapsed < TimeSpan.FromSeconds(10))

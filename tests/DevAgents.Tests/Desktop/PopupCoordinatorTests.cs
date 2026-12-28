@@ -178,7 +178,7 @@ internal sealed class PopupCoordinatorTests
             try
             {
                 Dispatcher.UIThread.RunJobs();
-                var button = window.FindControl<Button>("TaskStatusSummaryButton")!;
+                var button = window.StatusBar.FindControl<Button>("TaskStatusSummaryButton")!;
                 ToolTip.SetIsOpen(button, true);
                 await Assert.That(ToolTip.GetIsOpen(button)).IsTrue();
                 ToolTip.SetIsOpen(button, false);

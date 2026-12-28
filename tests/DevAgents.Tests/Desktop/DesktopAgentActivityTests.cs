@@ -105,16 +105,16 @@ internal sealed class DesktopAgentActivityTests
                 Dispatcher.UIThread.RunJobs();
                 try
                 {
-                    var activityButton = window.FindControl<Button>("AgentActivityButton")!;
-                    var sessionsButton = window.FindControl<Button>("StatusBarAgentSessionsButton")!;
-                    var tickerText = window.FindControl<TextBlock>("AgentActivityTickerText")!;
-                    var tickerTime = window.FindControl<TextBlock>("AgentActivityTickerTime")!;
+                    var activityButton = window.StatusBar.FindControl<Button>("AgentActivityButton")!;
+                    var sessionsButton = window.StatusBar.FindControl<Button>("StatusBarAgentSessionsButton")!;
+                    var tickerText = window.StatusBar.FindControl<TextBlock>("AgentActivityTickerText")!;
+                    var tickerTime = window.StatusBar.FindControl<TextBlock>("AgentActivityTickerTime")!;
 
                     await Assert.That(activityButton.IsVisible).IsTrue();
                     await Assert.That(activityButton.HorizontalAlignment).IsEqualTo(Avalonia.Layout.HorizontalAlignment.Center);
                     await Assert.That(sessionsButton.IsVisible).IsTrue();
                     await Assert.That(tickerTime.IsVisible).IsTrue();
-                    await Assert.That(window.FindControl<Border>("AgentActivityActionBadge")).IsNull();
+                    await Assert.That(window.StatusBar.FindControl<Border>("AgentActivityActionBadge")).IsNull();
                     await Assert.That(tickerText.Text).IsEqualTo("Implement slice 1");
                     await Assert.That(model.ActivityStatusTooltip).Contains("Geometry");
                     await Assert.That(model.ActivityStatusTooltip).Contains("Implementer");
@@ -150,7 +150,7 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.HasUnreadChatReplies).IsFalse();
                     await Assert.That(model.UnreadChatReplyCount).IsEqualTo(0);
 
-                    var taskStatusButton = window.FindControl<Button>("TaskStatusSummaryButton")!;
+                    var taskStatusButton = window.StatusBar.FindControl<Button>("TaskStatusSummaryButton")!;
                     await Assert.That(taskStatusButton.IsVisible).IsTrue();
                     try
                     {
@@ -194,7 +194,7 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.FilteredActivityMessages[0].IsWarningAccent).IsTrue();
                     await Assert.That(model.FilteredActivityMessages[1].IsInfoAccent).IsTrue();
                     await Assert.That(model.FilteredActivityMessages[2].IsInfoAccent).IsTrue();
-                    await Assert.That(window.FindControl<TextBox>("ActivitySearchBox")).IsNotNull();
+                    await Assert.That(window.StatusBar.FindControl<TextBox>("ActivitySearchBox")).IsNotNull();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
 
                     model.OpenActivityPopup();

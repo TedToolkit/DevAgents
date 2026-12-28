@@ -87,8 +87,8 @@ internal sealed class DesktopUsageRingTests
             try
             {
                 Dispatcher.UIThread.RunJobs();
-                var usageButton = window.FindControl<Button>("RuntimeUsageButton")!;
-                var usageBar = window.FindControl<ItemsControl>("RuntimeUsageBar")!;
+                var usageButton = window.StatusBar.FindControl<Button>("RuntimeUsageButton")!;
+                var usageBar = window.StatusBar.FindControl<ItemsControl>("RuntimeUsageBar")!;
                 await Assert.That(usageBar.IsEffectivelyVisible).IsTrue();
                 var statusGrid = (Grid)usageButton.Parent!;
                 var lastColumn = statusGrid.ColumnDefinitions.Count - 1;

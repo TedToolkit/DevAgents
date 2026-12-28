@@ -35,8 +35,8 @@ internal sealed class DesktopUpdateTests
                 updates: updates);
 
             var window = new MainWindow() { DataContext = model, };
-            var updateButton = window.FindControl<Button>("UpdateStatusButton")!;
-            var usageButton = window.FindControl<Button>("RuntimeUsageButton")!;
+            var updateButton = window.StatusBar.FindControl<Button>("UpdateStatusButton")!;
+            var usageButton = window.StatusBar.FindControl<Button>("RuntimeUsageButton")!;
             await Assert.That(updateButton).IsNotNull();
             await Assert.That(usageButton).IsNotNull();
             await Assert.That(ReferenceEquals(updateButton.Parent, usageButton.Parent)).IsTrue();

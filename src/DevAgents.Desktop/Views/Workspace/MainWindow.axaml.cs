@@ -60,12 +60,17 @@ internal sealed partial class MainWindow : SukiWindow
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
         ChatComposer.AddHandler(DragDrop.DropEvent, DropChatImages, RoutingStrategies.Bubble, handledEventsToo: true);
-        var usageFlyout = (WorkspaceFlyout)RuntimeUsageButton.Flyout!;
-        UsagePopupPresenter.Content = usageFlyout.Content;
-        usageFlyout.UseInlineHost(RuntimeUsageButton, UsagePopupHost);
-        RuntimeUsageButton.Loaded += (_, _) =>
-            Dispatcher.UIThread.Post(PrepareUsagePresenter, DispatcherPriority.ApplicationIdle);
-        Deactivated += (_, _) => usageFlyout.Hide();
+        StatusBar.AttachUsageHost(UsagePopupHost, UsagePopupPresenter);
+        StatusBar.SettingsRequested += (_, section) =>
+        {
+            if (DataContext is not WorkspaceViewModel model)
+            {
+                return;
+            }
+
+            ShowSettings(model, section);
+        };
+        Deactivated += (_, _) => StatusBar.DismissUsage();
         _stickyHeaders = new(NavigationTree);
         StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
@@ -95,14 +100,15 @@ internal sealed partial class MainWindow : SukiWindow
 
     private WorkspaceViewModel? _surfaceHookedModel;
 
-    private void PrepareUsagePresenter()
+    private void OnRestartToUpdateRequested(object? sender, EventArgs args)
     {
-        if (!IsVisible || UsagePopupHost.IsVisible || !RuntimeUsageButton.IsEffectivelyVisible)
-        {
-            return;
-        }
+        RequestExplicitExit();
+    }
 
-        UsagePopupPresenter.Measure(Size.Infinity);
+    private async void OnExternalUpdateUriRequested(object? sender, Uri uri)
+    {
+        _ = sender;
+        await NavigationLinks.OpenExternalUriAsync(this, uri).ConfigureAwait(true);
     }
 
     private void AttachDeferredSurfaceHooks()
