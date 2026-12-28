@@ -224,7 +224,7 @@ public sealed partial class WorkspaceService
     {
         var cancellationToken = slot.Token;
         var verificationReads = _accountVerificationReads;
-        var workspaceToken = _workspaceCancellation?.Token ?? cancellationToken;
+        var workspaceToken = slot.WorkspaceToken;
         NativeRepository? repository = null;
         GuidanceObservation? guidance = null;
         ProjectSetupObservation? setup = null;
@@ -605,7 +605,7 @@ public sealed partial class WorkspaceService
 
             Publish();
             ScheduleCacheWrite(slot);
-            if (token is not null && _workspaceCancellation is { } workspaceLifetime)
+            if (token is not null && !workspaceToken.IsCancellationRequested)
             {
                 if (currentObservation.State == IssueSyncState.Fresh)
                 {
@@ -613,7 +613,7 @@ public sealed partial class WorkspaceService
                         IssueAccounts(currentObservation).ToArray(), currentObservation.AccountAvatars,
                         current => IssueAccounts(current.Issues), current => current.Issues.AccountAvatars,
                         (current, map) => current with { Issues = current.Issues with { AccountAvatars = map, }, },
-                        _issueAvatarReads, workspaceLifetime.Token);
+                        _issueAvatarReads, workspaceToken);
                     slot.IssueAvatarInFlight = avatars;
                     TrackFlight(avatars);
                 }
@@ -626,7 +626,7 @@ public sealed partial class WorkspaceService
                         current => current.Reviews?.AccountAvatars,
                         (current, map) => current.Reviews is null ? current
                             : current with { Reviews = current.Reviews with { AccountAvatars = map, }, },
-                        _issueAvatarReads, workspaceLifetime.Token);
+                        _issueAvatarReads, workspaceToken);
                     TrackFlight(reviewAvatars);
                 }
             }

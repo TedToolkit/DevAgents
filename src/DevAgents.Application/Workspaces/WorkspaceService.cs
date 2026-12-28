@@ -817,10 +817,13 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         public RefreshSlot(ProjectRegistration project, in CancellationToken workspaceCancellation)
         {
+            WorkspaceToken = workspaceCancellation;
             _cancellation = CancellationTokenSource.CreateLinkedTokenSource(workspaceCancellation);
             Token = _cancellation.Token;
             Observation = new(project, null, Empty(IssueSyncState.Pending), null);
         }
+
+        public CancellationToken WorkspaceToken { get; }
 
         public CancellationToken Token { get; }
 
