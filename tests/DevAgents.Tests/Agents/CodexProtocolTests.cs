@@ -185,12 +185,12 @@ internal sealed class CodexProtocolTests
             await Assert.That(result.ReasoningEffort).IsEqualTo("high");
             await Assert.That(result.ToolCalls.Any(call => call.Server == "fixture" && call.Status == AgentRunStatus.Completed)).IsTrue();
             var requests = fixture.ReadRequests();
-            await Assert.That(requests.Any(item => item.GetProperty("method").GetString() == "thread/read")).IsFalse();
             var threadRequest = requests.Single(item => item.GetProperty("method").GetString() is "thread/start" or "thread/resume");
             await Assert.That(threadRequest.GetProperty("method").GetString()).IsEqualTo(resume ? "thread/resume" : "thread/start");
             var thread = threadRequest.GetProperty("params");
             await Assert.That(thread.GetProperty("sandbox").GetString()).IsEqualTo("read-only");
             await Assert.That(thread.GetRawText()).DoesNotContain("mcp_servers");
+            await Assert.That(requests.Any(item => item.GetProperty("method").GetString() == "thread/turns/list")).IsFalse();
             var turn = requests.Single(item => item.GetProperty("method").GetString() == "turn/start").GetProperty("params");
             await Assert.That(turn.GetProperty("model").GetString()).IsEqualTo("model-a");
             await Assert.That(turn.GetProperty("effort").GetString()).IsEqualTo("high");
@@ -235,12 +235,25 @@ internal sealed class CodexProtocolTests
         await Assert.That(healthyResult.Status).IsEqualTo(AgentRunStatus.Completed);
     }
 
-    /// <summary>Summary turns preserve only the current turn's calls even when item notifications arrive late.</summary>
+    /// <summary>Preserves MCP tool call evidence from item/completed notifications and tolerates same-account routing updates.</summary>
     [Test]
-    [Arguments("summary-and-routing-ready")]
-    [Arguments("summary-without-notification")]
-    [Arguments("summary-read-unavailable")]
-    public async Task SummaryTurnViewAndRoutingReadyAccountUpdateStillCompleteAsync(string scenario)
+    public async Task SummaryTurnViewAndRoutingReadyAccountUpdateStillCompleteAsync()
+    {
+        using var fixture = new CodexProtocolFixture("summary-and-routing-ready");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(result.ToolCalls.Single()).IsEqualTo(new AgentToolCall("fixture", "workspace", AgentRunStatus.Completed));
+    }
+
+    /// <summary>Recovers a tool call when the SDK delivers a summary before its item notification.</summary>
+    [Test]
+    [Arguments("summary-missing-item", 1)]
+    [Arguments("summary-other-turn", 0)]
+    [Arguments("summary-read-unavailable", 0)]
+    public async Task SummaryTurnRecoversMissingToolCallOnlyForMatchingTurnAsync(string scenario, int expectedCalls)
     {
         using var fixture = new CodexProtocolFixture(scenario);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -248,18 +261,12 @@ internal sealed class CodexProtocolTests
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
-        if (scenario == "summary-read-unavailable")
-        {
-            await Assert.That(result.ToolCalls).IsEmpty();
-        }
-        else
-        {
-            await Assert.That(result.ToolCalls.Single()).IsEqualTo(new AgentToolCall("fixture", "workspace", AgentRunStatus.Completed));
-        }
-
-        var read = fixture.ReadRequests().Single(item => item.GetProperty("method").GetString() == "thread/read").GetProperty("params");
+        await Assert.That(result.ToolCalls.Count).IsEqualTo(expectedCalls);
+        var read = fixture.ReadRequests()
+            .Single(item => item.GetProperty("method").GetString() == "thread/turns/list").GetProperty("params");
         await Assert.That(read.GetProperty("threadId").GetString()).IsEqualTo("thread-fixture");
-        await Assert.That(read.GetProperty("includeTurns").GetBoolean()).IsTrue();
+        await Assert.That(read.GetProperty("itemsView").GetString()).IsEqualTo("full");
+        await Assert.That(read.GetProperty("limit").GetInt32()).IsEqualTo(1);
     }
 
     /// <summary>Downgrading authentication mode mid-turn interrupts execution.</summary>

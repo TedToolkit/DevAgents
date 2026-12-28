@@ -572,10 +572,9 @@ public sealed class CodexAgentRuntime(
                     }
                 }
                 else if (notification is ItemCompletedNotification completed
-                    && string.Equals(completed.ThreadId, threadId, StringComparison.Ordinal)
-                    && TryReadMcpToolCall(completed, out var callId, out var toolCall))
+                    && string.Equals(completed.ThreadId, threadId, StringComparison.Ordinal))
                 {
-                    observedCalls.Enqueue((callId, toolCall));
+                    ObserveMcpToolCall(completed.Item, observedCalls, completed.ItemId);
                 }
                 else if (notification is ThreadTokenUsageUpdatedNotification tokenUsage
                     && string.Equals(tokenUsage.ThreadId, threadId, StringComparison.Ordinal)
@@ -649,22 +648,14 @@ public sealed class CodexAgentRuntime(
         }
 
         var result = await turn.RunAsync(cancellationToken).ConfigureAwait(false);
-        IEnumerable<CodexThreadItem> items = result.Items;
         using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         drain.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
             await turnObserved.Task.WaitAsync(drain.Token).ConfigureAwait(false);
-
-            // The SDK can dispatch turn/completed before item/completed. A summary omits tool calls.
             if (result.TerminalTurn.ValueKind == JsonValueKind.Object && ReadJsonString(result.TerminalTurn, "itemsView") == "summary")
             {
-                var read = await codex.ReadThreadAsync(result.ThreadId, new ThreadReadOptions() { IncludeTurns = true, }, drain.Token)
-                    .ConfigureAwait(false);
-                if (read.Thread.ThreadId == result.ThreadId && read.Turns?.FirstOrDefault(item => item.Id == result.TurnId) is { } current)
-                {
-                    items = items.Concat(current.Items);
-                }
+                await ReadSummaryToolCallsAsync(codex, result, observedCalls, drain.Token).ConfigureAwait(false);
             }
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested && IsOptionalRequestFailure(exception))
@@ -672,7 +663,7 @@ public sealed class CodexAgentRuntime(
             // Proceed with any tool calls already captured on the result or observer queue.
         }
 
-        var calls = CollectToolCalls(observedCalls, items);
+        var calls = CollectToolCalls(observedCalls, result.Items);
 
         usageLimited |= result.Error is { } error && IsUsageLimit(error);
         var status = usageLimited ? AgentRunStatus.UsageLimited : MapStatus(result.Status);
@@ -698,7 +689,7 @@ public sealed class CodexAgentRuntime(
 
     private static AgentToolCall[] CollectToolCalls(
         ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
-        IEnumerable<CodexThreadItem> items)
+        IReadOnlyList<CodexThreadItem> items)
     {
         var observedIds = new HashSet<string>(StringComparer.Ordinal);
         var calls = new List<AgentToolCall>();
@@ -722,31 +713,62 @@ public sealed class CodexAgentRuntime(
         return calls.ToArray();
     }
 
-    private static bool TryReadMcpToolCall(
-        ItemCompletedNotification completed, out string? callId, out AgentToolCall toolCall)
+    private static async Task ReadSummaryToolCallsAsync(
+        CodexAppServerClient codex,
+        CodexTurnResult result,
+        ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
+        CancellationToken cancellationToken)
     {
-        callId = string.IsNullOrWhiteSpace(completed.ItemId) ? null : completed.ItemId;
-        toolCall = default!;
-        var item = completed.Item;
-        if (!string.Equals(completed.ItemType, "mcpToolCall", StringComparison.Ordinal)
-            || item.ValueKind != JsonValueKind.Object)
+        // The SDK dispatches notifications concurrently. A summary can arrive before its item/completed events.
+        var page = await codex.CallAsync("thread/turns/list", new
         {
-            return false;
+            threadId = result.ThreadId,
+            itemsView = "full",
+            limit = 1,
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (page.ValueKind != JsonValueKind.Object || !page.TryGetProperty("data", out var turns)
+            || turns.ValueKind != JsonValueKind.Array || turns.GetArrayLength() == 0)
+        {
+            return;
         }
 
-        callId ??= ReadJsonString(item, "id");
+        var turn = turns[0];
+        if (turn.ValueKind != JsonValueKind.Object || ReadJsonString(turn, "id") != result.TurnId
+            || !turn.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object && ReadJsonString(item, "status") is "completed" or "failed")
+            {
+                ObserveMcpToolCall(item, observedCalls);
+            }
+        }
+    }
+
+    private static void ObserveMcpToolCall(
+        in JsonElement item, ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls, string? itemId = null)
+    {
+        if (item.ValueKind != JsonValueKind.Object || ReadJsonString(item, "type") != "mcpToolCall")
+        {
+            return;
+        }
+
+        var callId = string.IsNullOrWhiteSpace(itemId) ? ReadJsonString(item, "id") : itemId;
         var server = ReadJsonString(item, "server");
         var tool = ReadJsonString(item, "tool");
         if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(tool))
         {
-            return false;
+            return;
         }
 
         var status = string.Equals(ReadJsonString(item, "status"), "completed", StringComparison.OrdinalIgnoreCase)
             ? AgentRunStatus.Completed
             : AgentRunStatus.Failed;
-        toolCall = new(server, tool, status);
-        return true;
+        observedCalls.Enqueue((callId, new AgentToolCall(server, tool, status)));
     }
 
     private static string? ReadJsonString(in JsonElement element, string property)
