@@ -35,7 +35,7 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
 
     private readonly Channel<bool> _interactiveSlot = CreateSlots(1);
 
-    private readonly Channel<bool> _userActionSlots = CreateSlots(2);
+    private readonly Channel<bool> _userActionSlots = CreateSlots(4);
 
     private readonly DynamicConcurrencyGate _backgroundGate;
 
@@ -54,7 +54,7 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
         _logger = logger;
         _diagnosticStore = diagnosticStore;
         _time = time ?? TimeProvider.System;
-        _backgroundGate = new(() => Math.Max(2, _settings.State.Preference.EffectiveMaxConcurrentTasks));
+        _backgroundGate = new(() => Math.Max(4, _settings.State.Preference.EffectiveMaxConcurrentTasks));
         _settings.Changed += OnSettingsChanged;
     }
 
@@ -76,6 +76,18 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
         }
 
         return agentRuntime.ArchiveSessionAsync(sessionId, workingDirectory, profileDirectory, cancellationToken);
+    }
+
+    public Task<bool> IsSessionArchivedAsync(
+        RuntimeKind runtime, string sessionId, string workingDirectory, string? profileDirectory,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || !_runtimes.TryGetValue(runtime, out var agentRuntime))
+        {
+            return Task.FromResult(false);
+        }
+
+        return agentRuntime.IsSessionArchivedAsync(sessionId, workingDirectory, profileDirectory, cancellationToken);
     }
 
     public Task<AgentRunResult> AnalyzeAsync(

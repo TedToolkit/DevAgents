@@ -110,6 +110,7 @@ internal static class DevAgentsComposition
             logging.AddProvider(new FileLoggerProvider(Path.Combine(stateRoot, "logs")));
         });
         services.AddDevAgentsModule();
+
         if (previewTasks)
         {
             services.AddSingleton<TaskPreviewStore>();

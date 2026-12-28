@@ -19,7 +19,7 @@ public sealed record RuntimePreference(
 {
     public const int DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS = 60;
 
-    public const int DEFAULT_MAX_CONCURRENT_TASKS = 2;
+    public const int DEFAULT_MAX_CONCURRENT_TASKS = 4;
 
     public int EffectiveUsageRefreshIntervalSeconds
     {

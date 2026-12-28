@@ -441,7 +441,14 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.ShowChatSessionLauncher).IsTrue();
             await Assert.That(model.IsChatSessionActive).IsFalse();
             await Assert.That(model.AvailableChatModes.Select(item => item.Id).ToArray())
-                .IsEquivalentTo([ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.Ask, ChatModeId.DraftIssue,]);
+                .IsEquivalentTo(
+                [
+                    ChatModeId.RecentDigest,
+                    ChatModeId.BacklogTriage,
+                    ChatModeId.Ask,
+                    ChatModeId.DraftIssue,
+                    ChatModeId.AuditBranch,
+                ]);
             await Assert.That(model.AvailableChatModes.All(item => !string.IsNullOrWhiteSpace(item.TrailingIconTooltip))).IsTrue();
             await Assert.That(model.CanSendChat).IsFalse();
 
@@ -574,6 +581,259 @@ internal sealed class DesktopChatExperienceTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task AuditBranchModeOpensSelectorAndForwardsTargetBranchAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            using var viewModel = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new DevAgents.Application.Chat.ChatModeRegistry());
+            await viewModel.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            viewModel.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            await viewModel.StartChatSessionCommand.ExecuteAsync(ChatModeId.AuditBranch).ConfigureAwait(true);
+            await Assert.That(chat.SentMode).IsNull();
+            await Assert.That(viewModel.IsChatSessionActive).IsTrue();
+            await Assert.That(viewModel.ShowAuditBranchSelector).IsTrue();
+            await Assert.That(viewModel.CanSendChat).IsTrue();
+
+            viewModel.SelectedAuditBranch = "release/2.0";
+            await viewModel.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.SentMode).IsEqualTo(ChatModeId.AuditBranch);
+            await Assert.That(chat.SentTargetBranch).IsEqualTo("release/2.0");
+
+            var project = fixture.Service.State.Projects.Single().Registration;
+            var context = new ChatContext(project.ProjectStateId, project.Identity, Tab: ChatTabKind.Issues);
+            var publishedDecision = new ChatDecision(
+                Guid.NewGuid(),
+                1,
+                context,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Completed,
+                "Published item",
+                "Body",
+                Issue: new NativeIssue(
+                    42,
+                    42,
+                    "Published item",
+                    "Body",
+                    new Uri("https://github.com/owner/repo/issues/42"),
+                    "open",
+                    null,
+                    [],
+                    [],
+                    null,
+                    DateTimeOffset.UtcNow,
+                    new NativeAccount(1, "octocat")));
+            var item = new DevAgents.Desktop.Models.ChatDecisionItem(publishedDecision, "owner/repo");
+            await Assert.That(item.HasIssue).IsTrue();
+
+            var pendingSession = new DevAgents.Desktop.Models.ActiveChatSessionItem(
+                context,
+                "Project Chat",
+                "DevAgents",
+                "Pending",
+                "5m ago",
+                "Branch Technical Audit",
+                Material.Icons.MaterialIconKind.FolderOutline,
+                HasPendingDecision: true,
+                IsLiveBusy: false,
+                HasUnreadReply: false);
+            await Assert.That(pendingSession.ShowPendingDot).IsTrue();
+            await Assert.That(pendingSession.ToolTipText).IsEqualTo("Pending · Branch Technical Audit");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ThinkingAvatarReflectsResolvedChatRuntimeDuringInFlightRequestAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single().Registration;
+        var projectScope = new WorkspaceSettingsScope(
+            fixture.Root,
+            ProjectStateId: project.ProjectStateId,
+            ProjectIdentity: project.Identity);
+        await fixture.Service.UpdateScopeSettingsAsync(
+            projectScope,
+            new WorkspaceScopeOverrides(
+                AgentAssignments:
+                [
+                    new AgentRoleAssignment(AgentRole.Chat, Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro"),
+                ]),
+            CancellationToken.None).ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            chat.DelayedResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var viewModel = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new ChatModeRegistry());
+            await viewModel.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            viewModel.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            viewModel.Prompt = "Check architecture";
+            var sendTask = viewModel.SendChatCommand.ExecuteAsync(null);
+            await chat.Started.Task.ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(50).ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+
+            await Assert.That(viewModel.IsCurrentConversationWaiting).IsTrue();
+            await Assert.That(viewModel.HasWaitingChatRuntime).IsTrue();
+            await Assert.That(viewModel.ShowWaitingChatFallbackRobot).IsFalse();
+            await Assert.That(viewModel.WaitingChatRuntime).IsEqualTo(RuntimeKind.Gemini);
+
+            chat.DelayedResult.TrySetResult(new ChatSnapshot(viewModel.ChatScope!, [], [], [], false));
+            await sendTask.ConfigureAwait(true);
+            await Assert.That(viewModel.IsCurrentConversationWaiting).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task LongMessageCollapsesOpensReaderDialogAndRestoresModeBadgeAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var shortAgent = DevAgents.Desktop.Models.ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Short reply."));
+            await Assert.That(shortAgent.IsLongMessage).IsFalse();
+            await Assert.That(double.IsPositiveInfinity(shortAgent.BodyMaxHeight)).IsTrue();
+
+            var longMarkdown = string.Join('\n', Enumerable.Range(1, 14).Select(i => $"- Finding {i}: evidence line"));
+            var longAgent = DevAgents.Desktop.Models.ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", longMarkdown, Runtime: RuntimeKind.Codex, ModelId: "gpt-5.4"));
+            await Assert.That(longAgent.IsLongMessage).IsTrue();
+            await Assert.That(longAgent.BodyMaxHeight).IsEqualTo(220d);
+
+            var longOwner = DevAgents.Desktop.Models.ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", longMarkdown));
+            await Assert.That(longOwner.IsLongMessage).IsFalse();
+
+            var msgDialog = new DevAgents.Desktop.Views.ChatMessageReaderDialog(longAgent);
+            msgDialog.ConfigureForHostSize(1200, 900);
+            await Assert.That(msgDialog.Width).IsEqualTo(880d);
+
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            using var viewModel = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new ChatModeRegistry());
+            await viewModel.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            viewModel.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            var scope = viewModel.ChatScope!;
+            chat.Messages =
+            [
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Audit", ModeId: ChatModeId.AuditBranch, IsPresetTrigger: true),
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", longMarkdown, ModeId: ChatModeId.AuditBranch),
+            ];
+            chat.Decision = new(
+                Guid.NewGuid(),
+                1,
+                scope,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Pending,
+                "Audit finding",
+                longMarkdown);
+
+            await viewModel.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(viewModel.SelectedChatMode?.Id).IsEqualTo(ChatModeId.AuditBranch);
+            await Assert.That(viewModel.ShowAuditBranchSelector).IsTrue();
+            await Assert.That(viewModel.ChatDecisions.Count).IsEqualTo(1);
+
+            var decisionDialog = new DevAgents.Desktop.Views.ChatMessageReaderDialog(viewModel.ChatDecisions[0]);
+            decisionDialog.ConfigureForHostSize(1200, 900);
+            await Assert.That(decisionDialog.Width).IsEqualTo(880d);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task RefreshReturningEmptySnapshotAutoFinishesPopulatedSessionToLauncherAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            using var viewModel = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance,
+                chatModes: new ChatModeRegistry());
+            await viewModel.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            viewModel.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            await viewModel.StartChatSessionCommand.ExecuteAsync(ChatModeId.AuditBranch).ConfigureAwait(true);
+            await Assert.That(viewModel.IsChatSessionActive).IsTrue();
+            await Assert.That(viewModel.ShowChatSessionLauncher).IsFalse();
+
+            // Untouched empty session stays active across refresh.
+            await viewModel.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(viewModel.IsChatSessionActive).IsTrue();
+            await Assert.That(viewModel.ShowChatSessionLauncher).IsFalse();
+
+            // Populate session, then simulate backend auto-finish returning empty messages.
+            chat.Decision = new(
+                Guid.NewGuid(),
+                1,
+                viewModel.ChatScope!,
+                ChatDecisionKind.PublishIssue,
+                ChatDecisionState.Completed,
+                "Done",
+                "Body");
+            chat.Messages =
+            [
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Audit", ModeId: ChatModeId.AuditBranch, IsPresetTrigger: true),
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Done", ModeId: ChatModeId.AuditBranch),
+            ];
+            await viewModel.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(viewModel.ChatMessages.Count).IsEqualTo(2);
+
+            chat.Messages = [];
+            await viewModel.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(viewModel.ChatMessages.Count).IsEqualTo(0);
+            await Assert.That(viewModel.IsChatSessionActive).IsFalse();
+            await Assert.That(viewModel.ShowChatSessionLauncher).IsTrue();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private sealed class StubPassenger : IEngineeringToolLocator
     {
         public string FindPassenger()
@@ -625,5 +885,128 @@ internal sealed class DesktopChatExperienceTests
         {
             return mode == ChatModeId.Ask;
         }
+    }
+
+    [Test]
+    public async Task LongMessageWithQuestionCollapsesInlineChinAndThinkingShowsModelMetadataAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                new EngineeringToolsService(new StubPassenger()),
+                fixture.Service,
+                appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            var scope = model.ChatScope!;
+
+            chat.DelayedResult = new();
+            model.Prompt = "Check thinking metadata";
+            var sendTask = model.SendChatCommand.ExecuteAsync(null);
+            await chat.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            await Assert.That(model.IsCurrentConversationWaiting).IsTrue();
+            await Assert.That(model.HasWaitingChatRuntime).IsTrue();
+            await Assert.That(model.HasWaitingChatModelDisplay).IsTrue();
+            await Assert.That(model.WaitingChatHoverMetaLabel).IsNotEmpty();
+            chat.DelayedResult.SetResult(new(scope, chat.Messages, [], [], false));
+            await sendTask.ConfigureAwait(true);
+
+            var singleQuestion = new ChatQuestion(
+                "Findings",
+                "Which findings should become Issues?",
+                [new("A1: Fix bug", "Fix bug"), new("A2: Add test", "Add test"),],
+                AllowMultiple: true);
+            var singleCard = new ChatQuestionCardViewModel(Guid.NewGuid(), [singleQuestion,], isPreparationClarification: false);
+            singleCard.Questions[0].ToggleChoiceCommand.Execute(singleCard.Questions[0].Choices[0]);
+            var singleAnswerText = singleCard.BuildAnswerText();
+            await Assert.That(singleAnswerText).StartsWith("- Which findings should become Issues?: ");
+            var singleOwnerItem = ChatMessageItem.FromMessage(new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", singleAnswerText));
+            await Assert.That(singleOwnerItem.HasStructuredAnswers).IsTrue();
+            await Assert.That(singleOwnerItem.Answers.Count).IsEqualTo(1);
+
+            var shortWithQuestion = ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Pick one:", Questions: [singleQuestion,]),
+                questionChin: singleCard);
+            await Assert.That(shortWithQuestion.IsLongMessage).IsFalse();
+            await Assert.That(shortWithQuestion.ShowExpandBar).IsTrue();
+            await Assert.That(shortWithQuestion.HasPendingQuestion).IsTrue();
+            await Assert.That(shortWithQuestion.ShowQuestionStatusBadge).IsTrue();
+            await Assert.That(shortWithQuestion.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandAndAnswer);
+
+            var longMarkdown = new string('x', 520);
+            var longWithQuestion = ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", longMarkdown, Questions: [singleQuestion,]),
+                questionChin: singleCard);
+            await Assert.That(longWithQuestion.IsLongMessage).IsTrue();
+            await Assert.That(longWithQuestion.ShowExpandBar).IsTrue();
+            await Assert.That(longWithQuestion.HasPendingQuestion).IsTrue();
+            await Assert.That(longWithQuestion.ShowQuestionStatusBadge).IsTrue();
+            await Assert.That(longWithQuestion.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandAndAnswer);
+
+            var answeredLongMessage = ChatMessageItem.FromMessage(
+                new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", longMarkdown, Questions: [singleQuestion,]),
+                questionChin: null,
+                answeredItems: singleOwnerItem.Answers);
+            await Assert.That(answeredLongMessage.IsAnsweredQuestion).IsTrue();
+            await Assert.That(answeredLongMessage.HasAnsweredReply).IsTrue();
+            await Assert.That(answeredLongMessage.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandMessage);
+
+            var answeredDialog = new ChatMessageReaderDialog(answeredLongMessage);
+            await Assert.That(answeredDialog.FindControl<Border>("StatusBadge")!.IsVisible).IsTrue();
+            var answeredHost = answeredDialog.FindControl<Border>("AnsweredSummaryHost")!;
+            await Assert.That(answeredHost.IsVisible).IsTrue();
+            await Assert.That(answeredHost.Child is ScrollViewer).IsFalse();
+            await Assert.That(answeredDialog.FindControl<ItemsControl>("AnsweredItemsList")!.IsVisible).IsTrue();
+
+            var pendingDialog = new ChatMessageReaderDialog(longWithQuestion);
+            var questionHost = pendingDialog.FindControl<Border>("QuestionCardHost")!;
+            await Assert.That(questionHost.IsVisible).IsTrue();
+            await Assert.That(questionHost.Child is ScrollViewer).IsFalse();
+
+            var pendingDecision = new ChatDecisionItem(
+                new ChatDecision(
+                    Guid.NewGuid(),
+                    1,
+                    scope,
+                    ChatDecisionKind.PublishIssue,
+                    ChatDecisionState.Pending,
+                    "Title",
+                    new string('d', 400)),
+                "owner/repo");
+            await Assert.That(pendingDecision.IsLongBody).IsTrue();
+            await Assert.That(pendingDecision.BodyMaxHeight).IsEqualTo(150);
+            await Assert.That(pendingDecision.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandAndAnswer);
+            await Assert.That(pendingDecision.ExpandBadgeText).IsEqualTo(Localization.Chat.QuestionPendingBadge);
+
+            var completedDecision = new ChatDecisionItem(
+                pendingDecision.Decision with { State = ChatDecisionState.Completed, },
+                "owner/repo");
+            await Assert.That(completedDecision.ExpandButtonText).IsEqualTo(Localization.Chat.ExpandMessage);
+            await Assert.That(completedDecision.ExpandBadgeText).IsEqualTo(completedDecision.Status);
+            await Assert.That(completedDecision.DecidedSummaryText).IsEqualTo(completedDecision.Status);
+
+            var decidedDialog = new ChatMessageReaderDialog(completedDecision);
+            await Assert.That(decidedDialog.FindControl<Border>("StatusBadge")!.IsVisible).IsTrue();
+            await Assert.That(decidedDialog.FindControl<Border>("AnsweredSummaryHost")!.IsVisible).IsTrue();
+            await Assert.That(decidedDialog.FindControl<Border>("DecisionActionBar")!.IsVisible).IsFalse();
+
+            chat.DelayedResult = null;
+            chat.Decision = completedDecision.Decision;
+            chat.Messages = [new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Please pick:", Questions: [singleQuestion,]),];
+            await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.HasPendingChatInteraction).IsTrue();
+            await Assert.That(model.CanTypeChatInput).IsFalse();
+            await Assert.That(model.CanSendChat).IsFalse();
+            await Assert.That(model.ActiveChatPromptPlaceholder).IsEqualTo(Localization.Chat.PendingInteractionPlaceholder);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 }

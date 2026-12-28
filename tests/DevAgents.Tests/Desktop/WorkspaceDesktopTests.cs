@@ -212,7 +212,6 @@ internal sealed class WorkspaceDesktopTests
             "Issue for review", "Exact preview\n\n- Acceptance criterion", Destination: "https://github.com/owner/repo");
         var chat = new DesktopChatFixture()
         {
-            Decision = decision,
             Messages = [new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", "Prepare a proposal."),
                 new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "The proposal is ready for review.", "run-1"),],
         };
@@ -235,7 +234,6 @@ internal sealed class WorkspaceDesktopTests
                 await model.Browser.RefreshTaskDataAsync().ConfigureAwait(true);
                 await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.ChatMessages.Count).IsEqualTo(2);
                 model.Prompt = "Create an Issue from this discussion";
                 await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.DraftIssue).ConfigureAwait(true);
                 var send = window.FindControl<Button>("SendChatButton")!;
@@ -244,21 +242,33 @@ internal sealed class WorkspaceDesktopTests
                     .ConfigureAwait(true);
                 await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.PrepareIssue);
                 await Assert.That(chat.Approved).IsNull();
+                chat.Decision = decision;
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
-                var approve = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ApproveDecisionButton");
-                var revise = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ReviseDecisionButton");
-                await Assert.That(approve.IsVisible && approve.IsEnabled).IsTrue();
-                await Assert.That(window.GetVisualDescendants().OfType<SelectableTextBlock>()
-                    .Any(preview => preview.Name == "DecisionMarkdownPreview" && preview.Text == decision.Markdown)).IsTrue();
-                revise.Command!.Execute(revise.CommandParameter);
+                var expand = window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "ExpandChatDecisionButton");
+                await Assert.That(expand.IsVisible && expand.IsEnabled).IsTrue();
+                await Assert.That(expand.Classes.Contains("pending")).IsTrue();
+                await Assert.That(model.CanTypeChatInput).IsFalse();
+                await Assert.That(window.GetVisualDescendants().OfType<MarkdownDocumentView>()
+                    .Any(preview => preview.Name == "DecisionMarkdownPreview" && preview.Markdown == decision.Markdown)).IsTrue();
+                expand.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                var dialog = (ChatMessageReaderDialog)window.ActiveOverlay!;
+                var revise = dialog.FindControl<Button>("ReviseButton")!;
+                revise.Command!.Execute(null);
+                await Assert.That(model.CanTypeChatInput).IsTrue();
                 model.Prompt = "Add a test.";
                 await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.ReviseProposal);
                 await Assert.That(chat.SentRevision).IsEqualTo(decision.Revision);
                 Dispatcher.UIThread.RunJobs();
-                approve = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ApproveDecisionButton");
+                expand = window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == "ExpandChatDecisionButton");
+                expand.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                dialog = (ChatMessageReaderDialog)window.ActiveOverlay!;
+                var approve = dialog.FindControl<Button>("ApproveButton")!;
                 var command = (CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)approve.Command!;
-                await command.ExecuteAsync(approve.CommandParameter).ConfigureAwait(true);
+                await command.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(chat.Approved).IsTrue();
                 await Assert.That(chat.SentContext).IsEqualTo(context);
                 await Assert.That(chat.SentProposal).IsEqualTo(decision.Id);

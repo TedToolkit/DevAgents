@@ -485,7 +485,7 @@ public sealed partial class WorkspaceService
                 return;
             }
 
-            var authority = await _connections.TryClaimCurrentAsync(connection, CancellationToken.None).ConfigureAwait(false);
+            var authority = await WaitForCurrentConnectionAsync(connection, CancellationToken.None).ConfigureAwait(false);
             if (authority is null)
             {
                 await ReloadCatalogAsync(CancellationToken.None, tolerateUnavailable: true).ConfigureAwait(false);

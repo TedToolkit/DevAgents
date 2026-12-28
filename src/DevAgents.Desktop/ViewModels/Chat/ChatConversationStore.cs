@@ -18,6 +18,8 @@ internal sealed class ChatConversationStore
 
     public Dictionary<ChatConversationKey, ChatModeId> ActiveSessions { get; } = [];
 
+    public Dictionary<ChatConversationKey, string> AuditBranches { get; } = [];
+
     public Dictionary<ChatConversationKey, ChatSnapshot> ProjectCache { get; } = [];
 
     public Dictionary<ChatConversationKey, AggregateChatSnapshot> AggregateCache { get; } = [];

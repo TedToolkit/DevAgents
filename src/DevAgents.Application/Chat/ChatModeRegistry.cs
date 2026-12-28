@@ -89,6 +89,12 @@ internal sealed class ChatModeRegistry : IChatModeRegistry
                 ChatModeExecutionKind.Deterministic,
                 IsDefault: false,
                 ShowAsQuickPreset: true),
+        [ChatModeId.AuditBranch] = new(
+                ChatModeId.AuditBranch,
+                ChatModeInputRequirement.Optional,
+                ChatModeExecutionKind.AiProposal,
+                IsDefault: false,
+                ShowAsQuickPreset: false),
     };
 
     public IReadOnlyList<ChatModeDefinition> GetModes(ChatContext context)
@@ -161,8 +167,8 @@ internal sealed class ChatModeRegistry : IChatModeRegistry
         // Default / Issues tab
         return BuildList(
             supportsIssueDraft
-                ? [ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.DraftIssue,]
-                : [ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage,],
+                ? [ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.DraftIssue, ChatModeId.AuditBranch,]
+                : [ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.AuditBranch,],
             ChatModeId.Ask);
     }
 

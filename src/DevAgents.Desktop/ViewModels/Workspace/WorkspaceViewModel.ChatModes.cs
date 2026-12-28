@@ -33,7 +33,25 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
     [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(ShowAuditBranchSelector))]
     public partial ChatModeOptionItem? SelectedChatMode { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> AvailableAuditBranches { get; set; } = [];
+
+    [ObservableProperty]
+    public partial string? SelectedAuditBranch { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingAuditBranches { get; set; }
+
+    public bool ShowAuditBranchSelector
+    {
+        get
+        {
+            return IsChatSessionActive && ChatScope is not null && SelectedChatMode?.Id == ChatModeId.AuditBranch;
+        }
+    }
 
     public bool HasPendingChatDecisions
     {
@@ -140,6 +158,11 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
+            if (HasPendingChatInteraction)
+            {
+                return Localization.Chat.PendingInteractionPlaceholder;
+            }
+
             return SelectedChatMode?.Placeholder ?? Localization.Chat.PromptPlaceholder;
         }
     }
@@ -147,6 +170,8 @@ internal sealed partial class WorkspaceViewModel
     private void NotifyChatLifecycleChanged()
     {
         OnPropertyChanged(nameof(HasPendingChatDecisions));
+        OnPropertyChanged(nameof(HasPendingChatInteraction));
+        OnPropertyChanged(nameof(CanTypeChatInput));
         OnPropertyChanged(nameof(IsChatSessionActive));
         OnPropertyChanged(nameof(ShowCloseChatSessionButton));
         OnPropertyChanged(nameof(ShowChatSessionLauncher));
@@ -156,6 +181,8 @@ internal sealed partial class WorkspaceViewModel
         OnPropertyChanged(nameof(CloseChatSessionDisabledReason));
         OnPropertyChanged(nameof(CanSendChat));
         OnPropertyChanged(nameof(SendChatDisabledReason));
+        OnPropertyChanged(nameof(ActiveChatPromptPlaceholder));
+        OnPropertyChanged(nameof(ShowAuditBranchSelector));
     }
 
     private void RefreshChatModesForCurrentScope()
@@ -202,6 +229,107 @@ internal sealed partial class WorkspaceViewModel
         AvailableChatModes = options;
         SelectedChatMode = options.FirstOrDefault(item => item.IsSelected) ?? options[0];
         NotifyChatLifecycleChanged();
+        if (SelectedChatMode?.Id != ChatModeId.AuditBranch || ChatScope is not { } auditScope)
+        {
+            return;
+        }
+
+        _ = RefreshAuditBranchesAsync(auditScope);
+    }
+
+    partial void OnSelectedChatModeChanged(ChatModeOptionItem? value)
+    {
+        OnPropertyChanged(nameof(ShowAuditBranchSelector));
+        if (value?.Id != ChatModeId.AuditBranch || ChatScope is not { } scope)
+        {
+            return;
+        }
+
+        _ = RefreshAuditBranchesAsync(scope);
+    }
+
+    partial void OnSelectedAuditBranchChanged(string? value)
+    {
+        var key = CurrentConversationKey;
+        if (!key.IsValid)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _chatStore.AuditBranches.Remove(key);
+            return;
+        }
+
+        _chatStore.AuditBranches[key] = value.Trim();
+    }
+
+    private async Task RefreshAuditBranchesAsync(ChatContext scope)
+    {
+        var key = ChatConversationKey.FromProject(scope);
+        var defaultBranch = _workspace.State.Projects
+            .FirstOrDefault(item => item.Registration.Identity == scope.Project)
+            ?.Registration.LastKnownDefaultBranch;
+        var savedBranch = key.IsValid && _chatStore.AuditBranches.TryGetValue(key, out var stored) ? stored : null;
+        var messageBranch = ChatMessages
+            .LastOrDefault(msg => msg.ModeId == ChatModeId.AuditBranch && msg.AuditPlan is not null)
+            ?.AuditPlan?.Branch;
+        var preferred = savedBranch;
+        if (string.IsNullOrWhiteSpace(preferred))
+        {
+            preferred = !string.IsNullOrWhiteSpace(messageBranch) ? messageBranch : defaultBranch;
+        }
+
+        if (!string.IsNullOrWhiteSpace(preferred) && AvailableAuditBranches.Count == 0)
+        {
+            AvailableAuditBranches = [preferred,];
+        }
+
+        if (!string.IsNullOrWhiteSpace(preferred) && string.IsNullOrWhiteSpace(SelectedAuditBranch))
+        {
+            SelectedAuditBranch = preferred;
+        }
+
+        IsLoadingAuditBranches = true;
+        try
+        {
+            var fetched = await _workspace.ListBranchesAsync(scope.Project, CancellationToken.None).ConfigureAwait(true);
+            if (ChatScope != scope)
+            {
+                return;
+            }
+
+            var branches = fetched.Where(item => !string.IsNullOrWhiteSpace(item))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (!string.IsNullOrWhiteSpace(preferred) && !branches.Contains(preferred, StringComparer.Ordinal))
+            {
+                branches.Insert(0, preferred);
+            }
+
+            AvailableAuditBranches = branches;
+            var fallbackBranch = !string.IsNullOrWhiteSpace(preferred) ? preferred : branches.FirstOrDefault();
+            SelectedAuditBranch = !string.IsNullOrWhiteSpace(SelectedAuditBranch)
+                && branches.Contains(SelectedAuditBranch, StringComparer.Ordinal)
+                ? SelectedAuditBranch
+                : fallbackBranch;
+        }
+        catch (Exception exception) when (IsChatFailure(exception))
+        {
+            if (ChatScope == scope && AvailableAuditBranches.Count == 0 && !string.IsNullOrWhiteSpace(preferred))
+            {
+                AvailableAuditBranches = [preferred,];
+                SelectedAuditBranch = preferred;
+            }
+        }
+        finally
+        {
+            if (ChatScope == scope)
+            {
+                IsLoadingAuditBranches = false;
+            }
+        }
     }
 
     private IReadOnlyList<ChatModeDefinition> ResolveEffectiveScopeModeDefinitions()
@@ -267,7 +395,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         RefreshChatModesForCurrentScope();
-        if (SelectedChatMode?.Id != modeId || !SelectedChatMode.IsZeroTyping)
+        if (SelectedChatMode?.Id != modeId || !SelectedChatMode.AutoRunOnSelect)
         {
             return;
         }
@@ -313,10 +441,13 @@ internal sealed partial class WorkspaceViewModel
         if (key.IsValid)
         {
             _chatStore.ActiveSessions.Remove(key);
+            _chatStore.AuditBranches.Remove(key);
             _chatStore.Drafts.Remove(key);
             _chatStore.Stopped.Remove(key);
         }
 
+        SelectedAuditBranch = null;
+        AvailableAuditBranches = [];
         Prompt = "";
         CancelRevision();
         RefreshChatModesForCurrentScope();
@@ -379,6 +510,7 @@ internal sealed partial class WorkspaceViewModel
             ChatModeId.SummarizeFindings => Localization.Chat.ModeSummarizeFindings,
             ChatModeId.AuditSetup => Localization.Chat.ModeAuditSetup,
             ChatModeId.AuditSettings => Localization.Chat.ModeAuditSettings,
+            ChatModeId.AuditBranch => Localization.Chat.ModeAuditBranch,
             _ => Localization.Chat.ModeAsk,
         };
     }
@@ -398,6 +530,7 @@ internal sealed partial class WorkspaceViewModel
             ChatModeId.SummarizeFindings => Localization.Chat.ModeSummarizeFindingsDesc,
             ChatModeId.AuditSetup => Localization.Chat.ModeAuditSetupDesc,
             ChatModeId.AuditSettings => Localization.Chat.ModeAuditSettingsDesc,
+            ChatModeId.AuditBranch => Localization.Chat.ModeAuditBranchDesc,
             _ => Localization.Chat.ModeAskDesc,
         };
     }
@@ -417,6 +550,7 @@ internal sealed partial class WorkspaceViewModel
             ChatModeId.SummarizeFindings => Localization.Chat.ModeSummarizeFindingsPlaceholder,
             ChatModeId.AuditSetup => Localization.Chat.ModeAuditSetupPlaceholder,
             ChatModeId.AuditSettings => Localization.Chat.ModeAuditSettingsPlaceholder,
+            ChatModeId.AuditBranch => Localization.Chat.ModeAuditBranchPlaceholder,
             _ => Localization.Chat.ModeAskPlaceholder,
         };
     }
@@ -436,6 +570,7 @@ internal sealed partial class WorkspaceViewModel
             ChatModeId.SummarizeFindings => MaterialIconKind.MagnifyScan,
             ChatModeId.AuditSetup => MaterialIconKind.ShieldCheckOutline,
             ChatModeId.AuditSettings => MaterialIconKind.TuneVariant,
+            ChatModeId.AuditBranch => MaterialIconKind.FileSearchOutline,
             _ => MaterialIconKind.MessageTextOutline,
         };
     }

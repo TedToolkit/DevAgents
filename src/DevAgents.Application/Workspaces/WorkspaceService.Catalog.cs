@@ -237,38 +237,42 @@ public sealed partial class WorkspaceService
             var credentialReadsTask = Parallel.ForEachAsync(distinctCredentials, options, async (credentialId, token) =>
                 credentialStates[credentialId] = await credentials.ReadAsync(credentialId, token).ConfigureAwait(false) is not null);
 
-            await Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
+            var projectDataTask = Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
             {
                 var registration = observations[index].Registration;
                 projectData[index] = await ReadCatalogProjectDataSafelyAsync(root, registration, token).ConfigureAwait(false);
-            }).ConfigureAwait(false);
+            });
 
-            await credentialReadsTask.ConfigureAwait(false);
-
-            await Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
+            var cacheReadsTask = Task.Run(async () =>
             {
-                var registration = observations[index].Registration;
-                var connection = bindings[index];
-                var diagnostic = connection is null ? null : InvalidCredentialDiagnostic(connection);
-                var hasCredential = connection is not null && diagnostic is null
-                    && credentialStates.GetValueOrDefault(connection.CredentialId);
-                var cached = !hasCredential ? null
-                    : await ReadCacheSafeAsync(root, registration, connection!.CredentialId, token, true).ConfigureAwait(false);
-                var issues = cached?.Issues ?? Empty(IssueSyncState.Disconnected, diagnostic);
-                if (issues.State == IssueSyncState.Fresh)
+                await credentialReadsTask.ConfigureAwait(false);
+                await Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
                 {
-                    issues = issues with { State = IssueSyncState.Stale, };
-                }
+                    var registration = observations[index].Registration;
+                    var connection = bindings[index];
+                    var diagnostic = connection is null ? null : InvalidCredentialDiagnostic(connection);
+                    var hasCredential = connection is not null && diagnostic is null
+                        && credentialStates.GetValueOrDefault(connection.CredentialId);
+                    var cached = !hasCredential ? null
+                        : await ReadCacheSafeAsync(root, registration, connection!.CredentialId, token, true).ConfigureAwait(false);
+                    var issues = cached?.Issues ?? Empty(IssueSyncState.Disconnected, diagnostic);
+                    if (issues.State == IssueSyncState.Fresh)
+                    {
+                        issues = issues with { State = IssueSyncState.Stale, };
+                    }
 
-                var reviews = cached?.Reviews;
-                if (reviews is { State: IssueSyncState.Fresh, })
-                {
-                    reviews = reviews with { State = IssueSyncState.Stale, };
-                }
+                    var reviews = cached?.Reviews;
+                    if (reviews is { State: IssueSyncState.Fresh, })
+                    {
+                        reviews = reviews with { State = IssueSyncState.Stale, };
+                    }
 
-                observations[index] = new(registration, cached?.Guidance, issues, cached?.Diagnostic)
-                { Presentation = cached?.Presentation, IsStartupPreview = true, Reviews = reviews, };
-            }).ConfigureAwait(false);
+                    observations[index] = new(registration, cached?.Guidance, issues, cached?.Diagnostic)
+                    { Presentation = cached?.Presentation, IsStartupPreview = true, Reviews = reviews, };
+                }).ConfigureAwait(false);
+            }, cancellationToken);
+
+            await Task.WhenAll(projectDataTask, cacheReadsTask).ConfigureAwait(false);
             var currentAuthority = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
             for (var index = 0; index < observations.Length; index++)
             {

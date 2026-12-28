@@ -40,6 +40,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private readonly IEngineeringToolsService _engineeringTools;
 
+    private readonly IWorkspaceService _workspace;
+
     private readonly IAppearanceService _appearance;
 
     private readonly BackgroundOperationScope _backgroundScope = new();
@@ -91,6 +93,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _chat = chat;
         _runtime = runtime;
         _engineeringTools = engineeringTools;
+        _workspace = workspace;
         _appearance = appearance;
         _tasks = tasks;
         _desktopPreferences = desktopPreferences;

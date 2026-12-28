@@ -13,7 +13,7 @@ namespace DevAgents.Application.Chat;
 public sealed record ChatProposal(ChatDecision Decision, string PayloadDigest, string ContextDigest, Guid SourceMessageId,
     string? Objective = null, string? OperationMarker = null, string? IssueTitle = null, string? IssueBody = null,
     TaskRevisionDraft? TaskRevision = null,
-    DateTimeOffset? ApprovedAt = null, string? RunId = null)
+    DateTimeOffset? ApprovedAt = null, string? RunId = null, string? TargetBranch = null)
 {
     internal bool IsValid()
     {
