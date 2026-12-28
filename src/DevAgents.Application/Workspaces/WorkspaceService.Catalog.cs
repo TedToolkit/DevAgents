@@ -260,20 +260,22 @@ public sealed partial class WorkspaceService
                     if (hasCredential && connection is not null)
                     {
                         generations[index] = connection.CredentialId;
+
                         // A disk read can race the cache write. Never carry a live snapshot across credentials.
                         var previous = directory.Projects[index];
                         if (previous.CredentialGeneration == connection.CredentialId
                             && cached?.Issues.State != IssueSyncState.Disconnected
                             && previous.Project.Reviews is { FinishedAt: { } finished, } prior
                             && prior.State is IssueSyncState.Fresh or IssueSyncState.Stale
-                            && (reviews is null or { State: IssueSyncState.Pending, } || reviews.FinishedAt < finished))
+                            && (reviews is null or { State: IssueSyncState.Pending, } || reviews.FinishedAt < finished)
+                            && (cached is not null || await MatchesCatalogBindingAsync(root, registration, token).ConfigureAwait(false)))
                         {
                             reviews = prior;
                         }
                     }
 
-                    var issues = cached?.Issues ?? Empty(hasCredential ? IssueSyncState.Pending : IssueSyncState.Disconnected,
-                        diagnostic);
+                    var issues = cached?.Issues ?? Empty(
+                        reviews is null ? IssueSyncState.Disconnected : IssueSyncState.Pending, diagnostic);
                     if (issues.State == IssueSyncState.Fresh)
                     {
                         issues = issues with { State = IssueSyncState.Stale, };
@@ -325,6 +327,20 @@ public sealed partial class WorkspaceService
         }
 
         return new(checkouts, projects);
+    }
+
+    private async Task<bool> MatchesCatalogBindingAsync(string root, ProjectRegistration project, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await manifests.MatchesProjectBindingAsync(WorkspacePaths.Resolve(root, project.CheckoutPath), project,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            return false;
+        }
     }
 
     private async Task<(IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<PreparedTask> Tasks,

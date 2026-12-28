@@ -15,6 +15,7 @@ using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 
 namespace DevAgents.Tests;
 
@@ -189,6 +190,13 @@ internal sealed class CatalogRefreshTests
         };
         var replaced = await service.ReadCatalogContentAsync(fixture.Root, otherGeneration, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(replaced.Projects.Single().Project.Reviews).IsNull();
+
+        var registration = snapshot.Projects.Single().Project.Registration;
+        await RepositoryLocalProjectStore.WriteAsync(fixture.Checkout, registration with { ConnectionId = Guid.NewGuid(), },
+            CancellationToken.None).ConfigureAwait(false);
+        var rebound = await service.ReadCatalogContentAsync(fixture.Root, refreshed, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(rebound.Projects.Single().Project.Reviews).IsNull();
+        await RepositoryLocalProjectStore.WriteAsync(fixture.Checkout, registration, CancellationToken.None).ConfigureAwait(false);
 
         fixture.EndCredentialSessions();
         var revoked = await service.ReadCatalogContentAsync(fixture.Root, refreshed, CancellationToken.None).ConfigureAwait(false);

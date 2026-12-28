@@ -725,6 +725,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             .Concat(ReviewQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path,
                 DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
             .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
+
         // Keep task ordering stable as projects alternate between fresh and stale.
         var tasks = projects.OrderBy(project => project.Root.Path, WorkspacePathComparer)
             .ThenBy(project => project.Path, StringComparer.OrdinalIgnoreCase)

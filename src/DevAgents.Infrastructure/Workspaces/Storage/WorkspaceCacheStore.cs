@@ -38,9 +38,7 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
-        var configuration = await RepositoryLocalProjectStore.ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
-        if (configuration?.IsActive() != true || !configuration.Matches(project)
-            || configuration.ConnectionId != project.ConnectionId || configuration.ExpectedAccountId != project.ConnectionAccountId)
+        if (!await RepositoryLocalProjectStore.MatchesProjectBindingAsync(checkout, project, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
