@@ -508,6 +508,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var selectedIdentity = SelectedObservedReview is { } selected ? ReviewIdentity(selected) : ((Uri Url, long NativeId)?)null;
         ProjectPageViewModel.ReconcileReviewRows(VisibleObservedReviews, reviews);
         SelectedObservedReview = VisibleObservedReviews.FirstOrDefault(item => ReviewIdentity(item) == selectedIdentity);
+        RefreshReviewStatusSummary();
         if (SelectedProject is not { } project)
         {
             if (IsAggregateScope)
@@ -585,6 +586,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var previous = page.Reviews.Value;
+        _ = LoadProjectReviewSummariesAsync(selected.Registration.Identity);
         return ReadProjectContentAsync(page, selected.Registration, page.Reviews, nameof(page.Reviews), async () =>
             RetainEquivalentRows(previous,
                 await _managedIssueService.ReadReviewsAsync(selected.Registration.Identity, CancellationToken.None).ConfigureAwait(false),

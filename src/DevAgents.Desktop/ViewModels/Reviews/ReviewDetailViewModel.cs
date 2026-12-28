@@ -7,6 +7,8 @@
 
 using System.Globalization;
 
+using Avalonia.Threading;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -34,6 +36,30 @@ internal sealed partial class ReviewDetailViewModel : ObservableObject
     {
         _workflowService = workflowService;
         _setStatus = setStatus;
+        if (_workflowService is null)
+        {
+            return;
+        }
+
+        _workflowService.WorkflowChanged += OnServiceWorkflowChanged;
+    }
+
+    private void OnServiceWorkflowChanged(object? sender, ReviewWorkflowChangedEventArgs args)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_project is null
+                || _source is null
+                || _project.Registration.ProjectStateId != args.ProjectStateId
+                || _source.PullRequest.Number != args.PullRequestNumber)
+            {
+                return;
+            }
+
+            LiveExecutionStatus = args.Status;
+            LiveStageMessage = args.Message ?? "";
+            _ = LoadStateAsync();
+        });
     }
 
     [ObservableProperty]
@@ -53,7 +79,19 @@ internal sealed partial class ReviewDetailViewModel : ObservableObject
         nameof(HasNewCommitsSinceLatestRound),
         nameof(NewCommitsBannerText),
         nameof(LatestHeadShaText),
-        nameof(BaseShaText))]
+        nameof(BaseShaText),
+        nameof(ExecutionStatus),
+        nameof(ExecutionStatusText),
+        nameof(ExecutionStatusDescription),
+        nameof(ExecutionStatusIcon),
+        nameof(ExecutionStatusBrush),
+        nameof(PrimaryActionText),
+        nameof(PrimaryActionIcon),
+        nameof(PrimaryActionBrush),
+        nameof(CanRunPrimaryAction),
+        nameof(CanCancelReview),
+        nameof(IsExecutionActive),
+        nameof(HasIsolatedWorktree))]
     public partial ReviewWorkspaceState? WorkspaceState { get; set; }
 
     public bool HasRounds

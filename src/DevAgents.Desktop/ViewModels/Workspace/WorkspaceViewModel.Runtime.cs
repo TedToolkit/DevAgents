@@ -74,6 +74,10 @@ internal sealed partial class WorkspaceViewModel
         .ToString(CultureInfo.InvariantCulture);
 
     [ObservableProperty]
+    public partial string MaxConcurrentReviewsText { get; set; } = RuntimePreference.DEFAULT_MAX_CONCURRENT_REVIEWS
+        .ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConnectedRuntimeIndicators))]
     public partial IReadOnlyList<RuntimeStatusItem> RuntimeUsageIndicators { get; set; } = [];
 
@@ -374,6 +378,33 @@ internal sealed partial class WorkspaceViewModel
         _preferenceSave = SaveMaxConcurrentTasksAsync(parsed);
     }
 
+    partial void OnMaxConcurrentReviewsTextChanged(string value)
+    {
+        if (_applyingState)
+        {
+            return;
+        }
+
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            || parsed < 1)
+        {
+            _applyingState = true;
+            try
+            {
+                MaxConcurrentReviewsText = _runtime.State.Preference.EffectiveMaxConcurrentReviews
+                    .ToString(CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                _applyingState = false;
+            }
+
+            return;
+        }
+
+        _preferenceSave = SaveMaxConcurrentReviewsAsync(parsed);
+    }
+
     private void RuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
     {
         Dispatcher.UIThread.Post(() =>
@@ -416,6 +447,8 @@ internal sealed partial class WorkspaceViewModel
             UsageRefreshIntervalText = state.Preference.EffectiveUsageRefreshIntervalSeconds
                 .ToString(CultureInfo.InvariantCulture);
             MaxConcurrentTasksText = state.Preference.EffectiveMaxConcurrentTasks
+                .ToString(CultureInfo.InvariantCulture);
+            MaxConcurrentReviewsText = state.Preference.EffectiveMaxConcurrentReviews
                 .ToString(CultureInfo.InvariantCulture);
 
             ConnectedAiItems = RuntimeUsagePresenter.BuildConnectedAiItems(
@@ -669,6 +702,12 @@ internal sealed partial class WorkspaceViewModel
     {
         var storedValue = count == RuntimePreference.DEFAULT_MAX_CONCURRENT_TASKS ? (int?)null : count;
         return UpdatePreferenceAsync(current => current with { MaxConcurrentTasks = storedValue, });
+    }
+
+    private Task SaveMaxConcurrentReviewsAsync(int count)
+    {
+        var storedValue = count == RuntimePreference.DEFAULT_MAX_CONCURRENT_REVIEWS ? (int?)null : count;
+        return UpdatePreferenceAsync(current => current with { MaxConcurrentReviews = storedValue, });
     }
 
     private async Task UpdatePreferenceAsync(Func<RuntimePreference, RuntimePreference> transform)

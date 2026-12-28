@@ -30,6 +30,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 {
     private readonly IWorkspaceService _workspace;
 
+    private readonly IReviewWorkflowService? _reviewWorkflow;
+
     private readonly IRuntimeService? _runtime;
 
     private readonly ITaskService? _taskService;
@@ -83,6 +85,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
     {
         _workspace = workspace;
         _runtime = runtime;
+        _reviewWorkflow = reviewWorkflow;
         _taskService = tasks;
         _managedIssueService = managedIssues;
         _projectObjectResolver = resolver;
@@ -171,6 +174,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         if (_runtime is not null)
         {
             _runtime.Changed += OnRuntimeChanged;
+        }
+
+        if (_reviewWorkflow is not null)
+        {
+            _reviewWorkflow.WorkflowChanged += OnReviewWorkflowChanged;
         }
 
         RefreshLocalization();

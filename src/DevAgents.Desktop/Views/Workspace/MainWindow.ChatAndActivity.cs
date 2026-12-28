@@ -338,4 +338,15 @@ internal sealed partial class MainWindow
         TaskStatusSummaryButton.Flyout?.Hide();
         viewModel.Browser.OpenArchivedTasksCommand.Execute(null);
     }
+
+    private void ReviewStatusOpenClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ReviewStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenReviewsViewCommand.Execute(null);
+    }
 }

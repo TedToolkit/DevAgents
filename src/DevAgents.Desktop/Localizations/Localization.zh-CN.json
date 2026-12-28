@@ -118,7 +118,39 @@
     "NewFindings": "新 AI 发现",
     "OpenThreads": "未解决原生线程",
     "ReviewRounds": "评审轮次",
-    "BaseHeadSha": "基线 / 最新提交"
+    "BaseHeadSha": "基线 / 最新提交",
+    "Start": "开始",
+    "Pause": "暂停",
+    "Resume": "继续",
+    "Retry": "重试",
+    "CancelReview": "取消 Review",
+    "CancelConfirmationTitle": "确认取消 Review？",
+    "CancelConfirmationMessage": "取消将停止正在运行的 AI Review 并清理其隔离工作区。",
+    "ConfirmCancelReview": "确认取消",
+    "KeepReview": "保留",
+    "StatusFlow": "Review 状态说明",
+    "StatusFlowHint": "悬停或点击状态以查看说明和可用操作。",
+    "AllActive": "进行中的 Review",
+    "Archived": "已完成与已取消",
+    "IsolatedWorktree": "隔离工作区",
+    "StatusIdle": "待开始",
+    "StatusIdleDescription": "尚未对此 PR/MR 启动 AI Review。",
+    "StatusQueued": "排队中",
+    "StatusQueuedDescription": "正在等待并发 Review 槽位，随后将在隔离工作区中开始。",
+    "StatusRunning": "运行中",
+    "StatusRunningDescription": "正在同步快照、准备只读工作区并运行 AI Reviewer。",
+    "StatusPaused": "已暂停",
+    "StatusPausedDescription": "执行已暂停，隔离工作区已保留，可随时继续。",
+    "StatusReadyForTriage": "待人工筛选",
+    "StatusReadyForTriageDescription": "AI Review 已完成，请筛选问题和讨论串后发布结论。",
+    "StatusPublishing": "发布中",
+    "StatusPublishingDescription": "正在将已选评论和待解决讨论串发布到远程仓库。",
+    "StatusPublished": "已发布",
+    "StatusPublishedDescription": "Review 结论与已选评论已发布到远程 PR/MR。",
+    "StatusFailed": "失败",
+    "StatusFailedDescription": "本轮 Review 因错误中断，请查看诊断信息并重试。",
+    "StatusCancelled": "已取消",
+    "StatusCancelledDescription": "Review 已取消，隔离工作区已清理。"
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents 对话",
@@ -408,7 +440,9 @@
     "AcpSaveAndConnect": "保存并连接",
     "AcpEdit": "编辑外部 Agent",
     "AcpDocs": "ACP 文档",
-    "CheckingAcp": "正在检查 ACP Agent..."
+    "CheckingAcp": "正在检查 ACP Agent...",
+    "MaxConcurrentReviews": "最大同时执行 Review 数量",
+    "MaxConcurrentReviewsDescription": "允许在隔离工作区中同时执行的 Review 数量上限。"
   },
   "Appearance": {
     "Tab": "外观",
@@ -1127,7 +1161,8 @@
     "DeliverySourceIssues": "关联 Issue",
     "DeliveryOverview": "交付概览",
     "DeliveryWorkflowBreakdown": "工作流明细",
-    "DeliveryRawPrNotes": "PR 摘要"
+    "DeliveryRawPrNotes": "PR 摘要",
+    "DeliveryWrapLines": "自动换行"
   },
   "Updates": {
     "AutoCheck": "自动检查更新",
@@ -1313,6 +1348,10 @@
     "ChatLastQuestion": "已经是最后一个问题。",
     "ChatNoActiveSession": "请先选择一种对话类型开始。",
     "ChatPendingDecisions": "请先批准或驳回待审批提案，再结束当前对话。",
-    "ChatPendingInteraction": "请先展开上方待处理卡片完成回答或确认后再发送消息。"
+    "ChatPendingInteraction": "请先展开上方待处理卡片完成回答或确认后再发送消息。",
+    "NoActiveReviews": "没有可显示的进行中 Review。",
+    "NoArchivedReviews": "没有可显示的已完成或已取消 Review。",
+    "NoReviewsInStatus": "该状态下没有 Review。",
+    "ReviewPublishing": "正在发布 Review，请稍候。"
   }
 }

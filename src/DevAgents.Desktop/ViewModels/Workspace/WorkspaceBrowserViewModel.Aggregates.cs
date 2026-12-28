@@ -814,6 +814,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             AggregateReviews = projection.Reviews;
         }
 
+        RefreshReviewStatusSummary();
+
         FilterIssues();
         FilterReviews();
         NotifyActionAvailabilityChanged();

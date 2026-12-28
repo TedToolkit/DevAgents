@@ -118,7 +118,39 @@
     "NewFindings": "New AI Findings",
     "OpenThreads": "Open Native Threads",
     "ReviewRounds": "Review Rounds",
-    "BaseHeadSha": "Base / Head"
+    "BaseHeadSha": "Base / Head",
+    "Start": "Start",
+    "Pause": "Pause",
+    "Resume": "Resume",
+    "Retry": "Retry",
+    "CancelReview": "Cancel Review",
+    "CancelConfirmationTitle": "Cancel Review?",
+    "CancelConfirmationMessage": "Cancelling will stop any running AI Review and remove its isolated worktree.",
+    "ConfirmCancelReview": "Cancel Review",
+    "KeepReview": "Keep Review",
+    "StatusFlow": "Review Status Flow",
+    "StatusFlowHint": "Hover or click a status to inspect its meaning and actions.",
+    "AllActive": "Active Reviews",
+    "Archived": "Completed & Cancelled",
+    "IsolatedWorktree": "Isolated Worktree",
+    "StatusIdle": "Idle",
+    "StatusIdleDescription": "No AI review round has been started for this PR/MR yet.",
+    "StatusQueued": "Queued",
+    "StatusQueuedDescription": "Waiting for a concurrent Review slot before starting in an isolated worktree.",
+    "StatusRunning": "Running",
+    "StatusRunningDescription": "Syncing snapshot, preparing the read-only worktree, and running the AI Reviewer.",
+    "StatusPaused": "Paused",
+    "StatusPausedDescription": "Execution is paused; the worktree is preserved so you can resume anytime.",
+    "StatusReadyForTriage": "Ready for Triage",
+    "StatusReadyForTriageDescription": "AI Review completed. Review findings and open threads, then publish your verdict.",
+    "StatusPublishing": "Publishing",
+    "StatusPublishingDescription": "Posting selected comments and resolving selected threads on the remote host.",
+    "StatusPublished": "Published",
+    "StatusPublishedDescription": "Review verdict and selected comments were published to the remote PR/MR.",
+    "StatusFailed": "Failed",
+    "StatusFailedDescription": "An error interrupted this review round. Inspect diagnostics and retry.",
+    "StatusCancelled": "Cancelled",
+    "StatusCancelledDescription": "Review was cancelled and its isolated worktree was cleaned up."
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents-chat",
@@ -408,7 +440,9 @@
     "AcpSaveAndConnect": "Save & Connect",
     "AcpEdit": "Edit external agent",
     "AcpDocs": "ACP docs",
-    "CheckingAcp": "Checking ACP agent..."
+    "CheckingAcp": "Checking ACP agent...",
+    "MaxConcurrentReviews": "Max concurrent Reviews",
+    "MaxConcurrentReviewsDescription": "Maximum number of Reviews that can run concurrently across isolated worktrees."
   },
   "Appearance": {
     "Tab": "Weergave",
@@ -1127,7 +1161,8 @@
     "DeliverySourceIssues": "Source issues",
     "DeliveryOverview": "Leveringsoverzicht",
     "DeliveryWorkflowBreakdown": "Workflow-uitsplitsing",
-    "DeliveryRawPrNotes": "PR-samenvatting"
+    "DeliveryRawPrNotes": "PR-samenvatting",
+    "DeliveryWrapLines": "Wrap lines"
   },
   "Updates": {
     "AutoCheck": "Automatisch controleren op updates",
@@ -1313,6 +1348,10 @@
     "ChatLastQuestion": "Already on the last question.",
     "ChatNoActiveSession": "Start a Chat session first.",
     "ChatPendingDecisions": "Keur openstaande voorstellen goed of wijs ze af voordat je deze chatsessie beëindigt.",
-    "ChatPendingInteraction": "Vouw de openstaande kaart hierboven uit om te antwoorden of te beslissen."
+    "ChatPendingInteraction": "Vouw de openstaande kaart hierboven uit om te antwoorden of te beslissen.",
+    "NoActiveReviews": "There are no active Reviews to show.",
+    "NoArchivedReviews": "There are no completed or cancelled Reviews to show.",
+    "NoReviewsInStatus": "There are no Reviews in this status.",
+    "ReviewPublishing": "Review publication is in progress."
   }
 }

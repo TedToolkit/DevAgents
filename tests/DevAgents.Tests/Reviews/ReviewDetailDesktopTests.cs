@@ -30,9 +30,10 @@ internal sealed class ReviewDetailDesktopTests
             [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
         fixture.PullRequests = [pr,];
         await fixture.RegisterAsync().ConfigureAwait(false);
-        var projectId = fixture.Service.State.Projects.Single().Registration.Identity;
+        var registered = fixture.Service.State.Projects.Single().Registration;
+        var projectId = registered.Identity;
 
-        var stubService = new StubReviewWorkflowService(projectId, pr);
+        var stubService = new StubReviewWorkflowService(registered.ProjectStateId, projectId, pr);
 
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
@@ -69,6 +70,22 @@ internal sealed class ReviewDetailDesktopTests
 
                 var diffViewer = detailView.FindControl<CodeDiffViewer>("ReviewDiffViewer")!;
                 await Assert.That(diffViewer.ShowFileTree).IsTrue();
+                await Assert.That(diffViewer.FindControl<StackPanel>("LoadingDiffIndicator")).IsNotNull();
+                await Assert.That(diffViewer.IsWordWrapEnabled).IsFalse();
+                await Assert.That(diffViewer.CodeLineTextWrapping).IsEqualTo(Avalonia.Media.TextWrapping.NoWrap);
+                await Assert.That(diffViewer.DiffHorizontalScrollBarVisibility)
+                    .IsEqualTo(Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
+
+                diffViewer.IsWordWrapEnabled = true;
+                await Assert.That(diffViewer.CodeLineTextWrapping).IsEqualTo(Avalonia.Media.TextWrapping.Wrap);
+                await Assert.That(diffViewer.DiffHorizontalScrollBarVisibility)
+                    .IsEqualTo(Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
+
+                var statusButton = detailView.FindControl<Button>("ReviewDetailStatusButton");
+                await Assert.That(statusButton).IsNotNull();
+                await Assert.That(detailView.GetVisualDescendants().OfType<ReviewActionButton>().Any()).IsTrue();
+                await Assert.That(browser.ReviewSummaryTotal).IsEqualTo(1);
+                await Assert.That(browser.HasReviewStatusHighlights).IsTrue();
                 await Assert.That(browser.ReviewDetail.DiffFiles.Count).IsEqualTo(1);
                 await Assert.That(browser.ReviewDetail.SelectedDiffFile).IsEqualTo(browser.ReviewDetail.DiffFiles[0]);
                 await Assert.That(browser.ReviewDetail.DiffFiles[0].FindingCount).IsEqualTo(1);
@@ -143,10 +160,18 @@ internal sealed class ReviewDetailDesktopTests
     {
         private readonly ReviewSnapshot _snapshot;
 
+        private readonly Guid _projectStateId;
+
+        private readonly RepositoryIdentity _project;
+
         private ReviewWorkspaceState _state;
 
-        public StubReviewWorkflowService(RepositoryIdentity project, NativePullRequest pr)
+        public event EventHandler<ReviewWorkflowChangedEventArgs>? WorkflowChanged;
+
+        public StubReviewWorkflowService(in Guid projectStateId, RepositoryIdentity project, NativePullRequest pr)
         {
+            _projectStateId = projectStateId;
+            _project = project;
             const string patch = """
                 @@ -1,2 +1,3 @@
                  line1
@@ -207,6 +232,58 @@ internal sealed class ReviewDetailDesktopTests
                 : r).ToArray();
             _state = _state with { Rounds = updatedRounds, };
             return Task.FromResult(_state);
+        }
+
+        public Task<ReviewWorkspaceState> StartReviewAsync(
+            RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken)
+        {
+            var nextRoundNumber = _state.Rounds.Count + 1;
+            var nextRound = new ReviewRound(
+                nextRoundNumber, "base-0", "sha-new", ReviewRoundStage.Triage, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+                "Re-reviewed", "Re-reviewed", ReviewVerdict.Comment, [], [], _snapshot.Threads, [_snapshot.Files[0].ToEntry(),]);
+            _state = _state with
+            {
+                LatestObservedHeadSha = "sha-new",
+                Rounds = [.. _state.Rounds, nextRound,],
+            };
+            WorkflowChanged?.Invoke(
+                this,
+                new ReviewWorkflowChangedEventArgs(
+                    _projectStateId, project, pullRequest.Number, ReviewExecutionStatus.ReadyForTriage, "Done"));
+            return Task.FromResult(_state);
+        }
+
+        public Task<ReviewWorkspaceState> PauseReviewAsync(
+            RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(_state);
+        }
+
+        public Task<ReviewWorkspaceState> CancelReviewAsync(
+            RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(_state);
+        }
+
+        public IReadOnlyList<ReviewExecutionSummary> GetExecutionSummaries(Guid? projectStateId = null)
+        {
+            return
+            [
+                new ReviewExecutionSummary(
+                    _projectStateId,
+                    _project,
+                    21,
+                    _state.ExecutionStatus,
+                    _state.LatestRound?.RoundNumber,
+                    "Ready",
+                    DateTimeOffset.UtcNow),
+            ];
+        }
+
+        public Task<IReadOnlyList<ReviewExecutionSummary>> LoadProjectSummariesAsync(
+            RepositoryIdentity project, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(GetExecutionSummaries(_projectStateId));
         }
 
         public Task<ReviewWorkspaceState> SaveTriageAsync(

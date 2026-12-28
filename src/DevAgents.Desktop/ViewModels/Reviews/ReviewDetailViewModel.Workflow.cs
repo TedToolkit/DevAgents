@@ -8,11 +8,15 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 
+using Avalonia.Media;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Services;
+
+using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
@@ -39,11 +43,144 @@ internal sealed partial class ReviewDetailViewModel
         nameof(SelectedRoundDiagnostic),
         nameof(HasSelectedRoundDiagnostic),
         nameof(PublicationReceiptSummary),
-        nameof(HasPublicationReceipt))]
+        nameof(HasPublicationReceipt),
+        nameof(HasIsolatedWorktree))]
     public partial ReviewRound? SelectedRound { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEditSelectedRound), nameof(CanRunAiReview), nameof(CanPublishSelectedRound))]
+    [NotifyPropertyChangedFor(
+        nameof(ExecutionStatus),
+        nameof(ExecutionStatusText),
+        nameof(ExecutionStatusDescription),
+        nameof(ExecutionStatusIcon),
+        nameof(ExecutionStatusBrush),
+        nameof(PrimaryActionText),
+        nameof(PrimaryActionIcon),
+        nameof(PrimaryActionBrush),
+        nameof(CanRunPrimaryAction),
+        nameof(CanCancelReview),
+        nameof(IsExecutionActive))]
+    public partial ReviewExecutionStatus? LiveExecutionStatus { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLiveStageMessage))]
+    public partial string LiveStageMessage { get; set; } = "";
+
+    public bool HasLiveStageMessage
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(LiveStageMessage);
+        }
+    }
+
+    public ReviewExecutionStatus ExecutionStatus
+    {
+        get
+        {
+            return LiveExecutionStatus ?? WorkspaceState?.ExecutionStatus ?? ReviewExecutionStatus.Idle;
+        }
+    }
+
+    public string ExecutionStatusText
+    {
+        get
+        {
+            return ReviewStatusPresentation.Text(ExecutionStatus);
+        }
+    }
+
+    public string ExecutionStatusDescription
+    {
+        get
+        {
+            return ReviewStatusPresentation.Description(ExecutionStatus);
+        }
+    }
+
+    public MaterialIconKind ExecutionStatusIcon
+    {
+        get
+        {
+            return ReviewStatusPresentation.Icon(ExecutionStatus);
+        }
+    }
+
+    public IBrush ExecutionStatusBrush
+    {
+        get
+        {
+            return ReviewStatusPresentation.Brush(ExecutionStatus);
+        }
+    }
+
+    public string PrimaryActionText
+    {
+        get
+        {
+            return ReviewStatusPresentation.PrimaryActionText(ExecutionStatus);
+        }
+    }
+
+    public MaterialIconKind PrimaryActionIcon
+    {
+        get
+        {
+            return ReviewStatusPresentation.PrimaryActionIcon(ExecutionStatus);
+        }
+    }
+
+    public IBrush PrimaryActionBrush
+    {
+        get
+        {
+            return ReviewStatusPresentation.PrimaryActionBrush(ExecutionStatus);
+        }
+    }
+
+    public bool CanRunPrimaryAction
+    {
+        get
+        {
+            return ReviewStatusPresentation.CanRunPrimary(ExecutionStatus) && !IsBusy;
+        }
+    }
+
+    public bool CanCancelReview
+    {
+        get
+        {
+            return ReviewStatusPresentation.CanCancel(ExecutionStatus) && !IsBusy;
+        }
+    }
+
+    public bool IsExecutionActive
+    {
+        get
+        {
+            return IsBusy || ExecutionStatus is ReviewExecutionStatus.Queued
+                or ReviewExecutionStatus.Running
+                or ReviewExecutionStatus.Publishing;
+        }
+    }
+
+    public bool HasIsolatedWorktree
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(SelectedRound?.WorktreePath)
+                || !string.IsNullOrWhiteSpace(WorkspaceState?.LatestRound?.WorktreePath);
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(CanEditSelectedRound),
+        nameof(CanRunAiReview),
+        nameof(CanPublishSelectedRound),
+        nameof(CanRunPrimaryAction),
+        nameof(CanCancelReview),
+        nameof(IsExecutionActive))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -373,15 +510,102 @@ internal sealed partial class ReviewDetailViewModel
     }
 
     [RelayCommand]
-    private async Task ReReviewAsync()
+    private Task ApplyPrimaryActionAsync()
     {
-        await SyncSnapshotAsync().ConfigureAwait(true);
-        if (SelectedRound is not { Stage: ReviewRoundStage.Synced, } || !string.IsNullOrWhiteSpace(WorkflowError))
+        return ExecutionStatus is ReviewExecutionStatus.Queued or ReviewExecutionStatus.Running
+            ? PauseReviewAsync()
+            : StartReviewAsync();
+    }
+
+    [RelayCommand]
+    private async Task StartReviewAsync()
+    {
+        if (!TryGetContext(out var service, out var project, out var source))
         {
             return;
         }
 
-        await RunAiReviewAsync().ConfigureAwait(true);
+        WorkflowError = "";
+        IsStaleHeadWarningVisible = false;
+        try
+        {
+            _loadCts ??= new();
+            var state = await service.StartReviewAsync(
+                project.Registration.Identity, source.PullRequest, _loadCts.Token).ConfigureAwait(true);
+            LiveExecutionStatus = state.ExecutionStatus;
+            ApplyWorkspaceState(state, selectRoundNumber: state.LatestRound?.RoundNumber);
+            _setStatus("Started review.");
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore cancellation.
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or NotSupportedException)
+        {
+            WorkflowError = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task PauseReviewAsync()
+    {
+        if (!TryGetContext(out var service, out var project, out var source))
+        {
+            return;
+        }
+
+        WorkflowError = "";
+        try
+        {
+            _loadCts ??= new();
+            var state = await service.PauseReviewAsync(
+                project.Registration.Identity, source.PullRequest, _loadCts.Token).ConfigureAwait(true);
+            LiveExecutionStatus = state.ExecutionStatus;
+            ApplyWorkspaceState(state, selectRoundNumber: state.LatestRound?.RoundNumber);
+            _setStatus("Paused review.");
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore cancellation.
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            WorkflowError = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CancelReviewAsync()
+    {
+        if (!TryGetContext(out var service, out var project, out var source))
+        {
+            return;
+        }
+
+        WorkflowError = "";
+        try
+        {
+            _loadCts ??= new();
+            var state = await service.CancelReviewAsync(
+                project.Registration.Identity, source.PullRequest, _loadCts.Token).ConfigureAwait(true);
+            LiveExecutionStatus = state.ExecutionStatus;
+            ApplyWorkspaceState(state, selectRoundNumber: state.LatestRound?.RoundNumber);
+            _setStatus("Cancelled review.");
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore cancellation.
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            WorkflowError = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private Task ReReviewAsync()
+    {
+        return StartReviewAsync();
     }
 
     [RelayCommand]
@@ -538,6 +762,7 @@ internal sealed partial class ReviewDetailViewModel
     private void ApplyWorkspaceState(ReviewWorkspaceState state, int? selectRoundNumber = null)
     {
         WorkspaceState = state;
+        LiveExecutionStatus = state.ExecutionStatus;
         var targetNumber = selectRoundNumber ?? state.LatestRound?.RoundNumber ?? 0;
         SelectRoundNumber(targetNumber);
     }
@@ -609,6 +834,8 @@ internal sealed partial class ReviewDetailViewModel
         TriageFindings.Clear();
         TriageThreads.Clear();
         SelectedRound = null;
+        LiveExecutionStatus = null;
+        LiveStageMessage = "";
         TriageSummary = "";
         SelectedVerdict = ReviewVerdict.Comment;
         IsBusy = false;
