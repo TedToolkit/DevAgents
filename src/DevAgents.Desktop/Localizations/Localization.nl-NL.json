@@ -386,17 +386,6 @@
     "AcpDocs": "ACP docs",
     "CheckingAcp": "Checking ACP agent..."
   },
-  "EngineeringTools": {
-    "Tab": "Ontwikkeltools",
-    "Title": "Ontwikkeltools",
-    "Subtitle": "Lokale software voor ontwikkeling en code-inspectie.",
-    "Passenger": "Passenger",
-    "PassengerDescription": "Code-editor en semantische ontwikkeltools",
-    "RefreshTooltip": "Ontwikkeltools detecteren",
-    "RefreshName": "Ontwikkeltools vernieuwen",
-    "Installation": "Installatie",
-    "PassengerMissing": "Geen uitvoerbaar Passenger-bestand gedetecteerd. Installeer Passenger of configureer het pad."
-  },
   "Appearance": {
     "Tab": "Weergave",
     "Title": "Weergave",
@@ -997,13 +986,13 @@
     "WorkflowActorHarnessOrValidation": "Harness / AI",
     "WorkflowActorHarnessOrValidationFull": "Harness 0-token reuse or Validation Agent",
     "WorkflowActorPlanner": "AI · Planner",
-    "WorkflowActorPlannerFull": "Planner Agent (read-only + Passenger)",
+    "WorkflowActorPlannerFull": "Planner Agent (read-only)",
     "WorkflowActorDeveloper": "AI · Developer",
     "WorkflowActorDeveloperTestsFull": "Developer Agent (WriteWorktreeTests)",
     "WorkflowActorDeveloperCodeFull": "Developer Agent (WriteWorktreeCode)",
     "WorkflowActorDeveloperDocFull": "Developer Agent (WriteWorktreeDocs)",
     "WorkflowActorDeveloperReadOnly": "AI · Read-Only",
-    "WorkflowActorDeveloperReadOnlyFull": "Developer Agent (read-only + Passenger)",
+    "WorkflowActorDeveloperReadOnlyFull": "Developer Agent (read-only)",
     "WorkflowActorDeveloperConditional": "AI · Conditional",
     "WorkflowActorDeveloperConditionalFull": "Developer Agent (runs only when needed)",
     "WorkflowActorReviewer": "AI · Reviewer",

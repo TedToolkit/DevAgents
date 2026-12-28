@@ -16,7 +16,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
@@ -227,7 +226,6 @@ internal sealed class PrepareButtonUiTests
             var model = new WorkspaceViewModel(
                 new DesktopChatFixture(),
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance);
             var mdField = new MarkdownEditableField()
@@ -313,13 +311,5 @@ internal sealed class PrepareButtonUiTests
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
     }
 }

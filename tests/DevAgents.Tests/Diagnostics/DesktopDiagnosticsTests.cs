@@ -12,7 +12,6 @@ using DevAgents.Application.Activity;
 using DevAgents.Application.Appearance;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Diagnostics;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Activity;
@@ -57,7 +56,6 @@ internal sealed class DesktopDiagnosticsTests
                 var model = new WorkspaceViewModel(
                     new DesktopChatFixture(),
                     runtime,
-                    new EngineeringToolsService(new StubPassenger()),
                     workspace.Service,
                     appearance,
                     activity: activity,
@@ -102,14 +100,6 @@ internal sealed class DesktopDiagnosticsTests
             {
                 Directory.Delete(root, recursive: true);
             }
-        }
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "passenger";
         }
     }
 }

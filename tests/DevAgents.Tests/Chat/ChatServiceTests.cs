@@ -20,7 +20,6 @@ using DevAgents.Application.Authorization;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Runtimes;
@@ -307,7 +306,7 @@ internal sealed class ChatServiceTests
         {
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(fixture.Chat, fixture.RuntimeSettings,
-                new EngineeringToolsService(new StubPassenger()), fixture.Workspace.Service, appearance, fixture.Tasks,
+                fixture.Workspace.Service, appearance, fixture.Tasks,
                 chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -395,7 +394,7 @@ internal sealed class ChatServiceTests
         {
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(fixture.Chat, fixture.RuntimeSettings,
-                new EngineeringToolsService(new StubPassenger()), fixture.Workspace.Service, appearance, fixture.Tasks,
+                fixture.Workspace.Service, appearance, fixture.Tasks,
                 chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1176,14 +1175,6 @@ internal sealed class ChatServiceTests
         {
             RuntimeSettings.Dispose();
             Workspace.Dispose();
-        }
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 

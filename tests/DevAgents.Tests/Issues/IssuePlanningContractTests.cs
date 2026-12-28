@@ -38,11 +38,14 @@ internal sealed class IssuePlanningContractTests
 
     /// <summary>Returns complete structured native content without passing a credential reference into the authoring run.</summary>
     [Test]
-    public async Task ValidAgentResultProducesProposalAsync()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ValidAgentResultProducesProposalAsync(bool hasTelemetry)
     {
         var runtime = new RuntimeFixture();
         runtime.Result = runtime.Result with
         {
+            ToolCalls = hasTelemetry ? runtime.Result.ToolCalls : [],
             FinalResponse = "{\"title\":\"New issue\",\"body\":\"Details\",\"existingIssueNumber\":null}",
         };
         using var settings = runtime.CreateService();

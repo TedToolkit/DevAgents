@@ -11,7 +11,6 @@ using Avalonia.Threading;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
@@ -35,7 +34,6 @@ internal sealed class DesktopChatExperienceTests
             var model = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance);
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
@@ -97,7 +95,6 @@ internal sealed class DesktopChatExperienceTests
             var model = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance);
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
@@ -168,7 +165,6 @@ internal sealed class DesktopChatExperienceTests
             var model = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance);
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
@@ -298,7 +294,6 @@ internal sealed class DesktopChatExperienceTests
             var model = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance);
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
@@ -355,7 +350,6 @@ internal sealed class DesktopChatExperienceTests
             var model = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance);
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
@@ -431,7 +425,6 @@ internal sealed class DesktopChatExperienceTests
             var model = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance,
                 chatModes: new ChatModeRegistry());
@@ -511,7 +504,6 @@ internal sealed class DesktopChatExperienceTests
             var model = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance,
                 chatModes: new ChatModeRegistry());
@@ -553,7 +545,6 @@ internal sealed class DesktopChatExperienceTests
             var singleModeModel = new WorkspaceViewModel(
                 singleModeChat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance,
                 chatModes: new SingleModeRegistry());
@@ -595,7 +586,6 @@ internal sealed class DesktopChatExperienceTests
             using var viewModel = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance,
                 chatModes: new DevAgents.Application.Chat.ChatModeRegistry());
@@ -708,7 +698,6 @@ internal sealed class DesktopChatExperienceTests
             using var viewModel = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance,
                 chatModes: new ChatModeRegistry());
@@ -767,7 +756,6 @@ internal sealed class DesktopChatExperienceTests
             using var viewModel = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance,
                 chatModes: new ChatModeRegistry());
@@ -815,7 +803,6 @@ internal sealed class DesktopChatExperienceTests
             using var viewModel = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance,
                 chatModes: new ChatModeRegistry());
@@ -855,14 +842,6 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(viewModel.ShowChatSessionLauncher).IsTrue();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
     }
 
     private sealed class SingleModeRegistry : IChatModeRegistry
@@ -924,7 +903,6 @@ internal sealed class DesktopChatExperienceTests
             var model = new WorkspaceViewModel(
                 chat,
                 runtime,
-                new EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance);
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);

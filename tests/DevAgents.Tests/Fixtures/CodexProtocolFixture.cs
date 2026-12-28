@@ -8,7 +8,6 @@
 using System.Text.Json;
 
 using DevAgents.Infrastructure.Agents;
-using DevAgents.Infrastructure.EngineeringTools;
 
 namespace DevAgents.Tests;
 
@@ -101,7 +100,7 @@ internal sealed class CodexProtocolFixture : IDisposable
                     }
                 }
                 'account/login/cancel' { Reply $id @{status='canceled'} }
-                'thread/start' {
+                { $_ -in @('thread/start', 'thread/resume') } {
                     Reply $id @{thread=@{id='thread-fixture';preview='';ephemeral=$false;modelProvider='openai';createdAt=1797770000;
                         updatedAt=1797770000;cwd=$message.params.cwd;cliVersion='0.160.0';source='cli';status=@{type='idle'};turns=@()};
                         model='model-a';modelProvider='openai';cwd=$message.params.cwd;approvalPolicy='never';sandbox=@{type='readOnly'};
@@ -131,7 +130,7 @@ internal sealed class CodexProtocolFixture : IDisposable
                         Notify 'account/updated' @{authMode='chatgpt';planType='plus';reason='workspaceRoutingReady'}
                     }
                     Notify 'item/agentMessage/delta' @{threadId='thread-fixture';turnId='turn-fixture';itemId='agent-1';delta='Fixture response'}
-                    $tool=@{id='mcp-1';type='mcpToolCall';server='passenger';tool='workspace';status='completed';arguments=@{};
+                    $tool=@{id='mcp-1';type='mcpToolCall';server='fixture';tool='workspace';status='completed';arguments=@{};
                         result=@{content=@()};error=$null;durationMs=1}
                     $agent=@{id='agent-1';type='agentMessage';text='Fixture response'}
                     Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
@@ -158,11 +157,8 @@ internal sealed class CodexProtocolFixture : IDisposable
         File.WriteAllText(Script, SERVER);
         File.WriteAllText(Path.Combine(_root, "DevAgents.slnx"), "<Solution />");
         SecretName = $"DEVAGENTS_TEST_SECRET_{Guid.NewGuid():N}";
-        Runtime = new(new CodexRuntimeOptions("pwsh")
-        {
-            PrefixArguments = ["-NoProfile", "-NonInteractive", "-File", Script, scenario, Log, SecretName,],
-            PassengerExecutableOverride = Script,
-        }, TimeProvider.System, new PassengerInstallation());
+        string[] arguments = ["-NoProfile", "-NonInteractive", "-File", Script, scenario, Log, SecretName,];
+        Runtime = new(new CodexRuntimeOptions("pwsh") { PrefixArguments = arguments, }, TimeProvider.System);
     }
 
     public CodexAgentRuntime Runtime { get; }
