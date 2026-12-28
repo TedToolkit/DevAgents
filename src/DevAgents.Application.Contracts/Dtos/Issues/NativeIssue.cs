@@ -23,6 +23,9 @@ public sealed record NativeIssue(long Id, int Number, string Title, string? Body
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<NativeIssueField>? Fields { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NativeIssueRelationships? Relationships { get; init; }
+
     [JsonIgnore]
     public bool HasFields
     {

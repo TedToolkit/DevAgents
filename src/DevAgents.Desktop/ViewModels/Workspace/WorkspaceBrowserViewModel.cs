@@ -1531,6 +1531,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
                 PreparationMessage = "";
                 PublishCachedProjectContent();
+                OnPropertyChanged(nameof(IssueBranches));
                 OnPropertyChanged(nameof(VisibleIssues));
                 OnPropertyChanged(nameof(VisibleObservedReviews));
                 OnPropertyChanged(nameof(VisibleProjectTasks));
