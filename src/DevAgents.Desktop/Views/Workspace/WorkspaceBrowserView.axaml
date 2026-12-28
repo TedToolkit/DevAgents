@@ -910,14 +910,13 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="0" />
             </Grid.ColumnDefinitions>
-            <Grid x:Name="IssueDocumentPane" ColumnDefinitions="Auto,*">
-                <Border Width="23" IsVisible="{Binding HasIssueAnnotationItems}" />
-                <views:MarkdownDocumentView Grid.Column="1" x:Name="IssueBodyMarkdown" Markdown="{Binding IssueDetailSource.Issue.Body}"
+            <Grid x:Name="IssueDocumentPane">
+                <views:MarkdownDocumentView x:Name="IssueBodyMarkdown" Markdown="{Binding IssueDetailSource.Issue.Body}"
                                             BaseUri="{Binding IssueDetailSource.Issue.Url}" IsVirtualizationEnabled="False" />
-                <views:IssueAnnotationHighlightLayer Grid.ColumnSpan="2" x:Name="IssueHighlights" ClipToBounds="True"
+                <views:IssueAnnotationHighlightLayer x:Name="IssueHighlights" ClipToBounds="True"
                                                      Tapped="IssueBadgeTapped"
                                                      Annotations="{Binding IssueAnnotationComments}" />
-                <Canvas Grid.ColumnSpan="2" x:Name="AnnotationSelectionPopup" IsVisible="False" ClipToBounds="True">
+                <Canvas x:Name="AnnotationSelectionPopup" IsVisible="False" ClipToBounds="True">
                     <Button x:Name="AddIssueAnnotationButton" Classes="primary" Content="{DynamicResource Loc.Issues.AddAnnotation}"
                             Click="AddIssueAnnotation" Focusable="False" />
                 </Canvas>

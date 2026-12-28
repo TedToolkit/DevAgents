@@ -11,6 +11,7 @@ using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Data;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 
@@ -24,6 +25,10 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
 {
     public static readonly StyledProperty<IReadOnlyList<IssueAnnotationCommentViewModel>> AnnotationsProperty =
         AvaloniaProperty.Register<IssueAnnotationHighlightLayer, IReadOnlyList<IssueAnnotationCommentViewModel>>(nameof(Annotations), []);
+
+    private const double REFERENCE_HEIGHT = 13;
+
+    private readonly Dictionary<TextBlock, IDisposable> _spacing = [];
 
     private MarkdownDocumentView? _document;
 
@@ -55,6 +60,15 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
     internal void Attach(MarkdownDocumentView document)
     {
         _document = document;
+        document.PropertyChanged += (_, change) =>
+        {
+            if (change.Property != MarkdownDocumentView.MarkdownProperty)
+            {
+                return;
+            }
+
+            ResetSpacing();
+        };
         document.LayoutUpdated += (_, _) => Refresh();
         document.AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) => Refresh(), RoutingStrategies.Bubble, true);
     }
@@ -62,12 +76,28 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == BoundsProperty && change.GetOldValue<Rect>().Width != Bounds.Width)
+        {
+            ResetSpacing();
+        }
+
         if (change.Property != AnnotationsProperty)
         {
             return;
         }
 
+        ResetSpacing();
         Refresh();
+    }
+
+    private void ResetSpacing()
+    {
+        foreach (var handle in _spacing.Values)
+        {
+            handle.Dispose();
+        }
+
+        _spacing.Clear();
     }
 
     internal void UpdateSelection()
@@ -150,62 +180,74 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
             foreach (var block in map.Blocks.Where(block => block.Intersects(location.Start, location.Length)))
             {
                 highlights.AddRange(block.GetRects(location.Start, location.Length, this).Select(rect => rect.Intersect(clip))
-                    .Where(rect => rect.Width > 0 && rect.Height > 0).Select(rect => new Highlight(annotation, rect)));
+                    .Where(rect => rect.Width > 0 && rect.Height > 0).Select(rect => new Highlight(annotation, rect, block.Control)));
             }
 
-            if (highlights.Count > first)
+            if (highlights.Count == first)
             {
-                var placement = PlaceBadge(highlights[first].Bounds, annotation.Number, map, badges);
-                badges.Add(new(annotation, annotation.Number, placement));
+                continue;
+            }
+
+            // Use the end of the visible quote, including when it spans several lines.
+            var anchor = highlights[^1];
+            var placement = PlaceBadge(anchor.Bounds, annotation.Number, map, badges, clip);
+            if (placement is { } bounds)
+            {
+                badges.Add(new(annotation, annotation.Number, bounds));
+            }
+            else if (anchor.Bounds.Top > clip.Top && anchor.Bounds.Bottom < clip.Bottom)
+            {
+                ReserveReferenceSpace(anchor.Block);
             }
         }
 
         Publish(highlights, badges);
     }
 
-    private Rect PlaceBadge(in Rect anchor, int number, TextMap map, List<Badge> badges)
+    private Rect? PlaceBadge(in Rect anchor, int number, TextMap map, List<Badge> badges, in Rect clip)
     {
-        const double HEIGHT = 13;
         var width = 10 + (number.ToString(CultureInfo.CurrentCulture).Length * 6);
-        var maxLeft = Math.Max(0, Bounds.Width - width);
-
-        // Prefer a superscript after the quote, then try the space above either end.
-        var right = Math.Min(anchor.Right + 1, maxLeft);
-        var above = anchor.Top - HEIGHT;
-        var candidates = new Rect[]
+        var maxLeft = Math.Max(clip.Left, clip.Right - width);
+        var right = Math.Clamp(Math.Ceiling(anchor.Right) + 1, clip.Left, maxLeft);
+        var end = Math.Clamp(Math.Floor(anchor.Right - width), clip.Left, maxLeft);
+        var above = Math.Floor(anchor.Top) - REFERENCE_HEIGHT - 1;
+        var below = Math.Ceiling(anchor.Bottom) + 1;
+        var positions = new Point[]
         {
-            new(right, above + 4, width, HEIGHT),
-            new(Math.Min(anchor.Right - width, maxLeft), above, width, HEIGHT),
-            new(Math.Min(anchor.Left, maxLeft), above, width, HEIGHT),
-            new(right, anchor.Top, width, HEIGHT),
+            new(right, above + 4),
+            new(end, above),
+            new(right, above),
+            new(right, anchor.Top),
+            new(end, below),
+            new(right, below),
+            new(end - width - 1, above),
+            new(end - width - 1, below),
         };
-        foreach (var reference in candidates)
+        foreach (var point in positions)
         {
-            if (reference.Top >= 0 && reference.Left >= 0 && !reference.Intersects(anchor)
-                && !badges.Any(badge => badge.Bounds.Intersects(reference))
-                && !map.Blocks.Any(block => block.Overlaps(reference.Deflate(0.5), this)))
+            var candidate = new Rect(point, new Size(width, REFERENCE_HEIGHT));
+            if (clip.Contains(candidate) && !candidate.Intersects(anchor)
+                && !badges.Any(badge => badge.Bounds.Intersects(candidate))
+                && !map.Blocks.Any(block => block.Overlaps(candidate.Deflate(0.5), this)))
             {
-                return reference;
+                return candidate;
             }
         }
 
-        // Dense lines fall back to the margin so the reference never masks the quoted words.
-        var maxTop = Math.Max(0, Bounds.Height - HEIGHT);
-        var y = Math.Clamp(anchor.Top, 0, maxTop);
-        var margin = new Rect(0, y, Math.Min(22, width), HEIGHT);
-        for (var offset = 0d; offset <= Bounds.Height; offset += HEIGHT + 2)
+        return null;
+    }
+
+    private void ReserveReferenceSpace(TextBlock block)
+    {
+        // A dense paragraph needs a gap between lines. Keep the Markdown, list bullets and selection offsets intact.
+        const double GAP = REFERENCE_HEIGHT + 2;
+        if (_spacing.ContainsKey(block) || block.LineSpacing >= GAP
+            || block.SetValue(TextBlock.LineSpacingProperty, GAP, BindingPriority.Animation) is not { } handle)
         {
-            foreach (var top in new[] { y + offset, y - offset, })
-            {
-                var candidate = margin.WithY(top);
-                if (top >= 0 && top <= maxTop && !badges.Any(badge => badge.Bounds.Intersects(candidate)))
-                {
-                    return candidate;
-                }
-            }
+            return;
         }
 
-        return margin;
+        _spacing.Add(block, handle);
     }
 
     private void Publish(IReadOnlyList<Highlight> highlights, IReadOnlyList<Badge> badges)
@@ -329,7 +371,7 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
 
     private sealed record Badge(IssueAnnotationCommentViewModel Annotation, int Number, Rect Bounds);
 
-    private sealed record Highlight(IssueAnnotationCommentViewModel Annotation, Rect Bounds);
+    private sealed record Highlight(IssueAnnotationCommentViewModel Annotation, Rect Bounds, TextBlock Block);
 
     private sealed record TextMap(string Text, IReadOnlyList<TextBlockSpan> Blocks)
     {
@@ -395,7 +437,9 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
             var offset = Indices[first];
             foreach (var rect in Control.TextLayout.HitTestTextRange(offset, Indices[last] - offset + 1))
             {
-                yield return rect.Translate(new Vector(origin.X, origin.Y));
+                // Avalonia includes the space following each line in its hit-test rectangle.
+                var textHeight = rect.Height - Math.Max(0, Control.LineSpacing);
+                yield return rect.WithHeight(textHeight).Translate(new Vector(origin.X, origin.Y));
             }
         }
     }

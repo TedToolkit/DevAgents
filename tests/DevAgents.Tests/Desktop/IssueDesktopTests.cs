@@ -32,6 +32,65 @@ namespace DevAgents.Tests;
 
 internal sealed class IssueDesktopTests
 {
+    private static readonly int[] _referenceWidths = [470, 355, 600,];
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task IssueReferenceNearQuotedWordsSurvivesDenseTextAndWrappingAsync(bool list)
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            const string LINE = "Background and objectives for this requirement and its verification steps. ";
+            var quoteText = list ? "确认和可验" : "confirmation";
+            var text = list
+                ? "- 来源：本轮迭代规划，结合文档和验收标准安排开发任务。\n"
+                  + "- 背景与目标：需求文档缺乏充分的需求方确认和可验证依据，研发可能基于未确认的业务规则开展工作。"
+                : string.Concat(Enumerable.Repeat(LINE, 3)) + quoteText + " " + LINE + LINE;
+            var document = new MarkdownDocumentView() { Markdown = text, IsVirtualizationEnabled = false, };
+            var layer = new IssueAnnotationHighlightLayer();
+            layer.Attach(document);
+            var note = new IssueAnnotationCommentViewModel(new(Guid.NewGuid(), "r1", quoteText, "")) { Number = 1, };
+            var window = new Window()
+            {
+                Width = 470,
+                Height = 520,
+                Content = new Grid() { Children = { document, layer, }, },
+            };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var offset = layer.CaptureOffset(quoteText, null, null);
+                await Assert.That(offset).IsNotNull();
+                layer.Annotations = [note,];
+                foreach (var width in _referenceWidths)
+                {
+                    window.Width = width;
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    var badge = layer.Children.Single(child => child.Classes.Contains("issueReference")).Bounds;
+                    var quote = layer.Children.Last(child => child.Classes.Contains("issueRegion")).Bounds;
+                    await Assert.That(badge.Intersects(quote)).IsFalse();
+                    await Assert.That(quote.Inflate(4).Intersects(badge)).IsTrue();
+                    await Assert.That(new Rect(layer.Bounds.Size).Contains(badge)).IsTrue();
+                    await Assert.That(layer.CaptureOffset(quoteText, null, null)).IsEqualTo(offset);
+                }
+
+                layer.Annotations = [];
+                window.UpdateLayout();
+                await Assert.That(document.GetVisualDescendants().OfType<TextBlock>().Any(block => block.LineSpacing > 0)).IsFalse();
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task SearchPlaceholderMovesToFullWidthLineWhenChipsFillTheRowAsync()
     {
