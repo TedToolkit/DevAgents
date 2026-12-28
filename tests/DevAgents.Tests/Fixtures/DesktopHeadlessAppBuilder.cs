@@ -69,7 +69,8 @@ internal static class DesktopHeadlessAppBuilder
 
     public static AppBuilder BuildAvaloniaApp()
     {
-        return AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+        // SukiWindow has no popup overlay layer. Let the headless platform create popup windows.
+        return AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions() { OverlayPopups = false, });
     }
 
     [AfterEvery(HookType.TestSession)]
