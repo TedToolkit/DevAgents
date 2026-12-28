@@ -254,9 +254,16 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public bool InterruptAfterCommit { get; set; }
 
+    public bool InterruptBranchSetup { get; set; }
+
     /// <inheritdoc/>
     public Task EnsureDefaultBranchAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
     {
+        if (InterruptBranchSetup)
+        {
+            throw new IOException("Simulated interruption after publication.");
+        }
+
         Repository = Repository with { DefaultBranch = branch, };
         return Task.CompletedTask;
     }

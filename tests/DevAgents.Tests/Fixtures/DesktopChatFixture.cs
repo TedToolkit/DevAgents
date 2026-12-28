@@ -22,6 +22,23 @@ internal sealed class DesktopChatFixture : IChatService
 
     public ProjectLaunchPlan? ProposedProject { get; set; }
 
+    public ProjectDestination? ReviewedDestination { get; private set; }
+
+    public Task<AggregateChatSnapshot> ReviewProjectDestinationAsync(AggregateChatScope scope, Guid messageId,
+        ProjectDestination destination, CancellationToken cancellationToken)
+    {
+        var latest = AggregateMessages[^1];
+        if (latest.Id != messageId || latest.LaunchPlan is not { } plan)
+        {
+            throw new InvalidOperationException("Unexpected destination review.");
+        }
+
+        ReviewedDestination = destination;
+        var revised = plan with { DefaultBranch = destination.DefaultBranch, };
+        AggregateMessages = [.. AggregateMessages, latest with { Id = Guid.NewGuid(), LaunchPlan = revised, },];
+        return ReadAggregateAsync(scope, cancellationToken);
+    }
+
     public Task<ProjectLaunchResult> ConfirmProjectAsync(AggregateChatScope scope, Guid messageId,
         CancellationToken cancellationToken)
     {

@@ -5,8 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using CommunityToolkit.Mvvm.Input;
-
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 
@@ -16,71 +14,6 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceViewModel
 {
-    private ChatMessage? LatestChatMessage
-    {
-        get
-        {
-            return ChatMessages.Count > 0 ? ChatMessages[^1] : null;
-        }
-    }
-
-    public bool HasProjectPlan
-    {
-        get
-        {
-            return ShowProjectPlanner && LatestChatMessage?.LaunchPlan is { } plan
-                && ProjectPlanner?.Destination == plan.Destination;
-        }
-    }
-
-    public string ProjectApprovalLabel
-    {
-        get
-        {
-            var plan = LatestChatMessage?.LaunchPlan;
-            if (plan?.ApprovedAt is not null)
-            {
-                return Localization.Chat.ResumeProjectSetup + " · " + plan.FullName;
-            }
-
-            var label = plan?.IsPrivate is true ? Localization.Chat.CreatePrivateProject : Localization.Chat.CreatePublicProject;
-            return label + " · " + plan?.FullName;
-        }
-    }
-
-    [RelayCommand]
-    private async Task ConfirmProjectAsync(CancellationToken cancellationToken)
-    {
-        if (!HasProjectPlan || DiscussionScope is not { } scope || LatestChatMessage is not { LaunchPlan: not null, } review
-            || IsChatBusy || !string.IsNullOrWhiteSpace(Prompt))
-        {
-            ChatDiagnostic = Localization.Chat.ReviseProjectFirst;
-            return;
-        }
-
-        ProjectLaunchResult? created = null;
-        await RunChatActionCoreAsync(async token =>
-        {
-            created = await _chat.ConfirmProjectAsync(scope, review.Id, token).ConfigureAwait(false);
-            return await _chat.ReadAggregateAsync(scope, token).ConfigureAwait(false);
-        }, ApplyAggregateSnapshot, cancellationToken).ConfigureAwait(true);
-        if (created is null || _workspace.State.Root != created.Root)
-        {
-            return;
-        }
-
-        var project = _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == created.Project);
-        if (project is null)
-        {
-            return;
-        }
-
-        Browser.SelectedProjectTab = 0;
-        Browser.SelectProjectCommand.Execute(project);
-        SelectChatScope(new ChatContext(project.Registration.ProjectStateId, created.Project), false);
-        await RefreshChatAsync(cancellationToken).ConfigureAwait(true);
-    }
-
     private async Task RefreshAggregateChatAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
         var generation = _chatGeneration;
@@ -135,9 +68,7 @@ internal sealed partial class WorkspaceViewModel
 
         if (hadMessages && ChatMessages.Count == 0 && !HasPendingChatDecisions && CurrentConversationKey.IsValid)
         {
-            _chatStore.ActiveSessions.Remove(CurrentConversationKey);
-            _chatStore.AuditBranches.Remove(CurrentConversationKey);
-            _chatStore.Stopped.Remove(CurrentConversationKey);
+            _chatStore.RemoveSession(CurrentConversationKey);
             SelectedAuditBranch = null;
             AvailableAuditBranches = [];
             RefreshChatModesForCurrentScope();
@@ -148,7 +79,6 @@ internal sealed partial class WorkspaceViewModel
             RefreshChatModesForCurrentScope();
         }
 
-        RefreshProjectPlanner();
         RefreshConversationPresentation();
     }
 

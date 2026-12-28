@@ -88,10 +88,8 @@ internal sealed class WorkspaceDesktopTests
                 fixture.Service, appearance,
                 chatModes: new ChatModeRegistry());
             await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.PlanProject).ConfigureAwait(true);
-            var shell = new MainWindow();
-            var bar = shell.FindControl<StackPanel>("ProjectDestinationBar")!;
-            ((StackPanel)bar.Parent!).Children.Remove(bar);
-            var window = new Window() { Content = bar, DataContext = model, Width = 340, Height = 320, };
+            var bar = new ProjectDestinationBar() { DataContext = model.ProjectPlanner, };
+            var window = new Window() { Content = bar, Width = 340, Height = 320, };
             try
             {
                 window.Show();
@@ -160,10 +158,10 @@ internal sealed class WorkspaceDesktopTests
             form.UpdateAccounts([new(account, true, false),]);
             await Assert.That(form.RepositoryName).IsEqualTo("linkcheck");
             await Assert.That(form.Namespaces).IsEquivalentTo(["owner", "docs", "tools",]);
-            var shell = new MainWindow();
-            var settings = shell.FindControl<Button>("ProjectGitSettings")!;
+            var bar = new ProjectDestinationBar() { DataContext = form, };
+            var settings = bar.FindControl<Button>("ProjectGitSettings")!;
             var flyout = (Flyout)settings.Flyout!;
-            var window = new Window() { DataContext = model, Content = flyout.Content, Width = 320, Height = 300, };
+            var window = new Window() { DataContext = form, Content = flyout.Content, Width = 320, Height = 300, };
             try
             {
                 window.Show();
@@ -223,7 +221,16 @@ internal sealed class WorkspaceDesktopTests
             await Assert.That(model.HasProjectPlan).IsTrue();
             model.ProjectPlanner!.Branch = "development";
             await Assert.That(model.HasProjectPlan).IsFalse();
-            model.ProjectPlanner.Branch = "main";
+            await Assert.That(model.ProjectApprovalLabel).IsEqualTo(Localization.Chat.ReviewDestination);
+            model.Prompt = "I also need a config file";
+            await Assert.That(model.CanConfirmProject).IsFalse();
+            await model.ConfirmProjectCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.ReviewedDestination).IsNull();
+            model.Prompt = "";
+            await Assert.That(model.CanConfirmProject).IsTrue();
+            await model.ConfirmProjectCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.ReviewedDestination?.DefaultBranch).IsEqualTo("development");
+            await Assert.That(model.ChatScope).IsNull();
             await Assert.That(model.HasProjectPlan).IsTrue();
             await model.ConfirmProjectCommand.ExecuteAsync(null).ConfigureAwait(true);
             Dispatcher.UIThread.RunJobs();

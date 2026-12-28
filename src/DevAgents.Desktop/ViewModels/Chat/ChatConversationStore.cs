@@ -67,6 +67,14 @@ internal sealed class ChatConversationStore
         ExpandedActionEventIds.Remove(messageId);
     }
 
+    public void RemoveSession(in ChatConversationKey key)
+    {
+        ActiveSessions.Remove(key);
+        AuditBranches.Remove(key);
+        ProjectPlanners.Remove(key);
+        Stopped.Remove(key);
+    }
+
     public void ClearCaches()
     {
         ProjectCache.Clear();

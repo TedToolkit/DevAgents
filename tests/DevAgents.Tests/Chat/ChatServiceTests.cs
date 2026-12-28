@@ -253,7 +253,13 @@ internal sealed class ChatServiceTests
         var retry = resumed.Messages[^1];
         await Assert.That(retry.LaunchPlan?.ApprovedAt).IsEqualTo(checkpoint.ApprovedAt);
         await Assert.That(retry.LaunchPlan?.ApprovedRevision).IsEqualTo(checkpoint.ApprovedRevision);
-        var created = await reopened.ConfirmProjectAsync(scope, retry.Id, CancellationToken.None).ConfigureAwait(false);
+        workspace.InterruptBranchSetup = true;
+        await Assert.That(() => reopened.ConfirmProjectAsync(scope, retry.Id, CancellationToken.None)).Throws<IOException>();
+        var published = await reopened.ReadAggregateAsync(scope, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(published.Messages[^1].LaunchPlan!.Published).IsTrue();
+        await Assert.That(workspace.ProjectUploads).IsEqualTo(3);
+        workspace.InterruptBranchSetup = false;
+        var created = await fixture.CreateChat().ConfirmProjectAsync(scope, retry.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(workspace.CreatedRepositories).IsEqualTo(1);
         await Assert.That(workspace.ProjectUploads).IsEqualTo(3);
         await Assert.That(workspace.Repository.DefaultBranch).IsEqualTo(destination.DefaultBranch);

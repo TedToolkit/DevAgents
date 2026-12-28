@@ -38,26 +38,77 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool CanReviewDestination
+    private ChatMessage? LatestChatMessage
     {
         get
         {
-            return CanEditProjectLocation && ProjectPlanner?.Destination is not null;
+            return ChatMessages.Count > 0 ? ChatMessages[^1] : null;
         }
     }
 
-    public bool HasRevisedDestination
+    public bool ShowProjectReview
     {
         get
         {
-            return ShowProjectPlanner && LatestChatMessage?.LaunchPlan is { ApprovedAt: null, } plan
-                && plan.Destination != ProjectPlanner?.Destination;
+            return ShowProjectPlanner && LatestChatMessage?.LaunchPlan is not null;
+        }
+    }
+
+    public bool HasProjectPlan
+    {
+        get
+        {
+            return ShowProjectPlanner && LatestChatMessage?.LaunchPlan is { } plan
+                && plan.Destination == ProjectPlanner?.Destination;
+        }
+    }
+
+    public bool CanConfirmProject
+    {
+        get
+        {
+            return ShowProjectReview && !IsChatBusy && string.IsNullOrWhiteSpace(Prompt)
+                && ProjectPlanner?.Destination is not null && (LatestChatMessage?.LaunchPlan?.ApprovedAt is null || HasProjectPlan);
+        }
+    }
+
+    public string ProjectApprovalDisabledReason
+    {
+        get
+        {
+            if (IsChatBusy)
+            {
+                return Localization.Disabled.ChatBusy;
+            }
+
+            return !string.IsNullOrWhiteSpace(Prompt) ? Localization.Chat.ReviseProjectFirst
+                : ProjectPlanner?.Hint ?? Localization.Chat.ProjectChooseLocation;
+        }
+    }
+
+    public string ProjectApprovalLabel
+    {
+        get
+        {
+            if (LatestChatMessage?.LaunchPlan is not { } plan || !HasProjectPlan)
+            {
+                return Localization.Chat.ReviewDestination;
+            }
+
+            if (plan.ApprovedAt is not null)
+            {
+                return Localization.Chat.ResumeProjectSetup + " · " + plan.FullName;
+            }
+
+            var label = plan.IsPrivate ? Localization.Chat.CreatePrivateProject : Localization.Chat.CreatePublicProject;
+            return label + " · " + plan.FullName;
         }
     }
 
     private void RefreshProjectPlanner()
     {
         OnPropertyChanged(nameof(ShowProjectPlanner));
+        OnPropertyChanged(nameof(ShowProjectReview));
         if (!ShowProjectPlanner || DiscussionScope is not { } scope)
         {
             _plannerKey = default;
@@ -167,21 +218,48 @@ internal sealed partial class WorkspaceViewModel
         OnPropertyChanged(nameof(CanSendChat));
         OnPropertyChanged(nameof(SendChatDisabledReason));
         OnPropertyChanged(nameof(HasProjectPlan));
-        OnPropertyChanged(nameof(HasRevisedDestination));
-        OnPropertyChanged(nameof(CanEditProjectLocation));
-        OnPropertyChanged(nameof(CanReviewDestination));
+        OnPropertyChanged(nameof(ProjectApprovalLabel));
+        OnPropertyChanged(nameof(CanConfirmProject));
+        OnPropertyChanged(nameof(ProjectApprovalDisabledReason));
     }
 
     [RelayCommand]
-    private async Task ReviewDestinationAsync(CancellationToken cancellationToken)
+    private async Task ConfirmProjectAsync(CancellationToken cancellationToken)
     {
-        if (!HasRevisedDestination || ProjectPlanner?.Destination is not { } destination || DiscussionScope is not { } scope
-            || LatestChatMessage is not { } review || IsChatBusy)
+        if (!CanConfirmProject || DiscussionScope is not { } scope || LatestChatMessage is not { } review
+            || ProjectPlanner?.Destination is not { } destination)
         {
             return;
         }
 
-        await RunAggregateChatActionAsync(scope, token =>
-            _chat.ReviewProjectDestinationAsync(scope, review.Id, destination, token), cancellationToken).ConfigureAwait(true);
+        if (!HasProjectPlan)
+        {
+            await RunAggregateChatActionAsync(scope, token =>
+                _chat.ReviewProjectDestinationAsync(scope, review.Id, destination, token), cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
+        await RunChatActionCoreAsync(token => _chat.ConfirmProjectAsync(scope, review.Id, token),
+            OpenCreatedProject, cancellationToken).ConfigureAwait(true);
+    }
+
+    private void OpenCreatedProject(ProjectLaunchResult created)
+    {
+        if (_workspace.State.Root != created.Root)
+        {
+            return;
+        }
+
+        var project = _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == created.Project);
+        if (project is null)
+        {
+            return;
+        }
+
+        _chatStore.AggregateCache.Remove(CurrentConversationKey);
+        _chatStore.ProjectPlanners.Remove(CurrentConversationKey);
+        Browser.SelectedProjectTab = 0;
+        Browser.SelectProjectCommand.Execute(project);
+        SelectChatScope(new ChatContext(project.Registration.ProjectStateId, created.Project), false);
     }
 }

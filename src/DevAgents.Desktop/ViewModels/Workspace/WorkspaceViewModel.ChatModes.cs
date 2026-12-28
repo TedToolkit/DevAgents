@@ -241,7 +241,6 @@ internal sealed partial class WorkspaceViewModel
     partial void OnSelectedChatModeChanged(ChatModeOptionItem? value)
     {
         OnPropertyChanged(nameof(ShowAuditBranchSelector));
-        RefreshProjectPlanner();
         if (value?.Id != ChatModeId.AuditBranch || ChatScope is not { } scope)
         {
             return;
@@ -442,11 +441,8 @@ internal sealed partial class WorkspaceViewModel
 
         if (key.IsValid)
         {
-            _chatStore.ActiveSessions.Remove(key);
-            _chatStore.AuditBranches.Remove(key);
-            _chatStore.ProjectPlanners.Remove(key);
+            _chatStore.RemoveSession(key);
             _chatStore.Drafts.Remove(key);
-            _chatStore.Stopped.Remove(key);
         }
 
         SelectedAuditBranch = null;
