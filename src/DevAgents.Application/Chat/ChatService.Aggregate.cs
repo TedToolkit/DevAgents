@@ -116,9 +116,9 @@ internal sealed partial class ChatService
     }
 
     public Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
     {
-        return SendAggregateCoreAsync(scope, mode, text, null, cancellationToken);
+        return SendAggregateCoreAsync(scope, mode, text, null, cancellationToken, images);
     }
 
     public Task<AggregateChatSnapshot> PlanProjectAsync(AggregateChatScope scope, ProjectDestination destination, string text,
@@ -129,12 +129,17 @@ internal sealed partial class ChatService
     }
 
     private async Task<AggregateChatSnapshot> SendAggregateCoreAsync(AggregateChatScope scope, ChatModeId mode, string? text,
-        ProjectDestination? destination, CancellationToken cancellationToken)
+        ProjectDestination? destination, CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         if (!Enum.IsDefined(mode) || !_modes.IsAllowed(scope, mode))
         {
             throw new InvalidOperationException($"Chat mode {mode} is not available in this aggregate scope.");
+        }
+
+        if (images is { Count: > 0, } && mode is not (ChatModeId.Ask or ChatModeId.BacklogTriage))
+        {
+            throw new InvalidOperationException("Switch to Ask to send images with your message.");
         }
 
         var definition = _modes.Find(mode) ?? throw new InvalidOperationException($"Unknown Chat mode {mode}.");
@@ -196,7 +201,7 @@ internal sealed partial class ChatService
                 }
                 else
                 {
-                    await RunAggregateAiTurnAsync(claim, scope, mode, null, cancellationToken, destination).ConfigureAwait(false);
+                    await RunAggregateAiTurnAsync(claim, scope, mode, null, cancellationToken, destination, images).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -219,7 +224,8 @@ internal sealed partial class ChatService
     }
 
     private async Task RunAggregateAiTurnAsync(IAggregateChatClaim claim, AggregateChatScope scope, ChatModeId mode,
-        string? extraDirective, CancellationToken cancellationToken, ProjectDestination? destination = null)
+        string? extraDirective, CancellationToken cancellationToken, ProjectDestination? destination = null,
+        IReadOnlyList<ChatImage>? images = null)
     {
         var context = destination is not null
             ? "The owner has selected all local and remote settings in the composer. Only plan the project contents."
@@ -246,11 +252,14 @@ internal sealed partial class ChatService
             cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment,
             resumeSessionId: resumeSessionId,
             resumeSessionRuntime: resumeRuntime,
-            resumeSessionProfileDirectory: resumeProfile).ConfigureAwait(false);
+            resumeSessionProfileDirectory: resumeProfile,
+            images: images).ConfigureAwait(false);
         if (result.GetCompleteResponse() is not { } response)
         {
             await agents.ArchiveSessionAsync(result, workingDirectory, CancellationToken.None).ConfigureAwait(false);
-            throw new InvalidOperationException("The interactive runtime did not return a complete response.");
+            throw new InvalidOperationException(images is not { Count: > 0, }
+                ? "The interactive runtime did not return a complete response."
+                : "Image request failed. Check the runtime connection and choose a model that supports images.");
         }
 
         var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(response);

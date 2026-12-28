@@ -405,7 +405,7 @@ public sealed class CodexAgentRuntime(
                 {
                     models[model.Model] = new(model.Model, model.DisplayName,
                         model.SupportedReasoningEfforts.Select(effort => effort.ReasoningEffort).ToArray(),
-                        model.DefaultReasoningEffort, model.IsDefault);
+                        model.DefaultReasoningEffort, model.IsDefault, model.InputModalities?.Contains("image") == true);
                 }
 
                 cursor = page.NextCursor;
@@ -504,6 +504,17 @@ public sealed class CodexAgentRuntime(
         {
             return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, thread.Id, null,
                 AgentRunStatus.Failed, true, null, [], error ?? "The runtime account changed before dispatch.");
+        }
+
+        if (request.Images is { Count: > 0, })
+        {
+            var selected = thread.Thread.Model ?? request.Preference.ModelId;
+            var capability = final.Models.FirstOrDefault(item => selected is null ? item.IsDefault : item.Id == selected);
+            if (capability?.SupportsImages != true)
+            {
+                return new AgentRunResult(Kind, selected, request.Preference.ReasoningEffort, thread.Id, null,
+                    AgentRunStatus.Failed, true, null, [], "The selected model does not advertise image input.");
+            }
         }
 
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -613,9 +624,15 @@ public sealed class CodexAgentRuntime(
         TaskCompletionSource turnObserved,
         CancellationToken cancellationToken)
     {
+        var input = new List<TurnInputItem>() { TurnInputItem.Text(request.Prompt), };
+        foreach (var image in request.Images ?? [])
+        {
+            input.Add(TurnInputItem.ImageUrl($"data:{image.MediaType};base64,{Convert.ToBase64String(image.Content.Span)}"));
+        }
+
         var turn = await codex.StartTurnAsync(thread.Id, new TurnStartOptions()
         {
-            Input = [TurnInputItem.Text(request.Prompt),],
+            Input = input,
             OutputSchema = request.OutputSchema,
             Model = request.Preference.ModelId is { } model ? (CodexModel?)CodexModel.Parse(model) : null,
             Effort = request.Preference.ReasoningEffort is { } effort ? (CodexReasoningEffort?)CodexReasoningEffort.Parse(effort) : null,

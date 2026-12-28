@@ -295,7 +295,8 @@ internal static class DesktopShortcuts
         bool isTextInput,
         bool isChatPromptInput,
         IReadOnlyDictionary<string, string>? overrides,
-        DesktopShortcutActions actions)
+        DesktopShortcutActions actions,
+        bool chatFocused = false)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(actions);
@@ -309,6 +310,11 @@ internal static class DesktopShortcuts
 
         foreach (var definition in _definitions)
         {
+            if (chatFocused && definition.Id is not (DesktopShortcutId.SendChat or DesktopShortcutId.CloseWindow))
+            {
+                continue;
+            }
+
             var effective = GetEffectiveGesture(definition.Id, overrides);
             if (!TryParseGesture(effective, out var targetKey, out var targetModifiers)
                 || targetKey != key
@@ -336,7 +342,7 @@ internal static class DesktopShortcuts
             return true;
         }
 
-        return HandleSecondaryAliases(args, key, modifiers, isTextInput, overrides, actions);
+        return !chatFocused && HandleSecondaryAliases(args, key, modifiers, isTextInput, overrides, actions);
     }
 
     private static bool HandleSecondaryAliases(

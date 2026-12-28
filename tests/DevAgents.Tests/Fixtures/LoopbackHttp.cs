@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="LoopbackHttpListener.cs" company="TedToolkit">
+// <copyright file="LoopbackHttp.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
@@ -10,7 +10,7 @@ using System.Net.Sockets;
 
 namespace DevAgents.Tests;
 
-internal static class LoopbackHttpListener
+internal static class LoopbackHttp
 {
     internal static HttpListener Start(out Uri address)
     {

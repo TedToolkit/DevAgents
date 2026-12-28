@@ -361,7 +361,7 @@ internal sealed class GitLabProjectProviderTests
 
         public LoopbackServer()
         {
-            _listener = LoopbackHttpListener.Start(out var address);
+            _listener = LoopbackHttp.Start(out var address);
             Address = address;
         }
 
