@@ -18,6 +18,42 @@ namespace DevAgents.Tests;
 internal sealed class ProviderTaskDeliveryPublisherTests
 {
     [Test]
+    [Arguments(RepositoryPlatform.GitHub)]
+    [Arguments(RepositoryPlatform.GitLab)]
+    public async Task BranchChangesRequireAnUnusedOrExclusivelyOwnedSourceAsync(RepositoryPlatform provider)
+    {
+        var server = new ProviderServer(provider);
+        await using var lifetime = server.ConfigureAwait(false);
+        var publisher = new ProviderTaskDeliveryPublisher();
+        var fresh = server.Request(linked: false).Identity;
+        var linked = server.Request(7).Identity;
+        var ready = server.Draft(7, draft: false);
+        server.SetCandidates();
+        await publisher.VerifyBranchAccessAsync(fresh, null, "fixture", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => publisher.VerifyBranchAccessAsync(linked, 7, "fixture", CancellationToken.None))
+            .Throws<InvalidOperationException>();
+
+        server.SetCandidates(server.Draft(7));
+        await Assert.That(() => publisher.VerifyBranchAccessAsync(fresh, null, "fixture", CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => publisher.VerifyBranchAccessAsync(fresh, 7, "fixture", CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await publisher.VerifyBranchAccessAsync(linked, null, "fixture", CancellationToken.None).ConfigureAwait(false);
+
+        server.SetCandidates(ready, server.Draft(8, target: "release"));
+        await Assert.That(() => publisher.VerifyBranchAccessAsync(linked, 7, "fixture", CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        server.SetCandidates(ready, server.Draft(9, sourceProject: 42));
+        await publisher.VerifyBranchAccessAsync(linked, 7, "fixture", CancellationToken.None).ConfigureAwait(false);
+        server.Detail = server.Draft(7, target: "changed");
+        await Assert.That(() => publisher.VerifyBranchAccessAsync(linked, 7, "fixture", CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => publisher.CloseUnmergedPullRequestAsync(linked, 7, "cancelled", "fixture", CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(server.Writes).IsEmpty();
+    }
+
+    [Test]
     [Arguments(RepositoryPlatform.GitHub, false)]
     [Arguments(RepositoryPlatform.GitHub, true)]
     [Arguments(RepositoryPlatform.GitLab, false)]
@@ -149,14 +185,23 @@ internal sealed class ProviderTaskDeliveryPublisherTests
     }
 
     [Test]
-    [Arguments(RepositoryPlatform.GitHub)]
-    [Arguments(RepositoryPlatform.GitLab)]
-    public async Task FirstDeliveryCanCreateADraftAsync(RepositoryPlatform provider)
+    [Arguments(RepositoryPlatform.GitHub, false)]
+    [Arguments(RepositoryPlatform.GitLab, false)]
+    [Arguments(RepositoryPlatform.GitHub, true)]
+    [Arguments(RepositoryPlatform.GitLab, true)]
+    public async Task FirstDeliveryCanCreateADraftAsync(RepositoryPlatform provider, bool fork)
     {
         var server = new ProviderServer(provider);
         await using var lifetime = server.ConfigureAwait(false);
-        var result = await new ProviderTaskDeliveryPublisher().EnsureDraftPullRequestAsync(
-            server.Request(linked: false), "fixture", CancellationToken.None).ConfigureAwait(false);
+        if (fork)
+        {
+            server.SetCandidates(server.Draft(8, sourceProject: 42));
+        }
+
+        var publisher = new ProviderTaskDeliveryPublisher();
+        var request = server.Request(linked: false);
+        await publisher.VerifyBranchAccessAsync(request.Identity, null, "fixture", CancellationToken.None).ConfigureAwait(false);
+        var result = await publisher.EnsureDraftPullRequestAsync(request, "fixture", CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result.Number).IsEqualTo(7);
         await server.AssertWritesAsync(created: true).ConfigureAwait(false);
     }

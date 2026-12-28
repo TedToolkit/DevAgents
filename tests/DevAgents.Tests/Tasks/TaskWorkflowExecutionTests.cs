@@ -1620,6 +1620,12 @@ internal sealed class TaskWorkflowExecutionTests
 
         public bool IsMerged { get; set; }
 
+        public Task VerifyBranchAccessAsync(
+            TaskPullRequestIdentity identity, int? number, string token, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
         public Task<TaskDraftPullRequestResult> EnsureDraftPullRequestAsync(
             TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
         {
@@ -1663,7 +1669,7 @@ internal sealed class TaskWorkflowExecutionTests
         }
 
         public Task<bool> CloseUnmergedPullRequestAsync(
-            RepositoryIdentity project, int pullRequestNumber, string? comment, string token,
+            TaskPullRequestIdentity identity, int pullRequestNumber, string? comment, string token,
             CancellationToken cancellationToken)
         {
             return Task.FromResult(true);

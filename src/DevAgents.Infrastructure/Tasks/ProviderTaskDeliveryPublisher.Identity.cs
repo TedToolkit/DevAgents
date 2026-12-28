@@ -12,6 +12,65 @@ namespace DevAgents.Infrastructure.Tasks;
 
 public sealed partial class ProviderTaskDeliveryPublisher
 {
+    public async Task VerifyBranchAccessAsync(
+        TaskPullRequestIdentity identity, int? number, string token, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+        ValidateIdentity(identity);
+
+        if (identity.Project.Provider == RepositoryPlatform.GitHub)
+        {
+            using var adapter = CreateGitHubAdapter();
+            var client = CreateGitHubClient(identity.Project, token, adapter);
+            var candidates = await ListGitHubCandidatesAsync(client, identity).ConfigureAwait(false);
+            if (SelectBranchOwner(identity, number, candidates) is { } owner)
+            {
+                await VerifyGitHubDraftAsync(client, identity, owner, requireDraft: number is null).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (identity.Project.Provider == RepositoryPlatform.GitLab)
+        {
+            var client = CreateGitLabClient(identity.Project, token);
+            var mrClient = client.GetMergeRequest(checked((int)identity.Project.RepositoryId));
+            var candidates = await ListGitLabCandidatesAsync(mrClient, identity, cancellationToken).ConfigureAwait(false);
+            if (SelectBranchOwner(identity, number, candidates) is { } owner)
+            {
+                await VerifyGitLabDraftAsync(mrClient, identity, owner, cancellationToken, requireDraft: number is null)
+                    .ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        throw new NotSupportedException($"Unsupported platform {identity.Project.Provider}.");
+    }
+
+    private static int? SelectBranchOwner(TaskPullRequestIdentity identity, int? number, DraftCandidate[] candidates)
+    {
+        var expected = number ?? SelectDraft(identity, candidates);
+        if (expected is null)
+        {
+            return null;
+        }
+
+        // A push or deletion affects every open proposal sharing this source, even those targeting other branches.
+        var owners = candidates.Where(candidate => candidate.Open
+            && !candidate.IsOtherSourceProject(identity)
+            && (string.IsNullOrWhiteSpace(candidate.SourceBranch) || candidate.SourceBranch == identity.BranchName)).Take(2).ToArray();
+        if (owners.Length != 1)
+        {
+            throw Conflict("Cannot confirm exclusive use of the source branch.");
+        }
+
+        owners[0].Verify(identity, expected.Value, requireDraft: number is null);
+        return expected;
+    }
+
     private static InvalidOperationException Conflict(string reason)
     {
         return new($"Cannot publish the Task draft. {reason} Reconcile the Task delivery with the provider before retrying.");
@@ -30,7 +89,7 @@ public sealed partial class ProviderTaskDeliveryPublisher
 
     private static int? SelectDraft(TaskPullRequestIdentity identity, IReadOnlyList<DraftCandidate> candidates)
     {
-        if (candidates.Count == 0 && identity.Url is null)
+        if (identity.Url is null && candidates.All(candidate => candidate.IsOtherSourceProject(identity)))
         {
             return null;
         }
@@ -49,6 +108,11 @@ public sealed partial class ProviderTaskDeliveryPublisher
         int Number, string? Url, long? SourceProject, string? SourceBranch, long? TargetProject, string? TargetBranch,
         bool Open, bool Draft, string? Body)
     {
+        public bool IsOtherSourceProject(TaskPullRequestIdentity identity)
+        {
+            return SourceProject is > 0 && SourceProject != identity.Project.RepositoryId;
+        }
+
         public bool MatchesBranches(TaskPullRequestIdentity identity)
         {
             return SourceProject == identity.Project.RepositoryId && TargetProject == identity.Project.RepositoryId

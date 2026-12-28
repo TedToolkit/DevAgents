@@ -15,6 +15,15 @@ namespace DevAgents.Infrastructure.Tasks;
 
 public sealed partial class ProviderTaskDeliveryPublisher
 {
+    private static Task<DraftCandidate[]> ListGitLabCandidatesAsync(
+        IMergeRequestClient mrClient, TaskPullRequestIdentity identity, CancellationToken cancellationToken)
+    {
+        return Task.Run(
+            () => mrClient.Get(new MergeRequestQuery() { SourceBranch = identity.BranchName, })
+                .Select(GitLabCandidate).ToArray(),
+            cancellationToken);
+    }
+
     private static async Task<TaskDraftPullRequestResult> EnsureGitLabDraftMrAsync(
         TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
     {
@@ -25,10 +34,7 @@ public sealed partial class ProviderTaskDeliveryPublisher
         var number = request.ExistingPullRequestNumber;
         if (number is null)
         {
-            var candidates = await Task.Run(
-                () => mrClient.Get(new MergeRequestQuery() { SourceBranch = identity.BranchName, })
-                    .Select(GitLabCandidate).ToArray(),
-                cancellationToken).ConfigureAwait(false);
+            var candidates = await ListGitLabCandidatesAsync(mrClient, identity, cancellationToken).ConfigureAwait(false);
             number = SelectDraft(identity, candidates);
         }
 
@@ -174,9 +180,10 @@ public sealed partial class ProviderTaskDeliveryPublisher
     }
 
     private static async Task<bool> CloseGitLabMrAsync(
-        RepositoryIdentity project, int pullRequestNumber, string? comment, string token,
+        TaskPullRequestIdentity identity, int pullRequestNumber, string? comment, string token,
         CancellationToken cancellationToken)
     {
+        var project = identity.Project;
         var client = CreateGitLabClient(project, token);
         var mrClient = client.GetMergeRequest((int)project.RepositoryId);
         var mr = await Task.Run(() => mrClient[pullRequestNumber], cancellationToken).ConfigureAwait(false);
@@ -185,6 +192,7 @@ public sealed partial class ProviderTaskDeliveryPublisher
             return false;
         }
 
+        GitLabCandidate(mr).Verify(identity, pullRequestNumber, requireDraft: false);
         if (!string.IsNullOrWhiteSpace(comment))
         {
             var notes = mrClient.Comments(pullRequestNumber);
@@ -192,10 +200,10 @@ public sealed partial class ProviderTaskDeliveryPublisher
                 .ConfigureAwait(false);
         }
 
-        _ = await Task.Run(
+        var result = await Task.Run(
             () => mrClient.Update(pullRequestNumber, new MergeRequestUpdate() { NewState = "close", }),
             cancellationToken).ConfigureAwait(false);
-        return true;
+        return result.Iid == pullRequestNumber && result.State == "closed";
     }
 
     private static async Task DeleteGitLabBranchAsync(

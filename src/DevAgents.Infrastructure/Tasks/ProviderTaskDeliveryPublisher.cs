@@ -87,18 +87,20 @@ public sealed partial class ProviderTaskDeliveryPublisher(IOptions<ProviderClien
     }
 
     public async Task<bool> CloseUnmergedPullRequestAsync(
-        RepositoryIdentity project, int pullRequestNumber, string? comment, string token,
+        TaskPullRequestIdentity identity, int pullRequestNumber, string? comment, string token,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(identity);
+        ValidateIdentity(identity);
+        var project = identity.Project;
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
 
         return project.Provider switch
         {
-            RepositoryPlatform.GitHub => await CloseGitHubPrAsync(project, pullRequestNumber, comment, token).ConfigureAwait(false),
+            RepositoryPlatform.GitHub => await CloseGitHubPrAsync(identity, pullRequestNumber, comment, token).ConfigureAwait(false),
             RepositoryPlatform.GitLab =>
-                await CloseGitLabMrAsync(project, pullRequestNumber, comment, token, cancellationToken).ConfigureAwait(false),
+                await CloseGitLabMrAsync(identity, pullRequestNumber, comment, token, cancellationToken).ConfigureAwait(false),
             _ => throw new NotSupportedException($"Unsupported platform {project.Provider}."),
         };
     }

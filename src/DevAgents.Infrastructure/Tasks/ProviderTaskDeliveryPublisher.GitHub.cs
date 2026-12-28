@@ -20,6 +20,20 @@ namespace DevAgents.Infrastructure.Tasks;
 
 public sealed partial class ProviderTaskDeliveryPublisher
 {
+    private static async Task<DraftCandidate[]> ListGitHubCandidatesAsync(GitHubClient client, TaskPullRequestIdentity identity)
+    {
+        var repoId = identity.Project.RepositoryId;
+        var repo = await client.Repository.Get(repoId).ConfigureAwait(false);
+        var candidates = await client.PullRequest.GetAllForRepository(
+            repoId,
+            new PullRequestRequest()
+            {
+                State = ItemStateFilter.All,
+                Head = $"{repo.Owner.Login}:{identity.BranchName}",
+            }).ConfigureAwait(false);
+        return [.. candidates.Select(GitHubCandidate),];
+    }
+
     private async Task<TaskDraftPullRequestResult> EnsureGitHubDraftPrAsync(
         TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
     {
@@ -31,15 +45,8 @@ public sealed partial class ProviderTaskDeliveryPublisher
         var number = request.ExistingPullRequestNumber;
         if (number is null)
         {
-            var repo = await client.Repository.Get(repoId).ConfigureAwait(false);
-            var candidates = await client.PullRequest.GetAllForRepository(
-                repoId,
-                new PullRequestRequest()
-                {
-                    State = ItemStateFilter.All,
-                    Head = $"{repo.Owner.Login}:{identity.BranchName}",
-                }).ConfigureAwait(false);
-            number = SelectDraft(identity, [.. candidates.Select(GitHubCandidate),]);
+            var candidates = await ListGitHubCandidatesAsync(client, identity).ConfigureAwait(false);
+            number = SelectDraft(identity, candidates);
         }
 
         PullRequest pr;
@@ -213,8 +220,9 @@ public sealed partial class ProviderTaskDeliveryPublisher
     }
 
     private async Task<bool> CloseGitHubPrAsync(
-        RepositoryIdentity project, int pullRequestNumber, string? comment, string token)
+        TaskPullRequestIdentity identity, int pullRequestNumber, string? comment, string token)
     {
+        var project = identity.Project;
         using var adapter = CreateGitHubAdapter();
         var client = CreateGitHubClient(project, token, adapter);
         var repoId = project.RepositoryId;
@@ -225,16 +233,17 @@ public sealed partial class ProviderTaskDeliveryPublisher
             return false;
         }
 
+        GitHubCandidate(pr).Verify(identity, pullRequestNumber, requireDraft: false);
         if (!string.IsNullOrWhiteSpace(comment))
         {
             _ = await client.Issue.Comment.Create(repoId, pullRequestNumber, comment).ConfigureAwait(false);
         }
 
-        _ = await client.PullRequest.Update(
+        var result = await client.PullRequest.Update(
             repoId,
             pullRequestNumber,
             new PullRequestUpdate() { State = ItemState.Closed, }).ConfigureAwait(false);
-        return true;
+        return result.Number == pullRequestNumber && result.State.Value == ItemState.Closed && !result.Merged;
     }
 
     private async Task DeleteGitHubBranchAsync(RepositoryIdentity project, string branchName, string token)
