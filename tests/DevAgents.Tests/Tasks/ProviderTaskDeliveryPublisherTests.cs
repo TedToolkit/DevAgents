@@ -16,6 +16,7 @@ using DevAgents.Infrastructure.Tasks;
 
 namespace DevAgents.Tests;
 
+[NotInParallel("LoopbackHttp")]
 internal sealed class ProviderTaskDeliveryPublisherTests
 {
     [Test]

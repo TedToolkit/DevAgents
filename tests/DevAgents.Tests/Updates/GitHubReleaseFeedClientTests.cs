@@ -15,6 +15,7 @@ using DevAgents.Infrastructure.Updates;
 
 namespace DevAgents.Tests.Updates;
 
+[NotInParallel("LoopbackHttp")]
 internal sealed class GitHubReleaseFeedClientTests
 {
     [Test]

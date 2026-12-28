@@ -15,6 +15,7 @@ using DevAgents.Infrastructure;
 
 namespace DevAgents.Tests;
 
+[NotInParallel("LoopbackHttp")]
 internal sealed class RepositoryProviderTests
 {
     [Test]
