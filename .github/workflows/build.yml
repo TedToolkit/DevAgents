@@ -5,6 +5,11 @@ on:
     branches:
       - development
   pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
   workflow_dispatch:
 
 permissions:
@@ -174,3 +179,142 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           overwrite: true
+
+  release-pr:
+    needs: [run-build-project, format, verify]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/development' && github.event_name != 'pull_request' &&
+          needs.run-build-project.result == 'success' && needs.format.result == 'success' && needs.verify.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: development-release-pr
+      cancel-in-progress: false
+    steps:
+      - name: Check current development revision and release changes
+        id: promotion
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          development="$(gh api "repos/$GH_REPO/branches/development" --jq '.commit.sha')"
+          if [[ "$development" != "$GITHUB_SHA" ]]; then
+            exit 0
+          fi
+          ahead="$(gh api "repos/$GH_REPO/compare/main...development" --jq '.ahead_by')"
+          if (( ahead > 0 )); then
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Maintain Draft Release PR (development -> main)
+        if: steps.promotion.outputs.needed == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $owner = ($env:GITHUB_REPOSITORY -split '/')[0]
+          $openPrsResponse = gh api --paginate --slurp "repos/$($env:GITHUB_REPOSITORY)/pulls?state=open&base=main&head=${owner}:development&per_page=100"
+          $openPrPages = ConvertFrom-Json -InputObject ($openPrsResponse -join "`n") -NoEnumerate
+          $openPrs = @($openPrPages | ForEach-Object { $_ })
+
+          $milestonesResponse = gh api --paginate --slurp "repos/$($env:GITHUB_REPOSITORY)/milestones?state=open&per_page=100"
+          $milestonePages = ConvertFrom-Json -InputObject ($milestonesResponse -join "`n") -NoEnumerate
+          $openMilestones = @($milestonePages | ForEach-Object { $_ })
+
+          $sortPattern = '^v?(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.(?<patch>0|[1-9]\d*)(?:-(?<pre>.+))?$'
+          $semVerMilestones = @(
+            foreach ($m in $openMilestones) {
+              if ($m.title.Trim() -cmatch $sortPattern) {
+                [PSCustomObject]@{
+                  Item = $m
+                  Major = [int]$Matches['major']
+                  Minor = [int]$Matches['minor']
+                  Patch = [int]$Matches['patch']
+                  IsStable = [string]::IsNullOrEmpty($Matches['pre'])
+                  Pre = if ($Matches['pre']) { $Matches['pre'] } else { '' }
+                }
+              }
+            }
+          ) | Sort-Object Major, Minor, Patch, IsStable, Pre
+          $activeMilestone = if ($semVerMilestones.Count -gt 0) { $semVerMilestones[0].Item } else { $null }
+
+          if ($openPrs.Count -gt 0) {
+            # Preserve all human/AI edits to title and description; only seed Milestone if unset.
+            $existingPr = $openPrs[0]
+            if ($null -eq $existingPr.milestone -and $null -ne $activeMilestone) {
+              gh api --method PATCH "repos/$($env:GITHUB_REPOSITORY)/issues/$($existingPr.number)" -F "milestone=$($activeMilestone.number)" | Out-Null
+            }
+            return
+          }
+
+          $lines = @(
+            '<!-- Edit this PR description to curate the release notes. Merging this PR into main publishes this description directly as the GitHub Release notes. -->'
+            ''
+          )
+          if ($null -ne $activeMilestone) {
+            $lines += "## Milestone $($activeMilestone.title)"
+            $lines += ''
+            $closedResponse = gh api --paginate --slurp "repos/$($env:GITHUB_REPOSITORY)/issues?milestone=$($activeMilestone.number)&state=closed&per_page=100"
+            $closedPages = ConvertFrom-Json -InputObject ($closedResponse -join "`n") -NoEnumerate
+            $closedIssues = @($closedPages | ForEach-Object { $_ } | Where-Object { $null -eq $_.PSObject.Properties['pull_request'] -or $null -eq $_.pull_request })
+            if ($closedIssues.Count -eq 0) {
+              $lines += '### Highlights'
+              $lines += ''
+              $lines += '- _Summarize user-facing changes here before marking Ready for review._'
+            }
+            else {
+              $groups = [ordered]@{
+                'Features' = @()
+                'Bug Fixes' = @()
+                'Tasks' = @()
+                'Other' = @()
+              }
+              foreach ($issue in $closedIssues) {
+                $typeName = if ($null -ne $issue.type -and $issue.type.name) { [string]$issue.type.name } else { '' }
+                $bucket = switch ($typeName) {
+                  'Feature' { 'Features' }
+                  'Bug' { 'Bug Fixes' }
+                  'Task' { 'Tasks' }
+                  default { 'Other' }
+                }
+                $groups[$bucket] += "- #$($issue.number) $($issue.title)"
+              }
+              foreach ($entry in $groups.GetEnumerator()) {
+                if ($entry.Value.Count -gt 0) {
+                  $lines += "### $($entry.Key)"
+                  $lines += ''
+                  $lines += $entry.Value
+                  $lines += ''
+                }
+              }
+            }
+          }
+          else {
+            $lines += '## Highlights'
+            $lines += ''
+            $lines += '- _Assign a SemVer Milestone and summarize user-facing changes here before marking Ready for review._'
+          }
+
+          $bodyFile = Join-Path $env:RUNNER_TEMP 'release-pr-body.md'
+          Set-Content -LiteralPath $bodyFile -Value ($lines -join "`n") -Encoding utf8NoBOM
+
+          $title = if ($null -ne $activeMilestone) { "🔖 Release $($activeMilestone.title)" } else { '🔖 Release' }
+          $createArgs = @(
+            'pr', 'create',
+            '--repo', $env:GITHUB_REPOSITORY,
+            '--base', 'main',
+            '--head', 'development',
+            '--draft',
+            '--title', $title,
+            '--body-file', $bodyFile
+          )
+          if ($null -ne $activeMilestone) {
+            $createArgs += @('--milestone', $activeMilestone.title)
+          }
+          & gh @createArgs

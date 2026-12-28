@@ -38,6 +38,7 @@ jobs:
       milestone_title: ${{ steps.resolve.outputs.milestone_title }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
       release_sha: ${{ steps.resolve.outputs.release_sha }}
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -80,6 +81,7 @@ jobs:
           "milestone_title=$($resolved.milestoneTitle)" >> $env:GITHUB_OUTPUT
           "prerelease=$($resolved.prerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           "release_sha=$releaseSha" >> $env:GITHUB_OUTPUT
+          "pr_number=$(if ($null -ne $resolved.pullRequestNumber) { $resolved.pullRequestNumber } else { '' })" >> $env:GITHUB_OUTPUT
 
   format:
     needs: prepare
@@ -182,6 +184,7 @@ jobs:
     permissions:
       contents: write
       issues: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -222,6 +225,7 @@ jobs:
           MILESTONE_NUMBER: ${{ needs.prepare.outputs.milestone_number }}
           MILESTONE_TITLE: ${{ needs.prepare.outputs.milestone_title }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
           CLOSE_MILESTONE: ${{ github.event_name != 'workflow_dispatch' || inputs.close_milestone }}
         run: |
           set -euo pipefail
@@ -241,26 +245,38 @@ jobs:
             assets+=("release/$asset")
           done
 
-          issues_json="$(gh api --paginate --slurp "repos/$GH_REPO/issues?milestone=$MILESTONE_NUMBER&state=closed&per_page=100")"
-          jq -r --arg title "$MILESTONE_TITLE" '
-            [.[][] | select(.pull_request == null)] as $items |
-            "## Milestone " + $title + "\n\n" +
-            if ($items | length) == 0 then
-              "_No closed issues recorded in this milestone._\n"
-            else
-              (["Features", "Bug Fixes", "Tasks", "Other"] as $groups |
-                ($items | group_by(
-                  if (.type.name // "") == "Feature" then "Features"
-                  elif (.type.name // "") == "Bug" then "Bug Fixes"
-                  elif (.type.name // "") == "Task" then "Tasks"
-                  else "Other" end
-                )) as $grouped |
-                [ $groups[] as $g |
-                  ($grouped[] | select((.[0] | (if (.type.name // "") == "Feature" then "Features" elif (.type.name // "") == "Bug" then "Bug Fixes" elif (.type.name // "") == "Task" then "Tasks" else "Other" end)) == $g)) as $bucket |
-                  "### " + $g + "\n\n" + ([$bucket[] | "- #" + (.number | tostring) + " " + .title] | join("\n")) + "\n"
-                ] | join("\n"))
-            end
-          ' <<< "$issues_json" > milestone-notes.md
+          use_generated_notes=false
+          pr_body=''
+          if [[ -n "$PR_NUMBER" ]]; then
+            pr_body="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" --jq '.body // ""')"
+          fi
+          trimmed_pr_body="$(printf '%s' "$pr_body" | jq -Rsr 'sub("^\\s+"; "") | sub("\\s+$"; "")')"
+
+          if [[ -n "$trimmed_pr_body" ]]; then
+            printf '%s\n' "$trimmed_pr_body" > release-notes.md
+          else
+            use_generated_notes=true
+            issues_json="$(gh api --paginate --slurp "repos/$GH_REPO/issues?milestone=$MILESTONE_NUMBER&state=closed&per_page=100")"
+            jq -r --arg title "$MILESTONE_TITLE" '
+              [.[][] | select(.pull_request == null)] as $items |
+              "## Milestone " + $title + "\n\n" +
+              if ($items | length) == 0 then
+                "_No closed issues recorded in this milestone._\n"
+              else
+                (["Features", "Bug Fixes", "Tasks", "Other"] as $groups |
+                  ($items | group_by(
+                    if (.type.name // "") == "Feature" then "Features"
+                    elif (.type.name // "") == "Bug" then "Bug Fixes"
+                    elif (.type.name // "") == "Task" then "Tasks"
+                    else "Other" end
+                  )) as $grouped |
+                  [ $groups[] as $g |
+                    ($grouped[] | select((.[0] | (if (.type.name // "") == "Feature" then "Features" elif (.type.name // "") == "Bug" then "Bug Fixes" elif (.type.name // "") == "Task" then "Tasks" else "Other" end)) == $g)) as $bucket |
+                    "### " + $g + "\n\n" + ([$bucket[] | "- #" + (.number | tostring) + " " + .title] | join("\n")) + "\n"
+                  ] | join("\n"))
+              end
+            ' <<< "$issues_json" > release-notes.md
+          fi
 
           releases="$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)]')"
           matches="$(jq 'length' <<< "$releases")"
@@ -274,14 +290,18 @@ jobs:
               exit 0
             fi
           else
-            gh release create "$TAG" --target "$RELEASE_SHA" --title "DevAgents $TAG" --notes-file milestone-notes.md --generate-notes --draft
+            if [[ "$use_generated_notes" == 'true' ]]; then
+              gh release create "$TAG" --target "$RELEASE_SHA" --title "DevAgents $TAG" --notes-file release-notes.md --generate-notes --draft
+            else
+              gh release create "$TAG" --target "$RELEASE_SHA" --title "DevAgents $TAG" --notes-file release-notes.md --draft
+            fi
           fi
 
           gh release upload "$TAG" "${assets[@]}" --clobber
           if [[ "$PRERELEASE" == 'true' ]]; then
-            gh release edit "$TAG" --draft=false --prerelease
+            gh release edit "$TAG" --draft=false --prerelease --notes-file release-notes.md
           else
-            gh release edit "$TAG" --draft=false
+            gh release edit "$TAG" --draft=false --notes-file release-notes.md
           fi
 
           if [[ "$CLOSE_MILESTONE" == 'true' ]]; then

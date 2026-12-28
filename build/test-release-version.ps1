@@ -49,6 +49,8 @@ function Assert-Version {
         [string] $TargetBranch = 'main',
         [switch] $ExistingOnly,
         [switch] $AllowOpenIssues,
+        [switch] $Nightly,
+        [string] $DateUtc = '',
         [switch] $AsJson,
         [string] $MilestonesResponse = '[[]]',
         [string] $ReleasesResponse = '[[]]',
@@ -72,6 +74,8 @@ function Assert-Version {
     if ($TargetRevision) { $params['Revision'] = $TargetRevision }
     if ($ExistingOnly) { $params['ExistingOnly'] = $true }
     if ($AllowOpenIssues) { $params['AllowOpenIssues'] = $true }
+    if ($Nightly) { $params['Nightly'] = $true }
+    if ($DateUtc) { $params['DateUtc'] = $DateUtc }
     if ($AsJson) { $params['AsJson'] = $true }
 
     try {
@@ -97,6 +101,7 @@ $openPlain010 = '{"number":1,"title":"0.1.0","state":"open","open_issues":0}'
 $openPlain010WithOneOpenItem = '{"number":1,"title":"0.1.0","state":"open","open_issues":1}'
 $openPlain011 = '{"number":2,"title":"0.1.1","state":"open","open_issues":0}'
 $openPlain020 = '{"number":3,"title":"0.2.0","state":"open","open_issues":0}'
+$openPlain020Rc1 = '{"number":4,"title":"0.2.0-rc.1","state":"open","open_issues":0}'
 $closedV020Rc1 = '{"number":2,"title":"v0.2.0-rc.1","state":"closed","open_issues":0}'
 
 $twoOpenIssuesJson = '[[{"number":101,"title":"Fix A"},{"number":102,"title":"Fix B"}]]'
@@ -110,13 +115,14 @@ $draftV010 = '{"tag_name":"v0.1.0","draft":true,"prerelease":false,"target_commi
 $draftOtherV010 = '{"tag_name":"v0.1.0","draft":true,"prerelease":false,"target_commitish":"2222222222222222222222222222222222222222"}'
 $publishedV010 = '{"tag_name":"v0.1.0","draft":false,"prerelease":false,"target_commitish":"1111111111111111111111111111111111111111"}'
 $publishedOtherV010 = '{"tag_name":"v0.1.0","draft":false,"prerelease":false,"target_commitish":"2222222222222222222222222222222222222222"}'
+$nightly010Seq1 = '{"tag_name":"0.1.0-nightly.20261228.1","draft":false,"prerelease":true,"target_commitish":"2222222222222222222222222222222222222222"}'
 
 # Pure SemVer parsing without repository lookup
 Assert-Version -Milestone 'v0.1.0' -Expected '0.1.0'
 Assert-Version -Milestone '0.1.0' -Expected '0.1.0'
 Assert-Version -Milestone ' v0.2.0-rc.1 ' -Expected '0.2.0-rc.1'
-Assert-Version -Milestone 'v1.2.3-beta.10' -AsJson -Expected '{"version":"1.2.3-beta.10","tag":"v1.2.3-beta.10","milestoneNumber":null,"milestoneTitle":"v1.2.3-beta.10","prerelease":true}'
-Assert-Version -Milestone 'v0.1.0' -AsJson -Expected '{"version":"0.1.0","tag":"v0.1.0","milestoneNumber":null,"milestoneTitle":"v0.1.0","prerelease":false}'
+Assert-Version -Milestone 'v1.2.3-beta.10' -AsJson -Expected '{"version":"1.2.3-beta.10","tag":"v1.2.3-beta.10","milestoneNumber":null,"milestoneTitle":"v1.2.3-beta.10","prerelease":true,"pullRequestNumber":null}'
+Assert-Version -Milestone 'v0.1.0' -AsJson -Expected '{"version":"0.1.0","tag":"v0.1.0","milestoneNumber":null,"milestoneTitle":"v0.1.0","prerelease":false,"pullRequestNumber":null}'
 Assert-Version -Failure '-Milestone is required unless both -Repository and -Revision are provided'
 
 # Invalid SemVer milestones
@@ -128,18 +134,27 @@ Assert-Version -Milestone 'v0.1.0+build1' -Failure 'does not use a valid SemVer'
 # Repository milestone lookup and open-issue guard (ignoring open PRs)
 Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$closedV010]]" -Expected '0.1.0'
 Assert-Version -Milestone '0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$openPlain010WithOneOpenItem]]" -OpenIssuesResponse $onlyOpenPrJson -Expected '0.1.0'
-Assert-Version -Milestone 'v0.2.0-rc.1' -Repository 'test/devagents' -TargetRevision $revision -AsJson -MilestonesResponse "[[$closedV020Rc1]]" -Expected '{"version":"0.2.0-rc.1","tag":"v0.2.0-rc.1","milestoneNumber":2,"milestoneTitle":"v0.2.0-rc.1","prerelease":true}'
+Assert-Version -Milestone 'v0.2.0-rc.1' -Repository 'test/devagents' -TargetRevision $revision -AsJson -MilestonesResponse "[[$closedV020Rc1]]" -Expected '{"version":"0.2.0-rc.1","tag":"v0.2.0-rc.1","milestoneNumber":2,"milestoneTitle":"v0.2.0-rc.1","prerelease":true,"pullRequestNumber":null}'
+Assert-Version -Milestone '0.1.0' -Repository 'test/devagents' -TargetRevision $revision -AsJson -MilestonesResponse "[[$openPlain010]]" -PullsResponse "[[$mergedPr010]]" -Expected '{"version":"0.1.0","tag":"v0.1.0","milestoneNumber":1,"milestoneTitle":"0.1.0","prerelease":false,"pullRequestNumber":200}'
 Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$openV010]]" -OpenIssuesResponse $twoOpenIssuesJson -Failure 'still has 2 open issue(s)'
 Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -AllowOpenIssues -MilestonesResponse "[[$openV010]]" -Expected '0.1.0'
 Assert-Version -Milestone 'v0.9.0' -Repository 'test/devagents' -MilestonesResponse "[[$closedV010]]" -Failure "was not found in repository 'test/devagents'"
 Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -MilestonesResponse "[[$closedV010,$closedV010]]" -Failure 'Multiple milestones matched'
 
 # Automatic Milestone inference on merge to main
-Assert-Version -Repository 'test/devagents' -TargetRevision $revision -AsJson -MilestonesResponse "[[$openPlain010,$openPlain011,$openPlain020]]" -PullsResponse "[[$mergedPrOtherBranch,$mergedPr010]]" -Expected '{"version":"0.1.0","tag":"v0.1.0","milestoneNumber":1,"milestoneTitle":"0.1.0","prerelease":false}'
+Assert-Version -Repository 'test/devagents' -TargetRevision $revision -AsJson -MilestonesResponse "[[$openPlain010,$openPlain011,$openPlain020]]" -PullsResponse "[[$mergedPrOtherBranch,$mergedPr010]]" -Expected '{"version":"0.1.0","tag":"v0.1.0","milestoneNumber":1,"milestoneTitle":"0.1.0","prerelease":false,"pullRequestNumber":200}'
 Assert-Version -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$openPlain010,$openPlain011]]" -PullsResponse "[[$mergedPr010,$mergedPr011]]" -Failure "specify conflicting milestones: 0.1.0, 0.1.1"
 Assert-Version -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$openPlain010,$openPlain011]]" -RevisionTags 'v0.1.0' -AllTags 'v0.1.0' -Expected '0.1.0'
 Assert-Version -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$openPlain010]]" -Expected '0.1.0'
 Assert-Version -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$openPlain010,$openPlain011,$openPlain020]]" -Failure 'Could not infer a SemVer Milestone'
+
+# SemVer Nightly pre-release allocation
+Assert-Version -Nightly -DateUtc '2026-12-28' -Repository 'test/devagents' -AsJson -MilestonesResponse "[[$openPlain020,$openPlain011,$openPlain010]]" -Expected '{"version":"0.1.0-nightly.20261228.1","tag":"0.1.0-nightly.20261228.1","milestoneNumber":1,"milestoneTitle":"0.1.0","prerelease":true,"pullRequestNumber":null}'
+Assert-Version -Nightly -DateUtc '2026-12-28' -Repository 'test/devagents' -MilestonesResponse "[[$openPlain010]]" -ReleasesResponse "[[$nightly010Seq1]]" -Expected '0.1.0-nightly.20261228.2'
+Assert-Version -Nightly -DateUtc '2026-12-28' -Repository 'test/devagents' -MilestonesResponse "[[$openPlain010]]" -AllTags '0.1.0-nightly.20261228.1' -Expected '0.1.0-nightly.20261228.2'
+Assert-Version -Nightly -DateUtc '2026-12-28' -Milestone '0.2.0-rc.1' -Repository 'test/devagents' -MilestonesResponse "[[$openPlain020Rc1]]" -Expected '0.2.0-nightly.20261228.1'
+Assert-Version -Nightly -Failure '-Nightly requires -Repository'
+Assert-Version -Nightly -ExistingOnly -Repository 'test/devagents' -TargetRevision $revision -Failure '-Nightly cannot be combined with -ExistingOnly'
 
 # Same-revision retries vs conflicts
 Assert-Version -Milestone 'v0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$closedV010]]" -ReleasesResponse "[[$draftV010]]" -Expected '0.1.0'
@@ -165,4 +180,4 @@ Assert-Version -Repository 'test/devagents' -TargetRevision $revision -Milestone
 Assert-Version -Milestone '0.1.0' -Repository 'test/devagents' -TargetRevision $revision -MilestonesResponse "[[$openPlain010WithOneOpenItem]]" -OpenIssuesApiExitCode 1 -Failure 'Could not read open issues'
 
 $global:LASTEXITCODE = 0
-Write-Host 'Release version resolution passed all 36 scenarios.'
+Write-Host 'Release version resolution passed all 43 scenarios.'

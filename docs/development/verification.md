@@ -65,18 +65,25 @@ The **Retry unscheduled native verification** workflow runs after a completed PR
 
 ## GitHub Releases
 
-`development` is the default integration branch and `main` is the official release branch. Official releases are driven by SemVer (`X.Y.Z`) GitHub Milestones and published automatically whenever a Release PR is merged into `main` via `.github/workflows/release.yml` (`Release from Milestone`), without scheduled Nightly builds or shared `TedToolkit/TedToolkit` release-PR automation.
+`development` is the default integration branch and `main` is the official release branch. Official releases are driven by SemVer (`X.Y.Z`) GitHub Milestones and published automatically whenever a Release PR is merged into `main` via `.github/workflows/release.yml` (`Release from Milestone`), with Milestone as the single source of truth for the release version (`Directory.Build.props` `<Version>` remains the local development baseline).
 
 ### How to publish a release
 
 1. Confirm the target SemVer Milestone (for example `0.1.0`) exists and its scoped Issues are merged into `development` (or `hotfix/X.Y.Z` for an out-of-band patch).
-2. Open a Pull Request targeting `main` and assign the SemVer Milestone (e.g. `0.1.0`) in the PR's **Milestone** field.
-   - The PR `format` check verifies that a valid SemVer Milestone is assigned and warns if that Milestone still has open Issues.
-3. Wait for all required CI checks to pass, then merge into `main` using **Merge Commit** (never Squash Merge).
-4. `.github/workflows/release.yml` automatically triggers on `push` to `main` and:
-   - Resolves the SemVer Milestone from the merged Release PR via `./build/resolve-release-version.ps1`.
+2. After `development` CI passes, `.github/workflows/build.yml` (`release-pr` job) automatically creates and keeps a **Draft Release PR** (`development -> main`), seeding the lowest open SemVer Milestone and a starter changelog without overwriting human or AI edits.
+3. Edit the Release PR's description to curate the final changelog, confirm or adjust its **Milestone** in the sidebar, and mark the PR **Ready for review** so all required CI checks run (the `format` job validates that a SemVer Milestone is assigned and warns if open Issues remain).
+4. Merge into `main` using **Merge Commit** (never Squash Merge).
+5. `.github/workflows/release.yml` automatically triggers on `push` to `main` and:
+   - Resolves the SemVer Milestone and merged PR via `./build/resolve-release-version.ps1`.
    - Runs `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full verification and packaging across the maintained runners (`ubuntu-latest` and `windows-latest`; macOS targets are temporarily paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)).
-   - Creates annotated tag `vX.Y.Z` on `main`, generates release notes grouped from the Milestone's closed Issues, publishes the GitHub Release (with `SHA256SUMS`), and closes the Milestone as the final step (so a failed build or upload never leaves a Milestone closed prematurely).
+   - Creates annotated tag `vX.Y.Z` on `main`, publishes the **merged PR's description directly as the GitHub Release notes** (falling back to closed Milestone Issues only if the PR description is empty) along with `SHA256SUMS`, and closes the Milestone as the final step.
+
+### Bounded Nightly pre-releases
+
+`.github/workflows/nightly.yml` (`Nightly pre-release`) builds SemVer prereleases (`<X.Y.Z>-nightly.<yyyyMMdd>.<seq>`, without a `v` prefix) from `development` daily at 20:00 UTC (04:00 UTC+8) or on manual `workflow_dispatch`:
+
+- Scheduled runs skip automatically when `development` has no unreleased commits ahead of `main` or already matches the latest Nightly pre-release.
+- After publishing, older Nightly pre-releases and their tags are pruned automatically so only the latest 3 Nightly pre-releases (configurable via `keep_count` on manual runs) remain.
 
 ### Retrying or overriding a release manually
 

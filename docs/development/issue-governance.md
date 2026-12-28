@@ -64,15 +64,16 @@ flowchart LR
    - `feat/*`, `fix/*`, `refactor/*`, and `docs/*` branch from `development` and are deleted after merge.
    - An optional `hotfix/X.Y.Z` branch from `main` is used only for urgent out-of-band fixes when `development` already holds unreleased next-minor work; otherwise releases strictly **roll forward** (once `0.2.0` ships, `0.1.x` receives no further patches).
 
-## Milestone-Driven SemVer Releases (No Nightly)
+## Milestone-Driven SemVer Releases & Bounded Nightlies
 
-- **Version format**: Standard SemVer (`X.Y.Z`, e.g. `0.1.0`, `0.1.1`, `0.2.0`, `1.0.0`; Git tags use `vX.Y.Z`).
-- **No Nightly & no shared release-PR automation**: Scheduled Nightly pre-releases and the shared `TedToolkit/TedToolkit` release-PR action are retired.
-- **Release flow**:
+- **Version format**: Standard SemVer (`X.Y.Z`, e.g. `0.1.0`, `0.1.1`, `0.2.0`, `1.0.0`; official Git tags use `vX.Y.Z`).
+- **Milestone as single source of truth**: Official release versions come from the Release PR's SemVer Milestone, not from `Directory.Build.props` `<Version>` (which stays as the local development baseline).
+- **Official release flow**:
   1. Complete and merge target Issues for the active Milestone into `development` (or `hotfix/X.Y.Z`).
-  2. Open a Pull Request into `main`, assign the target SemVer Milestone (e.g. `0.1.0`) to the PR, and wait for required CI checks (including Release PR Milestone validation) to pass.
-  3. Merge the PR into `main` via **Merge Commit** (never Squash Merge).
-  4. Merging into `main` automatically triggers **Release from Milestone** (`.github/workflows/release.yml`), which resolves the Milestone from the merged PR, builds and verifies the release assets with that SemVer version, creates immutable tag `vX.Y.Z`, generates release notes from the Milestone's closed Issues, publishes the GitHub Release, and closes the Milestone only after publication succeeds. (Manual `workflow_dispatch` on `main` remains available for retries.)
+  2. After `development` CI passes, `.github/workflows/build.yml` automatically maintains a **Draft Release PR** (`development -> main`), seeding the lowest open SemVer Milestone and a starter changelog without ever overwriting human/AI edits to the PR description or Milestone.
+  3. Before publishing, humans or AI curate the Release PR's description, confirm its Milestone, mark it **Ready for review** (running all required CI checks), and merge into `main` via **Merge Commit** (never Squash Merge).
+  4. Merging into `main` automatically triggers **Release from Milestone** (`.github/workflows/release.yml`), which builds and verifies the release assets with that Milestone's SemVer version, creates immutable tag `vX.Y.Z`, publishes the **Release PR's description directly as the GitHub Release notes** (falling back to closed Milestone Issues only if the PR description is empty), and closes the Milestone only after publication succeeds.
+- **Bounded Nightly pre-releases**: `.github/workflows/nightly.yml` runs daily at 20:00 UTC (04:00 UTC+8) when `development` has new unreleased commits, publishing SemVer prereleases (`<X.Y.Z>-nightly.<yyyyMMdd>.<seq>`, without a `v` prefix) and automatically pruning older Nightly releases and tags to keep only the latest 3.
 
 ## Repository Rulesets
 
