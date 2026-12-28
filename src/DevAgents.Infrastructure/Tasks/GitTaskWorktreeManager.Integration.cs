@@ -128,7 +128,7 @@ public sealed partial class GitTaskWorktreeManager
             worktreePath, oldBaseCommitSha, targetCommitSha, cancellationToken).ConfigureAwait(false);
 
         var rebase = await RunGitAsync(
-            worktreePath, ["rebase", "--onto", targetCommitSha, oldBaseCommitSha, "HEAD",], cancellationToken)
+            worktreePath, ["rebase", "--onto", targetCommitSha, oldBaseCommitSha,], cancellationToken)
             .ConfigureAwait(false);
         if (rebase.ExitCode == 0)
         {
