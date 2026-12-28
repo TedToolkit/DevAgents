@@ -15,7 +15,8 @@ internal sealed class TaskWorkflowStateStore(
     ITaskRepository store,
     TimeProvider time,
     IAgentExecutionGateway agents,
-    Action<Guid, RepositoryIdentity, int, string?, string?> raiseStateChanged)
+    Action<Guid, RepositoryIdentity, int, string?, string?> raiseStateChanged,
+    Action<WorkflowAttemptHandle, bool>? trackAttempt = null)
 {
     public async Task<TaskWorkflowRevision> EnsureActiveWorkflowRevisionAsync(
         Guid projectStateId,
@@ -88,97 +89,59 @@ internal sealed class TaskWorkflowStateStore(
         return created;
     }
 
-    public async Task<TaskWorkflowRevision> AppendAttemptAsync(
+    public async Task<WorkflowAttemptHandle> BeginAttemptAsync(
         Guid projectStateId,
         RepositoryIdentity project,
         string checkout,
         int taskId,
-        int workflowRevision,
-        int stageId,
-        TaskWorkflowAttempt attempt,
-        CancellationToken cancellationToken)
-    {
-        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
-        var currentTask = claim.Data.Tasks.Single(item => item.Id == taskId);
-        var rev = currentTask.WorkflowRevisions!.Single(item => item.Revision == workflowRevision);
-        var updated = UpdateStageInRevision(
-            rev,
-            stageId,
-            stage => stage with
-            {
-                Attempts = [.. stage.Attempts, attempt with { Number = stage.Attempts.Count + 1, },],
-            });
-        await CommitTaskAsync(claim, ReplaceWorkflowRevision(currentTask, updated), cancellationToken).ConfigureAwait(false);
-        return updated;
-    }
-
-#pragma warning disable RCS1231
-    public Task<TaskWorkflowRevision> BeginAgentAttemptAsync(
-        Guid projectStateId,
-        RepositoryIdentity project,
-        string checkout,
-        int taskId,
-        int workflowRevision,
+        TaskWorkflowRevision workflow,
         TaskWorkflowStage stage,
+        TaskWorkflowActor actor,
         string? candidateRevision,
         string summary,
         AgentRoleAssignment? roleAssignment,
         CancellationToken cancellationToken)
     {
-        var (runtime, modelId, effort) = agents.PreviewExecutor(roleAssignment);
-        return AppendAttemptAsync(
-            projectStateId, project, checkout, taskId, workflowRevision, stage.Id,
-            new TaskWorkflowAttempt(
-                stage.Attempts.Count + 1,
-                TaskWorkflowAttemptState.Running,
-                TaskWorkflowActor.Agent,
-                time.GetUtcNow(),
-                null,
-                candidateRevision,
-                summary,
-                [],
-                runtime,
-                modelId,
-                null,
-                null,
-                effort),
-            cancellationToken);
+        var (_, started) = await AppendAttemptAsync(
+            projectStateId, project, checkout, taskId, workflow, stage, actor, TaskWorkflowAttemptState.Running,
+            summary, candidateRevision, roleAssignment, cancellationToken).ConfigureAwait(false);
+        var handle = new WorkflowAttemptHandle(projectStateId, project, taskId, workflow.DefinitionRevision, workflow.Revision,
+            stage.Id, started);
+        trackAttempt?.Invoke(handle, true);
+        return handle;
     }
 
-    public Task<TaskWorkflowRevision> BeginHarnessAttemptAsync(
+    public async Task SettleNeedsInputAsync(
         Guid projectStateId,
         RepositoryIdentity project,
         string checkout,
         int taskId,
-        int workflowRevision,
+        TaskWorkflowRevision workflow,
         TaskWorkflowStage stage,
-        string? candidateRevision,
-        string summary,
+        string reason,
         CancellationToken cancellationToken)
     {
-        return AppendAttemptAsync(
-            projectStateId, project, checkout, taskId, workflowRevision, stage.Id,
-            new TaskWorkflowAttempt(
-                stage.Attempts.Count + 1,
-                TaskWorkflowAttemptState.Running,
-                TaskWorkflowActor.Harness,
-                time.GetUtcNow(),
-                null,
-                candidateRevision,
-                summary,
-                []),
-            cancellationToken);
+        _ = await AppendAttemptAsync(
+            projectStateId, project, checkout, taskId, workflow, stage, TaskWorkflowActor.Harness,
+            TaskWorkflowAttemptState.NeedsInput, reason, null, null, cancellationToken).ConfigureAwait(false);
+        raiseStateChanged(projectStateId, project, taskId, stage.Title, reason);
     }
-#pragma warning restore RCS1231
 
-    public async Task<TaskWorkflowRevision> CompleteAttemptAsync(
-        Guid projectStateId,
-        RepositoryIdentity project,
+    public async Task RequireRunningAsync(WorkflowAttemptHandle handle, string checkout, CancellationToken cancellationToken)
+    {
+        var data = await store.ReadAsync(handle.ProjectStateId, handle.Project, checkout, cancellationToken).ConfigureAwait(false);
+        var (task, _, stage) = handle.Resolve(data);
+        if (!task.IsArchived && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running)
+        {
+            return;
+        }
+
+        throw handle.Rejected("Attempt is no longer active");
+    }
+
+    public async Task<TaskWorkflowRevision> CompleteAndAdvanceAsync(
+        WorkflowAttemptHandle handle,
         string checkout,
-        int taskId,
-        int workflowRevision,
-        int stageId,
         TaskWorkflowAttemptState state,
         string summary,
         IReadOnlyList<TaskWorkflowEvidence> evidence,
@@ -186,17 +149,66 @@ internal sealed class TaskWorkflowStateStore(
         string? candidateRevision,
         CancellationToken cancellationToken)
     {
-        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
-        var currentTask = claim.Data.Tasks.Single(item => item.Id == taskId);
-        var rev = currentTask.WorkflowRevisions!.Single(item => item.Revision == workflowRevision);
-        var now = time.GetUtcNow();
-        var updated = UpdateStageInRevision(
-            rev,
-            stageId,
-            stage => FinishLastAttempt(stage, state, summary, evidence, runResult, candidateRevision, now));
-        await CommitTaskAsync(claim, ReplaceWorkflowRevision(currentTask, updated), cancellationToken).ConfigureAwait(false);
-        return updated;
+        var accepted = await CompleteAttemptAsync(
+            handle, checkout, state, summary, evidence, runResult, candidateRevision, cancellationToken).ConfigureAwait(false);
+        return accepted?.WorkflowRevisions![^1] ?? throw handle.Rejected("Duplicate completion already processed");
+    }
+
+    public async Task<PreparedTask?> CompleteAttemptAsync(
+        WorkflowAttemptHandle handle,
+        string checkout,
+        TaskWorkflowAttemptState state,
+        string summary,
+        IReadOnlyList<TaskWorkflowEvidence> evidence,
+        AgentRunResult? runResult,
+        string? candidateRevision,
+        CancellationToken cancellationToken,
+        Func<TaskWorkflowRevision, TaskWorkflowRevision>? applyPlan = null,
+        string? branch = null)
+    {
+        if (state == TaskWorkflowAttemptState.Running)
+        {
+            throw handle.Rejected("A completion requires a terminal result");
+        }
+
+        var claim = await store.BeginUnitOfWorkAsync(handle.ProjectStateId, handle.Project, checkout, cancellationToken)
+            .ConfigureAwait(false);
+        PreparedTask updatedTask;
+        string title;
+        await using (claim.ConfigureAwait(false))
+        {
+            var (task, workflow, stage) = handle.Resolve(claim.Data, state);
+            var current = stage.Attempts[^1];
+            var settled = FinishAttempt(handle.Started, state, summary, evidence, runResult, candidateRevision,
+                current.FinishedAt ?? time.GetUtcNow());
+            if (current.State != TaskWorkflowAttemptState.Running)
+            {
+                if (current == settled with { Evidence = current.Evidence, }
+                    && current.Evidence.SequenceEqual(settled.Evidence))
+                {
+                    return null;
+                }
+
+                throw handle.Rejected($"Conflicting completion (already {current.State})");
+            }
+
+            if (task.IsDone)
+            {
+                throw handle.Rejected("Task is archived");
+            }
+
+            title = stage.Title;
+            var updated = UpdateStageInRevision(workflow, stage.Id, s => ReplaceLastAttempt(s, settled));
+            updatedTask = ReplaceWorkflowRevision(task, applyPlan?.Invoke(updated) ?? updated) with
+            {
+                WorktreeBranch = branch ?? task.WorktreeBranch,
+            };
+            await CommitTaskAsync(claim, updatedTask, cancellationToken).ConfigureAwait(false);
+        }
+
+        trackAttempt?.Invoke(handle, false);
+        raiseStateChanged(handle.ProjectStateId, handle.Project, handle.TaskId, title, summary);
+        return updatedTask;
     }
 
     public async Task<TaskWorkflowRevision> ReopenLastSliceForReworkAsync(
@@ -212,31 +224,10 @@ internal sealed class TaskWorkflowStateStore(
         var targetStage = targetSlice.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Implementation)
             ?? targetSlice.Stages[^1];
 
-        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
-        var currentTask = claim.Data.Tasks.Single(item => item.Id == taskId);
-        var rev = currentTask.WorkflowRevisions!.Single(item => item.Revision == workflow.Revision);
-        var now = time.GetUtcNow();
-        var reopenedAttempt = new TaskWorkflowAttempt(
-            targetStage.Attempts.Count + 1,
-            TaskWorkflowAttemptState.Failed,
-            TaskWorkflowActor.Harness,
-            now,
-            now,
-            null,
-            failureDigest,
-            []);
-        var updatedStage = targetStage with { Attempts = [.. targetStage.Attempts, reopenedAttempt,], };
-        var updatedSlice = targetSlice with
-        {
-            Stages = targetSlice.Stages.Select(s => s.Id == targetStage.Id ? updatedStage : s).ToArray(),
-        };
-        var updatedRev = rev with
-        {
-            Slices = rev.Slices.Select(s => s.Id == targetSlice.Id ? updatedSlice : s).ToArray(),
-        };
-        await CommitTaskAsync(claim, ReplaceWorkflowRevision(currentTask, updatedRev), cancellationToken).ConfigureAwait(false);
-        return updatedRev;
+        var (updated, _) = await AppendAttemptAsync(
+            projectStateId, project, checkout, taskId, workflow, targetStage, TaskWorkflowActor.Harness,
+            TaskWorkflowAttemptState.Failed, failureDigest, null, null, cancellationToken).ConfigureAwait(false);
+        return updated;
     }
 
     public async Task<PreparedTask> SaveDeliveryRecordAsync(
@@ -262,102 +253,45 @@ internal sealed class TaskWorkflowStateStore(
         return data.Tasks.Single(item => item.Id == taskId);
     }
 
-    public async Task SettleRunningAttemptAsync(
+    public async Task RecordExecutionFailureAsync(
         Guid projectStateId,
         RepositoryIdentity project,
-        string resolvedCheckout,
+        string checkout,
         int taskId,
-        TaskWorkflowAttemptState terminalState,
+        int definitionRevision,
         string summary)
     {
-        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, resolvedCheckout, CancellationToken.None)
-            .ConfigureAwait(false);
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, CancellationToken.None).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == taskId);
-        if (task is null)
+        if (task?.IsArchived != false || task.Current.Revision != definitionRevision || HasRunningAttempt(task))
+        {
+            return;
+        }
+
+        var latest = task.WorkflowRevisions is { Count: > 0, } revisions ? revisions[^1] : null;
+        var stages = latest?.Stages.Concat(latest.Slices.SelectMany(slice => slice.Stages)).ToArray()
+            ?? Array.Empty<TaskWorkflowStage>();
+        if ((latest is not null && latest.DefinitionRevision != definitionRevision)
+            || stages.Any(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Failed))
         {
             return;
         }
 
         var now = time.GetUtcNow();
-        if (task.WorkflowRevisions is not { Count: > 0, })
-        {
-            if (terminalState != TaskWorkflowAttemptState.Failed)
+        var failure = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Failed, TaskWorkflowActor.Harness,
+            now, now, task.Current.PlanningRevision, summary, [], AttemptId: Guid.NewGuid());
+        var nextStageId = stages.Select(stage => stage.Id).DefaultIfEmpty(0).Max() + 1;
+        var stage = new TaskWorkflowStage(nextStageId, latest is null ? "Planning" : "Execution Error",
+            TaskWorkflowStageKind.Planning, [failure,]);
+        var updated = latest is null
+            ? task with
             {
-                return;
+                WorkflowRevisions = [new(1, definitionRevision, [stage,], [], TaskWorkflowProfileClassifier.InferDefault(task.Current)),],
             }
-
-            var failedAttempt = new TaskWorkflowAttempt(
-                1,
-                TaskWorkflowAttemptState.Failed,
-                TaskWorkflowActor.Harness,
-                now,
-                now,
-                task.Current.PlanningRevision,
-                summary,
-                []);
-            var stage = new TaskWorkflowStage(1, "Planning", TaskWorkflowStageKind.Planning, [failedAttempt,]);
-            var created = new TaskWorkflowRevision(
-                1, task.Current.Revision, [stage,], [], TaskWorkflowProfileClassifier.InferDefault(task.Current));
-            await CommitTaskAsync(
-                claim, task with { WorkflowRevisions = [created,], }, CancellationToken.None).ConfigureAwait(false);
-            raiseStateChanged(projectStateId, project, taskId, stage.Title, summary);
-            return;
-        }
-
-        var latest = task.WorkflowRevisions[^1];
-        var changed = false;
-
-        TaskWorkflowStage SettleStage(TaskWorkflowStage stage)
-        {
-            if (stage.Attempts.Count == 0 || stage.Attempts[^1].State != TaskWorkflowAttemptState.Running)
-            {
-                return stage;
-            }
-
-            changed = true;
-            return FinishLastAttempt(stage, terminalState, summary, [], null, stage.Attempts[^1].CandidateRevision, now);
-        }
-
-        var updatedRevision = latest with
-        {
-            Stages = latest.Stages.Select(SettleStage).ToArray(),
-            Slices = latest.Slices.Select(slice => slice with { Stages = slice.Stages.Select(SettleStage).ToArray(), }).ToArray(),
-        };
-        if (!changed)
-        {
-            if (terminalState != TaskWorkflowAttemptState.Failed)
-            {
-                return;
-            }
-
-            var hasRecordedFailure = latest.Stages
-                .Concat(latest.Slices.SelectMany(slice => slice.Stages))
-                .Any(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Failed);
-            if (hasRecordedFailure)
-            {
-                return;
-            }
-
-            var nextStageId = latest.Stages.Concat(latest.Slices.SelectMany(slice => slice.Stages))
-                .Select(stage => stage.Id)
-                .DefaultIfEmpty(0)
-                .Max() + 1;
-            var failedAttempt = new TaskWorkflowAttempt(
-                1,
-                TaskWorkflowAttemptState.Failed,
-                TaskWorkflowActor.Harness,
-                now,
-                now,
-                task.Current.PlanningRevision,
-                summary,
-                []);
-            var errorStage = new TaskWorkflowStage(nextStageId, "Execution Error", TaskWorkflowStageKind.Planning, [failedAttempt,]);
-            updatedRevision = latest with { Stages = [.. latest.Stages, errorStage,], };
-        }
-
-        await CommitTaskAsync(claim, ReplaceWorkflowRevision(task, updatedRevision), CancellationToken.None).ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, taskId, null, summary);
+            : ReplaceWorkflowRevision(task, latest with { Stages = [.. latest.Stages, stage,], });
+        await CommitTaskAsync(claim, updated, CancellationToken.None).ConfigureAwait(false);
+        raiseStateChanged(projectStateId, project, taskId, stage.Title, summary);
     }
 
     public async Task ReconcileOrphanedProjectRunsAsync(
@@ -405,8 +339,8 @@ internal sealed class TaskWorkflowStateStore(
         }
     }
 
-    public static TaskWorkflowStage FinishLastAttempt(
-        TaskWorkflowStage stage,
+    internal static TaskWorkflowAttempt FinishAttempt(
+        TaskWorkflowAttempt last,
         TaskWorkflowAttemptState state,
         string summary,
         IReadOnlyList<TaskWorkflowEvidence> evidence,
@@ -414,13 +348,7 @@ internal sealed class TaskWorkflowStateStore(
         string? candidateRevision,
         in DateTimeOffset finishedAt)
     {
-        if (stage.Attempts.Count == 0)
-        {
-            return stage;
-        }
-
-        var last = stage.Attempts[^1];
-        var settled = last with
+        return last with
         {
             State = state,
             FinishedAt = finishedAt < last.StartedAt ? last.StartedAt : finishedAt,
@@ -434,6 +362,10 @@ internal sealed class TaskWorkflowStateStore(
             ReasoningEffort = runResult?.ReasoningEffort ?? last.ReasoningEffort,
             TokenUsage = runResult?.TokenUsage ?? last.TokenUsage,
         };
+    }
+
+    internal static TaskWorkflowStage ReplaceLastAttempt(TaskWorkflowStage stage, TaskWorkflowAttempt settled)
+    {
         return stage with { Attempts = [.. stage.Attempts.Take(stage.Attempts.Count - 1), settled,], };
     }
 
@@ -480,36 +412,83 @@ internal sealed class TaskWorkflowStateStore(
         return stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Passed;
     }
 
+    private async Task<(TaskWorkflowRevision Workflow, TaskWorkflowAttempt Attempt)> AppendAttemptAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        int taskId,
+        TaskWorkflowRevision workflow,
+        TaskWorkflowStage expectedStage,
+        TaskWorkflowActor actor,
+        TaskWorkflowAttemptState state,
+        string summary,
+        string? candidateRevision,
+        AgentRoleAssignment? roleAssignment,
+        CancellationToken cancellationToken)
+    {
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == taskId);
+        var latest = task?.WorkflowRevisions is { Count: > 0, } revisions ? revisions[^1] : null;
+        if (claim.Data.WorkspaceId != projectStateId || claim.Data.Project != project || task?.IsArchived != false
+            || task.Current.Revision != workflow.DefinitionRevision || latest?.Revision != workflow.Revision
+            || latest.DefinitionRevision != workflow.DefinitionRevision)
+        {
+            throw new WorkflowAttemptException($"Cannot start an attempt for superseded Task {taskId}, workflow {workflow.Revision}.");
+        }
+
+        var stage = latest.Stages.Concat(latest.Slices.SelectMany(slice => slice.Stages))
+            .SingleOrDefault(s => s.Id == expectedStage.Id);
+        if (stage is null || (stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running))
+        {
+            throw new WorkflowAttemptException($"Task {taskId} stage {expectedStage.Id} is missing or already running.");
+        }
+
+        if (state == TaskWorkflowAttemptState.Failed && stage.Attempts.Count != expectedStage.Attempts.Count)
+        {
+            throw new WorkflowAttemptException($"Task {taskId} stage {stage.Id} changed before rework.");
+        }
+
+        var (runtime, modelId, effort) = agents.PreviewExecutor(roleAssignment);
+        var now = time.GetUtcNow();
+        var attempt = new TaskWorkflowAttempt(stage.Attempts.Count + 1, state, actor, now,
+            state == TaskWorkflowAttemptState.Running ? null : now, candidateRevision, summary, [],
+            runtime, modelId, ReasoningEffort: effort, AttemptId: Guid.NewGuid());
+        var updated = UpdateStageInRevision(latest, stage.Id, s => s with { Attempts = [.. s.Attempts, attempt,], });
+        await CommitTaskAsync(claim, ReplaceWorkflowRevision(task, updated), cancellationToken).ConfigureAwait(false);
+        return (updated, attempt);
+    }
+
     private static bool HasRunningAttempt(PreparedTask task)
     {
-        return task.WorkflowRevisions?.Any(rev =>
-            rev.Stages.Concat(rev.Slices.SelectMany(slice => slice.Stages))
-                .Any(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running)) == true;
+        return task.WorkflowRevisions is { Count: > 0, } revisions
+            && revisions[^1].Stages.Concat(revisions[^1].Slices.SelectMany(slice => slice.Stages))
+                .Any(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running);
     }
 
     private static PreparedTask SettleOrphanedTask(PreparedTask task, DateTimeOffset now)
     {
         const string summary = "Previous execution was interrupted when DevAgents stopped. Click Start to resume.";
-        var updatedRevisions = task.WorkflowRevisions!
-            .Select(rev => rev with
-            {
-                Stages = rev.Stages.Select(SettleStage).ToArray(),
-                Slices = rev.Slices.Select(slice => slice with { Stages = slice.Stages.Select(SettleStage).ToArray(), }).ToArray(),
-            })
-            .ToArray();
-        return task with { WorkflowRevisions = updatedRevisions, };
+
+        // Earlier workflow revisions are immutable, including any interrupted by a definition change.
+        var latest = task.WorkflowRevisions![^1];
+        return ReplaceWorkflowRevision(task, latest with
+        {
+            Stages = latest.Stages.Select(SettleStage).ToArray(),
+            Slices = latest.Slices.Select(slice => slice with { Stages = slice.Stages.Select(SettleStage).ToArray(), }).ToArray(),
+        });
 
         TaskWorkflowStage SettleStage(TaskWorkflowStage stage)
         {
             return stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running
-                ? FinishLastAttempt(
-                    stage,
+                ? ReplaceLastAttempt(stage, FinishAttempt(
+                    stage.Attempts[^1],
                     TaskWorkflowAttemptState.Interrupted,
                     summary,
                     [],
                     null,
                     stage.Attempts[^1].CandidateRevision,
-                    now)
+                    now))
                 : stage;
         }
     }

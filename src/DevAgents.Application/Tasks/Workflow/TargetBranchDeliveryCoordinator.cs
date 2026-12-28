@@ -33,6 +33,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
     TimeSpan? maxCiGateWait = null,
     ITaskDeliveryArtifactStore? artifactStore = null)
 {
+    private readonly TaskWorkflowVerificationExecutor _verification = new(verifier, stateStore, raiseStateChanged);
+
     private readonly ConcurrentDictionary<TargetBranchKey, SemaphoreSlim> _branchGates = [];
 
     private readonly ConcurrentDictionary<TargetBranchKey, int> _activeTaskByBranch = [];
@@ -750,7 +752,11 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         }
 
         var nextCandidateSha = rebase.HeadCommitSha;
-        var reverify = await verifier.VerifyAsync(
+        var workflow = task.WorkflowRevisions is { Count: > 0, } revisions
+            ? revisions[^1]
+            : throw new WorkflowAttemptException($"Task {task.Id} has no workflow for post-rebase verification.");
+        var (_, reverify) = await _verification.ExecuteAsync(
+            projectStateId, project, checkout, task.Id, workflow,
             new TaskVerificationRequest(
                 projectStateId,
                 worktree.WorktreePath,
