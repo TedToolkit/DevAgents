@@ -72,6 +72,16 @@ The Project Issues tab displays all synchronized open Issues. On GitHub, matchin
 
 ### Subscription runtime settings
 
+In **Settings → Agents**, click an icon to choose the account, model and reasoning effort for a quota pool. A dimmed icon skips that pool for this role. Choose at least one model per role.
+
+Each role tries its models from left to right. Drag a configured icon onto another, or focus it and use Ctrl+Left or Ctrl+Right to change this role’s default order. Hover over an icon to inspect the model, account and reasoning effort.
+
+When Gemini offers separate Gemini and Claude/GPT pools, each gets an icon. Both use the Gemini account. You can put Codex before, between or after them. If a five-hour or weekly limit is reached, the other pool can still run. Configure both to enable fallback between them.
+
+In the bottom-right usage panel, **Prefer** promotes all configured models from that provider together, preserving their relative order. A purple line marks the preferred group in the status bar. Select **Preferred** again to restore each role’s saved order. These changes apply to new assignments.
+
+The clock beside a quota window temporarily prioritizes that account and window until reset. Cancel it to resume the previous preference. Missing or stale quota data grants no temporary priority. Reaching a reset time never confirms recovery or enables paid overage.
+
 The Agents settings dialog uses the native Codex account and model catalog. Runtime default delegates the model and reasoning effort to the installed runtime. An explicit preference that disappears from the catalog remains visible and blocks new runs until changed. Preferences apply immediately and survive restart; authentication credentials are never stored in the DevAgents settings file.
 
 The status bar shows observed quota windows and exposes reset times and freshness in its tooltip and settings dialog. Unavailable observations remain unknown or stale. DevAgents checks native subscription authentication, the official first-party provider, selected profile, and included-only usage authority before a turn. A zero native spend cap with consistent no-credit evidence can establish additional-paid-usage exclusion; unsupported or ambiguous paid fallback blocks execution. DevAgents does not purchase credits, consume usage resets, or select API-key billing. When additional paid usage cannot be ruled out, the user must inspect the account's billing settings before execution can proceed.

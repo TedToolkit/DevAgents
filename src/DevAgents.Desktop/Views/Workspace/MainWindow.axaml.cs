@@ -60,6 +60,12 @@ internal sealed partial class MainWindow : SukiWindow
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
         ChatComposer.AddHandler(DragDrop.DropEvent, DropChatImages, RoutingStrategies.Bubble, handledEventsToo: true);
+        var usageFlyout = (WorkspaceFlyout)RuntimeUsageButton.Flyout!;
+        UsagePopupPresenter.Content = usageFlyout.Content;
+        usageFlyout.UseInlineHost(RuntimeUsageButton, UsagePopupHost);
+        RuntimeUsageButton.Loaded += (_, _) =>
+            Dispatcher.UIThread.Post(PrepareUsagePresenter, DispatcherPriority.ApplicationIdle);
+        Deactivated += (_, _) => usageFlyout.Hide();
         _stickyHeaders = new(NavigationTree);
         StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
@@ -88,6 +94,16 @@ internal sealed partial class MainWindow : SukiWindow
     }
 
     private WorkspaceViewModel? _surfaceHookedModel;
+
+    private void PrepareUsagePresenter()
+    {
+        if (!IsVisible || UsagePopupHost.IsVisible || !RuntimeUsageButton.IsEffectivelyVisible)
+        {
+            return;
+        }
+
+        UsagePopupPresenter.Measure(Size.Infinity);
+    }
 
     private void AttachDeferredSurfaceHooks()
     {

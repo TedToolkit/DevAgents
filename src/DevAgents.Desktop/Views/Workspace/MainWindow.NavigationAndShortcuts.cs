@@ -123,6 +123,14 @@ internal sealed partial class MainWindow
             FinishChatTransition();
         }
 
+        if (args.Key == Key.Escape && RuntimeUsageButton.Flyout is { IsOpen: true, } usageFlyout)
+        {
+            usageFlyout.Hide();
+            RuntimeUsageButton.Focus();
+            args.Handled = true;
+            return;
+        }
+
         if (DataContext is not WorkspaceViewModel viewModel)
         {
             return;

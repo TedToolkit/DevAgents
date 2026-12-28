@@ -241,6 +241,11 @@ public sealed partial class RuntimeService
 
     private RuntimeSettingsState CreateState(IReadOnlyList<RuntimeSnapshot> snapshots, RuntimePreference preference, string? error)
     {
+        if (preference.Priority is { Temporary: { } pin, } priority && pin.ExpiresAt <= _time.GetUtcNow())
+        {
+            preference = preference with { Priority = priority with { Temporary = null, }, };
+        }
+
         var aged = snapshots.Select(Age).ToArray();
         var active = (preference.SelectedProfileId is { } selectedId
                 ? aged.FirstOrDefault(item => item.ProfileId == selectedId)

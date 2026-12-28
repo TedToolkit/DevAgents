@@ -13,6 +13,11 @@ public interface IAgentExecutionGateway
 {
     bool InteractiveBusy { get; }
 
+    (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(AgentRoleAssignment? assignment)
+    {
+        return (assignment?.Runtime, assignment?.ModelId, assignment?.ReasoningEffort);
+    }
+
     Task<AgentRunResult> ExecuteAsync(AgentExecutionRequest request, CancellationToken cancellationToken);
 
     Task ArchiveSessionAsync(
