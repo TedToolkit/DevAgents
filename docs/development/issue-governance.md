@@ -39,28 +39,38 @@ flowchart LR
 
 ---
 
-## Draft Proposal: SemVer Versioning, Milestone Releases, and Branching Strategy (Pending Confirmation)
+## Branching & Merge Policy
 
-> [!NOTE]
-> This section records the proposed Milestone-driven SemVer release and branching model for maintainer review before modifying CI workflows or repository branch settings.
+`DevAgents` uses a **dual-trunk (`development` + `main`) roll-forward model** aligned with Milestone-driven SemVer releases:
 
-### Proposed branching model: Single-trunk `main` + on-demand `release/vX.Y`
+1. **`development` (default integration branch)**
+   - Always tracks the **currently active Milestone** (for example `v0.1.0`, then `v0.1.1` or `v0.2.0`).
+   - PRs targeting the active Milestone merge into `development` via **Squash Merge** with `Closes #N`, keeping one clean commit per Issue/Task and automatically closing Issues and advancing Milestone progress upon merge.
+2. **Holding future-Milestone work**
+   - PRs targeting a later Milestone (for example `v0.2.0` features while `v0.1.1` is active) remain open/draft on their feature branches—or integrate on an optional temporary `milestone/<version>` branch if multiple PRs must be combined—and merge into `development` only once that Milestone becomes active.
+3. **`main` (official release branch)**
+   - Always matches the latest published official SemVer release (`vX.Y.Z`).
+   - Never receives direct feature PRs. Promoted from `development` via **Merge Commit** (or fast-forward), **never Squash Merge**, preserving per-PR history and `git bisect` utility.
+4. **Short-lived task & hotfix branches**
+   - `feat/*`, `fix/*`, `refactor/*`, and `docs/*` branch from `development` and are deleted after merge.
+   - An optional `hotfix/vX.Y.Z` branch from `main` is used only for urgent out-of-band fixes when `development` already holds unreleased next-minor work; otherwise releases strictly **roll forward** (once `v0.2.0` ships, `v0.1.x` receives no further patches).
 
-1. **`main` (single default integration branch)**
-   - All feature, bugfix, and docs PRs (`feat/*`, `fix/*`, `refactor/*`, `docs/*`) target `main` directly and use `Closes #N` to auto-close Issues and advance Milestone progress upon merge.
-   - `main` must remain green (`run-build-project`, `format`, and cross-platform `verify` matrix).
-   - Eliminates the redundant `development` -> `main` promotion PR (`maintain-release-pr`) and avoids delayed `Closes #N` Issue closure.
-2. **Short-lived task branches**
-   - Branch from `main`, stay scoped to one Issue, and delete after merge.
-3. **On-demand `release/vX.Y` branches**
-   - Created from a release tag only when a patch release (`vX.Y.Z`) is needed for an already shipped minor version while `main` has moved ahead.
+## Milestone-Driven SemVer Releases (No Nightly)
 
-### Proposed Milestone-driven SemVer releases
+- **Version format**: Standard SemVer (`X.Y.Z`, e.g. `0.1.0`, `0.1.1`, `0.2.0`, `1.0.0`).
+- **No Nightly & no shared release-PR automation**: Scheduled Nightly pre-releases and the shared `TedToolkit/TedToolkit` release-PR action are retired.
+- **Release flow**:
+  1. Complete and merge all required Issues for the active Milestone into `development`.
+  2. Trigger the Milestone release workflow for `vX.Y.Z`.
+  3. CI validates the Milestone and version, promotes `development` into `main` via **Merge Commit**, creates immutable tag `vX.Y.Z`, runs cross-platform verification and packaging across all 4 targets, generates release notes from the Milestone's closed Issues and PRs, publishes the GitHub Release, and closes the Milestone.
 
-- **Version format**: Standard SemVer 2 (`X.Y.Z` for stable releases, `X.Y.Z-nightly.yyyyMMdd.N` for daily pre-releases from `main`), replacing CalVer (`yyyy.M.d.N`) and removing reliance on the shared `TedToolkit/TedToolkit` release-PR action.
-- **Stable release flow**:
-  1. Issues targeted for a release are assigned to its SemVer Milestone (e.g. `v0.1.0`).
-  2. When the Milestone is ready, trigger the release workflow (e.g. `workflow_dispatch` selecting the Milestone or closing the Milestone).
-  3. CI validates the Milestone/version, tags `main` (or `release/vX.Y`) with `vX.Y.Z`, builds and verifies all 4 platform packages, compiles release notes from the Milestone's closed Issues/PRs, and publishes the GitHub Release.
-- **Nightly pre-release flow**:
-  - Runs on `main` using the next active Milestone version (`X.Y.Z-nightly.yyyyMMdd.N`) so pre-release channels remain cleanly ordered above prior stable releases and below the upcoming `X.Y.Z` release.
+## Recommended Repository Rulesets
+
+Configure 4 GitHub Repository Rulesets to enforce the branching and merge policy consistently across human and AI contributors:
+
+| Ruleset | Target Pattern | Core Rules |
+| --- | --- | --- |
+| **Protect `main`** | `refs/heads/main` | Block deletion and force push; require **Merge Commit** only (disable Squash); require passing CI checks; only maintainer / Release Workflow bypass. |
+| **Protect `development`** | `refs/heads/development` | Block deletion and force push; require PR + passing CI checks; allow **Squash** (leaf PRs) and **Merge Commit** (branch promotion). |
+| **Protect `milestone/*` & `hotfix/*`** | `refs/heads/milestone/*`, `refs/heads/hotfix/*` | Block force push; require PR + passing CI checks; allow maintainer deletion after merge. |
+| **Protect release tags** | `refs/tags/v*` | Block force-update and deletion; restrict creation to maintainer / Release Workflow. |
