@@ -65,15 +65,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # macOS verification and release packaging are paused while runner capacity is limited (#154).
         include:
           - os: ubuntu-latest
             rid: linux-x64
           - os: windows-latest
             rid: win-x64
-          - os: macos-latest
-            rid: osx-arm64
-          - os: macos-15-intel
-            rid: osx-x64
     # New PR or development revisions replace obsolete native checks. Retries cannot displace newer jobs.
     concurrency:
       group: >-
@@ -138,5 +135,6 @@ jobs:
         with:
           name: release-${{ matrix.rid }}-${{ steps.version.outputs.value }}
           path: artifacts/release/package/
+          compression-level: 0
           if-no-files-found: error
           overwrite: true

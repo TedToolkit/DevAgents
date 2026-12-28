@@ -4,7 +4,7 @@ Use acceptance tests to define the overall observable outcome of behavior change
 
 ## Verification entry point
 
-Install PowerShell 7 and the .NET SDK selected by `global.json`. Use the same entry point on Windows, macOS, and Linux:
+Install PowerShell 7 and the .NET SDK selected by `global.json`. Windows x64 and Linux x64 are the maintained targets. [Issue #154](https://github.com/TedToolkit/DevAgents/issues/154) tracks restoring macOS maintenance, native CI and release packages. The macOS code and local packaging helpers remain available for that work.
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File ./build/verify.ps1
@@ -41,9 +41,9 @@ An available native report has `kind: "test-results"`, `format: "trx"`, `path: "
 
 For a Red TDD step, assess the native nonzero result and the identity of the expected failed assertion in the TRX. The script preserves that failure so the later Harness can make this determination from evidence.
 
-GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via the `solution` and `test-projects` workflow inputs), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`, and `macos-15-intel`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each target uploads its available evidence even when verification fails; failed required invocations fail the job. After verification succeeds on a runner, that runner builds, extracts and verifies its release archive.
+GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via the `solution` and `test-projects` workflow inputs), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest` and `windows-latest`, with macOS paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)) that executes Full and Targeted checks via `./build/verify.ps1`, uploads available evidence even on failure, and builds and smoke-tests its package after successful verification.
 
-Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development`, `main`, and tags; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners. Main release runs continue to queue through version allocation and publication.
+Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development` and `main`; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners.
 
 The **Retry unscheduled native verification** workflow runs after a completed PR workflow when present on the default branch. For the current revision of an open same-repository PR, it can retry up to two additional attempts when every unsuccessful job is a native verification that was canceled after waiting at least 14 minutes without an assigned runner or executed steps. Retries use a run-specific concurrency group to avoid displacing a newer PR revision. A completed job that failed compilation, tests, or packaging requires the normal failure investigation. The retry workflow uses GitHub's run and job metadata and does not check out pull-request content.
 
@@ -54,27 +54,25 @@ The **Retry unscheduled native verification** workflow runs after a completed PR
 When a target Milestone (for example `v0.1.0`) is ready, dispatch `.github/workflows/release.yml` with the Milestone title and source branch (`development` by default, or `hotfix/vX.Y.Z` for an out-of-band patch). The workflow:
 
 1. Validates the Milestone title as SemVer (`X.Y.Z`, with optional prerelease label such as `v0.2.0-rc.1`), checks that the Milestone exists and has no remaining open Issues (unless `allow_open_issues` is enabled), and checks for tag/release conflicts via `./build/resolve-release-version.ps1`.
-2. Runs `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full cross-platform verification and packaging across all four runners (`ubuntu-latest`, `windows-latest`, `macos-latest`, `macos-15-intel`).
+2. Runs `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full verification and packaging across the maintained runners (`ubuntu-latest` and `windows-latest`; macOS targets are temporarily paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)).
 3. Promotes the verified source commit into `main` via a merge commit (never squash), creates annotated tag `vX.Y.Z`, generates release notes grouped from the Milestone's closed Issues, publishes the GitHub Release (with `SHA256SUMS`), and closes the Milestone.
 
-A GitHub Release is published only when all of these verified assets are present, together with `LICENSE`, `SHA256SUMS`, and generated release notes:
+A GitHub Release is published only when all maintained verified assets are present, together with `LICENSE`, `SHA256SUMS`, and generated release notes:
 
 - `DevAgents-windows-x64.exe`, `releases.win-x64.json`, and the Velopack `.nupkg`
 - `DevAgents-linux-x64.tar.gz`
-- `DevAgents-macos-arm64.dmg`
-- `DevAgents-macos-x64.dmg`
 
 A failed release upload can be retried on the same revision using the same draft and tag. Publication checks the candidate's existing tag and release again and rejects conflicting revisions.
 
-Each archive contains the self-contained application and both repository license files. The Windows ZIP contains `DevAgents.exe`, the Linux archive contains the executable `DevAgents`, and the macOS archives contain an ad-hoc signed `DevAgents.app`. Executables bundle the .NET runtime, application assemblies, and native runtime libraries into one file. Keep Git, Codex and their existing authentication prerequisites installed separately. To inspect the embedded version, pass `--version` to the executable. macOS Developer ID signing and notarization require separate signing credentials.
+The Windows installer and Linux archive include the .NET runtime and application dependencies. Install Git, Codex and their authentication prerequisites separately. To inspect the embedded version, pass `--version` to the executable.
 
-To build and verify a local package from the same entry point, select the identifier matching your native system (`win-x64`, `linux-x64`, `osx-arm64`, or `osx-x64`) and a new or empty output directory:
+To build and verify a local package, select the identifier matching your native system (`win-x64` or `linux-x64`) and a new or empty output directory.
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win-x64 -Version 0.1.0 -OutputDirectory artifacts/release/local
 ```
 
-The script fails if publishing does not succeed, the output needs runtime sidecar files, the archive cannot be extracted, or the extracted executable cannot report the expected version. Windows also verifies the direct EXE, and macOS checks the extracted app bundle signature. The portable packages use self-contained managed publishing; Native AOT qualification is covered separately below.
+The script verifies the published application version and package contents. These packages use self-contained managed publishing. Native AOT qualification is covered separately below.
 
 For desktop interaction changes, verify the affected Avalonia views and commands using actual controls.
 

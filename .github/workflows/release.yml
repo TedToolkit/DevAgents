@@ -117,15 +117,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # macOS verification and release packaging are paused while runner capacity is limited (#154).
         include:
           - os: ubuntu-latest
             rid: linux-x64
           - os: windows-latest
             rid: win-x64
-          - os: macos-latest
-            rid: osx-arm64
-          - os: macos-15-intel
-            rid: osx-x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -175,6 +172,7 @@ jobs:
         with:
           name: release-${{ matrix.rid }}-${{ needs.prepare.outputs.version }}
           path: artifacts/release/package/
+          compression-level: 0
           if-no-files-found: error
           overwrite: true
 
@@ -244,8 +242,6 @@ jobs:
           required=("DevAgents-windows-x64.exe"
                     "releases.win-x64.json" "$win_nupkg"
                     "DevAgents-linux-x64.tar.gz"
-                    "DevAgents-macos-arm64.dmg"
-                    "DevAgents-macos-x64.dmg"
                     LICENSE)
           for asset in "${required[@]}"; do
             test -s "release/$asset"
