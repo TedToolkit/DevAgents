@@ -1102,15 +1102,11 @@
                 <Grid x:Name="ChatImageViewport" Grid.Row="1" Margin="48,4,48,14" SizeChanged="ChatViewportResized">
                     <Grid x:Name="ChatImageSurface" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
                         <Image x:Name="ChatImageDetail" Stretch="Fill" Cursor="Hand" Tapped="ChatImageTapped" />
-                        <Canvas IsHitTestVisible="False">
-                            <Border x:Name="ChatSelectedRegion" BorderBrush="{DynamicResource AnnotationQuoteBorderBrush}"
-                                    BorderThickness="2" IsVisible="False" />
-                        </Canvas>
+                        <Canvas x:Name="ChatRegionLayer" />
                         <Canvas x:Name="ChatDrawingLayer" Background="Transparent" Cursor="Cross" IsVisible="False"
                                 PointerPressed="ChatRegionPressed" PointerMoved="ChatRegionMoved"
                                 PointerReleased="ChatRegionReleased" PointerCaptureLost="ChatRegionCaptureLost">
-                            <Border x:Name="ChatRegionDraft" IsVisible="False" Background="{DynamicResource AnnotationHighlightBrush}"
-                                    BorderBrush="{DynamicResource AnnotationQuoteBorderBrush}" BorderThickness="2" IsHitTestVisible="False" />
+                            <Border x:Name="ChatRegionDraft" Classes="chatRegion selected" IsVisible="False" IsHitTestVisible="False" />
                         </Canvas>
                     </Grid>
                 </Grid>
@@ -1159,17 +1155,19 @@
                         <ItemsControl x:Name="ChatNoteChoices" Margin="0,0,4,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="models:ChatImageAnnotation">
-                                    <Border Classes="annotationCard" Classes.selected="{Binding IsSelected}" Margin="0,0,0,8">
+                                    <Border Classes="annotationCard chatNote" Classes.selected="{Binding IsSelected}"
+                                            Tapped="ChatRegionTapped" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                                                 <Button x:Name="LocateChatNoteButton" Classes="breadcrumb" Click="LocateChatNote"
                                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                                                    <Border Classes="annotationQuote">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                                            <TextBlock Text="{Binding Number, StringFormat='#{0}'}" FontWeight="SemiBold" />
-                                                            <TextBlock Classes="muted" Text="{Binding Dimensions}" />
-                                                        </StackPanel>
-                                                    </Border>
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <Border Classes="chatRegionIndex" Classes.selected="{Binding IsSelected}"
+                                                                MinWidth="24" Height="22" Padding="4,0">
+                                                            <TextBlock Text="{Binding Number}" />
+                                                        </Border>
+                                                        <TextBlock Classes="muted" Text="{Binding Dimensions}" VerticalAlignment="Center" />
+                                                    </StackPanel>
                                                 </Button>
                                                 <Button x:Name="DeleteChatNoteButton" Grid.Column="1" Classes="breadcrumb annotationRemove"
                                                         Click="RemoveChatNote">

@@ -82,9 +82,9 @@ internal sealed class ChatImageAnnotationTests
                 await Assert.That(window.FindControl<Canvas>("ChatDrawingLayer")!.IsVisible).IsFalse();
                 Draw(window);
                 var choices = window.FindControl<ItemsControl>("ChatNoteChoices")!;
-                var outline = window.FindControl<Border>("ChatSelectedRegion")!;
-                await Assert.That(outline.IsVisible).IsTrue();
-                await Assert.That(outline.Background).IsNull();
+                var layer = window.FindControl<Canvas>("ChatRegionLayer")!;
+                await Assert.That(layer).IsNotNull();
+                await Assert.That(Frames(layer).Single().Classes.Contains("selected")).IsTrue();
                 var editor = choices.GetVisualDescendants().OfType<TextBox>().Single();
                 await Assert.That(editor.MinHeight).IsEqualTo(62d);
                 await Assert.That(editor.AcceptsReturn).IsTrue();
@@ -108,19 +108,23 @@ internal sealed class ChatImageAnnotationTests
                 await Assert.That(model.CanSendChat).IsTrue();
                 Press(window, PhysicalKey.Escape);
                 await Assert.That(viewer.IsVisible).IsTrue();
-                await Assert.That(outline.IsVisible).IsFalse();
+                await Assert.That(Frames(layer).Single().Classes.Contains("selected")).IsFalse();
                 Press(window, PhysicalKey.ArrowLeft);
+                await Assert.That(Frames(layer).Length).IsEqualTo(0);
                 await Assert.That(window.FindControl<Grid>("ChatNotePanel")!.IsVisible).IsFalse();
                 Press(window, PhysicalKey.ArrowRight);
-                await Assert.That(outline.IsVisible).IsFalse();
+                await Assert.That(Frames(layer).Single().Classes.Contains("selected")).IsFalse();
                 Click(choices.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "LocateChatNoteButton"));
-                await Assert.That(outline.IsVisible).IsTrue();
+                await Assert.That(Frames(layer).Single().Classes.Contains("selected")).IsTrue();
                 editor = choices.GetVisualDescendants().OfType<TextBox>().Single();
                 await Assert.That(editor.Text).IsEqualTo("Move this button");
                 editor.Text = "Move left";
-                Draw(window);
+                Draw(window, 0.96, 0.8);
                 var extra = item.Annotations.Last();
                 choices.GetVisualDescendants().OfType<TextBox>().Single(x => x.DataContext == extra).Text = "Remove me";
+                await VerifyLinkedRegionsAsync(window, layer, choices).ConfigureAwait(true);
+                await VerifyRegionScrollingAsync(window, layer, choices).ConfigureAwait(true);
+                Click(window.FindControl<Button>("PreviousChatNoteButton")!);
                 Click(window.FindControl<Button>("PreviousChatNoteButton")!);
                 await Assert.That(note.IsSelected).IsTrue();
                 Click(window.FindControl<Button>("NextChatNoteButton")!);
@@ -134,7 +138,8 @@ internal sealed class ChatImageAnnotationTests
                 await Assert.That(color.R > color.G && color.R > color.B).IsTrue();
                 Click(remove);
                 await Assert.That(item.Annotations.Single()).IsSameReferenceAs(note);
-                await Assert.That(outline.IsVisible).IsFalse();
+                await Assert.That(Frames(layer).Single().DataContext).IsSameReferenceAs(note);
+                await Assert.That(Frames(layer).Single().Classes.Contains("selected")).IsFalse();
                 await Assert.That(window.FindControl<Button>("PreviewChatNotesButton")).IsNull();
                 await Assert.That(window.FindControl<TextBox>("ChatNotesPreview")).IsNull();
                 Press(window, PhysicalKey.Escape);
@@ -174,6 +179,70 @@ internal sealed class ChatImageAnnotationTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    private static Border[] Frames(Canvas layer)
+    {
+        return layer.Children.OfType<Border>().Where(control => control.Classes.Contains("chatRegion")).ToArray();
+    }
+
+    private static async Task VerifyLinkedRegionsAsync(MainWindow window, Canvas layer, ItemsControl choices)
+    {
+        Press(window, PhysicalKey.Escape);
+        var frames = Frames(layer);
+        await Assert.That(frames.Length).IsEqualTo(2);
+        await Assert.That(frames.All(frame => frame.IsEffectivelyVisible && !frame.Classes.Contains("selected"))).IsTrue();
+        var first = frames.Single(frame => frame.DataContext is ChatImageAnnotation { Number: 1, });
+        var second = frames.Single(frame => frame.DataContext is ChatImageAnnotation { Number: 2, });
+        var normal = first.BorderBrush;
+        var point = first.TranslatePoint(new Point(first.Bounds.Width / 2, first.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(first.Classes.Contains("selected")).IsTrue();
+        await Assert.That(Equals(first.BorderBrush, normal)).IsFalse();
+        await Assert.That(first.BorderThickness.Left > second.BorderThickness.Left).IsTrue();
+        var editor = choices.GetVisualDescendants().OfType<TextBox>().Single(x => x.DataContext == first.DataContext);
+        await Assert.That(editor.IsFocused).IsTrue();
+        Click(choices.GetVisualDescendants().OfType<Button>()
+            .Single(x => x.Name == "LocateChatNoteButton" && x.DataContext == second.DataContext));
+        await Assert.That(first.Classes.Contains("selected")).IsFalse();
+        await Assert.That(second.Classes.Contains("selected")).IsTrue();
+        await Assert.That(Frames(layer).Length).IsEqualTo(2);
+    }
+
+    private static async Task VerifyRegionScrollingAsync(MainWindow window, Canvas layer, ItemsControl choices)
+    {
+        for (var i = 0; i < 7; i++)
+        {
+            var start = 0.02 + (i * 0.1);
+            Draw(window, start, start + 0.05);
+        }
+
+        var scroll = choices.FindAncestorOfType<ScrollViewer>()!;
+        await Assert.That(scroll.Extent.Height > scroll.Viewport.Height).IsTrue();
+        foreach (var number in new[] { 1, 9, })
+        {
+            var badge = layer.Children.OfType<Border>().Single(x => x.Classes.Contains("chatRegionIndex")
+                && x.DataContext is ChatImageAnnotation note && note.Number == number);
+            var point = badge.TranslatePoint(new Point(10, 10), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            var editor = choices.GetVisualDescendants().OfType<TextBox>().Single(x => x.DataContext == badge.DataContext);
+            await Assert.That(editor.IsFocused).IsTrue();
+            var position = editor.TranslatePoint(default, scroll)!.Value;
+            await Assert.That(position.Y >= 0 && position.Y + editor.Bounds.Height <= scroll.Bounds.Height).IsTrue();
+        }
+
+        for (var i = 9; i > 2; i--)
+        {
+            var remove = choices.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "DeleteChatNoteButton"
+                && x.DataContext is ChatImageAnnotation note && note.Number == i);
+            Click(remove);
+        }
+
+        await Assert.That(Frames(layer).Length).IsEqualTo(2);
+    }
+
     private static void Click(Button button)
     {
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -187,12 +256,12 @@ internal sealed class ChatImageAnnotationTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static void Draw(MainWindow window)
+    private static void Draw(MainWindow window, double from = 0.75, double to = 0.25)
     {
         Click(window.FindControl<Button>("DrawChatRegionButton")!);
         var canvas = window.FindControl<Canvas>("ChatDrawingLayer")!;
-        var start = canvas.TranslatePoint(new Point(canvas.Bounds.Width * 0.75, canvas.Bounds.Height * 0.75), window)!.Value;
-        var end = canvas.TranslatePoint(new Point(canvas.Bounds.Width * 0.25, canvas.Bounds.Height * 0.25), window)!.Value;
+        var start = canvas.TranslatePoint(new Point(canvas.Bounds.Width * from, canvas.Bounds.Height * from), window)!.Value;
+        var end = canvas.TranslatePoint(new Point(canvas.Bounds.Width * to, canvas.Bounds.Height * to), window)!.Value;
         window.MouseDown(start, MouseButton.Left);
         window.MouseMove(end, RawInputModifiers.LeftMouseButton);
         window.MouseUp(end, MouseButton.Left);

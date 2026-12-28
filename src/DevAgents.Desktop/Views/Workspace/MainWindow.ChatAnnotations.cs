@@ -36,7 +36,7 @@ internal sealed partial class MainWindow
     private void LayoutChatRegions()
     {
         var view = ChatImageViewport.Bounds.Size;
-        ChatSelectedRegion.IsVisible = false;
+        ChatRegionLayer.Children.Clear();
         if (_previewedChatImage is not { } item || view.Width <= 0 || view.Height <= 0)
         {
             return;
@@ -46,13 +46,75 @@ internal sealed partial class MainWindow
         var scale = Math.Min(view.Width / size.Width, view.Height / size.Height);
         ChatImageSurface.Width = size.Width * scale;
         ChatImageSurface.Height = size.Height * scale;
-        if (_selectedChatNote is not { Bounds: var box, })
+
+        // Draw smaller regions last so nested rectangles remain clickable.
+        var badges = new List<Rect>();
+        foreach (var note in item.Annotations.OrderByDescending(x => (long)x.Bounds.Width * x.Bounds.Height))
+        {
+            var box = note.Bounds;
+            var rect = new Rect(box.X * scale, box.Y * scale, box.Width * scale, box.Height * scale);
+            var frame = new Border() { DataContext = note, Cursor = ChatImageDetail.Cursor, };
+            frame.Classes.Add("chatRegion");
+            frame.Tapped += ChatRegionTapped;
+            SetRegionBounds(frame, rect);
+            ChatRegionLayer.Children.Add(frame);
+
+            var label = note.Number.ToString(CultureInfo.CurrentCulture);
+            var badge = new Border()
+            {
+                DataContext = note,
+                Cursor = ChatImageDetail.Cursor,
+                ZIndex = 1,
+                Child = new TextBlock() { Text = label, IsHitTestVisible = false, },
+            };
+            badge.Classes.Add("chatRegionIndex");
+            badge.Tapped += ChatRegionTapped;
+            var placement = PlaceChatBadge(rect, label.Length, badges);
+            badges.Add(placement);
+            SetRegionBounds(badge, placement);
+            ChatRegionLayer.Children.Add(badge);
+        }
+
+        HighlightChatRegions();
+    }
+
+    private Rect PlaceChatBadge(in Rect rect, int digits, List<Rect> badges)
+    {
+        const double HEIGHT = 22;
+        var width = Math.Max(24, 12 + (digits * 8));
+        var maxX = Math.Max(0, ChatImageSurface.Width - width);
+        var maxY = Math.Max(0, ChatImageSurface.Height - HEIGHT);
+        var left = Math.Min(rect.Left, maxX);
+        var top = Math.Clamp(rect.Top >= HEIGHT ? rect.Top - HEIGHT : rect.Top, 0, maxY);
+        var placement = new Rect(left, top, width, HEIGHT);
+        foreach (var occupied in badges.OrderBy(badge => badge.Left))
+        {
+            if (placement.Intersects(occupied) && occupied.Right + 2 <= Math.Min(rect.Right, maxX))
+            {
+                placement = new(occupied.Right + 2, top, width, HEIGHT);
+            }
+        }
+
+        return placement;
+    }
+
+    private void HighlightChatRegions()
+    {
+        foreach (var control in ChatRegionLayer.Children)
+        {
+            control.Classes.Set("selected", ReferenceEquals(control.DataContext, _selectedChatNote));
+        }
+    }
+
+    private void ChatRegionTapped(object? sender, TappedEventArgs args)
+    {
+        if (!ReferenceEquals(args.Source, sender) || sender is not Border { DataContext: ChatImageAnnotation note, })
         {
             return;
         }
 
-        SetRegionBounds(ChatSelectedRegion, new(box.X * scale, box.Y * scale, box.Width * scale, box.Height * scale));
-        ChatSelectedRegion.IsVisible = true;
+        args.Handled = true;
+        EditChatNote(note);
     }
 
     private static void SetRegionBounds(Control control, in Rect rect)
@@ -152,8 +214,8 @@ internal sealed partial class MainWindow
 
             var editor = ChatNoteChoices.GetVisualDescendants().OfType<TextBox>()
                 .FirstOrDefault(box => ReferenceEquals(box.DataContext, note));
-            editor?.BringIntoView();
             editor?.Focus();
+            editor?.GetVisualAncestors().OfType<Border>().FirstOrDefault(border => border.Classes.Contains("chatNote"))?.BringIntoView();
         }, DispatcherPriority.Loaded);
     }
 
@@ -178,7 +240,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        LayoutChatRegions();
+        HighlightChatRegions();
     }
 
     private void ChatNoteFocused(object? sender, RoutedEventArgs args)
@@ -266,6 +328,7 @@ internal sealed partial class MainWindow
         ChatNotePanel.IsVisible = notes is { Count: > 0, };
         if (notes is null)
         {
+            ChatRegionLayer.Children.Clear();
             return;
         }
 
@@ -276,5 +339,7 @@ internal sealed partial class MainWindow
         {
             notes[i].Number = i + 1;
         }
+
+        LayoutChatRegions();
     }
 }

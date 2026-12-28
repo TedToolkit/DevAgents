@@ -205,6 +205,45 @@
         <Style Selector="Border.annotationCard.selected">
             <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
         </Style>
+        <Style Selector="Border.chatRegion">
+            <Setter Property="BorderBrush" Value="#377AF5" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BoxShadow" Value="0 0 0 1 #E6FFFFFF, 0 1 4 1 #40142B59" />
+        </Style>
+        <Style Selector="Border.chatRegion:pointerover">
+            <Setter Property="Background" Value="#10377AF5" />
+        </Style>
+        <Style Selector="Border.chatRegion.selected">
+            <Setter Property="BorderBrush" Value="#00B498" />
+            <Setter Property="BorderThickness" Value="3" />
+            <Setter Property="Background" Value="#1200B498" />
+            <Setter Property="BoxShadow" Value="0 0 0 1 #F2FFFFFF, 0 0 6 2 #50007767" />
+        </Style>
+        <Style Selector="Border.chatRegionIndex">
+            <Setter Property="Background" Value="#265FCC" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderBrush" Value="#E6FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.chatRegionIndex.selected">
+            <Setter Property="Background" Value="#007B69" />
+        </Style>
+        <Style Selector="Border.chatRegionIndex TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.annotationCard.chatNote">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.annotationCard.chatNote.selected">
+            <Setter Property="BorderBrush" Value="#00B498" />
+            <Setter Property="Background" Value="#1000B498" />
+        </Style>
         <Style Selector="Border.annotationQuote">
             <Setter Property="BorderBrush" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
             <Setter Property="BorderThickness" Value="3,0,0,0" />
