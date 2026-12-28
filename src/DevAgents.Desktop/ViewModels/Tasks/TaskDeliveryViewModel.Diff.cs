@@ -5,9 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Collections.ObjectModel;
-
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -28,150 +25,10 @@ internal sealed partial class TaskDeliveryViewModel
 
     private int _filterGeneration;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDiffFiles), nameof(HasMultipleDiffFiles), nameof(ViewedProgressText))]
-    public partial IReadOnlyList<TaskDeliveryDiffFileItem> DiffFiles { get; set; } = [];
-
-    public ObservableCollection<TaskDeliveryDiffFileItem> FilteredDiffFiles { get; } = [];
-
-    public ObservableCollection<CodeDiffFileTreeItem> FileTreeItems { get; } = [];
-
-    [ObservableProperty]
-    public partial bool IsFileTreeExpanded { get; set; } = true;
-
-    [ObservableProperty]
-    public partial string? SelectedTreeFilePath { get; set; }
-
-    [ObservableProperty]
-    public partial TaskDeliveryDiffFileItem? SelectedDiffFile { get; set; }
-
-    public bool HasDiffFiles
-    {
-        get
-        {
-            return DiffFiles.Count > 0;
-        }
-    }
-
-    public bool HasMultipleDiffFiles
-    {
-        get
-        {
-            return DiffFiles.Count > 1;
-        }
-    }
-
-    [ObservableProperty]
-    public partial string DiffFilterText { get; set; } = "";
-
-    partial void OnDiffFilterTextChanged(string value)
-    {
-        ApplyDiffFilter();
-    }
-
-    [ObservableProperty]
-    public partial string TotalInsertionsText { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string TotalDeletionsText { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string DiffSummaryFilesText { get; set; } = "";
-
-    public string ViewedProgressText
-    {
-        get
-        {
-            return CodeDiffNavigationHelper.FormatViewedProgress(DiffFiles);
-        }
-    }
-
-    [ObservableProperty]
-    public partial bool IsLoadingDiff { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDiffUnavailableReason))]
-    public partial string DiffUnavailableReason { get; set; } = "";
-
-    public bool HasDiffUnavailableReason
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(DiffUnavailableReason);
-        }
-    }
-
-    [RelayCommand]
-    private static void OpenLocalDiffFile(TaskDeliveryDiffFileItem? item)
-    {
-        if (item?.CanOpenLocalFile != true || string.IsNullOrWhiteSpace(item.LocalFilePath))
-        {
-            return;
-        }
-
-        OpenWithShell(item.LocalFilePath);
-    }
-
-    [RelayCommand]
-    private void ToggleFileTree()
-    {
-        IsFileTreeExpanded = !IsFileTreeExpanded;
-    }
-
-    [RelayCommand]
-    private void SelectTreeFile(CodeDiffFileTreeItem? treeItem)
-    {
-        if (treeItem?.IsDirectory != false)
-        {
-            return;
-        }
-
-        if (!string.IsNullOrWhiteSpace(DiffFilterText)
-            && !treeItem.FullPath.Contains(DiffFilterText.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            DiffFilterText = "";
-        }
-
-        var target = treeItem.File ?? CodeDiffNavigationHelper.FindFileByPath(DiffFiles, treeItem.FullPath);
-        SelectFile(target);
-    }
-
-    [RelayCommand]
-    private void SelectPreviousDiffFile()
-    {
-        StepSelectedDiffFile(-1);
-    }
-
-    [RelayCommand]
-    private void SelectNextDiffFile()
-    {
-        StepSelectedDiffFile(1);
-    }
-
     [RelayCommand]
     private Task LoadFullFileDiffAsync(TaskDeliveryDiffFileItem? item)
     {
         return item is null ? Task.CompletedTask : LoadFileDiffAsync(item, loadFull: true);
-    }
-
-    private void ResetDiff()
-    {
-        unchecked
-        {
-            _filterGeneration++;
-        }
-
-        DiffFiles = [];
-        FilteredDiffFiles.Clear();
-        FileTreeItems.Clear();
-        DiffFilterText = "";
-        TotalInsertionsText = "";
-        TotalDeletionsText = "";
-        DiffSummaryFilesText = "";
-        IsLoadingDiff = false;
-        DiffUnavailableReason = "";
-        SelectedTreeFilePath = null;
-        SelectedDiffFile = null;
     }
 
     private async Task LoadDiffSummaryAsync()
@@ -239,33 +96,18 @@ internal sealed partial class TaskDeliveryViewModel
                 return;
             }
 
-            var items = prepared.Select(p =>
-            {
-                TaskDeliveryDiffFileItem item = null!;
-                item = new(
-                    p.File,
-                    p.RemoteUrl,
-                    p.LocalPath,
-                    requested => _ = LoadFileDiffAsync(requested, loadFull: false),
-                    () =>
-                    {
-                        OnPropertyChanged(nameof(ViewedProgressText));
-                        CodeDiffFileTreeBuilder.SyncFileNode(FileTreeItems, item);
-                    },
-                    p.CanOpenLocal);
-                return item;
-            }).ToArray();
+            var items = prepared.Select(p => new TaskDeliveryDiffFileItem(
+                p.File, p.RemoteUrl, p.LocalPath,
+                requested => _ = LoadFileDiffAsync(requested, loadFull: false),
+                FileViewedChanged, p.CanOpenLocal)).ToArray();
 
-            DiffFiles = items;
-            TotalInsertionsText = CodeDiffNavigationHelper.FormatSignedCount('+', summary.TotalInsertions);
-            TotalDeletionsText = CodeDiffNavigationHelper.FormatSignedCount('-', summary.TotalDeletions);
-            DiffSummaryFilesText = CodeDiffNavigationHelper.FormatSummaryFiles(items.Length);
+            SetDiffSummary(items, summary.TotalInsertions, summary.TotalDeletions);
             if (!HasSummaryDiffStat && items.Length > 0)
             {
                 BindSummaryDiffStats(items.Length, summary.TotalInsertions, summary.TotalDeletions);
             }
 
-            await PopulateFilteredDiffFilesAsync(items, generation, cts.Token).ConfigureAwait(true);
+            await PopulateFilteredDiffFilesAsync(generation, cts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -309,7 +151,7 @@ internal sealed partial class TaskDeliveryViewModel
                         .ConfigureAwait(false);
                     IReadOnlyList<TaskDeliveryDiffLineItem> parsedLines = fileDiff.IsBinary
                         ? []
-                        : ParseUnifiedDiffLines(fileDiff.UnifiedDiff);
+                        : UnifiedDiffParser.Parse(fileDiff.UnifiedDiff);
                     return (fileDiff, parsedLines);
                 }
                 finally
@@ -350,64 +192,14 @@ internal sealed partial class TaskDeliveryViewModel
         }
     }
 
-    private void ApplyDiffFilter()
+    protected override void ApplyDiffFilter()
     {
-        var filterGeneration = unchecked(++_filterGeneration);
-        var matching = GetMatchingDiffFiles(DiffFiles);
-        FilteredDiffFiles.Clear();
-        RebuildFileTree(matching);
-        EnsureSelectedDiffFile(matching);
-        if (matching.Count <= DIFF_FILE_BATCH_SIZE)
-        {
-            foreach (var item in matching)
-            {
-                FilteredDiffFiles.Add(item);
-            }
-
-            return;
-        }
-
-        _ = StreamFilteredDiffFilesAsync(matching, filterGeneration, _diffLoadGeneration, _diffCts?.Token ?? CancellationToken.None);
+        _ = PopulateFilteredDiffFilesAsync(_diffLoadGeneration, _diffCts?.Token ?? CancellationToken.None);
     }
 
-    private async Task PopulateFilteredDiffFilesAsync(
-        IReadOnlyList<TaskDeliveryDiffFileItem> items,
-        int loadGeneration,
-        CancellationToken token)
+    protected override void SelectFile(TaskDeliveryDiffFileItem? target)
     {
-        var filterGeneration = unchecked(++_filterGeneration);
-        var matching = GetMatchingDiffFiles(items);
-        FilteredDiffFiles.Clear();
-        RebuildFileTree(matching);
-        EnsureSelectedDiffFile(matching);
-        await StreamFilteredDiffFilesCoreAsync(matching, filterGeneration, loadGeneration, token).ConfigureAwait(true);
-    }
-
-    private void RebuildFileTree(IReadOnlyList<TaskDeliveryDiffFileItem>? sourceFiles = null)
-    {
-        CodeDiffNavigationHelper.RebuildTree(FileTreeItems, sourceFiles ?? GetMatchingDiffFiles(DiffFiles));
-    }
-
-    private void EnsureSelectedDiffFile(IReadOnlyList<TaskDeliveryDiffFileItem> matching)
-    {
-        SelectFile(CodeDiffNavigationHelper.ResolveSelection(matching, SelectedDiffFile));
-    }
-
-    private void StepSelectedDiffFile(int delta)
-    {
-        var target = CodeDiffNavigationHelper.StepSelection(FilteredDiffFiles, SelectedDiffFile, delta);
-        if (target is null)
-        {
-            return;
-        }
-
-        SelectFile(target);
-    }
-
-    private void SelectFile(TaskDeliveryDiffFileItem? target)
-    {
-        SelectedDiffFile = target;
-        SelectedTreeFilePath = target?.Path;
+        base.SelectFile(target);
         if (target?.IsLoaded != false || target.IsLoading)
         {
             return;
@@ -416,28 +208,12 @@ internal sealed partial class TaskDeliveryViewModel
         _ = LoadFileDiffAsync(target, loadFull: false);
     }
 
-    private async Task StreamFilteredDiffFilesAsync(
-        IReadOnlyList<TaskDeliveryDiffFileItem> matching,
-        int filterGeneration,
-        int loadGeneration,
-        CancellationToken token)
+    private async Task PopulateFilteredDiffFilesAsync(int loadGeneration, CancellationToken token)
     {
-        try
-        {
-            await StreamFilteredDiffFilesCoreAsync(matching, filterGeneration, loadGeneration, token).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            // Ignore cancellation.
-        }
-    }
-
-    private async Task StreamFilteredDiffFilesCoreAsync(
-        IReadOnlyList<TaskDeliveryDiffFileItem> matching,
-        int filterGeneration,
-        int loadGeneration,
-        CancellationToken token)
-    {
+        var filterGeneration = unchecked(++_filterGeneration);
+        var matching = CodeDiffNavigationHelper.FilterFiles(DiffFiles, DiffFilterText, matchDisplayPath: true);
+        FilteredDiffFiles.Clear();
+        UpdateDiffNavigation(matching);
         for (var i = 0; i < matching.Count; i++)
         {
             if (_diffLoadGeneration != loadGeneration || _filterGeneration != filterGeneration || token.IsCancellationRequested)
@@ -453,11 +229,6 @@ internal sealed partial class TaskDeliveryViewModel
         }
     }
 
-    private IReadOnlyList<TaskDeliveryDiffFileItem> GetMatchingDiffFiles(IReadOnlyList<TaskDeliveryDiffFileItem> items)
-    {
-        return CodeDiffNavigationHelper.FilterFiles(items, DiffFilterText, matchDisplayPath: true);
-    }
-
     private void CancelDiffLoading()
     {
         unchecked
@@ -468,10 +239,5 @@ internal sealed partial class TaskDeliveryViewModel
         _diffCts?.Cancel();
         _diffCts?.Dispose();
         _diffCts = null;
-    }
-
-    private static List<TaskDeliveryDiffLineItem> ParseUnifiedDiffLines(string unifiedDiff)
-    {
-        return UnifiedDiffParser.Parse(unifiedDiff);
     }
 }

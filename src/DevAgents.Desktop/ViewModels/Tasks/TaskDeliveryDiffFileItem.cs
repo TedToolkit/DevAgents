@@ -22,14 +22,14 @@ internal sealed partial class TaskDeliveryDiffFileItem : ObservableObject
 {
     private readonly Action<TaskDeliveryDiffFileItem>? _onExpandRequested;
 
-    private readonly Action? _onViewedChanged;
+    private readonly Action<TaskDeliveryDiffFileItem>? _onViewedChanged;
 
     public TaskDeliveryDiffFileItem(
         TaskDeliveryDiffFileEntry entry,
         Uri? remoteFileUrl = null,
         string? localFilePath = null,
         Action<TaskDeliveryDiffFileItem>? onExpandRequested = null,
-        Action? onViewedChanged = null,
+        Action<TaskDeliveryDiffFileItem>? onViewedChanged = null,
         bool? canOpenLocalFile = null)
     {
         Entry = entry;
@@ -288,7 +288,7 @@ internal sealed partial class TaskDeliveryDiffFileItem : ObservableObject
     partial void OnIsViewedChanged(bool value)
     {
         IsExpanded = !value;
-        _onViewedChanged?.Invoke();
+        _onViewedChanged?.Invoke(this);
     }
 
     [RelayCommand]
