@@ -28,7 +28,7 @@
                                     Foreground="{DynamicResource AccentTextBrush}"
                                     IsVisible="True" />
             </Panel>
-            <TextBlock x:Name="HeaderTitle" Grid.Column="1" MaxWidth="200" FontWeight="SemiBold"
+            <TextBlock x:Name="HeaderTitle" Grid.Column="1" MaxWidth="200" FontWeight="Bold"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <TextBlock x:Name="HeaderSubtitle" Grid.Column="2" Classes="muted" FontSize="12"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

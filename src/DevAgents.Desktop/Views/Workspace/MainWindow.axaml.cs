@@ -71,6 +71,7 @@ internal sealed partial class MainWindow : SukiWindow
         DataContextChanged += (_, _) => AttachDeferredSurfaceHooks();
         Opened += OnOpened;
         Closing += OnClosing;
+        Closed += (_, _) => FinishChatTransition();
         Activated += (_, _) => UpdateWindowFocusState();
         Deactivated += (_, _) => UpdateWindowFocusState();
         VisibilityStateChanged += (_, _) => UpdateWindowFocusState();

@@ -25,6 +25,22 @@ namespace DevAgents.Tests;
 internal sealed class ChatImageTransferTests
 {
     [Test]
+    public async Task ChatZoomKeepsAspectRatioAndReturnsToTheSourceCenterAsync()
+    {
+        var size = new Size(1200, 800);
+        var thumbnail = new Rect(880, 560, 78, 76);
+        var start = MainWindow.ChatZoomTransform(size, thumbnail, 0);
+        await Assert.That(start.M11).IsEqualTo(start.M22);
+        await Assert.That(start.M11 * size.Width).IsEqualTo(78d);
+        await Assert.That(new Point(600 + start.M31, 400 + start.M32)).IsEqualTo(thumbnail.Center);
+        var halfway = MainWindow.ChatZoomTransform(size, thumbnail, 0.5);
+        await Assert.That(halfway.M31).IsEqualTo(start.M31 / 2);
+        await Assert.That(halfway.M32).IsEqualTo(start.M32 / 2);
+        await Assert.That(MainWindow.ChatZoomTransform(size, thumbnail, 1)).IsEqualTo(Matrix.Identity);
+        await Assert.That(MainWindow.ChatZoomTransform(size, default, 0)).IsEqualTo(Matrix.Identity);
+    }
+
+    [Test]
     public async Task ChatInputReceivesClipboardAndDroppedImagesAndRemovesOnlySelectedThumbnailAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -99,6 +115,7 @@ internal sealed class ChatImageTransferTests
                 PressKey(window, PhysicalKey.ArrowRight);
                 await Assert.That(detail.Source).IsSameReferenceAs(onlyImage);
                 Dispatcher.UIThread.RunJobs();
+                window.FinishChatTransition();
                 var point = detail.TranslatePoint(new Point(detail.Bounds.Width / 2, detail.Bounds.Height / 2), window)!.Value;
                 window.MouseDown(point, MouseButton.Left);
                 window.MouseUp(point, MouseButton.Left);
@@ -128,7 +145,7 @@ internal sealed class ChatImageTransferTests
     {
         window.SetChatEditorExpanded(true);
         Dispatcher.UIThread.RunJobs();
-        var header = window.FindControl<StackPanel>("ChatEditorTitleBar")!;
+        var header = window.FindControl<TextBlock>("ChatEditorTitleBar")!;
         var collapse = window.FindControl<Button>("CollapseChatViewButton")!;
         var tools = window.FindControl<StackPanel>("ChatImageTitleBar")!;
         await Assert.That(header.IsEffectivelyVisible && collapse.IsEffectivelyVisible).IsTrue();
@@ -168,6 +185,10 @@ internal sealed class ChatImageTransferTests
         window.MouseUp(exit, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
         await Assert.That(editor.IsVisible).IsFalse();
+        window.FinishChatTransition();
+        await Assert.That(window.FindControl<Image>("ChatTransitionLayer")!.Source).IsNull();
+        await Assert.That(viewer.RenderTransform).IsNull();
+        await Assert.That(editor.RenderTransform).IsNull();
         await Assert.That(collapse.IsEffectivelyVisible).IsFalse();
         await Assert.That(window.FindControl<TextBox>("ChatPromptBox")!.IsFocused).IsTrue();
         await Assert.That(window.FindControl<SplitView>("NavigationSplitView")!.IsVisible).IsTrue();

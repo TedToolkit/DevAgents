@@ -6,7 +6,9 @@
 // -----------------------------------------------------------------------
 
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -75,16 +77,23 @@ internal sealed class ChatImageAnnotationTests
                 model.AttachChatImage(image, new RenderTargetBitmap(new PixelSize(64, 36)));
                 Dispatcher.UIThread.RunJobs();
                 var strip = window.FindControl<ItemsControl>("ChatImageStrip")!;
-                var preview = strip.GetVisualDescendants().OfType<Button>().Last(button => button.Classes.Contains("breadcrumb"));
                 var message = ChatMessageItem.FromMessage(new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Reply",
                     Runtime: RuntimeKind.Codex, ModelId: new string('m', 160)));
+                window.SetChatEditorExpanded(true);
+                await VerifyTitleBarAsync(window, window.FindControl<TextBlock>("ChatEditorTitleBar")!).ConfigureAwait(true);
+                window.SetChatEditorExpanded(false);
                 var reader = new ChatMessageReaderDialog(message);
                 window.ShowChatReader(reader);
                 var titleBar = window.FindControl<StackPanel>("ExpandedChatTitleBar")!;
                 var collapse = window.FindControl<Button>("CollapseChatViewButton")!;
                 await Assert.That(titleBar.Children[0]).IsSameReferenceAs(collapse);
                 Dispatcher.UIThread.RunJobs();
+                await VerifyTitleBarAsync(window, reader.FindControl<TextBlock>("HeaderTitle")!).ConfigureAwait(true);
                 var exitIcon = collapse.GetVisualDescendants().OfType<MaterialIcon>().Single();
+                await Assert.That(collapse.Content).IsSameReferenceAs(exitIcon);
+                var collapseLabel = AutomationProperties.GetName(collapse);
+                await Assert.That(string.IsNullOrWhiteSpace(collapseLabel)).IsFalse();
+                await Assert.That(ToolTip.GetTip(collapse)).IsEqualTo($"{collapseLabel} (Esc)");
                 await Assert.That(exitIcon.Kind!.Value).IsEqualTo(MaterialIconKind.FullscreenExit);
                 var titleHost = window.FindControl<Border>("ChatReaderTitleHost")!;
                 await Assert.That(titleHost.Child).IsSameReferenceAs(reader.TitleBar);
@@ -98,12 +107,13 @@ internal sealed class ChatImageAnnotationTests
                 await Assert.That(titleHost.Child).IsNull();
                 await Assert.That(window.ActiveOverlay).IsNull();
                 await Assert.That(titleBar.IsVisible).IsFalse();
-                Click(preview);
+                Click(strip.GetVisualDescendants().OfType<Button>().Last(button => button.Classes.Contains("breadcrumb")));
                 await Assert.That(collapse.IsEffectivelyVisible).IsTrue();
                 await Assert.That(collapse.TranslatePoint(new Rect(collapse.Bounds.Size).Center, window)).IsEqualTo(exit);
                 var viewer = window.FindControl<Grid>("ChatImageViewer")!;
                 var tools = window.FindControl<StackPanel>("ChatImageTitleBar")!;
                 await Assert.That(tools.IsEffectivelyVisible).IsTrue();
+                await VerifyTitleBarAsync(window, window.FindControl<TextBlock>("ChatImagePosition")!).ConfigureAwait(true);
                 await Assert.That(window.FindControl<StackPanel>("TitleBarNavigation")!.IsVisible).IsFalse();
                 await Assert.That(tools.TranslatePoint(default, viewer)!.Value.Y < 0).IsTrue();
                 await Assert.That(window.FindControl<Canvas>("ChatImageViewport")!.Bounds.Top).IsLessThan(16d);
@@ -220,6 +230,29 @@ internal sealed class ChatImageAnnotationTests
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static async Task VerifyTitleBarAsync(MainWindow window, TextBlock title)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.FinishChatTransition();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+        await Assert.That(window.ExtendClientAreaToDecorationsHint).IsTrue();
+        await Assert.That(title.FontWeight).IsEqualTo(FontWeight.Bold);
+        await Assert.That(RoleAtCenter(title)).IsEqualTo(WindowDecorationsElementRole.TitleBar);
+        var header = window.FindControl<StackPanel>("ExpandedChatTitleBar")!;
+        foreach (var button in header.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible))
+        {
+            await Assert.That(RoleAtCenter(button)).IsEqualTo(WindowDecorationsElementRole.User);
+        }
+
+        WindowDecorationsElementRole RoleAtCenter(Control control)
+        {
+            var center = control.TranslatePoint(new Rect(control.Bounds.Size).Center, window)!.Value;
+            return window.GetVisualAt(center)!.GetSelfAndVisualAncestors()
+                .Select(WindowDecorationProperties.GetElementRole)
+                .FirstOrDefault(role => role != WindowDecorationsElementRole.None);
+        }
     }
 
     private static async Task VerifyEditorLayoutAsync(MainWindow window, TextBox editor, ChatImageAnnotation note)

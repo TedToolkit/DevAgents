@@ -87,7 +87,7 @@ internal sealed class DesktopChatExperienceTests
             var header = window.FindControl<StackPanel>("ExpandedChatTitleBar")!;
             await Assert.That(header.IsVisible).IsTrue();
             await Assert.That(window.FindControl<Border>("ChatReaderTitleHost")!.IsVisible).IsEqualTo(reader);
-            await Assert.That(window.FindControl<StackPanel>("ChatEditorTitleBar")!.IsVisible).IsEqualTo(!reader);
+            await Assert.That(window.FindControl<TextBlock>("ChatEditorTitleBar")!.IsVisible).IsEqualTo(!reader);
             await Assert.That(workspace.IsVisible || workspace.IsEnabled).IsFalse();
             await Assert.That(navigation.IsVisible || actions.IsVisible || footer.IsVisible).IsFalse();
             PressKey(window, Key.B, DesktopShortcuts.PrimaryModifier);

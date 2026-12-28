@@ -338,6 +338,10 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.CancelAnalysis"] = Localization.Chat.CancelAnalysis,
             ["Loc.Chat.ExpandInput"] = Localization.Chat.ExpandInput,
             ["Loc.Chat.CollapseView"] = Localization.Chat.CollapseView,
+            ["Loc.Chat.CollapseViewTip"] = DesktopShortcuts.FormatTooltip(
+                Localization.Chat.CollapseView,
+                DesktopShortcutId.DismissOverlay,
+                null),
             ["Loc.Chat.AttachImage"] = Localization.Chat.AttachImage,
             ["Loc.Chat.PreviewImage"] = Localization.Chat.PreviewImage,
             ["Loc.Chat.PreviousImage"] = Localization.Chat.PreviousImage,

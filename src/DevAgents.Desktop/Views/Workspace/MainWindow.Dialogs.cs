@@ -59,7 +59,7 @@ internal sealed partial class MainWindow
             ? () => viewModel.SubmitChatQuestionsCommand.ExecuteAsync(null)
             : null;
         var dialog = new ChatMessageReaderDialog(item, onSubmitQuestions);
-        ShowChatReader(dialog);
+        ShowChatReader(dialog, (Button)sender);
     }
 
     private void ExpandChatDecisionClicked(object? sender, RoutedEventArgs args)
@@ -77,10 +77,12 @@ internal sealed partial class MainWindow
             onReject: () => viewModel.RejectDecisionCommand.ExecuteAsync(decision),
             onRevise: () => viewModel.ReviseDecisionCommand.Execute(decision),
             isBusy: viewModel.IsChatBusy);
-        ShowChatReader(dialog);
+        ShowChatReader(dialog, (Button)sender);
     }
 
-    internal void ShowChatReader(ChatMessageReaderDialog dialog)
+    private Border? _readerCard;
+
+    internal void ShowChatReader(ChatMessageReaderDialog dialog, Button? trigger = null)
     {
         if (IsChatFocused || _activeOverlay is not null)
         {
@@ -92,12 +94,15 @@ internal sealed partial class MainWindow
             model.StopDictationCommand.Execute(null);
         }
 
-        _activeOverlay = dialog;
-        ChatReaderTitleHost.Child = dialog.TitleBar;
-        dialog.CloseRequested += CloseChatReader;
-        ChatReaderHost.Child = dialog;
-        ChatReaderHost.IsVisible = true;
-        UpdateChatFocusMode();
+        _readerCard = trigger?.GetVisualAncestors().OfType<Border>().FirstOrDefault(border => border.Classes.Contains("chatAgentCard"));
+        ChangeChatView(ChatReaderHost, _readerCard, true, () =>
+        {
+            _activeOverlay = dialog;
+            ChatReaderTitleHost.Child = dialog.TitleBar;
+            dialog.CloseRequested += CloseChatReader;
+            ChatReaderHost.Child = dialog;
+            ChatReaderHost.IsVisible = true;
+        });
         dialog.FindControl<Button>("CopyButton")?.Focus();
     }
 
@@ -108,12 +113,15 @@ internal sealed partial class MainWindow
             return;
         }
 
-        dialog.CloseRequested -= CloseChatReader;
-        ChatReaderTitleHost.Child = null;
-        ChatReaderHost.Child = null;
-        ChatReaderHost.IsVisible = false;
-        _activeOverlay = null;
-        UpdateChatFocusMode();
+        ChangeChatView(ChatReaderHost, _readerCard, false, () =>
+        {
+            dialog.CloseRequested -= CloseChatReader;
+            ChatReaderTitleHost.Child = null;
+            ChatReaderHost.Child = null;
+            ChatReaderHost.IsVisible = false;
+            _activeOverlay = null;
+            _readerCard = null;
+        });
         ChatPromptBox.Focus();
     }
 

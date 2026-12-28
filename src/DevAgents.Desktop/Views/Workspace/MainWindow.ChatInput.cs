@@ -35,14 +35,16 @@ internal sealed partial class MainWindow
         }
 
         var caret = ChatPromptBox.CaretIndex;
-        var source = expanded ? InlineChatHost : FullChatHost;
-        var destination = expanded ? FullChatHost : InlineChatHost;
-        source.Child = null;
-        destination.Child = ChatComposer;
-        FullChatEditor.IsVisible = expanded;
-        UpdateChatFocusMode();
-        ExpandChatInputButton.IsVisible = !expanded;
-        ChatPromptBox.MaxHeight = expanded ? double.PositiveInfinity : 200;
+        ChangeChatView(FullChatEditor, InlineChatHost, expanded, () =>
+        {
+            var source = expanded ? InlineChatHost : FullChatHost;
+            var destination = expanded ? FullChatHost : InlineChatHost;
+            source.Child = null;
+            destination.Child = ChatComposer;
+            FullChatEditor.IsVisible = expanded;
+            ExpandChatInputButton.IsVisible = !expanded;
+            ChatPromptBox.MaxHeight = expanded ? double.PositiveInfinity : 200;
+        });
         ChatPromptBox.Focus();
         ChatPromptBox.CaretIndex = caret;
     }
@@ -351,8 +353,7 @@ internal sealed partial class MainWindow
             recording.StopDictationCommand.Execute(null);
         }
 
-        ChatImageViewer.IsVisible = true;
-        UpdateChatFocusMode();
+        ChangeChatView(ChatImageViewer, ChatImageStrip.ContainerFromItem(item), true, () => ChatImageViewer.IsVisible = true);
         CollapseChatViewButton.Focus();
     }
 
@@ -383,14 +384,17 @@ internal sealed partial class MainWindow
             return;
         }
 
-        ChatImageViewer.IsVisible = false;
-        ResetImageView();
-        _previewedChatImage = null;
-        ResetChatAnnotation();
-        var bitmap = ChatImageDetail.Source as Bitmap;
-        ChatImageDetail.Source = null;
-        bitmap?.Dispose();
-        UpdateChatFocusMode();
+        var thumbnail = _previewedChatImage is { } item ? ChatImageStrip.ContainerFromItem(item) : null;
+        ChangeChatView(ChatImageViewer, thumbnail, false, () =>
+        {
+            ChatImageViewer.IsVisible = false;
+            ResetImageView();
+            _previewedChatImage = null;
+            ResetChatAnnotation();
+            var bitmap = ChatImageDetail.Source as Bitmap;
+            ChatImageDetail.Source = null;
+            bitmap?.Dispose();
+        });
         ChatPromptBox.Focus();
     }
 
