@@ -261,10 +261,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
         await entry.Cancellation.CancelAsync().ConfigureAwait(false);
         await entry.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (entry.InterruptionError is { } error)
+        if (entry.InterruptionError is null)
         {
-            throw new InvalidOperationException(error);
+            return;
         }
+
+        throw new InvalidOperationException(entry.InterruptionError);
     }
 
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
@@ -567,8 +569,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
                     // Inspect interrupted work before allocation can try to replace a damaged worktree.
                     var sliceContext = contextMap;
-                    if (workflow.Slices.SelectMany(slice => slice.Stages)
-                        .Any(stage => stage.Attempts.LastOrDefault()?.State == TaskWorkflowAttemptState.Interrupted))
+                    var resuming = HasInterruptedWork(projectSnapshot.Tasks.Single(item => item.Id == taskId), branchName);
+                    if (resuming)
                     {
                         var snapshot = await _worktrees.InspectWipAsync(checkout, branchName, token).ConfigureAwait(false);
                         if (snapshot.HasConflicts)
@@ -576,7 +578,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             throw new InvalidOperationException($"Resolve unmerged entries in {snapshot.WorktreePath} before resuming.");
                         }
 
-                        sliceContext += $"\n\n## Resumed Interrupted Work Summary\nGit status reported {snapshot.StatusEntryCount} entries. "
+                        sliceContext += "\n\n## Resumed Interrupted Work Summary\n"
+                            + $"Git status reported {snapshot.StatusEntryCount} entries. "
                             + "Inspect staged and unstaged changes and untracked files before editing. Preserve existing work.";
                     }
 
@@ -586,10 +589,13 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
                     activeWorktree = worktree;
 
-                    // 5. Open Draft PR and self-assign immediately after Plan when PR delivery & remote token are available.
-                    task = await _deliveryExecutor.EnsureInitialDraftPullRequestAsync(
-                        projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
-                        worktree.BaseCommitSha, profile, token).ConfigureAwait(false);
+                    // An initial draft commit would also commit and push the interrupted writer's staged files.
+                    if (!resuming)
+                    {
+                        task = await _deliveryExecutor.EnsureInitialDraftPullRequestAsync(
+                            projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
+                            worktree.BaseCommitSha, profile, token).ConfigureAwait(false);
+                    }
 
                     // 6. Execute Slices + Deterministic Verification (with bounded slice rework on verify failure).
                     var (afterVerifyTask, afterVerifyWorkflow, verifiedOk, verificationSummary) =
@@ -762,6 +768,22 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             entry.Dispose();
             completion.TrySetResult();
         }
+    }
+
+    private static bool HasInterruptedWork(PreparedTask task, string branchName)
+    {
+        if (task.WorkflowRevisions is not { Count: > 0, } revisions)
+        {
+            return false;
+        }
+
+        // A definition edit opens a new revision but can still target the very same interrupted worktree.
+        var sameTree = task.Delivery is { } delivery
+            && string.Equals(TaskBranchNamer.ToWorktreeFolderName(delivery.BranchName),
+                TaskBranchNamer.ToWorktreeFolderName(branchName), StringComparison.OrdinalIgnoreCase);
+        return revisions.Any(revision => (sameTree || revision == revisions[^1])
+            && revision.Slices.SelectMany(slice => slice.Stages).Any(stage =>
+                stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Interrupted));
     }
 
     private string? ResolveCheckoutForSettle(in Guid projectStateId, RepositoryIdentity project, string? checkout)
