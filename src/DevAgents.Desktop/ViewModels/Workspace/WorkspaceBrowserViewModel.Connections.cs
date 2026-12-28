@@ -469,7 +469,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void EnsureConnectedProjectTab()
     {
-        if (SelectedProject is null || HasConnectedProject || SelectedProject.IsStartupPreview || _openingDirectTask)
+        if (SelectedProject is null || HasConnectedProject || SelectedProject.IsStartupPreview
+            || _openingDirectTask || _openingDirectReview)
         {
             return;
         }

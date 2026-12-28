@@ -13,13 +13,37 @@ using Material.Icons;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed record TaskStatusChoice(TaskDisplayStatus Status, int Count)
+internal sealed record TaskStatusChoice(TaskDisplayStatus Status, int Count) : IStatusSummaryChoice
 {
+    public object StatusKey
+    {
+        get
+        {
+            return Status;
+        }
+    }
+
     public string Label
     {
         get
         {
             return TaskStatusPresentation.Text(Status);
+        }
+    }
+
+    public string Description
+    {
+        get
+        {
+            return TaskStatusPresentation.Description(Status);
+        }
+    }
+
+    public bool HasDescription
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(Description);
         }
     }
 

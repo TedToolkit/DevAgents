@@ -233,4 +233,49 @@ internal static class TaskStatusPresentation
             _ => ThemeBrushes.StatusNeutral,
         };
     }
+
+    internal static string Description(TaskDisplayStatus status)
+    {
+        return status switch
+        {
+            TaskDisplayStatus.Backlog => Localization.Tasks.StatusFlowBacklog,
+            TaskDisplayStatus.NeedsConfirmation => Localization.Tasks.ConfirmationItemsDescription,
+            TaskDisplayStatus.Queued => Localization.Tasks.StatusFlowQueued,
+            TaskDisplayStatus.Blocked => Localization.Tasks.StatusFlowBlocked,
+            TaskDisplayStatus.Running => Localization.Tasks.StatusFlowRunning,
+            TaskDisplayStatus.Delivering => Localization.Tasks.StatusFlowDelivering,
+            TaskDisplayStatus.NeedsInput => Localization.Tasks.StatusFlowNeedsInput,
+            TaskDisplayStatus.Paused => Localization.Tasks.StatusFlowPaused,
+            TaskDisplayStatus.Failed => Localization.Tasks.StatusFlowFailed,
+            TaskDisplayStatus.Done => Localization.Tasks.StatusFlowDone,
+            TaskDisplayStatus.Cancelled => Localization.Tasks.StatusFlowCancelled,
+            _ => "",
+        };
+    }
+
+    internal static string ActionsHint(TaskDisplayStatus status)
+    {
+        return status switch
+        {
+            TaskDisplayStatus.NeedsConfirmation =>
+                $"{Localization.Tasks.ConfirmAndSave} → {Localization.Tasks.Backlog}"
+                + $"  ·  {Localization.Tasks.CancelTask} → {Localization.Tasks.Cancelled}",
+            TaskDisplayStatus.Backlog =>
+                $"{Localization.Tasks.Start} → {Localization.Tasks.QueuedStatus} / {Localization.Tasks.Blocked}"
+                + $"  ·  {Localization.Tasks.CancelTask} → {Localization.Tasks.Cancelled}",
+            TaskDisplayStatus.Paused =>
+                $"{Localization.Tasks.Start} → {Localization.Tasks.QueuedStatus}"
+                + $"  ·  {Localization.Tasks.CancelTask} → {Localization.Tasks.Cancelled}",
+            TaskDisplayStatus.Blocked =>
+                $"{Localization.Tasks.CancelTask} → {Localization.Tasks.Cancelled}",
+            TaskDisplayStatus.Failed =>
+                $"{Localization.Tasks.Start} → {Localization.Tasks.QueuedStatus}"
+                + $"  ·  {Localization.Tasks.Pause} → {Localization.Tasks.Paused}"
+                + $"  ·  {Localization.Tasks.CancelTask} → {Localization.Tasks.Cancelled}",
+            TaskDisplayStatus.Queued or TaskDisplayStatus.Running or TaskDisplayStatus.Delivering or TaskDisplayStatus.NeedsInput =>
+                $"{Localization.Tasks.Pause} → {Localization.Tasks.Paused}"
+                + $"  ·  {Localization.Tasks.CancelTask} → {Localization.Tasks.Cancelled}",
+            _ => "",
+        };
+    }
 }

@@ -69,6 +69,16 @@ internal static class ProjectStoragePaths
         return Path.Combine(IssueReviewsDirectory(checkout), FormattableString.Invariant($"review-{reviewId}.json"));
     }
 
+    internal static string ReviewRoundsDirectory(string checkout)
+    {
+        return Path.Combine(SubdirectoryFor(checkout, "reviews"), "rounds");
+    }
+
+    internal static string ReviewRoundFile(string checkout, int nativePullRequestNumber)
+    {
+        return Path.Combine(ReviewRoundsDirectory(checkout), FormattableString.Invariant($"pr-{nativePullRequestNumber}.json"));
+    }
+
     internal static string TaskIndexFile(string checkout)
     {
         return Path.Combine(SubdirectoryFor(checkout, "tasks"), "index.json");

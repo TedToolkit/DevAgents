@@ -19,6 +19,7 @@ internal sealed partial class ReviewQueryEditor : UserControl
     public ReviewQueryEditor()
     {
         InitializeComponent();
+        PopupCoordinator.Register(ReviewStatusFilterButton.Flyout);
         _controller = new(
             this,
             ReviewSearchBox,
