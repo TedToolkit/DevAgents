@@ -432,6 +432,43 @@ internal sealed class WorkspaceNavigationTests
     }
 
     [Test]
+    public async Task DisposingBrowserDuringCatalogLoadAllowsMonitorShutdownAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            model.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName != nameof(model.IsCatalogLoading) || !model.IsCatalogLoading)
+                {
+                    return;
+                }
+
+                model.Dispose();
+                started.TrySetResult();
+            };
+            var monitor = model.MonitorAsync(cancellation.Token);
+            try
+            {
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+            }
+
+            await Assert.That(model.IsCatalogLoading).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task CatalogMergeRetainsExistingGroupRowsAndFilteredProjectionAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>

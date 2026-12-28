@@ -312,8 +312,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
         StopWorkflowDurationTimer();
         _backgroundScope.Dispose();
-        _catalogCancellation?.Dispose();
-        _taskPreloadCancellation?.Dispose();
+        CancelCatalogRefresh();
+        CancelTaskPreload();
     }
 
     public event EventHandler? NavigationActivated;
