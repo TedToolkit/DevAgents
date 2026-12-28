@@ -625,7 +625,7 @@ public sealed class CodexAgentRuntime(
         TaskCompletionSource turnObserved,
         CancellationToken cancellationToken)
     {
-        var input = new List<TurnInputItem> { TurnInputItem.Text(request.Prompt), };
+        var input = new List<TurnInputItem>() { TurnInputItem.Text(request.Prompt), };
         if (request.Image is { } image)
         {
             input.Add(TurnInputItem.ImageUrl($"data:{image.MediaType};base64,{Convert.ToBase64String(image.Content.Span)}"));

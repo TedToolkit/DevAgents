@@ -206,9 +206,9 @@ internal sealed partial class ChatService
             ChatReplySchema.CreateSchema(), null,
             cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment,
             resumeSessionId: resumeSessionId,
-            image: image,
             resumeSessionRuntime: resumeRuntime,
-            resumeSessionProfileDirectory: resumeProfile).ConfigureAwait(false);
+            resumeSessionProfileDirectory: resumeProfile,
+            image: image).ConfigureAwait(false);
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
         {
             await agents.ArchiveSessionAsync(result, workingDirectory, CancellationToken.None).ConfigureAwait(false);

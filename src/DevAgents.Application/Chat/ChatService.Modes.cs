@@ -64,7 +64,7 @@ internal sealed partial class ChatService
             await AppendAsync(claim, context, owner, cancellationToken).ConfigureAwait(false);
             try
             {
-                await ProcessModeAsync(claim, context, owner, mode, trimmed, prior, cancellationToken, targetBranch, image)
+                await ProcessModeAsync(claim, context, owner, mode, trimmed, prior, targetBranch, image, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -91,7 +91,7 @@ internal sealed partial class ChatService
     }
 
     private async Task ProcessModeAsync(IChatProjectClaim claim, ChatContext context, ChatMessage owner, ChatModeId mode,
-        string? customText, ChatProposal? prior, CancellationToken cancellationToken, string? targetBranch, ChatImage? image)
+        string? customText, ChatProposal? prior, string? targetBranch, ChatImage? image, CancellationToken cancellationToken)
     {
         switch (mode)
         {
@@ -222,7 +222,6 @@ internal sealed partial class ChatService
             ChatReplySchema.CreateSchema(), null, cancellationToken,
             usesInteractiveSlot: true, roleAssignment: roleAssignment,
             resumeSessionId: resumeSessionId,
-            image: image,
             resumeSessionRuntime: resumeRuntime,
             resumeSessionProfileDirectory: resumeProfile,
             diagnosticContext: new Diagnostics.AgentDiagnosticContext(
@@ -231,7 +230,8 @@ internal sealed partial class ChatService
                 ObjectKind: objectKind,
                 ObjectId: context.TaskId ?? context.IssueId,
                 Stage: "Chat",
-                Role: nameof(AgentRole.Chat))).ConfigureAwait(false);
+                Role: nameof(AgentRole.Chat)),
+            image: image).ConfigureAwait(false);
         var response = result.FinalResponse;
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(response))
         {
