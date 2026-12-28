@@ -10,7 +10,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
@@ -33,9 +32,14 @@ public sealed partial class FileTaskRepository : ITaskRepository
 
     private readonly FileStatCache<TaskIndexDocument> _indexCache = new();
 
-    private readonly FileStatCache<PreparedTask> _taskCache = new();
+    private readonly ProjectShardStore<int, PreparedTask> _tasks = new(
+        TaskProjectJsonContext.Default.PreparedTask, item => item.Id, ResolveTaskPath,
+        "Task", id => FormattableString.Invariant($"&{id}"));
 
-    private readonly FileStatCache<TaskPreparation> _preparationCache = new();
+    private readonly ProjectShardStore<Guid, TaskPreparation> _preparations = new(
+        TaskProjectJsonContext.Default.TaskPreparation, item => item.Id,
+        (checkout, id) => ProjectStoragePaths.TaskPreparationFile(checkout, id),
+        "Preparation", id => id.ToString("N"));
 
     public FileTaskRepository(IOptions<FileLockOptions>? fileLockOptions = null)
         : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "tasks"),
@@ -73,7 +77,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
         await EnsureShardedIfLegacyExistsAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
 
         var directory = ProjectStoragePaths.SubdirectoryFor(checkout, "tasks");
-        var commitLock = await AcquireSharedCommitLockIfExistsAsync(directory, _fileLockOptions.ProjectStoreRetryDelay,
+        var commitLock = await ProjectStoreFiles.AcquireSharedCommitAsync(directory, _fileLockOptions.ProjectStoreRetryDelay,
             cancellationToken).ConfigureAwait(false);
         await using var commitLifetime = commitLock.ConfigureAwait(false);
         var index = await ReadIndexAsync(ProjectStoragePaths.TaskIndexFile(checkout), projectStateId, project, cancellationToken)
@@ -83,7 +87,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
             return null;
         }
 
-        return await ReadTaskItemAsync(checkout, taskId, cancellationToken).ConfigureAwait(false);
+        return await _tasks.ReadAsync(checkout, taskId, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TaskPreparation?> FindPreparationAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
@@ -100,7 +104,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
         await EnsureShardedIfLegacyExistsAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
 
         var directory = ProjectStoragePaths.SubdirectoryFor(checkout, "tasks");
-        var commitLock = await AcquireSharedCommitLockIfExistsAsync(directory, _fileLockOptions.ProjectStoreRetryDelay,
+        var commitLock = await ProjectStoreFiles.AcquireSharedCommitAsync(directory, _fileLockOptions.ProjectStoreRetryDelay,
             cancellationToken).ConfigureAwait(false);
         await using var commitLifetime = commitLock.ConfigureAwait(false);
         var index = await ReadIndexAsync(ProjectStoragePaths.TaskIndexFile(checkout), projectStateId, project, cancellationToken)
@@ -110,7 +114,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
             return null;
         }
 
-        var preparation = await ReadPreparationItemAsync(checkout, preparationId, cancellationToken).ConfigureAwait(false);
+        var preparation = await _preparations.ReadAsync(checkout, preparationId, cancellationToken).ConfigureAwait(false);
         if (preparation.Status != PreparationStatus.Preparing)
         {
             return preparation;
@@ -262,7 +266,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
         }
 
         var directory = ProjectStoragePaths.SubdirectoryFor(checkout, "tasks");
-        var commitLock = await AcquireExclusiveLockAsync(ProjectStoragePaths.CommitLockFile(directory),
+        var commitLock = await ProjectStoreFiles.AcquireExclusiveAsync(ProjectStoragePaths.CommitLockFile(directory),
             _fileLockOptions.ProjectStoreRetryDelay, cancellationToken).ConfigureAwait(false);
         await using (commitLock.ConfigureAwait(false))
         {
@@ -286,46 +290,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
 
     private Task<Stream> AcquireAsync(string path, in CancellationToken cancellationToken)
     {
-        return AcquireExclusiveLockAsync(path, _fileLockOptions.ProjectStoreRetryDelay, cancellationToken);
-    }
-
-    private static Task<Stream> AcquireExclusiveLockAsync(string path, in TimeSpan retryDelay, in CancellationToken cancellationToken)
-    {
-        return FileLock.AcquireAsync(path, null, retryDelay, cancellationToken, ProjectStoragePaths.RequireOrdinaryFile);
-    }
-
-    private static async Task<Stream> AcquireSharedCommitLockIfExistsAsync(string directory, TimeSpan retryDelay,
-        CancellationToken cancellationToken)
-    {
-        var path = ProjectStoragePaths.CommitLockFile(directory);
-        ProjectStoragePaths.RequireOrdinaryFile(path);
-        var backoff = FileLock.InitialBackoff(retryDelay);
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!File.Exists(path))
-            {
-                return Stream.Null;
-            }
-
-            try
-            {
-                return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            }
-            catch (FileNotFoundException)
-            {
-                return Stream.Null;
-            }
-            catch (DirectoryNotFoundException)
-            {
-                return Stream.Null;
-            }
-            catch (IOException)
-            {
-                await Task.Delay(backoff, cancellationToken).ConfigureAwait(false);
-                backoff = FileLock.NextBackoff(backoff, retryDelay);
-            }
-        }
+        return ProjectStoreFiles.AcquireExclusiveAsync(path, _fileLockOptions.ProjectStoreRetryDelay, cancellationToken);
     }
 
     private string PathFor(in Guid workspaceId, RepositoryIdentity project)
@@ -372,7 +337,7 @@ public sealed partial class FileTaskRepository : ITaskRepository
         CancellationToken cancellationToken)
     {
         var directory = ProjectStoragePaths.SubdirectoryFor(checkout, "tasks");
-        var commitLock = await AcquireSharedCommitLockIfExistsAsync(directory, _fileLockOptions.ProjectStoreRetryDelay,
+        var commitLock = await ProjectStoreFiles.AcquireSharedCommitAsync(directory, _fileLockOptions.ProjectStoreRetryDelay,
             cancellationToken).ConfigureAwait(false);
         await using var commitLifetime = commitLock.ConfigureAwait(false);
         return await ReadShardedCoreAsync(checkout, workspaceId, project, cancellationToken).ConfigureAwait(false);
@@ -388,26 +353,11 @@ public sealed partial class FileTaskRepository : ITaskRepository
             return TaskProjectData.Empty(workspaceId, project);
         }
 
-        var tasks = new PreparedTask[index.TaskIds.Count];
-        var preparations = new TaskPreparation[index.PreparationIds.Count];
-        if (index.TaskIds.Count > 0 || index.PreparationIds.Count > 0)
-        {
-            var options = new ParallelOptions()
-            {
-                CancellationToken = cancellationToken,
-                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 6, 16),
-            };
-            var tasksRead = index.TaskIds.Count > 0
-                ? Parallel.ForEachAsync(Enumerable.Range(0, index.TaskIds.Count), options, async (i, token) =>
-                    tasks[i] = await ReadTaskItemAsync(checkout, index.TaskIds[i], token).ConfigureAwait(false))
-                : Task.CompletedTask;
-            var preparationsRead = index.PreparationIds.Count > 0
-                ? Parallel.ForEachAsync(Enumerable.Range(0, index.PreparationIds.Count), options, async (i, token) =>
-                    preparations[i] = await ReadPreparationItemAsync(checkout, index.PreparationIds[i], token).ConfigureAwait(false))
-                : Task.CompletedTask;
-            await Task.WhenAll(tasksRead, preparationsRead).ConfigureAwait(false);
-        }
-
+        var tasksRead = _tasks.ReadAllAsync(checkout, index.TaskIds, cancellationToken);
+        var preparationsRead = _preparations.ReadAllAsync(checkout, index.PreparationIds, cancellationToken);
+        await Task.WhenAll(tasksRead, preparationsRead).ConfigureAwait(false);
+        var tasks = await tasksRead.ConfigureAwait(false);
+        var preparations = await preparationsRead.ConfigureAwait(false);
         var data = new TaskProjectData(TaskProjectData.CURRENT_SCHEMA_VERSION, index.WorkspaceId, index.Project, index.Revision,
             tasks, preparations, index.Inventories, index.IssueSnapshots, index.RevisionReceipts, index.TaskHighWater);
         try
@@ -469,73 +419,10 @@ public sealed partial class FileTaskRepository : ITaskRepository
         return index;
     }
 
-    private async Task<PreparedTask> ReadTaskItemAsync(string checkout, int taskId, CancellationToken cancellationToken)
+    private static string ResolveTaskPath(string checkout, int taskId)
     {
-        var itemPath = ProjectStoragePaths.TaskItemFile(checkout, taskId);
-        if (!File.Exists(itemPath))
-        {
-            itemPath = ProjectStoragePaths.TaskArchiveItemFile(checkout, taskId);
-            if (!File.Exists(itemPath))
-            {
-                throw new InvalidDataException(FormattableString.Invariant($"Task &{taskId} file is missing."));
-            }
-        }
-
-        ProjectStoragePaths.RequireOrdinaryFile(itemPath);
-        if (_taskCache.TryGet(itemPath, out var cachedTask))
-        {
-            return cachedTask;
-        }
-
-        var task = await ReadJsonAsync(itemPath, TaskProjectJsonContext.Default.PreparedTask,
-            "Task record is empty.", cancellationToken).ConfigureAwait(false);
-        if (task.Id != taskId)
-        {
-            _taskCache.Invalidate(itemPath);
-            throw new InvalidDataException(FormattableString.Invariant($"Task &{taskId} identity mismatch."));
-        }
-
-        _taskCache.Set(itemPath, task);
-        return task;
-    }
-
-    private async Task<TaskPreparation> ReadPreparationItemAsync(string checkout, Guid preparationId,
-        CancellationToken cancellationToken)
-    {
-        var itemPath = ProjectStoragePaths.TaskPreparationFile(checkout, preparationId);
-        if (!File.Exists(itemPath))
-        {
-            _preparationCache.Invalidate(itemPath);
-            throw new InvalidDataException(FormattableString.Invariant($"Preparation {preparationId:N} file is missing."));
-        }
-
-        ProjectStoragePaths.RequireOrdinaryFile(itemPath);
-        if (_preparationCache.TryGet(itemPath, out var cachedPreparation))
-        {
-            return cachedPreparation;
-        }
-
-        var preparation = await ReadJsonAsync(itemPath, TaskProjectJsonContext.Default.TaskPreparation,
-            "Preparation record is empty.", cancellationToken).ConfigureAwait(false);
-        if (preparation.Id != preparationId)
-        {
-            _preparationCache.Invalidate(itemPath);
-            throw new InvalidDataException(FormattableString.Invariant($"Preparation {preparationId:N} identity mismatch."));
-        }
-
-        _preparationCache.Set(itemPath, preparation);
-        return preparation;
-    }
-
-    private static async Task<T> ReadJsonAsync<T>(string path, JsonTypeInfo<T> typeInfo, string emptyMessage,
-        CancellationToken cancellationToken)
-        where T : class
-    {
-        ProjectStoragePaths.RequireOrdinaryFile(path);
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        await using var lifetime = stream.ConfigureAwait(false);
-        return await JsonSerializer.DeserializeAsync(stream, typeInfo, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidDataException(emptyMessage);
+        var path = ProjectStoragePaths.TaskItemFile(checkout, taskId);
+        return File.Exists(path) ? path : ProjectStoragePaths.TaskArchiveItemFile(checkout, taskId);
     }
 
     private async Task WriteShardedAsync(string checkout, TaskProjectData? previous, TaskProjectData next,
@@ -560,61 +447,27 @@ public sealed partial class FileTaskRepository : ITaskRepository
             var alternatePath = task.IsArchived
                 ? ProjectStoragePaths.TaskItemFile(checkout, task.Id)
                 : ProjectStoragePaths.TaskArchiveItemFile(checkout, task.Id);
-            var unchanged = previousTasks.TryGetValue(task.Id, out var prior)
-                && ReferenceEquals(prior, task)
-                && File.Exists(itemPath);
-            if (!unchanged)
-            {
-                var nextBytes = JsonSerializer.SerializeToUtf8Bytes(task, TaskProjectJsonContext.Default.PreparedTask);
-                if (prior is null
-                    || !File.Exists(itemPath)
-                    || !JsonSerializer.SerializeToUtf8Bytes(prior, TaskProjectJsonContext.Default.PreparedTask)
-                        .AsSpan().SequenceEqual(nextBytes))
-                {
-                    await ProjectStoragePaths.WriteAtomicAsync(itemPath, nextBytes, true, cancellationToken).ConfigureAwait(false);
-                    _taskCache.Set(itemPath, task);
-                }
-            }
+            await _tasks.WriteIfChangedAsync(itemPath, previousTasks.GetValueOrDefault(task.Id), task, cancellationToken)
+                .ConfigureAwait(false);
 
             if (File.Exists(alternatePath))
             {
                 ProjectStoragePaths.RequireOrdinaryFile(alternatePath);
                 File.Delete(alternatePath);
-                _taskCache.Invalidate(alternatePath);
+                _tasks.Invalidate(alternatePath);
             }
         }
 
-        var previousPreparations = previous?.Preparations.ToDictionary(item => item.Id) ?? [];
-        foreach (var preparation in next.Preparations)
-        {
-            var prepPath = ProjectStoragePaths.TaskPreparationFile(checkout, preparation.Id);
-            if (previousPreparations.TryGetValue(preparation.Id, out var prior)
-                && ReferenceEquals(prior, preparation)
-                && File.Exists(prepPath))
-            {
-                continue;
-            }
-
-            var nextBytes = JsonSerializer.SerializeToUtf8Bytes(preparation, TaskProjectJsonContext.Default.TaskPreparation);
-            if (prior is null
-                || !File.Exists(prepPath)
-                || !JsonSerializer.SerializeToUtf8Bytes(prior, TaskProjectJsonContext.Default.TaskPreparation)
-                    .AsSpan().SequenceEqual(nextBytes))
-            {
-                await ProjectStoragePaths.WriteAtomicAsync(prepPath, nextBytes, true, cancellationToken).ConfigureAwait(false);
-                _preparationCache.Set(prepPath, preparation);
-            }
-        }
+        await _preparations.WriteChangesAsync(checkout, previous?.Preparations, next.Preparations, cancellationToken)
+            .ConfigureAwait(false);
 
         var index = new TaskIndexDocument(TaskIndexDocument.CURRENT_SCHEMA_VERSION, next.WorkspaceId, next.Project, next.Revision,
             next.TaskHighWater, next.Tasks.Select(item => item.Id).ToArray(),
             next.Preparations.Select(item => item.Id).ToArray(),
             next.Inventories, next.IssueSnapshots, next.RevisionReceipts);
         var indexPath = ProjectStoragePaths.TaskIndexFile(checkout);
-        await ProjectStoragePaths.WriteAtomicAsync(indexPath, (stream, token) =>
-            JsonSerializer.SerializeAsync(stream, index, TaskProjectJsonContext.Default.TaskIndexDocument, token),
-            true, cancellationToken).ConfigureAwait(false);
-        _indexCache.Set(indexPath, index);
+        await ProjectStoreFiles.WriteIndexAsync(indexPath, index, TaskProjectJsonContext.Default.TaskIndexDocument,
+            _indexCache, cancellationToken).ConfigureAwait(false);
     }
 
     private sealed class TaskUnitOfWork(FileTaskRepository owner, Stream claim, TaskProjectData data,
@@ -647,8 +500,8 @@ public sealed partial class FileTaskRepository : ITaskRepository
 
             var replacement = data with { Revision = data.Revision + 1, };
             var directory = ProjectStoragePaths.SubdirectoryFor(checkout, "tasks");
-            var commitLock = await AcquireExclusiveLockAsync(ProjectStoragePaths.CommitLockFile(directory), retryDelay, cancellationToken)
-                .ConfigureAwait(false);
+            var commitLock = await ProjectStoreFiles.AcquireExclusiveAsync(ProjectStoragePaths.CommitLockFile(directory),
+                retryDelay, cancellationToken).ConfigureAwait(false);
             await using (commitLock.ConfigureAwait(false))
             {
                 var current = await owner.ReadShardedCoreAsync(checkout, Data.WorkspaceId, Data.Project, cancellationToken)

@@ -12,6 +12,7 @@ using DevAgents.Application.Issues;
 using DevAgents.Application.Tasks;
 using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 
 namespace DevAgents.Tests.TaskProjectStoreTests;
 
@@ -254,6 +255,69 @@ internal sealed class ShardedRepositoryTests
         File.Move(archivePath2, Path.Combine(tasksDir, "items", $"task-{task2.Id}.json"));
         var restored = await repository.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(restored.Tasks.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task MissingAndMismatchedShardsFailWithoutPoisoningSubsequentReadsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var repository = new FileManagedIssueRepository();
+        var work = await repository.BeginUnitOfWorkAsync(stateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (work.ConfigureAwait(false))
+        {
+            var data = work.Data.ObserveIssues([Source(project, 501, 1, "First"), Source(project, 502, 2, "Second"),]);
+            await work.CommitAsync(data, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var first = ProjectStoragePaths.IssueItemFile(fixture.Checkout, 1);
+        var second = ProjectStoragePaths.IssueItemFile(fixture.Checkout, 2);
+        var original = await File.ReadAllBytesAsync(first, CancellationToken.None).ConfigureAwait(false);
+        File.Delete(first);
+        await Assert.That(() => repository.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
+        File.Copy(second, first);
+        await Assert.That(() => repository.FindIssueAsync(stateId, project, fixture.Checkout, 1, CancellationToken.None))
+            .Throws<InvalidDataException>();
+        await Assert.That(() => repository.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None))
+            .Throws<InvalidDataException>();
+        await File.WriteAllBytesAsync(first, original, CancellationToken.None).ConfigureAwait(false);
+        var restored = await repository.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(restored.Issues.Select(issue => issue.Id).SequenceEqual([1, 2,])).IsTrue();
+    }
+
+    [Test]
+    public async Task SharedCommitReadersDoNotCreateLocksAndCanCancelBehindAWriterAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var path = ProjectStoragePaths.CommitLockFile(fixture.Checkout);
+        var retry = TimeSpan.FromMilliseconds(10);
+        var missing = await ProjectStoreFiles.AcquireSharedCommitAsync(fixture.Checkout, retry, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (missing.ConfigureAwait(false))
+        {
+            await Assert.That(File.Exists(path)).IsFalse();
+        }
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var writer = await ProjectStoreFiles.AcquireExclusiveAsync(path, retry, cancellation.Token).ConfigureAwait(false);
+        await using (writer.ConfigureAwait(false))
+        {
+            var pending = ProjectStoreFiles.AcquireSharedCommitAsync(fixture.Checkout, retry, cancellation.Token);
+            await Assert.That(pending.IsCompleted).IsFalse();
+            await cancellation.CancelAsync().ConfigureAwait(false);
+            await Assert.That(() => pending).Throws<OperationCanceledException>();
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var first = await ProjectStoreFiles.AcquireSharedCommitAsync(fixture.Checkout, retry, timeout.Token).ConfigureAwait(false);
+        await using var firstLifetime = first.ConfigureAwait(false);
+        var second = await ProjectStoreFiles.AcquireSharedCommitAsync(fixture.Checkout, retry, timeout.Token).ConfigureAwait(false);
+        await using var secondLifetime = second.ConfigureAwait(false);
+        await Assert.That(first).IsTypeOf<FileStream>();
+        await Assert.That(second).IsTypeOf<FileStream>();
     }
 
     private static ObservedIssue Source(RepositoryIdentity project, long id, int number, string title)
