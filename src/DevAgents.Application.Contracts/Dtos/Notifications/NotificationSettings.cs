@@ -23,6 +23,7 @@ public sealed record NotificationSettings(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyDictionary<Guid, NotificationProjectOverrideMode>? ProjectOverrides = null)
 {
+    [JsonIgnore]
     public EmailNotificationSettings EffectiveEmail
     {
         get
@@ -31,6 +32,7 @@ public sealed record NotificationSettings(
         }
     }
 
+    [JsonIgnore]
     public NotificationQuietHoursSettings EffectiveQuietHours
     {
         get
@@ -39,6 +41,7 @@ public sealed record NotificationSettings(
         }
     }
 
+    [JsonIgnore]
     public NotificationDigestSettings EffectiveDigest
     {
         get

@@ -786,6 +786,10 @@ internal static class DesktopLocalizationResources
             ["Loc.Notifications.AdvancedSettings"] = Localization.Notifications.AdvancedSettings,
             ["Loc.Notifications.UsernameOptionalPlaceholder"] = Localization.Notifications.UsernameOptionalPlaceholder,
             ["Loc.Notifications.HelpLink"] = Localization.Notifications.HelpLink,
+            ["Loc.Notifications.EditAccount"] = Localization.Notifications.EditAccount,
+            ["Loc.Notifications.RemoveAccount"] = Localization.Notifications.RemoveAccount,
+            ["Loc.Notifications.ToggleRevealSecret"] = Localization.Notifications.ToggleRevealSecret,
+            ["Loc.Notifications.CancelEdit"] = Localization.Notifications.CancelEdit,
         };
     }
 }

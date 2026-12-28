@@ -73,7 +73,9 @@ internal sealed class DesktopNotificationsTests
                     settings.SelectNotifications();
                     Dispatcher.UIThread.RunJobs();
 
-                    await Assert.That(model.EmailSecretPlaceholder).DoesNotContain("vault");
+                    await Assert.That(model.EmailSecretPlaceholder).DoesNotContain("keep saved");
+                    await Assert.That(model.ShowEmailEditorForm).IsTrue();
+                    await Assert.That(model.ShowSavedEmailRow).IsFalse();
 
                     // Typing a QQ address auto-detects QQMail preset, keeps advanced collapsed, and provides help URL.
                     model.EmailFromAddress = "me@qq.com";
@@ -102,16 +104,45 @@ internal sealed class DesktopNotificationsTests
                     var saveButton = settings.FindControl<Button>("SaveNotificationsButton")!;
                     await Assert.That(saveButton.Classes.Contains("primary")).IsTrue();
 
-                    model.NotificationsEnabled = true;
-                    model.EmailNotificationsEnabled = true;
+                    // Regression: sending a test email before saving MUST NOT wipe unsaved form inputs.
                     model.EmailFromAddress = "me@qq.com";
                     model.EmailSecretInput = "qq-auth-code";
+                    await model.SendTestEmailCommand.ExecuteAsync(null).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(fakeChannel.SentCount).IsEqualTo(1);
+                    await Assert.That(model.EmailFromAddress).IsEqualTo("me@qq.com");
+                    await Assert.That(model.EmailSecretInput).IsEqualTo("qq-auth-code");
+                    await Assert.That(model.NotificationError).IsNull();
+                    await Assert.That(model.NotificationStatus).IsNotNull();
+
+                    // Toggling a rule while editing must auto-save without wiping the unsaved email draft.
+                    model.NotifyInformational = true;
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.EmailFromAddress).IsEqualTo("me@qq.com");
+
+                    // Save persists the account and switches to the compact AccountStatusRow view.
                     await model.SaveNotificationSettingsCommand.ExecuteAsync(null).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
 
                     await Assert.That(notifications.State.Settings.Enabled).IsTrue();
+                    await Assert.That(notifications.State.Settings.EffectiveEmail.Enabled).IsTrue();
+                    await Assert.That(notifications.State.Settings.EffectiveEmail.FromAddress).IsEqualTo("me@qq.com");
                     await Assert.That(notifications.State.HasStoredCredential).IsTrue();
-                    await Assert.That(model.EmailSecretPlaceholder).Contains("vault");
+                    await Assert.That(model.ShowSavedEmailRow).IsTrue();
+                    await Assert.That(model.SavedEmailAddressDisplay).IsEqualTo("me@qq.com");
+                    await Assert.That(model.IsEmailAccountConnected).IsTrue();
+
+                    // Edit mode supports password reveal toggle and cancel.
+                    model.BeginEditEmailAccountCommand.Execute(null);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.ShowEmailEditorForm).IsTrue();
+                    await Assert.That(model.EmailSecretPlaceholder).Contains("keep saved");
+                    await Assert.That(model.EmailSecretPasswordChar).IsEqualTo('•');
+                    model.ToggleRevealEmailSecretCommand.Execute(null);
+                    await Assert.That(model.EmailSecretPasswordChar).IsEqualTo('\0');
+                    model.CancelEditEmailAccountCommand.Execute(null);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.ShowSavedEmailRow).IsTrue();
 
                     var projectId = Guid.NewGuid();
                     await notifications.SetProjectOverrideAsync(
@@ -121,9 +152,11 @@ internal sealed class DesktopNotificationsTests
                     await Assert.That(notifications.State.Settings.ProjectOverrides![projectId])
                         .IsEqualTo(NotificationProjectOverrideMode.Muted);
 
-                    await model.SendTestEmailCommand.ExecuteAsync(null).ConfigureAwait(true);
+                    // Remove clears account and returns to empty setup form.
+                    await model.RemoveEmailAccountCommand.ExecuteAsync(null).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
-                    await Assert.That(fakeChannel.SentCount).IsEqualTo(1);
+                    await Assert.That(model.HasConfiguredEmailAccount).IsFalse();
+                    await Assert.That(model.ShowEmailEditorForm).IsTrue();
                 }
                 finally
                 {

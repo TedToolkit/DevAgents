@@ -1316,14 +1316,19 @@
     "HelpHintResend": "在 Resend 控制台创建 API Key，并使用已验证域名邮箱（测试可用 onboarding@resend.dev）。",
     "HelpHintCustomSmtp": "请在下方高级设置中填写自定义 SMTP 服务器主机、端口、加密方式和凭据。",
     "SecretAuthCode": "邮箱授权码",
-    "PlaceholderAppPassword": "在此粘贴应用专用密码",
-    "PlaceholderAuthCode": "在此粘贴 16 位授权码",
+    "PlaceholderAppPassword": "粘贴应用专用密码",
+    "PlaceholderAuthCode": "粘贴 16 位授权码",
     "PlaceholderCustomSmtp": "输入 SMTP 密码",
-    "PlaceholderResend": "在此粘贴 Resend API Key",
-    "PlaceholderStored": "已存入系统凭据库，留空保持不变",
+    "PlaceholderResend": "粘贴 Resend API Key",
+    "PlaceholderStored": "留空保持已保存密码",
     "DetectEmptyHint": "自动识别 Gmail、Outlook、QQ、163 和 iCloud 邮箱。",
-    "DetectCustomHint": "自定义 SMTP — 请在下方高级设置中填写服务器信息。",
+    "DetectCustomHint": "自定义 SMTP — 请在高级设置中配置服务器。",
     "DetectResendHint": "正在使用 Resend HTTP API",
-    "DetectedFormat": "已识别 {{provider}} · {{server}}"
+    "DetectedFormat": "已识别 {{provider}} · {{server}}",
+    "EditAccount": "编辑邮箱账号",
+    "RemoveAccount": "移除邮箱账号",
+    "ToggleRevealSecret": "显示或隐藏密码",
+    "CancelEdit": "取消",
+    "EmailRemoved": "已移除邮箱账号。"
   }
 }

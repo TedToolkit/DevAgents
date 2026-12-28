@@ -1316,14 +1316,19 @@
     "HelpHintResend": "Create a free API key in the Resend dashboard and use a verified sender address (or onboarding@resend.dev for testing).",
     "HelpHintCustomSmtp": "Configure your custom SMTP server host, port, TLS mode, and credentials below.",
     "SecretAuthCode": "Authorization code",
-    "PlaceholderAppPassword": "Paste your App Password",
-    "PlaceholderAuthCode": "Paste your 16-char authorization code",
+    "PlaceholderAppPassword": "Paste App Password",
+    "PlaceholderAuthCode": "Paste 16-char auth code",
     "PlaceholderCustomSmtp": "Enter SMTP password",
-    "PlaceholderResend": "Paste your Resend API key",
-    "PlaceholderStored": "Saved in vault — leave blank to keep",
+    "PlaceholderResend": "Paste Resend API key",
+    "PlaceholderStored": "Leave blank to keep saved",
     "DetectEmptyHint": "Auto-detects Gmail, Outlook, QQ, 163, and iCloud.",
-    "DetectCustomHint": "Custom SMTP — configure server details in Advanced settings.",
+    "DetectCustomHint": "Custom SMTP — configure server in Advanced.",
     "DetectResendHint": "Using Resend HTTP API",
-    "DetectedFormat": "Detected {{provider}} · {{server}}"
+    "DetectedFormat": "Detected {{provider}} · {{server}}",
+    "EditAccount": "Edit email account",
+    "RemoveAccount": "Remove email account",
+    "ToggleRevealSecret": "Show or hide password",
+    "CancelEdit": "Cancel",
+    "EmailRemoved": "Email account removed."
   }
 }

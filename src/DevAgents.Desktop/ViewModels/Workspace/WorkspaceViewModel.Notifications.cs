@@ -20,6 +20,10 @@ internal sealed partial class WorkspaceViewModel
 {
     private bool _applyingNotificationState;
 
+    private NotificationSettings? _lastAppliedNotificationSettings;
+
+    private Task _notificationRuleSave = Task.CompletedTask;
+
     [ObservableProperty]
     public partial bool NotificationsEnabled { get; set; }
 
@@ -35,6 +39,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(EmailPresetServerSummary))]
     [NotifyPropertyChangedFor(nameof(ShowEmailPresetServerSummary))]
     [NotifyPropertyChangedFor(nameof(EmailDetectionSummary))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailDetectionSummary))]
     [NotifyPropertyChangedFor(nameof(ShowRecipientOnMainCard))]
     [NotifyPropertyChangedFor(nameof(ShowRecipientInAdvanced))]
     [NotifyPropertyChangedFor(nameof(EmailSecretLabel))]
@@ -65,6 +70,7 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmailDetectionSummary))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailDetectionSummary))]
     public partial string EmailFromAddress { get; set; } = "";
 
     [ObservableProperty]
@@ -85,8 +91,34 @@ internal sealed partial class WorkspaceViewModel
     public partial string EmailSecretInput { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmailSecretPasswordChar))]
+    public partial bool RevealEmailSecret { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmailSecretPlaceholder))]
     public partial bool HasStoredEmailSecret { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSavedEmailRow))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailEditorForm))]
+    [NotifyPropertyChangedFor(nameof(ShowCancelEmailEdit))]
+    [NotifyPropertyChangedFor(nameof(EmailSecretPlaceholder))]
+    public partial bool HasConfiguredEmailAccount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSavedEmailRow))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailEditorForm))]
+    [NotifyPropertyChangedFor(nameof(ShowCancelEmailEdit))]
+    public partial bool IsEditingEmailAccount { get; set; }
+
+    [ObservableProperty]
+    public partial string SavedEmailAddressDisplay { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string SavedEmailSummaryDisplay { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool IsEmailAccountConnected { get; set; }
 
     [ObservableProperty]
     public partial string EmailResendEndpoint { get; set; } = "https://api.resend.com/emails";
@@ -157,8 +189,10 @@ internal sealed partial class WorkspaceViewModel
     public partial bool IsNotificationBusy { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNotificationFeedback))]
-    public partial string? NotificationFeedback { get; set; }
+    public partial string? NotificationStatus { get; set; }
+
+    [ObservableProperty]
+    public partial string? NotificationError { get; set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<string> NotificationPrivacyOptions { get; set; } = BuildPrivacyOptions();
@@ -174,6 +208,38 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     public partial IReadOnlyList<string> DigestWeeklyDayOptions { get; set; } = BuildWeeklyDayOptions();
+
+    public bool ShowSavedEmailRow
+    {
+        get
+        {
+            return HasConfiguredEmailAccount && !IsEditingEmailAccount;
+        }
+    }
+
+    public bool ShowEmailEditorForm
+    {
+        get
+        {
+            return !HasConfiguredEmailAccount || IsEditingEmailAccount;
+        }
+    }
+
+    public bool ShowCancelEmailEdit
+    {
+        get
+        {
+            return HasConfiguredEmailAccount && IsEditingEmailAccount;
+        }
+    }
+
+    public char EmailSecretPasswordChar
+    {
+        get
+        {
+            return RevealEmailSecret ? '\0' : '•';
+        }
+    }
 
     public bool IsSmtpPresetSelected
     {
@@ -222,6 +288,15 @@ internal sealed partial class WorkspaceViewModel
             return IsSmtpPresetSelected
                 && EmailProviderPresetIndex != (int)EmailProviderPreset.CustomSmtp
                 && !string.IsNullOrWhiteSpace(EmailSmtpHost);
+        }
+    }
+
+    public bool ShowEmailDetectionSummary
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(EmailFromAddress)
+                || EmailProviderPresetIndex is (int)EmailProviderPreset.CustomSmtp or (int)EmailProviderPreset.ResendApi;
         }
     }
 
@@ -285,7 +360,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            if (HasStoredEmailSecret)
+            if (HasStoredEmailSecret && HasConfiguredEmailAccount)
             {
                 return Localization.Notifications.PlaceholderStored;
             }
@@ -359,17 +434,114 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool HasNotificationFeedback
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(NotificationFeedback);
-        }
-    }
-
     internal void SetWindowFocused(bool isFocused)
     {
         _notifications?.SetWindowFocused(isFocused);
+    }
+
+    partial void OnNotificationsEnabledChanged(bool value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnNotificationPrivacyLevelIndexChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnNotifyActionRequiredChanged(bool value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnNotifyTaskFailedChanged(bool value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnNotifyTaskCompletedChanged(bool value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnNotifyOperationalBlockerChanged(bool value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnNotifyInformationalChanged(bool value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnSuppressNotificationsWhenFocusedChanged(bool value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnNotificationGracePeriodSecondsChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnNotificationCoalesceWindowSecondsChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnQuietHoursEnabledChanged(bool value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnQuietHoursStartHourChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnQuietHoursStartMinuteChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnQuietHoursEndHourChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnQuietHoursEndMinuteChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnQuietHoursRollIntoDigestChanged(bool value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnDigestFrequencyIndexChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnDigestWeeklyDayIndexChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnDigestLocalHourChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnDigestLocalMinuteChanged(int value)
+    {
+        QueueRuleSettingsSave();
+    }
+
+    partial void OnDigestSkipWhenEmptyChanged(bool value)
+    {
+        QueueRuleSettingsSave();
     }
 
     partial void OnEmailFromAddressChanged(string value)
@@ -439,6 +611,37 @@ internal sealed partial class WorkspaceViewModel
         IsEmailAdvancedExpanded = !IsEmailAdvancedExpanded;
     }
 
+    [RelayCommand]
+    private void ToggleRevealEmailSecret()
+    {
+        RevealEmailSecret = !RevealEmailSecret;
+    }
+
+    [RelayCommand]
+    private void BeginEditEmailAccount()
+    {
+        EmailSecretInput = "";
+        RevealEmailSecret = false;
+        IsEditingEmailAccount = true;
+        NotificationError = null;
+        NotificationStatus = null;
+    }
+
+    [RelayCommand]
+    private void CancelEditEmailAccount()
+    {
+        if (_notifications is not null)
+        {
+            ApplyNotificationState(_notifications.State);
+        }
+
+        EmailSecretInput = "";
+        RevealEmailSecret = false;
+        IsEditingEmailAccount = false;
+        NotificationError = null;
+        NotificationStatus = null;
+    }
+
     private void InitializeNotifications()
     {
         RefreshNotificationLocalization();
@@ -459,6 +662,19 @@ internal sealed partial class WorkspaceViewModel
                 return;
             }
 
+            if (Equals(args.State.Settings, _lastAppliedNotificationSettings))
+            {
+                ApplyNotificationDeliveryStatus(args.State);
+                return;
+            }
+
+            if (IsEditingEmailAccount || !HasConfiguredEmailAccount)
+            {
+                _lastAppliedNotificationSettings = args.State.Settings;
+                ApplyNotificationDeliveryStatus(args.State);
+                return;
+            }
+
             ApplyNotificationState(args.State);
         });
     }
@@ -468,6 +684,7 @@ internal sealed partial class WorkspaceViewModel
         _applyingNotificationState = true;
         try
         {
+            _lastAppliedNotificationSettings = state.Settings;
             var settings = state.Settings;
             var email = settings.EffectiveEmail;
             var quiet = settings.EffectiveQuietHours;
@@ -485,7 +702,6 @@ internal sealed partial class WorkspaceViewModel
             EmailFromDisplayName = email.FromDisplayName;
             EmailSendToSelf = email.SendToSelf;
             EmailToAddress = email.ToAddress;
-            HasStoredEmailSecret = state.HasStoredCredential;
             EmailResendEndpoint = email.ResendApiEndpoint;
             IsEmailAdvancedExpanded = email.Preset == EmailProviderPreset.CustomSmtp;
 
@@ -511,16 +727,8 @@ internal sealed partial class WorkspaceViewModel
             DigestLocalHour = digest.LocalHour;
             DigestLocalMinute = digest.LocalMinute;
             DigestSkipWhenEmpty = digest.SkipWhenEmpty;
-            DigestLastSentSummary = FormatLastDigestSent(digest.LastSentAtUtc);
 
-            if (!string.IsNullOrWhiteSpace(state.Error))
-            {
-                NotificationFeedback = state.Error;
-            }
-            else if (state.LastEmailDelivery is { Succeeded: false, LastError: { Length: > 0, } deliveryError, })
-            {
-                NotificationFeedback = deliveryError;
-            }
+            ApplyNotificationDeliveryStatus(state);
         }
         finally
         {
@@ -528,7 +736,73 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    private NotificationSettings BuildDraftNotificationSettings()
+    private void ApplyNotificationDeliveryStatus(NotificationSettingsState state)
+    {
+        var email = state.Settings.EffectiveEmail;
+        HasStoredEmailSecret = state.HasStoredCredential;
+        HasConfiguredEmailAccount = !string.IsNullOrWhiteSpace(email.EffectiveFromAddress);
+        SavedEmailAddressDisplay = email.EffectiveFromAddress;
+        SavedEmailSummaryDisplay = BuildSavedEmailSummary(email);
+        IsEmailAccountConnected = HasConfiguredEmailAccount
+            && (email.SecurityMode == EmailSmtpSecurityMode.None || state.HasStoredCredential)
+            && state.LastEmailDelivery?.Succeeded != false;
+        DigestLastSentSummary = FormatLastDigestSent(state.Settings.EffectiveDigest.LastSentAtUtc);
+
+        if (!string.IsNullOrWhiteSpace(state.Error))
+        {
+            NotificationError = state.Error;
+        }
+        else if (state.LastEmailDelivery is { Succeeded: false, LastError: { Length: > 0, } deliveryError, })
+        {
+            NotificationError = deliveryError;
+        }
+    }
+
+    private string BuildSavedEmailSummary(EmailNotificationSettings email)
+    {
+        var presetIndex = (int)email.Preset;
+        var presetOptions = EmailProviderPresetOptions;
+        var presetLabel = presetIndex >= 0 && presetIndex < presetOptions.Count
+            ? presetOptions[presetIndex]
+            : email.Preset.ToString();
+        var baseSummary = email.Preset == EmailProviderPreset.ResendApi
+            ? presetLabel
+            : $"{presetLabel} · {email.SmtpHost}:{email.SmtpPort}";
+        if (!email.SendToSelf
+            && !string.IsNullOrWhiteSpace(email.EffectiveToAddress)
+            && !string.Equals(email.EffectiveToAddress, email.EffectiveFromAddress, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{baseSummary} → {email.EffectiveToAddress}";
+        }
+
+        return baseSummary;
+    }
+
+    private NotificationSettings BuildDraftNotificationSettings(bool? enableEmailOverride = null, bool? enableGlobalOverride = null)
+    {
+        var existing = _notifications?.State.Settings;
+        var sendToSelf = IsResendPresetSelected ? string.IsNullOrWhiteSpace(EmailToAddress) : EmailSendToSelf;
+        var email = new EmailNotificationSettings(
+            enableEmailOverride ?? EmailNotificationsEnabled,
+            (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi),
+            EmailSmtpHost,
+            EmailSmtpPort,
+            (EmailSmtpSecurityMode)Math.Clamp(EmailSecurityModeIndex, 0, (int)EmailSmtpSecurityMode.None),
+            EmailUsername,
+            EmailFromAddress,
+            EmailFromDisplayName,
+            sendToSelf,
+            EmailToAddress,
+            existing?.EffectiveEmail.CredentialId,
+            EmailResendEndpoint);
+
+        return BuildRuleSettings(existing, email, enableGlobalOverride);
+    }
+
+    private NotificationSettings BuildRuleSettings(
+        NotificationSettings? existing,
+        EmailNotificationSettings email,
+        bool? enableGlobalOverride = null)
     {
         var categories = NotificationEventCategory.None;
         if (NotifyActionRequired)
@@ -556,21 +830,6 @@ internal sealed partial class WorkspaceViewModel
             categories |= NotificationEventCategory.Informational;
         }
 
-        var existing = _notifications?.State.Settings;
-        var sendToSelf = IsResendPresetSelected ? string.IsNullOrWhiteSpace(EmailToAddress) : EmailSendToSelf;
-        var email = new EmailNotificationSettings(
-            EmailNotificationsEnabled,
-            (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi),
-            EmailSmtpHost,
-            EmailSmtpPort,
-            (EmailSmtpSecurityMode)Math.Clamp(EmailSecurityModeIndex, 0, (int)EmailSmtpSecurityMode.None),
-            EmailUsername,
-            EmailFromAddress,
-            EmailFromDisplayName,
-            sendToSelf,
-            EmailToAddress,
-            existing?.EffectiveEmail.CredentialId,
-            EmailResendEndpoint);
         var quiet = new NotificationQuietHoursSettings(
             QuietHoursEnabled,
             QuietHoursStartHour,
@@ -587,7 +846,7 @@ internal sealed partial class WorkspaceViewModel
             existing?.EffectiveDigest.LastSentAtUtc);
 
         return new(
-            NotificationsEnabled,
+            enableGlobalOverride ?? NotificationsEnabled,
             categories,
             (NotificationPrivacyLevel)Math.Clamp(NotificationPrivacyLevelIndex, 0, (int)NotificationPrivacyLevel.Minimal),
             SuppressNotificationsWhenFocused,
@@ -599,6 +858,36 @@ internal sealed partial class WorkspaceViewModel
             existing?.ProjectOverrides);
     }
 
+    private void QueueRuleSettingsSave()
+    {
+        if (_applyingNotificationState || _notifications is null)
+        {
+            return;
+        }
+
+        var current = _notifications.State.Settings;
+        var updated = BuildRuleSettings(current, current.EffectiveEmail);
+        _lastAppliedNotificationSettings = updated;
+        _notificationRuleSave = SaveRuleSettingsAfterAsync(_notificationRuleSave, updated);
+    }
+
+    private async Task SaveRuleSettingsAfterAsync(Task previous, NotificationSettings updated)
+    {
+        await previous.ConfigureAwait(true);
+        if (_notifications is null || _stopping)
+        {
+            return;
+        }
+
+        var state = await _notifications.UpdateSettingsAsync(updated).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(state.Error))
+        {
+            return;
+        }
+
+        NotificationError = state.Error;
+    }
+
     [RelayCommand]
     private async Task SaveNotificationSettingsAsync()
     {
@@ -608,16 +897,68 @@ internal sealed partial class WorkspaceViewModel
         }
 
         IsNotificationBusy = true;
+        NotificationError = null;
+        NotificationStatus = null;
         try
         {
-            var draft = BuildDraftNotificationSettings();
+            var hasEmail = !string.IsNullOrWhiteSpace(EmailFromAddress);
+            var enableEmail = hasEmail;
+            var enableGlobal = (!HasConfiguredEmailAccount && hasEmail) || NotificationsEnabled;
+            var draft = BuildDraftNotificationSettings(enableEmailOverride: enableEmail, enableGlobalOverride: enableGlobal);
             var secret = string.IsNullOrEmpty(EmailSecretInput) ? null : EmailSecretInput;
             var state = await _notifications.UpdateSettingsAsync(draft, secret, clearSecret: false).ConfigureAwait(true);
             EmailSecretInput = "";
+            RevealEmailSecret = false;
             ApplyNotificationState(state);
             if (string.IsNullOrWhiteSpace(state.Error))
             {
-                NotificationFeedback = "Notification settings saved.";
+                IsEditingEmailAccount = false;
+                NotificationStatus = "Notification settings saved.";
+            }
+            else
+            {
+                NotificationError = state.Error;
+            }
+        }
+        finally
+        {
+            IsNotificationBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveEmailAccountAsync()
+    {
+        if (_notifications is null || IsNotificationBusy)
+        {
+            return;
+        }
+
+        IsNotificationBusy = true;
+        NotificationError = null;
+        NotificationStatus = null;
+        try
+        {
+            var existing = _notifications.State.Settings;
+            var clearedEmail = new EmailNotificationSettings(
+                Enabled: false,
+                Preset: EmailProviderPreset.Gmail,
+                SmtpHost: "smtp.gmail.com",
+                SmtpPort: 587,
+                SecurityMode: EmailSmtpSecurityMode.StartTls);
+            var updated = existing with { Email = clearedEmail, };
+            var state = await _notifications.UpdateSettingsAsync(updated, null, clearSecret: true).ConfigureAwait(true);
+            EmailSecretInput = "";
+            RevealEmailSecret = false;
+            IsEditingEmailAccount = false;
+            ApplyNotificationState(state);
+            if (string.IsNullOrWhiteSpace(state.Error))
+            {
+                NotificationStatus = Localization.Notifications.EmailRemoved;
+            }
+            else
+            {
+                NotificationError = state.Error;
             }
         }
         finally
@@ -635,13 +976,16 @@ internal sealed partial class WorkspaceViewModel
         }
 
         IsNotificationBusy = true;
+        NotificationError = null;
+        NotificationStatus = null;
         try
         {
             var draft = BuildDraftNotificationSettings();
             var state = await _notifications.UpdateSettingsAsync(draft, null, clearSecret: true).ConfigureAwait(true);
             EmailSecretInput = "";
+            RevealEmailSecret = false;
             ApplyNotificationState(state);
-            NotificationFeedback = "Stored email credential cleared.";
+            NotificationStatus = "Stored email credential cleared.";
         }
         finally
         {
@@ -658,12 +1002,32 @@ internal sealed partial class WorkspaceViewModel
         }
 
         IsNotificationBusy = true;
+        NotificationError = null;
+        NotificationStatus = null;
         try
         {
-            var draft = BuildDraftNotificationSettings();
-            var secret = string.IsNullOrEmpty(EmailSecretInput) ? null : EmailSecretInput;
-            var result = await _notifications.SendTestEmailAsync(draft, secret).ConfigureAwait(true);
-            NotificationFeedback = result.Message;
+            NotificationTestResult result;
+            if (ShowSavedEmailRow)
+            {
+                result = await _notifications.SendTestEmailAsync().ConfigureAwait(true);
+            }
+            else
+            {
+                var draft = BuildDraftNotificationSettings(enableEmailOverride: true);
+                var secret = string.IsNullOrEmpty(EmailSecretInput) ? null : EmailSecretInput;
+                result = await _notifications.SendTestEmailAsync(draft, secret).ConfigureAwait(true);
+            }
+
+            if (result.Succeeded)
+            {
+                NotificationError = null;
+                NotificationStatus = result.Message;
+            }
+            else
+            {
+                NotificationStatus = null;
+                NotificationError = result.Message;
+            }
         }
         finally
         {
@@ -680,10 +1044,21 @@ internal sealed partial class WorkspaceViewModel
         }
 
         IsNotificationBusy = true;
+        NotificationError = null;
+        NotificationStatus = null;
         try
         {
             var result = await _notifications.SendDigestNowAsync().ConfigureAwait(true);
-            NotificationFeedback = result.Message;
+            if (result.Succeeded)
+            {
+                NotificationError = null;
+                NotificationStatus = result.Message;
+            }
+            else
+            {
+                NotificationStatus = null;
+                NotificationError = result.Message;
+            }
         }
         finally
         {
@@ -698,7 +1073,15 @@ internal sealed partial class WorkspaceViewModel
         EmailSecurityModeOptions = BuildSecurityOptions();
         DigestFrequencyOptions = BuildDigestFrequencyOptions();
         DigestWeeklyDayOptions = BuildWeeklyDayOptions();
-        DigestLastSentSummary = FormatLastDigestSent(_notifications?.State.Settings.EffectiveDigest.LastSentAtUtc);
+        if (_notifications is not null)
+        {
+            ApplyNotificationDeliveryStatus(_notifications.State);
+        }
+        else
+        {
+            DigestLastSentSummary = FormatLastDigestSent(null);
+        }
+
         OnPropertyChanged(nameof(EmailPresetServerSummary));
         OnPropertyChanged(nameof(EmailDetectionSummary));
         OnPropertyChanged(nameof(EmailSecretLabel));

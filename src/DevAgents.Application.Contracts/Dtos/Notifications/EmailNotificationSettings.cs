@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
 /// <summary>Bring-Your-Own (BYO) email transport and addressing configuration.</summary>
@@ -22,6 +24,7 @@ public sealed record EmailNotificationSettings(
     Guid? CredentialId = null,
     string ResendApiEndpoint = "https://api.resend.com/emails")
 {
+    [JsonIgnore]
     public string EffectiveFromAddress
     {
         get
@@ -30,6 +33,7 @@ public sealed record EmailNotificationSettings(
         }
     }
 
+    [JsonIgnore]
     public string EffectiveToAddress
     {
         get
