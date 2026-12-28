@@ -48,7 +48,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
     private readonly ITaskWorktreeManager _worktrees;
 
-    private readonly ITaskVerificationRunner _verifier;
+    private readonly TaskWorkflowVerificationExecutor _verification;
 
     private readonly TimeProvider _time;
 
@@ -113,7 +113,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         _store = store;
         _agents = agents;
         _worktrees = worktrees;
-        _verifier = verifier;
         _time = time;
         _appearance = appearance;
         _logger = logger;
@@ -126,7 +125,16 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             _runtime.Changed += OnRuntimeChanged;
         }
 
-        _stateStore = new(store, time, agents, RaiseStateChanged);
+        _stateStore = new(store, time, agents, RaiseStateChanged, (handle, running) =>
+        {
+            if (!_active.TryGetValue((handle.ProjectStateId, handle.TaskId), out var execution))
+            {
+                return;
+            }
+
+            execution.Attempt = running ? handle : null;
+        });
+        _verification = new(verifier, _stateStore, RaiseStateChanged);
         _gatekeeper = new(
             workspace, worktrees, verifier, deliveryPublisher, _stateStore, time, logger,
             RaiseStateChanged, PublishActivityAsync, deliveryCheckPollInterval, deliveryMaxCiGateWait, artifactStore);
@@ -460,6 +468,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
     {
         TaskWorktreeHandle? activeWorktree = null;
         string? checkout = null;
+        int? definitionRevision = null;
         var cts = entry.Cancellation;
         try
         {
@@ -484,7 +493,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 var validation = await validateTask(root, projectStateId, project, taskId, token).ConfigureAwait(false);
                 if (!validation.IsComplete)
                 {
-                    RaiseWorkflowChanged(projectStateId, project, taskId, "Validation", validation.Summary);
                     return;
                 }
 
@@ -495,6 +503,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 }
             }
 
+            definitionRevision = task.Current.Revision;
             var targetRevision = string.IsNullOrWhiteSpace(task.Current.PlanningRevision)
                 || task.Current.PlanningRevision == "manual-draft"
                 ? task.Current.TargetBranch
@@ -617,7 +626,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         reviewRound++;
                         if (reviewRound > MAX_REVIEW_ROUNDS)
                         {
-                            await SettleNeedsInputAsync(
+                            await _stateStore.SettleNeedsInputAsync(
                                 projectStateId, project, checkout, taskId, workflow, reviewStage,
                                 "Review loop budget exhausted. Owner confirmation required.", token).ConfigureAwait(false);
                             return;
@@ -656,7 +665,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             replanRound++;
                             if (replanRound > MAX_REPLAN_ROUNDS)
                             {
-                                await SettleNeedsInputAsync(
+                                await _stateStore.SettleNeedsInputAsync(
                                     projectStateId, project, checkout, taskId, workflow, reviewStage,
                                     "Re-plan budget exhausted. Owner confirmation required.", token).ConfigureAwait(false);
                                 return;
@@ -703,7 +712,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                                         : null);
                                 if (fallbackStage is not null)
                                 {
-                                    await SettleNeedsInputAsync(
+                                    await _stateStore.SettleNeedsInputAsync(
                                         projectStateId, project, checkout, taskId, workflow, fallbackStage,
                                         budgetMsg, token).ConfigureAwait(false);
                                 }
@@ -747,7 +756,13 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            entry.InterruptionError = await SettleInterruptedAsync(projectStateId, project, checkout, taskId, activeWorktree)
+            entry.InterruptionError = await SettleInterruptedAsync(
+                projectStateId, project, checkout, taskId, activeWorktree, entry.Attempt)
+                .ConfigureAwait(false);
+        }
+        catch (WorkflowAttemptException ex) when (ex.OwnerCancelled && entry.Attempt is not null && checkout is not null)
+        {
+            await SettleAttemptAsync(entry.Attempt, checkout, TaskWorkflowAttemptState.Interrupted, ex.Message)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -758,7 +773,19 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 LogWorkflowExecutionFailed(_logger, exception, taskId, exception.Message);
             }
 
-            await SettleFailedAsync(projectStateId, project, checkout, taskId, exception.Message).ConfigureAwait(false);
+            if (exception is not WorkflowAttemptException && checkout is not null && definitionRevision is { } revision)
+            {
+                if (entry.Attempt is { } attempt)
+                {
+                    await SettleAttemptAsync(attempt, checkout, TaskWorkflowAttemptState.Failed, exception.Message)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    await _stateStore.RecordExecutionFailureAsync(projectStateId, project, checkout, taskId, revision,
+                        exception.Message).ConfigureAwait(false);
+                }
+            }
         }
         finally
         {
@@ -963,6 +990,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         public Task Completion { get; } = completion;
 
         public string? InterruptionError { get; set; }
+
+        public WorkflowAttemptHandle? Attempt { get; set; }
 
         public void Dispose()
         {

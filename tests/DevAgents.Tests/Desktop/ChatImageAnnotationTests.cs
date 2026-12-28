@@ -15,6 +15,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -247,7 +248,10 @@ internal sealed class ChatImageAnnotationTests
         window.FinishChatTransition();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
-        AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+
+        // Hit testing reads the committed scene, which can lag behind layout.
+        var compositor = ElementComposition.GetElementVisual(title)!.Compositor;
+        await compositor.RequestCommitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
         await Assert.That(window.ExtendClientAreaToDecorationsHint).IsTrue();
         await Assert.That(title.FontWeight).IsEqualTo(FontWeight.Bold);
         await Assert.That(RoleAtCenter(title)).IsEqualTo(WindowDecorationsElementRole.TitleBar);
