@@ -329,6 +329,7 @@ internal sealed class NativeIssueSyncTests
     {
         using var response = context.Response;
         var bytes = Encoding.UTF8.GetBytes(json);
+        response.KeepAlive = false;
         response.ContentType = "application/json";
         response.ContentLength64 = bytes.Length;
         await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
