@@ -138,6 +138,11 @@ internal sealed partial class MainWindow
             {
                 PopupCoordinator.CloseActive();
             }
+            else if (_regionEdit is not null)
+            {
+                ResetRegionDrag();
+                LayoutChatRegions();
+            }
             else if (ChatDrawingLayer.IsVisible || _selectedChatNote is not null)
             {
                 FinishChatAnnotation(sender, args);

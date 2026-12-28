@@ -11,6 +11,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -22,6 +23,8 @@ namespace DevAgents.Desktop.Views;
 internal sealed partial class MainWindow
 {
     private ChatImageAnnotation? _selectedChatNote;
+
+    private ChatRegionEdit? _regionEdit;
 
     private Point _regionStart;
 
@@ -51,11 +54,9 @@ internal sealed partial class MainWindow
         var badges = new List<Rect>();
         foreach (var note in item.Annotations.OrderByDescending(x => (long)x.Bounds.Width * x.Bounds.Height))
         {
-            var box = note.Bounds;
-            var rect = new Rect(box.X * scale, box.Y * scale, box.Width * scale, box.Height * scale);
-            var frame = new Border() { DataContext = note, Cursor = ChatImageDetail.Cursor, };
+            var rect = ChatRegionBounds(note);
+            var frame = new Border() { DataContext = note, Child = new Border(), };
             frame.Classes.Add("chatRegion");
-            frame.Tapped += ChatRegionTapped;
             SetRegionBounds(frame, rect);
             ChatRegionLayer.Children.Add(frame);
 
@@ -104,6 +105,122 @@ internal sealed partial class MainWindow
         {
             control.Classes.Set("selected", ReferenceEquals(control.DataContext, _selectedChatNote));
         }
+
+        PositionChatHandles();
+    }
+
+    private void PositionChatHandles()
+    {
+        ChatResizeHandles.IsVisible = _selectedChatNote is not null;
+        if (_selectedChatNote is not { } note)
+        {
+            return;
+        }
+
+        var box = ChatRegionBounds(note);
+
+        // Keep a grabbable center even for very small selections.
+        var width = Math.Max(28, box.Width);
+        var height = Math.Max(28, box.Height);
+        SetRegionBounds(ChatResizeHandles, new(box.Center.X - (width / 2) - 8, box.Center.Y - (height / 2) - 8,
+            width + 16, height + 16));
+    }
+
+    private Rect ChatRegionBounds(ChatImageAnnotation note)
+    {
+        var size = _previewedChatImage!.OriginalSize;
+        var sx = ChatImageSurface.Width / size.Width;
+        var sy = ChatImageSurface.Height / size.Height;
+        var box = note.Bounds;
+        return new(box.X * sx, box.Y * sy, box.Width * sx, box.Height * sy);
+    }
+
+    private void ChatEditPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (_regionPointer is not null || ChatDrawingLayer.IsVisible || !ChatNotePanel.IsEnabled || args.Source is not Border target
+            || !args.GetCurrentPoint(ChatImageSurface).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        var start = args.GetPosition(ChatImageSurface);
+        if (target.Classes.Contains("chatHandle") && _selectedChatNote is { } selected)
+        {
+            _regionEdit = new(selected, start, target.HorizontalAlignment, target.VerticalAlignment);
+        }
+        else if (target.Classes.Contains("chatRegion") && target.DataContext is ChatImageAnnotation note)
+        {
+            SelectChatNote(note);
+            _regionEdit = new(note, start, HorizontalAlignment.Center, VerticalAlignment.Center);
+        }
+        else
+        {
+            return;
+        }
+
+        _regionPointer = args.Pointer;
+        args.Pointer.Capture(ChatImageSurface);
+        args.Handled = true;
+    }
+
+    private void ChatEditMoved(object? sender, PointerEventArgs args)
+    {
+        if (_regionEdit is not { } edit || !ReferenceEquals(args.Pointer, _regionPointer) || _previewedChatImage is not { } item)
+        {
+            return;
+        }
+
+        edit.Update(args.GetPosition(ChatImageSurface), ChatImageSurface.Bounds.Size, item.OriginalSize);
+        args.Handled = true;
+        if (!edit.HasMoved)
+        {
+            return;
+        }
+
+        var rect = ChatRegionBounds(edit.Note);
+        foreach (var control in ChatRegionLayer.Children)
+        {
+            if (!ReferenceEquals(control.DataContext, edit.Note))
+            {
+                continue;
+            }
+
+            SetRegionBounds(control, control.Classes.Contains("chatRegion")
+                ? rect : PlaceChatBadge(rect, edit.Note.Number.ToString(CultureInfo.CurrentCulture).Length, []));
+        }
+
+        PositionChatHandles();
+    }
+
+    private void ChatEditReleased(object? sender, PointerReleasedEventArgs args)
+    {
+        if (_regionEdit is not { } edit || !ReferenceEquals(args.Pointer, _regionPointer) || _previewedChatImage is not { } item)
+        {
+            return;
+        }
+
+        edit.Update(args.GetPosition(ChatImageSurface), ChatImageSurface.Bounds.Size, item.OriginalSize);
+        _regionEdit = null;
+        ResetRegionDrag();
+        args.Handled = true;
+        if (edit.HasMoved)
+        {
+            LayoutChatRegions();
+        }
+
+        EditChatNote(edit.Note);
+    }
+
+    private void ChatEditCaptureLost(object? sender, PointerCaptureLostEventArgs args)
+    {
+        if (_regionEdit is null || !ReferenceEquals(_regionPointer, args.Pointer))
+        {
+            return;
+        }
+
+        _regionPointer = null;
+        ResetRegionDrag();
+        LayoutChatRegions();
     }
 
     private void ChatRegionTapped(object? sender, TappedEventArgs args)
@@ -197,6 +314,8 @@ internal sealed partial class MainWindow
 
     private void ResetRegionDrag()
     {
+        _regionEdit?.Cancel();
+        _regionEdit = null;
         _regionPointer?.Capture(null);
         _regionPointer = null;
         ChatRegionDraft.IsVisible = false;

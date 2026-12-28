@@ -1099,14 +1099,54 @@
                         </StackPanel>
                     </Button>
                 </Grid>
-                <Grid x:Name="ChatImageViewport" Grid.Row="1" Margin="48,4,48,14" SizeChanged="ChatViewportResized">
-                    <Grid x:Name="ChatImageSurface" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
+                <Grid x:Name="ChatImageViewport" Grid.Row="1" Margin="48,16" SizeChanged="ChatViewportResized">
+                    <Grid x:Name="ChatImageSurface" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          PointerPressed="ChatEditPressed" PointerMoved="ChatEditMoved" PointerReleased="ChatEditReleased"
+                          PointerCaptureLost="ChatEditCaptureLost">
                         <Image x:Name="ChatImageDetail" Stretch="Fill" Cursor="Hand" Tapped="ChatImageTapped" />
                         <Canvas x:Name="ChatRegionLayer" />
+                        <Canvas>
+                            <Grid x:Name="ChatResizeHandles" IsVisible="False">
+                                <Border x:Name="ChatTopLeftHandle" Classes="chatHandle" Cursor="TopLeftCorner"
+                                        HorizontalAlignment="Left" VerticalAlignment="Top">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatTopHandle" Classes="chatHandle" Cursor="SizeNorthSouth"
+                                        HorizontalAlignment="Center" VerticalAlignment="Top">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatTopRightHandle" Classes="chatHandle" Cursor="TopRightCorner"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatLeftHandle" Classes="chatHandle" Cursor="SizeWestEast"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatRightHandle" Classes="chatHandle" Cursor="SizeWestEast"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatBottomLeftHandle" Classes="chatHandle" Cursor="BottomLeftCorner"
+                                        HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatBottomHandle" Classes="chatHandle" Cursor="SizeNorthSouth"
+                                        HorizontalAlignment="Center" VerticalAlignment="Bottom">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatBottomRightHandle" Classes="chatHandle" Cursor="BottomRightCorner"
+                                        HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                    <Border />
+                                </Border>
+                            </Grid>
+                        </Canvas>
                         <Canvas x:Name="ChatDrawingLayer" Background="Transparent" Cursor="Cross" IsVisible="False"
                                 PointerPressed="ChatRegionPressed" PointerMoved="ChatRegionMoved"
                                 PointerReleased="ChatRegionReleased" PointerCaptureLost="ChatRegionCaptureLost">
-                            <Border x:Name="ChatRegionDraft" Classes="chatRegion selected" IsVisible="False" IsHitTestVisible="False" />
+                            <Border x:Name="ChatRegionDraft" Classes="chatRegion selected" IsVisible="False" IsHitTestVisible="False">
+                                <Border />
+                            </Border>
                         </Canvas>
                     </Grid>
                 </Grid>

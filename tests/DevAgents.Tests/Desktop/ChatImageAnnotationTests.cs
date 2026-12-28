@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -104,6 +105,8 @@ internal sealed class ChatImageAnnotationTests
                 window.MouseUp(center, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(note.Text).IsEqualTo("Move this button");
+                await VerifyRegionEditingAsync(window, layer, note).ConfigureAwait(true);
+                var adjusted = note.Bounds;
                 await Assert.That(model.Prompt).IsEqualTo("");
                 await Assert.That(model.CanSendChat).IsTrue();
                 Press(window, PhysicalKey.Escape);
@@ -160,7 +163,8 @@ internal sealed class ChatImageAnnotationTests
                 model.Prompt = "";
                 await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(chat.SentText!).Contains("Image 2 (1920 x 1080 px)");
-                await Assert.That(chat.SentText!).Contains("#1 middle-center [x=");
+                await Assert.That(chat.SentText!).Contains(
+                    $"#1 middle-center [x={adjusted.X}..{adjusted.Right}, y={adjusted.Y}..{adjusted.Bottom}]");
                 await Assert.That(chat.SentText!).Contains("Move left");
                 await Assert.That(chat.SentText!).DoesNotContain("Remove me");
                 await Assert.That(chat.SentText!).DoesNotContain("numbered copy");
@@ -179,6 +183,63 @@ internal sealed class ChatImageAnnotationTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    private static async Task VerifyRegionEditingAsync(MainWindow window, Canvas layer, ChatImageAnnotation note)
+    {
+        var original = note.Bounds;
+        Drag(window, Frames(layer).Single(), 26, 16);
+        await Assert.That(note.Bounds.X > original.X && note.Bounds.Y > original.Y).IsTrue();
+        await Assert.That(note.Bounds.Size).IsEqualTo(original.Size);
+        var moved = note.Bounds;
+        Drag(window, Frames(layer).Single(), -3000, -3000);
+        await Assert.That(note.Bounds.X).IsEqualTo(0);
+        await Assert.That(note.Bounds.Y).IsEqualTo(0);
+        await Assert.That(note.Bounds.Size).IsEqualTo(original.Size);
+        Drag(window, Frames(layer).Single(), moved.X * layer.Bounds.Width / 1920, moved.Y * layer.Bounds.Height / 1080);
+        await Assert.That(note.Bounds).IsEqualTo(moved);
+
+        var handles = window.FindControl<Grid>("ChatResizeHandles")!;
+        await Assert.That(handles.IsEffectivelyVisible).IsTrue();
+        await Assert.That(handles.Children.Count).IsEqualTo(8);
+        foreach (var handle in handles.Children)
+        {
+            var before = note.Bounds;
+            Drag(window, handle, 6, 5);
+            var after = note.Bounds;
+            await Assert.That(after.X > before.X).IsEqualTo(handle.HorizontalAlignment == HorizontalAlignment.Left);
+            await Assert.That(after.Right > before.Right).IsEqualTo(handle.HorizontalAlignment == HorizontalAlignment.Right);
+            await Assert.That(after.Y > before.Y).IsEqualTo(handle.VerticalAlignment == VerticalAlignment.Top);
+            await Assert.That(after.Bottom > before.Bottom).IsEqualTo(handle.VerticalAlignment == VerticalAlignment.Bottom);
+        }
+
+        var corner = window.FindControl<Border>("ChatBottomRightHandle")!;
+        var initial = note.Bounds;
+        Drag(window, corner, -3000, -3000, cancel: true);
+        await Assert.That(note.Bounds).IsEqualTo(initial);
+        await Assert.That(note.Text).IsEqualTo("Move this button");
+        await Assert.That(note.Number).IsEqualTo(1);
+        await Assert.That(note.IsSelected).IsTrue();
+        Drag(window, corner, -24, -20);
+        await Assert.That(note.Bounds.Width < initial.Width && note.Bounds.Height < initial.Height).IsTrue();
+        await Assert.That(note.Dimensions).IsEqualTo($"{note.Bounds.Width} × {note.Bounds.Height} px");
+        await Assert.That(Frames(layer).Single().DataContext).IsSameReferenceAs(note);
+    }
+
+    private static void Drag(MainWindow window, Control control, double dx, double dy, bool cancel = false)
+    {
+        var start = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        var end = new Point(start.X + dx, start.Y + dy);
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        if (cancel)
+        {
+            Press(window, PhysicalKey.Escape);
+        }
+
+        window.MouseUp(end, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
     private static Border[] Frames(Canvas layer)
     {
         return layer.Children.OfType<Border>().Where(control => control.Classes.Contains("chatRegion")).ToArray();
@@ -193,12 +254,18 @@ internal sealed class ChatImageAnnotationTests
         var first = frames.Single(frame => frame.DataContext is ChatImageAnnotation { Number: 1, });
         var second = frames.Single(frame => frame.DataContext is ChatImageAnnotation { Number: 2, });
         var normal = first.BorderBrush;
+        await Assert.That(first.TryFindResource("AnnotationQuoteBorderBrush", first.ActualThemeVariant, out var quote)).IsTrue();
+        await Assert.That(ReferenceEquals(normal, quote)).IsTrue();
         var point = first.TranslatePoint(new Point(first.Bounds.Width / 2, first.Bounds.Height / 2), window)!.Value;
         window.MouseDown(point, MouseButton.Left);
         window.MouseUp(point, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
         await Assert.That(first.Classes.Contains("selected")).IsTrue();
         await Assert.That(Equals(first.BorderBrush, normal)).IsFalse();
+        await Assert.That(first.TryFindResource("LinkBrush", first.ActualThemeVariant, out var selection)).IsTrue();
+        await Assert.That(ReferenceEquals(first.BorderBrush, selection)).IsTrue();
+        await Assert.That(first.TryFindResource("TextSelectionBrush", first.ActualThemeVariant, out var textSelection)).IsTrue();
+        await Assert.That(ReferenceEquals(((Border)first.Child!).Background, textSelection)).IsTrue();
         await Assert.That(first.BorderThickness.Left > second.BorderThickness.Left).IsTrue();
         var editor = choices.GetVisualDescendants().OfType<TextBox>().Single(x => x.DataContext == first.DataContext);
         await Assert.That(editor.IsFocused).IsTrue();

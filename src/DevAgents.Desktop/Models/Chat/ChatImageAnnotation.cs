@@ -13,7 +13,9 @@ namespace DevAgents.Desktop.Models;
 
 internal sealed partial class ChatImageAnnotation(PixelRect bounds) : ObservableObject
 {
-    public PixelRect Bounds { get; } = bounds;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Dimensions))]
+    public partial PixelRect Bounds { get; internal set; } = bounds;
 
     [ObservableProperty]
     public partial int Number { get; set; }
