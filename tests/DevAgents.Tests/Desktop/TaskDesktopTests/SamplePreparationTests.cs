@@ -261,7 +261,7 @@ internal sealed class SamplePreparationTests
                 var mainWindow = new MainWindow();
                 var summaryButton = mainWindow.StatusBar.FindControl<Button>("TaskStatusSummaryButton")!;
                 var summaryFlyout = (WorkspaceFlyout)summaryButton.Flyout!;
-                await Assert.That(summaryFlyout.Content is Control summaryContent
+                await Assert.That(summaryFlyout.EnsureContent(summaryButton) is Control summaryContent
                     && summaryContent.GetVisualDescendants().OfType<TaskStatusDiagramView>().Any()).IsFalse();
                 var diagram = (TaskStatusDiagramView)((WorkspaceFlyout)detailStatusButton.Flyout!).Content!;
                 diagram.InspectStatus(TaskDisplayStatus.Failed);

@@ -98,7 +98,7 @@ internal sealed class DesktopUsagePopupProbe
             await Assert.That(model.UsagePopupSections.Count).IsEqualTo(2);
             await Assert.That(model.UsagePopupSections.Sum(section => section.Groups.Sum(group => group.Rows.Count))).IsEqualTo(5);
             var flyout = (WorkspaceFlyout)button.Flyout!;
-            var panel = (StackPanel)flyout.Content!;
+            var panel = (StackPanel)flyout.EnsureContent(button)!;
             var marker = new NativeInteractionRecorder.FrameMarker() { Width = 1, Height = 1, IsHitTestVisible = false, };
             ((Grid)panel.Children[0]).Children.Add(marker);
             var peer = new ButtonAutomationPeer(button);

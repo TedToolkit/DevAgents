@@ -302,7 +302,9 @@ internal sealed class PrepareButtonUiTests
                 var summaryButton = window.StatusBar.FindControl<Button>("TaskStatusSummaryButton")!;
                 var flyout = summaryButton.Flyout as WorkspaceFlyout;
                 await Assert.That(flyout).IsNotNull();
-                await Assert.That(flyout!.Content).IsNotNull();
+                flyout!.ShowAt(summaryButton);
+                await Assert.That(flyout.Content).IsNotNull();
+                flyout.Hide();
             }
             finally
             {

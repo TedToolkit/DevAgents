@@ -48,11 +48,16 @@ internal sealed class WorkspaceFlyout : Flyout
         PopupCoordinator.RegisterInline(anchor, host, Hide);
     }
 
+    internal object? EnsureContent(Control anchor)
+    {
+        return Content ??= DeferredContent?.Build(anchor.DataContext);
+    }
+
     protected override bool ShowAtCore(Control placementTarget, bool showAtPointer)
     {
+        EnsureContent(placementTarget);
         if (_inlineHost is null)
         {
-            Content ??= DeferredContent?.Build(placementTarget.DataContext);
             return base.ShowAtCore(placementTarget, showAtPointer);
         }
 

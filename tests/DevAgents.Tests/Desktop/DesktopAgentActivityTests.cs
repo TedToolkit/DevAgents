@@ -164,8 +164,8 @@ internal sealed class DesktopAgentActivityTests
                     }
 
                     var taskStatusFlyout = (DevAgents.Desktop.Controls.WorkspaceFlyout)taskStatusButton.Flyout!;
+                    taskStatusFlyout.ShowAt(taskStatusButton);
                     var taskStatusContent = (Control)taskStatusFlyout.Content!;
-                    taskStatusContent.DataContext = model;
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(taskStatusContent.GetVisualDescendants().OfType<Button>()
                         .Any(button => button.Classes.Contains("breadcrumb"))).IsFalse();
@@ -177,6 +177,7 @@ internal sealed class DesktopAgentActivityTests
                         .ToArray();
                     await Assert.That(cards.Length).IsEqualTo(2);
                     await Assert.That(cards.All(card => !card.IsHeaderEnabled)).IsTrue();
+                    taskStatusFlyout.Hide();
 
                     var settingsView = new RuntimeSettingsView() { DataContext = model, };
                     await Assert.That(settingsView.FindControl<SettingRow>("ChatAgentAssignmentRow")).IsNotNull();

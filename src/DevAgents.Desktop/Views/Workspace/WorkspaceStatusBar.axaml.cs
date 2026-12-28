@@ -37,7 +37,7 @@ internal sealed partial class WorkspaceStatusBar : Grid
     internal void AttachUsageHost(ScrollViewer host, FlyoutPresenter presenter)
     {
         var flyout = (WorkspaceFlyout)RuntimeUsageButton.Flyout!;
-        presenter.Content = flyout.Content;
+        flyout.Opening += (_, _) => presenter.Content ??= flyout.Content;
         flyout.UseInlineHost(RuntimeUsageButton, host);
         RuntimeUsageButton.Loaded += (_, _) => Dispatcher.UIThread.Post(() =>
         {
@@ -46,6 +46,7 @@ internal sealed partial class WorkspaceStatusBar : Grid
                 return;
             }
 
+            presenter.Content ??= flyout.EnsureContent(RuntimeUsageButton);
             presenter.Measure(Size.Infinity);
         }, DispatcherPriority.ApplicationIdle);
     }
@@ -72,10 +73,16 @@ internal sealed partial class WorkspaceStatusBar : Grid
         Func<WorkspaceBrowserViewModel, ICommand> archived, Func<WorkspaceBrowserViewModel, ICommand> byStatus)
     {
         var flyout = (WorkspaceFlyout)button.Flyout!;
-        var content = (StatusSummaryFlyoutContent)flyout.Content!;
-        content.ActiveHeaderClicked += (_, _) => Navigate(active, null);
-        content.ArchivedHeaderClicked += (_, _) => Navigate(archived, null);
-        content.StatusItemClicked += (_, status) => Navigate(byStatus, status);
+        flyout.Opening += Connect;
+
+        void Connect(object? sender, EventArgs args)
+        {
+            flyout.Opening -= Connect;
+            var content = (StatusSummaryFlyoutContent)flyout.Content!;
+            content.ActiveHeaderClicked += (_, _) => Navigate(active, null);
+            content.ArchivedHeaderClicked += (_, _) => Navigate(archived, null);
+            content.StatusItemClicked += (_, status) => Navigate(byStatus, status);
+        }
 
         void Navigate(Func<WorkspaceBrowserViewModel, ICommand> select, object? parameter)
         {

@@ -242,11 +242,11 @@ internal sealed class DesktopRuntimeSettingsTests
             shell.Closed += (_, _) => closed.TrySetResult();
             var usage = shell.StatusBar.FindControl<Button>("RuntimeUsageButton")!;
             var popup = (DevAgents.Desktop.Controls.WorkspaceFlyout)usage.Flyout!;
-            var panel = (Control)popup.Content!;
 
             shell.RequestedThemeVariant = ThemeVariant.Light;
             shell.Show();
             popup.ShowAt(usage);
+            var panel = (Control)popup.Content!;
             try
             {
                 Dispatcher.UIThread.RunJobs();
