@@ -83,7 +83,17 @@
     "Status": "Statut",
     "Author": "Auteur",
     "NoReviews": "Aucune revue",
-    "Unavailable": "La synchronisation des revues est indisponible."
+    "Unavailable": "La synchronisation des revues est indisponible.",
+    "SearchQueryPlaceholder": "Search or filter PRs / MRs (e.g., reviewer:@me, label:bug, base:main)",
+    "FilterReviewers": "Filter by reviewer",
+    "FilterBaseBranch": "Filter by target branch",
+    "FilterDraftState": "Draft / Ready",
+    "DraftBadge": "Draft",
+    "Reviewer": "Reviewer",
+    "SyncPending": "Synchronizing reviews...",
+    "SyncStale": "Showing cached reviews while refreshing...",
+    "NoOpenReviews": "No open pull or merge requests.",
+    "NoMatchingReviews": "No reviews match the current filter."
   },
   "Chat": {
     "ApplicationChatTitle": "Discussion DevAgents",
@@ -374,17 +384,6 @@
     "AcpEdit": "Edit external agent",
     "AcpDocs": "ACP docs",
     "CheckingAcp": "Checking ACP agent..."
-  },
-  "EngineeringTools": {
-    "Tab": "Outils d'ingénierie",
-    "Title": "Outils d'ingénierie",
-    "Subtitle": "Logiciels locaux utilisés pour le développement et l'inspection du code.",
-    "Passenger": "Passenger",
-    "PassengerDescription": "Éditeur de code et outils de développement sémantiques",
-    "RefreshTooltip": "Détecter les outils d'ingénierie",
-    "RefreshName": "Actualiser les outils d'ingénierie",
-    "Installation": "Installation",
-    "PassengerMissing": "Aucun exécutable Passenger détecté. Installez Passenger ou configurez son chemin."
   },
   "Appearance": {
     "Tab": "Apparence",
@@ -684,7 +683,9 @@
     "AddFallbackModel": "Ajouter un modèle de secours",
     "AgentCandidateClickHint": "Cliquer pour modifier",
     "AgentCandidateClickDragHint": "Cliquer pour modifier · Glisser pour réorganiser",
-    "AgentCandidateInheritedHint": "Hérité du parent · Cliquer pour afficher"
+    "AgentCandidateInheritedHint": "Hérité du parent · Cliquer pour afficher",
+    "DefaultReviewQuery": "Default Reviews filter: Reviewer is me",
+    "DefaultReviewQueryDescription": "Filter Reviews to pull or merge requests where you are a reviewer by default when opening this scope."
   },
   "Setup": {
     "Tab": "Configuration",
@@ -982,13 +983,13 @@
     "WorkflowActorHarnessOrValidation": "Harness / AI",
     "WorkflowActorHarnessOrValidationFull": "Harness 0-token reuse or Validation Agent",
     "WorkflowActorPlanner": "AI · Planner",
-    "WorkflowActorPlannerFull": "Planner Agent (read-only + Passenger)",
+    "WorkflowActorPlannerFull": "Planner Agent (read-only)",
     "WorkflowActorDeveloper": "AI · Developer",
     "WorkflowActorDeveloperTestsFull": "Developer Agent (WriteWorktreeTests)",
     "WorkflowActorDeveloperCodeFull": "Developer Agent (WriteWorktreeCode)",
     "WorkflowActorDeveloperDocFull": "Developer Agent (WriteWorktreeDocs)",
     "WorkflowActorDeveloperReadOnly": "AI · Read-Only",
-    "WorkflowActorDeveloperReadOnlyFull": "Developer Agent (read-only + Passenger)",
+    "WorkflowActorDeveloperReadOnlyFull": "Developer Agent (read-only)",
     "WorkflowActorDeveloperConditional": "AI · Conditional",
     "WorkflowActorDeveloperConditionalFull": "Developer Agent (runs only when needed)",
     "WorkflowActorReviewer": "AI · Reviewer",

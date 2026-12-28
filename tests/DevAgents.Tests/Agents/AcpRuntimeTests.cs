@@ -10,7 +10,6 @@ using System.Text.Json;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Runtimes;
 using DevAgents.Infrastructure.Agents;
 
@@ -143,7 +142,12 @@ internal sealed class AcpRuntimeTests
                         [Console]::Out.WriteLine($resp)
                         [Console]::Out.Flush()
                     }
-                    'session/new' {
+                    { $_ -in @('session/new', 'session/load') } {
+                        if ($msg.params.mcpServers -isnot [array] -or $msg.params.mcpServers.Count -ne 0) {
+                            throw 'Expected an empty MCP server list'
+                        }
+                        $loaded = $msg.method -eq 'session/load'
+                        if ($loaded -and $msg.params.sessionId -ne 'acp-session-1') { throw 'Unexpected session' }
                         $resp = @{
                             jsonrpc = '2.0'
                             id = $msg.id
@@ -172,6 +176,7 @@ internal sealed class AcpRuntimeTests
                     'session/prompt' {
                         $promptText = $msg.params.prompt[0].text
                         $isWrite = $promptText -like '*WRITE*'
+                        if ($isWrite -ne $loaded) { throw 'Expected the second turn to resume' }
                         $kind = if ($isWrite) { 'edit' } else { 'edit' }
                         $permReq = @{
                             jsonrpc = '2.0'
@@ -244,8 +249,7 @@ internal sealed class AcpRuntimeTests
                 Arguments: ["-NoProfile", "-NonInteractive", "-File", scriptPath,],
                 UserManagedBillingAcknowledged: true);
             var runtime = new AcpAgentRuntime(
-                new RuntimeTestClock(RuntimeFixture.ObservedAt),
-                new StubPassenger());
+                new RuntimeTestClock(RuntimeFixture.ObservedAt));
 
             using var runTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var snapshot = await runtime.InspectAsync(profile, tempDir, null, runTimeout.Token)
@@ -280,6 +284,7 @@ internal sealed class AcpRuntimeTests
             var writableRequest = readOnlyRequest with
             {
                 Prompt = "WRITE change",
+                ResumeSessionId = readOnlyResult.SessionId,
                 AllowedEffects = AgentEffect.WriteWorktreeCode | AgentEffect.RunVerificationScript,
             };
             var writableResult = await runtime.RunWritableAsync(writableRequest, null, runTimeout.Token)
@@ -331,14 +336,6 @@ internal sealed class AcpRuntimeTests
             {
                 Directory.Delete(tempDir, true);
             }
-        }
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 }

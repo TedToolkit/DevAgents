@@ -11,7 +11,6 @@ using Avalonia.Threading;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -31,7 +30,6 @@ internal sealed class DesktopUpdateTests
             var model = new WorkspaceViewModel(
                 new DesktopChatFixture(),
                 runtime,
-                new EngineeringToolsService(new StubToolLocator()),
                 workspace.Service,
                 appearance,
                 updates: updates);
@@ -211,14 +209,6 @@ internal sealed class DesktopUpdateTests
 
         public void InstallPendingOnExit()
         {
-        }
-    }
-
-    private sealed class StubToolLocator : IEngineeringToolLocator
-    {
-        public string? FindPassenger()
-        {
-            return null;
         }
     }
 }

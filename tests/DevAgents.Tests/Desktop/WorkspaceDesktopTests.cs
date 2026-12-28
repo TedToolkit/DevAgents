@@ -12,7 +12,6 @@ using Avalonia.VisualTree;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -30,7 +29,7 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance,
+                fixture.Service, appearance,
                 chatModes: new ChatModeRegistry());
             await Assert.That(model.ShowWorkspaceChat).IsTrue();
             await Assert.That(model.CanUseChat).IsTrue();
@@ -89,9 +88,8 @@ internal sealed class WorkspaceDesktopTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var tools = new EngineeringToolsService(new StubPassenger());
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
-                runtime, tools, fixture.Service, appearance);
+                runtime, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -158,9 +156,8 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var delayed = new DesktopChatFixture() { DelayedResult = new(), };
-            var tools = new EngineeringToolsService(new StubPassenger());
             var model = new WorkspaceViewModel(delayed,
-                runtime, tools, fixture.Service, appearance);
+                runtime, fixture.Service, appearance);
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
             model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
             model.Prompt = "Original workspace analysis";
@@ -189,7 +186,7 @@ internal sealed class WorkspaceDesktopTests
             using var appearance = new AppearanceFixture().CreateService();
             var chat = new DesktopChatFixture();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance,
+                fixture.Service, appearance,
                 chatModes: new ChatModeRegistry());
             await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
             model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
@@ -221,7 +218,7 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance,
+                fixture.Service, appearance,
                 chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -307,7 +304,7 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks,
+                fixture.Service, appearance, tasks,
                 chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -381,7 +378,7 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks,
+                fixture.Service, appearance, tasks,
                 chatModes: new ChatModeRegistry());
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -453,7 +450,7 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks);
+                fixture.Service, appearance, tasks);
             try
             {
                 await model.Browser.OpenFolderAsync(fixture.Root, selectSingleProject: false).ConfigureAwait(true);
@@ -494,7 +491,7 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks);
+                fixture.Service, appearance, tasks);
             try
             {
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
@@ -543,7 +540,7 @@ internal sealed class WorkspaceDesktopTests
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks);
+                fixture.Service, appearance, tasks);
             try
             {
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
@@ -644,14 +641,6 @@ internal sealed class WorkspaceDesktopTests
         public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
-        }
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 }

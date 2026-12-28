@@ -14,9 +14,7 @@ using System.Text.Json;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Runtimes;
-using DevAgents.Infrastructure.EngineeringTools;
 
 using JKToolKit.CodexSDK.AppServer;
 using JKToolKit.CodexSDK.AppServer.Notifications;
@@ -35,7 +33,6 @@ namespace DevAgents.Infrastructure.Agents;
 public sealed class CodexAgentRuntime(
     CodexRuntimeOptions options,
     TimeProvider time,
-    IEngineeringToolLocator tools,
     IOptions<AgentRuntimeOptions>? runtimeOptions = null) : IAgentRuntime
 {
     private const string PROVIDER = "openai";
@@ -369,7 +366,7 @@ public sealed class CodexAgentRuntime(
 
         var accountName = string.IsNullOrWhiteSpace(chatGpt.Email) ? null : chatGpt.Email.Trim();
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{chatGpt.Email}\n{accountId}")));
-        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key, chatGpt.PlanType.Value,
+        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, key, chatGpt.PlanType.Value,
             models is null ? ObservationState.Unknown : ObservationState.Current, models is null ? null : time.GetUtcNow(),
             models ?? [], usage, models is null ? "Model catalog is unavailable." : null, AccountName: accountName);
     }
@@ -434,10 +431,6 @@ public sealed class CodexAgentRuntime(
         Action<string> onThreadStarted,
         CancellationToken cancellationToken)
     {
-        var includePassenger = (request.AllowedEffects & AgentEffect.InspectSemanticCode) != 0;
-        var passenger = includePassenger
-            ? (FindPassenger() ?? throw new InvalidOperationException("Passenger is required."))
-            : null;
         var codex = await StartAsync(
                 request.WorkingDirectory, cancellationToken, request.CredentialVariable, request.ProfileDirectory)
             .ConfigureAwait(false);
@@ -450,33 +443,9 @@ public sealed class CodexAgentRuntime(
                 AgentRunStatus.Failed, true, null, [], error ?? "The runtime account changed before dispatch.");
         }
 
-        JsonElement? mcpConfig = null;
-        if (includePassenger && passenger is not null)
-        {
-            var enabledTools = new List<string>()
-            {
-                "workspace", "editor_text", "find_in_files", "find_symbol", "symbol_info", "definition",
-                "usages", "outline", "hierarchy", "diagnostics", "dependencies", "clones",
-            };
-            if (writable && (request.AllowedEffects & (AgentEffect.WriteWorktreeCode | AgentEffect.WriteWorktreeTests)) != 0)
-            {
-                enabledTools.AddRange(["edit", "format", "refactor", "rename", "replace_in_files", "apply_code_action",]);
-            }
-
-            mcpConfig = new CodexConfigOverridesBuilder().SetMcpServerStdio(
-                name: "passenger", command: passenger,
-                args: ["--mcp", PassengerInstallation.SelectWorkspace(request.WorkingDirectory),],
-                required: true,
-                enabledTools: enabledTools.ToArray()).Build();
-        }
-
-        var developerInstructions = (writable, includePassenger) switch
-        {
-            (true, true) => "Work strictly inside the isolated Task worktree. Use Passenger MCP for C# semantic navigation and edits.",
-            (true, false) => "Work strictly inside the isolated Task worktree.",
-            (false, true) => "Use Passenger MCP for read-only repository inspection and C# semantic navigation.",
-            (false, false) => "Read-only repository inspection stage. Do not modify files.",
-        };
+        var developerInstructions = writable
+            ? "Work strictly inside the isolated Task worktree."
+            : "Read-only repository inspection stage. Do not modify files.";
         var threadModel = request.Preference.ModelId is { } model ? (CodexModel?)CodexModel.Parse(model) : null;
         var sandbox = writable ? CodexSandboxMode.WorkspaceWrite : CodexSandboxMode.ReadOnly;
 
@@ -493,7 +462,6 @@ public sealed class CodexAgentRuntime(
                     Cwd = request.WorkingDirectory,
                     ApprovalPolicy = CodexApprovalPolicy.Never,
                     Sandbox = sandbox,
-                    Config = mcpConfig,
                     DeveloperInstructions = developerInstructions,
                 }, cancellationToken).ConfigureAwait(false);
             }
@@ -510,7 +478,6 @@ public sealed class CodexAgentRuntime(
             Cwd = request.WorkingDirectory,
             ApprovalPolicy = CodexApprovalPolicy.Never,
             Sandbox = sandbox,
-            Config = mcpConfig,
             DeveloperInstructions = developerInstructions,
         }, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(thread.Id))
@@ -970,14 +937,9 @@ public sealed class CodexAgentRuntime(
         }, cancellationToken);
     }
 
-    private string? FindPassenger()
-    {
-        return options.PassengerExecutableOverride ?? tools.FindPassenger();
-    }
-
     private RuntimeSnapshot Unavailable(RuntimeConnection state, string diagnostic)
     {
-        return new(Kind, state, FindPassenger() is not null, null, null,
+        return new(Kind, state, null, null,
             ObservationState.Unknown, null, [], UnknownUsage(), diagnostic);
     }
 

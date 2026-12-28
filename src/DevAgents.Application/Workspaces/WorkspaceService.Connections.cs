@@ -93,10 +93,18 @@ public sealed partial class WorkspaceService
                 ? entry.Issues with { State = IssueSyncState.Stale, }
                 : entry.Issues;
             staleIssues = staleIssues with { Issues = staleIssues.Issues.Where(issue => issue.Issue.IsOpen).ToArray(), };
+            var staleReviews = entry.Reviews is { } cachedReviews
+                ? (cachedReviews.State == IssueSyncState.Fresh
+                    ? cachedReviews with { State = IssueSyncState.Stale, }
+                    : cachedReviews) with
+                {
+                    Reviews = cachedReviews.Reviews.Where(review => review.PullRequest.IsOpen).ToArray(),
+                }
+                : null;
             lock (publicationGate)
             {
                 read.Slot.Observation = new(project, entry.Guidance, Reevaluate(staleIssues), entry.Diagnostic)
-                { Presentation = entry.Presentation, IsStartupPreview = startupPreview, Setup = entry.Setup, };
+                { Presentation = entry.Presentation, IsStartupPreview = startupPreview, Setup = entry.Setup, Reviews = staleReviews, };
                 read.Slot.CredentialId = read.Connection.CredentialId;
                 anyCacheApplied = true;
             }

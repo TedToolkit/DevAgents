@@ -83,7 +83,17 @@
     "Status": "Status",
     "Author": "Auteur",
     "NoReviews": "Geen beoordelingen",
-    "Unavailable": "Synchronisatie van beoordelingen is niet beschikbaar."
+    "Unavailable": "Synchronisatie van beoordelingen is niet beschikbaar.",
+    "SearchQueryPlaceholder": "Search or filter PRs / MRs (e.g., reviewer:@me, label:bug, base:main)",
+    "FilterReviewers": "Filter by reviewer",
+    "FilterBaseBranch": "Filter by target branch",
+    "FilterDraftState": "Draft / Ready",
+    "DraftBadge": "Draft",
+    "Reviewer": "Reviewer",
+    "SyncPending": "Synchronizing reviews...",
+    "SyncStale": "Showing cached reviews while refreshing...",
+    "NoOpenReviews": "No open pull or merge requests.",
+    "NoMatchingReviews": "No reviews match the current filter."
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents-chat",
@@ -374,17 +384,6 @@
     "AcpEdit": "Edit external agent",
     "AcpDocs": "ACP docs",
     "CheckingAcp": "Checking ACP agent..."
-  },
-  "EngineeringTools": {
-    "Tab": "Ontwikkeltools",
-    "Title": "Ontwikkeltools",
-    "Subtitle": "Lokale software voor ontwikkeling en code-inspectie.",
-    "Passenger": "Passenger",
-    "PassengerDescription": "Code-editor en semantische ontwikkeltools",
-    "RefreshTooltip": "Ontwikkeltools detecteren",
-    "RefreshName": "Ontwikkeltools vernieuwen",
-    "Installation": "Installatie",
-    "PassengerMissing": "Geen uitvoerbaar Passenger-bestand gedetecteerd. Installeer Passenger of configureer het pad."
   },
   "Appearance": {
     "Tab": "Weergave",
@@ -684,7 +683,9 @@
     "AddFallbackModel": "Reservemodel toevoegen",
     "AgentCandidateClickHint": "Klik om te bewerken",
     "AgentCandidateClickDragHint": "Klik om te bewerken · Sleep om te herschikken",
-    "AgentCandidateInheritedHint": "Overgenomen van bovenliggend niveau · Klik om te bekijken"
+    "AgentCandidateInheritedHint": "Overgenomen van bovenliggend niveau · Klik om te bekijken",
+    "DefaultReviewQuery": "Default Reviews filter: Reviewer is me",
+    "DefaultReviewQueryDescription": "Filter Reviews to pull or merge requests where you are a reviewer by default when opening this scope."
   },
   "Setup": {
     "Tab": "Configuratie",
@@ -982,13 +983,13 @@
     "WorkflowActorHarnessOrValidation": "Harness / AI",
     "WorkflowActorHarnessOrValidationFull": "Harness 0-token reuse or Validation Agent",
     "WorkflowActorPlanner": "AI · Planner",
-    "WorkflowActorPlannerFull": "Planner Agent (read-only + Passenger)",
+    "WorkflowActorPlannerFull": "Planner Agent (read-only)",
     "WorkflowActorDeveloper": "AI · Developer",
     "WorkflowActorDeveloperTestsFull": "Developer Agent (WriteWorktreeTests)",
     "WorkflowActorDeveloperCodeFull": "Developer Agent (WriteWorktreeCode)",
     "WorkflowActorDeveloperDocFull": "Developer Agent (WriteWorktreeDocs)",
     "WorkflowActorDeveloperReadOnly": "AI · Read-Only",
-    "WorkflowActorDeveloperReadOnlyFull": "Developer Agent (read-only + Passenger)",
+    "WorkflowActorDeveloperReadOnlyFull": "Developer Agent (read-only)",
     "WorkflowActorDeveloperConditional": "AI · Conditional",
     "WorkflowActorDeveloperConditionalFull": "Developer Agent (runs only when needed)",
     "WorkflowActorReviewer": "AI · Reviewer",

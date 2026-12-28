@@ -58,7 +58,8 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
             DefaultIssueQuery: WorkspaceScopeOverrides.DEFAULT_ISSUE_QUERY,
             DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
             OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE,
-            DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE);
+            DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE,
+            DefaultReviewQuery: WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY);
         var parent = effective;
         var overrides = new WorkspaceScopeOverrides();
         var hasExplicitConnection = false;
@@ -90,7 +91,8 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
                 overrides.DefaultDeliveryMode ?? effective.DefaultDeliveryMode,
                 overrides.OutputLanguage ?? effective.OutputLanguage,
                 MergeAgentAssignments(effective.AgentAssignments, overrides.AgentAssignments),
-                overrides.DeleteRemoteBranchAfterMerge ?? effective.DeleteRemoteBranchAfterMerge);
+                overrides.DeleteRemoteBranchAfterMerge ?? effective.DeleteRemoteBranchAfterMerge,
+                overrides.DefaultReviewQuery ?? effective.DefaultReviewQuery);
         }
 
         if (project is not null && !hasExplicitConnection)

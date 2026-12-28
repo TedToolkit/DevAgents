@@ -142,7 +142,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     internal Task NavigateBreadcrumbAsync(
-        WorkspaceRootNode owner, object item, int tab, ObservedIssue? issue = null, int? taskId = null)
+        WorkspaceRootNode owner, object item, int tab, ObservedIssue? issue = null, int? taskId = null,
+        ObservedReview? review = null)
     {
         return WithNavigationHistoryAsync(async () =>
         {
@@ -155,10 +156,11 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             SelectedProjectTab = tab;
-            if (issue is null && taskId is null)
+            if (issue is null && taskId is null && review is null)
             {
                 ResetIssueDetail();
                 ResetTaskDetail();
+                ResetReviewDetail();
                 return;
             }
 
@@ -188,6 +190,30 @@ internal sealed partial class WorkspaceBrowserViewModel
                     OpenTaskDetail(targetTask);
                 }
 
+                return;
+            }
+
+            if (review is not null)
+            {
+                var currentReview = SelectedProject?.Reviews?.Reviews.FirstOrDefault(source =>
+                    ReviewIdentity(source) == ReviewIdentity(review));
+                if (currentReview is null)
+                {
+                    await RefreshSelectedIfDueAsync(expected.Identity).ConfigureAwait(true);
+                    if (!SameWorkspacePath(RootDirectory, owner.Path) || SelectedProject?.Registration.Identity != expected.Identity
+                        || SelectedProject.Registration.ProjectStateId != expected.ProjectStateId)
+                    {
+                        return;
+                    }
+
+                    currentReview = SelectedProject.Reviews?.Reviews.FirstOrDefault(source =>
+                        ReviewIdentity(source) == ReviewIdentity(review)) ?? review;
+                }
+
+                SelectedObservedReview = currentReview;
+                ResetIssueDetail();
+                ResetTaskDetail();
+                ReviewsModel.OpenDetail(currentReview);
                 return;
             }
 
@@ -315,6 +341,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (IsIssueDetailOpen)
         {
             ResetIssueDetail();
+        }
+
+        if (IsReviewDetailOpen)
+        {
+            ResetReviewDetail();
         }
 
         if (IsTaskDetailOpen && !_openingDirectTask)

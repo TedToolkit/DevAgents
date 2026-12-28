@@ -19,7 +19,6 @@ using DevAgents.Agents.Validation;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Runtimes;
 using DevAgents.Application.Tasks;
@@ -533,8 +532,7 @@ internal sealed class WorkflowAndUiRegressionTests
         string? tempSchema = null;
         var geminiRuntime = new GeminiAgentRuntime(
             new GeminiRuntimeOptions(),
-            new RuntimeTestClock(RuntimeFixture.ObservedAt),
-            new StubPassenger());
+            new RuntimeTestClock(RuntimeFixture.ObservedAt));
         var args = geminiRuntime.BuildRunArguments(true, req, writable: true, ref tempSchema);
 
         await Assert.That(args).Contains("--resume");
@@ -949,13 +947,5 @@ internal sealed class WorkflowAndUiRegressionTests
         }
 
         Directory.Delete(path, true);
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
     }
 }

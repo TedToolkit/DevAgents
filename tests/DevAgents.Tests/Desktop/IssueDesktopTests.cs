@@ -21,7 +21,6 @@ using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Projects;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Controls;
@@ -326,7 +325,7 @@ internal sealed class IssueDesktopTests
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks, managedIssues: issues);
+                fixture.Service, appearance, tasks, managedIssues: issues);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -706,7 +705,7 @@ internal sealed class IssueDesktopTests
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks, issues, resolver);
+                fixture.Service, appearance, tasks, issues, resolver);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -729,19 +728,19 @@ internal sealed class IssueDesktopTests
                 await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(2);
                 await Assert.That(model.Browser.SelectedReview?.Reference).IsEqualTo("!1");
                 await Assert.That(model.Browser.ReviewNativeReference).IsEqualTo("PR #21");
+                await Assert.That(model.Browser.IsReviewDetailOpen).IsTrue();
                 await Assert.That(model.ChatScope?.WorkspaceId).IsEqualTo(registration.ProjectStateId);
-                var reviewView = view.GetVisualDescendants().OfType<ProjectReviewsView>().Single();
-                await Assert.That(reviewView.FindControl<ListBox>("ReviewList")!.ItemCount).IsEqualTo(1);
-                await Assert.That(reviewView.FindControl<SelectableTextBlock>("CurrentReviewCandidate")!.Text)
+                var reviewDetail = view.FindControl<ReviewDetailView>("ReviewDetailPage")!;
+                await Assert.That(reviewDetail.FindControl<SelectableTextBlock>("CurrentReviewCandidate")!.Text)
                     .IsEqualTo("candidate-current");
-                await Assert.That(reviewView.FindControl<ItemsControl>("ReviewCandidateHistory")!.ItemCount).IsEqualTo(2);
-                await Assert.That(reviewView.FindControl<Button>("OpenNativeReviewButton")!.IsVisible).IsTrue();
+                await Assert.That(reviewDetail.FindControl<ItemsControl>("ReviewCandidateHistory")!.ItemCount).IsEqualTo(2);
+                await Assert.That(reviewDetail.FindControl<Button>("OpenReviewRepositoryButton")!.IsVisible).IsTrue();
                 model.Browser.ReviewSearch = "not-a-matching-review";
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(reviewView.FindControl<ListBox>("ReviewList")!.ItemCount).IsEqualTo(0);
+                await Assert.That(model.Browser.VisibleReviews.Count).IsEqualTo(0);
                 model.Browser.ReviewSearch = "21";
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(reviewView.FindControl<ListBox>("ReviewList")!.ItemCount).IsEqualTo(1);
+                await Assert.That(model.Browser.VisibleReviews.Count).IsEqualTo(1);
 
                 model.Browser.ObjectReferenceText = "#1";
                 await model.Browser.OpenObjectReferenceCommand.ExecuteAsync(null).ConfigureAwait(true);
@@ -870,14 +869,6 @@ internal sealed class IssueDesktopTests
         public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
-        }
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 }
