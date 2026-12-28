@@ -385,17 +385,6 @@
     "AcpDocs": "ACP 文档",
     "CheckingAcp": "正在检查 ACP Agent..."
   },
-  "EngineeringTools": {
-    "Tab": "工程工具",
-    "Title": "工程工具",
-    "Subtitle": "用于开发和代码检查的本地软件。",
-    "Passenger": "Passenger",
-    "PassengerDescription": "代码编辑器与语义开发工具",
-    "RefreshTooltip": "检测工程工具",
-    "RefreshName": "刷新工程工具",
-    "Installation": "安装状态",
-    "PassengerMissing": "未检测到 Passenger 可执行文件。请安装 Passenger 或配置其路径。"
-  },
   "Appearance": {
     "Tab": "外观",
     "Title": "外观",
@@ -1011,13 +1000,13 @@
     "WorkflowActorHarnessOrValidation": "程序 / AI",
     "WorkflowActorHarnessOrValidationFull": "优先零消耗复用校验，必要时调用校验 Agent",
     "WorkflowActorPlanner": "AI · 规划",
-    "WorkflowActorPlannerFull": "规划 Agent（只读 + Passenger）",
+    "WorkflowActorPlannerFull": "规划 Agent（只读）",
     "WorkflowActorDeveloper": "AI · 开发",
     "WorkflowActorDeveloperTestsFull": "开发 Agent（仅写测试）",
     "WorkflowActorDeveloperCodeFull": "开发 Agent（写入工作树代码）",
     "WorkflowActorDeveloperDocFull": "开发 Agent（仅写工作树文档）",
     "WorkflowActorDeveloperReadOnly": "AI · 只读",
-    "WorkflowActorDeveloperReadOnlyFull": "开发 Agent（只读 + Passenger）",
+    "WorkflowActorDeveloperReadOnlyFull": "开发 Agent（只读）",
     "WorkflowActorDeveloperConditional": "AI · 按需",
     "WorkflowActorDeveloperConditionalFull": "开发 Agent（仅在满足条件时触发）",
     "WorkflowActorReviewer": "AI · 审查",

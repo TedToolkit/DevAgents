@@ -385,17 +385,6 @@
     "AcpDocs": "ACP docs",
     "CheckingAcp": "Checking ACP agent..."
   },
-  "EngineeringTools": {
-    "Tab": "Engineering tools",
-    "Title": "Engineering tools",
-    "Subtitle": "Local software used during development and code inspection.",
-    "Passenger": "Passenger",
-    "PassengerDescription": "Code editor and semantic development tools",
-    "RefreshTooltip": "Detect engineering tools",
-    "RefreshName": "Refresh engineering tools",
-    "Installation": "Installation",
-    "PassengerMissing": "No Passenger executable detected. Install Passenger or configure its executable."
-  },
   "Appearance": {
     "Tab": "Appearance",
     "Title": "Appearance",
@@ -1011,13 +1000,13 @@
     "WorkflowActorHarnessOrValidation": "Harness / AI",
     "WorkflowActorHarnessOrValidationFull": "Harness 0-token reuse or Validation Agent",
     "WorkflowActorPlanner": "AI · Planner",
-    "WorkflowActorPlannerFull": "Planner Agent (read-only + Passenger)",
+    "WorkflowActorPlannerFull": "Planner Agent (read-only)",
     "WorkflowActorDeveloper": "AI · Developer",
     "WorkflowActorDeveloperTestsFull": "Developer Agent (WriteWorktreeTests)",
     "WorkflowActorDeveloperCodeFull": "Developer Agent (WriteWorktreeCode)",
     "WorkflowActorDeveloperDocFull": "Developer Agent (WriteWorktreeDocs)",
     "WorkflowActorDeveloperReadOnly": "AI · Read-Only",
-    "WorkflowActorDeveloperReadOnlyFull": "Developer Agent (read-only + Passenger)",
+    "WorkflowActorDeveloperReadOnlyFull": "Developer Agent (read-only)",
     "WorkflowActorDeveloperConditional": "AI · Conditional",
     "WorkflowActorDeveloperConditionalFull": "Developer Agent (runs only when needed)",
     "WorkflowActorReviewer": "AI · Reviewer",

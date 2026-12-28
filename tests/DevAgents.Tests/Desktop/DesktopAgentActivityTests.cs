@@ -12,7 +12,6 @@ using Avalonia.VisualTree;
 using DevAgents.Application.Activity;
 using DevAgents.Application.Appearance;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -97,7 +96,6 @@ internal sealed class DesktopAgentActivityTests
                 var model = new WorkspaceViewModel(
                     chatFixture,
                     runtime,
-                    new EngineeringToolsService(new StubPassenger()),
                     workspace.Service,
                     appearance,
                     activity: activity);
@@ -275,13 +273,5 @@ internal sealed class DesktopAgentActivityTests
         var previousYear = now.AddYears(-1);
         await Assert.That(DevAgents.Desktop.Services.AgentActivityPresentation.FormatTimestamp(previousYear, now))
             .IsEqualTo(previousYear.ToLocalTime().ToString("yyyy/MM/dd", System.Globalization.CultureInfo.CurrentCulture));
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
     }
 }
