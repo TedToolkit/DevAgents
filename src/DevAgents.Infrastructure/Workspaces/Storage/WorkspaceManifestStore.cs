@@ -35,6 +35,12 @@ public sealed class WorkspaceManifestStore(
         return relinks.ClaimAsync(cancellationToken);
     }
 
+    public Task<bool> MatchesProjectBindingAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return RepositoryLocalProjectStore.MatchesProjectBindingAsync(checkout, project, cancellationToken);
+    }
+
     public Task<WorkspaceDocument?> PreviewAsync(string root, CancellationToken cancellationToken)
     {
         return PreviewAsync(root, null, cancellationToken);
