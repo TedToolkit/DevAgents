@@ -1300,6 +1300,20 @@
     "Preset163": "163 邮箱 (SMTP)",
     "PresetICloud": "iCloud (SMTP)",
     "PresetCustom": "自定义 SMTP",
-    "PresetResend": "Resend (HTTP API)"
+    "PresetResend": "Resend (HTTP API)",
+    "EmailAddress": "邮箱地址",
+    "SecretAppPassword": "授权码 / 应用专用密码",
+    "SecretCustomSmtp": "SMTP 密码",
+    "SecretResend": "Resend API Key",
+    "AdvancedSettings": "高级设置（服务器、收件人、发件名称）",
+    "UsernameOptionalPlaceholder": "留空则默认使用邮箱地址",
+    "HelpLink": "获取教程",
+    "HelpHintGmail": "在 Google 账号开启两步验证后创建「应用专用密码」（不要直接填登录密码）。",
+    "HelpHintOutlook": "在 Microsoft 账号开启双重验证后生成「应用密码」。",
+    "HelpHintQQ": "登录网页版 QQ 邮箱 → 设置 → 账号与安全 → 开启 IMAP/SMTP 服务，填入 16 位授权码（非 QQ 密码）。",
+    "HelpHint163": "登录网页版 163 邮箱 → 设置 → POP3/SMTP/IMAP → 开启服务，填入 16 位客户端授权码。",
+    "HelpHintICloud": "前往 account.apple.com → 登录与安全性 → App 专用密码，为 DevAgents 生成专用密码。",
+    "HelpHintResend": "在 Resend 控制台创建 API Key，并使用已验证域名邮箱（测试可用 onboarding@resend.dev）。",
+    "HelpHintCustomSmtp": "请在下方高级设置中填写自定义 SMTP 服务器主机、端口、加密方式和凭据。"
   }
 }

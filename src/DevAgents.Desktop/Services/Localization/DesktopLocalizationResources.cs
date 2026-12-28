@@ -782,6 +782,10 @@ internal static class DesktopLocalizationResources
             ["Loc.Notifications.SendDigestNow"] = Localization.Notifications.SendDigestNow,
             ["Loc.Notifications.ProjectOverride"] = Localization.Notifications.ProjectOverride,
             ["Loc.Notifications.ProjectOverrideDescription"] = Localization.Notifications.ProjectOverrideDescription,
+            ["Loc.Notifications.EmailAddress"] = Localization.Notifications.EmailAddress,
+            ["Loc.Notifications.AdvancedSettings"] = Localization.Notifications.AdvancedSettings,
+            ["Loc.Notifications.UsernameOptionalPlaceholder"] = Localization.Notifications.UsernameOptionalPlaceholder,
+            ["Loc.Notifications.HelpLink"] = Localization.Notifications.HelpLink,
         };
     }
 }

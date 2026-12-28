@@ -73,16 +73,29 @@ internal sealed class DesktopNotificationsTests
                     settings.SelectNotifications();
                     Dispatcher.UIThread.RunJobs();
 
-                    var presetSelector = settings.FindControl<ComboBox>("EmailPresetSelector")!;
-                    presetSelector.SelectedIndex = (int)EmailProviderPreset.QQMail;
+                    // Typing a QQ address auto-detects QQMail preset, keeps advanced collapsed, and provides help URL.
+                    model.EmailFromAddress = "me@qq.com";
                     Dispatcher.UIThread.RunJobs();
 
+                    await Assert.That(model.EmailProviderPresetIndex).IsEqualTo((int)EmailProviderPreset.QQMail);
                     await Assert.That(model.EmailSmtpHost).IsEqualTo("smtp.qq.com");
                     await Assert.That(model.EmailSmtpPort).IsEqualTo(465);
+                    await Assert.That(model.IsEmailAdvancedExpanded).IsFalse();
+                    await Assert.That(model.HasEmailProviderHelpUrl).IsTrue();
+                    await Assert.That(model.EmailProviderHelpUrl).IsEqualTo("https://service.mail.qq.com/detail/0/75");
+
+                    var presetSelector = settings.FindControl<ComboBox>("EmailPresetSelector")!;
+                    presetSelector.SelectedIndex = (int)EmailProviderPreset.CustomSmtp;
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.IsEmailAdvancedExpanded).IsTrue();
+                    await Assert.That(model.HasEmailProviderHelpUrl).IsFalse();
+
+                    presetSelector.SelectedIndex = (int)EmailProviderPreset.QQMail;
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.IsEmailAdvancedExpanded).IsFalse();
 
                     model.NotificationsEnabled = true;
                     model.EmailNotificationsEnabled = true;
-                    model.EmailFromAddress = "me@qq.com";
                     model.EmailSecretInput = "qq-auth-code";
                     await model.SaveNotificationSettingsCommand.ExecuteAsync(null).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();

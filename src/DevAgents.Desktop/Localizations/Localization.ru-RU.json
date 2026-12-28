@@ -1300,6 +1300,20 @@
     "Preset163": "163 Mail (SMTP)",
     "PresetICloud": "iCloud (SMTP)",
     "PresetCustom": "Custom SMTP",
-    "PresetResend": "Resend (HTTP API)"
+    "PresetResend": "Resend (HTTP API)",
+    "EmailAddress": "Email address",
+    "SecretAppPassword": "App password / Auth code",
+    "SecretCustomSmtp": "SMTP password",
+    "SecretResend": "Resend API key",
+    "AdvancedSettings": "Advanced settings",
+    "UsernameOptionalPlaceholder": "Defaults to email address",
+    "HelpLink": "Setup guide",
+    "HelpHintGmail": "Turn on 2-Step Verification in your Google Account and create an App Password (do not use your login password).",
+    "HelpHintOutlook": "Enable two-step verification on your Microsoft account and generate an App Password.",
+    "HelpHintQQ": "Open QQ Mail web → Settings → Account & Security → enable IMAP/SMTP, then paste the 16-character authorization code.",
+    "HelpHint163": "Open 163 Mail web → Settings → POP3/SMTP/IMAP → enable IMAP/SMTP, then paste the 16-character client authorization code.",
+    "HelpHintICloud": "Sign in at account.apple.com → Sign-In and Security → App-Specific Passwords, then generate a password for DevAgents.",
+    "HelpHintResend": "Create a free API key in the Resend dashboard and use a verified sender address (or onboarding@resend.dev for testing).",
+    "HelpHintCustomSmtp": "Configure your custom SMTP server host, port, TLS mode, and credentials below."
   }
 }

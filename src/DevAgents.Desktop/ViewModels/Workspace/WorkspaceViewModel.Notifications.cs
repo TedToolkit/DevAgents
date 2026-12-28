@@ -32,15 +32,27 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSmtpPresetSelected))]
     [NotifyPropertyChangedFor(nameof(IsResendPresetSelected))]
+    [NotifyPropertyChangedFor(nameof(EmailPresetServerSummary))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailPresetServerSummary))]
+    [NotifyPropertyChangedFor(nameof(ShowRecipientOnMainCard))]
+    [NotifyPropertyChangedFor(nameof(ShowRecipientInAdvanced))]
+    [NotifyPropertyChangedFor(nameof(EmailSecretLabel))]
+    [NotifyPropertyChangedFor(nameof(EmailProviderHelpHint))]
+    [NotifyPropertyChangedFor(nameof(EmailProviderHelpUrl))]
+    [NotifyPropertyChangedFor(nameof(HasEmailProviderHelpUrl))]
     public partial int EmailProviderPresetIndex { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmailPresetServerSummary))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailPresetServerSummary))]
     public partial string EmailSmtpHost { get; set; } = "smtp.gmail.com";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmailPresetServerSummary))]
     public partial int EmailSmtpPort { get; set; } = 587;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmailPresetServerSummary))]
     public partial int EmailSecurityModeIndex { get; set; } = (int)EmailSmtpSecurityMode.StartTls;
 
     [ObservableProperty]
@@ -54,7 +66,11 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEmailRecipientInput))]
+    [NotifyPropertyChangedFor(nameof(ShowRecipientInAdvanced))]
     public partial bool EmailSendToSelf { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsEmailAdvancedExpanded { get; set; }
 
     [ObservableProperty]
     public partial string EmailToAddress { get; set; } = "";
@@ -176,6 +192,102 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
+    public bool ShowRecipientOnMainCard
+    {
+        get
+        {
+            return IsResendPresetSelected;
+        }
+    }
+
+    public bool ShowRecipientInAdvanced
+    {
+        get
+        {
+            return !IsResendPresetSelected && !EmailSendToSelf;
+        }
+    }
+
+    public bool ShowEmailPresetServerSummary
+    {
+        get
+        {
+            return IsSmtpPresetSelected
+                && EmailProviderPresetIndex != (int)EmailProviderPreset.CustomSmtp
+                && !string.IsNullOrWhiteSpace(EmailSmtpHost);
+        }
+    }
+
+    public string EmailPresetServerSummary
+    {
+        get
+        {
+            var securityOptions = EmailSecurityModeOptions;
+            var securityLabel = EmailSecurityModeIndex >= 0 && EmailSecurityModeIndex < securityOptions.Count
+                ? securityOptions[EmailSecurityModeIndex]
+                : "";
+            return string.IsNullOrWhiteSpace(securityLabel)
+                ? $"{EmailSmtpHost}:{EmailSmtpPort}"
+                : $"{EmailSmtpHost}:{EmailSmtpPort} · {securityLabel}";
+        }
+    }
+
+    public string EmailSecretLabel
+    {
+        get
+        {
+            return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi) switch
+            {
+                EmailProviderPreset.ResendApi => Localization.Notifications.SecretResend,
+                EmailProviderPreset.CustomSmtp => Localization.Notifications.SecretCustomSmtp,
+                _ => Localization.Notifications.SecretAppPassword,
+            };
+        }
+    }
+
+    public string EmailProviderHelpHint
+    {
+        get
+        {
+            return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi) switch
+            {
+                EmailProviderPreset.Gmail => Localization.Notifications.HelpHintGmail,
+                EmailProviderPreset.Outlook => Localization.Notifications.HelpHintOutlook,
+                EmailProviderPreset.QQMail => Localization.Notifications.HelpHintQQ,
+                EmailProviderPreset.NetEase163 => Localization.Notifications.HelpHint163,
+                EmailProviderPreset.ICloud => Localization.Notifications.HelpHintICloud,
+                EmailProviderPreset.ResendApi => Localization.Notifications.HelpHintResend,
+                _ => Localization.Notifications.HelpHintCustomSmtp,
+            };
+        }
+    }
+
+    public string? EmailProviderHelpUrl
+    {
+        get
+        {
+            return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi) switch
+            {
+                EmailProviderPreset.Gmail => "https://support.google.com/accounts/answer/185833",
+                EmailProviderPreset.Outlook =>
+                    "https://support.microsoft.com/account-billing/how-to-get-and-use-app-passwords-5896ed9b-4263-e681-128a-a6f2979a794c",
+                EmailProviderPreset.QQMail => "https://service.mail.qq.com/detail/0/75",
+                EmailProviderPreset.NetEase163 => "https://help.mail.163.com/",
+                EmailProviderPreset.ICloud => "https://support.apple.com/en-us/HT204397",
+                EmailProviderPreset.ResendApi => "https://resend.com/api-keys",
+                _ => null,
+            };
+        }
+    }
+
+    public bool HasEmailProviderHelpUrl
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(EmailProviderHelpUrl);
+        }
+    }
+
     public bool IsDigestWeeklySelected
     {
         get
@@ -205,6 +317,41 @@ internal sealed partial class WorkspaceViewModel
         _notifications?.SetWindowFocused(isFocused);
     }
 
+    partial void OnEmailFromAddressChanged(string value)
+    {
+        if (_applyingNotificationState)
+        {
+            return;
+        }
+
+        var currentPreset = (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi);
+        if (currentPreset is EmailProviderPreset.CustomSmtp or EmailProviderPreset.ResendApi)
+        {
+            return;
+        }
+
+        var atIndex = value.IndexOf('@', StringComparison.Ordinal);
+        if (atIndex < 0 || atIndex == value.Length - 1)
+        {
+            return;
+        }
+
+        var domain = value[(atIndex + 1)..].Trim().ToLowerInvariant();
+        EmailProviderPreset? detected = domain switch
+        {
+            "gmail.com" or "googlemail.com" => EmailProviderPreset.Gmail,
+            "qq.com" or "foxmail.com" => EmailProviderPreset.QQMail,
+            "163.com" => EmailProviderPreset.NetEase163,
+            "outlook.com" or "hotmail.com" or "live.com" or "msn.com" => EmailProviderPreset.Outlook,
+            "icloud.com" or "me.com" or "mac.com" => EmailProviderPreset.ICloud,
+            _ => null,
+        };
+        if (detected is { } match && (int)match != EmailProviderPresetIndex)
+        {
+            EmailProviderPresetIndex = (int)match;
+        }
+    }
+
     partial void OnEmailProviderPresetIndexChanged(int value)
     {
         if (_applyingNotificationState)
@@ -217,6 +364,13 @@ internal sealed partial class WorkspaceViewModel
         EmailSmtpHost = host;
         EmailSmtpPort = port;
         EmailSecurityModeIndex = (int)security;
+        IsEmailAdvancedExpanded = preset == EmailProviderPreset.CustomSmtp;
+    }
+
+    [RelayCommand]
+    private void ToggleEmailAdvanced()
+    {
+        IsEmailAdvancedExpanded = !IsEmailAdvancedExpanded;
     }
 
     private void InitializeNotifications()
@@ -267,6 +421,7 @@ internal sealed partial class WorkspaceViewModel
             EmailToAddress = email.ToAddress;
             HasStoredEmailSecret = state.HasStoredCredential;
             EmailResendEndpoint = email.ResendApiEndpoint;
+            IsEmailAdvancedExpanded = email.Preset == EmailProviderPreset.CustomSmtp;
 
             NotifyActionRequired = (settings.EnabledCategories & NotificationEventCategory.ActionRequired) != 0;
             NotifyTaskFailed = (settings.EnabledCategories & NotificationEventCategory.TaskFailed) != 0;
@@ -336,6 +491,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         var existing = _notifications?.State.Settings;
+        var sendToSelf = IsResendPresetSelected ? string.IsNullOrWhiteSpace(EmailToAddress) : EmailSendToSelf;
         var email = new EmailNotificationSettings(
             EmailNotificationsEnabled,
             (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi),
@@ -345,7 +501,7 @@ internal sealed partial class WorkspaceViewModel
             EmailUsername,
             EmailFromAddress,
             EmailFromDisplayName,
-            EmailSendToSelf,
+            sendToSelf,
             EmailToAddress,
             existing?.EffectiveEmail.CredentialId,
             EmailResendEndpoint);
@@ -477,6 +633,9 @@ internal sealed partial class WorkspaceViewModel
         DigestFrequencyOptions = BuildDigestFrequencyOptions();
         DigestWeeklyDayOptions = BuildWeeklyDayOptions();
         DigestLastSentSummary = FormatLastDigestSent(_notifications?.State.Settings.EffectiveDigest.LastSentAtUtc);
+        OnPropertyChanged(nameof(EmailPresetServerSummary));
+        OnPropertyChanged(nameof(EmailSecretLabel));
+        OnPropertyChanged(nameof(EmailProviderHelpHint));
     }
 
     private static string FormatLastDigestSent(DateTimeOffset? lastSentAtUtc)
