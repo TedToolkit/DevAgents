@@ -17,6 +17,8 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow
 {
+    private readonly HeaderFade _headerFade = new();
+
     private int _chatTransitionVersion;
 
     private void ChangeChatView(Control detail, Func<Control?> findOrigin, bool expanding, Action update)
@@ -26,15 +28,8 @@ internal sealed partial class MainWindow
         var version = _chatTransitionVersion;
         var animate = !_closing && IsVisible && CanAnimateChat();
         layer.IsImage = ReferenceEquals(detail, ChatImageSurface);
-        var nested = layer.IsImage && FullChatEditor.IsVisible;
         var origin = expanding ? findOrigin() : null;
         layer.Radius = ReferenceEquals(detail, ChatComposer) ? 12 : 8;
-        if (animate)
-        {
-            ChatHeaderFade.Capture(HeaderSlot(nested), RenderScaling);
-            ChatActionsFade.Capture(TitleBarActions, RenderScaling, alignRight: true);
-        }
-
         CaptureEndpoint(expanding, expanding ? origin : detail, animate);
 
         update();
@@ -74,8 +69,7 @@ internal sealed partial class MainWindow
         TimeSpan? start = null;
         if (duration > 0)
         {
-            ChatHeaderFade.Begin(HeaderSlot(nested));
-            ChatActionsFade.Begin(TitleBarActions);
+            _headerFade.Begin(HeaderSlot(), TitleBarActions);
             layer.ShowFrame(expanding ? 0 : 1);
         }
 
@@ -100,8 +94,7 @@ internal sealed partial class MainWindow
             {
                 var fraction = elapsed / duration;
                 var eased = fraction * fraction * (3 - (2 * fraction));
-                ChatHeaderFade.Advance(eased);
-                ChatActionsFade.Advance(eased);
+                _headerFade.Advance(eased);
                 layer.ShowFrame(expanding ? eased : 1 - eased);
             }
             else if (!expanding && elapsed < duration + 1000 && ChatAnchor(origin) is { Width: > 0, } current)
@@ -164,20 +157,24 @@ internal sealed partial class MainWindow
         return visible.Width > 0 && visible.Height > 0 ? visible : default;
     }
 
-    private Control HeaderSlot(bool nested)
+    private Control HeaderSlot()
     {
-        if (nested)
+        if (ChatImageViewer.IsVisible)
         {
-            return ChatImageViewer.IsVisible ? ChatImageTitleBar : ChatEditorTitleBar;
+            return ChatImageTitleBar;
         }
 
-        return ExpandedChatTitleBar.IsVisible ? ExpandedChatTitleBar : TitleBarNavigation;
+        if (ChatReaderTitleHost.IsVisible)
+        {
+            return ChatReaderTitleHost;
+        }
+
+        return ChatEditorTitleBar.IsVisible ? ChatEditorTitleBar : TitleBarNavigation;
     }
 
     private void ReleaseChatFrames()
     {
-        ChatHeaderFade.Finish();
-        ChatActionsFade.Finish();
+        _headerFade.Finish();
         ChatTransitionLayer.ReleaseFrames();
     }
 

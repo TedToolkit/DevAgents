@@ -44,16 +44,22 @@ internal sealed class ChatImageTransferTests
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            var fade = new HeaderCrossFade();
+            var fade = new HeaderFade();
             var title = new TextBlock();
-            fade.Begin(title);
-            await Assert.That(fade.IsHitTestVisible).IsFalse();
+            var actions = new StackPanel();
+            fade.Begin(title, actions);
             await Assert.That(title.Opacity).IsEqualTo(0d);
             fade.Advance(0.5);
             await Assert.That(title.Opacity).IsGreaterThan(0d);
             await Assert.That(title.Opacity).IsLessThan(1d);
-            fade.Finish();
+            await Assert.That(actions.Opacity).IsEqualTo(title.Opacity);
+            var next = new TextBlock();
+            fade.Begin(next, actions);
             await Assert.That(title.Opacity).IsEqualTo(1d);
+            await Assert.That(next.Opacity).IsEqualTo(0d);
+            fade.Finish();
+            await Assert.That(next.Opacity).IsEqualTo(1d);
+            await Assert.That(actions.Opacity).IsEqualTo(1d);
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

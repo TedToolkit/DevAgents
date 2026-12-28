@@ -125,7 +125,6 @@
                             Content="{DynamicResource Loc.Chat.Cancel}" Click="FinishChatAnnotation" />
                 </StackPanel>
             </StackPanel>
-            <controls:HeaderCrossFade x:Name="ChatHeaderFade" />
         </Panel>
     </suki:SukiWindow.LogoContent>
     <suki:SukiWindow.RightWindowTitleBarControls>
@@ -268,7 +267,6 @@
                 </Panel>
             </Button>
         </StackPanel>
-        <controls:HeaderCrossFade x:Name="ChatActionsFade" />
     </suki:SukiWindow.RightWindowTitleBarControls>
     <Grid x:Name="ChatMotionRoot" RowDefinitions="*,Auto" Background="{DynamicResource SurfaceCanvasBrush}" ClipToBounds="True">
         <Grid x:Name="OpenWorkspaceSurface" SizeChanged="WorkspaceSurfaceSizeChanged">
