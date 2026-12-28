@@ -27,11 +27,14 @@ internal sealed partial class IssueAnnotationCommentViewModel : ObservableObject
 
     public Guid Id { get; }
 
-    public string SourceRevision { get; }
+    [ObservableProperty]
+    public partial string SourceRevision { get; private set; }
 
-    public string Quote { get; }
+    [ObservableProperty]
+    public partial string Quote { get; private set; }
 
-    public int? TextOffset { get; }
+    [ObservableProperty]
+    public partial int? TextOffset { get; private set; }
 
     [ObservableProperty]
     public partial string Markdown { get; set; }
@@ -44,6 +47,14 @@ internal sealed partial class IssueAnnotationCommentViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
+
+    internal void UpdateRange(string revision, string quote, int offset)
+    {
+        SourceRevision = revision;
+        TextOffset = offset;
+        Quote = quote;
+        IsEarlierRevision = false;
+    }
 
     public IssueAnnotationComment ToComment()
     {

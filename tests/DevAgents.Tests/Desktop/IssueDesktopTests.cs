@@ -71,8 +71,9 @@ internal sealed class IssueDesktopTests
                     Dispatcher.UIThread.RunJobs();
                     window.UpdateLayout();
                     var badge = layer.Children.Single(child => child.Classes.Contains("issueReference")).Bounds;
-                    var quote = layer.Children.Last(child => child.Classes.Contains("issueRegion")).Bounds;
-                    await Assert.That(badge.Intersects(quote)).IsFalse();
+                    var quote = layer.Children.First(child => child.Classes.Contains("issueRegion")).Bounds;
+                    await Assert.That(badge.Bottom <= quote.Top).IsTrue();
+                    await Assert.That(Math.Abs(badge.Right - quote.Right)).IsLessThan(3d);
                     await Assert.That(quote.Inflate(4).Intersects(badge)).IsTrue();
                     await Assert.That(new Rect(layer.Bounds.Size).Contains(badge)).IsTrue();
                     await Assert.That(layer.CaptureOffset(quoteText, null, null)).IsEqualTo(offset);
@@ -761,6 +762,10 @@ internal sealed class IssueDesktopTests
                 await Assert.That(view.FindControl<Button>("AnalyzeIssueDefinitionButton")).IsNull();
                 await Assert.That(window.FindControl<Button>("AnalyzeIssueFromChatButton")).IsNull();
 
+                await ResizeIssueQuoteAsync(window, highlights, commentItem, second).ConfigureAwait(true);
+                await Assert.That(await model.Browser.FlushIssueAnnotationsAsync().ConfigureAwait(true)).IsTrue();
+                await Assert.That(model.Browser.DetailIssue!.CurrentAnnotation!.Comments![0]).IsEqualTo(commentItem.ToComment());
+
                 model.Prompt = "Clarify acceptance coverage.";
                 var chatButton = window.FindControl<Button>("SendChatButton")!;
                 await Assert.That(chatButton.IsEnabled).IsTrue();
@@ -795,6 +800,7 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(highlights.HighlightCount).IsEqualTo(2);
+                await Assert.That(model.Browser.IssueAnnotationComments[0].ToComment()).IsEqualTo(commentItem.ToComment());
                 foreach (var item in model.Browser.IssueAnnotationComments.ToArray())
                 {
                     var locateButton = annotationPane.GetVisualDescendants().OfType<Button>()
@@ -922,6 +928,62 @@ internal sealed class IssueDesktopTests
                 new("c2", "r2", "Preserve existing behavior", "Frame proof", TaskCriterionKind.Frame),
             ], ["Unresolved question",], new(DateTimeOffset.UnixEpoch.AddMinutes(version), "main", "target-commit",
                 RuntimeKind.Codex, "model", "session", "run", guidance, [], false));
+    }
+
+    private static async Task ResizeIssueQuoteAsync(MainWindow window, IssueAnnotationHighlightLayer layer,
+        IssueAnnotationCommentViewModel note, IssueAnnotationCommentViewModel next)
+    {
+        Point Handle(string name)
+        {
+            window.UpdateLayout();
+            var control = layer.Children.Single(child => child.Classes.Contains(name));
+            return control.TranslatePoint(new Rect(control.Bounds.Size).Center, window)!.Value;
+        }
+
+        Point NextLine(bool start)
+        {
+            var text = layer.AnnotationBounds(next.Id)!.Value;
+            return layer.TranslatePoint(new Point(start ? text.Left : text.Right, text.Center.Y), window)!.Value;
+        }
+
+        var original = note.ToComment();
+        var end = Handle("issueRangeEnd");
+        var target = NextLine(false);
+        window.MouseDown(end, MouseButton.Left);
+        window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(layer.Children.Count(child => child.Classes.Contains("issueRegion") && child.DataContext == note))
+            .IsGreaterThan(1);
+        await Assert.That(note.ToComment()).IsEqualTo(original);
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        window.MouseUp(target, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(note.ToComment()).IsEqualTo(original);
+        await Assert.That(layer.Children.Count(child => child.Classes.Contains("issueRegion") && child.DataContext == note))
+            .IsEqualTo(1);
+
+        window.MouseDown(Handle("issueRangeEnd"), MouseButton.Left);
+        window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(target, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        await Assert.That(note.Quote).IsEqualTo("Requirement Keep existing behavior");
+        var badge = layer.Children.Single(child => child.Classes.Contains("issueReference") && child.DataContext == note);
+        await Assert.That(badge.Bounds.Bottom <= layer.AnnotationBounds(note.Id)!.Value.Top).IsTrue();
+
+        var start = NextLine(true);
+        window.MouseDown(Handle("issueRangeStart"), MouseButton.Left);
+        window.MouseMove(start, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(start, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(note.Quote).IsEqualTo(next.Quote);
+        await Assert.That(note.TextOffset).IsEqualTo(next.TextOffset);
+        await Assert.That(note.Markdown).IsEqualTo(original.Markdown);
+        await Assert.That(note.Id).IsEqualTo(original.Id);
+        await Assert.That(note.IsSelected).IsTrue();
+        var badges = layer.Children.Where(child => child.Classes.Contains("issueReference")).ToArray();
+        await Assert.That(badges[0].Bounds.Intersects(badges[1].Bounds)).IsFalse();
     }
 
     private sealed class ManagedIssues(ManagedIssue issue, IReadOnlyList<ManagedReview>? reviews = null) : IManagedIssueService

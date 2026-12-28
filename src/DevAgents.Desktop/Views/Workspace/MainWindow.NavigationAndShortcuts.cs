@@ -123,6 +123,12 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (args.Key == Key.Escape && args.Source is IssueAnnotationHighlightLayer highlights && highlights.CancelResize())
+        {
+            args.Handled = true;
+            return;
+        }
+
         if (ChatImageViewer.IsVisible && !DesktopShortcuts.IsTextInput(args.Source)
             && _activeConfirmation is null && PopupCoordinator.Active is null
             && args.KeyModifiers == KeyModifiers.None && args.Key is Key.Left or Key.Right)

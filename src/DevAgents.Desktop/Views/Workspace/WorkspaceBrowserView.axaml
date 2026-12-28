@@ -913,7 +913,7 @@
             <Grid x:Name="IssueDocumentPane">
                 <views:MarkdownDocumentView x:Name="IssueBodyMarkdown" Markdown="{Binding IssueDetailSource.Issue.Body}"
                                             BaseUri="{Binding IssueDetailSource.Issue.Url}" IsVirtualizationEnabled="False" />
-                <views:IssueAnnotationHighlightLayer x:Name="IssueHighlights" ClipToBounds="True"
+                <views:IssueAnnotationHighlightLayer x:Name="IssueHighlights" ClipToBounds="True" Focusable="True" IsTabStop="False"
                                                      Tapped="IssueBadgeTapped"
                                                      Annotations="{Binding IssueAnnotationComments}" />
                 <Canvas x:Name="AnnotationSelectionPopup" IsVisible="False" ClipToBounds="True">

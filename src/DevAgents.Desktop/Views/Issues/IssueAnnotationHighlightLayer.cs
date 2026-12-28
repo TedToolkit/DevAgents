@@ -21,14 +21,16 @@ using MarkView.Avalonia.Rendering;
 
 namespace DevAgents.Desktop.Views;
 
-internal sealed class IssueAnnotationHighlightLayer : Canvas
+internal sealed partial class IssueAnnotationHighlightLayer : Canvas
 {
     public static readonly StyledProperty<IReadOnlyList<IssueAnnotationCommentViewModel>> AnnotationsProperty =
         AvaloniaProperty.Register<IssueAnnotationHighlightLayer, IReadOnlyList<IssueAnnotationCommentViewModel>>(nameof(Annotations), []);
 
     private const double REFERENCE_HEIGHT = 13;
 
-    private readonly Dictionary<TextBlock, IDisposable> _spacing = [];
+    private const double REFERENCE_GAP = REFERENCE_HEIGHT + 2;
+
+    private readonly Dictionary<(Control Target, bool Before), IDisposable> _spacing = [];
 
     private MarkdownDocumentView? _document;
 
@@ -60,6 +62,7 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
     internal void Attach(MarkdownDocumentView document)
     {
         _document = document;
+        UpdateReferenceMargin();
         document.PropertyChanged += (_, change) =>
         {
             if (change.Property != MarkdownDocumentView.MarkdownProperty)
@@ -67,6 +70,7 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
                 return;
             }
 
+            _ = CancelResize();
             ResetSpacing();
         };
         document.LayoutUpdated += (_, _) => Refresh();
@@ -86,8 +90,21 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
             return;
         }
 
+        _ = CancelResize();
+        UpdateReferenceMargin();
         ResetSpacing();
         Refresh();
+    }
+
+    private void UpdateReferenceMargin()
+    {
+        // Keep the first visible reference above the text even at the top edge of the scroll viewport.
+        if (_document is null)
+        {
+            return;
+        }
+
+        _document.Margin = new(0, Annotations.Count == 0 ? 0 : REFERENCE_GAP, 0, 0);
     }
 
     private void ResetSpacing()
@@ -111,6 +128,8 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
                 control.ZIndex = selected ? 1 : 0;
             }
         }
+
+        UpdateHandles();
     }
 
     internal IssueAnnotationCommentViewModel? AnnotationAt(Point point)
@@ -163,7 +182,7 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
             return;
         }
 
-        var map = BuildMap();
+        var map = _resize?.Map ?? BuildMap();
         var viewport = _document.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault();
         var clip = viewport?.TranslatePoint(default, this) is { } origin && viewport is not null
             ? new Rect(origin, viewport.Bounds.Size).Intersect(new Rect(Bounds.Size)) : new Rect(Bounds.Size);
@@ -171,16 +190,28 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
         var badges = new List<Badge>();
         foreach (var annotation in Annotations)
         {
-            if (Resolve(map, annotation) is not { } location)
+            var range = _resize is { } edit && edit.Note == annotation ? edit.Range : Resolve(map, annotation);
+            if (range is not { } location)
             {
                 continue;
             }
 
             var first = highlights.Count;
+            var index = 0;
+            var lastVisible = -1;
             foreach (var block in map.Blocks.Where(block => block.Intersects(location.Start, location.Length)))
             {
-                highlights.AddRange(block.GetRects(location.Start, location.Length, this).Select(rect => rect.Intersect(clip))
-                    .Where(rect => rect.Width > 0 && rect.Height > 0).Select(rect => new Highlight(annotation, rect, block.Control)));
+                foreach (var rect in block.GetRects(location.Start, location.Length, this))
+                {
+                    var visible = rect.Intersect(clip);
+                    if (visible.Width > 0 && visible.Height > 0)
+                    {
+                        lastVisible = index;
+                        highlights.Add(new(annotation, visible, block.Control, index == 0, false));
+                    }
+
+                    index++;
+                }
             }
 
             if (highlights.Count == first)
@@ -188,66 +219,91 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
                 continue;
             }
 
-            // Use the end of the visible quote, including when it spans several lines.
-            var anchor = highlights[^1];
-            var placement = PlaceBadge(anchor.Bounds, annotation.Number, map, badges, clip);
-            if (placement is { } bounds)
+            var anchor = highlights[first];
+
+            // Inline formatting can split the first line into several hit-test rectangles.
+            for (var i = first + 1; i < highlights.Count && highlights[i].Bounds.Top == anchor.Bounds.Top; i++)
             {
-                badges.Add(new(annotation, annotation.Number, bounds));
+                if (highlights[i].Bounds.Right > anchor.Bounds.Right)
+                {
+                    anchor = highlights[i];
+                }
             }
-            else if (anchor.Bounds.Top > clip.Top && anchor.Bounds.Bottom < clip.Bottom)
+
+            highlights[^1] = highlights[^1] with { EndsRange = lastVisible == index - 1, };
+            var bounds = PlaceBadge(anchor.Bounds, annotation.Number, badges, clip);
+            if (_resize is null && map.Blocks.Any(block => block.Overlaps(bounds.Deflate(0.5), this)))
             {
-                ReserveReferenceSpace(anchor.Block);
+                ReserveReferenceSpace(anchor);
             }
+
+            badges.Add(new(annotation, annotation.Number, bounds));
         }
 
         Publish(highlights, badges);
     }
 
-    private Rect? PlaceBadge(in Rect anchor, int number, TextMap map, List<Badge> badges, in Rect clip)
+    private static Rect PlaceBadge(in Rect anchor, int number, List<Badge> badges, in Rect clip)
     {
         var width = 10 + (number.ToString(CultureInfo.CurrentCulture).Length * 6);
-        var maxLeft = Math.Max(clip.Left, clip.Right - width);
-        var right = Math.Clamp(Math.Ceiling(anchor.Right) + 1, clip.Left, maxLeft);
-        var end = Math.Clamp(Math.Floor(anchor.Right - width), clip.Left, maxLeft);
-        var above = Math.Floor(anchor.Top) - REFERENCE_HEIGHT - 1;
-        var below = Math.Ceiling(anchor.Bottom) + 1;
-        var positions = new Point[]
+        var right = Math.Clamp(Math.Floor(anchor.Right), Math.Min(clip.Left + width, clip.Right), clip.Right);
+        var above = Math.Max(0, Math.Floor(anchor.Top) - REFERENCE_HEIGHT - 1);
+        var candidate = new Rect(right - width, above, width, REFERENCE_HEIGHT);
+        foreach (var other in badges.OrderByDescending(item => item.Bounds.Left))
         {
-            new(right, above + 4),
-            new(end, above),
-            new(right, above),
-            new(right, anchor.Top),
-            new(end, below),
-            new(right, below),
-            new(end - width - 1, above),
-            new(end - width - 1, below),
-        };
-        foreach (var point in positions)
-        {
-            var candidate = new Rect(point, new Size(width, REFERENCE_HEIGHT));
-            if (clip.Contains(candidate) && !candidate.Intersects(anchor)
-                && !badges.Any(badge => badge.Bounds.Intersects(candidate))
-                && !map.Blocks.Any(block => block.Overlaps(candidate.Deflate(0.5), this)))
+            if (candidate.Intersects(other.Bounds))
             {
-                return candidate;
+                candidate = candidate.WithX(other.Bounds.Left - width - 1);
             }
         }
 
-        return null;
+        if (candidate.Left >= clip.Left)
+        {
+            return candidate;
+        }
+
+        candidate = candidate.WithX(clip.Left);
+        foreach (var other in badges.OrderBy(item => item.Bounds.Right))
+        {
+            if (candidate.Intersects(other.Bounds))
+            {
+                candidate = candidate.WithX(other.Bounds.Right + 1);
+            }
+        }
+
+        return candidate;
     }
 
-    private void ReserveReferenceSpace(TextBlock block)
+    private void ReserveReferenceSpace(Highlight anchor)
     {
-        // A dense paragraph needs a gap between lines. Keep the Markdown, list bullets and selection offsets intact.
-        const double GAP = REFERENCE_HEIGHT + 2;
-        if (_spacing.ContainsKey(block) || block.LineSpacing >= GAP
-            || block.SetValue(TextBlock.LineSpacingProperty, GAP, BindingPriority.Animation) is not { } handle)
+        var block = anchor.Block;
+        var origin = block.TranslatePoint(new Point(block.Padding.Left, block.Padding.Top), this);
+        if (origin is null || anchor.Bounds.Top > origin.Value.Y + 1)
+        {
+            if (block.LineSpacing < REFERENCE_GAP && !_spacing.ContainsKey((block, false))
+                && block.SetValue(TextBlock.LineSpacingProperty, REFERENCE_GAP, BindingPriority.Animation) is { } spacing)
+            {
+                _spacing.Add((block, false), spacing);
+            }
+
+            return;
+        }
+
+        // Move a list item's marker and its text together when the first line needs room.
+        Control target = block;
+        if (block.Parent is StackPanel { Parent: Grid row, } panel && Grid.GetColumn(panel) > 0 && panel.Children[0] == block)
+        {
+            target = row;
+        }
+
+        var margin = target.Margin + new Thickness(0, REFERENCE_GAP, 0, 0);
+        if (_spacing.ContainsKey((target, true))
+            || target.SetValue(MarginProperty, margin, BindingPriority.Animation) is not { } handle)
         {
             return;
         }
 
-        _spacing.Add(block, handle);
+        _spacing.Add((target, true), handle);
     }
 
     private void Publish(IReadOnlyList<Highlight> highlights, IReadOnlyList<Badge> badges)
@@ -371,7 +427,8 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
 
     private sealed record Badge(IssueAnnotationCommentViewModel Annotation, int Number, Rect Bounds);
 
-    private sealed record Highlight(IssueAnnotationCommentViewModel Annotation, Rect Bounds, TextBlock Block);
+    private sealed record Highlight(IssueAnnotationCommentViewModel Annotation, Rect Bounds, TextBlock Block,
+        bool StartsRange, bool EndsRange);
 
     private sealed record TextMap(string Text, IReadOnlyList<TextBlockSpan> Blocks)
     {
@@ -393,21 +450,38 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
             return matches;
         }
 
-        public int? OffsetAt(in Point point, Visual viewer)
+        public int? OffsetAt(in Point point, Visual viewer, bool nearest = false)
         {
+            int? offset = null;
+            var distance = double.PositiveInfinity;
             foreach (var block in Blocks)
             {
-                if (viewer.TranslatePoint(point, block.Control) is not { } local || !new Rect(block.Control.Bounds.Size).Contains(local))
+                if (viewer.TranslatePoint(point, block.Control) is not { } local)
                 {
                     continue;
                 }
 
+                var size = block.Control.Bounds.Size;
+                var x = Math.Clamp(local.X, 0, size.Width);
+                var y = Math.Clamp(local.Y, 0, size.Height);
+                var gap = Math.Abs(local.Y - y) + Math.Abs(local.X - x);
+                if ((!nearest && gap > 0) || gap >= distance)
+                {
+                    continue;
+                }
+
+                distance = gap;
                 var padding = block.Control.Padding;
-                var position = block.Control.TextLayout.HitTestPoint(new Point(local.X - padding.Left, local.Y - padding.Top)).TextPosition;
-                return block.Start + block.Indices.TakeWhile(index => index < position).Count();
+                var hit = block.Control.TextLayout.HitTestPoint(new Point(x - padding.Left, y - padding.Top)).CharacterHit;
+                var position = hit.FirstCharacterIndex + hit.TrailingLength;
+                offset = block.Start + block.Indices.TakeWhile(index => index < position).Count();
+                if (distance == 0)
+                {
+                    break;
+                }
             }
 
-            return null;
+            return offset;
         }
     }
 

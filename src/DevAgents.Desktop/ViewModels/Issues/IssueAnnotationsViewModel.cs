@@ -168,6 +168,18 @@ internal sealed partial class IssueAnnotationsViewModel : ObservableObject, IDis
         return item;
     }
 
+    internal void ResizeComment(IssueAnnotationCommentViewModel item, string quote, int offset)
+    {
+        if (!CanEditIssueAnnotations || !item.IsSelected || !IssueAnnotationComments.Contains(item)
+            || _getIssueDetailSource() is not { } source || string.IsNullOrWhiteSpace(quote) || offset < 0)
+        {
+            return;
+        }
+
+        item.UpdateRange(source.Revision, quote, offset);
+        ScheduleAnnotationSave();
+    }
+
     internal async Task<bool> FlushAsync()
     {
         var root = _getRootDirectory();
