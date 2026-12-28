@@ -586,6 +586,14 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        if (entry.Project is { Reviews.FinishedAt: not null, } previous
+            && previous.Registration == observation.Registration
+            && observation.Issues.State != IssueSyncState.Disconnected
+            && (observation.IsStartupPreview || observation.Reviews is null or { State: IssueSyncState.Pending, }))
+        {
+            observation = observation with { Reviews = previous.Reviews, };
+        }
+
         entry.UpdateObservation(entry.Checkout, observation);
         if (_aggregateRefreshQueued)
         {
@@ -717,11 +725,15 @@ internal sealed partial class WorkspaceBrowserViewModel
             .Concat(ReviewQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path,
                 DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
             .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
-        var tasks = projects.SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
-            new AggregateTaskItem(project.Path, project.Entry.DisplayName, project.Registration.LastKnownFullName ?? project.Path,
-                task, new(project.Root.Path, project.Registration.ProjectStateId, project.Registration.Identity, task.Id),
-                new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task)),
-                IsRunning: _taskService?.IsTaskRunning(project.Registration.ProjectStateId, task.Id) == true))).ToArray();
+
+        // Keep task ordering stable as projects alternate between fresh and stale.
+        var tasks = projects.OrderBy(project => project.Root.Path, WorkspacePathComparer)
+            .ThenBy(project => project.Path, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
+                new AggregateTaskItem(project.Path, project.Entry.DisplayName, project.Registration.LastKnownFullName ?? project.Path,
+                    task, new(project.Root.Path, project.Registration.ProjectStateId, project.Registration.Identity, task.Id),
+                    new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task)),
+                    IsRunning: _taskService?.IsTaskRunning(project.Registration.ProjectStateId, task.Id) == true))).ToArray();
         var reviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Select(review =>
             new AggregateReviewItem(project.Path, review, new AsyncRelayCommand(() => OpenScopeReviewAsync(project, review.Id)))))
             .ToArray();
@@ -730,11 +742,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ApplyAggregateProjection(AggregateProjection projection)
     {
-        static (string Path, string Name, string FullName, PreparedTask Task) TaskDisplay(AggregateTaskItem item)
-        {
-            return (item.ProjectPath, item.ProjectName, item.FullName, item.Task);
-        }
-
         var previousOwners = _issueOwners;
         var previousReviewOwners = _reviewOwners;
         var sameProjects = _scopeProjects.Length == projection.Projects.Length && _scopeProjects.Zip(projection.Projects)
@@ -786,7 +793,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         ApplyReviewOptions(projection.ReviewOptions);
 
-        if (!sameProjects || !AggregateTasks.Select(TaskDisplay).SequenceEqual(projection.Tasks.Select(TaskDisplay)))
+        if (!SameRows(AggregateTasks, projection.Tasks, SameTaskDisplay))
         {
             var erroredEmptyIds = projection.Projects
                 .Where(item => !string.IsNullOrEmpty(item.Observation.Diagnostic))
@@ -808,8 +815,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        if (!sameProjects || !AggregateReviews.Select(item => (item.ProjectPath, item.Review))
-                .SequenceEqual(projection.Reviews.Select(item => (item.ProjectPath, item.Review))))
+        if (!sameProjects || !SameRows(AggregateReviews, projection.Reviews,
+                (left, right) => left.ProjectPath == right.ProjectPath && AreReviewsEquivalent(left.Review, right.Review)))
         {
             AggregateReviews = projection.Reviews;
         }
@@ -819,6 +826,18 @@ internal sealed partial class WorkspaceBrowserViewModel
         FilterIssues();
         FilterReviews();
         NotifyActionAvailabilityChanged();
+    }
+
+    private static bool SameRows<T>(IReadOnlyList<T> previous, IReadOnlyList<T> current, Func<T, T, bool> equivalent)
+    {
+        return previous.Count == current.Count && previous.Zip(current, equivalent).All(same => same);
+    }
+
+    private static bool SameTaskDisplay(AggregateTaskItem first, AggregateTaskItem second)
+    {
+        return first.Selection == second.Selection && first.ProjectPath == second.ProjectPath
+            && first.ProjectName == second.ProjectName && first.FullName == second.FullName && first.IsRunning == second.IsRunning
+            && (ReferenceEquals(first.Task, second.Task) || AreTasksEquivalent(first.Task, second.Task));
     }
 
     private static bool SameOwner(ScopeProject first, ScopeProject second)
