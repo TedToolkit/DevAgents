@@ -879,7 +879,10 @@ internal sealed class WorkspaceDesktopTests
                     await Task.Delay(20).ConfigureAwait(true);
                 }
 
+                await Assert.That(model.Browser.ProjectTasks.Count).IsEqualTo(1);
                 var baselineReads = tasks.ReadCalls;
+                var reloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                tasks.NextRead = reloaded;
 
                 for (var i = 0; i < 5; i++)
                 {
@@ -893,7 +896,10 @@ internal sealed class WorkspaceDesktopTests
                 }
 
                 Dispatcher.UIThread.RunJobs();
-                await Task.Delay(250).ConfigureAwait(true);
+                await reloaded.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+
+                // Allow another debounce interval to expose a duplicate reload.
+                await Task.Delay(200).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
 
                 await Assert.That(tasks.ReadCalls).IsEqualTo(baselineReads + 1);
@@ -911,7 +917,17 @@ internal sealed class WorkspaceDesktopTests
     {
         public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged;
 
-        public int ReadCalls { get; private set; }
+        private int _readCalls;
+
+        public int ReadCalls
+        {
+            get
+            {
+                return Volatile.Read(ref _readCalls);
+            }
+        }
+
+        public TaskCompletionSource? NextRead { get; set; }
 
         public void RaiseWorkflowChanged(TaskWorkflowChangedEventArgs args)
         {
@@ -920,7 +936,8 @@ internal sealed class WorkspaceDesktopTests
 
         public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
         {
-            ReadCalls++;
+            Interlocked.Increment(ref _readCalls);
+            NextRead?.TrySetResult();
             return Task.FromResult(view);
         }
 

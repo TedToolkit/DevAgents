@@ -321,20 +321,22 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             }
         }
 
-        var effectiveBranch = branchName ?? task?.Delivery?.BranchName ?? task?.WorktreeBranch ?? task?.Current.WorktreeBranch;
-        await worktrees.RemoveWorktreeAsync(checkout, taskId, effectiveBranch, cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(effectiveBranch))
+        var effectiveBranch = task?.Delivery?.BranchName ?? branchName ?? task?.WorktreeBranch ?? task?.Current.WorktreeBranch;
+        var removedBranch = await worktrees.RemoveWorktreeAsync(checkout, taskId, effectiveBranch, cancellationToken)
+            .ConfigureAwait(false);
+        if (removedBranch is null)
         {
             return;
         }
 
         await worktrees.DeleteLocalBranchAsync(
-            checkout, effectiveBranch, task?.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
+            checkout, removedBranch, task?.Current.TargetBranch, cancellationToken).ConfigureAwait(false);
     }
 
     public static string ResolveTaskBranchName(PreparedTask task, TaskWorkflowProfile profile, string? plannedBranchName = null)
     {
-        var candidate = TaskBranchNamer.SanitizeBranchName(task.Current.WorktreeBranch)
+        var candidate = task.Delivery?.BranchName
+            ?? TaskBranchNamer.SanitizeBranchName(task.Current.WorktreeBranch)
             ?? TaskBranchNamer.SanitizeBranchName(task.WorktreeBranch)
             ?? TaskBranchNamer.SanitizeBranchName(plannedBranchName);
         return candidate ?? TaskBranchNamer.Generate(task.Id, profile, task.Current.Title);

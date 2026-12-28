@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -60,6 +61,14 @@ public static class TaskBranchNamer
 
         var result = sb.ToString().Trim('-', '/', '.');
         return string.IsNullOrWhiteSpace(result) ? null : result;
+    }
+
+    public static string ToWorktreeFolderName(int taskId, string branchName)
+    {
+        var slug = ToWorktreeFolderName(branchName);
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(branchName));
+        var key = Convert.ToHexStringLower(digest.AsSpan(0, 8));
+        return FormattableString.Invariant($"task-{taskId}-{key}-{slug[..Math.Min(40, slug.Length)]}");
     }
 
     public static string ToWorktreeFolderName(string branchName)

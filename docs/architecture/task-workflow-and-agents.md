@@ -36,11 +36,19 @@ Tasks are classified along two orthogonal axes:
 
 Mixed tasks (e.g., code feature + accompanying documentation) run under `CodeTdd` while allowing `Planning` to tag documentation-only `TaskImplementationSlice` items so they omit Red tests. Classification uses **0 extra AI calls**: `TaskWorkflowProfileClassifier.InferDefault` derives the initial profile deterministically from `TaskDefinition.Kind` and `Scope`, and the single `Planning` turn confirms the final profile and per-slice types.
 
+### Task worktree ownership
+
+The coordinator keeps the branch assigned at delivery initialization, including any suffix needed to avoid another Task's branch. Under a lock in the Git common directory, the worktree manager checks the checkout root, common directory and linked registration. A writer must be on the assigned branch. An Investigation must be detached at its pinned commit. Local checkpoints can advance HEAD while the recorded base stays fixed until delivery records a rebase.
+
+The linked Git administration directory stores the Task ID, branch, mode, initial base and a unique identifier. The worktree carries the matching identifier in its ignored `.devagents/worktree-id`. A legacy path can be adopted once when the Task delivery record supplies the matching path, branch and base and Git confirms the checkout. The adoption receipt survives removal of the linked registration. Missing or inconsistent evidence stops resume so the owner can inspect the checkout. Cleanup only authorizes local branch deletion after successfully removing its verified writer.
+
+Delivery stages artifacts before cleanup. If a packaging command removes the local identifier, cleanup leaves the worktree and branch in place for inspection and the completed delivery is still recorded.
+
 ### Profile A: Documentation / Spec (`TaskWorkflowProfile.Documentation`)
 
 | Stage | Actor | AI Turns | Work & Deterministic Boundaries | Pause / Resume Boundary |
 | --- | --- | --- | --- | --- |
-| **Pre-flight** | Harness | 0 | Validate prerequisites, capacity, and context fence; allocate/reuse `.devagents/worktrees/task-{id}` and candidate branch. | Reuses existing worktree |
+| **Pre-flight** | Harness | 0 | Validate prerequisites, capacity, and context fence. Allocate a directory under `.devagents/worktrees/` using the Task ID, a branch digest and a readable slug. | Reuse only a verified Task worktree and its recorded base. |
 | **`Validation`** | Harness → AI if needed | 0–1 | Reuse current `Passed` proof (0 tokens) or run `Validation`; pause to `NeedsConfirmation` if incomplete. | Skips if already `Passed` |
 | **`Planning`** | AI (`Planner`, read-only) | 1 | Output target doc inventory, outline, code/doc references to verify, and 1..N topic/file `Slices` (small single-doc tasks fold into 1 slice). | Persists `TaskWorkflowRevision` |
 | **Slice `Implementation`** | AI (`Developer`, `WriteWorktreeCode`) + Harness | 1 / slice | Coalesced turn: verify referenced code facts → author/edit docs → self-polish. Harness enforces Frame (allowed doc paths only) and creates checkpoint commit. | Clean checkpoint commit per slice |
