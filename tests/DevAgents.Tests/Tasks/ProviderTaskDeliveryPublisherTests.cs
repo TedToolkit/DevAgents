@@ -236,6 +236,8 @@ internal sealed class ProviderTaskDeliveryPublisherTests
 
         private readonly Uri _address;
 
+        private volatile bool _closing;
+
         private string[] _candidates = [];
 
         public ProviderServer(RepositoryPlatform provider)
@@ -339,9 +341,11 @@ internal sealed class ProviderTaskDeliveryPublisherTests
         {
             lock (_acceptLock)
             {
-                _listener.Close();
+                // Windows can abort an accept before Close updates IsListening.
+                _closing = true;
             }
 
+            _listener.Close();
             await _loop.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         }
 
@@ -352,7 +356,7 @@ internal sealed class ProviderTaskDeliveryPublisherTests
             // Close must not run between checking the listener and registering the next accept.
             lock (_acceptLock)
             {
-                if (!_listener.IsListening)
+                if (_closing)
                 {
                     return null;
                 }
@@ -364,7 +368,7 @@ internal sealed class ProviderTaskDeliveryPublisherTests
             {
                 return await pending.ConfigureAwait(false);
             }
-            catch (Exception ex) when (!_listener.IsListening && ex is HttpListenerException or ObjectDisposedException)
+            catch (Exception ex) when (_closing && ex is HttpListenerException or ObjectDisposedException)
             {
                 return null;
             }
