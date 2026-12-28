@@ -109,6 +109,14 @@ internal sealed class CodexProtocolFixture : IDisposable
                         reasoningEffort='high'}
                 }
                 'thread/turns/list' {
+                    if ($scenario -eq 'summary-account-downgrade') {
+                        Notify 'account/updated' @{authMode='apiKey';planType=$null}
+                        continue
+                    }
+                    if ($scenario -eq 'summary-read-unavailable') {
+                        Write-Message @{id=$id;error=@{code=-32601;message='Turn history unavailable'}}
+                        continue
+                    }
                     $turnId = if ($scenario -eq 'summary-other-turn') {'previous-turn'} else {'turn-fixture'}
                     $pending = $tool.Clone()
                     $pending.id = 'mcp-pending'
@@ -143,7 +151,7 @@ internal sealed class CodexProtocolFixture : IDisposable
                     $tool=@{id='mcp-1';type='mcpToolCall';server='fixture';tool='workspace';status='completed';arguments=@{};
                         result=@{content=@()};error=$null;durationMs=1}
                     $agent=@{id='agent-1';type='agentMessage';text='Fixture response'}
-                    if ($scenario -notin @('summary-missing-item','summary-other-turn')) {
+                    if ($scenario -notin @('summary-missing-item','summary-other-turn','summary-read-unavailable')) {
                         Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
                     }
                     Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$agent}

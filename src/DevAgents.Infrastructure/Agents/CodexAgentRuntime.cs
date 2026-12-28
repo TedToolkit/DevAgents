@@ -253,7 +253,7 @@ public sealed class CodexAgentRuntime(
             await using var lifetime = codex.ConfigureAwait(false);
             await TryArchiveThreadAsync(codex, sessionId, _runtimeOptions.CleanupTimeout).ConfigureAwait(false);
         }
-        catch (Exception exception) when (IsMissingExecutable(exception) || IsArchiveCleanupFailure(exception))
+        catch (Exception exception) when (IsMissingExecutable(exception) || IsOptionalRequestFailure(exception))
         {
             // Best-effort archive cleanup.
         }
@@ -675,9 +675,10 @@ public sealed class CodexAgentRuntime(
                 await ReadSummaryToolCallsAsync(codex, result, observedCalls, drain.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (IsOptionalRequestFailure(exception))
         {
-            // Proceed with any tool calls already captured on the result or observer queue.
+            // A disconnect during history lookup must not retry a completed turn.
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         var calls = CollectToolCalls(observedCalls, result.Items);
@@ -737,21 +738,12 @@ public sealed class CodexAgentRuntime(
         CancellationToken cancellationToken)
     {
         // The SDK dispatches notifications concurrently. A summary can arrive before its item/completed events.
-        JsonElement page;
-        try
+        var page = await codex.CallAsync("thread/turns/list", new
         {
-            page = await codex.CallAsync("thread/turns/list", new
-            {
-                threadId = result.ThreadId,
-                itemsView = "full",
-                limit = 1,
-            }, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsConnectionFailure(exception))
-        {
-            // Older servers may not support turn history. Keep the evidence already received.
-            return;
-        }
+            threadId = result.ThreadId,
+            itemsView = "full",
+            limit = 1,
+        }, cancellationToken).ConfigureAwait(false);
 
         if (page.ValueKind != JsonValueKind.Object || !page.TryGetProperty("data", out var turns)
             || turns.ValueKind != JsonValueKind.Array || turns.GetArrayLength() == 0)
@@ -892,7 +884,7 @@ public sealed class CodexAgentRuntime(
                 await codex.ArchiveThreadAsync(threadId, cleanup.Token).ConfigureAwait(false);
             }
         }
-        catch (Exception exception) when (IsArchiveCleanupFailure(exception))
+        catch (Exception exception) when (IsOptionalRequestFailure(exception))
         {
             // Best-effort archival should never fail a completed stage or crash UI cleanup.
         }
@@ -904,10 +896,9 @@ public sealed class CodexAgentRuntime(
             && exception.Message.Contains("active writer", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsArchiveCleanupFailure(Exception exception)
+    private static bool IsOptionalRequestFailure(Exception exception)
     {
-        return IsConnectionFailure(exception)
-            || exception is OperationCanceledException or InvalidOperationException
+        return IsConnectionFailure(exception) || exception is OperationCanceledException
             || string.Equals(exception.GetType().Name, "JsonRpcRemoteException", StringComparison.Ordinal);
     }
 
