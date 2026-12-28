@@ -123,7 +123,8 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (ChatImageViewer.IsVisible && _activeConfirmation is null && PopupCoordinator.Active is null
+        if (ChatImageViewer.IsVisible && !ChatNoteText.IsKeyboardFocusWithin && !ChatNotesPreview.IsKeyboardFocusWithin
+            && _activeConfirmation is null && PopupCoordinator.Active is null
             && args.KeyModifiers == KeyModifiers.None && args.Key is Key.Left or Key.Right)
         {
             MoveChatImage(args.Key == Key.Left ? -1 : 1);
@@ -136,6 +137,10 @@ internal sealed partial class MainWindow
             if (PopupCoordinator.Active is not null)
             {
                 PopupCoordinator.CloseActive();
+            }
+            else if (ChatDrawingLayer.IsVisible || ChatNoteEditor.IsVisible || ChatNotesPreview.IsVisible)
+            {
+                FinishChatAnnotation(sender, args);
             }
             else if (ChatImageViewer.IsVisible)
             {

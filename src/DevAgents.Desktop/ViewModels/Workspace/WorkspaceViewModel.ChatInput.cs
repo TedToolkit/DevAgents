@@ -70,7 +70,9 @@ internal sealed partial class WorkspaceViewModel
             _chatImages.Add(key, items);
         }
 
-        items.Add(new(image, preview));
+        var item = new ChatImageItem(image, preview);
+        item.Annotations.CollectionChanged += (_, _) => OnPropertyChanged(nameof(CanSendChat));
+        items.Add(item);
         RefreshChatImages();
     }
 
@@ -110,6 +112,7 @@ internal sealed partial class WorkspaceViewModel
     {
         OnPropertyChanged(nameof(ChatImages));
         OnPropertyChanged(nameof(HasChatImage));
+        OnPropertyChanged(nameof(CanSendChat));
     }
 
     [RelayCommand]
@@ -124,7 +127,7 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
-    private async Task StartDictationAsync()
+    private async Task StartDictationAsync(ChatImageAnnotation? note)
     {
         if (!CanTypeChatInput || IsDictating)
         {
@@ -164,8 +167,17 @@ internal sealed partial class WorkspaceViewModel
                 return;
             }
 
-            var separator = Prompt.Length == 0 || char.IsWhiteSpace(Prompt[^1]) ? "" : " ";
-            Prompt += separator + result.Trim();
+            var original = note?.Text ?? Prompt;
+            var separator = original.Length == 0 || char.IsWhiteSpace(original[^1]) ? "" : " ";
+            var transcript = original + separator + result.Trim();
+            if (note is null)
+            {
+                Prompt = transcript;
+            }
+            else
+            {
+                note.Text = transcript;
+            }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

@@ -5,14 +5,30 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.ObjectModel;
+
+using Avalonia;
 using Avalonia.Media.Imaging;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Models;
 
 internal sealed class ChatImageItem(ChatImage image, Bitmap preview)
 {
+    private PixelSize? _originalSize;
+
+    public PixelSize OriginalSize
+    {
+        get
+        {
+            return _originalSize ??= ChatImageRenderer.GetSize(Image);
+        }
+    }
+
+    public ObservableCollection<ChatImageAnnotation> Annotations { get; } = [];
+
     public ChatImage Image { get; } = image;
 
     public Bitmap Preview { get; } = preview;

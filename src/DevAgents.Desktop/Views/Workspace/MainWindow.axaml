@@ -957,6 +957,14 @@
                                                     <Image Source="{Binding Preview}" Stretch="UniformToFill" />
                                                 </Border>
                                             </Button>
+                                            <Border Classes="badge chatNoteCount" Margin="4,0,0,4" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                    Background="{DynamicResource SurfaceRaisedBrush}" IsHitTestVisible="False"
+                                                    IsVisible="{Binding !!Annotations.Count}">
+                                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                                    <icons:MaterialIcon Kind="CropFree" Width="13" Height="13" />
+                                                    <TextBlock Text="{Binding Annotations.Count}" FontSize="11" />
+                                                </StackPanel>
+                                            </Border>
                                             <Button Classes="removeChatImage" HorizontalAlignment="Right" VerticalAlignment="Top"
                                                     Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).RemoveChatImageCommand}"
                                                     CommandParameter="{Binding}"
@@ -1067,11 +1075,46 @@
                     <Border Grid.Row="2" x:Name="FullChatHost" />
                 </Grid>
             </Border>
-            <Grid x:Name="ChatImageViewer" IsVisible="False" Background="{DynamicResource SurfaceCanvasBrush}">
-                <Image x:Name="ChatImageDetail" Margin="42" Stretch="Uniform" Cursor="Hand" Tapped="CloseChatImageClicked" />
-                <Grid x:Name="ChatImageNavigation" IsVisible="False">
-                    <TextBlock x:Name="ChatImagePosition" HorizontalAlignment="Center" VerticalAlignment="Top"
-                               Margin="0,16" FontWeight="SemiBold" />
+            <Grid x:Name="ChatImageViewer" IsVisible="False" Background="{DynamicResource SurfaceCanvasBrush}"
+                  RowDefinitions="Auto,*,Auto,Auto,Auto">
+                <Grid Margin="12,8" ColumnDefinitions="*,Auto,*">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="DrawChatRegionButton" Classes="breadcrumb" Click="BeginChatRegion"
+                                IsEnabled="{Binding CanTypeChatInput}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <icons:MaterialIcon Kind="CropFree" Width="18" Height="18" />
+                                <TextBlock Text="{DynamicResource Loc.Chat.DrawRegion}" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CancelChatRegionButton" Classes="breadcrumb" IsVisible="False"
+                                Content="{DynamicResource Loc.Chat.Cancel}" Click="FinishChatAnnotation" />
+                        <Button x:Name="PreviewChatNotesButton" Classes="breadcrumb" IsVisible="False"
+                                Content="{DynamicResource Loc.Chat.AnnotationPreview}" Click="PreviewChatNotes"
+                                IsEnabled="{Binding !IsDictating}" />
+                    </StackPanel>
+                    <TextBlock x:Name="ChatImagePosition" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <Button x:Name="CloseChatImageButton" Grid.Column="2" Classes="breadcrumb" HorizontalAlignment="Right"
+                            Padding="8" Click="CloseChatImageClicked" ToolTip.Tip="{DynamicResource Loc.Common.Close}"
+                            AutomationProperties.Name="{DynamicResource Loc.Common.Close}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Esc" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                            <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <Grid x:Name="ChatImageViewport" Grid.Row="1" Margin="48,4,48,14" SizeChanged="ChatViewportResized">
+                    <Grid x:Name="ChatImageSurface" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
+                        <Image x:Name="ChatImageDetail" Stretch="Fill" Cursor="Hand" Tapped="ChatImageTapped" />
+                        <Canvas x:Name="ChatRegionLayer" />
+                        <Canvas x:Name="ChatDrawingLayer" Background="Transparent" Cursor="Cross" IsVisible="False"
+                                PointerPressed="ChatRegionPressed" PointerMoved="ChatRegionMoved"
+                                PointerReleased="ChatRegionReleased" PointerCaptureLost="ChatRegionCaptureLost">
+                            <Border x:Name="ChatRegionDraft" IsVisible="False" Background="#24FF6020"
+                                    BorderBrush="#F65323" BorderThickness="2" IsHitTestVisible="False" />
+                        </Canvas>
+                    </Grid>
+                </Grid>
+                <Grid x:Name="ChatImageNavigation" Grid.Row="1" IsVisible="False">
                     <Button x:Name="PreviousChatImageButton" Classes="breadcrumb" HorizontalAlignment="Left"
                             VerticalAlignment="Center" Padding="8,12" Click="ChangeChatImageClicked"
                             ToolTip.Tip="{DynamicResource Loc.Chat.PreviousImage}"
@@ -1085,15 +1128,44 @@
                         <icons:MaterialIcon Kind="ChevronRight" Width="24" Height="24" />
                     </Button>
                 </Grid>
-                <Button x:Name="CloseChatImageButton" Classes="breadcrumb" HorizontalAlignment="Right"
-                        VerticalAlignment="Top" Margin="10" Padding="8" Click="CloseChatImageClicked"
-                        ToolTip.Tip="{DynamicResource Loc.Common.Close}"
-                        AutomationProperties.Name="{DynamicResource Loc.Common.Close}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Esc" Classes="muted" FontSize="12" VerticalAlignment="Center" />
-                        <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
-                    </StackPanel>
-                </Button>
+                <TextBlock Grid.Row="2" Margin="24,0,24,8" Text="{Binding ChatDiagnostic}" TextWrapping="Wrap"
+                           IsVisible="{Binding HasChatDiagnostic}" Foreground="{DynamicResource TextDangerBrush}" />
+                <TextBlock Grid.Row="3" Margin="24,0,24,16" HorizontalAlignment="Center"
+                           IsVisible="{Binding #ChatDrawingLayer.IsVisible}" Text="{DynamicResource Loc.Chat.DrawRegionHint}" />
+                <Grid x:Name="ChatNotePanel" Grid.Row="3" Margin="24,0,24,12" IsVisible="False" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <TextBlock Text="{DynamicResource Loc.Issues.Annotations}" VerticalAlignment="Center" />
+                    <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="ChatNoteChoices" Orientation="Horizontal" Spacing="6" />
+                    </ScrollViewer>
+                </Grid>
+                <Grid x:Name="ChatNoteEditor" Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8"
+                      IsVisible="False" Margin="24,0,24,16">
+                    <TextBox x:Name="ChatNoteText" DataContext="{x:Null}" x:DataType="models:ChatImageAnnotation" Text="{Binding Text, Mode=TwoWay}"
+                             PlaceholderText="{DynamicResource Loc.Chat.RegionPlaceholder}" TextWrapping="Wrap"
+                             MinHeight="60" MaxHeight="120" AcceptsReturn="True" />
+                    <Button x:Name="DictateNoteButton" Grid.Column="1" Classes="breadcrumb" Command="{Binding StartDictationCommand}"
+                            IsVisible="{Binding !IsDictating}" ToolTip.Tip="{DynamicResource Loc.Chat.StartDictation}"
+                            AutomationProperties.Name="{DynamicResource Loc.Chat.StartDictation}">
+                        <icons:MaterialIcon Kind="Microphone" Width="18" Height="18" />
+                    </Button>
+                    <Button Grid.Column="1" Classes="dangerAction" Command="{Binding StopDictationCommand}"
+                            IsVisible="{Binding IsDictating}" ToolTip.Tip="{DynamicResource Loc.Chat.StopDictation}"
+                            AutomationProperties.Name="{DynamicResource Loc.Chat.StopDictation}">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <icons:MaterialIcon Kind="Stop" Width="18" Height="18" />
+                            <TextBlock Text="{Binding DictationTime}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="DeleteChatNoteButton" Grid.Column="2" Classes="breadcrumb" Click="RemoveChatNote"
+                            ToolTip.Tip="{DynamicResource Loc.Issues.RemoveAnnotation}"
+                            AutomationProperties.Name="{DynamicResource Loc.Issues.RemoveAnnotation}">
+                        <icons:MaterialIcon Kind="DeleteOutline" Width="19" Height="19" />
+                    </Button>
+                    <Button x:Name="FinishChatNoteButton" Grid.Column="3" Classes="primary" Click="FinishChatAnnotation"
+                            Content="{DynamicResource Loc.Tasks.Done}" />
+                </Grid>
+                <TextBox x:Name="ChatNotesPreview" Grid.Row="4" IsReadOnly="True" IsVisible="False" TextWrapping="Wrap"
+                         Margin="24,0,24,16" MinHeight="90" MaxHeight="180" AcceptsReturn="True" />
             </Grid>
         </Grid>
         <Border x:Name="WorkspaceFooter" Grid.Row="1" Background="{DynamicResource SurfaceFooterBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"

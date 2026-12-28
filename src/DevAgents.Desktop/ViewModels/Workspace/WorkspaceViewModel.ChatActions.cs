@@ -353,15 +353,16 @@ internal sealed partial class WorkspaceViewModel
             return Task.CompletedTask;
         }
 
-        var images = ChatImages.Select(item => item.Image).ToArray();
+        var images = ChatImagePacket.Create(Prompt, ChatImages);
+        var text = images?.Text ?? Prompt;
         if (_revisionTarget is { } proposal)
         {
-            return string.IsNullOrWhiteSpace(Prompt)
+            return string.IsNullOrWhiteSpace(text)
                 ? Task.CompletedTask
-                : SendModeProjectOrAggregateAsync(Prompt, ResolveRevisionMode(proposal), cancellationToken, proposal, images);
+                : SendModeProjectOrAggregateAsync(text, ResolveRevisionMode(proposal), cancellationToken, proposal, images);
         }
 
-        return SendActiveModeChatAsync(Prompt, cancellationToken, images);
+        return SendActiveModeChatAsync(text, cancellationToken, images);
     }
 #pragma warning restore RCS1231
 
@@ -380,7 +381,7 @@ internal sealed partial class WorkspaceViewModel
         return ChatModeId.FollowUpIssue;
     }
 
-    private Task SendActiveModeChatAsync(string? text, in CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
+    private Task SendActiveModeChatAsync(string? text, in CancellationToken cancellationToken, ChatImagePacket? images = null)
     {
         if (!CanUseChat || IsChatBusy)
         {
@@ -399,7 +400,7 @@ internal sealed partial class WorkspaceViewModel
 
     private async Task SendModeProjectOrAggregateAsync(
         string? text, ChatModeId mode, CancellationToken cancellationToken, ChatDecision? proposal = null,
-        IReadOnlyList<ChatImage>? images = null)
+        ChatImagePacket? images = null)
     {
         if (!CanUseChat || IsChatBusy)
         {
@@ -443,7 +444,8 @@ internal sealed partial class WorkspaceViewModel
             expectedModelDisplay);
         _ = RefineInFlightChatRuntimeAsync(key, ResolveProjectChatSettingsScope(scope.Project));
 
-        if (!string.IsNullOrEmpty(Prompt) && (Prompt == text || string.IsNullOrWhiteSpace(text)))
+        var draft = images?.Draft ?? text;
+        if (!string.IsNullOrEmpty(Prompt) && (Prompt == draft || string.IsNullOrWhiteSpace(draft)))
         {
             Prompt = "";
         }
@@ -460,10 +462,11 @@ internal sealed partial class WorkspaceViewModel
             : null;
         try
         {
-            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token, targetBranch, images)
+            var files = images is null ? null : await images.RenderAsync(cts.Token).ConfigureAwait(true);
+            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token, targetBranch, files)
                 .ConfigureAwait(true);
             _chatStore.ProjectCache[key] = snapshot;
-            if (images is { Count: > 0, })
+            if (images is not null)
             {
                 ClearChatImages(key);
             }
@@ -506,9 +509,9 @@ internal sealed partial class WorkspaceViewModel
                     RunStatus = Localization.Common.Failed;
                 }
 
-                if (!string.IsNullOrWhiteSpace(text))
+                if (!string.IsNullOrWhiteSpace(draft))
                 {
-                    RestoreUnsentPromptOnFailure(key, text);
+                    RestoreUnsentPromptOnFailure(key, draft);
                 }
             }
         }

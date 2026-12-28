@@ -246,7 +246,7 @@ internal sealed partial class WorkspaceViewModel
         get
         {
             return CanTypeChatInput && !IsDictating && !IsAddingChatImages
-                && (!string.IsNullOrWhiteSpace(Prompt)
+                && (!string.IsNullOrWhiteSpace(Prompt) || ChatImages.Any(image => image.Annotations.Count > 0)
                     || (IsChatSessionActive && SelectedChatMode?.IsZeroTyping == true && !IsRevisingProposal));
         }
     }

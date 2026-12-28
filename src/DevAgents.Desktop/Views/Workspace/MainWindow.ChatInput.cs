@@ -294,7 +294,9 @@ internal sealed partial class MainWindow
         var previous = ChatImageDetail.Source as Bitmap;
         try
         {
-            ChatImageDetail.Source = CreatePreview(item.Image, 1600);
+            var size = item.OriginalSize;
+            var width = Math.Clamp((int)(1600d * size.Width / Math.Max(size.Width, size.Height)), 1, size.Width);
+            ChatImageDetail.Source = CreatePreview(item.Image, width);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -308,15 +310,11 @@ internal sealed partial class MainWindow
 
         previous?.Dispose();
         _previewedChatImage = item;
+        ResetChatAnnotation();
         UpdateChatImageNavigation();
         if (ChatImageViewer.IsVisible)
         {
             return;
-        }
-
-        if (DataContext is WorkspaceViewModel { IsDictating: true, } recording)
-        {
-            recording.StopDictationCommand.Execute(null);
         }
 
         ChatImageViewer.IsVisible = true;
@@ -340,6 +338,7 @@ internal sealed partial class MainWindow
         }
 
         ChatImageNavigation.IsVisible = images.Count > 1;
+        ChatImagePosition.IsVisible = images.Count > 1;
         ChatImagePosition.Text = $"{index + 1} / {images.Count}";
     }
 
@@ -357,6 +356,7 @@ internal sealed partial class MainWindow
 
         ChatImageViewer.IsVisible = false;
         _previewedChatImage = null;
+        ResetChatAnnotation();
         var bitmap = ChatImageDetail.Source as Bitmap;
         ChatImageDetail.Source = null;
         bitmap?.Dispose();

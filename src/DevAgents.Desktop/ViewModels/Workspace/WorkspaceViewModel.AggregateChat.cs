@@ -92,7 +92,7 @@ internal sealed partial class WorkspaceViewModel
     }
 
     private async Task SendAggregateChatAsync(AggregateChatScope scope, CancellationToken cancellationToken,
-        ChatModeId? modeOverride = null, string? textOverride = null, IReadOnlyList<ChatImage>? images = null)
+        ChatModeId? modeOverride = null, string? textOverride = null, ChatImagePacket? images = null)
     {
         var key = ChatConversationKey.FromAggregate(scope);
         if (_chatStore.InFlight.ContainsKey(key))
@@ -121,7 +121,8 @@ internal sealed partial class WorkspaceViewModel
                 Provider: scope.Provider,
                 Server: scope.Server,
                 NamespacePath: scope.GroupPath));
-        if (textOverride is null || Prompt == textOverride)
+        var draft = images?.Draft ?? rawText;
+        if (textOverride is null || Prompt == draft)
         {
             Prompt = "";
         }
@@ -135,9 +136,10 @@ internal sealed partial class WorkspaceViewModel
         var completed = false;
         try
         {
-            var snapshot = await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token, images).ConfigureAwait(true);
+            var files = images is null ? null : await images.RenderAsync(cts.Token).ConfigureAwait(true);
+            var snapshot = await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token, files).ConfigureAwait(true);
             _chatStore.AggregateCache[key] = snapshot;
-            if (images is { Count: > 0, })
+            if (images is not null)
             {
                 ClearChatImages(key);
             }
@@ -174,9 +176,9 @@ internal sealed partial class WorkspaceViewModel
                     RunStatus = Localization.Common.Failed;
                 }
 
-                if (!string.IsNullOrWhiteSpace(rawText))
+                if (!string.IsNullOrWhiteSpace(draft))
                 {
-                    RestoreUnsentPromptOnFailure(key, rawText);
+                    RestoreUnsentPromptOnFailure(key, draft);
                 }
             }
         }
