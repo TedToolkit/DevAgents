@@ -22,6 +22,8 @@ internal static class ThemeBrushes
 
     public static SolidColorBrush StatusNeutral { get; } = new(Color.Parse("#65758B"));
 
+    public static SolidColorBrush TextPrimary { get; } = new(Color.Parse("#334762"));
+
     public static SolidColorBrush StatusCredits { get; } = new(Color.Parse("#7C3AED"));
 
     public static SolidColorBrush GraphEdge { get; } = new(Color.Parse("#94A3B8"));
@@ -60,11 +62,11 @@ internal static class ThemeBrushes
 
     public static SolidColorBrush DiffAddedSurface { get; } = new(Color.Parse("#1815803D"));
 
-    public static SolidColorBrush DiffAddedText { get; } = new(Color.Parse("#14532D"));
+    public static SolidColorBrush DiffAddedText { get; } = new(Color.Parse("#15803D"));
 
     public static SolidColorBrush DiffRemovedSurface { get; } = new(Color.Parse("#18B63838"));
 
-    public static SolidColorBrush DiffRemovedText { get; } = new(Color.Parse("#7F1D1D"));
+    public static SolidColorBrush DiffRemovedText { get; } = new(Color.Parse("#B63838"));
 
     public static SolidColorBrush DiffHunkSurface { get; } = new(Color.Parse("#162563D5"));
 
@@ -77,6 +79,7 @@ internal static class ThemeBrushes
         ("StatusWarningBrush", StatusWarning),
         ("StatusDangerBrush", StatusDanger),
         ("StatusNeutralBrush", StatusNeutral),
+        ("TextPrimaryBrush", TextPrimary),
         ("StatusCreditsBrush", StatusCredits),
         ("GraphEdgeBrush", GraphEdge),
         ("AnnotationHighlightBrush", AnnotationHighlight),

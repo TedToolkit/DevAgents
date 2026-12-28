@@ -69,13 +69,21 @@ internal sealed class TaskDeliveryDesktopTests
         await Assert.That(vm.CompareUrl).IsNotNull();
 
         vm.SelectDetailsModeCommand.Execute(null);
-        await Task.Delay(50).ConfigureAwait(false);
         await Assert.That(vm.IsDetailsMode).IsTrue();
+        await Assert.That(stubService.SummaryCalls).IsEqualTo(0);
+
+        vm.SelectCodeDiffModeCommand.Execute(null);
+        await Task.Delay(50).ConfigureAwait(false);
+        await Assert.That(vm.IsCodeDiffMode).IsTrue();
         await Assert.That(stubService.SummaryCalls).IsEqualTo(1);
         await Assert.That(vm.DiffFiles.Count).IsEqualTo(1);
+        await Assert.That(vm.HasMultipleDiffFiles).IsFalse();
         var file = vm.DiffFiles[0];
         await Assert.That(file.IsExpanded).IsTrue();
-        await Assert.That(file.Lines.Count).IsGreaterThan(0);
+        await Assert.That(file.Lines.Count).IsEqualTo(3);
+        await Assert.That(file.Lines[0].Prefix).IsEqualTo("");
+        await Assert.That(file.Lines[1].ForegroundBrush).IsEqualTo(ThemeBrushes.TextPrimary);
+        await Assert.That(file.Lines[2].ForegroundBrush).IsEqualTo(ThemeBrushes.DiffAddedText);
         await Assert.That(file.DiffStatBlocks.Count).IsEqualTo(5);
         await Assert.That(file.RemoteFileUrl).IsNotNull();
 

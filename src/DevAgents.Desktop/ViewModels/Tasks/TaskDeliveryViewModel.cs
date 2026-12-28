@@ -68,14 +68,14 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSummaryMode), nameof(IsDetailsMode))]
-    public partial DeliveryDetailLevel SelectedDetailMode { get; set; } = DeliveryDetailLevel.Summary;
+    [NotifyPropertyChangedFor(nameof(IsSummaryMode), nameof(IsDetailsMode), nameof(IsCodeDiffMode))]
+    public partial TaskDeliverySubTab ActiveSubTab { get; set; } = TaskDeliverySubTab.Summary;
 
     public bool IsSummaryMode
     {
         get
         {
-            return SelectedDetailMode == DeliveryDetailLevel.Summary;
+            return ActiveSubTab == TaskDeliverySubTab.Summary;
         }
     }
 
@@ -83,7 +83,15 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     {
         get
         {
-            return SelectedDetailMode == DeliveryDetailLevel.Details;
+            return ActiveSubTab == TaskDeliverySubTab.Details;
+        }
+    }
+
+    public bool IsCodeDiffMode
+    {
+        get
+        {
+            return ActiveSubTab == TaskDeliverySubTab.CodeDiff;
         }
     }
 
@@ -274,7 +282,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDiffFiles), nameof(FilteredDiffFiles), nameof(ViewedProgressText))]
+    [NotifyPropertyChangedFor(nameof(HasDiffFiles), nameof(HasMultipleDiffFiles), nameof(FilteredDiffFiles), nameof(ViewedProgressText))]
     public partial IReadOnlyList<TaskDeliveryDiffFileItem> DiffFiles { get; set; } = [];
 
     public bool HasDiffFiles
@@ -282,6 +290,14 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         get
         {
             return DiffFiles.Count > 0;
+        }
+    }
+
+    public bool HasMultipleDiffFiles
+    {
+        get
+        {
+            return DiffFiles.Count > 1;
         }
     }
 
@@ -352,7 +368,9 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
 
         if (resetDetailMode)
         {
-            SelectedDetailMode = defaultDetailLevel;
+            ActiveSubTab = defaultDetailLevel == DeliveryDetailLevel.Details
+                ? TaskDeliverySubTab.Details
+                : TaskDeliverySubTab.Summary;
         }
 
         if (delivery is null || task is null)
@@ -390,7 +408,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         _loadedTaskId = task.Id;
         _loadedCommitSha = delivery.LastCommitSha;
         ResetDiff();
-        if (!IsDetailsMode)
+        if (!IsCodeDiffMode)
         {
             return;
         }
@@ -401,13 +419,19 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     [RelayCommand]
     private void SelectSummaryMode()
     {
-        SelectedDetailMode = DeliveryDetailLevel.Summary;
+        ActiveSubTab = TaskDeliverySubTab.Summary;
     }
 
     [RelayCommand]
     private void SelectDetailsMode()
     {
-        SelectedDetailMode = DeliveryDetailLevel.Details;
+        ActiveSubTab = TaskDeliverySubTab.Details;
+    }
+
+    [RelayCommand]
+    private void SelectCodeDiffMode()
+    {
+        ActiveSubTab = TaskDeliverySubTab.CodeDiff;
         if (HasDiffFiles || IsLoadingDiff || !string.IsNullOrEmpty(DiffUnavailableReason))
         {
             return;
@@ -983,7 +1007,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
                     newLine = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
                 }
 
-                items.Add(new(TaskDeliveryDiffLineKind.HunkHeader, "...", "...", "@@", line));
+                items.Add(new(TaskDeliveryDiffLineKind.HunkHeader, "...", "...", "", line));
                 continue;
             }
 

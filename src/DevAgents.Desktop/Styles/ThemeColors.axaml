@@ -92,9 +92,9 @@
 
             <!-- Code Diff -->
             <SolidColorBrush x:Key="DiffAddedSurfaceBrush" Color="#1815803D" />
-            <SolidColorBrush x:Key="DiffAddedTextBrush" Color="#14532D" />
+            <SolidColorBrush x:Key="DiffAddedTextBrush" Color="#15803D" />
             <SolidColorBrush x:Key="DiffRemovedSurfaceBrush" Color="#18B63838" />
-            <SolidColorBrush x:Key="DiffRemovedTextBrush" Color="#7F1D1D" />
+            <SolidColorBrush x:Key="DiffRemovedTextBrush" Color="#B63838" />
             <SolidColorBrush x:Key="DiffHunkSurfaceBrush" Color="#162563D5" />
             <SolidColorBrush x:Key="DiffHunkTextBrush" Color="#1E40AF" />
         </ResourceDictionary>
@@ -189,9 +189,9 @@
 
             <!-- Code Diff -->
             <SolidColorBrush x:Key="DiffAddedSurfaceBrush" Color="#2622C55E" />
-            <SolidColorBrush x:Key="DiffAddedTextBrush" Color="#86EFAC" />
+            <SolidColorBrush x:Key="DiffAddedTextBrush" Color="#4ADE80" />
             <SolidColorBrush x:Key="DiffRemovedSurfaceBrush" Color="#26EF4444" />
-            <SolidColorBrush x:Key="DiffRemovedTextBrush" Color="#FCA5A5" />
+            <SolidColorBrush x:Key="DiffRemovedTextBrush" Color="#F87171" />
             <SolidColorBrush x:Key="DiffHunkSurfaceBrush" Color="#2460A5FA" />
             <SolidColorBrush x:Key="DiffHunkTextBrush" Color="#93C5FD" />
         </ResourceDictionary>

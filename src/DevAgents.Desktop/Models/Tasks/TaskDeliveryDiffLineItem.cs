@@ -32,7 +32,7 @@ internal sealed record TaskDeliveryDiffLineItem(
         }
     }
 
-    public IBrush? ForegroundBrush
+    public IBrush ForegroundBrush
     {
         get
         {
@@ -41,7 +41,7 @@ internal sealed record TaskDeliveryDiffLineItem(
                 TaskDeliveryDiffLineKind.Added => ThemeBrushes.DiffAddedText,
                 TaskDeliveryDiffLineKind.Removed => ThemeBrushes.DiffRemovedText,
                 TaskDeliveryDiffLineKind.HunkHeader => ThemeBrushes.DiffHunkText,
-                _ => null,
+                _ => ThemeBrushes.TextPrimary,
             };
         }
     }

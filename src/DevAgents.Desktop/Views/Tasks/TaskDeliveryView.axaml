@@ -37,241 +37,7 @@
     </UserControl.Styles>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,12,8,4">
         <StackPanel Spacing="12">
-            <!-- Summary: Core Metadata & Rich Links Card -->
-            <Border Classes="panel" Padding="14">
-                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="9">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryStatus}" Classes="muted"
-                               VerticalAlignment="Center" />
-                    <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                        <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding DeliveryPhaseText}" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding SelectedTaskDelivery.StatusMessage}" Classes="muted" TextWrapping="Wrap"
-                                       IsVisible="{Binding SelectedTaskDelivery.StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                        </StackPanel>
-                        <Button Grid.Column="1" Classes="breadcrumb" Padding="8,4"
-                                Command="{Binding RefreshDeliveryStatusCommand}"
-                                IsVisible="{Binding CanRefreshDeliveryStatus}">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <icons:MaterialIcon Kind="Refresh" Width="14" Height="14" />
-                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryRefresh}" FontSize="12" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </Grid>
-
-                    <!-- Branch -> Target Branch with clickable links -->
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryBranch}" Classes="muted"
-                               VerticalAlignment="Center" />
-                    <WrapPanel Grid.Row="1" Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
-                        <Panel VerticalAlignment="Center">
-                            <Button Classes="breadcrumb issueMetadata link" Padding="4,1"
-                                    IsVisible="{Binding Delivery.HasBranchUrl}"
-                                    Command="{Binding Delivery.OpenUrlCommand}"
-                                    CommandParameter="{Binding Delivery.BranchUrl}"
-                                    ToolTip.Tip="{Binding Delivery.BranchUrl}">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
-                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                    <TextBlock Text="{Binding Delivery.BranchName}" FontWeight="SemiBold" FontSize="12.5" />
-                                    <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
-                                </StackPanel>
-                            </Button>
-                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !Delivery.HasBranchUrl}">
-                                <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
-                                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                <SelectableTextBlock Text="{Binding Delivery.BranchName}" FontWeight="SemiBold" FontSize="12.5" />
-                            </StackPanel>
-                        </Panel>
-                        <TextBlock Text="→" Classes="muted" VerticalAlignment="Center"
-                                   IsVisible="{Binding Delivery.TargetBranchName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                        <Panel VerticalAlignment="Center"
-                               IsVisible="{Binding Delivery.TargetBranchName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <Button Classes="breadcrumb issueMetadata link" Padding="4,1"
-                                    IsVisible="{Binding Delivery.HasTargetBranchUrl}"
-                                    Command="{Binding Delivery.OpenUrlCommand}"
-                                    CommandParameter="{Binding Delivery.TargetBranchUrl}"
-                                    ToolTip.Tip="{Binding Delivery.TargetBranchUrl}">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <TextBlock Text="{Binding Delivery.TargetBranchName}" FontWeight="SemiBold" FontSize="12.5" />
-                                    <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
-                                </StackPanel>
-                            </Button>
-                            <SelectableTextBlock Text="{Binding Delivery.TargetBranchName}" FontWeight="SemiBold" FontSize="12.5"
-                                                 IsVisible="{Binding !Delivery.HasTargetBranchUrl}" />
-                        </Panel>
-                    </WrapPanel>
-
-                    <!-- PR / Commit / Compare / Worktree Links -->
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryLinks}" Classes="muted"
-                               VerticalAlignment="Center" />
-                    <WrapPanel Grid.Row="2" Grid.Column="1" ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
-                        <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
-                                IsVisible="{Binding Delivery.HasPullRequestUrl}"
-                                Command="{Binding Delivery.OpenUrlCommand}"
-                                CommandParameter="{Binding Delivery.PullRequestUrl}"
-                                ToolTip.Tip="{Binding Delivery.PullRequestUrl}">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <icons:MaterialIcon Kind="SourcePull" Width="14" Height="14"
-                                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                <TextBlock Text="{Binding Delivery.PullRequestLabel}" FontWeight="SemiBold" FontSize="12.5" />
-                                <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
-                            </StackPanel>
-                        </Button>
-                        <Panel VerticalAlignment="Center" IsVisible="{Binding Delivery.HasCommit}">
-                            <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
-                                    IsVisible="{Binding Delivery.HasCommitUrl}"
-                                    Command="{Binding Delivery.OpenUrlCommand}"
-                                    CommandParameter="{Binding Delivery.CommitUrl}"
-                                    ToolTip.Tip="{Binding Delivery.CommitShaFull}">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <icons:MaterialIcon Kind="SourceCommit" Width="14" Height="14"
-                                                        Foreground="{DynamicResource IconCategoryCodeBrush}" />
-                                    <TextBlock Text="{Binding Delivery.CommitShaShort}"
-                                               FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12" />
-                                    <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
-                                </StackPanel>
-                            </Button>
-                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !Delivery.HasCommitUrl}">
-                                <icons:MaterialIcon Kind="SourceCommit" Width="14" Height="14"
-                                                    Foreground="{DynamicResource IconCategoryCodeBrush}" />
-                                <SelectableTextBlock Text="{Binding Delivery.CommitShaShort}"
-                                                     FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
-                                                     ToolTip.Tip="{Binding Delivery.CommitShaFull}" />
-                            </StackPanel>
-                        </Panel>
-                        <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
-                                IsVisible="{Binding Delivery.HasCompareUrl}"
-                                Command="{Binding Delivery.OpenUrlCommand}"
-                                CommandParameter="{Binding Delivery.CompareUrl}"
-                                ToolTip.Tip="{Binding Delivery.CompareUrl}">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <icons:MaterialIcon Kind="FileCompare" Width="13.5" Height="13.5"
-                                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCompare}" FontSize="12" FontWeight="SemiBold" />
-                                <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
-                            </StackPanel>
-                        </Button>
-                        <Button Classes="breadcrumb issueMetadata" Padding="6,2"
-                                IsVisible="{Binding Delivery.CanOpenWorktreeFolder}"
-                                Command="{Binding Delivery.OpenWorktreeFolderCommand}"
-                                ToolTip.Tip="{Binding Delivery.WorktreePath}">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <icons:MaterialIcon Kind="FolderOpenOutline" Width="13.5" Height="13.5"
-                                                    Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
-                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOpenWorktree}" FontSize="12" />
-                            </StackPanel>
-                        </Button>
-                    </WrapPanel>
-
-                    <!-- Linked Source Issues -->
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliverySourceIssues}" Classes="muted"
-                               VerticalAlignment="Center"
-                               IsVisible="{Binding HasTaskDetailSources}" />
-                    <ItemsControl Grid.Row="3" Grid.Column="1" ItemsSource="{Binding TaskDetailSources}"
-                                  IsVisible="{Binding HasTaskDetailSources}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel ItemSpacing="6" LineSpacing="4" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="models:TaskDetailSourceItem">
-                                <Button Classes="breadcrumb issueMetadata link" Padding="5,2"
-                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}"
-                                        CommandParameter="{Binding .}"
-                                        ToolTip.Tip="{Binding Title}">
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <icons:MaterialIcon Kind="LinkVariant" Width="13" Height="13"
-                                                            Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                        <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" FontSize="12" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <!-- Duration + Diff Stat -->
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTotalDuration}" Classes="muted"
-                               VerticalAlignment="Center" />
-                    <WrapPanel Grid.Row="4" Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding DeliveryTotalDurationText}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Border Classes="metaBadge" Padding="7,2" IsVisible="{Binding Delivery.HasDiffStat}">
-                            <TextBlock Text="{Binding Delivery.DiffStatText}" FontSize="11.5" FontWeight="SemiBold" />
-                        </Border>
-                    </WrapPanel>
-
-                    <!-- Delivery Takeaway -->
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTakeaway}" Classes="muted"
-                               IsVisible="{Binding Delivery.HasTakeaway}" />
-                    <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Delivery.TakeawayText}" TextWrapping="Wrap"
-                               IsVisible="{Binding Delivery.HasTakeaway}" />
-                </Grid>
-            </Border>
-
-            <!-- Summary: Attachments Lifecycle Bar -->
-            <Border Classes="panel" Padding="12" IsVisible="{Binding Delivery.HasArtifacts}">
-                <StackPanel Spacing="8">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                        <WrapPanel ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <icons:MaterialIcon Kind="PackageVariantClosed" Width="16" Height="16"
-                                                    Foreground="{DynamicResource IconCategoryCodeBrush}" />
-                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryAttachments}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <Border Classes="metaBadge" Padding="7,2">
-                                <TextBlock Text="{Binding Delivery.ArtifactBadgeText}" FontSize="11.5" FontWeight="SemiBold" />
-                            </Border>
-                            <TextBlock Text="{Binding Delivery.ArtifactLifecycleText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
-                        </WrapPanel>
-                        <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
-                            <Button Classes="breadcrumb" Padding="8,4"
-                                    Command="{Binding Delivery.OpenArtifactsFolderCommand}"
-                                    IsVisible="{Binding Delivery.CanOpenArtifactsFolder}">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <icons:MaterialIcon Kind="FolderOpenOutline" Width="14" Height="14" />
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOpenFolder}" FontSize="12" />
-                                </StackPanel>
-                            </Button>
-                            <Button Classes="breadcrumb" Padding="8,4"
-                                    Command="{Binding Delivery.MarkReviewedCommand}"
-                                    IsVisible="{Binding Delivery.CanMarkReviewed}"
-                                    IsEnabled="{Binding !Delivery.IsActionBusy}"
-                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <icons:MaterialIcon Kind="CheckCircleOutline" Width="14" Height="14"
-                                                        Foreground="{DynamicResource StatusSuccessBrush}" />
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryMarkReviewed}" FontSize="12" />
-                                </StackPanel>
-                            </Button>
-                            <Button Classes="breadcrumb" Padding="8,4"
-                                    Command="{Binding Delivery.TogglePinCommand}"
-                                    IsVisible="{Binding !Delivery.IsArtifactsCleaned}"
-                                    IsEnabled="{Binding !Delivery.IsActionBusy}"
-                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <icons:MaterialIcon Kind="PinOutline" Width="14" Height="14"
-                                                        Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
-                                    <TextBlock Text="{Binding Delivery.PinButtonText}" FontSize="12" />
-                                </StackPanel>
-                            </Button>
-                            <Button Classes="breadcrumb" Padding="8,4"
-                                    Command="{Binding Delivery.CleanArtifactsCommand}"
-                                    IsVisible="{Binding Delivery.CanCleanArtifacts}"
-                                    IsEnabled="{Binding !Delivery.IsActionBusy}"
-                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <icons:MaterialIcon Kind="DeleteSweepOutline" Width="14" Height="14"
-                                                        Foreground="{DynamicResource IconCategoryDangerBrush}" />
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCleanNow}" FontSize="12" />
-                                </StackPanel>
-                            </Button>
-                        </WrapPanel>
-                    </Grid>
-                    <TextBlock Text="{Binding Delivery.StagingWarning}" Foreground="{DynamicResource StatusWarningBrush}"
-                               FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Delivery.HasStagingWarning}" />
-                </StackPanel>
-            </Border>
-
-            <!-- Segmented Summary / Details Switcher -->
+            <!-- Top Segmented Switcher: Summary | Details | Code diff -->
             <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="8" Padding="3" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal" Spacing="3">
                     <Button Classes="deliverySegment" Command="{Binding Delivery.SelectSummaryModeCommand}"
@@ -282,254 +48,249 @@
                             Classes.selected="{Binding Delivery.IsDetailsMode}">
                         <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryDetailsTab}" FontWeight="SemiBold" FontSize="12.5" />
                     </Button>
+                    <Button Classes="deliverySegment" Command="{Binding Delivery.SelectCodeDiffModeCommand}"
+                            Classes.selected="{Binding Delivery.IsCodeDiffMode}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <icons:MaterialIcon Kind="FileCompare" Width="14" Height="14" />
+                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCodeDiff}" FontWeight="SemiBold" FontSize="12.5" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Border>
 
-            <!-- Details View -->
-            <StackPanel Spacing="12" IsVisible="{Binding Delivery.IsDetailsMode}">
-                <!-- GitHub PR-Style Code Diff Section -->
-                <Border Classes="panel" Padding="12">
-                    <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <WrapPanel ItemSpacing="10" LineSpacing="4" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <icons:MaterialIcon Kind="FileCompare" Width="16" Height="16"
-                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCodeDiff}" Classes="section" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <TextBlock Text="{Binding Delivery.DiffSummaryFilesText}" Classes="muted" FontSize="12"
-                                           VerticalAlignment="Center" IsVisible="{Binding Delivery.HasDiffFiles}" />
-                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
-                                            IsVisible="{Binding Delivery.HasDiffFiles}">
-                                    <TextBlock Text="{Binding Delivery.TotalInsertionsText}"
-                                               Foreground="{DynamicResource DiffAddedTextBrush}"
-                                               FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12" />
-                                    <TextBlock Text="{Binding Delivery.TotalDeletionsText}"
-                                               Foreground="{DynamicResource DiffRemovedTextBrush}"
-                                               FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12" />
-                                </StackPanel>
-                                <Border Classes="metaBadge" Padding="7,2" IsVisible="{Binding Delivery.HasDiffFiles}">
-                                    <TextBlock Text="{Binding Delivery.ViewedProgressText}" FontSize="11.5" Classes="muted" />
-                                </Border>
-                            </WrapPanel>
-                            <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center"
-                                       IsVisible="{Binding Delivery.HasDiffFiles}">
-                                <Button Classes="breadcrumb" Padding="7,3"
-                                        Command="{Binding Delivery.ExpandAllDiffFilesCommand}">
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryExpandAll}" FontSize="11.5" />
-                                </Button>
-                                <Button Classes="breadcrumb" Padding="7,3"
-                                        Command="{Binding Delivery.CollapseAllDiffFilesCommand}">
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCollapseAll}" FontSize="11.5" />
-                                </Button>
-                                <TextBox Width="200"
-                                         Text="{Binding Delivery.DiffFilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                         PlaceholderText="{DynamicResource Loc.Tasks.DeliveryDiffFilterPlaceholder}" />
-                            </WrapPanel>
-                        </Grid>
-
-                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Delivery.IsLoadingDiff}">
-                            <suki:CircleProgressBar Width="15" Height="15" StrokeWidth="2" IsIndeterminate="True" />
-                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" VerticalAlignment="Center" />
-                        </StackPanel>
-
-                        <StackPanel Spacing="6" IsVisible="{Binding Delivery.HasDiffUnavailableReason}">
-                            <TextBlock Text="{Binding Delivery.DiffUnavailableReason}" Classes="muted" TextWrapping="Wrap" />
-                            <Button Classes="breadcrumb issueMetadata link" Padding="6,2" HorizontalAlignment="Left"
-                                    IsVisible="{Binding Delivery.HasPullRequestUrl}"
-                                    Command="{Binding Delivery.OpenUrlCommand}"
-                                    CommandParameter="{Binding Delivery.PullRequestUrl}">
+            <!-- 1. Summary View -->
+            <StackPanel Spacing="12" IsVisible="{Binding Delivery.IsSummaryMode}">
+                <Border Classes="panel" Padding="14">
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="9">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryStatus}" Classes="muted"
+                                   VerticalAlignment="Center" />
+                        <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding DeliveryPhaseText}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding SelectedTaskDelivery.StatusMessage}" Classes="muted" TextWrapping="Wrap"
+                                           IsVisible="{Binding SelectedTaskDelivery.StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Classes="breadcrumb" Padding="8,4"
+                                    Command="{Binding RefreshDeliveryStatusCommand}"
+                                    IsVisible="{Binding CanRefreshDeliveryStatus}">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <icons:MaterialIcon Kind="OpenInNew" Width="13" Height="13" />
-                                    <TextBlock Text="{Binding Delivery.PullRequestLabel}" FontWeight="SemiBold" FontSize="12" />
+                                    <icons:MaterialIcon Kind="Refresh" Width="14" Height="14" />
+                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryRefresh}" FontSize="12" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                        </StackPanel>
+                        </Grid>
 
-                        <!-- Quick File Jump List -->
-                        <Expander Header="{Binding Delivery.DiffSummaryFilesText}" IsVisible="{Binding Delivery.HasDiffFiles}">
-                            <ItemsControl ItemsSource="{Binding Delivery.FilteredDiffFiles}" Margin="0,4,0,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:TaskDeliveryDiffFileItem">
-                                        <Button Classes="diffFileToggle" HorizontalAlignment="Stretch" Padding="6,3"
-                                                Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.JumpToDiffFileCommand}"
-                                                CommandParameter="{Binding .}">
-                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
-                                                <TextBlock Grid.Column="0" Text="{Binding StatusBadge}" Foreground="{Binding StatusBrush}"
-                                                           FontWeight="Bold" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11.5"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{Binding DisplayPath}" TextTrimming="CharacterEllipsis"
-                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="2" Text="{Binding InsertionsText}"
-                                                           Foreground="{DynamicResource DiffAddedTextBrush}"
-                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11.5"
-                                                           IsVisible="{Binding HasInsertions}" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="3" Text="{Binding DeletionsText}"
-                                                           Foreground="{DynamicResource DiffRemovedTextBrush}"
-                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11.5"
-                                                           IsVisible="{Binding HasDeletions}" VerticalAlignment="Center" />
-                                                <ItemsControl Grid.Column="4" ItemsSource="{Binding DiffStatBlocks}" VerticalAlignment="Center">
-                                                    <ItemsControl.ItemsPanel>
-                                                        <ItemsPanelTemplate>
-                                                            <StackPanel Orientation="Horizontal" Spacing="2" />
-                                                        </ItemsPanelTemplate>
-                                                    </ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate x:DataType="IBrush">
-                                                            <Border Width="7" Height="7" CornerRadius="1.5" Background="{Binding .}" />
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </Grid>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </Expander>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryBranch}" Classes="muted"
+                                   VerticalAlignment="Center" />
+                        <WrapPanel Grid.Row="1" Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
+                            <Panel VerticalAlignment="Center">
+                                <Button Classes="breadcrumb issueMetadata link" Padding="4,1"
+                                        IsVisible="{Binding Delivery.HasBranchUrl}"
+                                        Command="{Binding Delivery.OpenUrlCommand}"
+                                        CommandParameter="{Binding Delivery.BranchUrl}"
+                                        ToolTip.Tip="{Binding Delivery.BranchUrl}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
+                                                            Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                        <TextBlock Text="{Binding Delivery.BranchName}" FontWeight="SemiBold" FontSize="12.5" />
+                                        <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !Delivery.HasBranchUrl}">
+                                    <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
+                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                    <SelectableTextBlock Text="{Binding Delivery.BranchName}" FontWeight="SemiBold" FontSize="12.5" />
+                                </StackPanel>
+                            </Panel>
+                            <TextBlock Text="→" Classes="muted" VerticalAlignment="Center"
+                                       IsVisible="{Binding Delivery.TargetBranchName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <Panel VerticalAlignment="Center"
+                                   IsVisible="{Binding Delivery.TargetBranchName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                <Button Classes="breadcrumb issueMetadata link" Padding="4,1"
+                                        IsVisible="{Binding Delivery.HasTargetBranchUrl}"
+                                        Command="{Binding Delivery.OpenUrlCommand}"
+                                        CommandParameter="{Binding Delivery.TargetBranchUrl}"
+                                        ToolTip.Tip="{Binding Delivery.TargetBranchUrl}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="{Binding Delivery.TargetBranchName}" FontWeight="SemiBold" FontSize="12.5" />
+                                        <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                                    </StackPanel>
+                                </Button>
+                                <SelectableTextBlock Text="{Binding Delivery.TargetBranchName}" FontWeight="SemiBold" FontSize="12.5"
+                                                     IsVisible="{Binding !Delivery.HasTargetBranchUrl}" />
+                            </Panel>
+                        </WrapPanel>
 
-                        <!-- Stacked GitHub PR-Style Per-File Diff Cards -->
-                        <ItemsControl ItemsSource="{Binding Delivery.FilteredDiffFiles}" IsVisible="{Binding Delivery.HasDiffFiles}">
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryLinks}" Classes="muted"
+                                   VerticalAlignment="Center" />
+                        <WrapPanel Grid.Row="2" Grid.Column="1" ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
+                            <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
+                                    IsVisible="{Binding Delivery.HasPullRequestUrl}"
+                                    Command="{Binding Delivery.OpenUrlCommand}"
+                                    CommandParameter="{Binding Delivery.PullRequestUrl}"
+                                    ToolTip.Tip="{Binding Delivery.PullRequestUrl}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <icons:MaterialIcon Kind="SourcePull" Width="14" Height="14"
+                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                    <TextBlock Text="{Binding Delivery.PullRequestLabel}" FontWeight="SemiBold" FontSize="12.5" />
+                                    <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                                </StackPanel>
+                            </Button>
+                            <Panel VerticalAlignment="Center" IsVisible="{Binding Delivery.HasCommit}">
+                                <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
+                                        IsVisible="{Binding Delivery.HasCommitUrl}"
+                                        Command="{Binding Delivery.OpenUrlCommand}"
+                                        CommandParameter="{Binding Delivery.CommitUrl}"
+                                        ToolTip.Tip="{Binding Delivery.CommitShaFull}">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <icons:MaterialIcon Kind="SourceCommit" Width="14" Height="14"
+                                                            Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                                        <TextBlock Text="{Binding Delivery.CommitShaShort}"
+                                                   FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12" />
+                                        <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !Delivery.HasCommitUrl}">
+                                    <icons:MaterialIcon Kind="SourceCommit" Width="14" Height="14"
+                                                        Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                                    <SelectableTextBlock Text="{Binding Delivery.CommitShaShort}"
+                                                         FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                                                         ToolTip.Tip="{Binding Delivery.CommitShaFull}" />
+                                </StackPanel>
+                            </Panel>
+                            <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
+                                    IsVisible="{Binding Delivery.HasCompareUrl}"
+                                    Command="{Binding Delivery.OpenUrlCommand}"
+                                    CommandParameter="{Binding Delivery.CompareUrl}"
+                                    ToolTip.Tip="{Binding Delivery.CompareUrl}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <icons:MaterialIcon Kind="FileCompare" Width="13.5" Height="13.5"
+                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCompare}" FontSize="12" FontWeight="SemiBold" />
+                                    <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="breadcrumb issueMetadata" Padding="6,2"
+                                    IsVisible="{Binding Delivery.CanOpenWorktreeFolder}"
+                                    Command="{Binding Delivery.OpenWorktreeFolderCommand}"
+                                    ToolTip.Tip="{Binding Delivery.WorktreePath}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <icons:MaterialIcon Kind="FolderOpenOutline" Width="13.5" Height="13.5"
+                                                        Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOpenWorktree}" FontSize="12" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliverySourceIssues}" Classes="muted"
+                                   VerticalAlignment="Center"
+                                   IsVisible="{Binding HasTaskDetailSources}" />
+                        <ItemsControl Grid.Row="3" Grid.Column="1" ItemsSource="{Binding TaskDetailSources}"
+                                      IsVisible="{Binding HasTaskDetailSources}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel ItemSpacing="6" LineSpacing="4" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:TaskDeliveryDiffFileItem">
-                                    <Border BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1" CornerRadius="8"
-                                            Background="{DynamicResource SurfacePanelBrush}" Margin="0,0,0,10" ClipToBounds="True">
-                                        <StackPanel>
-                                            <!-- File Header Bar -->
-                                            <Border Background="{DynamicResource SurfaceInsetBrush}"
-                                                    BorderBrush="{DynamicResource BorderDividerBrush}"
-                                                    BorderThickness="0,0,0,1" Padding="10,7">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                    <Button Classes="diffFileToggle" Command="{Binding ToggleExpandedCommand}">
-                                                        <WrapPanel ItemSpacing="8" LineSpacing="3" VerticalAlignment="Center">
-                                                            <Panel VerticalAlignment="Center">
-                                                                <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16"
-                                                                                    IsVisible="{Binding IsExpanded}" />
-                                                                <icons:MaterialIcon Kind="ChevronRight" Width="16" Height="16"
-                                                                                    IsVisible="{Binding !IsExpanded}" />
-                                                            </Panel>
-                                                            <Border Padding="5,1" CornerRadius="4" Background="{DynamicResource SurfaceBadgeBrush}">
-                                                                <TextBlock Text="{Binding StatusBadge}" Foreground="{Binding StatusBrush}"
-                                                                           FontWeight="Bold" FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                           FontSize="11" ToolTip.Tip="{Binding StatusLabel}" />
-                                                            </Border>
-                                                            <TextBlock Text="{Binding DisplayPath}"
-                                                                       FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                       FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"
-                                                                       ToolTip.Tip="{Binding DisplayPath}" VerticalAlignment="Center" />
-                                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding InsertionsText}"
-                                                                           Foreground="{DynamicResource DiffAddedTextBrush}"
-                                                                           FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                           FontWeight="SemiBold" FontSize="11.5"
-                                                                           IsVisible="{Binding HasInsertions}" />
-                                                                <TextBlock Text="{Binding DeletionsText}"
-                                                                           Foreground="{DynamicResource DiffRemovedTextBrush}"
-                                                                           FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                           FontWeight="SemiBold" FontSize="11.5"
-                                                                           IsVisible="{Binding HasDeletions}" />
-                                                                <ItemsControl ItemsSource="{Binding DiffStatBlocks}" VerticalAlignment="Center">
-                                                                    <ItemsControl.ItemsPanel>
-                                                                        <ItemsPanelTemplate>
-                                                                            <StackPanel Orientation="Horizontal" Spacing="2" />
-                                                                        </ItemsPanelTemplate>
-                                                                    </ItemsControl.ItemsPanel>
-                                                                    <ItemsControl.ItemTemplate>
-                                                                        <DataTemplate x:DataType="IBrush">
-                                                                            <Border Width="7" Height="7" CornerRadius="1.5" Background="{Binding .}" />
-                                                                        </DataTemplate>
-                                                                    </ItemsControl.ItemTemplate>
-                                                                </ItemsControl>
-                                                            </StackPanel>
-                                                        </WrapPanel>
-                                                    </Button>
-
-                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                        <CheckBox IsChecked="{Binding IsViewed, Mode=TwoWay}"
-                                                                  Content="{DynamicResource Loc.Tasks.DeliveryViewed}"
-                                                                  FontSize="11.5" VerticalAlignment="Center" />
-                                                        <Button Classes="breadcrumb" Padding="5,3"
-                                                                IsVisible="{Binding CanOpenLocalFile}"
-                                                                Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.OpenLocalDiffFileCommand}"
-                                                                CommandParameter="{Binding .}"
-                                                                ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryOpenLocal}">
-                                                            <icons:MaterialIcon Kind="FileDocumentOutline" Width="14" Height="14" />
-                                                        </Button>
-                                                        <Button Classes="breadcrumb" Padding="5,3"
-                                                                IsVisible="{Binding HasRemoteFileUrl}"
-                                                                Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.OpenUrlCommand}"
-                                                                CommandParameter="{Binding RemoteFileUrl}"
-                                                                ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryViewRemote}">
-                                                            <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
-                                                        </Button>
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Border>
-
-                                            <!-- Collapsible File Diff Body -->
-                                            <StackPanel IsVisible="{Binding IsExpanded}">
-                                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,8"
-                                                            IsVisible="{Binding IsLoading}">
-                                                    <suki:CircleProgressBar Width="14" Height="14" StrokeWidth="2" IsIndeterminate="True" />
-                                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" FontSize="12" />
-                                                </StackPanel>
-
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="12,8"
-                                                      IsVisible="{Binding HasNotice}">
-                                                    <TextBlock Text="{Binding Notice}" Classes="muted" FontSize="12"
-                                                               VerticalAlignment="Center" TextWrapping="Wrap" />
-                                                    <Button Grid.Column="1" Classes="breadcrumb" Padding="8,3"
-                                                            Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.LoadFullFileDiffCommand}"
-                                                            CommandParameter="{Binding .}"
-                                                            IsVisible="{Binding IsTruncated}">
-                                                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadFullDiff}" FontSize="11.5" />
-                                                    </Button>
-                                                </Grid>
-
-                                                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                                                              IsVisible="{Binding HasLines}">
-                                                    <ItemsControl ItemsSource="{Binding Lines}">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate x:DataType="models:TaskDeliveryDiffLineItem">
-                                                                <Border Background="{Binding BackgroundBrush}">
-                                                                    <Grid ColumnDefinitions="40,40,18,*" ColumnSpacing="0">
-                                                                        <Border Grid.Column="0" Background="{Binding GutterBackgroundBrush}"
-                                                                                BorderBrush="{DynamicResource BorderDividerBrush}"
-                                                                                BorderThickness="0,0,1,0" Padding="4,1">
-                                                                            <TextBlock Text="{Binding OldLineNumberText}" Classes="muted"
-                                                                                       FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
-                                                                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                                        </Border>
-                                                                        <Border Grid.Column="1" Background="{Binding GutterBackgroundBrush}"
-                                                                                BorderBrush="{DynamicResource BorderDividerBrush}"
-                                                                                BorderThickness="0,0,1,0" Padding="4,1">
-                                                                            <TextBlock Text="{Binding NewLineNumberText}" Classes="muted"
-                                                                                       FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
-                                                                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                                                        </Border>
-                                                                        <TextBlock Grid.Column="2" Text="{Binding Prefix}"
-                                                                                   Foreground="{Binding ForegroundBrush}"
-                                                                                   FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
-                                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                                        <SelectableTextBlock Grid.Column="3" Text="{Binding CodeText}"
-                                                                                             Foreground="{Binding ForegroundBrush}"
-                                                                                             FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                                             FontSize="12" Padding="4,1" TextWrapping="NoWrap" />
-                                                                    </Grid>
-                                                                </Border>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </ScrollViewer>
-                                            </StackPanel>
+                                <DataTemplate x:DataType="models:TaskDetailSourceItem">
+                                    <Button Classes="breadcrumb issueMetadata link" Padding="5,2"
+                                            Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}"
+                                            CommandParameter="{Binding .}"
+                                            ToolTip.Tip="{Binding Title}">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <icons:MaterialIcon Kind="LinkVariant" Width="13" Height="13"
+                                                                Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                            <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" FontSize="12" />
                                         </StackPanel>
-                                    </Border>
+                                    </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </StackPanel>
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTotalDuration}" Classes="muted"
+                                   VerticalAlignment="Center" />
+                        <WrapPanel Grid.Row="4" Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding DeliveryTotalDurationText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Border Classes="metaBadge" Padding="7,2" IsVisible="{Binding Delivery.HasDiffStat}">
+                                <TextBlock Text="{Binding Delivery.DiffStatText}" FontSize="11.5" FontWeight="SemiBold" />
+                            </Border>
+                        </WrapPanel>
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTakeaway}" Classes="muted"
+                                   IsVisible="{Binding Delivery.HasTakeaway}" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Delivery.TakeawayText}" TextWrapping="Wrap"
+                                   IsVisible="{Binding Delivery.HasTakeaway}" />
+                    </Grid>
                 </Border>
 
-                <!-- Categorized Staged Attachments -->
+                <!-- Attachments Lifecycle Bar -->
+                <Border Classes="panel" Padding="12" IsVisible="{Binding Delivery.HasArtifacts}">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <WrapPanel ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <icons:MaterialIcon Kind="PackageVariantClosed" Width="16" Height="16"
+                                                        Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryAttachments}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Border Classes="metaBadge" Padding="7,2">
+                                    <TextBlock Text="{Binding Delivery.ArtifactBadgeText}" FontSize="11.5" FontWeight="SemiBold" />
+                                </Border>
+                                <TextBlock Text="{Binding Delivery.ArtifactLifecycleText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                            </WrapPanel>
+                            <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
+                                <Button Classes="breadcrumb" Padding="8,4"
+                                        Command="{Binding Delivery.OpenArtifactsFolderCommand}"
+                                        IsVisible="{Binding Delivery.CanOpenArtifactsFolder}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <icons:MaterialIcon Kind="FolderOpenOutline" Width="14" Height="14" />
+                                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOpenFolder}" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Classes="breadcrumb" Padding="8,4"
+                                        Command="{Binding Delivery.MarkReviewedCommand}"
+                                        IsVisible="{Binding Delivery.CanMarkReviewed}"
+                                        IsEnabled="{Binding !Delivery.IsActionBusy}"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <icons:MaterialIcon Kind="CheckCircleOutline" Width="14" Height="14"
+                                                            Foreground="{DynamicResource StatusSuccessBrush}" />
+                                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryMarkReviewed}" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Classes="breadcrumb" Padding="8,4"
+                                        Command="{Binding Delivery.TogglePinCommand}"
+                                        IsVisible="{Binding !Delivery.IsArtifactsCleaned}"
+                                        IsEnabled="{Binding !Delivery.IsActionBusy}"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <icons:MaterialIcon Kind="PinOutline" Width="14" Height="14"
+                                                            Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                                        <TextBlock Text="{Binding Delivery.PinButtonText}" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Classes="breadcrumb" Padding="8,4"
+                                        Command="{Binding Delivery.CleanArtifactsCommand}"
+                                        IsVisible="{Binding Delivery.CanCleanArtifacts}"
+                                        IsEnabled="{Binding !Delivery.IsActionBusy}"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <icons:MaterialIcon Kind="DeleteSweepOutline" Width="14" Height="14"
+                                                            Foreground="{DynamicResource IconCategoryDangerBrush}" />
+                                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCleanNow}" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+                        </Grid>
+                        <TextBlock Text="{Binding Delivery.StagingWarning}" Foreground="{DynamicResource StatusWarningBrush}"
+                                   FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Delivery.HasStagingWarning}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- 2. Details View (Attachments + Execution & PR Summary) -->
+            <StackPanel Spacing="12" IsVisible="{Binding Delivery.IsDetailsMode}">
                 <Border Classes="panel" Padding="12" IsVisible="{Binding Delivery.HasArtifacts}">
                     <StackPanel Spacing="10">
                         <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryAttachments}" Classes="section" />
@@ -569,7 +330,6 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <!-- Cleaned Manifest Placeholder -->
                         <StackPanel Spacing="4" IsVisible="{Binding Delivery.HasCleanedManifest}">
                             <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCleanedManifestHint}" Classes="muted" FontSize="12" />
                             <ItemsControl ItemsSource="{Binding Delivery.CleanedManifestEntries}">
@@ -588,12 +348,208 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Full PR / Execution Markdown -->
-                <Expander Header="{DynamicResource Loc.Tasks.DeliveryExecutionSummary}"
-                          IsVisible="{Binding SelectedTaskDelivery.SummaryMarkdown, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <Border Classes="panel" Padding="14"
+                        IsVisible="{Binding SelectedTaskDelivery.SummaryMarkdown, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                     <views:MarkdownDocumentView Markdown="{Binding SelectedTaskDelivery.SummaryMarkdown}"
                                                 BaseUri="{Binding Delivery.RepositoryUrl}" />
-                </Expander>
+                </Border>
+            </StackPanel>
+
+            <!-- 3. Code Diff View (Dedicated, Clean PR-Style) -->
+            <StackPanel Spacing="10" IsVisible="{Binding Delivery.IsCodeDiffMode}">
+                <!-- Compact Toolbar -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <WrapPanel ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Delivery.DiffSummaryFilesText}" Classes="muted" FontSize="12"
+                                   VerticalAlignment="Center" IsVisible="{Binding Delivery.HasDiffFiles}" />
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                    IsVisible="{Binding Delivery.HasDiffFiles}">
+                            <TextBlock Text="{Binding Delivery.TotalInsertionsText}"
+                                       Foreground="{DynamicResource StatusSuccessBrush}"
+                                       FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12" />
+                            <TextBlock Text="{Binding Delivery.TotalDeletionsText}"
+                                       Foreground="{DynamicResource StatusDangerBrush}"
+                                       FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12" />
+                        </StackPanel>
+                        <Border Classes="metaBadge" Padding="7,2" IsVisible="{Binding Delivery.HasDiffFiles}">
+                            <TextBlock Text="{Binding Delivery.ViewedProgressText}" FontSize="11.5" Classes="muted" />
+                        </Border>
+                    </WrapPanel>
+                    <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center"
+                               IsVisible="{Binding Delivery.HasMultipleDiffFiles}">
+                        <Button Classes="breadcrumb" Padding="7,3"
+                                Command="{Binding Delivery.ExpandAllDiffFilesCommand}">
+                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryExpandAll}" FontSize="11.5" />
+                        </Button>
+                        <Button Classes="breadcrumb" Padding="7,3"
+                                Command="{Binding Delivery.CollapseAllDiffFilesCommand}">
+                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCollapseAll}" FontSize="11.5" />
+                        </Button>
+                        <TextBox Width="200"
+                                 Text="{Binding Delivery.DiffFilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 PlaceholderText="{DynamicResource Loc.Tasks.DeliveryDiffFilterPlaceholder}" />
+                    </WrapPanel>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Delivery.IsLoadingDiff}">
+                    <suki:CircleProgressBar Width="15" Height="15" StrokeWidth="2" IsIndeterminate="True" />
+                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Spacing="6" IsVisible="{Binding Delivery.HasDiffUnavailableReason}">
+                    <TextBlock Text="{Binding Delivery.DiffUnavailableReason}" Classes="muted" TextWrapping="Wrap" />
+                    <Button Classes="breadcrumb issueMetadata link" Padding="6,2" HorizontalAlignment="Left"
+                            IsVisible="{Binding Delivery.HasPullRequestUrl}"
+                            Command="{Binding Delivery.OpenUrlCommand}"
+                            CommandParameter="{Binding Delivery.PullRequestUrl}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <icons:MaterialIcon Kind="OpenInNew" Width="13" Height="13" />
+                            <TextBlock Text="{Binding Delivery.PullRequestLabel}" FontWeight="SemiBold" FontSize="12" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- Per-File Diff Cards -->
+                <ItemsControl ItemsSource="{Binding Delivery.FilteredDiffFiles}" IsVisible="{Binding Delivery.HasDiffFiles}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TaskDeliveryDiffFileItem">
+                            <Border BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1" CornerRadius="8"
+                                    Background="{DynamicResource SurfacePanelBrush}" Margin="0,0,0,10" ClipToBounds="True">
+                                <StackPanel>
+                                    <!-- File Header Bar -->
+                                    <Border Background="{DynamicResource SurfaceInsetBrush}"
+                                            BorderBrush="{DynamicResource BorderDividerBrush}"
+                                            BorderThickness="0,0,0,1" Padding="10,7">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <WrapPanel ItemSpacing="8" LineSpacing="3" VerticalAlignment="Center">
+                                                <Button Classes="diffFileToggle" Command="{Binding ToggleExpandedCommand}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                        <Panel VerticalAlignment="Center">
+                                                            <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16"
+                                                                                IsVisible="{Binding IsExpanded}" />
+                                                            <icons:MaterialIcon Kind="ChevronRight" Width="16" Height="16"
+                                                                                IsVisible="{Binding !IsExpanded}" />
+                                                        </Panel>
+                                                        <Border Padding="5,1" CornerRadius="4" Background="{DynamicResource SurfaceBadgeBrush}">
+                                                            <TextBlock Text="{Binding StatusBadge}" Foreground="{Binding StatusBrush}"
+                                                                       FontWeight="Bold" FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                       FontSize="11" ToolTip.Tip="{Binding StatusLabel}" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding DisplayPath}"
+                                                                   FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                   FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip.Tip="{Binding DisplayPath}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding InsertionsText}"
+                                                               Foreground="{DynamicResource StatusSuccessBrush}"
+                                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                                               FontWeight="SemiBold" FontSize="11.5"
+                                                               IsVisible="{Binding HasInsertions}" />
+                                                    <TextBlock Text="{Binding DeletionsText}"
+                                                               Foreground="{DynamicResource StatusDangerBrush}"
+                                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                                               FontWeight="SemiBold" FontSize="11.5"
+                                                               IsVisible="{Binding HasDeletions}" />
+                                                    <ItemsControl ItemsSource="{Binding DiffStatBlocks}" VerticalAlignment="Center">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <StackPanel Orientation="Horizontal" Spacing="2" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="IBrush">
+                                                                <Border Width="7" Height="7" CornerRadius="1.5" Background="{Binding .}" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </WrapPanel>
+
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <CheckBox IsChecked="{Binding IsViewed, Mode=TwoWay}"
+                                                          Content="{DynamicResource Loc.Tasks.DeliveryViewed}"
+                                                          FontSize="11.5" VerticalAlignment="Center" />
+                                                <Button Classes="breadcrumb" Padding="5,3"
+                                                        IsVisible="{Binding CanOpenLocalFile}"
+                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.OpenLocalDiffFileCommand}"
+                                                        CommandParameter="{Binding .}"
+                                                        ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryOpenLocal}">
+                                                    <icons:MaterialIcon Kind="FileDocumentOutline" Width="14" Height="14" />
+                                                </Button>
+                                                <Button Classes="breadcrumb" Padding="5,3"
+                                                        IsVisible="{Binding HasRemoteFileUrl}"
+                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.OpenUrlCommand}"
+                                                        CommandParameter="{Binding RemoteFileUrl}"
+                                                        ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryViewRemote}">
+                                                    <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Collapsible File Diff Body -->
+                                    <StackPanel IsVisible="{Binding IsExpanded}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,8"
+                                                    IsVisible="{Binding IsLoading}">
+                                            <suki:CircleProgressBar Width="14" Height="14" StrokeWidth="2" IsIndeterminate="True" />
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" Classes="muted" FontSize="12" />
+                                        </StackPanel>
+
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="12,8"
+                                              IsVisible="{Binding HasNotice}">
+                                            <TextBlock Text="{Binding Notice}" Classes="muted" FontSize="12"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap" />
+                                            <Button Grid.Column="1" Classes="breadcrumb" Padding="8,3"
+                                                    Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.LoadFullFileDiffCommand}"
+                                                    CommandParameter="{Binding .}"
+                                                    IsVisible="{Binding IsTruncated}">
+                                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadFullDiff}" FontSize="11.5" />
+                                            </Button>
+                                        </Grid>
+
+                                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                                      IsVisible="{Binding HasLines}">
+                                            <ItemsControl ItemsSource="{Binding Lines}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:TaskDeliveryDiffLineItem">
+                                                        <Border Background="{Binding BackgroundBrush}">
+                                                            <Grid ColumnDefinitions="40,40,18,*" ColumnSpacing="0">
+                                                                <Border Grid.Column="0" Background="{Binding GutterBackgroundBrush}"
+                                                                        BorderBrush="{DynamicResource BorderDividerBrush}"
+                                                                        BorderThickness="0,0,1,0" Padding="4,1">
+                                                                    <TextBlock Text="{Binding OldLineNumberText}" Classes="muted"
+                                                                               FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
+                                                                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                                </Border>
+                                                                <Border Grid.Column="1" Background="{Binding GutterBackgroundBrush}"
+                                                                        BorderBrush="{DynamicResource BorderDividerBrush}"
+                                                                        BorderThickness="0,0,1,0" Padding="4,1">
+                                                                    <TextBlock Text="{Binding NewLineNumberText}" Classes="muted"
+                                                                               FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
+                                                                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                                </Border>
+                                                                <TextBlock Grid.Column="2" Text="{Binding Prefix}"
+                                                                           Foreground="{Binding ForegroundBrush}"
+                                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                <SelectableTextBlock Grid.Column="3" Text="{Binding CodeText}"
+                                                                                     Foreground="{Binding ForegroundBrush}"
+                                                                                     FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                     FontSize="12" Padding="4,1" TextWrapping="NoWrap" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>
