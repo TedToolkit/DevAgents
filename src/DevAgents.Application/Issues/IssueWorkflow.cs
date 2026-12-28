@@ -76,8 +76,7 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
                 resumeSessionProfileDirectory: resumeSession.ProfileDirectory,
                 diagnosticContext: diagnosticContext)
             .ConfigureAwait(false);
-
-        if (run.Status != AgentRunStatus.Completed || run.IsPartial || string.IsNullOrWhiteSpace(run.FinalResponse))
+        if (run.GetCompleteResponse() is not { } response)
         {
             await agents.ArchiveSessionAsync(run, effectiveDirectory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidDataException("Issue authoring requires a complete structured result.");
@@ -85,7 +84,7 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
 
         try
         {
-            var turn = IssueAuthoringParser.ParseInteractiveTurn(run.FinalResponse);
+            var turn = IssueAuthoringParser.ParseInteractiveTurn(response);
             return (turn, run);
         }
         catch (Exception)
@@ -146,7 +145,7 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
                 diagnosticContext: diagnosticContext)
             .ConfigureAwait(false);
 
-        if (run.Status != AgentRunStatus.Completed || run.IsPartial || string.IsNullOrWhiteSpace(run.FinalResponse))
+        if (run.GetCompleteResponse() is not { } response)
         {
             await agents.ArchiveSessionAsync(run, effectiveDirectory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidOperationException("The runtime did not return complete Issue drafts.");
@@ -154,7 +153,7 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
 
         try
         {
-            var drafts = IssueAuthoringParser.ParseBatchDrafts(run.FinalResponse);
+            var drafts = IssueAuthoringParser.ParseBatchDrafts(response);
             return (drafts, run);
         }
         catch (Exception)

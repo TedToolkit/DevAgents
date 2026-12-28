@@ -113,6 +113,7 @@ internal sealed class AcpRuntimeTests
         await Assert.That(missingError!).Contains("approved");
     }
 
+    /// <summary>Discovers models, starts a scoped session and resumes it without relying on an echoed session ID.</summary>
     [Test]
     public async Task AcpRuntimeInspectsAndRunsScopedStagesOverStdioAsync()
     {
@@ -147,20 +148,18 @@ internal sealed class AcpRuntimeTests
                             throw 'Expected an empty MCP server list'
                         }
                         $loaded = $msg.method -eq 'session/load'
+                        if (-not $loaded -and $msg.params.PSObject.Properties['sessionId']) { throw 'Unexpected sessionId' }
+                        if (-not [IO.Path]::IsPathFullyQualified($msg.params.cwd)) { throw 'Expected absolute cwd' }
                         if ($loaded -and $msg.params.sessionId -ne 'acp-session-1') { throw 'Unexpected session' }
-                        $resp = @{
-                            jsonrpc = '2.0'
-                            id = $msg.id
-                            result = @{
-                                sessionId = 'acp-session-1'
-                                models = @{
-                                    currentModelId = 'pi-default'
-                                    availableModels = @(
-                                        @{ modelId = 'pi-default'; name = 'Pi Default' }
-                                    )
-                                }
+                        $result = @{}
+                        if (-not $loaded) {
+                            $result.sessionId = 'acp-session-1'
+                            $result.models = @{
+                                currentModelId = 'pi-default'
+                                availableModels = @(@{ modelId = 'pi-default'; name = 'Pi Default' })
                             }
-                        } | ConvertTo-Json -Depth 8 -Compress
+                        }
+                        $resp = @{ jsonrpc = '2.0'; id = $msg.id; result = $result } | ConvertTo-Json -Depth 8 -Compress
                         [Console]::Out.WriteLine($resp)
                         [Console]::Out.Flush()
                     }
@@ -177,7 +176,7 @@ internal sealed class AcpRuntimeTests
                         $promptText = $msg.params.prompt[0].text
                         $isWrite = $promptText -like '*WRITE*'
                         if ($isWrite -ne $loaded) { throw 'Expected the second turn to resume' }
-                        $kind = if ($isWrite) { 'edit' } else { 'edit' }
+                        if ($msg.params.sessionId -ne 'acp-session-1') { throw 'Lost session ID' }
                         $permReq = @{
                             jsonrpc = '2.0'
                             id = 9001
@@ -185,7 +184,7 @@ internal sealed class AcpRuntimeTests
                             params = @{
                                 sessionId = 'acp-session-1'
                                 toolCall = @{
-                                    kind = $kind
+                                    kind = 'edit'
                                     title = 'Modify source'
                                     locations = @(@{ path = 'src/App.cs' })
                                 }
@@ -290,6 +289,7 @@ internal sealed class AcpRuntimeTests
             var writableResult = await runtime.RunWritableAsync(writableRequest, null, runTimeout.Token)
                 .ConfigureAwait(false);
             await Assert.That(writableResult.Status).IsEqualTo(AgentRunStatus.Completed);
+            await Assert.That(writableResult.SessionId).IsEqualTo("acp-session-1");
             await Assert.That(writableResult.FinalResponse).IsEqualTo("{\"hasToken\":false,\"permission\":\"allow_once\"}");
 
             var missingSnapshot = await runtime.InspectAsync(
