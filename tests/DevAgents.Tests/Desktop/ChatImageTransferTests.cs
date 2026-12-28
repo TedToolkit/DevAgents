@@ -96,7 +96,26 @@ internal sealed class ChatImageTransferTests
                 var scroll = window.FindControl<ScrollViewer>("ChatPanelScroll")!;
                 scroll.ScrollToHome();
                 Dispatcher.UIThread.RunJobs();
-                var first = scroll.GetVisualDescendants().OfType<Button>().First(button => button.Name == "ExpandChatMessageButton");
+                Button ExpandButton()
+                {
+                    return scroll.GetVisualDescendants().OfType<Button>().First(button => button.Name == "ExpandChatMessageButton");
+                }
+
+                var original = ExpandButton();
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(ExpandButton()).IsSameReferenceAs(original);
+                var language = appearance.State.ResolvedCulture.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
+                    ? AppearanceLanguage.English : AppearanceLanguage.SimplifiedChinese;
+                var previous = model.VisibleChatMessages[0].ExpandButtonText;
+                await appearance.SetPreferenceAsync(new(language), CancellationToken.None).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                var first = ExpandButton();
+                var localized = model.VisibleChatMessages[0].ExpandButtonText;
+                await Assert.That(localized).IsNotEqualTo(previous);
+                await Assert.That(first.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == localized)).IsTrue();
+                scroll.ScrollToHome();
+                Dispatcher.UIThread.RunJobs();
                 first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(window.ActiveOverlay).IsNotNull();
                 chat.Messages = messages.Reverse().ToArray();

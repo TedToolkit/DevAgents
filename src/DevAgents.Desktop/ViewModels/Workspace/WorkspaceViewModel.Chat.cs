@@ -787,6 +787,9 @@ internal sealed partial class WorkspaceViewModel
     {
         RefreshChatScopeTitle();
         RefreshChatModesForCurrentScope();
+
+        // Row equality omits computed, culture-dependent labels. Rebind them when the language changes.
+        _visibleChatMessages.Clear();
         RefreshConversationPresentation();
         OnPropertyChanged(nameof(ChatEmptyHint));
         ChatDecisions = ChatDecisions.Select(item => ToDecisionItem(item.Decision)).ToArray();
