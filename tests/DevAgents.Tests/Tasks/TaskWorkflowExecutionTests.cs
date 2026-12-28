@@ -1892,14 +1892,18 @@ internal sealed partial class TaskWorkflowExecutionTests
                     "gemini-4-neon"),
             ]);
 
-        var item = new DevAgents.Desktop.ViewModels.TaskWorkflowStageItem(stage);
-        await Assert.That(item.StageDescription).IsEqualTo(DevAgents.Desktop.Localization.Tasks.StageDescValidation);
-        await Assert.That(item.OutcomeHeader).IsEqualTo(DevAgents.Desktop.Localization.Tasks.StageOutcomeFailure);
-        await Assert.That(item.LatestSummaryText).IsEqualTo("Validation received an empty response.");
-        await Assert.That(item.LatestExecutorText).IsEqualTo("Gemini · gemini-4-neon");
-        await Assert.That(item.HasLatestRevision).IsFalse();
-        await Assert.That(item.HasLatestEvidence).IsFalse();
-        await Assert.That(item.HasMultipleAttempts).IsFalse();
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var item = new DevAgents.Desktop.ViewModels.TaskWorkflowStageItem(stage);
+            await Assert.That(item.StageDescription).IsEqualTo(DevAgents.Desktop.Localization.Tasks.StageDescValidation);
+            await Assert.That(item.OutcomeHeader).IsEqualTo(DevAgents.Desktop.Localization.Tasks.StageOutcomeFailure);
+            await Assert.That(item.LatestSummaryText).IsEqualTo("Validation received an empty response.");
+            await Assert.That(item.LatestExecutorText).IsEqualTo("Gemini · gemini-4-neon");
+            await Assert.That(item.HasLatestRevision).IsFalse();
+            await Assert.That(item.HasLatestEvidence).IsFalse();
+            await Assert.That(item.HasMultipleAttempts).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     [Test]
