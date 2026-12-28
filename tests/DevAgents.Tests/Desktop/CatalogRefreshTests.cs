@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -100,6 +101,61 @@ internal sealed class CatalogRefreshTests
                 window.Close();
                 await cancellation.CancelAsync().ConfigureAwait(true);
                 await monitor.ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ReopenedSummaryUsesCurrentRowsAndNavigatesFromBothHeaderAndStatusAsync()
+    {
+        var store = new FileTaskRepository();
+        var previews = new TaskPreviewStore(store);
+        using var fixture = new WorkspaceFixture(taskPreviews: previews);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var state = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var task = WorkspaceFixture.CreatePreviewTask(1, "Test summary");
+        await store.UpdatePreviewAsync(state, project, fixture.Checkout, view => (view with { Tasks = [task,], }, true),
+            CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var appearance = new AppearanceFixture().CreateService();
+            using var runtime = new RuntimeFixture().CreateService();
+            using var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance);
+            var window = new MainWindow() { DataContext = model, };
+            window.Show();
+            try
+            {
+                var browser = model.Browser;
+                await WaitUntilAsync(() => browser.TaskSummary.HasActive).ConfigureAwait(true);
+                var button = window.StatusBar.FindControl<Button>("TaskStatusSummaryButton")!;
+                var popup = (Flyout)button.Flyout!;
+                popup.ShowAt(button);
+                Dispatcher.UIThread.RunJobs();
+                var content = (Control)popup.Content!;
+                var queued = content.GetVisualDescendants().OfType<Button>()
+                    .Single(row => row.CommandParameter is TaskDisplayStatus.Queued);
+                await Assert.That(queued.IsEffectivelyEnabled).IsTrue();
+                queued.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(popup.IsOpen).IsFalse();
+                await Assert.That(browser.SelectedProjectTab).IsEqualTo(ProjectTabIndex.TASKS);
+                await Assert.That(browser.TaskFilter.Status).IsEqualTo(TaskDisplayStatus.Queued);
+
+                popup.ShowAt(button);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(popup.Content).IsSameReferenceAs(content);
+                var header = content.GetVisualDescendants().OfType<Button>()
+                    .Single(item => item.Name == "InteractiveHeader" && item.IsEffectivelyEnabled);
+                header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(popup.IsOpen).IsFalse();
+                await Assert.That(browser.TaskFilter.Status).IsNull();
+                await Assert.That(browser.TaskFilter.Archive).IsEqualTo(ArchiveFilter.Active);
+            }
+            finally
+            {
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
             }
 
             return true;
