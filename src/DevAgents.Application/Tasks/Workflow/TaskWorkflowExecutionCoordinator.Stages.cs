@@ -41,6 +41,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator
     {
         var reworkRound = 0;
         var pendingFailureDigest = initialFailureDigest;
+        var review = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Review);
+        var latestReview = review is { Attempts.Count: > 0, } ? review.Attempts[^1] : null;
+        var feedbackImages = latestReview is { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, }
+            && task.Delivery?.ApprovalDefinitionRevision == task.Current.Revision
+            ? task.Delivery.FeedbackImages
+            : null;
 
         while (true)
         {
@@ -57,14 +63,20 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                     ? mappedFiles
                     : ExtractScopePaths(task.Current.Scope);
 
+                // Review feedback reopens only the last slice. Passed TDD slices must not consume its guidance.
+                var images = slice.Id == workflow.Slices[^1].Id ? feedbackImages : null;
                 if (sliceProfile == TaskWorkflowProfile.CodeTdd)
                 {
                     var (afterCodeWorkflow, codeOk, codeSummary) = await _sliceExecutor.ExecuteCodeTddSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, targetFiles, setup, contextMap, outputLanguage,
-                        passedSummaries, pendingFailureDigest, cancellationToken).ConfigureAwait(false);
+                        passedSummaries, pendingFailureDigest, cancellationToken, images).ConfigureAwait(false);
                     workflow = afterCodeWorkflow;
-                    pendingFailureDigest = null;
+                    if (slice.Id == workflow.Slices[^1].Id)
+                    {
+                        pendingFailureDigest = null;
+                    }
+
                     if (!codeOk)
                     {
                         return (task, workflow, false, codeSummary);
@@ -96,12 +108,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                     ? await _sliceExecutor.ExecuteInvestigationSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, implStage, contextMap, outputLanguage, pendingFailureDigest,
-                        resumeSliceSessionId, cancellationToken, sessionScope).ConfigureAwait(false)
+                        resumeSliceSessionId, cancellationToken, sessionScope, images).ConfigureAwait(false)
                     : await _sliceExecutor.ExecuteDocumentationSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, implStage, targetFiles, contextMap, outputLanguage,
                         passedSummaries, pendingFailureDigest, wipSummary, wipPatchPath, sliceProfile,
-                        resumeSliceSessionId, cancellationToken, sessionScope).ConfigureAwait(false);
+                        resumeSliceSessionId, cancellationToken, sessionScope, images).ConfigureAwait(false);
                 workflow = updatedWorkflow;
                 pendingFailureDigest = null;
 
@@ -111,6 +123,13 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 }
 
                 passedSummaries.Add($"Slice #{slice.Id} ({slice.Title}): {sliceSummary}");
+            }
+
+            if (feedbackImages is not null)
+            {
+                task = await _stateStore.SaveDeliveryRecordAsync(projectStateId, project, checkout, task.Id,
+                    task.Delivery! with { FeedbackImages = null, }, cancellationToken).ConfigureAwait(false);
+                feedbackImages = null;
             }
 
             var verificationStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Verification);

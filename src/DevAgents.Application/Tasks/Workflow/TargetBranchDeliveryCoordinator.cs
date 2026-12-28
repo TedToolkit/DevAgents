@@ -1086,6 +1086,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             WorktreePath = worktree.WorktreePath,
             ApprovedCommitSha = null,
             ApprovalRequestId = Guid.NewGuid(),
+            PendingFeedback = null,
+            FeedbackImages = null,
             ApprovalDefinitionRevision = task.Current.Revision,
             BaseCommitSha = baseSha,
             LastCommitSha = head,
@@ -1093,6 +1095,11 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             State = message,
             UpdatedAt = time.GetUtcNow(),
             SummaryMarkdown = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diff),
+            DeliveryTakeaway = string.Join("\n", workflow.Slices
+                .SelectMany(slice => slice.Stages)
+                .Where(stage => stage.Kind == TaskWorkflowStageKind.Implementation && TaskWorkflowStateStore.IsStagePassed(stage))
+                .Select(stage => stage.Attempts[^1].Summary)
+                .Where(summary => !string.IsNullOrWhiteSpace(summary))),
             Artifacts = artifacts,
             DiffFilesChanged = files,
             DiffInsertions = added,

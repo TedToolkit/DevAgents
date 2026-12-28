@@ -1525,7 +1525,11 @@ internal sealed partial class WorkspaceBrowserViewModel
             return false;
         }
 
-        return a.PullRequestNumber == b.PullRequestNumber
+        return a.ApprovalRequestId == b.ApprovalRequestId
+            && a.FeedbackImages?.Count == b.FeedbackImages?.Count
+            && string.Equals(a.PendingFeedback, b.PendingFeedback, StringComparison.Ordinal)
+            && a.Artifacts?.BundleId == b.Artifacts?.BundleId
+            && a.PullRequestNumber == b.PullRequestNumber
             && a.IsDraft == b.IsDraft
             && string.Equals(a.State, b.State, StringComparison.Ordinal)
             && string.Equals(a.DeliveryPhase, b.DeliveryPhase, StringComparison.Ordinal)

@@ -82,7 +82,7 @@ internal sealed partial class TaskDeliveryViewModel
                     picture = Bitmap.DecodeToWidth(stream, 1200);
                 }
 
-                items.Add(new(bundle, preview.RelativePath, preview.CanRun, picture, preview.Example));
+                items.Add(new(bundle, preview.RelativePath, preview.CanRun, picture, preview.Example, preview.Image, preview.Caption));
             }
 
             Previews = items;

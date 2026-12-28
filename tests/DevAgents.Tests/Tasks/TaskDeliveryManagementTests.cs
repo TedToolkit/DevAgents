@@ -42,9 +42,15 @@ internal sealed class TaskDeliveryManagementTests
 
         var output = Path.Combine(fixture.Checkout, ".devagents", "deliveries", "tmp-task-1");
         var writes = 0;
+        var image = new ChatImage("image/png", new byte[] { 10, 12, 14, });
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.RunHook = (req, _) =>
         {
+            if (req.Images is { Count: > 0, })
+            {
+                throw new InvalidOperationException("Only the implementing agent should see feedback images.");
+            }
+
             if (IsValidationPrompt(req.Prompt))
             {
                 return Task.FromResult(ValidationCompleteResult());
@@ -76,6 +82,14 @@ internal sealed class TaskDeliveryManagementTests
                 await Assert.That(req.Prompt).Contains("Fix focus.");
                 await Assert.That(req.Prompt).Contains("Adjust spacing.");
                 await Assert.That(req.Prompt).Contains("Update the example.");
+                await Assert.That(req.Prompt).Contains("Image 2");
+                await Assert.That(req.Images?.Count).IsEqualTo(2);
+                await Assert.That(req.Images![0].Content.ToArray()).IsEquivalentTo(image.Content.ToArray());
+                await Assert.That(req.Images[1].MediaType).IsEqualTo("image/jpeg");
+            }
+            else
+            {
+                await Assert.That(req.Images).IsNull();
             }
 
             var isAlpha = req.Prompt.Contains("docs/alpha.md", StringComparison.OrdinalIgnoreCase);
@@ -83,7 +97,7 @@ internal sealed class TaskDeliveryManagementTests
             var path = Path.Combine(req.WorkingDirectory, "docs", fileName);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, $"# {fileName} revision {writes}\n", ct).ConfigureAwait(false);
-            return CompletedResult($"Updated docs/{fileName}.");
+            return CompletedResult($"Updated docs/{fileName} for revision {writes}.");
         };
 
         using var runtime = runtimeFixture.CreateService();
@@ -131,15 +145,20 @@ internal sealed class TaskDeliveryManagementTests
             tasks, agents, new IssueWorkflow(agents), new FailingPublisher(), TimeProvider.System, issues,
             new ProjectObjectResolver(fixture.Service, tasks, issues));
         var context = new ChatContext(projectStateId, project, TaskId: t1.Id);
-        foreach (var comment in new[] { "Fix focus.", "Adjust spacing.", "Update the example.", })
-        {
-            await chat.AddDeliveryFeedbackAsync(context, request, comment, CancellationToken.None).ConfigureAwait(false);
-        }
+        await chat.AddDeliveryFeedbackAsync(context, request, "Fix focus.", CancellationToken.None, [image,]).ConfigureAwait(false);
+        await chat.AddDeliveryFeedbackAsync(context, request, "Adjust spacing.", CancellationToken.None).ConfigureAwait(false);
+        var second = new ChatImage("image/jpeg", new byte[] { 20, 22, 24, });
+        await Assert.That(() => chat.AddDeliveryFeedbackAsync(context, request, "Stale.", CancellationToken.None, [second,]))
+            .Throws<InvalidOperationException>();
+        var snapshot = await chat.AddDeliveryFeedbackAsync(context, request, "Update the example.\nImage 2 (45 x 45 px)",
+            CancellationToken.None, [second,], imageOffset: 1).ConfigureAwait(false);
+        await Assert.That(snapshot.Messages.Any(item => item.Text.Contains("Stale.", StringComparison.Ordinal))).IsFalse();
 
         var restartedStore = new FileTaskRepository();
         var reloaded = await restartedStore.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(reloaded.Tasks.Single().Delivery!.PendingFeedback).Contains("Adjust spacing.");
+        await Assert.That(reloaded.Tasks.Single().Delivery!.FeedbackImages?.Count).IsEqualTo(2);
         await Assert.That(reloaded.Tasks.Single().FrozenDeliveryApproval).IsTrue();
         await Assert.That(writes).IsEqualTo(1);
         await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id, request, "",
@@ -151,6 +170,8 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(revision.DeliveryPhase).IsEqualTo("AwaitingApproval");
         await Assert.That(revision.ApprovalRequestId).IsNotEqualTo(request);
         await Assert.That(revision.PendingFeedback).IsNull();
+        await Assert.That(revision.FeedbackImages).IsNull();
+        await Assert.That(revision.DeliveryTakeaway).Contains("revision 2");
         await Assert.That(writes).IsEqualTo(2);
         await Assert.That(() => tasks.ReadDeliveryPreviewsAsync(fixture.Root, projectStateId, project, t1.Id,
             initialBundle, CancellationToken.None)).Throws<InvalidOperationException>();
@@ -158,6 +179,8 @@ internal sealed class TaskDeliveryManagementTests
             revision.Artifacts!.BundleId!.Value, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(revised.Single().Example).IsEqualTo("GET /v2");
         await Assert.That(revision.LastCommitSha).IsNotEqualTo(pending.Delivery.LastCommitSha);
+        await chat.AddDeliveryFeedbackAsync(context, revision.ApprovalRequestId!.Value, "Accepted as is.", CancellationToken.None,
+            [image,]).ConfigureAwait(false);
         await CommitAndPushAsync(fixture.Checkout, "development", "upstream.md", "Upstream change", "docs: concurrent change")
             .ConfigureAwait(false);
         await Assert.That(() => tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
@@ -168,6 +191,8 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(coordinator.LastError).IsNull();
         data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var rebased = data.Tasks.Single().Delivery!;
+        await Assert.That(rebased.FeedbackImages).IsNull();
+        await Assert.That(rebased.PendingFeedback).IsNull();
         await Assert.That(rebased.DeliveryPhase).IsEqualTo("AwaitingApproval");
         await Assert.That(rebased.ApprovalRequestId).IsNotEqualTo(revision.ApprovalRequestId);
         await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
@@ -1391,10 +1416,10 @@ internal sealed class TaskDeliveryManagementTests
         return stdout;
     }
 
-    private sealed class FailingPublisher : IGitHubIssuePublisher
+    private sealed class FailingPublisher : IIssuePublisher
     {
         public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, IReadOnlyList<string>? labels = null, NativeMilestone? milestone = null)
         {
             throw new InvalidOperationException("Unexpected remote publish.");
         }

@@ -23,6 +23,26 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceViewModel
 {
+    private ChatConversationKey? _savingFeedback;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsComposingFeedback))]
+    private partial Guid? FeedbackRequest { get; set; }
+
+    public bool IsComposingFeedback
+    {
+        get
+        {
+            return FeedbackRequest is not null;
+        }
+    }
+
+    [RelayCommand]
+    private void ExitFeedback()
+    {
+        FeedbackRequest = null;
+    }
+
     public bool CanAddDeliveryFeedback
     {
         get
@@ -32,29 +52,76 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
+    internal bool OpenDeliveryFeedback()
+    {
+        if (!Browser.AwaitingDeliveryApproval || Browser.IsSubmittingWorkflowNeedsInput)
+        {
+            return false;
+        }
+
+        ShowChat = true;
+        OpenTaskChat();
+        if (!CanAddDeliveryFeedback || !CanTypeChatInput || IsAddingChatImages || IsDictating)
+        {
+            return false;
+        }
+
+        FeedbackRequest = Browser.SelectedTaskDelivery?.ApprovalRequestId;
+        if (IsChatSessionActive)
+        {
+            return true;
+        }
+
+        _chatStore.ActiveSessions[CurrentConversationKey] = ChatModeId.Ask;
+        RefreshChatModesForCurrentScope();
+        return true;
+    }
+
     [RelayCommand]
     private async Task AddDeliveryFeedbackAsync(CancellationToken cancellationToken)
     {
-        if (!CanAddDeliveryFeedback || !CanUseChat || IsChatBusy || ChatScope is not { } scope || string.IsNullOrWhiteSpace(Prompt)
-            || Browser.SelectedTaskDelivery?.ApprovalRequestId is not { } request)
+        if (!CanAddDeliveryFeedback || !CanSendChat || ChatScope is not { } scope || Browser.IsSubmittingWorkflowNeedsInput
+            || Browser.SelectedTaskDelivery?.ApprovalRequestId is not { } request
+            || (FeedbackRequest.HasValue && FeedbackRequest != request))
         {
             return;
         }
 
-        var text = Prompt;
+        var draft = Prompt;
+        var offset = Browser.SelectedTaskDelivery.FeedbackImages?.Count ?? 0;
+        var packet = ChatImagePacket.Create(draft, ChatImages, offset);
+        var text = packet?.Text ?? draft;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
         var key = ChatConversationKey.FromProject(scope);
+        _savingFeedback = key;
+        SyncCurrentConversationBusyState();
+        Browser.IsSubmittingWorkflowNeedsInput = true;
         try
         {
-            var snapshot = await _chat.AddDeliveryFeedbackAsync(scope, request, text, cancellationToken).ConfigureAwait(true);
+            var snapshot = await _chat.AddDeliveryFeedbackAsync(scope, request, text, cancellationToken, packet?.Originals, offset)
+                .ConfigureAwait(true);
+            if (packet is not null)
+            {
+                ClearChatImages(key);
+            }
+
+            if (_chatStore.Drafts.TryGetValue(key, out var stored) && stored == draft)
+            {
+                _chatStore.Drafts.Remove(key);
+            }
+
             _chatStore.ProjectCache[key] = snapshot;
             if (CurrentConversationKey == key)
             {
                 ApplyChatSnapshot(snapshot);
                 ChatDiagnostic = "";
-                if (Prompt == text)
+                if (Prompt == draft)
                 {
                     Prompt = "";
-                    _chatStore.Drafts.Remove(key);
                 }
             }
 
@@ -62,7 +129,16 @@ internal sealed partial class WorkspaceViewModel
         }
         catch (Exception exception) when (IsChatFailure(exception))
         {
-            ChatDiagnostic = exception.Message;
+            if (CurrentConversationKey == key)
+            {
+                ChatDiagnostic = exception.Message;
+            }
+        }
+        finally
+        {
+            _savingFeedback = null;
+            Browser.IsSubmittingWorkflowNeedsInput = false;
+            SyncCurrentConversationBusyState();
         }
     }
 
@@ -394,6 +470,13 @@ internal sealed partial class WorkspaceViewModel
         if (IsDictating || IsAddingChatImages)
         {
             return Task.CompletedTask;
+        }
+
+        if (IsComposingFeedback)
+        {
+            return AddDeliveryFeedbackCommand.CanExecute(null)
+                ? AddDeliveryFeedbackCommand.ExecuteAsync(null)
+                : Task.CompletedTask;
         }
 
         var images = ChatImagePacket.Create(Prompt, ChatImages);

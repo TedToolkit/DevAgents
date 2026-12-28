@@ -138,6 +138,12 @@
                                             </Image.Styles>
                                         </Image>
                                     </ToggleButton>
+                                    <StackPanel IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                        <SelectableTextBlock Text="{Binding Caption}" TextWrapping="Wrap"
+                                                             IsVisible="{Binding Caption, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                        <Button Content="{DynamicResource Loc.ProjectSettings.AnnotateScreenshot}" Click="ComposeFeedback"
+                                                IsVisible="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).AwaitingDeliveryApproval}" />
+                                    </StackPanel>
                                     <TextBox IsReadOnly="True" Text="{Binding Example, Mode=OneWay}" MaxHeight="320"
                                              TextWrapping="Wrap" AcceptsReturn="True"
                                              IsVisible="{Binding Example, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -160,6 +166,8 @@
                                      TextWrapping="Wrap" MaxHeight="160"
                                      PlaceholderText="{DynamicResource Loc.ProjectSettings.DeliveryFeedback}" />
                             <WrapPanel ItemSpacing="8" LineSpacing="6">
+                                <Button Content="{DynamicResource Loc.ProjectSettings.ComposeFeedback}" Click="ComposeFeedback"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" />
                                 <Button Command="{Binding DecideDeliveryCommand}" CommandParameter="changes"
                                         services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
                                         Content="{DynamicResource Loc.ProjectSettings.RequestChanges}" />

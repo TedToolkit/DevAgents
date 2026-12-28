@@ -67,7 +67,8 @@ public static class AgentExecutionGatewayExtensions
         string? resumeSessionId = null,
         TimeSpan? stallTimeout = null,
         bool? archiveSessionAfterCompletion = null,
-        AgentDiagnosticContext? diagnosticContext = null)
+        AgentDiagnosticContext? diagnosticContext = null,
+        IReadOnlyList<ChatImage>? images = null)
 #pragma warning restore RCS1231
     {
         ArgumentNullException.ThrowIfNull(gateway);
@@ -86,7 +87,8 @@ public static class AgentExecutionGatewayExtensions
                 stallTimeout,
                 IsInteractive: false,
                 ArchiveSessionAfterCompletion: archiveSessionAfterCompletion,
-                DiagnosticContext: diagnosticContext),
+                DiagnosticContext: diagnosticContext,
+                Images: images),
             cancellationToken);
     }
 

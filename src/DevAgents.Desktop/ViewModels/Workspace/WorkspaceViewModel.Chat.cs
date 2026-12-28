@@ -192,6 +192,7 @@ internal sealed partial class WorkspaceViewModel
 
     partial void OnChatScopeChanged(ChatContext? value)
     {
+        ExitFeedback();
         if (ShowChat)
         {
             MarkChatScopeRead(value);
@@ -445,6 +446,11 @@ internal sealed partial class WorkspaceViewModel
         if (property == nameof(Browser.SelectedTask))
         {
             OnPropertyChanged(nameof(CanOpenTaskChat));
+            if (Browser.SelectedTaskDelivery?.ApprovalRequestId != FeedbackRequest)
+            {
+                ExitFeedback();
+            }
+
             OnPropertyChanged(nameof(CanAddDeliveryFeedback));
             var previous = _selectedChatTask;
             _selectedChatTask = Browser.SelectedTask?.Task.Id;
@@ -797,8 +803,8 @@ internal sealed partial class WorkspaceViewModel
             && _chatStore.InFlight.TryGetValue(CurrentConversationKey, out inFlight);
         IsCurrentConversationWaiting = waiting;
         ApplyWaitingChatAvatar(waiting ? inFlight : null);
-        IsSendingChat = waiting;
-        IsChatBusy = waiting;
+        IsSendingChat = waiting || _savingFeedback == CurrentConversationKey;
+        IsChatBusy = IsSendingChat;
         NotifyChatLifecycleChanged();
     }
 

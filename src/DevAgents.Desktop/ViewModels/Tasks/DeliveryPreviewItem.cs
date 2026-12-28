@@ -9,4 +9,5 @@ using Avalonia.Media.Imaging;
 
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed record DeliveryPreviewItem(Guid Bundle, string Path, bool CanRun, Bitmap? Picture, string? Example);
+internal sealed record DeliveryPreviewItem(Guid Bundle, string Path, bool CanRun, Bitmap? Picture, string? Example,
+    ReadOnlyMemory<byte> Original, string? Caption = null);

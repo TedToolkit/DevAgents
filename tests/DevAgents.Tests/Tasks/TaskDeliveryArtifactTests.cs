@@ -24,10 +24,13 @@ internal sealed class TaskDeliveryArtifactTests
         Directory.CreateDirectory(output);
         var sample = Path.Combine(output, "example.http");
         await File.WriteAllTextAsync(sample, "GET /v1").ConfigureAwait(false);
+        await File.WriteAllBytesAsync(Path.Combine(output, "after.png"), new byte[] { 1, 2, 3, }).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(output, "after.png.txt"), "Focus stays on Save.").ConfigureAwait(false);
         var first = await store.StageAsync(fixture.Checkout, 1, null, fixture.Checkout, output, null, "abc", 24, CancellationToken.None)
             .ConfigureAwait(false);
         var preview = await store.ReadPreviewsAsync(fixture.Checkout, 1, first!, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(preview.Single().Example).IsEqualTo("GET /v1");
+        await Assert.That(preview.Single(item => item.Image.IsEmpty).Example).IsEqualTo("GET /v1");
+        await Assert.That(preview.Single(item => !item.Image.IsEmpty).Caption).IsEqualTo("Focus stays on Save.");
 
         await File.WriteAllTextAsync(sample, "GET /v2").ConfigureAwait(false);
         var second = await store.StageAsync(fixture.Checkout, 1, null, fixture.Checkout, output, null, "def", 24, CancellationToken.None)

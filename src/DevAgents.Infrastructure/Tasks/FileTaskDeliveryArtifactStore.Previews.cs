@@ -22,6 +22,9 @@ public sealed partial class FileTaskDeliveryArtifactStore
         ArgumentNullException.ThrowIfNull(summary);
         var root = await VerifyBundleAsync(checkout, taskId, summary, cancellationToken).ConfigureAwait(false);
         var previews = new List<TaskDeliveryPreview>();
+        var captions = (summary.Entries ?? [])
+            .Where(item => item.SizeBytes <= 4096 && item.RelativePath.EndsWith(".txt", StringComparison.Ordinal))
+            .ToDictionary(item => item.RelativePath, StringComparer.Ordinal);
         long remaining = 12 * 1024 * 1024;
         foreach (var entry in summary.Entries ?? [])
         {
@@ -31,12 +34,21 @@ public sealed partial class FileTaskDeliveryArtifactStore
             var image = extension is ".PNG" or ".JPG" or ".JPEG";
             var example = extension == ".HTTP" || Path.GetFileName(name).StartsWith("example.", StringComparison.OrdinalIgnoreCase)
                 || Path.GetFileName(name).StartsWith("sample.", StringComparison.OrdinalIgnoreCase);
+            if (extension == ".TXT" && Path.GetExtension(Path.GetFileNameWithoutExtension(name)).ToUpperInvariant()
+                is ".PNG" or ".JPG" or ".JPEG")
+            {
+                continue;
+            }
+
             if ((image || example) && entry.SizeBytes <= remaining && (image || entry.SizeBytes <= 65536))
             {
                 var file = VerifyFile(root, entry);
                 remaining -= entry.SizeBytes;
+                var caption = image && captions.TryGetValue(name + ".txt", out var note)
+                    ? await File.ReadAllTextAsync(VerifyFile(root, note), cancellationToken).ConfigureAwait(false)
+                    : null;
                 previews.Add(image
-                    ? new(name, Image: await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false))
+                    ? new(name, Image: await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false), Caption: caption)
                     : new(name, Example: await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false)));
             }
             else if (IsLaunchName(name) && IsNativeApp(VerifyFile(root, entry)))

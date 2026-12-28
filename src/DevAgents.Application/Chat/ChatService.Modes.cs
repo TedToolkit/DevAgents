@@ -23,7 +23,8 @@ internal sealed partial class ChatService
 {
 #pragma warning disable RCS1231 // Async methods cannot take in parameters.
     public async Task<ChatSnapshot> AddDeliveryFeedbackAsync(
-        ChatContext context, Guid requestId, string text, CancellationToken cancellationToken)
+        ChatContext context, Guid requestId, string text, CancellationToken cancellationToken,
+        IReadOnlyList<ChatImage>? images = null, int imageOffset = 0)
 #pragma warning restore RCS1231
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -48,8 +49,32 @@ internal sealed partial class ChatService
                 throw new InvalidOperationException("Refresh Delivery before adding feedback to this version.");
             }
 
+            var attachments = delivery.FeedbackImages;
+            if (images is { Count: > 0, })
+            {
+                if ((attachments?.Count ?? 0) != imageOffset)
+                {
+                    throw new InvalidOperationException("Feedback images changed. Refresh Delivery before adding annotations.");
+                }
+
+                if (agents.PreviewExecutor(workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Developer))
+                    .Runtime is { } runtime && runtime != RuntimeKind.Codex)
+                {
+                    throw new InvalidOperationException("Choose a vision-capable Codex Developer or remove the images.");
+                }
+
+                if (images.Count + imageOffset > 16
+                    || images.Sum(item => (long)item.Content.Length) + (attachments?.Sum(item => item.Content.Length) ?? 0)
+                        > 2 * ChatImage.MAX_BYTES)
+                {
+                    throw new InvalidOperationException("Use up to 16 images totaling 20 MB per delivery decision.");
+                }
+
+                attachments = [.. attachments ?? [], .. images,];
+            }
+
             var feedback = string.IsNullOrEmpty(delivery.PendingFeedback) ? text.Trim() : delivery.PendingFeedback + "\n\n" + text.Trim();
-            var next = delivery with { PendingFeedback = feedback, };
+            var next = delivery with { PendingFeedback = feedback, FeedbackImages = attachments, };
             await TaskWorkflowStateStore.CommitTaskAsync(claim, task with { Delivery = next, }, cancellationToken)
                 .ConfigureAwait(false);
             await AppendAsync(chat, context, Message("Owner", text.Trim()), cancellationToken).ConfigureAwait(false);

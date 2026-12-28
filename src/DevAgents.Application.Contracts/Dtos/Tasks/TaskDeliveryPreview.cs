@@ -8,4 +8,4 @@
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record TaskDeliveryPreview(string RelativePath, bool CanRun = false,
-    ReadOnlyMemory<byte> Image = default, string? Example = null);
+    ReadOnlyMemory<byte> Image = default, string? Example = null, string? Caption = null);

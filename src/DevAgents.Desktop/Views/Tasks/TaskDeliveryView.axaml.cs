@@ -6,6 +6,9 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+
+using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
 
@@ -14,6 +17,12 @@ internal sealed partial class TaskDeliveryView : UserControl
     public TaskDeliveryView()
     {
         InitializeComponent();
+    }
+
+    private void ComposeFeedback(object? sender, RoutedEventArgs args)
+    {
+        var window = TopLevel.GetTopLevel(this) as MainWindow;
+        window?.ComposeDeliveryFeedback((sender as Button)?.DataContext as DeliveryPreviewItem);
     }
 
     private void OnNonSelectableListSelectionChanged(object? sender, SelectionChangedEventArgs e)

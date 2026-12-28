@@ -30,6 +30,33 @@ internal sealed partial class MainWindow
 
     internal Task ChatImageLoad { get; private set; } = Task.CompletedTask;
 
+    internal void ComposeDeliveryFeedback(DeliveryPreviewItem? screenshot)
+    {
+        if (DataContext is not WorkspaceViewModel model
+            || (screenshot is not null && !model.Browser.Delivery.Previews.Contains(screenshot))
+            || !model.OpenDeliveryFeedback())
+        {
+            return;
+        }
+
+        if (screenshot is null)
+        {
+            SetChatEditorExpanded(true);
+            return;
+        }
+
+        try
+        {
+            var type = screenshot.Path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+            AttachImage(model, new ChatImage(type, screenshot.Original));
+            ShowChatImage(model.ChatImages[^1]);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            model.ChatDiagnostic = Localization.Chat.InvalidImage;
+        }
+    }
+
     private void ToggleChatEditor(object? sender, RoutedEventArgs args)
     {
         SetChatEditorExpanded(!FullChatEditor.IsVisible);
