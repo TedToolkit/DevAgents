@@ -87,8 +87,7 @@ internal sealed class DesktopDiagnosticsTests
                 }
                 finally
                 {
-                    window.Close();
-                    Dispatcher.UIThread.RunJobs();
+                    await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
                 }
 
                 return true;

@@ -11,6 +11,9 @@ namespace DevAgents.Application.Tasks;
 
 public interface ITaskDeliveryPublisher
 {
+    Task VerifyBranchAccessAsync(
+        TaskPullRequestIdentity identity, int? number, string token, CancellationToken cancellationToken);
+
     Task<TaskDraftPullRequestResult> EnsureDraftPullRequestAsync(
         TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken);
 
@@ -24,7 +27,7 @@ public interface ITaskDeliveryPublisher
         TaskPullRequestMergeRequest request, string token, CancellationToken cancellationToken);
 
     Task<bool> CloseUnmergedPullRequestAsync(
-        RepositoryIdentity project, int pullRequestNumber, string? comment, string token,
+        TaskPullRequestIdentity identity, int pullRequestNumber, string? comment, string token,
         CancellationToken cancellationToken);
 
     Task DeleteRemoteBranchAsync(

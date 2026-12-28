@@ -815,14 +815,17 @@ internal sealed class TaskDeliveryManagementTests
     }
 
     [Test]
-    public async Task PullRequestLifecycleAssignsSelfCreatesDraftMarksReadyObservesMergeAndRespectsRemoteDeleteOptionAsync()
+    [Arguments("normal")]
+    [Arguments("initial")]
+    [Arguments("ready")]
+    public async Task PullRequestLifecycleChecksOwnershipBeforeEveryPushAsync(string scenario)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
 
-        var fakePublisher = new FakeTaskDeliveryPublisher();
+        var fakePublisher = new FakeTaskDeliveryPublisher() { RejectAt = scenario, };
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.RunHook = (req, _) =>
         {
@@ -897,6 +900,26 @@ internal sealed class TaskDeliveryManagementTests
         await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
 
+        if (scenario != "normal")
+        {
+            var branches = await RunGitAsync(repo.BarePath, ["branch", "--format=%(refname:short)",]).ConfigureAwait(false);
+            if (scenario == "initial")
+            {
+                await Assert.That(branches.Trim()).IsEqualTo("development");
+                await Assert.That(fakePublisher.DraftCalls).IsEqualTo(0);
+                await Assert.That(fakePublisher.AssignedIssues).IsEmpty();
+            }
+            else
+            {
+                var branch = branches.Split('\n').Select(x => x.Trim()).Single(x => x.Length > 0 && x != "development");
+                var subject = await RunGitAsync(repo.BarePath, ["log", "-1", "--format=%s", branch,]).ConfigureAwait(false);
+                await Assert.That(subject).Contains("initialize workflow branch");
+            }
+
+            await Assert.That(fakePublisher.ReadyCalls).IsEqualTo(0);
+            return;
+        }
+
         await Assert.That(fakePublisher.AssignedIssues.Contains(observed.Issue.Id)).IsTrue();
         await Assert.That(fakePublisher.DraftCalls).IsEqualTo(1);
         await Assert.That(fakePublisher.ReadyCalls).IsEqualTo(1);
@@ -927,7 +950,9 @@ internal sealed class TaskDeliveryManagementTests
     }
 
     [Test]
-    public async Task AutoMergeSquashAndMergeModesPollChecksMergeAndRespectDeleteOptionAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AutoMergeSquashAndMergeModesPollChecksMergeAndRespectDeleteOptionAsync(bool conflict)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
@@ -941,7 +966,13 @@ internal sealed class TaskDeliveryManagementTests
                 DeleteRemoteBranchAfterMerge: false),
             CancellationToken.None).ConfigureAwait(false);
 
-        var fakePublisher = new FakeTaskDeliveryPublisher() { PendingPollsBeforePass = 1, };
+        var fakePublisher = new FakeTaskDeliveryPublisher()
+        {
+            PendingPollsBeforePass = 1,
+            OnConflict = conflict
+                ? () => CommitAndPushAsync(fixture.Checkout, "development", "incoming.md", "# Incoming", "docs: advance target")
+                : null,
+        };
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.RunHook = (req, _) =>
         {
@@ -992,6 +1023,15 @@ internal sealed class TaskDeliveryManagementTests
 
         var data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var finalTask = data.Tasks.Single(t => t.Id == t1.Id);
+        if (conflict)
+        {
+            var head = await RunGitAsync(repo.BarePath, ["rev-parse", finalTask.Delivery!.BranchName,]).ConfigureAwait(false);
+            await Assert.That(head.Trim()).IsEqualTo(fakePublisher.MergeExpectedHeads.Single());
+            await Assert.That(fakePublisher.RetryRejected).IsTrue();
+            await Assert.That(finalTask.IsDone).IsFalse();
+            return;
+        }
+
         await Assert.That(finalTask.IsDone).IsTrue();
         await Assert.That(finalTask.Delivery?.DeliveryPhase).IsEqualTo("Merged");
         await Assert.That(finalTask.Delivery?.RemoteBranchDeleted).IsFalse();
@@ -999,14 +1039,17 @@ internal sealed class TaskDeliveryManagementTests
     }
 
     [Test]
-    public async Task CancelClosesUnmergedPrAndUnassignsOnlyUnsharedSourceIssuesAsync()
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    public async Task CancelClosesOnlyOwnedPrAndUnassignsOnlyUnsharedSourceIssuesAsync(bool verified, bool open)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
 
-        var fakePublisher = new FakeTaskDeliveryPublisher();
+        var fakePublisher = new FakeTaskDeliveryPublisher() { RejectAt = verified ? "normal" : "ready", };
         fakePublisher.AssignedIssues.Add(10);
         fakePublisher.AssignedIssues.Add(20);
 
@@ -1077,10 +1120,16 @@ internal sealed class TaskDeliveryManagementTests
             await claim.CommitAsync(claim.Data with { Tasks = updated, }, CancellationToken.None).ConfigureAwait(false);
         }
 
-        fakePublisher.SeedOpenPr(99, "docs/task-1-cancel");
+        if (open)
+        {
+            fakePublisher.SeedOpenPr(99, "docs/task-1-cancel");
+        }
+
         await tasks.ControlAsync(project, t1.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
 
-        await Assert.That(fakePublisher.ClosedPullRequests.Contains(99)).IsTrue();
+        await Assert.That(fakePublisher.ClosedPullRequests.Contains(99)).IsEqualTo(verified);
+        await Assert.That(fakePublisher.DeletedBranches.Contains("docs/task-1-cancel")).IsEqualTo(verified && open);
+
         await Assert.That(fakePublisher.AssignedIssues.Contains(10)).IsFalse();
         await Assert.That(fakePublisher.AssignedIssues.Contains(20)).IsTrue();
         await Assert.That(t2.Id).IsGreaterThan(0);
@@ -1231,6 +1280,21 @@ internal sealed class TaskDeliveryManagementTests
 
         public int DraftCalls { get; private set; }
 
+        public string? RejectAt { get; init; }
+
+        public Func<Task>? OnConflict { get; init; }
+
+        public bool RetryRejected { get; private set; }
+
+        public Task VerifyBranchAccessAsync(
+            TaskPullRequestIdentity identity, int? number, string token, CancellationToken cancellationToken)
+        {
+            RetryRejected = OnConflict is not null && !MergeModes.IsEmpty;
+            return RetryRejected || RejectAt == (number is null ? "initial" : "ready")
+                ? Task.FromException(new InvalidOperationException("Cannot verify Task ownership."))
+                : Task.CompletedTask;
+        }
+
         public int ReadyCalls { get; private set; }
 
         public int PendingPollsBeforePass { get; init; }
@@ -1259,7 +1323,7 @@ internal sealed class TaskDeliveryManagementTests
         {
             DraftCalls++;
             var number = request.ExistingPullRequestNumber ?? Interlocked.Increment(ref _nextPrNumber);
-            _prs[number] = (request.BranchName, true, "open", false);
+            _prs[number] = (request.Identity.BranchName, true, "open", false);
             return Task.FromResult(new TaskDraftPullRequestResult(
                 number, new Uri($"https://github.com/o/r/pull/{number}"), true, "open"));
         }
@@ -1313,6 +1377,11 @@ internal sealed class TaskDeliveryManagementTests
         {
             MergeModes.Add(request.Mode);
             MergeExpectedHeads.Add(request.ExpectedHeadSha);
+            if (OnConflict is not null && MergeModes.Count == 1)
+            {
+                return SimulateConflictAsync(OnConflict);
+            }
+
             if (!_prs.TryGetValue(request.PullRequestNumber, out var pr))
             {
                 return Task.FromResult(new TaskPullRequestMergeResult(true, "mergesha", "Merged."));
@@ -1327,8 +1396,14 @@ internal sealed class TaskDeliveryManagementTests
             return Task.FromResult(new TaskPullRequestMergeResult(true, "mergesha", "Merged."));
         }
 
+        private static async Task<TaskPullRequestMergeResult> SimulateConflictAsync(Func<Task> onConflict)
+        {
+            await onConflict().ConfigureAwait(false);
+            return new(false, null, "Target moved.", HeadMismatchOrConflict: true);
+        }
+
         public Task<bool> CloseUnmergedPullRequestAsync(
-            RepositoryIdentity project, int pullRequestNumber, string? comment, string token,
+            TaskPullRequestIdentity identity, int pullRequestNumber, string? comment, string token,
             CancellationToken cancellationToken)
         {
             ClosedPullRequests.Add(pullRequestNumber);
