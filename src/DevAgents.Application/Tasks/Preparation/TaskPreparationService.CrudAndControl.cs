@@ -403,9 +403,17 @@ public sealed partial class TaskPreparationService
             throw new ArgumentOutOfRangeException(nameof(action));
         }
 
-        var location = ProjectLocation(workspace.State, project);
+        await PauseOrCancelAsync(ProjectLocation(workspace.State, project), project, id, action, requireActiveWorkspace: true,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task PauseOrCancelAsync((Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
+        RepositoryIdentity project, int id, TaskControlAction action, bool requireActiveWorkspace, CancellationToken cancellationToken)
+    {
         PreparedTask updated;
         IReadOnlyList<TaskPreparation> preparations;
+
+        // Release the claim before the workflow settles the interruption on the same store.
         var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
@@ -424,7 +432,7 @@ public sealed partial class TaskPreparationService
                 throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
             }
 
-            if (ProjectLocation(workspace.State, project) != location)
+            if (requireActiveWorkspace && ProjectLocation(workspace.State, project) != location)
             {
                 throw new InvalidOperationException("The selected Workspace changed.");
             }
@@ -486,65 +494,8 @@ public sealed partial class TaskPreparationService
         {
             var (localLocation, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
                 .ConfigureAwait(false);
-            var checkout = localLocation.Checkout;
-            var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken)
+            await PauseOrCancelAsync(localLocation, project, id, action, requireActiveWorkspace: false, cancellationToken)
                 .ConfigureAwait(false);
-            TaskProjectData nextData;
-            PreparedTask updated;
-
-            // Interruption settlement needs a fresh claim on this store.
-            await using (claim.ConfigureAwait(false))
-            {
-                var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
-                    ?? throw new InvalidOperationException("The Task is no longer available.");
-                if (task.LastControlAction == action)
-                {
-                    return;
-                }
-
-                if (task.LastControlAction == TaskControlAction.Cancel || task.IsDone
-                    || (action == TaskControlAction.Pause
-                        && (task.QueueOrder is null || TaskPrerequisiteState.Evaluate(task, claim.Data.Tasks).HasBlockingPrerequisites)))
-                {
-                    throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
-                }
-
-                nextData = action == TaskControlAction.Cancel
-                    ? ApplyCancelWithDownstreamBlocking(claim.Data, id)
-                    : claim.Data with
-                    {
-                        Tasks = claim.Data.Tasks.Select(item => item.Id == id ? AddControlEvent(task, action) : item).ToArray(),
-                    };
-                await claim.CommitAsync(nextData, cancellationToken).ConfigureAwait(false);
-                updated = nextData.Tasks.Single(item => item.Id == id);
-            }
-
-            if (action == TaskControlAction.Cancel)
-            {
-                await ResolveTaskPreparationAttentionAsync(projectStateId, nextData.Preparations, id, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            await PublishTaskControlActivityAsync(projectStateId, project, updated, action, cancellationToken)
-                .ConfigureAwait(false);
-            if (workflowCoordinator is not null)
-            {
-                if (action == TaskControlAction.Pause)
-                {
-                    await workflowCoordinator.PauseAsync(projectStateId, id, cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    await workflowCoordinator.CancelAsync(
-                        projectStateId,
-                        project,
-                        checkout,
-                        id,
-                        updated.WorktreeBranch ?? updated.Current.WorktreeBranch,
-                        cancellationToken).ConfigureAwait(false);
-                }
-            }
-
             return;
         }
 
