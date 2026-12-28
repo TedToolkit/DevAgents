@@ -97,9 +97,6 @@
             <SolidColorBrush x:Key="DiffRemovedTextBrush" Color="#B63838" />
             <SolidColorBrush x:Key="DiffHunkSurfaceBrush" Color="#162563D5" />
             <SolidColorBrush x:Key="DiffHunkTextBrush" Color="#1E40AF" />
-            <SolidColorBrush x:Key="DeliveryMergedSurfaceBrush" Color="#188250DF" />
-            <SolidColorBrush x:Key="DeliveryMergedBorderBrush" Color="#488250DF" />
-            <SolidColorBrush x:Key="DeliveryMergedTextBrush" Color="#8250DF" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <!-- Surfaces -->
@@ -197,9 +194,6 @@
             <SolidColorBrush x:Key="DiffRemovedTextBrush" Color="#F87171" />
             <SolidColorBrush x:Key="DiffHunkSurfaceBrush" Color="#2460A5FA" />
             <SolidColorBrush x:Key="DiffHunkTextBrush" Color="#93C5FD" />
-            <SolidColorBrush x:Key="DeliveryMergedSurfaceBrush" Color="#26A371F7" />
-            <SolidColorBrush x:Key="DeliveryMergedBorderBrush" Color="#55A371F7" />
-            <SolidColorBrush x:Key="DeliveryMergedTextBrush" Color="#A371F7" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

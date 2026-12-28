@@ -68,39 +68,6 @@
                 </ControlTemplate>
             </Setter>
         </Style>
-        <Style Selector="Border.deliveryPhaseBadge">
-            <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Padding" Value="9,2" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        </Style>
-        <Style Selector="Border.deliveryPhaseBadge.merged">
-            <Setter Property="Background" Value="{DynamicResource DeliveryMergedSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource DeliveryMergedBorderBrush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource DeliveryMergedTextBrush}" />
-        </Style>
-        <Style Selector="Border.deliveryPhaseBadge.success">
-            <Setter Property="Background" Value="{DynamicResource ActivityStateSuccessSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateSuccessBorderBrush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusSuccessBrush}" />
-        </Style>
-        <Style Selector="Border.deliveryPhaseBadge.warning">
-            <Setter Property="Background" Value="{DynamicResource ActivityStateWarningSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateWarningBorderBrush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusWarningBrush}" />
-        </Style>
-        <Style Selector="Border.deliveryPhaseBadge.danger">
-            <Setter Property="Background" Value="{DynamicResource ActivityStateDangerSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateDangerBorderBrush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusDangerBrush}" />
-        </Style>
-        <Style Selector="Border.deliveryPhaseBadge.info">
-            <Setter Property="Background" Value="{DynamicResource ActivityStateInfoSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource ActivityStateInfoBorderBrush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusInfoBrush}" />
-        </Style>
         <Style Selector="Border.diffFileCard">
             <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
@@ -157,18 +124,14 @@
                                     <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOverview}" Classes="section"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
-                                <Border Classes="deliveryPhaseBadge" VerticalAlignment="Center"
-                                        Classes.merged="{Binding Delivery.IsPhaseMerged}"
-                                        Classes.success="{Binding Delivery.IsPhaseSuccess}"
-                                        Classes.warning="{Binding Delivery.IsPhaseWarning}"
-                                        Classes.danger="{Binding Delivery.IsPhaseDanger}"
-                                        Classes.info="{Binding Delivery.IsPhaseInfo}"
+                                <Border Background="{Binding Delivery.DeliveryPhaseBadgeBrush}"
+                                        CornerRadius="12" Padding="9,3" VerticalAlignment="Center"
                                         IsVisible="{Binding DeliveryPhaseText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                         <icons:MaterialIcon Kind="{Binding Delivery.DeliveryPhaseIcon}" Width="13" Height="13"
-                                                            VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding DeliveryPhaseText}" FontSize="11.5" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" />
+                                                            Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding DeliveryPhaseText}" Foreground="#FFFFFF"
+                                                   FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Border>
                             </WrapPanel>

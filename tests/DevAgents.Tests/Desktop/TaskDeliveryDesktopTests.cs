@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 
@@ -86,7 +87,7 @@ internal sealed class TaskDeliveryDesktopTests
 
         vm.Bind(overview, DeliveryDetailLevel.Summary, resetDetailMode: true);
         await Assert.That(vm.IsSummaryMode).IsTrue();
-        await Assert.That(vm.IsPhaseMerged).IsTrue();
+        await Assert.That(((ISolidColorBrush)vm.DeliveryPhaseBadgeBrush).Color).IsEqualTo(Color.Parse("#8250DF"));
         await Assert.That(vm.DeliveryPhaseIcon).IsEqualTo(MaterialIconKind.SourceMerge);
         await Assert.That(vm.HasStatusMessage).IsTrue();
         await Assert.That(vm.HasTakeaway).IsFalse();
@@ -146,6 +147,16 @@ internal sealed class TaskDeliveryDesktopTests
         await vm.MarkReviewedCommand.ExecuteAsync(null).ConfigureAwait(false);
         await Assert.That(stubService.MarkReviewedCalls).IsEqualTo(1);
         await Assert.That(vm.IsReviewed).IsTrue();
+
+        var stateOnlyDelivery = new TaskDeliveryRecord("feat/state", "C:/wt", TaskDeliveryMode.PullRequest, State: "Merged");
+        var stateOnlyOverview = new TaskOverview(
+            new PreparedTask(2, [new(1, "State Fallback", "Development", "Obj", "Ctx", [], [], [], "development", "", [], [], ""),],
+                Delivery: stateOnlyDelivery),
+            PreparedTaskStatus.Done,
+            null);
+        vm.Bind(stateOnlyOverview, DeliveryDetailLevel.Summary, resetDetailMode: true);
+        await Assert.That(((ISolidColorBrush)vm.DeliveryPhaseBadgeBrush).Color).IsEqualTo(Color.Parse("#8250DF"));
+        await Assert.That(vm.DeliveryPhaseIcon).IsEqualTo(MaterialIconKind.SourceMerge);
     }
 
     [Test]
