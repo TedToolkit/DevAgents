@@ -765,14 +765,32 @@ internal sealed class IssueDesktopTests
                     .Single(text => text.Name == "IssueAnnotationCount");
                 await Assert.That(annotationCount.Text).IsEqualTo("2");
                 PopupCoordinator.CloseActive();
-                var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
-                check.Focus();
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-                var center = check.TranslatePoint(new Point(check.Bounds.Width / 2, check.Bounds.Height / 2), window);
-                await Assert.That(center).IsNotNull();
-                window.MouseDown(center!.Value, MouseButton.Left);
-                window.MouseUp(center.Value, MouseButton.Left);
+
+                // Let the returning list finish layout and hit testing before sending a single click.
+                var pointerDeadline = DateTimeOffset.UtcNow.AddSeconds(5);
+                Point center;
+                CheckBox check;
+                do
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    check = list.GetVisualDescendants().OfType<CheckBox>().Single();
+                    center = check.TranslatePoint(new Point(check.Bounds.Width / 2, check.Bounds.Height / 2), window)!.Value;
+                    window.MouseMove(center);
+                    if (check.IsPointerOver && check.IsEffectivelyEnabled)
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(10).ConfigureAwait(true);
+                }
+                while (DateTimeOffset.UtcNow < pointerDeadline);
+
+                await Assert.That(check.IsPointerOver).IsTrue();
+                await Assert.That(check.IsEffectivelyEnabled).IsTrue();
+                window.MouseDown(center, MouseButton.Left);
+                window.MouseUp(center, MouseButton.Left);
+                window.MouseMove(new Point(1, 1));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(1);
                 await Assert.That(await model.Browser.NavigateToChatContextAsync(expected).ConfigureAwait(true)).IsTrue();
