@@ -252,30 +252,17 @@ public sealed partial class WorkspaceService
                     var registration = observations[index].Registration;
                     var connection = bindings[index];
                     var diagnostic = connection is null ? null : InvalidCredentialDiagnostic(connection);
-                    var hasCredential = connection is not null && diagnostic is null
-                        && credentialStates.GetValueOrDefault(connection.CredentialId);
-                    var cached = !hasCredential ? null
-                        : await ReadCacheSafeAsync(root, registration, connection!.CredentialId, token, true).ConfigureAwait(false);
-                    var reviews = cached?.Reviews;
-                    if (hasCredential && connection is not null)
+                    if (connection is null || diagnostic is not null || !credentialStates.GetValueOrDefault(connection.CredentialId))
                     {
-                        generations[index] = connection.CredentialId;
-
-                        // A disk read can race the cache write. Never carry a live snapshot across credentials.
-                        var previous = directory.Projects[index];
-                        if (previous.CredentialGeneration == connection.CredentialId
-                            && cached?.Issues.State != IssueSyncState.Disconnected
-                            && previous.Project.Reviews is { FinishedAt: { } finished, } prior
-                            && prior.State is IssueSyncState.Fresh or IssueSyncState.Stale
-                            && (reviews is null or { State: IssueSyncState.Pending, } || reviews.FinishedAt < finished)
-                            && (cached is not null || await MatchesCatalogBindingAsync(root, registration, token).ConfigureAwait(false)))
-                        {
-                            reviews = prior;
-                        }
+                        observations[index] = DisconnectedPreview(registration, diagnostic);
+                        return;
                     }
 
-                    var issues = cached?.Issues ?? Empty(
-                        reviews is null ? IssueSyncState.Disconnected : IssueSyncState.Pending, diagnostic);
+                    generations[index] = connection.CredentialId;
+                    var cached = await ReadCacheSafeAsync(root, registration, connection.CredentialId, token, true).ConfigureAwait(false);
+                    var reviews = await ResolveCatalogReviewsAsync(root, directory.Projects[index], connection.CredentialId, cached, token)
+                        .ConfigureAwait(false);
+                    var issues = cached?.Issues ?? Empty(reviews is null ? IssueSyncState.Disconnected : IssueSyncState.Pending);
                     if (issues.State == IssueSyncState.Fresh)
                     {
                         issues = issues with { State = IssueSyncState.Stale, };
@@ -299,8 +286,7 @@ public sealed partial class WorkspaceService
                         || InvalidCredentialDiagnostic(binding) is not null))
                 {
                     generations[index] = null;
-                    observations[index] = new(observations[index].Registration, null, Empty(IssueSyncState.Disconnected), null)
-                    { IsStartupPreview = true, };
+                    observations[index] = DisconnectedPreview(observations[index].Registration);
                 }
             }
         }
@@ -329,17 +315,37 @@ public sealed partial class WorkspaceService
         return new(checkouts, projects);
     }
 
-    private async Task<bool> MatchesCatalogBindingAsync(string root, ProjectRegistration project, CancellationToken cancellationToken)
+    private static ProjectObservation DisconnectedPreview(ProjectRegistration registration, string? diagnostic = null)
     {
+        return new(registration, null, Empty(IssueSyncState.Disconnected, diagnostic), null) { IsStartupPreview = true, };
+    }
+
+    private async Task<ReviewObservation?> ResolveCatalogReviewsAsync(string root, WorkspaceProjectPreview previous,
+        Guid credentialId, CachedProjectObservation? cached, CancellationToken cancellationToken)
+    {
+        var reviews = cached?.Reviews;
+        if (previous.CredentialGeneration != credentialId || cached?.Issues.State == IssueSyncState.Disconnected
+            || previous.Project.Reviews is not { FinishedAt: { } finished, State: IssueSyncState.Fresh or IssueSyncState.Stale, } prior)
+        {
+            return reviews;
+        }
+
+        if (cached is not null)
+        {
+            return reviews is null or { State: IssueSyncState.Pending, } || reviews.FinishedAt < finished ? prior : reviews;
+        }
+
+        // A missing cache can also mean the checkout was unlinked. Verify the binding before reuse.
+        var project = previous.Project.Registration;
         try
         {
             return await manifests.MatchesProjectBindingAsync(WorkspacePaths.Resolve(root, project.CheckoutPath), project,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false) ? prior : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
             or InvalidDataException or InvalidOperationException or ArgumentException)
         {
-            return false;
+            return null;
         }
     }
 

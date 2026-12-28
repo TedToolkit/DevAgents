@@ -11,11 +11,14 @@ using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
+using DevAgents.Application.Workspaces;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Tasks;
 using DevAgents.Infrastructure.Workspaces;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DevAgents.Tests;
 
@@ -29,14 +32,10 @@ internal sealed class CatalogRefreshTests
         const int count = 16;
         var store = new FileTaskRepository();
         using var fixture = new WorkspaceFixture(taskPreviews: new(store));
-        fixture.PullRequests = Enumerable.Range(1, count).Select(id => new NativePullRequest(
-            id, id, $"Review {id}", "Body", new($"https://github.com/owner/repo/pull/{id}"), "open",
-            "feature", "development", $"sha{id}", false, [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow)).ToArray();
+        fixture.PullRequests = Enumerable.Range(1, count).Select(CreateReview).ToArray();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
-        var tasks = Enumerable.Range(1, count).Select(id => new TaskOverview(
-            new(-id, [new(1, "development", $"Task {id}", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),]),
-            PreparedTaskStatus.Ready, null, IsSample: true)).ToArray();
+        var tasks = Enumerable.Range(1, count).Select(id => CreateTask(id, $"Task {id}")).ToArray();
         await store.UpdatePreviewAsync(stateId, project, fixture.Checkout, view => (view with { Tasks = tasks, }, true),
             CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
@@ -113,8 +112,7 @@ internal sealed class CatalogRefreshTests
         var store = new FileTaskRepository();
         var previews = new TaskPreviewStore(store);
         using var fixture = new WorkspaceFixture(taskPreviews: previews);
-        fixture.PullRequests = [new(1, 1, "Review", "Body", new("https://github.com/owner/repo/pull/1"), "open",
-            "feature", "development", "sha1", false, [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow),];
+        fixture.PullRequests = [CreateReview(1),];
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var runtimeFixture = new RuntimeFixture();
         using var runtime = runtimeFixture.CreateService();
@@ -167,16 +165,14 @@ internal sealed class CatalogRefreshTests
     {
         var store = new FileTaskRepository();
         using var fixture = new WorkspaceFixture(taskPreviews: new(store));
-        fixture.PullRequests = [new(1, 1, "Review", "Body", new("https://github.com/owner/repo/pull/1"), "open",
-            "feature", "development", "sha1", false, [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow),];
+        fixture.PullRequests = [CreateReview(1),];
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var service = fixture.Service;
         var snapshot = await service.ReadCatalogPreviewAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
         var stateId = snapshot.Projects.Single().Project.Registration.ProjectStateId;
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         await service.LoadConnectionsAsync(CancellationToken.None).ConfigureAwait(false);
-        var task = new TaskOverview(new(-1, [new(1, "development", "Local edit", "Deliver", "Context", [], [], [], "main",
-            "commit", [], [], "Delivery"),]), PreparedTaskStatus.Ready, null, IsSample: true);
+        var task = CreateTask(1, "Local edit");
         await store.UpdatePreviewAsync(stateId, project, fixture.Checkout, view => (view with { Tasks = [task,], }, true),
             CancellationToken.None).ConfigureAwait(false);
 
@@ -202,6 +198,45 @@ internal sealed class CatalogRefreshTests
         var revoked = await service.ReadCatalogContentAsync(fixture.Root, refreshed, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(revoked.Projects.Single().Project.Reviews).IsNull();
         await Assert.That(revoked.Projects.Single().Project.Issues.State).IsEqualTo(IssueSyncState.Disconnected);
+    }
+
+    [Test]
+    [Arguments(-1, 1)]
+    [Arguments(1, 0)]
+    public async Task DiskRefreshUsesTheLatestCompletedReviewListAsync(int cacheOffsetSeconds, int expectedCount)
+    {
+        using var fixture = new WorkspaceFixture() { PullRequests = [CreateReview(1),], };
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var snapshot = await fixture.Service.ReadCatalogPreviewAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var preview = snapshot.Projects.Single();
+        var project = preview.Project;
+        var generation = preview.CredentialGeneration!.Value;
+        var finished = project.Reviews!.FinishedAt!.Value.AddSeconds(cacheOffsetSeconds);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        using var cache = new WorkspaceCacheStore(Path.Combine(fixture.Root, "cache"));
+        var cached = new CachedProjectObservation(project.Registration.Identity, null, project.Issues, null, generation)
+        { Reviews = new(IssueSyncState.Fresh, [], finished, finished, null, null), };
+        await cache.WriteAsync(fixture.Checkout, project.Registration, generation, cached, CancellationToken.None)
+            .ConfigureAwait(false);
+        using var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
+            NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache);
+        var refreshed = await service.ReadCatalogContentAsync(fixture.Root, snapshot, CancellationToken.None).ConfigureAwait(false);
+        var reviews = refreshed.Projects.Single().Project.Reviews;
+        await Assert.That(reviews?.Reviews.Count).IsEqualTo(expectedCount);
+        await Assert.That(reviews?.State).IsEqualTo(IssueSyncState.Stale);
+    }
+
+    private static NativePullRequest CreateReview(int id)
+    {
+        return new(id, id, $"Review {id}", "Body", new($"https://github.com/owner/repo/pull/{id}"), "open",
+            "feature", "development", $"sha{id}", false, [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow);
+    }
+
+    private static TaskOverview CreateTask(int id, string title)
+    {
+        return new(new(-id, [new(1, "development", title, "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),]),
+            PreparedTaskStatus.Ready, null, IsSample: true);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

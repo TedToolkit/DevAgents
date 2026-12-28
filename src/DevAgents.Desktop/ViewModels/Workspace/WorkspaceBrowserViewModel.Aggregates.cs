@@ -793,8 +793,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         ApplyReviewOptions(projection.ReviewOptions);
 
-        if (AggregateTasks.Count != projection.Tasks.Count
-            || !AggregateTasks.Zip(projection.Tasks).All(pair => SameTaskDisplay(pair.First, pair.Second)))
+        if (!SameRows(AggregateTasks, projection.Tasks, SameTaskDisplay))
         {
             var erroredEmptyIds = projection.Projects
                 .Where(item => !string.IsNullOrEmpty(item.Observation.Diagnostic))
@@ -816,9 +815,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        if (!sameProjects || AggregateReviews.Count != projection.Reviews.Count
-            || !AggregateReviews.Zip(projection.Reviews).All(pair => pair.First.ProjectPath == pair.Second.ProjectPath
-                && AreReviewsEquivalent(pair.First.Review, pair.Second.Review)))
+        if (!sameProjects || !SameRows(AggregateReviews, projection.Reviews,
+                (left, right) => left.ProjectPath == right.ProjectPath && AreReviewsEquivalent(left.Review, right.Review)))
         {
             AggregateReviews = projection.Reviews;
         }
@@ -826,6 +824,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         FilterIssues();
         FilterReviews();
         NotifyActionAvailabilityChanged();
+    }
+
+    private static bool SameRows<T>(IReadOnlyList<T> previous, IReadOnlyList<T> current, Func<T, T, bool> equivalent)
+    {
+        return previous.Count == current.Count && previous.Zip(current, equivalent).All(same => same);
     }
 
     private static bool SameTaskDisplay(AggregateTaskItem first, AggregateTaskItem second)

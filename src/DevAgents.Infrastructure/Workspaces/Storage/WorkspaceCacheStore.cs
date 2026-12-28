@@ -89,10 +89,9 @@ public sealed class WorkspaceCacheStore : IWorkspaceCacheStore, IDisposable
         try
         {
             await GitCheckoutInspector.RequireUntrackedProjectStorageAsync(checkout, cancellationToken).ConfigureAwait(false);
-            var configuration = await RepositoryLocalProjectStore.ReadConfigurationAsync(checkout, cancellationToken).ConfigureAwait(false);
-            if (configuration?.IsActive() != true || !configuration.Matches(project)
-                || configuration.ConnectionId != project.ConnectionId || configuration.ExpectedAccountId != project.ConnectionAccountId
-                || observation.Identity != project.Identity)
+            if (observation.Identity != project.Identity
+                || !await RepositoryLocalProjectStore.MatchesProjectBindingAsync(checkout, project, cancellationToken)
+                    .ConfigureAwait(false))
             {
                 return;
             }
