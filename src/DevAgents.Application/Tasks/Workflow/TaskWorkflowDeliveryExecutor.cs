@@ -55,7 +55,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 projectStateId, project, checkout, task.Id, localRecord, cancellationToken).ConfigureAwait(false);
         }
 
-        if (task.Delivery?.PullRequestNumber is > 0)
+        if (task.Delivery?.PullRequestNumber is not null || task.Delivery?.PullRequestUrl is not null)
         {
             return task;
         }
@@ -80,6 +80,8 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
 
         try
         {
+            var identity = new TaskPullRequestIdentity(project, task.Id, branchName, task.Current.TargetBranch, null);
+            await deliveryPublisher.VerifyBranchAccessAsync(identity, null, token, cancellationToken).ConfigureAwait(false);
             var assignedIssueIds = task.Delivery?.AssignedSourceIssueIds;
             var sourceIssueIds = task.Current.Sources
                 .Select(source => source.Source.IssueId)
@@ -100,12 +102,10 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             var workflow = task.WorkflowRevisions?.LastOrDefault(rev => rev.DefinitionRevision == task.Current.Revision);
             var body = workflow is not null
                 ? TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow)
-                : task.Current.Objective;
+                : FormattableString.Invariant($"## Summary\n\nTask `&{task.Id}`\n\n{task.Current.Objective}");
             var pr = await deliveryPublisher.EnsureDraftPullRequestAsync(
                 new TaskDraftPullRequestRequest(
-                    project,
-                    branchName,
-                    task.Current.TargetBranch,
+                    identity,
                     task.Current.Title,
                     body,
                     task.Delivery?.PullRequestNumber,
@@ -261,12 +261,18 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             var token = await workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(token))
             {
-                if (task.Delivery?.PullRequestNumber is { } prNumber and > 0)
+                var closed = false;
+                var cancelledBranch = task.Delivery?.BranchName;
+                if (task.Delivery?.PullRequestNumber is { } prNumber and > 0 && !string.IsNullOrWhiteSpace(cancelledBranch))
                 {
                     try
                     {
-                        _ = await deliveryPublisher.CloseUnmergedPullRequestAsync(
-                            project,
+                        var identity = new TaskPullRequestIdentity(
+                            project, task.Id, cancelledBranch, task.Current.TargetBranch, task.Delivery.PullRequestUrl);
+                        await deliveryPublisher.VerifyBranchAccessAsync(identity, prNumber, token, cancellationToken)
+                            .ConfigureAwait(false);
+                        closed = await deliveryPublisher.CloseUnmergedPullRequestAsync(
+                            identity,
                             prNumber,
                             $"Closed automatically because Task &{taskId} was cancelled.",
                             token,
@@ -281,10 +287,8 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                     }
                 }
 
-                var cancelledBranch = branchName ?? task.Delivery?.BranchName ?? task.WorktreeBranch ?? task.Current.WorktreeBranch;
-                if (workspace.ResolveEffectiveDeleteRemoteBranchAfterMerge(project)
-                    && !string.IsNullOrWhiteSpace(cancelledBranch)
-                    && (task.Delivery?.PullRequestNumber is > 0 || IsPullRequestMode(ResolveDeliveryMode(project, task))))
+                if (closed && !string.IsNullOrWhiteSpace(cancelledBranch)
+                    && workspace.ResolveEffectiveDeleteRemoteBranchAfterMerge(project))
                 {
                     try
                     {

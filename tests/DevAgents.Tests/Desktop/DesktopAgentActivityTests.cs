@@ -152,6 +152,16 @@ internal sealed class DesktopAgentActivityTests
 
                     var taskStatusButton = window.FindControl<Button>("TaskStatusSummaryButton")!;
                     await Assert.That(taskStatusButton.IsVisible).IsTrue();
+                    try
+                    {
+                        ToolTip.SetIsOpen(taskStatusButton, true);
+                        await Assert.That(ToolTip.GetIsOpen(taskStatusButton)).IsTrue();
+                    }
+                    finally
+                    {
+                        ToolTip.SetIsOpen(taskStatusButton, false);
+                    }
+
                     var taskStatusFlyout = (DevAgents.Desktop.Controls.WorkspaceFlyout)taskStatusButton.Flyout!;
                     var taskStatusContent = (Control)taskStatusFlyout.Content!;
                     taskStatusContent.DataContext = model;
@@ -230,12 +240,10 @@ internal sealed class DesktopAgentActivityTests
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(0);
                     await Assert.That(model.CurrentActivityTicker).IsNull();
-
-                    await model.StopAsync().ConfigureAwait(true);
                 }
                 finally
                 {
-                    window.Close();
+                    await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
                 }
 
                 return true;

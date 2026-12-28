@@ -614,6 +614,10 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(publisher.Requests[0].ExistingPullRequestNumber).IsNull();
         await Assert.That(publisher.ReadyRequests.Count).IsEqualTo(1);
         await Assert.That(publisher.ReadyRequests[0].PullRequestNumber).IsEqualTo(77);
+        await Assert.That(publisher.ReadyRequests[0].Identity).IsEqualTo(publisher.Requests[0].Identity with
+        {
+            Url = new("https://github.com/TedToolkit/DevAgents/pull/77"),
+        });
         await Assert.That(publisher.ReadyRequests[0].Body.Contains("Workflow Timing & Stage Summary", StringComparison.Ordinal))
             .IsTrue();
 
@@ -1529,6 +1533,12 @@ internal sealed partial class TaskWorkflowExecutionTests
 
         public bool IsMerged { get; set; }
 
+        public Task VerifyBranchAccessAsync(
+            TaskPullRequestIdentity identity, int? number, string token, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
         public Task<TaskDraftPullRequestResult> EnsureDraftPullRequestAsync(
             TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
         {
@@ -1572,7 +1582,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         }
 
         public Task<bool> CloseUnmergedPullRequestAsync(
-            RepositoryIdentity project, int pullRequestNumber, string? comment, string token,
+            TaskPullRequestIdentity identity, int pullRequestNumber, string? comment, string token,
             CancellationToken cancellationToken)
         {
             return Task.FromResult(true);
