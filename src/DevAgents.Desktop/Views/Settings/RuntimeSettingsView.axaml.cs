@@ -45,7 +45,6 @@ internal sealed partial class RuntimeSettingsView : UserControl
             GeminiQuickInstallBlock.Command = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
         }
 
-        DetachedFromVisualTree += (_, _) => (DataContext as WorkspaceViewModel)?.CancelShortcutRecording();
         SectionHost.Children.Clear();
         AddHandler(KeyDownEvent, OnSettingsKeyDown, RoutingStrategies.Tunnel);
         SelectGeneral();

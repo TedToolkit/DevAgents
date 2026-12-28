@@ -148,6 +148,17 @@ internal sealed class DesktopInteractionProbe
                 var node = browser.Groups.SelectMany(group => group.AllProjects).Single(item => item.Project is not null);
                 await recorder.MeasureAsync("tree-project", () => tree.SelectedItem = node,
                     () => browser.SelectedProject is not null && browser.VisibleIssues.Count == 80, tree).ConfigureAwait(true);
+                var summary = window.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "TaskStatusSummaryButton");
+                var flyout = (WorkspaceFlyout)summary.Flyout!;
+                await recorder.MeasureAsync("task-summary-project", () => Invoke(summary),
+                    () => flyout.IsOpen && flyout.Content is Panel { IsEffectivelyVisible: true, },
+                    popupContent: () => (Panel)flyout.Content!).ConfigureAwait(true);
+                if (recorder.Iteration == 1)
+                {
+                    recorder.Capture("project-summary", (Panel)flyout.Content!);
+                }
+
+                await recorder.MeasureAsync("task-summary-project-dismiss", flyout.Hide, () => !flyout.IsOpen).ConfigureAwait(true);
                 await ProjectAsync(window, view, browser, fixture, recorder).ConfigureAwait(true);
                 recorder.Save();
                 await ChatAsync(window, model, chat, recorder).ConfigureAwait(true);
@@ -414,8 +425,10 @@ internal sealed class DesktopInteractionProbe
                 var prior = browser.ReviewSearch;
                 await recorder.MeasureAsync("review-branch", () => Invoke(Branch()),
                     () => browser.ReviewSearch != prior && browser.VisibleObservedReviews.Count == 40).ConfigureAwait(true);
-                await recorder.MeasureAsync("review-branch-clear", () => Invoke(Branch()),
-                    () => browser.ReviewSearch == prior).ConfigureAwait(true);
+                var reset = editor.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "ClearReviewSearchButton");
+                await recorder.MeasureAsync("review-branch-clear", () => Invoke(reset),
+                    () => !browser.ReviewSearch.Contains("base:", StringComparison.Ordinal)
+                        && browser.VisibleObservedReviews.Count == 40).ConfigureAwait(true);
                 await DiagramAsync(editor.FindControl<Button>("ReviewStatusFlowButton")!, "review-flow", recorder).ConfigureAwait(true);
                 var review = view.GetVisualDescendants().OfType<Button>().First(button => button.Name == "ReviewTitleButton");
                 await recorder.MeasureAsync("review-detail", () => Invoke(review), () => browser.IsReviewDetailOpen).ConfigureAwait(true);
