@@ -28,4 +28,5 @@ public sealed record AgentExecutionRequest(
     bool? ArchiveSessionAfterCompletion = null,
     RuntimeKind? ResumeSessionRuntime = null,
     string? ResumeSessionProfileDirectory = null,
-    AgentDiagnosticContext? DiagnosticContext = null);
+    AgentDiagnosticContext? DiagnosticContext = null,
+    ChatImage? Image = null);

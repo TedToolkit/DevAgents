@@ -58,6 +58,7 @@ internal sealed class CodexProtocolFixture : IDisposable
                         hidden=$false; isDefault=$true; defaultReasoningEffort='low';
                         supportedReasoningEfforts=@(@{reasoningEffort='low';description='Low'},@{reasoningEffort='high';description='High'});
                         inputModalities=@('text'); supportsPersonality=$false}
+                    if ($scenario -eq 'safe') { $model.inputModalities=@('text','image') }
                     if ($message.params.cursor -eq 'next') {
                         Reply $id @{data=@(@{id='model-b';model='model-b';displayName='Actual model B';description='Fixture';hidden=$false;
                             isDefault=$false;defaultReasoningEffort='medium';supportedReasoningEfforts=@(@{reasoningEffort='medium';description='Medium'});
