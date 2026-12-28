@@ -174,11 +174,12 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
 
         var prNumber = task.Delivery?.PullRequestNumber;
         var prUrl = task.Delivery?.PullRequestUrl;
-        if (prNumber is not > 0)
+        var identity = new TaskPullRequestIdentity(project, task.Id, branchName, task.Current.TargetBranch, prUrl);
+        if (prNumber is null)
         {
             var draft = await deliveryPublisher.EnsureDraftPullRequestAsync(
                 new TaskDraftPullRequestRequest(
-                    project, branchName, task.Current.TargetBranch, task.Current.Title, deliveryBody, prNumber, AssignToSelf: true),
+                    identity, task.Current.Title, deliveryBody, AssignToSelf: true),
                 token,
                 cancellationToken).ConfigureAwait(false);
             prNumber = draft.Number;
@@ -186,7 +187,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         }
 
         var ready = await deliveryPublisher.MarkPullRequestReadyAsync(
-            new TaskPullRequestReadyRequest(project, prNumber.Value, task.Current.Title, deliveryBody, AssignToSelf: true),
+            new TaskPullRequestReadyRequest(
+                identity with { Url = prUrl, }, prNumber.Value, task.Current.Title, deliveryBody, AssignToSelf: true),
             token,
             cancellationToken).ConfigureAwait(false);
         prNumber = ready.Number;

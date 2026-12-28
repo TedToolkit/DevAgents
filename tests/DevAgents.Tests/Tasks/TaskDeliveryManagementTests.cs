@@ -1252,7 +1252,7 @@ internal sealed class TaskDeliveryManagementTests
         {
             DraftCalls++;
             var number = request.ExistingPullRequestNumber ?? Interlocked.Increment(ref _nextPrNumber);
-            _prs[number] = (request.BranchName, true, "open", false);
+            _prs[number] = (request.Identity.BranchName, true, "open", false);
             return Task.FromResult(new TaskDraftPullRequestResult(
                 number, new Uri($"https://github.com/o/r/pull/{number}"), true, "open"));
         }

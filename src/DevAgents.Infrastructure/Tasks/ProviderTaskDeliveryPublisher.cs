@@ -28,11 +28,13 @@ public sealed partial class ProviderTaskDeliveryPublisher(IOptions<ProviderClien
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return request.Project.Provider switch
+        var identity = request.Identity;
+        ValidateIdentity(identity);
+        return identity.Project.Provider switch
         {
             RepositoryPlatform.GitHub => await EnsureGitHubDraftPrAsync(request, token, cancellationToken).ConfigureAwait(false),
             RepositoryPlatform.GitLab => await EnsureGitLabDraftMrAsync(request, token, cancellationToken).ConfigureAwait(false),
-            _ => throw new NotSupportedException($"Unsupported platform {request.Project.Provider}."),
+            _ => throw new NotSupportedException($"Unsupported platform {identity.Project.Provider}."),
         };
     }
 
@@ -43,11 +45,13 @@ public sealed partial class ProviderTaskDeliveryPublisher(IOptions<ProviderClien
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return request.Project.Provider switch
+        var identity = request.Identity;
+        ValidateIdentity(identity);
+        return identity.Project.Provider switch
         {
             RepositoryPlatform.GitHub => await MarkGitHubPrReadyAsync(request, token, cancellationToken).ConfigureAwait(false),
             RepositoryPlatform.GitLab => await MarkGitLabMrReadyAsync(request, token, cancellationToken).ConfigureAwait(false),
-            _ => throw new NotSupportedException($"Unsupported platform {request.Project.Provider}."),
+            _ => throw new NotSupportedException($"Unsupported platform {identity.Project.Provider}."),
         };
     }
 

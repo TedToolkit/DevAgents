@@ -24,33 +24,31 @@ public sealed partial class ProviderTaskDeliveryPublisher
         TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
     {
         using var adapter = CreateGitHubAdapter();
-        var client = CreateGitHubClient(request.Project, token, adapter);
-        var repoId = request.Project.RepositoryId;
+        var identity = request.Identity;
+        var client = CreateGitHubClient(identity.Project, token, adapter);
+        var repoId = identity.Project.RepositoryId;
 
-        PullRequest? existing = null;
-        if (request.ExistingPullRequestNumber is { } existingNumber and > 0)
-        {
-            existing = await client.PullRequest.Get(repoId, existingNumber).ConfigureAwait(false);
-        }
-        else
+        var number = request.ExistingPullRequestNumber;
+        if (number is null)
         {
             var repo = await client.Repository.Get(repoId).ConfigureAwait(false);
-            var openPrs = await client.PullRequest.GetAllForRepository(
+            var candidates = await client.PullRequest.GetAllForRepository(
                 repoId,
                 new PullRequestRequest()
                 {
-                    State = ItemStateFilter.Open,
-                    Head = $"{repo.Owner.Login}:{request.BranchName}",
+                    State = ItemStateFilter.All,
+                    Head = $"{repo.Owner.Login}:{identity.BranchName}",
                 }).ConfigureAwait(false);
-            existing = openPrs.Count > 0 ? openPrs[0] : null;
+            number = SelectDraft(identity, [.. candidates.Select(GitHubCandidate),]);
         }
 
         PullRequest pr;
-        if (existing is not null)
+        if (number is { } existing)
         {
+            await VerifyGitHubDraftAsync(client, identity, existing).ConfigureAwait(false);
             pr = await client.PullRequest.Update(
                 repoId,
-                existing.Number,
+                existing,
                 new PullRequestUpdate()
                 {
                     Title = request.Title,
@@ -61,13 +59,14 @@ public sealed partial class ProviderTaskDeliveryPublisher
         {
             pr = await client.PullRequest.Create(
                 repoId,
-                new NewPullRequest(request.Title, request.BranchName, request.TargetBranch)
+                new NewPullRequest(request.Title, identity.BranchName, identity.TargetBranch)
                 {
                     Body = request.Body,
                     Draft = true,
                 }).ConfigureAwait(false);
         }
 
+        GitHubCandidate(pr).Verify(identity with { Url = identity.Url ?? new(pr.HtmlUrl), }, number ?? pr.Number);
         if (request.AssignToSelf)
         {
             await TryAssignGitHubSelfAsync(client, repoId, pr.Number, cancellationToken).ConfigureAwait(false);
@@ -76,13 +75,45 @@ public sealed partial class ProviderTaskDeliveryPublisher
         return new(pr.Number, new Uri(pr.HtmlUrl), pr.Draft, pr.State.StringValue);
     }
 
+    private static DraftCandidate GitHubCandidate(PullRequest pr)
+    {
+        if (pr is null)
+        {
+            throw Conflict("The pull request is missing.");
+        }
+
+        return new(pr.Number, pr.HtmlUrl, pr.Head?.Repository?.Id, pr.Head?.Ref, pr.Base?.Repository?.Id, pr.Base?.Ref,
+            !pr.Merged && pr.State.StringValue == "open", pr.Draft, pr.Body);
+    }
+
+    private static async Task VerifyGitHubDraftAsync(
+        GitHubClient client, TaskPullRequestIdentity identity, int number, bool requireDraft = true)
+    {
+        if (number <= 0 || identity.Url is null)
+        {
+            throw Conflict("The Task has no verified pull request link.");
+        }
+
+        try
+        {
+            var pr = await client.PullRequest.Get(identity.Project.RepositoryId, number).ConfigureAwait(false);
+            GitHubCandidate(pr).Verify(identity, number, requireDraft);
+        }
+        catch (NotFoundException)
+        {
+            throw Conflict("The linked pull request was not found.");
+        }
+    }
+
     private async Task<TaskDraftPullRequestResult> MarkGitHubPrReadyAsync(
         TaskPullRequestReadyRequest request, string token, CancellationToken cancellationToken)
     {
         using var adapter = CreateGitHubAdapter();
-        var client = CreateGitHubClient(request.Project, token, adapter);
-        var repoId = request.Project.RepositoryId;
+        var identity = request.Identity;
+        var client = CreateGitHubClient(identity.Project, token, adapter);
+        var repoId = identity.Project.RepositoryId;
 
+        await VerifyGitHubDraftAsync(client, identity, request.PullRequestNumber, requireDraft: false).ConfigureAwait(false);
         var updated = await client.PullRequest.Update(
             repoId,
             request.PullRequestNumber,
@@ -92,16 +123,17 @@ public sealed partial class ProviderTaskDeliveryPublisher
                 Body = request.Body,
             }).ConfigureAwait(false);
 
+        GitHubCandidate(updated).Verify(identity, request.PullRequestNumber, requireDraft: false);
         if (request.AssignToSelf)
         {
-            await TryAssignGitHubSelfAsync(client, repoId, updated.Number, cancellationToken).ConfigureAwait(false);
+            await TryAssignGitHubSelfAsync(client, repoId, request.PullRequestNumber, cancellationToken).ConfigureAwait(false);
         }
 
         var isDraft = updated.Draft;
         if (isDraft && !string.IsNullOrWhiteSpace(updated.NodeId))
         {
             isDraft = !await MarkGitHubPullRequestReadyGraphQlAsync(
-                request.Project.ApiBaseUri, token, updated.NodeId, cancellationToken).ConfigureAwait(false);
+                identity.Project.ApiBaseUri, token, updated.NodeId, cancellationToken).ConfigureAwait(false);
         }
 
         return new(updated.Number, new Uri(updated.HtmlUrl), isDraft, updated.State.StringValue);

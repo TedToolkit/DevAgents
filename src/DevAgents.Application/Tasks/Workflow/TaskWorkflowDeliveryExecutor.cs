@@ -55,7 +55,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 projectStateId, project, checkout, task.Id, localRecord, cancellationToken).ConfigureAwait(false);
         }
 
-        if (task.Delivery?.PullRequestNumber is > 0)
+        if (task.Delivery?.PullRequestNumber is not null || task.Delivery?.PullRequestUrl is not null)
         {
             return task;
         }
@@ -100,12 +100,10 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             var workflow = task.WorkflowRevisions?.LastOrDefault(rev => rev.DefinitionRevision == task.Current.Revision);
             var body = workflow is not null
                 ? TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow)
-                : task.Current.Objective;
+                : FormattableString.Invariant($"## Summary\n\nTask `&{task.Id}`\n\n{task.Current.Objective}");
             var pr = await deliveryPublisher.EnsureDraftPullRequestAsync(
                 new TaskDraftPullRequestRequest(
-                    project,
-                    branchName,
-                    task.Current.TargetBranch,
+                    new(project, task.Id, branchName, task.Current.TargetBranch, null),
                     task.Current.Title,
                     body,
                     task.Delivery?.PullRequestNumber,

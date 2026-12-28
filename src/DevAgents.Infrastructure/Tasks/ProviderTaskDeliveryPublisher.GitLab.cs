@@ -18,33 +18,26 @@ public sealed partial class ProviderTaskDeliveryPublisher
     private static async Task<TaskDraftPullRequestResult> EnsureGitLabDraftMrAsync(
         TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
     {
-        var client = CreateGitLabClient(request.Project, token);
-        var mrClient = client.GetMergeRequest((int)request.Project.RepositoryId);
+        var identity = request.Identity;
+        var client = CreateGitLabClient(identity.Project, token);
+        var mrClient = client.GetMergeRequest(checked((int)identity.Project.RepositoryId));
         var draftTitle = EnsureGitLabDraftPrefix(request.Title);
+        var number = request.ExistingPullRequestNumber;
+        if (number is null)
+        {
+            var candidates = await Task.Run(
+                () => mrClient.Get(new MergeRequestQuery() { SourceBranch = identity.BranchName, })
+                    .Select(GitLabCandidate).ToArray(),
+                cancellationToken).ConfigureAwait(false);
+            number = SelectDraft(identity, candidates);
+        }
+
         var selfId = request.AssignToSelf
             ? await TryGetGitLabSelfIdAsync(client, cancellationToken).ConfigureAwait(false)
             : null;
-
-        var existingNumber = request.ExistingPullRequestNumber;
-        if (existingNumber is not > 0)
+        if (number is { } existingIid)
         {
-            var openMrs = await Task.Run(
-                () => mrClient.Get(new MergeRequestQuery()
-                {
-                    State = MergeRequestState.opened,
-                    SourceBranch = request.BranchName,
-                }),
-                cancellationToken).ConfigureAwait(false);
-            var match = openMrs.FirstOrDefault(mr =>
-                string.Equals(mr.TargetBranch, request.TargetBranch, StringComparison.Ordinal));
-            if (match is not null)
-            {
-                existingNumber = (int)match.Iid;
-            }
-        }
-
-        if (existingNumber is { } existingIid and > 0)
-        {
+            await VerifyGitLabDraftAsync(mrClient, identity, existingIid, cancellationToken).ConfigureAwait(false);
             var updated = await Task.Run(
                 () => mrClient.Update(existingIid, new MergeRequestUpdate()
                 {
@@ -53,32 +46,68 @@ public sealed partial class ProviderTaskDeliveryPublisher
                     AssigneeId = selfId,
                 }),
                 cancellationToken).ConfigureAwait(false);
+            GitLabCandidate(updated).Verify(identity, existingIid);
             return new((int)updated.Iid, new Uri(updated.WebUrl), updated.Draft, updated.State);
         }
 
         var created = await Task.Run(
             () => mrClient.Create(new MergeRequestCreate()
             {
-                SourceBranch = request.BranchName,
-                TargetBranch = request.TargetBranch,
+                SourceBranch = identity.BranchName,
+                TargetBranch = identity.TargetBranch,
                 Title = draftTitle,
                 Description = request.Body,
                 AssigneeId = selfId,
             }),
             cancellationToken).ConfigureAwait(false);
+        GitLabCandidate(created).Verify(identity with { Url = new(created.WebUrl), }, checked((int)created.Iid));
         return new((int)created.Iid, new Uri(created.WebUrl), created.Draft, created.State);
+    }
+
+    private static DraftCandidate GitLabCandidate(MergeRequest mr)
+    {
+        if (mr is null)
+        {
+            throw Conflict("The merge request is missing.");
+        }
+
+        return new(checked((int)mr.Iid), mr.WebUrl, mr.SourceProjectId, mr.SourceBranch, mr.TargetProjectId, mr.TargetBranch,
+            mr.ProjectId == mr.TargetProjectId && mr.State == "opened", mr.Draft, mr.Description);
+    }
+
+    private static async Task VerifyGitLabDraftAsync(
+        IMergeRequestClient client, TaskPullRequestIdentity identity, int number, CancellationToken cancellationToken,
+        bool requireDraft = true)
+    {
+        if (number <= 0 || identity.Url is null)
+        {
+            throw Conflict("The Task has no verified merge request link.");
+        }
+
+        try
+        {
+            var mr = await client.GetByIidAsync(number, new(), cancellationToken).ConfigureAwait(false);
+            GitLabCandidate(mr).Verify(identity, number, requireDraft);
+        }
+        catch (GitLabException exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            throw Conflict("The linked merge request was not found.");
+        }
     }
 
     private static async Task<TaskDraftPullRequestResult> MarkGitLabMrReadyAsync(
         TaskPullRequestReadyRequest request, string token, CancellationToken cancellationToken)
     {
-        var client = CreateGitLabClient(request.Project, token);
-        var mrClient = client.GetMergeRequest((int)request.Project.RepositoryId);
+        var identity = request.Identity;
+        var client = CreateGitLabClient(identity.Project, token);
+        var mrClient = client.GetMergeRequest(checked((int)identity.Project.RepositoryId));
         var readyTitle = StripGitLabDraftPrefix(request.Title);
         var selfId = request.AssignToSelf
             ? await TryGetGitLabSelfIdAsync(client, cancellationToken).ConfigureAwait(false)
             : null;
 
+        await VerifyGitLabDraftAsync(mrClient, identity, request.PullRequestNumber, cancellationToken, requireDraft: false)
+            .ConfigureAwait(false);
         var updated = await Task.Run(
             () => mrClient.Update(request.PullRequestNumber, new MergeRequestUpdate()
             {
@@ -88,6 +117,7 @@ public sealed partial class ProviderTaskDeliveryPublisher
             }),
             cancellationToken).ConfigureAwait(false);
 
+        GitLabCandidate(updated).Verify(identity, request.PullRequestNumber, requireDraft: false);
         return new((int)updated.Iid, new Uri(updated.WebUrl), updated.Draft, updated.State);
     }
 
@@ -260,8 +290,7 @@ public sealed partial class ProviderTaskDeliveryPublisher
 
     private static GitLabClient CreateGitLabClient(RepositoryIdentity project, string token)
     {
-        var server = new Uri(project.ApiBaseUri.GetLeftPart(UriPartial.Authority)).ToString();
-        return new(server, token);
+        return new(project.ApiBaseUri.AbsoluteUri.TrimEnd('/'), token);
     }
 
     private static async Task<long?> TryGetGitLabSelfIdAsync(GitLabClient client, CancellationToken cancellationToken)
