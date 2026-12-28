@@ -275,19 +275,16 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         try
         {
             var providerToken = await _workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
-            var worktree = await EnsureReviewWorktreeAsync(
-                location.Checkout, project.Provider, pullRequest, snapshot, providerToken, cancellationToken).ConfigureAwait(false);
-            if (worktree is not null)
-            {
-                runningRound = runningRound with
-                {
-                    WorktreePath = worktree.IsIsolatedWorktree ? worktree.WorktreePath : null,
-                    CheckedOutSha = worktree.HeadSha,
-                };
-                state = ReplaceRound(state, runningRound);
-                await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
-                    .ConfigureAwait(false);
-            }
+            (state, runningRound, var worktree) = await PrepareReviewWorktreeAsync(
+                location.ProjectStateId,
+                location.Checkout,
+                project,
+                pullRequest,
+                state,
+                runningRound,
+                snapshot,
+                providerToken,
+                cancellationToken).ConfigureAwait(false);
 
             state = await ExecuteAiReviewStageAsync(
                 location.WorkspaceId,

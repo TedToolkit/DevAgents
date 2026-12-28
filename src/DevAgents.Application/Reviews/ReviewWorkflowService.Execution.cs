@@ -182,23 +182,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
         if (_activeRuns.TryGetValue(key, out var active))
         {
-            active.StopReason = ReviewControlAction.Pause;
-            await active.Cts.CancelAsync().ConfigureAwait(false);
-            if (active.RunnerTask is { } runner)
-            {
-                try
-                {
-                    await runner.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    // Caller cancelled wait or runner finished via cancellation.
-                }
-                catch (TimeoutException)
-                {
-                    // Runner is still winding down.
-                }
-            }
+            await StopActiveRunAsync(active, ReviewControlAction.Pause, cancellationToken).ConfigureAwait(false);
         }
 
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
@@ -238,23 +222,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
         if (_activeRuns.TryGetValue(key, out var active))
         {
-            active.StopReason = ReviewControlAction.Cancel;
-            await active.Cts.CancelAsync().ConfigureAwait(false);
-            if (active.RunnerTask is { } runner)
-            {
-                try
-                {
-                    await runner.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    // Expected on cancellation.
-                }
-                catch (TimeoutException)
-                {
-                    // Runner is still winding down.
-                }
-            }
+            await StopActiveRunAsync(active, ReviewControlAction.Cancel, cancellationToken).ConfigureAwait(false);
         }
 
         if (_worktrees is not null)
@@ -372,18 +340,9 @@ public sealed partial class ReviewWorkflowService : IDisposable
             state = ReplaceRound(state, round);
             await _repository.SaveAsync(projectStateId, project, checkout, state, token).ConfigureAwait(false);
 
-            var worktree = await EnsureReviewWorktreeAsync(
-                checkout, project.Provider, pullRequest, snapshot, providerToken, token).ConfigureAwait(false);
-            if (worktree is not null)
-            {
-                round = round with
-                {
-                    WorktreePath = worktree.IsIsolatedWorktree ? worktree.WorktreePath : null,
-                    CheckedOutSha = worktree.HeadSha,
-                };
-                state = ReplaceRound(state, round);
-                await _repository.SaveAsync(projectStateId, project, checkout, state, token).ConfigureAwait(false);
-            }
+            (state, round, var worktree) = await PrepareReviewWorktreeAsync(
+                projectStateId, checkout, project, pullRequest, state, round, snapshot, providerToken, token)
+                .ConfigureAwait(false);
 
             PublishSummary(
                 projectStateId,
@@ -493,28 +452,71 @@ public sealed partial class ReviewWorkflowService : IDisposable
         }
     }
 
-    private async Task<ReviewWorktreeHandle?> EnsureReviewWorktreeAsync(
+    private static async Task StopActiveRunAsync(
+        ActiveReviewRun active,
+        ReviewControlAction action,
+        CancellationToken cancellationToken)
+    {
+        active.StopReason = action;
+        await active.Cts.CancelAsync().ConfigureAwait(false);
+        if (active.RunnerTask is not { } runner)
+        {
+            return;
+        }
+
+        try
+        {
+            await runner.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Caller cancelled wait or runner finished via cancellation.
+        }
+        catch (TimeoutException)
+        {
+            // Runner is still winding down.
+        }
+    }
+
+    private async Task<(ReviewWorkspaceState State, ReviewRound Round, ReviewWorktreeHandle? Worktree)> PrepareReviewWorktreeAsync(
+        Guid projectStateId,
         string checkout,
-        RepositoryPlatform platform,
+        RepositoryIdentity project,
         NativePullRequest pullRequest,
+        ReviewWorkspaceState state,
+        ReviewRound round,
         ReviewSnapshot snapshot,
         string? token,
         CancellationToken cancellationToken)
     {
         if (_worktrees is null)
         {
-            return null;
+            return (state, round, null);
         }
 
-        return await _worktrees.EnsureReadOnlyWorktreeAsync(
+        var worktree = await _worktrees.EnsureReadOnlyWorktreeAsync(
             checkout,
-            platform,
+            project.Provider,
             pullRequest.Number,
             pullRequest.SourceBranch,
             snapshot.HeadSha,
             snapshot.BaseSha,
             token,
             cancellationToken).ConfigureAwait(false);
+        if (worktree is null)
+        {
+            return (state, round, null);
+        }
+
+        var updatedRound = round with
+        {
+            WorktreePath = worktree.IsIsolatedWorktree ? worktree.WorktreePath : null,
+            CheckedOutSha = worktree.HeadSha,
+        };
+        var updatedState = ReplaceRound(state, updatedRound);
+        await _repository.SaveAsync(projectStateId, project, checkout, updatedState, cancellationToken)
+            .ConfigureAwait(false);
+        return (updatedState, updatedRound, worktree);
     }
 
     private async Task<ReviewWorkspaceState> ExecuteAiReviewStageAsync(

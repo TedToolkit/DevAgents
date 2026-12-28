@@ -19,6 +19,8 @@ using Microsoft.Extensions.Options;
 
 using TedToolkit.DependencyInjection;
 
+using static DevAgents.Infrastructure.Reviews.ReviewProviderJsonHelper;
+
 namespace DevAgents.Infrastructure.Reviews;
 
 [Singleton<IReviewProviderClient>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
@@ -506,15 +508,8 @@ public sealed class GitLabReviewProviderClient : IReviewProviderClient, IDisposa
     private async Task<JsonDocument> GetJsonAsync(Uri uri, string token, CancellationToken cancellationToken)
     {
         using var request = CreateRequest(HttpMethod.Get, uri, token);
-        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new InvalidOperationException(
-                $"GitLab request failed ({(int)response.StatusCode}): {TruncateError(content)}");
-        }
-
-        return JsonDocument.Parse(content);
+        return await ReviewProviderJsonHelper.GetJsonAsync(_httpClient, request, "GitLab", cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, Uri uri, string token)
@@ -524,53 +519,5 @@ public sealed class GitLabReviewProviderClient : IReviewProviderClient, IDisposa
         request.Headers.UserAgent.Add(new("DevAgents", "1.0"));
         request.Headers.Accept.Add(new("application/json"));
         return request;
-    }
-
-    private static Uri BuildApiUri(Uri apiBaseUri, string relativePath)
-    {
-        var baseStr = apiBaseUri.AbsoluteUri.TrimEnd('/');
-        return new($"{baseStr}/{relativePath.TrimStart('/')}", UriKind.Absolute);
-    }
-
-    private static bool TryGetPropertyPath(in JsonElement element, out JsonElement target, params string[] path)
-    {
-        target = element;
-        foreach (var segment in path)
-        {
-            if (target.ValueKind != JsonValueKind.Object || !target.TryGetProperty(segment, out target))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static string? ReadString(in JsonElement element, params string[] path)
-    {
-        return TryGetPropertyPath(element, out var target, path) && target.ValueKind == JsonValueKind.String
-            ? target.GetString()
-            : null;
-    }
-
-    private static int? ReadNullableInt(in JsonElement element, string name)
-    {
-        return element.TryGetProperty(name, out var target) && target.TryGetInt32(out var value) ? value : null;
-    }
-
-    private static bool ReadBool(in JsonElement element, string name)
-    {
-        return element.TryGetProperty(name, out var target) && target.ValueKind == JsonValueKind.True;
-    }
-
-    private static DateTimeOffset? ReadDateTimeOffset(in JsonElement element, string name)
-    {
-        return element.TryGetProperty(name, out var target) && target.TryGetDateTimeOffset(out var value) ? value : null;
-    }
-
-    private static string TruncateError(string text)
-    {
-        var trimmed = text.Trim();
-        return trimmed.Length <= 300 ? trimmed : trimmed[..300];
     }
 }

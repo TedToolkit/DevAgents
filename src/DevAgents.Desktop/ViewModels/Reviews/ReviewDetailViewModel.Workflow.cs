@@ -35,13 +35,8 @@ internal sealed partial class ReviewDetailViewModel
         nameof(HasSelectedRound),
         nameof(IsViewingHistoricalRound),
         nameof(CanEditSelectedRound),
-        nameof(CanRunAiReview),
         nameof(CanPublishSelectedRound),
         nameof(SelectedRoundLabel),
-        nameof(StageSyncCompleted),
-        nameof(StageAiCompleted),
-        nameof(StageTriageCompleted),
-        nameof(StagePublishedCompleted),
         nameof(SelectedRoundDiagnostic),
         nameof(HasSelectedRoundDiagnostic),
         nameof(PublicationReceiptSummary),
@@ -57,11 +52,6 @@ internal sealed partial class ReviewDetailViewModel
         nameof(ExecutionStatusDescription),
         nameof(ExecutionStatusIcon),
         nameof(ExecutionStatusBrush),
-        nameof(PrimaryActionText),
-        nameof(PrimaryActionIcon),
-        nameof(PrimaryActionBrush),
-        nameof(CanRunPrimaryAction),
-        nameof(CanCancelReview),
         nameof(IsExecutionActive),
         nameof(ShowEmptyFindingsState))]
     public partial ReviewExecutionStatus? LiveExecutionStatus { get; set; }
@@ -118,46 +108,6 @@ internal sealed partial class ReviewDetailViewModel
         }
     }
 
-    public string PrimaryActionText
-    {
-        get
-        {
-            return ReviewStatusPresentation.PrimaryActionText(ExecutionStatus);
-        }
-    }
-
-    public MaterialIconKind PrimaryActionIcon
-    {
-        get
-        {
-            return ReviewStatusPresentation.PrimaryActionIcon(ExecutionStatus);
-        }
-    }
-
-    public IBrush PrimaryActionBrush
-    {
-        get
-        {
-            return ReviewStatusPresentation.PrimaryActionBrush(ExecutionStatus);
-        }
-    }
-
-    public bool CanRunPrimaryAction
-    {
-        get
-        {
-            return ReviewStatusPresentation.CanRunPrimary(ExecutionStatus) && !IsBusy;
-        }
-    }
-
-    public bool CanCancelReview
-    {
-        get
-        {
-            return ReviewStatusPresentation.CanCancel(ExecutionStatus) && !IsBusy;
-        }
-    }
-
     public bool IsExecutionActive
     {
         get
@@ -188,10 +138,7 @@ internal sealed partial class ReviewDetailViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(
         nameof(CanEditSelectedRound),
-        nameof(CanRunAiReview),
         nameof(CanPublishSelectedRound),
-        nameof(CanRunPrimaryAction),
-        nameof(CanCancelReview),
         nameof(IsExecutionActive),
         nameof(ShowEmptyFindingsState))]
     public partial bool IsBusy { get; set; }
@@ -256,17 +203,6 @@ internal sealed partial class ReviewDetailViewModel
         }
     }
 
-    public bool CanRunAiReview
-    {
-        get
-        {
-            return !IsBusy
-                && SelectedRound is { } round
-                && round.Stage is ReviewRoundStage.Synced or ReviewRoundStage.Failed or ReviewRoundStage.Triage
-                && !IsViewingHistoricalRound;
-        }
-    }
-
     public bool CanPublishSelectedRound
     {
         get
@@ -285,38 +221,6 @@ internal sealed partial class ReviewDetailViewModel
             return SelectedRound is { } round
                 ? string.Create(CultureInfo.InvariantCulture, $"r{round.RoundNumber} · {round.Stage}")
                 : "No review round yet";
-        }
-    }
-
-    public bool StageSyncCompleted
-    {
-        get
-        {
-            return SelectedRound is not null;
-        }
-    }
-
-    public bool StageAiCompleted
-    {
-        get
-        {
-            return SelectedRound is { Stage: ReviewRoundStage.Triage or ReviewRoundStage.Publishing or ReviewRoundStage.Published, };
-        }
-    }
-
-    public bool StageTriageCompleted
-    {
-        get
-        {
-            return SelectedRound is { Stage: ReviewRoundStage.Published, };
-        }
-    }
-
-    public bool StagePublishedCompleted
-    {
-        get
-        {
-            return SelectedRound is { Stage: ReviewRoundStage.Published, Receipt: not null, };
         }
     }
 
@@ -471,101 +375,7 @@ internal sealed partial class ReviewDetailViewModel
     }
 
     [RelayCommand]
-    private async Task SyncSnapshotAsync()
-    {
-        if (!TryGetContext(out var service, out var project, out var source) || IsBusy)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        BusyMessage = "Syncing PR/MR snapshot...";
-        WorkflowError = "";
-        IsStaleHeadWarningVisible = false;
-
-        try
-        {
-            _loadCts ??= new();
-            var (state, snapshot, round) = await service.SyncSnapshotRoundAsync(
-                project.Registration.Identity, source.PullRequest, _loadCts.Token).ConfigureAwait(true);
-
-            ApplyWorkspaceState(state, selectRoundNumber: round.RoundNumber);
-            ApplySnapshotToDiff(snapshot);
-            _setStatus($"Synced r{round.RoundNumber} ({snapshot.Files.Count} file(s), {snapshot.Threads.Count} thread(s)).");
-        }
-        catch (OperationCanceledException)
-        {
-            // Ignore cancellation.
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or NotSupportedException)
-        {
-            WorkflowError = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
-            BusyMessage = "";
-        }
-    }
-
-    [RelayCommand]
-    private async Task RunAiReviewAsync()
-    {
-        if (!TryGetContext(out var service, out var project, out var source) || IsBusy)
-        {
-            return;
-        }
-
-        var roundNumber = SelectedRound?.RoundNumber ?? 0;
-        if (roundNumber <= 0)
-        {
-            await SyncSnapshotAsync().ConfigureAwait(true);
-            roundNumber = SelectedRound?.RoundNumber ?? 0;
-            if (roundNumber <= 0)
-            {
-                return;
-            }
-        }
-
-        IsBusy = true;
-        BusyMessage = string.Create(CultureInfo.InvariantCulture, $"Running AI Review for r{roundNumber}...");
-        WorkflowError = "";
-
-        try
-        {
-            _loadCts ??= new();
-            var state = await service.RunAiReviewAsync(
-                project.Registration.Identity, source.PullRequest, roundNumber, _loadCts.Token).ConfigureAwait(true);
-
-            ApplyWorkspaceState(state, selectRoundNumber: roundNumber);
-            ProjectAnnotationsOntoDiff();
-            _setStatus($"AI Review finished for r{roundNumber}.");
-        }
-        catch (OperationCanceledException)
-        {
-            // Ignore cancellation.
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or HttpRequestException or NotSupportedException)
-        {
-            WorkflowError = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
-            BusyMessage = "";
-        }
-    }
-
-    [RelayCommand]
-    private Task ApplyPrimaryActionAsync()
-    {
-        return ExecutionStatus is ReviewExecutionStatus.Queued or ReviewExecutionStatus.Running
-            ? PauseReviewAsync()
-            : StartReviewAsync();
-    }
-
-    [RelayCommand]
-    private async Task StartReviewAsync()
+    private async Task ReReviewAsync()
     {
         if (!TryGetContext(out var service, out var project, out var source))
         {
@@ -591,68 +401,6 @@ internal sealed partial class ReviewDetailViewModel
         {
             WorkflowError = ex.Message;
         }
-    }
-
-    [RelayCommand]
-    private async Task PauseReviewAsync()
-    {
-        if (!TryGetContext(out var service, out var project, out var source))
-        {
-            return;
-        }
-
-        WorkflowError = "";
-        try
-        {
-            _loadCts ??= new();
-            var state = await service.PauseReviewAsync(
-                project.Registration.Identity, source.PullRequest, _loadCts.Token).ConfigureAwait(true);
-            LiveExecutionStatus = state.ExecutionStatus;
-            ApplyWorkspaceState(state, selectRoundNumber: state.LatestRound?.RoundNumber);
-            _setStatus("Paused review.");
-        }
-        catch (OperationCanceledException)
-        {
-            // Ignore cancellation.
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
-        {
-            WorkflowError = ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private async Task CancelReviewAsync()
-    {
-        if (!TryGetContext(out var service, out var project, out var source))
-        {
-            return;
-        }
-
-        WorkflowError = "";
-        try
-        {
-            _loadCts ??= new();
-            var state = await service.CancelReviewAsync(
-                project.Registration.Identity, source.PullRequest, _loadCts.Token).ConfigureAwait(true);
-            LiveExecutionStatus = state.ExecutionStatus;
-            ApplyWorkspaceState(state, selectRoundNumber: state.LatestRound?.RoundNumber);
-            _setStatus("Cancelled review.");
-        }
-        catch (OperationCanceledException)
-        {
-            // Ignore cancellation.
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
-        {
-            WorkflowError = ex.Message;
-        }
-    }
-
-    [RelayCommand]
-    private Task ReReviewAsync()
-    {
-        return StartReviewAsync();
     }
 
     [RelayCommand]

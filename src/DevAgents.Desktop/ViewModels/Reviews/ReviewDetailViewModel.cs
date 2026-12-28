@@ -91,11 +91,6 @@ internal sealed partial class ReviewDetailViewModel : ObservableObject
         nameof(ExecutionStatusDescription),
         nameof(ExecutionStatusIcon),
         nameof(ExecutionStatusBrush),
-        nameof(PrimaryActionText),
-        nameof(PrimaryActionIcon),
-        nameof(PrimaryActionBrush),
-        nameof(CanRunPrimaryAction),
-        nameof(CanCancelReview),
         nameof(IsExecutionActive),
         nameof(HasIsolatedWorktree))]
     public partial ReviewWorkspaceState? WorkspaceState { get; set; }
