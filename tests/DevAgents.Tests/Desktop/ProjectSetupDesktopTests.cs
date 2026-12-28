@@ -52,7 +52,8 @@ internal sealed class ProjectSetupDesktopTests
                 await Assert.That(helpButton.IsVisible).IsTrue();
                 await Assert.That(helpButton.Flyout).IsNotNull();
                 await Assert.That(model.DefaultBranchUrl?.AbsoluteUri).IsEqualTo("https://github.com/owner/repo/tree/main");
-                await Assert.That(model.SetupCategories.Count).IsEqualTo(6);
+                await Assert.That(model.SetupCategories.Count).IsEqualTo(7);
+                await Assert.That(model.SetupCategories.Any(item => item.Category == ProjectContextCategory.Issues)).IsTrue();
                 await Assert.That(setupView.FindControl<Expander>("OtherContextExpander")).IsNull();
                 await Assert.That(setupView.FindControl<Expander>("ContextMapPreviewExpander")).IsNull();
                 await Assert.That(previewMarkdown.IsVisible).IsTrue();

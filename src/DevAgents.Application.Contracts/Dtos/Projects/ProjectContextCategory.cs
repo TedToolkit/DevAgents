@@ -20,4 +20,6 @@ public enum ProjectContextCategory
     Delivery = 4,
 
     Other = 5,
+
+    Issues = 6,
 }

@@ -25,22 +25,24 @@ public static class ProjectContextMapBuilder
         "scripts/verify.sh",
     ];
 
-    private static readonly (ProjectContextCategory Category, string[] CandidateRules)[] _defaultCandidateRules =
+    private static readonly (ProjectContextCategory Category, RepositoryPlatform? Platform, string[] CandidateRules)[]
+        _defaultCandidateRules =
     [
-        (ProjectContextCategory.Product, ["/README.md", "docs/product/**",]),
-        (ProjectContextCategory.Principles, ["AGENTS.md", "CLAUDE.md", "docs/principles/**", ".editorconfig",]),
-        (ProjectContextCategory.Architecture, ["docs/architecture/**", "docs/adr/**", "docs/design/**",]),
-        (ProjectContextCategory.Testing, ["docs/development/verification.md", "docs/testing/**",]),
-        (ProjectContextCategory.Delivery, [
-            "docs/development/commits.md",
-            "CONTRIBUTING.md",
-            ".github/PULL_REQUEST_TEMPLATE.md",
-            ".github/PULL_REQUEST_TEMPLATE/**",
-            ".github/ISSUE_TEMPLATE/**",
-        ]),
+        (ProjectContextCategory.Product, null, ["/README.md", "docs/product/**",]),
+        (ProjectContextCategory.Principles, null, ["AGENTS.md", "CLAUDE.md", "docs/principles/**", ".editorconfig",]),
+        (ProjectContextCategory.Architecture, null, ["docs/architecture/**", "docs/adr/**", "docs/design/**",]),
+        (ProjectContextCategory.Testing, null, ["docs/development/verification.md", "docs/testing/**",]),
+        (ProjectContextCategory.Issues, null, ["docs/issues/**", "docs/development/issues.md",]),
+        (ProjectContextCategory.Issues, RepositoryPlatform.GitHub,
+            [".github/ISSUE_TEMPLATE/**", ".github/ISSUE_TEMPLATE.md", "ISSUE_TEMPLATE.md",]),
+        (ProjectContextCategory.Issues, RepositoryPlatform.GitLab, [".gitlab/issue_templates/**",]),
+        (ProjectContextCategory.Delivery, null, ["docs/development/commits.md", "CONTRIBUTING.md",]),
+        (ProjectContextCategory.Delivery, RepositoryPlatform.GitHub,
+            [".github/PULL_REQUEST_TEMPLATE.md", ".github/PULL_REQUEST_TEMPLATE/**",]),
+        (ProjectContextCategory.Delivery, RepositoryPlatform.GitLab, [".gitlab/merge_request_templates/**",]),
     ];
 
-    public static ProjectSetupConfiguration DetectDefaults(IReadOnlyList<string> treePaths)
+    public static ProjectSetupConfiguration DetectDefaults(IReadOnlyList<string> treePaths, RepositoryPlatform? platform = null)
     {
         ArgumentNullException.ThrowIfNull(treePaths);
 
@@ -53,8 +55,13 @@ public static class ProjectContextMapBuilder
             buckets[category] = [];
         }
 
-        foreach (var (category, candidates) in _defaultCandidateRules)
+        foreach (var (category, rulePlatform, candidates) in _defaultCandidateRules)
         {
+            if (rulePlatform is not null && platform is not null && rulePlatform != platform)
+            {
+                continue;
+            }
+
             foreach (var rule in candidates)
             {
                 var match = GitIgnoreMatcher.Match(treePaths, [rule,]);
@@ -72,12 +79,23 @@ public static class ProjectContextMapBuilder
             buckets[ProjectContextCategory.Architecture],
             buckets[ProjectContextCategory.Testing],
             buckets[ProjectContextCategory.Delivery],
-            buckets[ProjectContextCategory.Other]);
+            buckets[ProjectContextCategory.Other],
+            Issues: buckets[ProjectContextCategory.Issues]);
     }
 
     public static string? ExtractSummary(string path, string content)
     {
-        if (!IsMarkdownPath(path) || string.IsNullOrWhiteSpace(content))
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return null;
+        }
+
+        if (IsYamlPath(path))
+        {
+            return ExtractYamlSummary(content);
+        }
+
+        if (!IsMarkdownPath(path))
         {
             return null;
         }
@@ -127,6 +145,18 @@ public static class ProjectContextMapBuilder
         ArgumentNullException.ThrowIfNull(path);
         return path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
             || path.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsYamlPath(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsSummaryReadablePath(string path)
+    {
+        return IsMarkdownPath(path) || IsYamlPath(path);
     }
 
     public static string? NormalizePrompt(string? prompt)
@@ -248,8 +278,12 @@ public static class ProjectContextMapBuilder
         return role switch
         {
             ProjectContextRole.Chat =>
-                "Prioritize `Product` and `Principles` (check `Architecture` when discussing design or scope). "
-                + "Read full files on demand via read-only tools.",
+                "Prioritize `Product` and `Principles` (check `Architecture` when discussing design or scope, "
+                + "and `Issues` when drafting or triaging Issues). Read full files on demand via read-only tools.",
+            ProjectContextRole.IssueAuthor =>
+                "Prioritize `Issues` (Issue templates and authoring guidelines), `Product`, and `Principles` "
+                + "(check `Architecture` for component boundaries). Follow repository Issue templates and authoring instructions "
+                + "when drafting Issues. Read full files on demand via read-only tools.",
             ProjectContextRole.IssueAnalyst =>
                 "Prioritize `Product` and `Principles` (check `Architecture` for component boundaries). "
                 + "Read full files on demand via read-only tools.",
@@ -293,6 +327,13 @@ public static class ProjectContextMapBuilder
                 ProjectContextCategory.Testing,
             ],
             ProjectContextRole.Delivery => [ProjectContextCategory.Delivery,],
+            ProjectContextRole.IssueAuthor =>
+            [
+                ProjectContextCategory.Issues,
+                ProjectContextCategory.Product,
+                ProjectContextCategory.Principles,
+                ProjectContextCategory.Architecture,
+            ],
             _ => [ProjectContextCategory.Product, ProjectContextCategory.Principles,],
         };
     }
@@ -412,6 +453,7 @@ public static class ProjectContextMapBuilder
             ProjectContextCategory.Testing => "Testing",
             ProjectContextCategory.Delivery => "Delivery",
             ProjectContextCategory.Other => "Other",
+            ProjectContextCategory.Issues => "Issues",
             _ => category.ToString(),
         };
     }
@@ -432,6 +474,48 @@ public static class ProjectContextMapBuilder
 
         value = raw;
         return true;
+    }
+
+    private static string? ExtractYamlSummary(string content)
+    {
+        var lines = content.TrimStart('\uFEFF').Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        string? name = null;
+        string? description = null;
+        string? title = null;
+        foreach (var rawLine in lines)
+        {
+            if (rawLine.Length == 0 || char.IsWhiteSpace(rawLine[0]))
+            {
+                continue;
+            }
+
+            var line = rawLine.Trim();
+            if (line.Length == 0 || line[0] == '#')
+            {
+                continue;
+            }
+
+            if (TryExtractFrontmatterField(line, "name:", out var foundName))
+            {
+                name ??= foundName;
+            }
+            else if (TryExtractFrontmatterField(line, "description:", out var foundDescription))
+            {
+                description ??= foundDescription;
+            }
+            else if (TryExtractFrontmatterField(line, "title:", out var foundTitle))
+            {
+                title ??= foundTitle;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(description))
+        {
+            return NormalizeSummary($"{name} — {description}");
+        }
+
+        var single = name ?? description ?? title;
+        return single is null ? null : NormalizeSummary(single);
     }
 
     private static string NormalizeSummary(string value)
