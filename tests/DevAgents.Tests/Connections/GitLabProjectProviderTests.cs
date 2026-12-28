@@ -19,6 +19,22 @@ internal sealed class GitLabProjectProviderTests
 {
     [Test]
     [NotInParallel("LoopbackHttp")]
+    public async Task ProjectOwnersUseFullGitLabGroupPathsAsync()
+    {
+        using var server = new LoopbackServer();
+        var endpoint = new Uri(server.Address, "team/api/v4/");
+        var provider = new GitLabProjectProvider();
+        var operation = provider.ListProjectGroupsAsync(endpoint, "fixture", CancellationToken.None);
+        var request = await server.ReplyAsync("""
+            [{"id":12,"name":"CLI","path":"cli","full_path":"tools/cli"}]
+            """).ConfigureAwait(false);
+        await Assert.That(request.Path).IsEqualTo("/team/api/v4/groups");
+        var owners = await operation.ConfigureAwait(false);
+        await Assert.That(owners.Single()).IsEqualTo("tools/cli");
+    }
+
+    [Test]
+    [NotInParallel("LoopbackHttp")]
     public async Task ReadsNativeGitLabDiscussionByIssueIidAsync()
     {
         using var server = new LoopbackServer();

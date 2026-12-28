@@ -36,6 +36,11 @@ internal sealed partial class ChatService
         throw new InvalidOperationException("That folder is already in use. Choose an unused checkout path.");
     }
 
+    public Task<IReadOnlyList<string>> ListProjectGroupsAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        return workspace.ListProjectGroupsAsync(connectionId, cancellationToken);
+    }
+
     public async Task<ProjectLocations> GetProjectLocationsAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);

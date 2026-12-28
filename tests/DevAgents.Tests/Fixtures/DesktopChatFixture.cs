@@ -77,6 +77,13 @@ internal sealed class DesktopChatFixture : IChatService
         return SendAggregateModeAsync(scope, ChatModeId.Ask, text, cancellationToken);
     }
 
+    public IReadOnlyList<string> ProjectGroups { get; set; } = [];
+
+    public Task<IReadOnlyList<string>> ListProjectGroupsAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(ProjectGroups);
+    }
+
     public ProjectLocations Locations { get; set; } = new([], []);
 
     public Task<ProjectLocations> GetProjectLocationsAsync(AggregateChatScope scope, CancellationToken cancellationToken)

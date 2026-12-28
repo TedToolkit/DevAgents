@@ -119,6 +119,15 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         }
     }
 
+    public Task<IReadOnlyList<string>> ListProjectGroupsAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync<IReadOnlyList<string>>(apiBaseUri, token, "list organizations", async client =>
+        {
+            var organizations = await client.Organization.GetAllForCurrent().ConfigureAwait(false);
+            return organizations.Select(item => item.Login).ToArray();
+        }, cancellationToken);
+    }
+
     public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
     {
         return ReadAsync(apiBaseUri, token, "read the signed-in account", async client =>

@@ -45,11 +45,42 @@ internal sealed class WorkspaceDesktopTests
     }
 
     [Test]
+    public async Task ProjectOwnerSelectionRespectsTheCurrentAccountAndGroupAsync()
+    {
+        var account = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitLab, new("https://gitlab.com/api/v4/"), 1, "alice");
+        var other = account with { Id = Guid.NewGuid(), AccountId = 2, LastKnownLogin = "bob", };
+        var choices = new ProjectLocations(["root",], [account, other,]);
+        var planner = new ProjectPlannerViewModel(new(), choices) { RepositoryName = "example", };
+        planner.SetNamespaces(["group/subgroup",], "group/subgroup");
+        await Assert.That(planner.Destination?.NamespacePath).IsEqualTo("group/subgroup");
+        planner.Account = other;
+        await Assert.That(planner.Namespaces.Single()).IsEqualTo("bob");
+        await Assert.That(planner.Destination?.NamespacePath).IsEqualTo("bob");
+
+        var approved = new ProjectLaunchPlan(account, "root", "team/cli", "example", true, "Brief",
+            new Dictionary<string, string>(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+        var resumed = new ProjectPlannerViewModel(new(), choices, approved.Destination);
+        resumed.SetNamespaces([], resumed.NamespacePath);
+        await Assert.That(resumed.Namespaces).Contains("team/cli");
+        await Assert.That(resumed.Destination).IsEqualTo(approved.Destination);
+
+        var group = new AggregateChatScope("root", account.Provider, "gitlab.com", "team/cli");
+        var fixedForm = new ProjectPlannerViewModel(group, choices);
+        await Assert.That(fixedForm.CanChooseNamespace).IsFalse();
+        await Assert.That(fixedForm.Namespaces.Single()).IsEqualTo("team/cli");
+        await Assert.That(fixedForm.NamespacePath).IsEqualTo("team/cli");
+    }
+
+    [Test]
     public async Task ProjectPlanningLauncherAcceptsABriefBeforeOpeningAWorkspaceAsync()
     {
         using var fixture = new WorkspaceFixture();
         var account = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 1, "owner");
-        var chat = new DesktopChatFixture() { Locations = new([fixture.Root,], [account,]), };
+        var chat = new DesktopChatFixture()
+        {
+            Locations = new([fixture.Root,], [account,]),
+            ProjectGroups = ["tools", "docs", "Tools",],
+        };
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             using var runtime = new RuntimeFixture().CreateService();
@@ -72,14 +103,39 @@ internal sealed class WorkspaceDesktopTests
             await Assert.That(model.CanSendChat).IsFalse();
             form.UpdateAccounts([new(account, true, false),]);
             await Assert.That(form.RepositoryName).IsEqualTo("linkcheck");
+            await Assert.That(form.Namespaces).IsEquivalentTo(["owner", "docs", "tools",]);
+            var shell = new MainWindow();
+            var settings = shell.FindControl<Button>("ProjectGitSettings")!;
+            var flyout = (Flyout)settings.Flyout!;
+            var window = new Window() { DataContext = model, Content = flyout.Content, Width = 320, Height = 300, };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var selectors = window.GetVisualDescendants().OfType<ComboBox>().ToArray();
+                await Assert.That(selectors.Length).IsEqualTo(2);
+                await Assert.That(selectors[0].Bounds.Height).IsEqualTo(32);
+                await Assert.That(selectors[0].Bounds.Height).IsEqualTo(selectors[1].Bounds.Height);
+                await Assert.That(selectors[1].ItemCount).IsEqualTo(3);
+                await Assert.That(selectors[1].SelectedItem).IsEqualTo("owner");
+                selectors[1].SelectedItem = "tools";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(form.NamespacePath).IsEqualTo("tools");
+            }
+            finally
+            {
+                window.Close();
+            }
+
             form.Branch = "development";
             form.Folder = "tools/linkcheck";
             await Assert.That(model.CanSendChat).IsTrue();
             await Assert.That(form.CheckoutPreview).Contains("linkcheck");
-            await Assert.That(form.RemotePreview).Contains("owner/linkcheck");
+            await Assert.That(form.RemotePreview).Contains("tools/linkcheck");
             await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
             await Assert.That(chat.SentDiscussionScope).IsEqualTo(new AggregateChatScope());
             await Assert.That(chat.SentAggregateMode).IsEqualTo(ChatModeId.PlanProject);
+            await Assert.That(chat.SentDestination?.NamespacePath).IsEqualTo("tools");
             await Assert.That(chat.SentDestination?.DefaultBranch).IsEqualTo("development");
             await Assert.That(chat.SentDestination?.RelativePath).IsEqualTo("tools/linkcheck");
             await Assert.That(chat.SentText).IsEqualTo("A Markdown link checker");

@@ -37,6 +37,21 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         }
     }
 
+    public Task<IReadOnlyList<string>> ListProjectGroupsAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync<IReadOnlyList<string>>(apiBaseUri, token, "list groups", async client =>
+        {
+            var query = new GroupQuery() { MinAccessLevel = AccessLevel.Developer, };
+            var paths = new List<string>();
+            await foreach (var group in client.Groups.GetAsync(query).WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                paths.Add(group.FullPath);
+            }
+
+            return paths;
+        }, cancellationToken);
+    }
+
     public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
     {
         return ReadAsync(apiBaseUri, token, "read the signed-in account", async client =>

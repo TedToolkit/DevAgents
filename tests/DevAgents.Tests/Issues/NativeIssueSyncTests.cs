@@ -39,6 +39,28 @@ internal sealed class NativeIssueSyncTests
 
     [Test]
     [NotInParallel("LoopbackHttp")]
+    public async Task ProjectOwnersUseSignedInGitHubOrganizationsAsync()
+    {
+        using var socket = new TcpListener(IPAddress.Loopback, 0);
+        socket.Start();
+        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(address.AbsoluteUri);
+        listener.Start();
+        var provider = new GitHubProjectProvider(address);
+        var operation = provider.ListProjectGroupsAsync(address, "fixture", CancellationToken.None);
+        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await Assert.That(request.Request.HttpMethod).IsEqualTo("GET");
+        await Assert.That(request.Request.Url!.AbsolutePath).IsEqualTo("/user/orgs");
+        await RespondAsync(request, """[{"id":22,"login":"team"}]""").ConfigureAwait(false);
+        var owners = await operation.ConfigureAwait(false);
+        await Assert.That(owners.Single()).IsEqualTo("team");
+    }
+
+    [Test]
+    [NotInParallel("LoopbackHttp")]
     [Arguments("owner", true, "/user/repos")]
     [Arguments("group", false, "/orgs/group/repos")]
     public async Task CreatesEmptyRepositoryWithReviewedVisibilityAsync(string owner, bool isPrivate, string endpoint)

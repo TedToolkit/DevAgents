@@ -25,7 +25,11 @@ internal sealed partial class ProjectPlannerViewModel : ObservableObject
         Accounts = choices.Accounts;
         WorkspaceRoot = Workspaces.FirstOrDefault(path => path == saved?.Root) ?? (Workspaces.Count > 0 ? Workspaces[0] : null);
         Account = Accounts.FirstOrDefault(item => item.Id == saved?.Account.Id) ?? (Accounts.Count > 0 ? Accounts[0] : null);
-        NamespacePath = FixedNamespace ?? saved?.NamespacePath ?? Account?.LastKnownLogin ?? "";
+        if (saved is not null && Account?.Id == saved.Account.Id && CanChooseNamespace)
+        {
+            SetNamespaces([], saved.NamespacePath);
+        }
+
         RepositoryName = saved?.Name ?? "";
         Folder = saved is null || saved.RelativePath == saved.Name ? "" : saved.RelativePath;
         Branch = saved?.DefaultBranch ?? "main";
@@ -48,6 +52,7 @@ internal sealed partial class ProjectPlannerViewModel : ObservableObject
         var selected = Account;
         var existing = available.FirstOrDefault(item => item.Id == selected?.Id);
         var owner = NamespacePath;
+        var groups = Namespaces;
         Accounts = available;
         Account = existing ?? (selected is null && available.Length == 1 ? available[0] : null);
         if (existing is null)
@@ -55,7 +60,7 @@ internal sealed partial class ProjectPlannerViewModel : ObservableObject
             return;
         }
 
-        NamespacePath = owner;
+        SetNamespaces(groups, owner);
     }
 
     [ObservableProperty]
@@ -65,7 +70,10 @@ internal sealed partial class ProjectPlannerViewModel : ObservableObject
     public partial ProviderConnection? Account { get; set; }
 
     [ObservableProperty]
-    public partial string NamespacePath { get; set; } = "";
+    public partial string? NamespacePath { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> Namespaces { get; private set; } = [];
 
     [ObservableProperty]
     public partial string RepositoryName { get; set; } = "";
@@ -91,7 +99,7 @@ internal sealed partial class ProjectPlannerViewModel : ObservableObject
     {
         get
         {
-            return FixedNamespace is null;
+            return Account is not null && FixedNamespace is null;
         }
     }
 
@@ -155,7 +163,7 @@ internal sealed partial class ProjectPlannerViewModel : ObservableObject
     {
         get
         {
-            if (Account is null || WorkspaceRoot is null || Hint.Length != 0)
+            if (Account is null || WorkspaceRoot is null || NamespacePath is null || Hint.Length != 0)
             {
                 return null;
             }
@@ -167,10 +175,28 @@ internal sealed partial class ProjectPlannerViewModel : ObservableObject
 
     partial void OnAccountChanged(ProviderConnection? value)
     {
-        if (value is not null)
+        SetNamespaces([], FixedNamespace ?? value?.LastKnownLogin);
+        OnPropertyChanged(nameof(CanChooseNamespace));
+    }
+
+    internal void SetNamespaces(IReadOnlyList<string> groups, string? selected)
+    {
+        if (Account is null || FixedNamespace is not null)
         {
-            NamespacePath = FixedNamespace ?? value.LastKnownLogin;
+            Namespaces = Account is not null && FixedNamespace is { } path ? [path,] : [];
+            NamespacePath = Account is null ? null : FixedNamespace;
+            return;
         }
+
+        var personal = Account.LastKnownLogin;
+        var candidates = selected is null ? groups : groups.Prepend(selected);
+        var options = candidates.Where(item => !string.IsNullOrWhiteSpace(item)
+                && !item.Equals(personal, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase);
+        string[] paths = [personal, .. options,];
+        Namespaces = paths;
+        NamespacePath = paths.FirstOrDefault(item => item.Equals(selected, StringComparison.OrdinalIgnoreCase));
     }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)

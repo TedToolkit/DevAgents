@@ -13,6 +13,28 @@ namespace DevAgents.Application.Workspaces;
 
 public sealed partial class WorkspaceService
 {
+    internal async Task<IReadOnlyList<string>> ListProjectGroupsAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        IProjectProvider provider;
+        Uri endpoint;
+        string token;
+        try
+        {
+            await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
+            var connection = Connection(connectionId);
+            endpoint = connection.ApiBaseUri;
+            provider = Provider(connection.Provider);
+            token = await GetVerifiedTokenAsync(connection, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ReleaseGate();
+        }
+
+        return await provider.ListProjectGroupsAsync(endpoint, token, cancellationToken).ConfigureAwait(false);
+    }
+
     internal async Task<ProjectDestinations> ProjectDestinationsAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
         await LoadConnectionsAsync(cancellationToken).ConfigureAwait(false);

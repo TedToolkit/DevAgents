@@ -12,6 +12,11 @@ namespace DevAgents.Application.Contracts.Services;
 public interface IChatService
 {
 #pragma warning disable RCS1231 // Asynchronous implementations cannot use in parameters.
+    Task<IReadOnlyList<string>> ListProjectGroupsAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<string>>([]);
+    }
+
     Task<ProjectLocations> GetProjectLocationsAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
         return Task.FromResult(new ProjectLocations([], []));

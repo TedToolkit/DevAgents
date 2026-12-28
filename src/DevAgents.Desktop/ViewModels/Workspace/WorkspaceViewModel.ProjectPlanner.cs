@@ -117,6 +117,7 @@ internal sealed partial class WorkspaceViewModel
         if (newValue is not null)
         {
             newValue.PropertyChanged += OnPlannerFieldChanged;
+            _ = RefreshProjectGroupsAsync(newValue);
         }
 
         NotifyProjectDestinationChanged();
@@ -124,12 +125,41 @@ internal sealed partial class WorkspaceViewModel
 
     private void OnPlannerFieldChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(ProjectPlannerViewModel.Account) && sender is ProjectPlannerViewModel form)
+        {
+            _ = RefreshProjectGroupsAsync(form);
+        }
+
         if (args.PropertyName != nameof(ProjectPlannerViewModel.Destination))
         {
             return;
         }
 
         NotifyProjectDestinationChanged();
+    }
+
+    private async Task RefreshProjectGroupsAsync(ProjectPlannerViewModel form)
+    {
+        if (!form.CanChooseNamespace || form.Account is not { } account)
+        {
+            return;
+        }
+
+        try
+        {
+            var groups = await _chat.ListProjectGroupsAsync(account.Id, CancellationToken.None).ConfigureAwait(true);
+            if (ProjectPlanner == form && form.Account == account)
+            {
+                form.SetNamespaces(groups, form.NamespacePath);
+            }
+        }
+        catch (Exception exception) when (IsChatFailure(exception))
+        {
+            if (ProjectPlanner == form && form.Account == account)
+            {
+                ChatDiagnostic = exception.Message;
+            }
+        }
     }
 
     private void NotifyProjectDestinationChanged()
