@@ -255,24 +255,67 @@ internal sealed class ProjectPageViewModel
         VisibleReviews.Clear();
     }
 
+    public static async Task ProjectLatestAsync<T>(Task previous, Func<bool> isCurrent, Func<T> compute, Action<T> apply,
+        CancellationToken cancellationToken)
+    {
+        await previous.ConfigureAwait(true);
+        if (!isCurrent() || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var result = await Task.Run(compute).ConfigureAwait(true);
+        if (!isCurrent() || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        apply(result);
+    }
+
     public sealed class QueryOptionCache<T>(Func<T?, IReadOnlyList<QueryOption>> build)
         where T : class
     {
-        public Func<T?, IReadOnlyList<QueryOption>> Build { get; } = build;
+        private T? _observation;
 
-        public T? Observation { get; set; }
+        private long _version;
 
-        public IReadOnlyList<QueryOption> Value { get; set; } = build(null);
+        public IReadOnlyList<QueryOption> Value { get; private set; } = build(null);
 
-        public long Version { get; set; }
+        public Task Work { get; private set; } = Task.CompletedTask;
 
-        public Task Work { get; set; } = Task.CompletedTask;
+        public void Update(T? observation, int count, Action<IReadOnlyList<QueryOption>> apply,
+            in CancellationToken cancellationToken)
+        {
+            // Returning to a cached observation also supersedes any in-flight projection.
+            var generation = ++_version;
+            if (ReferenceEquals(_observation, observation))
+            {
+                apply(Value);
+                return;
+            }
+
+            void Publish(IReadOnlyList<QueryOption> options)
+            {
+                _observation = observation;
+                Value = options;
+                apply(options);
+            }
+
+            if (count >= 128)
+            {
+                Work = ProjectLatestAsync(Work, () => generation == _version, () => build(observation), Publish, cancellationToken);
+                return;
+            }
+
+            Publish(build(observation));
+        }
 
         public void Invalidate()
         {
-            Version++;
-            Observation = null;
-            Value = Build(null);
+            _version++;
+            _observation = null;
+            Value = build(null);
             Work = Task.CompletedTask;
         }
     }

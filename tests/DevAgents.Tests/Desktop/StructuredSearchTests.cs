@@ -7,6 +7,7 @@
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Services;
+using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Tests;
 
@@ -55,16 +56,55 @@ internal sealed class StructuredSearchTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task CachedSelectionOrInvalidationSupersedesPendingOptionsAsync(bool invalidate)
+    {
+        using var release = new ManualResetEventSlim();
+        var cache = new ProjectPageViewModel.QueryOptionCache<string>(value =>
+        {
+            if (value == "pending" && !release.Wait(TimeSpan.FromSeconds(10)))
+            {
+                throw new TimeoutException();
+            }
+
+            return [new("label", value ?? "empty"),];
+        });
+        var published = new List<string>();
+        void Apply(IReadOnlyList<QueryOption> options)
+        {
+            published.Add(options.Single().Value);
+        }
+
+        cache.Update("first", 1, Apply, CancellationToken.None);
+        cache.Update("pending", 128, Apply, CancellationToken.None);
+        var pending = cache.Work;
+        if (invalidate)
+        {
+            cache.Invalidate();
+        }
+        else
+        {
+            cache.Update("first", 1, Apply, CancellationToken.None);
+        }
+
+        release.Set();
+        await pending.ConfigureAwait(false);
+        await Assert.That(cache.Value.Single().Value).IsEqualTo(invalidate ? "empty" : "first");
+        await Assert.That(string.Join(",", published)).IsEqualTo(invalidate ? "first" : "first,first");
+    }
+
+    [Test]
     public async Task RefreshKeepsDraftTextAndUpdatesOnlyCommittedChipsAsync()
     {
-        const string QUERY = "label:bug author:alice";
+        const string query = "label:bug author:alice";
         foreach (var engine in new[] { IssueQuery.Engine, ReviewQuery.Engine, })
         {
-            var committed = engine.Chips(QUERY, [], false);
-            var refreshed = engine.RefreshChips(QUERY, [new("label", "bug", "abcdef"), new("author", "alice"),], committed);
+            var committed = engine.Chips(query, [], false);
+            var refreshed = engine.RefreshChips(query, [new("label", "bug", "abcdef"), new("author", "alice"),], committed);
 
             await Assert.That(refreshed.Single().Color).IsEqualTo("abcdef");
-            await Assert.That(StructuredQueryEngine.Draft(QUERY, refreshed)).IsEqualTo("author:alice");
+            await Assert.That(StructuredQueryEngine.Draft(query, refreshed)).IsEqualTo("author:alice");
         }
     }
 

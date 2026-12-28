@@ -430,12 +430,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (page is null)
             {
-                _reviewFilterWork = ProjectLatestAsync(_reviewFilterWork, () => generation == _reviewFilterGeneration, Compute, Publish);
+                _reviewFilterWork = ProjectPageViewModel.ProjectLatestAsync(_reviewFilterWork,
+                    () => generation == _reviewFilterGeneration,
+                    Compute, Publish, _windowCancellation);
             }
             else
             {
-                page.ReviewFilterWork = ProjectLatestAsync(page.ReviewFilterWork, () => generation == page.ReviewFilterVersion,
-                    Compute, Publish);
+                page.ReviewFilterWork = ProjectPageViewModel.ProjectLatestAsync(page.ReviewFilterWork,
+                    () => generation == page.ReviewFilterVersion,
+                    Compute, Publish, _windowCancellation);
             }
         }
         else

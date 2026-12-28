@@ -242,11 +242,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (page is null)
             {
-                _issueFilterWork = ProjectLatestAsync(_issueFilterWork, () => generation == _issueFilterGeneration, Compute, Publish);
+                _issueFilterWork = ProjectPageViewModel.ProjectLatestAsync(_issueFilterWork,
+                    () => generation == _issueFilterGeneration,
+                    Compute, Publish, _windowCancellation);
             }
             else
             {
-                page.FilterWork = ProjectLatestAsync(page.FilterWork, () => generation == page.FilterVersion, Compute, Publish);
+                page.FilterWork = ProjectPageViewModel.ProjectLatestAsync(page.FilterWork,
+                    () => generation == page.FilterVersion,
+                    Compute, Publish, _windowCancellation);
             }
         }
         else

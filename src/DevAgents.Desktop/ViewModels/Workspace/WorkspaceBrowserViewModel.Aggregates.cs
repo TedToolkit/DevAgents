@@ -220,7 +220,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         else
         {
-            return ProjectLatestAsync<IReadOnlyList<T>>(previous, isCurrent, () => source.Where(matches).ToArray(), publish);
+            return ProjectPageViewModel.ProjectLatestAsync<IReadOnlyList<T>>(previous, isCurrent,
+                () => source.Where(matches).ToArray(), publish, _windowCancellation);
         }
 
         return previous;
@@ -697,8 +698,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (inputs.Sum(item => (long)item.Observation.Issues.Issues.Count + (item.Preview?.ManagedIssues.Count ?? 0)
                 + (item.Preview?.Tasks.Count ?? 0) + (item.Preview?.Reviews.Count ?? 0)) >= 128)
         {
-            _aggregateWork = ProjectLatestAsync(_aggregateWork, () => generation == _aggregateGeneration && IsAggregateScope,
-                () => BuildAggregateProjection(inputs), ApplyAggregateProjection);
+            _aggregateWork = ProjectPageViewModel.ProjectLatestAsync(_aggregateWork,
+                () => generation == _aggregateGeneration && IsAggregateScope,
+                () => BuildAggregateProjection(inputs), ApplyAggregateProjection, _windowCancellation);
         }
         else
         {

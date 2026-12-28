@@ -75,50 +75,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         T? observation, int count, Action<IReadOnlyList<QueryOption>> apply)
         where T : class
     {
-        if (ReferenceEquals(cache.Observation, observation))
+        cache.Update(observation, count, options =>
         {
-            apply(cache.Value);
-            return;
-        }
-
-        var generation = ++cache.Version;
-        void Publish(IReadOnlyList<QueryOption> options)
-        {
-            cache.Observation = observation;
-            cache.Value = options;
             if (!ReferenceEquals(_activeProjectPage, page))
             {
                 return;
             }
 
             apply(options);
-        }
-
-        if (count >= 128)
-        {
-            cache.Work = ProjectLatestAsync(cache.Work, () => generation == cache.Version,
-                () => cache.Build(observation), Publish);
-            return;
-        }
-
-        Publish(cache.Build(observation));
-    }
-
-    private async Task ProjectLatestAsync<T>(Task previous, Func<bool> isCurrent, Func<T> compute, Action<T> apply)
-    {
-        await previous.ConfigureAwait(true);
-        if (!isCurrent() || _windowCancellation.IsCancellationRequested)
-        {
-            return;
-        }
-
-        var result = await Task.Run(compute).ConfigureAwait(true);
-        if (!isCurrent() || _windowCancellation.IsCancellationRequested)
-        {
-            return;
-        }
-
-        apply(result);
+        }, _windowCancellation);
     }
 
     private sealed class PendingQueryRefresh
