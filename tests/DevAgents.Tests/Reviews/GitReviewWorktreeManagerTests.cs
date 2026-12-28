@@ -47,6 +47,14 @@ internal sealed class GitReviewWorktreeManagerTests
             var prHead1 = (await RunGitAsync(authorDir, ["rev-parse", "HEAD",]).ConfigureAwait(false)).Trim();
             await RunGitAsync(authorDir, ["push", "origin", "HEAD:refs/pull/42/head",]).ConfigureAwait(false);
 
+            // Paused tasks created before task-specific folder names can still own review-42.
+            var paused = Path.Combine(localDir, ".devagents", "worktrees", "review-42");
+            await RunGitAsync(localDir, ["worktree", "add", "-b", "review/42", paused, baseSha,]).ConfigureAwait(false);
+            var original = Path.Combine(paused, "README.md");
+            await File.WriteAllTextAsync(original, "staged").ConfigureAwait(false);
+            await RunGitAsync(paused, ["add", "README.md",]).ConfigureAwait(false);
+            await File.WriteAllTextAsync(original, "unstaged").ConfigureAwait(false);
+
             var manager = new GitReviewWorktreeManager();
             var handle1 = await manager.EnsureReadOnlyWorktreeAsync(
                 localDir, RepositoryPlatform.GitHub, 42, "feat/pr42", prHead1, baseSha, token: null, CancellationToken.None)
@@ -54,6 +62,7 @@ internal sealed class GitReviewWorktreeManagerTests
 
             await Assert.That(handle1.IsIsolatedWorktree).IsTrue();
             await Assert.That(handle1.HeadSha).IsEqualTo(prHead1);
+            await Assert.That(await File.ReadAllTextAsync(original).ConfigureAwait(false)).IsEqualTo("unstaged");
             await Assert.That(File.Exists(Path.Combine(handle1.WorktreePath, "pr.txt"))).IsTrue();
 
             // Main checkout remains untouched on baseSha
@@ -78,6 +87,8 @@ internal sealed class GitReviewWorktreeManagerTests
 
             await manager.RemoveWorktreeAsync(localDir, 42, CancellationToken.None).ConfigureAwait(false);
             await Assert.That(Directory.Exists(handle2.WorktreePath)).IsFalse();
+            await Assert.That(await File.ReadAllTextAsync(original).ConfigureAwait(false)).IsEqualTo("unstaged");
+            await Assert.That(await RunGitAsync(paused, ["show", ":README.md",]).ConfigureAwait(false)).IsEqualTo("staged");
         }
         finally
         {

@@ -250,8 +250,10 @@ internal sealed class AcpRuntimeTests
             var runtime = new AcpAgentRuntime(
                 new RuntimeTestClock(RuntimeFixture.ObservedAt));
 
-            using var runTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var snapshot = await runtime.InspectAsync(profile, tempDir, null, runTimeout.Token)
+            // Each stage launches its own PowerShell process. Keep the startup budget independent.
+            var stageTimeout = TimeSpan.FromSeconds(10);
+            using var inspectTimeout = new CancellationTokenSource(stageTimeout);
+            var snapshot = await runtime.InspectAsync(profile, tempDir, null, inspectTimeout.Token)
                 .ConfigureAwait(false);
             await Assert.That(snapshot.Connection).IsEqualTo(RuntimeConnection.Connected);
             await Assert.That(snapshot.AccountName).IsEqualTo("Pi");
@@ -274,7 +276,8 @@ internal sealed class AcpRuntimeTests
                 OutputSchema: schemaDoc.RootElement.Clone(),
                 AllowedEffects: AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode,
                 Profile: profile);
-            var readOnlyResult = await runtime.RunReadOnlyAsync(readOnlyRequest, progress, runTimeout.Token)
+            using var readTimeout = new CancellationTokenSource(stageTimeout);
+            var readOnlyResult = await runtime.RunReadOnlyAsync(readOnlyRequest, progress, readTimeout.Token)
                 .ConfigureAwait(false);
             await Assert.That(readOnlyResult.Status).IsEqualTo(AgentRunStatus.Completed);
             await Assert.That(readOnlyResult.FinalResponse).IsEqualTo("{\"hasToken\":false,\"permission\":\"reject_once\"}");
@@ -286,7 +289,8 @@ internal sealed class AcpRuntimeTests
                 ResumeSessionId = readOnlyResult.SessionId,
                 AllowedEffects = AgentEffect.WriteWorktreeCode | AgentEffect.RunVerificationScript,
             };
-            var writableResult = await runtime.RunWritableAsync(writableRequest, null, runTimeout.Token)
+            using var writeTimeout = new CancellationTokenSource(stageTimeout);
+            var writableResult = await runtime.RunWritableAsync(writableRequest, null, writeTimeout.Token)
                 .ConfigureAwait(false);
             await Assert.That(writableResult.Status).IsEqualTo(AgentRunStatus.Completed);
             await Assert.That(writableResult.SessionId).IsEqualTo("acp-session-1");

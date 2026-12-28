@@ -21,8 +21,7 @@ public static class DocumentationSlicePromptBuilder
         string contextMap,
         ResolvedOutputLanguage outputLanguage,
         IReadOnlyList<string>? passedSliceSummaries = null,
-        string? failureDigest = null,
-        string? wipPatchSummary = null)
+        string? failureDigest = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(slice);
@@ -107,13 +106,6 @@ public static class DocumentationSlicePromptBuilder
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"- {item}");
             }
-        }
-
-        if (!string.IsNullOrWhiteSpace(wipPatchSummary))
-        {
-            sb.AppendLine()
-                .AppendLine("## Resumed Interrupted Work Summary")
-                .AppendLine(wipPatchSummary.Trim());
         }
 
         if (!string.IsNullOrWhiteSpace(failureDigest))
