@@ -908,6 +908,20 @@ internal sealed class WorkspaceNavigationTests
     }
 
     [Test]
+    public async Task MissingCheckoutReportsTheCurrentReadErrorAndAllowsRetryAsync()
+    {
+        var slot = new ProjectPageViewModel.ReadSlot<string>();
+        var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var read = slot.ReadAsync(() => pending.Task, false);
+        var shared = slot.ReadAsync(() => Task.FromResult("unexpected"), true);
+        await Assert.That(ReferenceEquals(shared, read)).IsTrue();
+        pending.SetException(new DirectoryNotFoundException("Checkout removed"));
+        await Assert.That(() => read).Throws<DirectoryNotFoundException>();
+        await Assert.That(slot.Value).IsNull();
+        await Assert.That(await slot.ReadAsync(() => Task.FromResult("restored"), true).ConfigureAwait(false)).IsEqualTo("restored");
+    }
+
+    [Test]
     public async Task ObsoleteProjectReadFailureCannotReplaceNewerContentAsync()
     {
         var slot = new ProjectPageViewModel.ReadSlot<string>();
