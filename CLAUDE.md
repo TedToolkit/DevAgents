@@ -8,7 +8,7 @@
 - Prefer typed, maintained library clients for external systems. Use Octokit for GitHub, NGitLab for GitLab, and typed C# models for Codex structured output.
 - Prefer system tool discovery and explicit configuration files or application settings. Minimize environment-variable dependencies. Use the current [product intent](docs/product/README.md), [engineering principles](docs/principles/README.md), [architecture](docs/architecture/README.md), and [development plan](docs/development-plan.md) when designing changes.
 - Use TedToolkit project-development Skills for design, implementation, verification, and independent review. Preserve the documented approval source for delegated actions.
-- Passenger and an official, subscription-authenticated runtime are required for the complete product. The existing foundation uses Codex. Open `DevAgents.slnx` specifically when using Passenger for this project. Prefer its semantic navigation, diagnostics, and refactoring capabilities for authorized C# changes. Verify the resulting candidate with the repository's build and tests.
+- Use the selected runtime’s repository tools within the authorized worktree. DevAgents does not require an IDE. Verify changes with the repository build and tests.
 - Use `WorkspaceFlyout` for standard workspace content popups. It supplies the themed surface and outside-click dismissal. Use `MenuFlyout` for menus and preserve the shared popup coordinator behavior.
 - Keep business decisions, task orchestration, authorization, and data access outside `Desktop`. The Avalonia frontend binds inputs and commands and presents application results.
 - Test locally with `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1`. Use Targeted mode with a TUnit filter for focused TDD verification.

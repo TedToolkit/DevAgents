@@ -487,16 +487,6 @@ internal sealed partial class RuntimeSettingsView : UserControl
         await viewModel.ImportCustomThemeJsonAsync(json).ConfigureAwait(true);
     }
 
-    private void OpenAddEmailClicked(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceViewModel viewModel)
-        {
-            return;
-        }
-
-        viewModel.BeginAddEmailAccountCommand.Execute(null);
-    }
-
     private void CloseEmailFlyoutClicked(object? sender, RoutedEventArgs args)
     {
         FlyoutBase.GetAttachedFlyout(EmailAccountCard)?.Hide();

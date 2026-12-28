@@ -131,12 +131,7 @@ internal sealed partial class MainWindow
         var settings = new RuntimeSettingsView() { DataContext = viewModel, };
         settings.SelectSection(section);
         settings.CloseRequested += (_, _) => _dialogs.DismissDialog();
-        if (!ShowOverlay(settings))
-        {
-            return;
-        }
-
-        viewModel.RefreshEngineeringToolsCommand.Execute(null);
+        ShowOverlay(settings);
     }
 
     internal void ShowWorkspaceRename(WorkspaceBrowserViewModel model, RecentWorkspace workspace)

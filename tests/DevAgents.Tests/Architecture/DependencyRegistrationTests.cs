@@ -80,7 +80,6 @@ internal sealed class DependencyRegistrationTests
             await Assert.That(workspace.Browser.HasTaskPreparation).IsTrue();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(provider.GetRequiredService<IEngineeringToolsService>()).IsNotNull();
         var runtimes = provider.GetServices<IAgentRuntime>().Select(item => item.Kind).ToArray();
         await Assert.That(runtimes).Contains(RuntimeKind.Codex);
         await Assert.That(runtimes).Contains(RuntimeKind.Gemini);

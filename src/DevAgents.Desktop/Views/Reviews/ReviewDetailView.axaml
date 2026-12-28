@@ -1,0 +1,95 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.ReviewDetailView" x:DataType="vm:WorkspaceBrowserViewModel">
+    <UserControl.Resources>
+        <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
+    </UserControl.Resources>
+    <Grid RowDefinitions="Auto,Auto,*" Margin="20,20,20,15" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <views:MarkdownTitle x:Name="ReviewDetailTitle" Markdown="{Binding ReviewDetailSource.PullRequest.Title}"
+                                 FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <Button Grid.Column="1" x:Name="OpenReviewRepositoryButton" Classes="breadcrumb" Click="OpenNativeReview"
+                    VerticalAlignment="Top" Padding="5" ToolTip.Tip="{Binding ReviewDetailSource.PullRequest.Url}"
+                    AutomationProperties.Name="{DynamicResource Loc.Reviews.OpenNative}">
+                <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="20" Height="20" />
+            </Button>
+        </Grid>
+        <WrapPanel Grid.Row="1" Orientation="Horizontal" ItemSpacing="8" LineSpacing="4">
+            <TextBlock Text="{Binding ReviewDetailReference}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding ReviewDetailNativeReference}" Classes="muted" VerticalAlignment="Center"
+                       IsVisible="{Binding DetailReview, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Border BorderBrush="{DynamicResource BorderDividerBrush}" BorderThickness="1" CornerRadius="8" Padding="5,1"
+                    IsVisible="{Binding ReviewDetailSource.PullRequest.IsDraft, FallbackValue=False}">
+                <TextBlock Text="{DynamicResource Loc.Reviews.DraftBadge}" Classes="muted" FontSize="11" />
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                        IsVisible="{Binding ReviewDetailSource.PullRequest.TargetBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+                <icons:MaterialIcon Kind="SourceBranch" Width="15" Height="15" VerticalAlignment="Center"
+                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
+                <Button x:Name="ReviewDetailSourceBranchButton" Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="source"
+                        Click="OpenReviewBranch" VerticalAlignment="Center"
+                        IsVisible="{Binding ReviewDetailSource.PullRequest.SourceBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}"
+                        IsEnabled="{Binding ReviewDetailSourceBranchUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="{Binding ReviewDetailSourceBranchUrl}"
+                        AutomationProperties.Name="{Binding ReviewDetailSource.PullRequest.SourceBranch}">
+                    <TextBlock Text="{Binding ReviewDetailSource.PullRequest.SourceBranch}" FontSize="12"
+                               Foreground="{DynamicResource LinkBrush}" />
+                </Button>
+                <TextBlock Text="→" Classes="muted" FontSize="12" VerticalAlignment="Center"
+                           IsVisible="{Binding ReviewDetailSource.PullRequest.SourceBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                <Button x:Name="ReviewDetailTargetBranchButton" Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="target"
+                        Click="OpenReviewBranch" VerticalAlignment="Center"
+                        IsEnabled="{Binding ReviewDetailTargetBranchUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="{Binding ReviewDetailTargetBranchUrl}"
+                        AutomationProperties.Name="{Binding ReviewDetailSource.PullRequest.TargetBranch}">
+                    <TextBlock Text="{Binding ReviewDetailSource.PullRequest.TargetBranch}" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource LinkBrush}" />
+                </Button>
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding ReviewDetailSource.PullRequest.Labels}" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="3" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="dto:NativeLabel">
+                        <Border Classes="issueBadge" CornerRadius="9" BorderThickness="1"
+                                Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}"
+                                BorderBrush="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
+                                       Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </WrapPanel>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="14">
+                <views:MarkdownDocumentView x:Name="ReviewBodyMarkdown"
+                                            Markdown="{Binding ReviewDetailSource.PullRequest.Body}"
+                                            BaseUri="{Binding ReviewDetailSource.PullRequest.Url}"
+                                            IsVirtualizationEnabled="False" />
+                <StackPanel Spacing="6" IsVisible="{Binding ReviewDetailSource.PullRequest.HeadSha, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+                    <TextBlock Text="{DynamicResource Loc.Reviews.CurrentCandidate}" Classes="section" />
+                    <SelectableTextBlock x:Name="CurrentReviewHeadSha" Text="{Binding ReviewDetailSource.PullRequest.HeadSha}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="6" IsVisible="{Binding DetailReview, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Text="{DynamicResource Loc.Reviews.CurrentCandidate}" Classes="section" />
+                    <SelectableTextBlock x:Name="CurrentReviewCandidate" Text="{Binding DetailReview.CurrentCandidateRevision}" TextWrapping="Wrap" />
+                    <TextBlock Text="{DynamicResource Loc.Reviews.CandidateHistory}" Classes="section" />
+                    <ItemsControl x:Name="ReviewCandidateHistory" ItemsSource="{Binding DetailReview.CandidateRevisions}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <SelectableTextBlock Text="{Binding .}" TextWrapping="Wrap" Margin="0,2" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

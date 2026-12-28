@@ -57,10 +57,11 @@ internal sealed partial class WorkspaceViewModel
                 var tab = Browser.SelectedProjectTab;
                 if (TabLabel(tab) is { } label)
                 {
-                    var navigate = (Browser.IsIssueDetailOpen, Browser.IsTaskDetailOpen) switch
+                    var navigate = (Browser.IsIssueDetailOpen, Browser.IsTaskDetailOpen, Browser.IsReviewDetailOpen) switch
                     {
-                        (true, _) => Browser.CloseIssueDetailCommand,
-                        (_, true) => Browser.CloseTaskDetailCommand,
+                        (true, _, _) => Browser.CloseIssueDetailCommand,
+                        (_, true, _) => Browser.CloseTaskDetailCommand,
+                        (_, _, true) => Browser.CloseReviewDetailCommand,
                         _ => null,
                     };
                     crumbs.Add(new(label, navigate, TabIcon(tab),
@@ -73,6 +74,14 @@ internal sealed partial class WorkspaceViewModel
                     crumbs.Add(new(Browser.DetailIssue?.Reference ?? Browser.IssueDetailNativeReference,
                         null, MaterialIconKind.AlertCircleOutline,
                         Siblings: () => IssueChoicesAsync(root, scope),
+                        IconBrush: Services.ThemeBrushes.IconCategoryGit));
+                }
+
+                if (Browser.IsReviewDetailOpen)
+                {
+                    crumbs.Add(new(Browser.ReviewDetailReference,
+                        null, MaterialIconKind.SourcePull,
+                        Siblings: () => ReviewChoicesAsync(root, scope),
                         IconBrush: Services.ThemeBrushes.IconCategoryGit));
                 }
 
@@ -163,8 +172,49 @@ internal sealed partial class WorkspaceViewModel
         var last = scope is WorkspaceProjectEntry ? 4 : 3;
         return [IssueTabChoice(root, scope), .. Enumerable.Range(1, last).Select(tab => new WorkspaceBreadcrumb(TabLabel(tab)!,
             new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(root, scope, tab)), TabIcon(tab),
-            Children: tab == 1 && scope is WorkspaceProjectEntry ? () => TaskChoicesAsync(root, scope) : null,
+            Children: tab switch
+            {
+                1 when scope is WorkspaceProjectEntry => () => TaskChoicesAsync(root, scope),
+                2 => () => ReviewChoicesAsync(root, scope),
+                _ => null,
+            },
             IconBrush: TabIconBrush(tab))),];
+    }
+
+    private Task<IReadOnlyList<WorkspaceBreadcrumb>> ReviewChoicesAsync(WorkspaceRootNode root, object scope)
+    {
+        var entries = scope switch
+        {
+            WorkspaceProjectEntry project => new[] { project, },
+            WorkspaceProjectGroup group => group.AllProjects,
+            _ => root.Groups.SelectMany(group => group.AllProjects),
+        };
+        var snapshots = entries.Where(entry => entry.Project is not null)
+            .Select(entry => (Entry: entry, Observation: entry.Project!, entry.DisplayName, entry.FullName, entry.RelativePath))
+            .ToArray();
+        return Task.Run<IReadOnlyList<WorkspaceBreadcrumb>>(() => snapshots
+            .OrderByDescending(snapshot => snapshot.Observation.Reviews?.State == IssueSyncState.Fresh)
+            .ThenBy(snapshot => snapshot.RelativePath, StringComparer.Ordinal)
+            .SelectMany(snapshot => (snapshot.Observation.Reviews?.Reviews ?? []).Select(review => (Project: snapshot, Review: review)))
+            .DistinctBy(item => (item.Review.PullRequest.Url, item.Review.PullRequest.Id))
+            .Where(item => item.Review.PullRequest.IsOpen)
+            .OrderByDescending(item => item.Review.PullRequest.Number)
+            .Select(item =>
+            {
+                var prefix = item.Project.Observation.Registration.Identity.Provider == RepositoryPlatform.GitLab ? "!" : "#";
+                var title = $"{prefix}{item.Review.PullRequest.Number} {item.Review.PullRequest.Title}";
+                if (scope is not WorkspaceProjectEntry)
+                {
+                    title = $"{item.Project.DisplayName} · {title}";
+                }
+
+                return new WorkspaceBreadcrumb(title,
+                    new AsyncRelayCommand(() => Browser.NavigateBreadcrumbAsync(
+                        root, item.Project.Entry, ProjectTabIndex.REVIEWS, review: item.Review)),
+                    MaterialIconKind.SourcePull,
+                    SearchText: $"{item.Project.FullName ?? item.Project.RelativePath} · {title}",
+                    IconBrush: Services.ThemeBrushes.IconCategoryGit);
+            }).ToArray());
     }
 
     private Task<IReadOnlyList<WorkspaceBreadcrumb>> TaskChoicesAsync(WorkspaceRootNode root, object scope)

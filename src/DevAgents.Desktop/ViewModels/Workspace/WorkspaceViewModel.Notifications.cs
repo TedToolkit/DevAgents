@@ -31,15 +31,11 @@ internal sealed partial class WorkspaceViewModel
     public partial int NotificationPrivacyLevelIndex { get; set; }
 
     [ObservableProperty]
-    public partial bool EmailNotificationsEnabled { get; set; }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSmtpPresetSelected))]
     [NotifyPropertyChangedFor(nameof(IsResendPresetSelected))]
     [NotifyPropertyChangedFor(nameof(ShowEmailNextStep))]
     [NotifyPropertyChangedFor(nameof(ShowEmailHelpLink))]
     [NotifyPropertyChangedFor(nameof(EmailPresetServerSummary))]
-    [NotifyPropertyChangedFor(nameof(ShowEmailPresetServerSummary))]
     [NotifyPropertyChangedFor(nameof(EmailDetectionSummary))]
     [NotifyPropertyChangedFor(nameof(ShowRecipientOnMainCard))]
     [NotifyPropertyChangedFor(nameof(ShowRecipientInAdvanced))]
@@ -53,7 +49,6 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmailPresetServerSummary))]
-    [NotifyPropertyChangedFor(nameof(ShowEmailPresetServerSummary))]
     [NotifyPropertyChangedFor(nameof(EmailDetectionSummary))]
     public partial string EmailSmtpHost { get; set; } = "smtp.gmail.com";
 
@@ -81,7 +76,6 @@ internal sealed partial class WorkspaceViewModel
     public partial string EmailFromDisplayName { get; set; } = "DevAgents";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowEmailRecipientInput))]
     [NotifyPropertyChangedFor(nameof(ShowRecipientInAdvanced))]
     public partial bool EmailSendToSelf { get; set; } = true;
 
@@ -307,14 +301,6 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool ShowEmailRecipientInput
-    {
-        get
-        {
-            return !EmailSendToSelf;
-        }
-    }
-
     public bool ShowRecipientOnMainCard
     {
         get
@@ -331,40 +317,11 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool ShowEmailPresetServerSummary
-    {
-        get
-        {
-            return IsSmtpPresetSelected
-                && EmailProviderPresetIndex != (int)EmailProviderPreset.CustomSmtp
-                && !string.IsNullOrWhiteSpace(EmailSmtpHost);
-        }
-    }
-
     public bool HasValidEmailAddress
     {
         get
         {
-            var trimmed = EmailFromAddress.Trim();
-            if (string.IsNullOrEmpty(trimmed) || trimmed.Any(char.IsWhiteSpace))
-            {
-                return false;
-            }
-
-            var atIndex = trimmed.IndexOf('@', StringComparison.Ordinal);
-            if (atIndex <= 0 || atIndex == trimmed.Length - 1)
-            {
-                return false;
-            }
-
-            var domain = trimmed[(atIndex + 1)..];
-            if (domain.Contains('@', StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            var dotIndex = domain.AsSpan().LastIndexOf('.');
-            return dotIndex > 0 && domain.Length - dotIndex - 1 >= 2;
+            return TryExtractEmailDomain(EmailFromAddress, out _);
         }
     }
 
@@ -388,7 +345,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi) switch
+            return CurrentEmailPreset switch
             {
                 EmailProviderPreset.Gmail => Localization.Notifications.HelpLinkGmail,
                 EmailProviderPreset.Outlook => Localization.Notifications.HelpLinkOutlook,
@@ -424,7 +381,7 @@ internal sealed partial class WorkspaceViewModel
                 return Localization.Notifications.DetectEmptyHint;
             }
 
-            var preset = (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi);
+            var preset = CurrentEmailPreset;
             if (preset == EmailProviderPreset.ResendApi)
             {
                 return Localization.Notifications.DetectResendHint;
@@ -447,7 +404,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi) switch
+            return CurrentEmailPreset switch
             {
                 EmailProviderPreset.ResendApi => Localization.Notifications.SecretResend,
                 EmailProviderPreset.CustomSmtp => Localization.Notifications.SecretCustomSmtp,
@@ -461,7 +418,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi) switch
+            return CurrentEmailPreset switch
             {
                 EmailProviderPreset.ResendApi => Localization.Notifications.PlaceholderResend,
                 EmailProviderPreset.CustomSmtp => Localization.Notifications.PlaceholderCustomSmtp,
@@ -475,7 +432,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi) switch
+            return CurrentEmailPreset switch
             {
                 EmailProviderPreset.Gmail => Localization.Notifications.HelpHintGmail,
                 EmailProviderPreset.Outlook => Localization.Notifications.HelpHintOutlook,
@@ -492,7 +449,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi) switch
+            return CurrentEmailPreset switch
             {
                 EmailProviderPreset.Gmail => "https://support.google.com/accounts/answer/185833",
                 EmailProviderPreset.Outlook =>
@@ -503,6 +460,14 @@ internal sealed partial class WorkspaceViewModel
                 EmailProviderPreset.ResendApi => "https://resend.com/api-keys",
                 _ => null,
             };
+        }
+    }
+
+    private EmailProviderPreset CurrentEmailPreset
+    {
+        get
+        {
+            return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi);
         }
     }
 
@@ -647,31 +612,15 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        var currentPreset = (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi);
-        if (currentPreset == EmailProviderPreset.ResendApi)
+        var currentPreset = CurrentEmailPreset;
+        if (currentPreset == EmailProviderPreset.ResendApi
+            || (currentPreset == EmailProviderPreset.CustomSmtp && !string.IsNullOrWhiteSpace(EmailSmtpHost))
+            || !TryExtractEmailDomain(value, out var domain))
         {
             return;
         }
 
-        if (currentPreset == EmailProviderPreset.CustomSmtp && !string.IsNullOrWhiteSpace(EmailSmtpHost))
-        {
-            return;
-        }
-
-        var atIndex = value.IndexOf('@', StringComparison.Ordinal);
-        if (atIndex < 0 || atIndex == value.Length - 1)
-        {
-            return;
-        }
-
-        var domain = value[(atIndex + 1)..].Trim().ToLowerInvariant();
-        var dotIndex = domain.LastIndexOf('.');
-        if (dotIndex <= 0 || domain.Length - dotIndex - 1 < 2)
-        {
-            return;
-        }
-
-        var detected = domain switch
+        var detected = domain.ToLowerInvariant() switch
         {
             "gmail.com" or "googlemail.com" => EmailProviderPreset.Gmail,
             "qq.com" or "foxmail.com" => EmailProviderPreset.QQMail,
@@ -714,32 +663,14 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
-    private void BeginAddEmailAccount()
+    private void OpenEmailEditor()
     {
         if (_notifications is not null)
         {
             ApplyNotificationState(_notifications.State);
         }
 
-        EmailSecretInput = "";
-        RevealEmailSecret = false;
-        IsReplacingEmailSecret = false;
-        NotificationFlyoutError = null;
-        NotificationError = null;
-        IsEmailEditorOpen = true;
-    }
-
-    [RelayCommand]
-    private void BeginEditEmailAccount()
-    {
-        if (_notifications is not null)
-        {
-            ApplyNotificationState(_notifications.State);
-        }
-
-        EmailSecretInput = "";
-        RevealEmailSecret = false;
-        IsReplacingEmailSecret = false;
+        ResetEmailSecretEditor();
         NotificationFlyoutError = null;
         NotificationError = null;
         IsEmailEditorOpen = true;
@@ -753,9 +684,7 @@ internal sealed partial class WorkspaceViewModel
             ApplyNotificationState(_notifications.State);
         }
 
-        EmailSecretInput = "";
-        RevealEmailSecret = false;
-        IsReplacingEmailSecret = false;
+        ResetEmailSecretEditor();
         NotificationFlyoutError = null;
         IsEmailEditorOpen = false;
     }
@@ -763,17 +692,51 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private void BeginReplaceEmailSecret()
     {
-        EmailSecretInput = "";
-        RevealEmailSecret = false;
-        IsReplacingEmailSecret = true;
+        ResetEmailSecretEditor(replacing: true);
     }
 
     [RelayCommand]
     private void CancelReplaceEmailSecret()
     {
+        ResetEmailSecretEditor();
+    }
+
+    private static bool TryExtractEmailDomain(string address, out string domain)
+    {
+        domain = "";
+        var trimmed = address.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        var atIndex = trimmed.IndexOf('@', StringComparison.Ordinal);
+        if (atIndex <= 0 || atIndex == trimmed.Length - 1)
+        {
+            return false;
+        }
+
+        var candidate = trimmed[(atIndex + 1)..];
+        if (candidate.Contains('@', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var dotIndex = candidate.AsSpan().LastIndexOf('.');
+        if (dotIndex <= 0 || candidate.Length - dotIndex - 1 < 2)
+        {
+            return false;
+        }
+
+        domain = candidate;
+        return true;
+    }
+
+    private void ResetEmailSecretEditor(bool replacing = false)
+    {
         EmailSecretInput = "";
         RevealEmailSecret = false;
-        IsReplacingEmailSecret = false;
+        IsReplacingEmailSecret = replacing;
     }
 
     private void InitializeNotifications()
@@ -826,7 +789,6 @@ internal sealed partial class WorkspaceViewModel
 
             NotificationsEnabled = settings.Enabled;
             NotificationPrivacyLevelIndex = (int)settings.PrivacyLevel;
-            EmailNotificationsEnabled = email.Enabled;
             EmailProviderPresetIndex = (int)email.Preset;
             EmailSmtpHost = email.SmtpHost;
             EmailSmtpPort = email.SmtpPort;
@@ -917,8 +879,8 @@ internal sealed partial class WorkspaceViewModel
         var existing = _notifications?.State.Settings;
         var sendToSelf = IsResendPresetSelected ? string.IsNullOrWhiteSpace(EmailToAddress) : EmailSendToSelf;
         var email = new EmailNotificationSettings(
-            enableEmailOverride ?? EmailNotificationsEnabled,
-            (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi),
+            enableEmailOverride ?? existing?.EffectiveEmail.Enabled ?? false,
+            CurrentEmailPreset,
             EmailSmtpHost,
             EmailSmtpPort,
             (EmailSmtpSecurityMode)Math.Clamp(EmailSecurityModeIndex, 0, (int)EmailSmtpSecurityMode.None),
@@ -1042,9 +1004,7 @@ internal sealed partial class WorkspaceViewModel
             var draft = BuildDraftNotificationSettings(enableEmailOverride: enableEmail, enableGlobalOverride: enableGlobal);
             var secret = ShowEmailSecretEditor && !string.IsNullOrEmpty(EmailSecretInput) ? EmailSecretInput : null;
             var state = await _notifications.UpdateSettingsAsync(draft, secret, clearSecret: false).ConfigureAwait(true);
-            EmailSecretInput = "";
-            RevealEmailSecret = false;
-            IsReplacingEmailSecret = false;
+            ResetEmailSecretEditor();
             ApplyNotificationState(state);
             if (string.IsNullOrWhiteSpace(state.Error))
             {
@@ -1085,41 +1045,13 @@ internal sealed partial class WorkspaceViewModel
                 SecurityMode: EmailSmtpSecurityMode.StartTls);
             var updated = existing with { Email = clearedEmail, };
             var state = await _notifications.UpdateSettingsAsync(updated, null, clearSecret: true).ConfigureAwait(true);
-            EmailSecretInput = "";
-            RevealEmailSecret = false;
-            IsReplacingEmailSecret = false;
+            ResetEmailSecretEditor();
             IsEmailEditorOpen = false;
             ApplyNotificationState(state);
             if (!string.IsNullOrWhiteSpace(state.Error))
             {
                 NotificationError = state.Error;
             }
-        }
-        finally
-        {
-            IsNotificationBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task ClearNotificationSecretAsync()
-    {
-        if (_notifications is null || IsNotificationBusy || !HasStoredEmailSecret)
-        {
-            return;
-        }
-
-        IsNotificationBusy = true;
-        NotificationError = null;
-        NotificationStatus = null;
-        try
-        {
-            var draft = BuildDraftNotificationSettings();
-            var state = await _notifications.UpdateSettingsAsync(draft, null, clearSecret: true).ConfigureAwait(true);
-            EmailSecretInput = "";
-            RevealEmailSecret = false;
-            ApplyNotificationState(state);
-            NotificationStatus = "Stored email credential cleared.";
         }
         finally
         {

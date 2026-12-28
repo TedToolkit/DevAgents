@@ -13,7 +13,6 @@ using System.Text.Json;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Runtimes;
 
 using Microsoft.Extensions.Options;
@@ -25,7 +24,6 @@ namespace DevAgents.Infrastructure.Agents;
 [Singleton<IAgentRuntime>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
 public sealed class AcpAgentRuntime(
     TimeProvider time,
-    IEngineeringToolLocator tools,
     IOptions<AgentRuntimeOptions>? runtimeOptions = null) : IAgentRuntime
 {
     private const int PROTOCOL_VERSION = 1;
@@ -106,7 +104,6 @@ public sealed class AcpAgentRuntime(
                 return new(
                     RuntimeKind.Acp,
                     RuntimeConnection.Connected,
-                    FindPassenger() is not null,
                     $"acp:{profile.Id:N}",
                     plan,
                     ObservationState.Current,
@@ -229,9 +226,9 @@ public sealed class AcpAgentRuntime(
                 };
 
                 var initResult = await InitializeAsync(rpc, timeout.Token).ConfigureAwait(false);
-                var (_, _, supportsMcp, supportsLoadSession) = ParseInitializeResult(initResult);
+                var (_, _, _, supportsLoadSession) = ParseInitializeResult(initResult);
                 sessionId = await OpenOrLoadSessionAsync(
-                    rpc, request, fullWorkingDirectory, supportsMcp, supportsLoadSession, timeout.Token)
+                    rpc, request, fullWorkingDirectory, supportsLoadSession, timeout.Token)
                     .ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(sessionId))
                 {
@@ -340,20 +337,18 @@ public sealed class AcpAgentRuntime(
         }
     }
 
-    private async Task<string?> OpenOrLoadSessionAsync(
+    private static async Task<string?> OpenOrLoadSessionAsync(
         AcpJsonRpcClient rpc,
         AgentRunRequest request,
         string fullWorkingDirectory,
-        bool supportsMcp,
         bool supportsLoadSession,
         CancellationToken cancellationToken)
     {
-        var mcpServers = BuildMcpServers(supportsMcp, fullWorkingDirectory);
         if (!string.IsNullOrWhiteSpace(request.ResumeSessionId) && supportsLoadSession)
         {
             await rpc.SendRequestAsync(
                 "session/load",
-                new AcpProtocolModels.SessionLoadParams(request.ResumeSessionId, fullWorkingDirectory, mcpServers),
+                new AcpProtocolModels.SessionLoadParams(request.ResumeSessionId, fullWorkingDirectory, []),
                 AcpJsonContext.Default.JsonRpcRequestSessionLoadParams,
                 cancellationToken).ConfigureAwait(false);
             return request.ResumeSessionId;
@@ -361,7 +356,7 @@ public sealed class AcpAgentRuntime(
 
         var sessionResult = await rpc.SendRequestAsync(
             "session/new",
-            new AcpProtocolModels.SessionNewParams(fullWorkingDirectory, mcpServers),
+            new AcpProtocolModels.SessionNewParams(fullWorkingDirectory, []),
             AcpJsonContext.Default.JsonRpcRequestSessionNewParams,
             cancellationToken).ConfigureAwait(false);
         return AcpProtocolModels.ReadString(sessionResult, "sessionId");
@@ -463,16 +458,6 @@ public sealed class AcpAgentRuntime(
         }
 
         return AcpProtocolModels.ReadString(update, "text");
-    }
-
-    private AcpProtocolModels.McpServerStdio[] BuildMcpServers(bool supportsMcp, string workingDirectory)
-    {
-        if (!supportsMcp || FindPassenger() is not { } passenger || string.IsNullOrWhiteSpace(passenger))
-        {
-            return Array.Empty<AcpProtocolModels.McpServerStdio>();
-        }
-
-        return [new AcpProtocolModels.McpServerStdio("passenger", passenger, ["mcp", "--workspace", workingDirectory,]),];
     }
 
     private static (string? AgentName, string? AgentVersion, bool SupportsMcp, bool SupportsLoadSession)
@@ -721,18 +706,13 @@ public sealed class AcpAgentRuntime(
         return directories;
     }
 
-    private string? FindPassenger()
-    {
-        return tools.FindPassenger();
-    }
-
     private RuntimeSnapshot Unavailable(
         RuntimeConnection state, string diagnostic, RuntimeAccountProfile? profile = null)
     {
         return new(
             Kind,
             state,
-            FindPassenger() is not null,
+
             profile is not null ? $"acp:{profile.Id:N}" : null,
             null,
             ObservationState.Unknown,

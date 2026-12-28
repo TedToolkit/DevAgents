@@ -81,7 +81,7 @@ public sealed class CommandLineApplication(IRuntimeService runtime, IAgentServic
     {
         var state = await runtime.RefreshAsync(cancellationToken).ConfigureAwait(false);
         var snapshot = state.Snapshot;
-        await output.WriteLineAsync(($"{snapshot.Runtime}: {snapshot.Connection}; Passenger: {snapshot.PassengerAvailable}; "
+        await output.WriteLineAsync(($"{snapshot.Runtime}: {snapshot.Connection}; "
             + $"plan: {snapshot.Plan ?? "Unknown"}.").AsMemory(), CancellationToken.None).ConfigureAwait(false);
         await output.WriteLineAsync($"Selectable models: {snapshot.Models.Count}; usage: {snapshot.Usage.State}.".AsMemory(),
             CancellationToken.None).ConfigureAwait(false);
@@ -98,7 +98,7 @@ public sealed class CommandLineApplication(IRuntimeService runtime, IAgentServic
             await output.WriteLineAsync(diagnostic.AsMemory(), CancellationToken.None).ConfigureAwait(false);
         }
 
-        return snapshot.Connection == RuntimeConnection.Connected && snapshot.PassengerAvailable ? 0 : 1;
+        return snapshot.Connection == RuntimeConnection.Connected ? 0 : 1;
     }
 
     private async Task<int> AnalyzeAsync(

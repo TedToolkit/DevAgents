@@ -12,6 +12,4 @@ public sealed record GeminiRuntimeOptions(string? Executable = null)
     internal string? ConfigDirectoryOverride { get; init; }
 
     internal IReadOnlyList<string> PrefixArguments { get; init; } = [];
-
-    internal string? PassengerExecutableOverride { get; init; }
 }

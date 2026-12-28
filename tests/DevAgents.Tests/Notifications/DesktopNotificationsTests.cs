@@ -12,7 +12,6 @@ using DevAgents.Application.Activity;
 using DevAgents.Application.Appearance;
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Notifications;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -38,7 +37,6 @@ internal sealed class DesktopNotificationsTests
                     new AppearanceFixture());
                 var runtimeFixture = new RuntimeFixture();
                 using var runtime = runtimeFixture.CreateService();
-                var tools = new EngineeringToolsService(new StubPassenger());
                 using var workspaceFixture = new WorkspaceFixture();
                 var clock = new RuntimeTestClock(new DateTimeOffset(2026, 12, 28, 10, 0, 0, TimeSpan.Zero));
                 using var activity = new AgentActivityService(
@@ -58,7 +56,6 @@ internal sealed class DesktopNotificationsTests
                 var model = new WorkspaceViewModel(
                     new DesktopChatFixture(),
                     runtime,
-                    tools,
                     workspaceFixture.Service,
                     appearance,
                     activity: activity,
@@ -80,7 +77,7 @@ internal sealed class DesktopNotificationsTests
                     await Assert.That(settings.FindControl<StackPanel>("EmptyEmailStatePanel")!.IsVisible).IsTrue();
 
                     // Open the add-email flyout and verify progressive disclosure.
-                    model.BeginAddEmailAccountCommand.Execute(null);
+                    model.OpenEmailEditorCommand.Execute(null);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.IsEmailEditorOpen).IsTrue();
                     await Assert.That(model.ShowEmailNextStep).IsFalse();
@@ -150,7 +147,7 @@ internal sealed class DesktopNotificationsTests
                     await Assert.That(model.NotificationStatus).IsNotNull();
 
                     // Edit mode displays the read-only vault pill instead of an empty password box.
-                    model.BeginEditEmailAccountCommand.Execute(null);
+                    model.OpenEmailEditorCommand.Execute(null);
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.IsEmailEditorOpen).IsTrue();
                     await Assert.That(model.ShowSavedEmailSecretChip).IsTrue();
@@ -242,7 +239,6 @@ internal sealed class DesktopNotificationsTests
                     new AppearanceFixture());
                 var runtimeFixture = new RuntimeFixture();
                 using var runtime = runtimeFixture.CreateService();
-                var tools = new EngineeringToolsService(new StubPassenger());
                 using var workspaceFixture = new WorkspaceFixture();
                 var clock = new RuntimeTestClock(new DateTimeOffset(2026, 12, 28, 10, 0, 0, TimeSpan.Zero));
                 using var activity = new AgentActivityService(
@@ -260,7 +256,6 @@ internal sealed class DesktopNotificationsTests
                 var model = new WorkspaceViewModel(
                     new DesktopChatFixture(),
                     runtime,
-                    tools,
                     workspaceFixture.Service,
                     appearance,
                     activity: activity,
@@ -298,14 +293,6 @@ internal sealed class DesktopNotificationsTests
             {
                 Directory.Delete(root, true);
             }
-        }
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 

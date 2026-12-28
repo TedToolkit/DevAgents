@@ -1375,9 +1375,9 @@ internal sealed partial class WorkspaceBrowserViewModel
             requireOpenWorkspaceState: true, isBackgroundPreload: true).ConfigureAwait(true);
     }
 
-    internal Task LoadTaskDataForTestsAsync()
+    internal Task LoadTaskDataForTestsAsync(bool reuse = false)
     {
-        return LoadTaskDataAsync();
+        return LoadTaskDataAsync(reuse);
     }
 
     private Task LoadTaskDataAsync(bool reuse = false)

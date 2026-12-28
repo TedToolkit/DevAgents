@@ -1159,7 +1159,7 @@ internal sealed class TaskDeliveryManagementTests
             AgentRunStatus.Completed,
             false,
             response,
-            [new AgentToolCall("passenger", "workspace", AgentRunStatus.Completed),],
+            [],
             null);
     }
 

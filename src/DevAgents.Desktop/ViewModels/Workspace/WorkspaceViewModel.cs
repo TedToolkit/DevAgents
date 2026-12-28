@@ -38,8 +38,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private readonly IRuntimeService _runtime;
 
-    private readonly IEngineeringToolsService _engineeringTools;
-
     private readonly IWorkspaceService _workspace;
 
     private readonly IAppearanceService _appearance;
@@ -81,7 +79,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     private Task? _appearanceSave;
 
     public WorkspaceViewModel(IChatService chat,
-        IRuntimeService runtime, IEngineeringToolsService engineeringTools, IWorkspaceService workspace,
+        IRuntimeService runtime, IWorkspaceService workspace,
         IAppearanceService appearance, ITaskService? tasks = null, IManagedIssueService? managedIssues = null,
         IProjectObjectResolver? resolver = null, IApplicationUpdateService? updates = null,
         IOptions<WorkspaceServiceOptions>? workspaceOptions = null,
@@ -95,7 +93,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     {
         _chat = chat;
         _runtime = runtime;
-        _engineeringTools = engineeringTools;
         _workspace = workspace;
         _appearance = appearance;
         _tasks = tasks;
@@ -125,6 +122,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             if (projectPresenceChanged || args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)
                 or nameof(Browser.Groups) or nameof(Browser.Title) or nameof(Browser.IsOpen) or nameof(Browser.IsAtRoot)
                 or nameof(Browser.IsIssueDetailOpen) or nameof(Browser.IssueDetailReference) or nameof(Browser.IssueDetailNativeReference)
+                or nameof(Browser.IsReviewDetailOpen) or nameof(Browser.ReviewDetailReference)
+                or nameof(Browser.ReviewDetailNativeReference)
                 or nameof(Browser.SelectedProjectTab) or nameof(Browser.IsTaskDetailOpen)
                 or nameof(Browser.TaskDetailTab) or nameof(Browser.TaskDetailReference))
             {
@@ -181,7 +180,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             RefreshUpdateLocalization();
         }
 
-        RefreshEngineeringTools();
         RefreshChatScopeTitle();
         SelectChatScope(null);
         ApplicationChatAgentRole = new(AgentRole.Chat, SaveApplicationAgentRoles);
@@ -276,12 +274,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial string RunStatus { get; set; } = Localization.Common.Idle;
-
-    [ObservableProperty]
-    public partial string PassengerStatus { get; set; } = Localization.Common.NotChecked;
-
-    [ObservableProperty]
-    public partial string PassengerLocation { get; set; } = "";
 
     [ObservableProperty]
     public partial IReadOnlyList<LocalizedOption<AppearanceLanguage>> LanguageOptions { get; set; } = [];
@@ -844,7 +836,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         ApplyState(_runtime.State);
-        RefreshEngineeringTools();
         Browser.RefreshLocalization();
         RefreshChatLocalization();
         RefreshUpdateLocalization();
@@ -1183,13 +1174,5 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
                 IsAppearanceBusy = false;
             }
         }
-    }
-
-    [RelayCommand]
-    private void RefreshEngineeringTools()
-    {
-        var passenger = _engineeringTools.InspectPassenger();
-        PassengerStatus = passenger.Available ? Localization.Common.Available : Localization.Common.Missing;
-        PassengerLocation = passenger.ExecutablePath ?? Localization.EngineeringTools.PassengerMissing;
     }
 }

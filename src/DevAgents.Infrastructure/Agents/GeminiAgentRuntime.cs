@@ -15,7 +15,6 @@ using System.Text.RegularExpressions;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Runtimes;
 
 using Microsoft.Extensions.Options;
@@ -28,7 +27,6 @@ namespace DevAgents.Infrastructure.Agents;
 public sealed partial class GeminiAgentRuntime(
     GeminiRuntimeOptions options,
     TimeProvider time,
-    IEngineeringToolLocator tools,
     IOptions<AgentRuntimeOptions>? runtimeOptions = null) : IAgentRuntime
 {
     private readonly AgentRuntimeOptions _runtimeOptions = runtimeOptions?.Value ?? new();
@@ -384,7 +382,7 @@ public sealed partial class GeminiAgentRuntime(
         var plan = usageSnapshot.Plan ?? "Google AI";
         var accountKeySource = accountName ?? statusIdentity ?? plan;
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"agy\n{accountKeySource}")));
-        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key,
+        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, key,
             plan, ObservationState.Current, now, models, usage, null, AccountName: accountName);
     }
 
@@ -491,7 +489,7 @@ public sealed partial class GeminiAgentRuntime(
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"gemini\n{accountIdentity}")));
         var now = time.GetUtcNow();
         var usage = new RuntimeUsage(ObservationState.Unknown, null, [], true, true, now);
-        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, FindPassenger() is not null, key,
+        return new RuntimeSnapshot(Kind, RuntimeConnection.Connected, key,
             "Google OAuth", ObservationState.Current, now, _defaultModels, usage, null, AccountName: auth.AccountEmail);
     }
 
@@ -716,14 +714,9 @@ public sealed partial class GeminiAgentRuntime(
         }
     }
 
-    private string? FindPassenger()
-    {
-        return options.PassengerExecutableOverride ?? tools.FindPassenger();
-    }
-
     private RuntimeSnapshot Unavailable(RuntimeConnection state, string diagnostic)
     {
-        return new(Kind, state, FindPassenger() is not null, null, null,
+        return new(Kind, state, null, null,
             ObservationState.Unknown, null, [], new RuntimeUsage(ObservationState.Unknown, null, [], null, false), diagnostic);
     }
 

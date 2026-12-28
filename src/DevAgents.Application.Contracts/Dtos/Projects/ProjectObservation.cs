@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record ProjectObservation(ProjectRegistration Registration, GuidanceObservation? Guidance, IssueObservation Issues,
@@ -17,4 +19,7 @@ public sealed record ProjectObservation(ProjectRegistration Registration, Guidan
     public bool IsStartupPreview { get; init; }
 
     public ProjectSetupObservation? Setup { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ReviewObservation? Reviews { get; init; }
 }

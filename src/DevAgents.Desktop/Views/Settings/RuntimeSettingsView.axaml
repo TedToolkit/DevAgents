@@ -195,33 +195,6 @@
                                     <controls:NoticeBanner Message="{Binding DesktopPreferenceStatus}" IconKind="InformationOutline" />
                                 </StackPanel>
                             </StackPanel>
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="{DynamicResource Loc.EngineeringTools.Tab}" Classes="section" />
-                                <Border Classes="panel">
-                                    <StackPanel Spacing="12">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                            <Border Classes="settingIcon">
-                                                <icons:MaterialIcon Kind="CodeBraces" Width="21" Height="21"
-                                                                    Foreground="{DynamicResource IconCategoryCodeBrush}" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                                <TextBlock Text="{DynamicResource Loc.EngineeringTools.Passenger}" FontSize="15" FontWeight="SemiBold" />
-                                                <TextBlock Text="{DynamicResource Loc.EngineeringTools.PassengerDescription}" Classes="muted" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                            <Button Grid.Column="2" Command="{Binding RefreshEngineeringToolsCommand}"
-                                                    ToolTip.Tip="{DynamicResource Loc.EngineeringTools.RefreshTooltip}" AutomationProperties.Name="{DynamicResource Loc.EngineeringTools.RefreshName}">
-                                                <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
-                                            </Button>
-                                        </Grid>
-                                        <Separator />
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                            <TextBlock Text="{DynamicResource Loc.EngineeringTools.Installation}" FontWeight="SemiBold" />
-                                            <TextBlock x:Name="PassengerAvailability" Grid.Column="1" Text="{Binding PassengerStatus}" Classes="muted" />
-                                        </Grid>
-                                        <TextBlock Text="{Binding PassengerLocation}" Classes="muted" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
                             <StackPanel x:Name="UpdatesSection" Spacing="8">
                                 <TextBlock Text="{DynamicResource Loc.Updates.Title}" Classes="section" />
                                 <Border Classes="panel">
@@ -1142,7 +1115,8 @@
                                                                                  PlaceholderText="smtp.gmail.com" />
                                                                     </StackPanel>
                                                                     <StackPanel Grid.Column="1" Spacing="4">
-                                                                        <TextBlock Text="Port" FontSize="12" FontWeight="SemiBold" />
+                                                                        <TextBlock Text="{DynamicResource Loc.Notifications.SmtpPort}"
+                                                                                   FontSize="12" FontWeight="SemiBold" />
                                                                         <NumericUpDown x:Name="EmailSmtpPortInput"
                                                                                        Minimum="1" Maximum="65535" FormatString="0"
                                                                                        Value="{Binding EmailSmtpPort, Mode=TwoWay}" />
@@ -1213,7 +1187,7 @@
                                                        Classes="muted" TextWrapping="Wrap" Margin="6" />
                                             <Separator Margin="6,2" />
                                             <Button x:Name="ConnectEmailButton" Classes="addListRow"
-                                                    Click="OpenAddEmailClicked"
+                                                    Command="{Binding OpenEmailEditorCommand}"
                                                     IsEnabled="{Binding !IsNotificationBusy}"
                                                     services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NotificationBusy}">
                                                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
@@ -1229,7 +1203,7 @@
                                                                 SecondaryText="{Binding SavedEmailSummaryDisplay}"
                                                                 IsConnected="{Binding IsEmailAccountConnected}"
                                                                 IsConnecting="{Binding IsNotificationBusy}"
-                                                                ReconnectCommand="{Binding BeginEditEmailAccountCommand}">
+                                                                ReconnectCommand="{Binding OpenEmailEditorCommand}">
                                             <views:AccountStatusRow.LeadingContent>
                                                 <Border Classes="settingIcon">
                                                     <icons:MaterialIcon Kind="EmailOutline" Width="19" Height="19"
@@ -1249,7 +1223,7 @@
                                                     </Button>
                                                     <Button x:Name="EditEmailAccountButton"
                                                             Classes="breadcrumb" Padding="6"
-                                                            Command="{Binding BeginEditEmailAccountCommand}"
+                                                            Command="{Binding OpenEmailEditorCommand}"
                                                             IsEnabled="{Binding !IsNotificationBusy}"
                                                             ToolTip.Tip="{DynamicResource Loc.Notifications.EditAccount}"
                                                             services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NotificationBusy}"
