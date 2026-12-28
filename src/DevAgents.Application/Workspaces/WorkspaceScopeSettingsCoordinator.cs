@@ -178,23 +178,6 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
         return effective.DeliveryArtifactQuotaMegabytes ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES;
     }
 
-    internal static (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(
-        AgentRoleAssignment? assignment)
-    {
-        if (assignment is null)
-        {
-            return (null, null, null);
-        }
-
-        var candidates = assignment.ResolveCandidates();
-        if (candidates.Count > 0)
-        {
-            return (candidates[0].Runtime, candidates[0].ModelId, candidates[0].ReasoningEffort);
-        }
-
-        return (assignment.Runtime, assignment.ModelId, assignment.ReasoningEffort);
-    }
-
     internal AgentRoleAssignment? ResolveEffectiveAgentAssignment(WorkspaceState state, RepositoryIdentity project, AgentRole role)
     {
         var registration = state.Projects.FirstOrDefault(item => item.Registration.Identity == project)?.Registration;

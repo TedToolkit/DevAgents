@@ -15,6 +15,8 @@ public interface IRuntimeService
 
     RuntimeSettingsState State { get; }
 
+    AgentAssignmentPreview? PreviewAssignment(AgentRoleAssignment assignment, PreferredUsageWindow? proposedWindow = null);
+
     Task<RuntimeSettingsState> RefreshAsync(CancellationToken cancellationToken);
 
     Task<RuntimeSettingsState> RefreshProfileAsync(Guid profileId, CancellationToken cancellationToken);

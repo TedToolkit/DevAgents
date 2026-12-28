@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Application.Contracts.Dtos;
+
 namespace DevAgents.Desktop.Models;
 
 internal sealed record RuntimeUsagePopupRow(
@@ -12,8 +14,17 @@ internal sealed record RuntimeUsagePopupRow(
     string? ResetLabel,
     string RemainingLabel,
     double? RemainingPercent,
-    bool IsStale)
+    bool IsStale,
+    PreferredUsageWindow? Preference = null)
 {
+    public bool CanPrefer
+    {
+        get
+        {
+            return Preference is not null;
+        }
+    }
+
     public bool HasResetLabel
     {
         get

@@ -340,8 +340,223 @@ internal sealed class RuntimeServiceTests
         await Assert.That(result.ModelId).IsEqualTo("gemini-2.5-pro");
     }
 
+    /// <summary>An optional preference selects a role's own Gemini model without changing the saved chain.</summary>
+    [Test]
+    public async Task PreferredProviderRespectsRoleModelsAndFallbacksAsync()
+    {
+        var codex = new RuntimeFixture();
+        using var service = codex.CreateService(extraRuntimes: [new SecondaryRuntime(RuntimeKind.Gemini),]);
+        var role = new AgentRoleAssignment(AgentRole.Developer, Runtime: RuntimeKind.Codex, ModelId: "model-a",
+            Fallbacks: [new(Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro"),]);
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var preference = new RuntimePreference(Priority: new(RuntimeKind.Gemini));
+        await service.SetPreferenceAsync(preference, CancellationToken.None).ConfigureAwait(false);
+
+        var run = await service.PrepareRunAsync(
+            Environment.CurrentDirectory, "Develop", null, null, CancellationToken.None, role).ConfigureAwait(false);
+        await Assert.That(run.Preference.ModelId).IsEqualTo("gemini-2.5-pro");
+        await Assert.That(role.ResolveCandidates()[0].Runtime).IsEqualTo(RuntimeKind.Codex);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.ModelId).IsEqualTo(run.Preference.ModelId);
+        var reviewer = role with { Role = AgentRole.Reviewer, Fallbacks = null, };
+        await Assert.That(service.PreviewAssignment(reviewer)?.Selection.Runtime).IsEqualTo(RuntimeKind.Codex);
+    }
+
+    /// <summary>The role order stays authoritative even immediately before a quota reset.</summary>
+    [Test]
+    [Arguments(120, 20)]
+    [Arguments(20, 120)]
+    [Arguments(20, 20)]
+    [Arguments(120, 0)]
+    public async Task ClearingPreferenceRestoresEachRoleOrderAsync(int codexMinutes, int geminiMinutes)
+    {
+        var codex = new RuntimeFixture();
+        var now = RuntimeFixture.ObservedAt;
+        codex.Snapshot = codex.Snapshot with
+        {
+            Usage = codex.Snapshot.Usage with { Windows = [new("codex", "Short", 60, 300, now.AddMinutes(codexMinutes)),], },
+        };
+        var shortWindow = new UsageWindow("Gemini models", "Short", 60, 300, now.AddMinutes(geminiMinutes));
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini) { Windows = [shortWindow,], };
+        using var service = codex.CreateService(extraRuntimes: [gemini,]);
+        var role = new AgentRoleAssignment(AgentRole.Prepare, Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro",
+            Fallbacks: [new(Runtime: RuntimeKind.Codex, ModelId: "model-a", ReasoningEffort: "high"),]);
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await service.SetPreferenceAsync(new(Priority: new(RuntimeKind.Codex)), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.Runtime).IsEqualTo(RuntimeKind.Codex);
+        await service.SetPreferenceAsync(new(), CancellationToken.None).ConfigureAwait(false);
+        var run = await service.PrepareRunAsync(
+            Environment.CurrentDirectory, "Plan", null, null, CancellationToken.None, role).ConfigureAwait(false);
+        await Assert.That(run.Preference.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.Runtime).IsEqualTo(RuntimeKind.Gemini);
+    }
+
+    /// <summary>A missing selected account never silently changes into another account on the same provider.</summary>
+    [Test]
+    public async Task UnavailableProfileCannotBorrowAnotherAccountAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var service = fixture.CreateService(extraRuntimes: [new SecondaryRuntime(RuntimeKind.Gemini),]);
+        var role = new AgentRoleAssignment(AgentRole.Developer, Guid.NewGuid(), RuntimeKind.Codex, "model-a",
+            Fallbacks: [new(Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro"),]);
+        await service.SetPreferenceAsync(new(Priority: new(RuntimeKind.Codex)), CancellationToken.None)
+            .ConfigureAwait(false);
+        var run = await service.PrepareRunAsync(
+            Environment.CurrentDirectory, "Run", null, null, CancellationToken.None, role).ConfigureAwait(false);
+        await Assert.That(run.Preference.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(fixture.InspectCalls).IsEqualTo(0);
+    }
+
+    /// <summary>Temporary priority is limited to one account and reset, including when restarting offline.</summary>
+    [Test]
+    public async Task TemporaryPriorityExpiresWithoutRefreshAsync()
+    {
+        var codex = new RuntimeFixture();
+        var now = RuntimeFixture.ObservedAt;
+        var clock = new RuntimeTestClock(now);
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini);
+        using var service = codex.CreateService(clock, extraRuntimes: [gemini,]);
+        var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var profileId = state.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Gemini).ProfileId!.Value;
+        var role = new AgentRoleAssignment(AgentRole.Developer, Runtime: RuntimeKind.Codex, ModelId: "model-a",
+            Fallbacks: [new(profileId, RuntimeKind.Gemini, "gemini-2.5-pro"),]);
+        var pin = new PreferredUsageWindow(profileId, "gemini", "Daily Quota", now.AddHours(12));
+        var priority = new ProviderPriority(RuntimeKind.Codex, pin);
+        await Assert.That(service.PreviewAssignment(role, pin with { ProfileId = Guid.NewGuid(), })?.IsTemporary).IsFalse();
+        await Assert.That(service.PreviewAssignment(role, pin with { Name = "Weekly", })?.IsTemporary).IsFalse();
+        await service.SetPreferenceAsync(new(Priority: priority), CancellationToken.None).ConfigureAwait(false);
+        using var reopened = codex.CreateService(clock, extraRuntimes: [gemini,]);
+        var run = await reopened.PrepareRunAsync(
+            Environment.CurrentDirectory, "Run", null, null, CancellationToken.None, role).ConfigureAwait(false);
+        await Assert.That(run.Preference.Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(reopened.PreviewAssignment(role)?.IsTemporary).IsTrue();
+        await reopened.RecordUsageLimitAsync(RuntimeKind.Gemini, "gemini-account", profileId).ConfigureAwait(false);
+        gemini.UsageState = ObservationState.Unknown;
+        await reopened.RefreshProfileAsync(profileId, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(reopened.PreviewAssignment(role)?.Selection.Runtime).IsEqualTo(RuntimeKind.Codex);
+        clock.Advance(TimeSpan.FromHours(12));
+        await Assert.That(reopened.State.Preference.Priority?.Temporary).IsNull();
+        using var expired = codex.CreateService(clock, extraRuntimes: [gemini,]);
+        await Assert.That(expired.State.Preference.Priority?.Temporary).IsNull();
+    }
+
+    /// <summary>Unrelated, exhausted, stale and unobserved groups cannot promote an otherwise eligible role.</summary>
+    [Test]
+    public async Task OnlyCurrentApplicableRemainingWindowsPromoteAsync()
+    {
+        var now = RuntimeFixture.ObservedAt;
+        var codex = new RuntimeFixture();
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini);
+        using var service = codex.CreateService(extraRuntimes: [gemini,]);
+        var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var id = state.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Gemini).ProfileId!.Value;
+        var pin = new PreferredUsageWindow(id, "Gemini", "5h", now.AddMinutes(10));
+        await service.SetPreferenceAsync(new(Priority: new(Temporary: pin)), CancellationToken.None).ConfigureAwait(false);
+        var role = new AgentRoleAssignment(AgentRole.Developer, Runtime: RuntimeKind.Codex,
+            Fallbacks: [new(Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro"),]);
+        var soon = new UsageWindow("Gemini", "5h", 60, 300, now.AddMinutes(10));
+        gemini.Windows = [soon, new("Gemini", "Week", 100, 10080, now.AddDays(2)),];
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.Runtime).IsEqualTo(RuntimeKind.Codex);
+        gemini.Windows = [soon with { Bucket = "Claude", },];
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.Runtime).IsEqualTo(RuntimeKind.Codex);
+        gemini.Windows = [soon,];
+        gemini.UsageState = ObservationState.Stale;
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.Runtime).IsEqualTo(RuntimeKind.Codex);
+        gemini.UsageState = ObservationState.Unknown;
+        gemini.Windows = [];
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.Runtime).IsEqualTo(RuntimeKind.Codex);
+    }
+
+    /// <summary>A promoted fallback hitting its usage limit retries the original first entry exactly once.</summary>
+    [Test]
+    public async Task PromotedCandidateRetriesByOriginalIndexAsync()
+    {
+        var codex = new RuntimeFixture();
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini) { Outcome = AgentRunStatus.UsageLimited, };
+        using var service = codex.CreateService(extraRuntimes: [gemini,]);
+        await service.SetPreferenceAsync(new(Priority: new(RuntimeKind.Gemini)), CancellationToken.None)
+            .ConfigureAwait(false);
+        var workflow = codex.CreateWorkflow(service, extraRuntimes: [gemini,]);
+        var role = new AgentRoleAssignment(AgentRole.Developer, Runtime: RuntimeKind.Codex, ModelId: "model-a",
+            Fallbacks: [new(Runtime: RuntimeKind.Gemini, ModelId: "gemini-2.5-pro"),]);
+        var result = await workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "Run", null, null, null, CancellationToken.None, roleAssignment: role).ConfigureAwait(false);
+        await Assert.That(gemini.Attempts).IsEqualTo(1);
+        await Assert.That(result.Runtime).IsEqualTo(RuntimeKind.Codex);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+    }
+
+    [Test]
+    [Arguments("gemini-2.5-pro", "claude-opus")]
+    [Arguments("claude-opus", "gemini-2.5-pro")]
+    public async Task GeminiPoolsFailOverIndependentlyBeforeCodexAsync(string first, string second)
+    {
+        var codex = new RuntimeFixture();
+        var now = RuntimeFixture.ObservedAt;
+        var clock = new RuntimeTestClock(now);
+        var gemini = new SecondaryRuntime(RuntimeKind.Gemini)
+        {
+            LimitedModel = first,
+            Windows =
+            [
+                new("Gemini Models", "5h", 13, 300, now.AddHours(1)),
+                new("Gemini Models", "Weekly", 25, 10080, now.AddDays(2)),
+                new("Claude and GPT models", "5h", 25, 300, now.AddHours(1)),
+                new("Claude and GPT models", "Weekly", 15, 10080, now.AddDays(2)),
+            ],
+        };
+        using var service = codex.CreateService(clock, null, gemini);
+        var state = await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var id = state.AllRuntimes.Single(item => item.Runtime == RuntimeKind.Gemini).ProfileId;
+        var role = new AgentRoleAssignment(AgentRole.Developer, Runtime: RuntimeKind.Codex, ModelId: "model-a",
+            Fallbacks: [new(id, RuntimeKind.Gemini, first), new(id, RuntimeKind.Gemini, second),]);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.Runtime).IsEqualTo(RuntimeKind.Codex);
+        await service.SetPreferenceAsync(new(Priority: new(RuntimeKind.Gemini)), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.ModelId).IsEqualTo(first);
+        var workflow = codex.CreateWorkflow(service, extraRuntimes: [gemini,]);
+        var result = await workflow.AnalyzeAsync(
+            Environment.CurrentDirectory, "Run", null, null, null, CancellationToken.None, roleAssignment: role).ConfigureAwait(false);
+        await Assert.That(result.ModelId).IsEqualTo(second);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        await Assert.That(gemini.Attempts).IsEqualTo(2);
+        await Assert.That(codex.RunCalls).IsEqualTo(0);
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.ModelId).IsEqualTo(second);
+        await service.RecordUsageLimitAsync(RuntimeKind.Gemini, "gemini-account", id, second).ConfigureAwait(false);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.Runtime).IsEqualTo(RuntimeKind.Codex);
+
+        clock.Advance(TimeSpan.FromSeconds(5));
+        gemini.ObservedAt = clock.GetUtcNow();
+        var firstPool = RuntimeUsage.PoolForModel(RuntimeKind.Gemini, first);
+        gemini.Windows = gemini.Windows.Select(item => RuntimeUsage.PoolForBucket(item.Bucket) == firstPool && item.Name == "Weekly"
+            ? item with { UsedPercent = 100, } : item).ToArray();
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var run = await service.PrepareRunAsync(
+            Environment.CurrentDirectory, "Run", null, null, CancellationToken.None, role).ConfigureAwait(false);
+        await Assert.That(run.Preference.ModelId).IsEqualTo(second);
+        await Assert.That(run.Preference.AllowCreditsOverage).IsFalse();
+        gemini.Windows = gemini.Windows.Select(item => item with { UsedPercent = 0, }).ToArray();
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(service.PreviewAssignment(role)?.Selection.ModelId).IsEqualTo(first);
+    }
+
     private sealed class SecondaryRuntime(RuntimeKind kind, TaskCompletionSource? inspectionGate = null) : IAgentRuntime
     {
+        public string? LimitedModel { get; init; }
+
+        public DateTimeOffset ObservedAt { get; set; } = RuntimeFixture.ObservedAt;
+
+        public IReadOnlyList<UsageWindow>? Windows { get; set; }
+
+        public ObservationState UsageState { get; set; } = ObservationState.Current;
+
+        public AgentRunStatus Outcome { get; init; } = AgentRunStatus.Completed;
+
+        public int Attempts { get; private set; }
+
         public event EventHandler? CapabilitiesChanged
         {
             add
@@ -376,9 +591,9 @@ internal sealed class RuntimeServiceTests
                 "dev@example.com",
                 ObservationState.Current,
                 RuntimeFixture.ObservedAt,
-                [new RuntimeModel("gemini-2.5-pro", "Gemini 2.5 Pro", [], null, true),],
-                new RuntimeUsage(ObservationState.Current, RuntimeFixture.ObservedAt,
-                    [new UsageWindow("gemini", "Daily Quota", 15, 1440, RuntimeFixture.ObservedAt.AddHours(12)),],
+                [new RuntimeModel("gemini-2.5-pro", "Gemini 2.5 Pro", [], null, true), new("claude-opus", "Claude", [], null, false),],
+                new RuntimeUsage(UsageState, ObservedAt,
+                    Windows ?? [new UsageWindow("gemini", "Daily Quota", 15, 1440, RuntimeFixture.ObservedAt.AddHours(12)),],
                     true, true, RuntimeFixture.ObservedAt),
                 null);
         }
@@ -391,8 +606,10 @@ internal sealed class RuntimeServiceTests
         public Task<AgentRunResult> RunReadOnlyAsync(
             AgentRunRequest request, IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
         {
+            Attempts++;
             return Task.FromResult(new AgentRunResult(kind, request.Preference.ModelId, null, "gem-session", "turn-1",
-                AgentRunStatus.Completed, false, "ok", [], null));
+                LimitedModel is not null && request.Preference.ModelId == LimitedModel ? AgentRunStatus.UsageLimited : Outcome,
+                false, "ok", [], null));
         }
     }
 
