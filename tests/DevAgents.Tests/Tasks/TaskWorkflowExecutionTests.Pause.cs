@@ -76,7 +76,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         await run.BreakGitAsync().ConfigureAwait(false);
 
         await run.PauseAsync("Git status failed").ConfigureAwait(false);
-        await run.AssertResumeBlockedAsync("Git status failed").ConfigureAwait(false);
+        await run.AssertResumeBlockedAsync("Unverified linked worktree").ConfigureAwait(false);
         await run.RestoreGitAsync().ConfigureAwait(false);
         await run.AssertMixedWorkPreservedAsync().ConfigureAwait(false);
     }
@@ -86,14 +86,13 @@ internal sealed partial class TaskWorkflowExecutionTests
     {
         using var run = new PauseFixture();
         await run.StartWithMixedChangesAsync().ConfigureAwait(false);
-        await run.BreakGitAsync().ConfigureAwait(false);
-        await run.PauseAsync("Git status failed").ConfigureAwait(false);
+        await CreateConflictAsync(run.Tree).ConfigureAwait(false);
+        await run.PauseAsync("Resolve unmerged entries").ConfigureAwait(false);
 
         await run.EditDefinitionAsync().ConfigureAwait(false);
 
-        await run.AssertResumeBlockedAsync("Git status failed").ConfigureAwait(false);
-        await run.RestoreGitAsync().ConfigureAwait(false);
-        await run.AssertMixedWorkPreservedAsync().ConfigureAwait(false);
+        await run.AssertResumeBlockedAsync("Resolve unmerged entries").ConfigureAwait(false);
+        await AssertMixedChangesAsync(run.Tree).ConfigureAwait(false);
     }
 
     [Test]
@@ -109,7 +108,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         // A direct retry after storage recovers can still see a Running attempt.
         Directory.Delete(run.StatePath);
         await run.BreakGitAsync().ConfigureAwait(false);
-        await run.AssertResumeBlockedAsync("Git status failed").ConfigureAwait(false);
+        await run.AssertResumeBlockedAsync("Unverified linked worktree").ConfigureAwait(false);
         var recovered = await run.ReadInterruptedAttemptAsync().ConfigureAwait(false);
         await Assert.That(recovered.Summary!).Contains("pause");
         await Assert.That(recovered.Summary!).DoesNotContain("DevAgents stopped");
@@ -122,6 +121,7 @@ internal sealed partial class TaskWorkflowExecutionTests
     {
         using var run = new PauseFixture();
         await run.StartWithMixedChangesAsync().ConfigureAwait(false);
+        await CreateConflictAsync(run.Tree).ConfigureAwait(false);
         await run.PauseAsync(failStorage: true).ConfigureAwait(false);
         Directory.Delete(run.StatePath);
         var previous = (await run.ReadTaskAsync().ConfigureAwait(false)).WorkflowRevisions![^1];
@@ -129,17 +129,15 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(running.State).IsEqualTo(TaskWorkflowAttemptState.Running);
         await Assert.That(running.AttemptId).IsNotNull();
 
-        await run.BreakGitAsync().ConfigureAwait(false);
         await run.EditDefinitionAsync().ConfigureAwait(false);
-        await run.AssertResumeBlockedAsync("Git status failed").ConfigureAwait(false);
+        await run.AssertResumeBlockedAsync("Resolve unmerged entries").ConfigureAwait(false);
 
         var revisions = (await run.ReadTaskAsync().ConfigureAwait(false)).WorkflowRevisions!;
         await Assert.That(revisions[^1].Revision).IsGreaterThan(previous.Revision);
         var original = revisions.Single(item => item.Revision == previous.Revision).Slices[0].Stages[0].Attempts[^1];
         await Assert.That(original.AttemptId).IsEqualTo(running.AttemptId);
         await Assert.That(original.State).IsEqualTo(TaskWorkflowAttemptState.Running);
-        await run.RestoreGitAsync().ConfigureAwait(false);
-        await run.AssertMixedWorkPreservedAsync().ConfigureAwait(false);
+        await AssertMixedChangesAsync(run.Tree).ConfigureAwait(false);
     }
 
     [Test]
@@ -198,7 +196,7 @@ internal sealed partial class TaskWorkflowExecutionTests
 
         Task<TaskWipSnapshot> InspectAsync()
         {
-            return manager.InspectWipAsync(fixture.Checkout, branch, CancellationToken.None);
+            return manager.InspectWipAsync(tree, CancellationToken.None);
         }
     }
 

@@ -574,12 +574,24 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     var branchName = TaskWorkflowDeliveryExecutor.EnsureExclusiveBranchName(
                         rawBranchName, taskId, projectSnapshot.Tasks);
 
-                    // Inspect interrupted work before allocation can try to replace a damaged worktree.
+                    // 4. Verify the recorded worktree before inspecting interrupted work.
+                    var storedTask = projectSnapshot.Tasks.Single(item => item.Id == taskId);
+                    var resuming = HasInterruptedWork(storedTask, branchName);
+                    if (resuming && storedTask.Delivery is null)
+                    {
+                        throw new InvalidOperationException(
+                            "Locate the interrupted worktree and restore its delivery record before resuming.");
+                    }
+
+                    var worktree = await _worktrees.EnsureWorktreeAsync(
+                        checkout, taskId, branchName, task.Current.TargetBranch, targetRevision,
+                        readOnly: profile == TaskWorkflowProfile.Investigation, token, storedTask.Delivery).ConfigureAwait(false);
+                    activeWorktree = worktree;
+
                     var sliceContext = contextMap;
-                    var resuming = HasInterruptedWork(projectSnapshot.Tasks.Single(item => item.Id == taskId), branchName);
                     if (resuming)
                     {
-                        var snapshot = await _worktrees.InspectWipAsync(checkout, branchName, token).ConfigureAwait(false);
+                        var snapshot = await _worktrees.InspectWipAsync(worktree, token).ConfigureAwait(false);
                         if (snapshot.HasConflicts)
                         {
                             throw new InvalidOperationException($"Resolve unmerged entries in {snapshot.WorktreePath} before resuming.");
@@ -589,16 +601,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             + $"Git status reported {snapshot.StatusEntryCount} entries. "
                             + "Inspect staged and unstaged changes and untracked files before editing. Preserve existing work.";
                     }
-
-                    // 4. Post-Plan Worktree Allocation using the resolved exclusive branch name.
-                    var worktree = await _worktrees.EnsureWorktreeAsync(
-                        checkout, taskId, branchName, task.Current.TargetBranch, targetRevision,
-                        readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
-                    activeWorktree = worktree;
-
-                    // An initial draft commit would also commit and push the interrupted writer's staged files.
-                    if (!resuming)
+                    else
                     {
+                        // An initial draft commit would also commit and push the interrupted writer's staged files.
                         task = await _deliveryExecutor.EnsureInitialDraftPullRequestAsync(
                             projectStateId, project, checkout, task, branchName, worktree.WorktreePath,
                             worktree.BaseCommitSha, profile, token).ConfigureAwait(false);
@@ -803,9 +808,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         }
 
         // A definition edit opens a new revision but can still target the very same interrupted worktree.
-        var sameTree = task.Delivery is { } delivery
-            && string.Equals(TaskBranchNamer.ToWorktreeFolderName(delivery.BranchName),
-                TaskBranchNamer.ToWorktreeFolderName(branchName), StringComparison.OrdinalIgnoreCase);
+        var sameTree = task.Delivery?.BranchName == branchName;
 
         // A superseded revision can retain Running after a failed pause. Only a passed checkpoint releases protection.
         return revisions.Any(revision => (sameTree || revision == revisions[^1])

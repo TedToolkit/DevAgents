@@ -203,7 +203,7 @@ internal sealed partial class TaskWorkflowExecutionTests
             fixture.Checkout,
             ".devagents",
             "worktrees",
-            TaskBranchNamer.ToWorktreeFolderName($"docs/task-{created.Id}-documentation"),
+            TaskBranchNamer.ToWorktreeFolderName(created.Id, $"docs/task-{created.Id}-documentation"),
             "docs",
             "guide.md");
         await Assert.That(File.Exists(worktreeGuidePath)).IsTrue();
@@ -567,7 +567,7 @@ internal sealed partial class TaskWorkflowExecutionTests
             fixture.Checkout,
             ".devagents",
             "worktrees",
-            TaskBranchNamer.ToWorktreeFolderName($"docs/task-{created.Id}-documentation"));
+            TaskBranchNamer.ToWorktreeFolderName(created.Id, $"docs/task-{created.Id}-documentation"));
         await Assert.That(Directory.Exists(worktreePath)).IsFalse();
 
         var finalData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);

@@ -13,7 +13,7 @@ public interface ITaskWorktreeManager
 {
     Task<TaskWorktreeHandle> EnsureWorktreeAsync(
         string checkout, int taskId, string branchName, string targetBranch, string targetRevision, bool readOnly,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, TaskDeliveryRecord? delivery = null);
 
     Task<string> CreateInitialCommitIfNeededAsync(
         string worktreePath, string baseCommitSha, string message, CancellationToken cancellationToken);
@@ -49,7 +49,7 @@ public interface ITaskWorktreeManager
         string checkout, string branchName, string? protectedBranch, string? token, RepositoryPlatform platform,
         CancellationToken cancellationToken);
 
-    Task<TaskWipSnapshot> InspectWipAsync(string checkout, string branchName, CancellationToken cancellationToken);
+    Task<TaskWipSnapshot> InspectWipAsync(TaskWorktreeHandle worktree, CancellationToken cancellationToken);
 
     Task<TaskCheckpointCommitResult> CommitCheckpointAsync(
         string worktreePath, string message, IReadOnlyList<string>? allowedPaths, bool documentationOnly,
@@ -61,7 +61,7 @@ public interface ITaskWorktreeManager
     Task<string> GetDiffAsync(
         string worktreePath, string baseCommitSha, int maxChars, CancellationToken cancellationToken);
 
-    Task RemoveWorktreeAsync(
+    Task<string?> RemoveWorktreeAsync(
         string checkout, int taskId, string? branchName, CancellationToken cancellationToken);
 
     Task<string> ResolveHeadShaAsync(

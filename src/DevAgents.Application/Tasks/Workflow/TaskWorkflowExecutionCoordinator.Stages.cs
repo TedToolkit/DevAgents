@@ -442,7 +442,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                var snapshot = await _worktrees.InspectWipAsync(worktree.CheckoutPath, worktree.BranchName, timeout.Token)
+                var snapshot = await _worktrees.InspectWipAsync(worktree, timeout.Token)
                     .ConfigureAwait(false);
                 summary += snapshot.HasConflicts
                     ? " Resolve unmerged entries before resuming."

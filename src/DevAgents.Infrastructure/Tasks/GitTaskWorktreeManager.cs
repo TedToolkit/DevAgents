@@ -5,14 +5,11 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 
-using DevAgents.Agents.Planning;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
-using DevAgents.Infrastructure.Workspaces;
 
 using TedToolkit.DependencyInjection;
 
@@ -22,101 +19,6 @@ namespace DevAgents.Infrastructure.Tasks;
 public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
 {
     private static readonly string[] _documentationExtensions = [".md", ".markdown", ".txt", ".rst",];
-
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _repoWorktreeGates = new(
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-
-    public async Task<TaskWorktreeHandle> EnsureWorktreeAsync(
-        string checkout, int taskId, string branchName, string targetBranch, string targetRevision, bool readOnly,
-        CancellationToken cancellationToken)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(checkout);
-        ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetRevision);
-
-        var fullCheckout = Path.GetFullPath(checkout);
-        await ProjectStoragePaths.InitializeAsync(fullCheckout, cancellationToken).ConfigureAwait(false);
-        var worktreesRoot = ProjectStoragePaths.SubdirectoryFor(fullCheckout, "worktrees");
-        Directory.CreateDirectory(worktreesRoot);
-
-        var folderName = TaskBranchNamer.ToWorktreeFolderName(branchName);
-        var worktreePath = Path.Combine(worktreesRoot, folderName);
-        var resolvedBase = await ResolveRevisionAsync(fullCheckout, targetRevision, targetBranch, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (Directory.Exists(worktreePath))
-        {
-            var probe = await RunGitAsync(worktreePath, ["rev-parse", "--is-inside-work-tree",], cancellationToken)
-                .ConfigureAwait(false);
-            if (probe.ExitCode == 0 && probe.Stdout.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
-            {
-                var head = await RunGitAsync(worktreePath, ["rev-parse", "HEAD",], cancellationToken).ConfigureAwait(false);
-                var currentBase = head.ExitCode == 0 && !string.IsNullOrWhiteSpace(head.Stdout)
-                    ? head.Stdout.Trim()
-                    : resolvedBase;
-                return new(fullCheckout, worktreePath, branchName, currentBase, Reused: true);
-            }
-        }
-
-        var repoGate = _repoWorktreeGates.GetOrAdd(fullCheckout, static _ => new(1, 1));
-        await repoGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var pruned = false;
-            if (Directory.Exists(worktreePath))
-            {
-                var probe = await RunGitAsync(worktreePath, ["rev-parse", "--is-inside-work-tree",], cancellationToken)
-                    .ConfigureAwait(false);
-                if (probe.ExitCode == 0 && probe.Stdout.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
-                {
-                    var head = await RunGitAsync(worktreePath, ["rev-parse", "HEAD",], cancellationToken).ConfigureAwait(false);
-                    var currentBase = head.ExitCode == 0 && !string.IsNullOrWhiteSpace(head.Stdout)
-                        ? head.Stdout.Trim()
-                        : resolvedBase;
-                    return new(fullCheckout, worktreePath, branchName, currentBase, Reused: true);
-                }
-
-                _ = await RunGitAsync(fullCheckout, ["worktree", "remove", "--force", "--", worktreePath,], cancellationToken)
-                    .ConfigureAwait(false);
-                if (Directory.Exists(worktreePath))
-                {
-                    Directory.Delete(worktreePath, recursive: true);
-                }
-
-                _ = await RunGitAsync(fullCheckout, ["worktree", "prune",], cancellationToken).ConfigureAwait(false);
-                pruned = true;
-            }
-
-            var hooks = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
-            string[] addArgs = readOnly
-                ? [
-                    "--no-replace-objects", "--no-lazy-fetch", "-c", $"core.hooksPath={hooks}",
-                    "worktree", "add", "--detach", "--", worktreePath, resolvedBase,
-                  ]
-                : [
-                    "--no-replace-objects", "--no-lazy-fetch", "-c", $"core.hooksPath={hooks}",
-                    "worktree", "add", "-B", branchName, "--", worktreePath, resolvedBase,
-                  ];
-            var addResult = await RunGitAsync(fullCheckout, addArgs, cancellationToken).ConfigureAwait(false);
-            if (addResult.ExitCode != 0 && !pruned)
-            {
-                _ = await RunGitAsync(fullCheckout, ["worktree", "prune",], cancellationToken).ConfigureAwait(false);
-                addResult = await RunGitAsync(fullCheckout, addArgs, cancellationToken).ConfigureAwait(false);
-            }
-
-            if (addResult.ExitCode != 0)
-            {
-                throw new InvalidOperationException(
-                    $"Could not allocate isolated worktree for Task &{taskId}: {addResult.Stderr.Trim()}");
-            }
-
-            return new(fullCheckout, worktreePath, branchName, resolvedBase, Reused: false);
-        }
-        finally
-        {
-            repoGate.Release();
-        }
-    }
 
     public async Task<string> CreateInitialCommitIfNeededAsync(
         string worktreePath, string baseCommitSha, string message, CancellationToken cancellationToken)
@@ -168,13 +70,10 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         throw new InvalidOperationException($"Git push failed for `{branchName}`: {push.Stderr.Trim()}");
     }
 
-    public async Task<TaskWipSnapshot> InspectWipAsync(string checkout, string branchName, CancellationToken cancellationToken)
+    public async Task<TaskWipSnapshot> InspectWipAsync(TaskWorktreeHandle worktree, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(checkout);
-        ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
-
-        var root = ProjectStoragePaths.SubdirectoryFor(Path.GetFullPath(checkout), "worktrees");
-        var worktreePath = Path.Combine(root, TaskBranchNamer.ToWorktreeFolderName(branchName));
+        ArgumentNullException.ThrowIfNull(worktree);
+        var worktreePath = worktree.WorktreePath;
         if (!Directory.Exists(worktreePath))
         {
             throw new InvalidOperationException($"Locate the interrupted worktree at {worktreePath} before resuming.");
@@ -277,59 +176,6 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         }
 
         return diff.Stdout.Length > maxChars ? diff.Stdout[..maxChars] + "\n... (diff truncated)" : diff.Stdout;
-    }
-
-    public async Task RemoveWorktreeAsync(
-        string checkout, int taskId, string? branchName, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(checkout))
-        {
-            return;
-        }
-
-        var fullCheckout = Path.GetFullPath(checkout);
-        var repoGate = _repoWorktreeGates.GetOrAdd(fullCheckout, static _ => new(1, 1));
-        await repoGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var root = ProjectStoragePaths.SubdirectoryFor(fullCheckout, "worktrees");
-            var candidates = new List<string>();
-            candidates.Add(Path.Combine(root, $"task-{taskId}"));
-            if (!string.IsNullOrWhiteSpace(branchName))
-            {
-                candidates.Insert(0, Path.Combine(root, TaskBranchNamer.ToWorktreeFolderName(branchName)));
-            }
-
-            foreach (var worktreePath in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                if (!Directory.Exists(worktreePath))
-                {
-                    continue;
-                }
-
-                _ = await RunGitAsync(fullCheckout, ["worktree", "remove", "--force", "--", worktreePath,], cancellationToken)
-                    .ConfigureAwait(false);
-                if (!Directory.Exists(worktreePath))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    Directory.Delete(worktreePath, recursive: true);
-                }
-                catch (IOException)
-                {
-                    // Best-effort cleanup if OS holds a transient directory handle.
-                }
-            }
-
-            _ = await RunGitAsync(fullCheckout, ["worktree", "prune",], cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            repoGate.Release();
-        }
     }
 
     private static async Task<string?> ValidateFrameAsync(
@@ -463,31 +309,31 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         }
     }
 
-    private static async Task<string> ResolveRevisionAsync(
-        string checkout, string targetRevision, string targetBranch, CancellationToken cancellationToken)
+    private static async Task<string?> TryResolveCommitAsync(
+        string checkout, string revision, CancellationToken cancellationToken)
     {
-        var direct = await RunGitAsync(checkout, ["rev-parse", "--verify", $"{targetRevision}^{{commit}}",], cancellationToken)
+        var result = await RunGitAsync(checkout,
+            ["rev-parse", "--verify", "--end-of-options", $"{revision}^{{commit}}",], cancellationToken)
             .ConfigureAwait(false);
-        if (direct.ExitCode == 0 && !string.IsNullOrWhiteSpace(direct.Stdout))
-        {
-            return direct.Stdout.Trim();
-        }
+        return result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.Stdout) ? result.Stdout.Trim() : null;
+    }
 
-        if (!string.IsNullOrWhiteSpace(targetBranch))
+    private static async Task<string> ResolveRevisionAsync(
+        string checkout, string targetRevision, string targetBranch, bool readOnly, CancellationToken cancellationToken)
+    {
+        string[] candidates = readOnly ? [targetRevision,] : [targetRevision, targetBranch, "HEAD",];
+        foreach (var revision in candidates.Distinct(StringComparer.Ordinal))
         {
-            var byBranch = await RunGitAsync(checkout, ["rev-parse", "--verify", $"{targetBranch}^{{commit}}",], cancellationToken)
-                .ConfigureAwait(false);
-            if (byBranch.ExitCode == 0 && !string.IsNullOrWhiteSpace(byBranch.Stdout))
+            if (string.IsNullOrWhiteSpace(revision))
             {
-                return byBranch.Stdout.Trim();
+                continue;
             }
-        }
 
-        var head = await RunGitAsync(checkout, ["rev-parse", "--verify", "HEAD^{commit}",], cancellationToken)
-            .ConfigureAwait(false);
-        if (head.ExitCode == 0 && !string.IsNullOrWhiteSpace(head.Stdout))
-        {
-            return head.Stdout.Trim();
+            var commit = await TryResolveCommitAsync(checkout, revision, cancellationToken).ConfigureAwait(false);
+            if (commit is not null)
+            {
+                return commit;
+            }
         }
 
         throw new InvalidOperationException($"Target revision `{targetRevision}` could not be resolved in `{checkout}`.");
