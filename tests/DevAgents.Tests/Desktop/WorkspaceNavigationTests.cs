@@ -524,8 +524,6 @@ internal sealed class WorkspaceNavigationTests
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
-            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.Closed += (_, _) => closed.TrySetResult();
             window.Show();
             try
             {
@@ -646,13 +644,10 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(model.Browser.IsAtRoot).IsTrue();
                 await Assert.That(model.Browser.IsOpen).IsTrue();
                 await Assert.That(model.Browser.SelectedNavigation).IsNull();
-
-                await model.StopAsync().ConfigureAwait(true);
             }
             finally
             {
-                window.Close();
-                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
             }
 
             return true;
@@ -680,8 +675,6 @@ internal sealed class WorkspaceNavigationTests
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
-            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.Closed += (_, _) => closed.TrySetResult();
             window.Show();
             try
             {
@@ -718,13 +711,10 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(((WorkspaceRootNode)model.Browser.NavigationRoots.Single()).Children.Count).IsEqualTo(3);
                 await Assert.That(model.Browser.SelectedEntry).IsSameReferenceAs(ownerProject);
                 await Assert.That(model.Browser.SelectedNavigation).IsSameReferenceAs(ownerProject);
-
-                await model.StopAsync().ConfigureAwait(true);
             }
             finally
             {
-                window.Close();
-                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
             }
 
             return true;
@@ -948,8 +938,6 @@ internal sealed class WorkspaceNavigationTests
             var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
                 fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
-            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.Closed += (_, _) => closed.TrySetResult();
             window.Show();
             try
             {
@@ -991,8 +979,7 @@ internal sealed class WorkspaceNavigationTests
             }
             finally
             {
-                window.Close();
-                await closed.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
             }
 
             return true;
@@ -1245,8 +1232,6 @@ internal sealed class WorkspaceNavigationTests
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
                 runtime, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
-            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.Closed += (_, _) => closed.TrySetResult();
             window.Show();
             try
             {
@@ -1430,13 +1415,10 @@ internal sealed class WorkspaceNavigationTests
                 model.ResizeNavigation(1000);
                 model.ToggleChatCommand.Execute(null);
                 await Assert.That(model.NavigationPaneLength + model.ChatPaneLength + 360 <= workspace.Bounds.Width + 1).IsTrue();
-
-                await model.StopAsync().ConfigureAwait(true);
             }
             finally
             {
-                window.Close();
-                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
             }
 
             return true;

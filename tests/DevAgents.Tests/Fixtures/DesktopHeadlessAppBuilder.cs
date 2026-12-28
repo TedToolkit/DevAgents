@@ -10,6 +10,7 @@ using Avalonia.Headless;
 
 using DevAgents.Desktop;
 using DevAgents.Desktop.Services;
+using DevAgents.Desktop.Views;
 
 using SukiUI;
 
@@ -65,6 +66,15 @@ internal static class DesktopHeadlessAppBuilder
         {
             _dispatchGate.Release();
         }
+    }
+
+    public static Task CloseMainWindowAsync(MainWindow window)
+    {
+        // Closing first cancels the monitors. Keep their services alive until the window actually closes.
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
+        window.Close();
+        return closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     public static AppBuilder BuildAvaloniaApp()

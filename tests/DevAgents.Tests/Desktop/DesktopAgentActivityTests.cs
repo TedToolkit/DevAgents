@@ -240,12 +240,10 @@ internal sealed class DesktopAgentActivityTests
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(0);
                     await Assert.That(model.CurrentActivityTicker).IsNull();
-
-                    await model.StopAsync().ConfigureAwait(true);
                 }
                 finally
                 {
-                    window.Close();
+                    await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
                 }
 
                 return true;

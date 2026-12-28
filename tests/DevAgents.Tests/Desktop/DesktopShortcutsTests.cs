@@ -457,8 +457,7 @@ internal sealed class DesktopShortcutsTests
                 }
                 finally
                 {
-                    window.Close();
-                    Dispatcher.UIThread.RunJobs();
+                    await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
                 }
 
                 using var reopened = new DesktopPreferenceService(
