@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -15,6 +14,7 @@ using DevAgents.Infrastructure.Updates;
 
 namespace DevAgents.Tests.Updates;
 
+[NotInParallel("LoopbackHttp")]
 internal sealed class GitHubReleaseFeedClientTests
 {
     [Test]
@@ -23,7 +23,7 @@ internal sealed class GitHubReleaseFeedClientTests
         var payload = "hello-devagents-update"u8.ToArray();
         var expectedSha = Convert.ToHexStringLower(SHA256.HashData(payload));
 
-        using var cdnListener = StartLoopbackListener(out var cdnPort);
+        using var cdnListener = LoopbackHttp.Start(out var cdn, includeLocalhost: true);
         var cdnTask = Task.Run(async () =>
         {
             var context = await cdnListener.GetContextAsync().ConfigureAwait(false);
@@ -33,7 +33,7 @@ internal sealed class GitHubReleaseFeedClientTests
             context.Response.Close();
         });
 
-        using var apiListener = StartLoopbackListener(out var apiPort);
+        using var apiListener = LoopbackHttp.Start(out var api, includeLocalhost: true);
         var apiTask = Task.Run(async () =>
         {
             for (var i = 0; i < 2; i++)
@@ -44,13 +44,13 @@ internal sealed class GitHubReleaseFeedClientTests
                     var json = $$"""
                         [{
                           "tag_name": "2026.12.23.1",
-                          "html_url": "http://localhost:{{apiPort}}/html",
+                          "html_url": "http://localhost:{{api.Port}}/html",
                           "draft": false,
                           "prerelease": false,
                           "body": "Notes",
                           "assets": [{
                             "name": "asset.bin",
-                            "browser_download_url": "http://127.0.0.1:{{apiPort}}/download/asset.bin",
+                            "browser_download_url": "http://127.0.0.1:{{api.Port}}/download/asset.bin",
                             "size": {{payload.Length}}
                           }]
                         }]
@@ -63,14 +63,14 @@ internal sealed class GitHubReleaseFeedClientTests
                 else
                 {
                     context.Response.StatusCode = 302;
-                    context.Response.RedirectLocation = $"http://localhost:{cdnPort}/signed-blob";
+                    context.Response.RedirectLocation = $"http://localhost:{cdn.Port}/signed-blob";
                     context.Response.Close();
                 }
             }
         });
 
         var options = new UpdateFeedOptions(
-            new($"http://127.0.0.1:{apiPort}/releases"),
+            new(api, "releases"),
             UpdateFeedOptions.DefaultReleasesPageUri,
             TimeSpan.FromSeconds(10),
             "2026.12.21.40",
@@ -102,7 +102,7 @@ internal sealed class GitHubReleaseFeedClientTests
     [Test]
     public async Task ReportsHttpFailureWhenFeedReturnsErrorStatusAsync()
     {
-        using var listener = StartLoopbackListener(out var port);
+        using var listener = LoopbackHttp.Start(out var address);
         var serverTask = Task.Run(async () =>
         {
             var context = await listener.GetContextAsync().ConfigureAwait(false);
@@ -111,7 +111,7 @@ internal sealed class GitHubReleaseFeedClientTests
         });
 
         var options = new UpdateFeedOptions(
-            new($"http://127.0.0.1:{port}/releases"),
+            new(address, "releases"),
             UpdateFeedOptions.DefaultReleasesPageUri,
             TimeSpan.FromSeconds(10),
             "2026.12.21.40",
@@ -124,19 +124,5 @@ internal sealed class GitHubReleaseFeedClientTests
 
         await Assert.That(response.Found).IsFalse();
         await Assert.That(response.FailureReason).Contains("503");
-    }
-
-    private static HttpListener StartLoopbackListener(out int port)
-    {
-        using var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-
-        var listener = new HttpListener();
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        listener.Prefixes.Add($"http://localhost:{port}/");
-        listener.Start();
-        return listener;
     }
 }

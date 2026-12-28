@@ -173,17 +173,16 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                 .ConfigureAwait(false);
         }
 
-        await worktrees.PushBranchAsync(
-            worktree.WorktreePath, branchName, token, project.Provider, cancellationToken, forceWithLease: true)
-            .ConfigureAwait(false);
-
         var prNumber = task.Delivery?.PullRequestNumber;
         var prUrl = task.Delivery?.PullRequestUrl;
-        if (prNumber is not > 0)
+        var identity = new TaskPullRequestIdentity(project, task.Id, branchName, task.Current.TargetBranch, prUrl);
+        await PushVerifiedBranchAsync(worktree.WorktreePath, identity, prNumber, token, cancellationToken).ConfigureAwait(false);
+
+        if (prNumber is null)
         {
             var draft = await deliveryPublisher.EnsureDraftPullRequestAsync(
                 new TaskDraftPullRequestRequest(
-                    project, branchName, task.Current.TargetBranch, task.Current.Title, deliveryBody, prNumber, AssignToSelf: true),
+                    identity, task.Current.Title, deliveryBody, AssignToSelf: true),
                 token,
                 cancellationToken).ConfigureAwait(false);
             prNumber = draft.Number;
@@ -191,7 +190,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         }
 
         var ready = await deliveryPublisher.MarkPullRequestReadyAsync(
-            new TaskPullRequestReadyRequest(project, prNumber.Value, task.Current.Title, deliveryBody, AssignToSelf: true),
+            new TaskPullRequestReadyRequest(
+                identity with { Url = prUrl, }, prNumber.Value, task.Current.Title, deliveryBody, AssignToSelf: true),
             token,
             cancellationToken).ConfigureAwait(false);
         prNumber = ready.Number;
@@ -335,6 +335,15 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         return TaskIntegrationOutcome.Done();
     }
 
+    private async Task PushVerifiedBranchAsync(
+        string worktreePath, TaskPullRequestIdentity identity, int? number, string token, CancellationToken cancellationToken)
+    {
+        await deliveryPublisher!.VerifyBranchAccessAsync(identity, number, token, cancellationToken).ConfigureAwait(false);
+        await worktrees.PushBranchAsync(
+            worktreePath, identity.BranchName, token, identity.Project.Provider, cancellationToken, forceWithLease: true)
+            .ConfigureAwait(false);
+    }
+
     private async Task<TaskIntegrationOutcome> ExecuteAutoMergePullRequestAsync(
         Guid projectStateId,
         RepositoryIdentity project,
@@ -463,9 +472,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
 
                     baseSha = newBaseSha;
                     candidateSha = newCandidateSha;
-                    await worktrees.PushBranchAsync(
-                        worktree.WorktreePath, branchName, token, project.Provider, cancellationToken, forceWithLease: true)
-                        .ConfigureAwait(false);
+                    await PushVerifiedBranchAsync(
+                        worktree.WorktreePath, new(project, task.Id, branchName, task.Current.TargetBranch, prUrl),
+                        prNumber, token, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
             }
@@ -509,9 +518,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
 
                     baseSha = newBaseSha;
                     candidateSha = newCandidateSha;
-                    await worktrees.PushBranchAsync(
-                        worktree.WorktreePath, branchName, token, project.Provider, cancellationToken, forceWithLease: true)
-                        .ConfigureAwait(false);
+                    await PushVerifiedBranchAsync(
+                        worktree.WorktreePath, new(project, task.Id, branchName, task.Current.TargetBranch, prUrl),
+                        prNumber, token, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
             }

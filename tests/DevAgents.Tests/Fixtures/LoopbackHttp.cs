@@ -12,7 +12,7 @@ namespace DevAgents.Tests;
 
 internal static class LoopbackHttp
 {
-    internal static HttpListener Start(out Uri address)
+    internal static HttpListener Start(out Uri address, bool includeLocalhost = false)
     {
         // The OS can reassign the port between releasing the probe and starting the HTTP listener.
         for (var attempt = 1; ; attempt++)
@@ -24,6 +24,11 @@ internal static class LoopbackHttp
             address = new($"http://127.0.0.1:{port}/");
             var listener = new HttpListener();
             listener.Prefixes.Add(address.AbsoluteUri);
+            if (includeLocalhost)
+            {
+                listener.Prefixes.Add($"http://localhost:{port}/");
+            }
+
             try
             {
                 listener.Start();
