@@ -17,6 +17,10 @@ namespace DevAgents.Desktop.Controls;
 /// <summary>Draws the shared chat element independently from the fading workspace and tools.</summary>
 internal sealed class ChatViewTransition : Control
 {
+    private readonly Pen _outline = new(ThemeBrushes.StatusInfo);
+
+    private readonly Pen _highlightOutline = new(ThemeBrushes.StatusInfo, 2);
+
     private double _zoom;
 
     private double _highlight;
@@ -24,6 +28,8 @@ internal sealed class ChatViewTransition : Control
     internal RenderTargetBitmap? Compact { get; set; }
 
     internal RenderTargetBitmap? Expanded { get; set; }
+
+    internal Bitmap? Thumbnail { get; set; }
 
     internal Rect Origin { get; set; }
 
@@ -33,16 +39,33 @@ internal sealed class ChatViewTransition : Control
 
     internal double Radius { get; set; }
 
-    internal void ShowFrame(double zoom, double highlight = 0)
+    internal void ShowFrame(double zoom)
     {
+        var opacity = Compact is null ? Math.Min(1, zoom * 4) : 1;
+        Opacity = Thumbnail is null ? opacity : Math.Min(1, (1 - zoom) * 4);
         _zoom = zoom;
-        _highlight = highlight;
+        _highlight = 0;
+        IsVisible = true;
+        InvalidateVisual();
+    }
+
+    internal void ShowHighlight(in Rect origin, double opacity)
+    {
+        if (IsVisible && Origin == origin && _highlight == opacity)
+        {
+            return;
+        }
+
+        Origin = origin;
+        _highlight = opacity;
         IsVisible = true;
         InvalidateVisual();
     }
 
     internal void ReleaseFrames()
     {
+        Thumbnail = null;
+        Opacity = 1;
         Compact?.Dispose();
         Expanded?.Dispose();
         Compact = null;
@@ -62,27 +85,44 @@ internal sealed class ChatViewTransition : Control
                 context.DrawRectangle(blue, null, outline);
             }
 
-            context.DrawRectangle(null, new Pen(blue, 2), outline);
+            context.DrawRectangle(null, _highlightOutline, outline);
             return;
         }
 
-        if (Compact is not { } compact || Expanded is not { } expanded)
+        var compact = Compact;
+        var expanded = Expanded;
+        var thumbnail = Thumbnail;
+        if (expanded is null && thumbnail is null)
         {
             return;
         }
 
         var canvas = new Rect(Bounds.Size);
-        context.DrawImage(compact, canvas);
+        var backdrop = (Parent as Panel)?.Background ?? Brushes.Transparent;
         if (Origin == default || Destination == default)
         {
-            using var fade = context.PushOpacity(_zoom);
-            context.DrawImage(expanded, canvas);
+            if (compact is not null)
+            {
+                context.DrawImage(compact, canvas);
+            }
+
+            if (expanded is not null)
+            {
+                using var fade = context.PushOpacity(_zoom);
+                context.DrawImage(expanded, canvas);
+            }
+
             return;
         }
 
-        var backdrop = (Parent as Panel)?.Background ?? Brushes.Transparent;
-        context.DrawRectangle(backdrop, null, Origin, Radius, Radius);
-        using (context.PushOpacity(Math.Min(1, _zoom * 1.4)))
+        var tint = Math.Min(1, _zoom * 1.4);
+        if (compact is not null && tint < 1)
+        {
+            context.DrawImage(compact, canvas);
+            context.DrawRectangle(backdrop, null, Origin, Radius, Radius);
+        }
+
+        using (context.PushOpacity(tint))
         {
             context.DrawRectangle(backdrop, null, canvas);
         }
@@ -93,30 +133,31 @@ internal sealed class ChatViewTransition : Control
         using (context.PushClip(shape))
         {
             // Reveal text at its native size. Images use the same centered crop as the thumbnail.
-            var crop = IsImage ? Cover(Destination, frame.Size) : new Rect(Destination.Position, frame.Size);
-            context.DrawImage(expanded, crop, frame);
+            if (thumbnail is not null)
+            {
+                context.DrawImage(thumbnail, Cover(new Rect(thumbnail.Size), frame.Size), frame);
+            }
+            else
+            {
+                var crop = IsImage ? Cover(Destination, frame.Size) : new Rect(Destination.Position, frame.Size);
+                context.DrawImage(expanded!, crop, frame);
+            }
+
             var mix = Math.Max(0, 1 - (_zoom * 4));
-            if (mix > 0)
+            if (mix > 0 && compact is not null && !IsImage)
             {
                 using var blend = context.PushOpacity(mix);
-                if (IsImage)
-                {
-                    context.DrawImage(compact, Cover(Origin, frame.Size), frame);
-                }
-                else
-                {
-                    context.DrawImage(compact, Origin, new Rect(frame.Position, Origin.Size));
-                }
+                context.DrawImage(compact, Origin, new Rect(frame.Position, Origin.Size));
             }
         }
 
         using (context.PushOpacity(1 - _zoom))
         {
-            context.DrawRectangle(null, new Pen(blue), shape);
+            context.DrawRectangle(null, _outline, shape);
         }
 
         // Only the final part of the motion brings in the image tools, gutters and other chrome.
-        if (_zoom <= 0.75)
+        if (expanded is null || _zoom <= 0.75)
         {
             return;
         }
@@ -134,7 +175,7 @@ internal sealed class ChatViewTransition : Control
         }
 
         // Keep both frames bounded on high-DPI and ultrawide displays.
-        var scale = Math.Min(scaling, Math.Min(1920 / size.Width, 1200 / size.Height));
+        var scale = Math.Min(scaling, Math.Min(1600 / size.Width, 1000 / size.Height));
         var snapshot = new RenderTargetBitmap(PixelSize.FromSize(size, scale), new Vector(96 * scale, 96 * scale));
         try
         {

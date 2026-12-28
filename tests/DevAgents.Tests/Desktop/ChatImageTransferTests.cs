@@ -198,6 +198,7 @@ internal sealed class ChatImageTransferTests
                 var detail = window.FindControl<Image>("ChatImageDetail")!;
                 await Assert.That(detail.Source).IsNotNull();
                 await Assert.That(window.FindControl<Grid>("ChatImageNavigation")!.IsVisible).IsFalse();
+                await window.ChatImageLoad.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
                 var onlyImage = detail.Source;
                 PressKey(window, PhysicalKey.ArrowRight);
                 await Assert.That(detail.Source).IsSameReferenceAs(onlyImage);
@@ -254,6 +255,7 @@ internal sealed class ChatImageTransferTests
         await Assert.That(layer.Origin.Center).IsEqualTo(secondCenter);
         await Assert.That(layer.Destination.Width).IsGreaterThan(layer.Origin.Width);
         await Assert.That(collapse.Opacity).IsEqualTo(1d);
+        await Assert.That(layer.Expanded).IsNull();
         var second = detail.Source;
         await Assert.That(second).IsNotNull();
         PressKey(window, PhysicalKey.ArrowRight);
@@ -270,6 +272,9 @@ internal sealed class ChatImageTransferTests
         await Assert.That(position.Text).IsEqualTo("3 / 3");
 
         PressKey(window, PhysicalKey.Escape);
+        await Assert.That(layer.Compact).IsNull();
+        await window.ChatImageLoad.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+        await Assert.That(detail.Source).IsNull();
         var thirdCenter = previews[2].TranslatePoint(new Rect(previews[2].Bounds.Size).Center, root)!.Value;
         await Assert.That(layer.Origin.Center).IsEqualTo(thirdCenter);
         await Assert.That(viewer.IsVisible).IsFalse();

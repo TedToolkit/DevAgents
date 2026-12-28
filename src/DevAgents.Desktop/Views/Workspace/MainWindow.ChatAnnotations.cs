@@ -69,13 +69,13 @@ internal sealed partial class MainWindow
 
     private Rect PlaceChatBadge(in Rect rect, int number, List<Rect> badges)
     {
-        const double HEIGHT = AnnotationBadge.HEIGHT;
+        const double height = AnnotationBadge.HEIGHT;
         var width = AnnotationBadge.Width(number);
         var maxX = Math.Max(0, ChatImageSurface.Width - width);
-        var maxY = Math.Max(0, ChatImageSurface.Height - HEIGHT);
+        var maxY = Math.Max(0, ChatImageSurface.Height - height);
         var left = Math.Clamp(rect.Right - width, 0, maxX);
-        var top = Math.Clamp(rect.Top >= HEIGHT + 5 ? rect.Top - HEIGHT - 5 : rect.Top + 5, 0, maxY);
-        var placement = new Rect(left, top, width, HEIGHT);
+        var top = Math.Clamp(rect.Top >= height + 5 ? rect.Top - height - 5 : rect.Top + 5, 0, maxY);
+        var placement = new Rect(left, top, width, height);
         foreach (var occupied in badges.OrderByDescending(badge => badge.Left))
         {
             if (placement.Intersects(occupied))

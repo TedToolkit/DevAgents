@@ -118,12 +118,12 @@ internal sealed class IssueDesktopTests
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            const string LINE = "Background and objectives for this requirement and its verification steps. ";
+            const string line = "Background and objectives for this requirement and its verification steps. ";
             var quoteText = list ? "确认和可验" : "confirmation";
             var text = list
                 ? "- 来源：本轮迭代规划，结合文档和验收标准安排开发任务。\n"
                   + "- 背景与目标：需求文档缺乏充分的需求方确认和可验证依据，研发可能基于未确认的业务规则开展工作。"
-                : string.Concat(Enumerable.Repeat(LINE, 3)) + quoteText + " " + LINE + LINE;
+                : string.Concat(Enumerable.Repeat(line, 3)) + quoteText + " " + line + line;
             var document = new MarkdownDocumentView() { Markdown = text, IsVirtualizationEnabled = false, };
             var layer = new IssueAnnotationHighlightLayer();
             layer.Attach(document);

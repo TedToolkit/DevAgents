@@ -5,6 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Runtime.InteropServices;
+
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -22,6 +25,10 @@ namespace DevAgents.Desktop.Views;
 internal sealed partial class MainWindow
 {
     private ChatImageItem? _previewedChatImage;
+
+    private Bitmap? _decodedChatImage;
+
+    internal Task ChatImageLoad { get; private set; } = Task.CompletedTask;
 
     private void ToggleChatEditor(object? sender, RoutedEventArgs args)
     {
@@ -205,7 +212,7 @@ internal sealed partial class MainWindow
 
     private static void AttachImage(WorkspaceViewModel model, ChatImage image)
     {
-        Bitmap? preview = CreatePreview(image);
+        Bitmap? preview = DecodeChatImage(image, ChatImageItem.ReadSize(image), 180);
         try
         {
             model.AttachChatImage(image, preview);
@@ -319,15 +326,9 @@ internal sealed partial class MainWindow
 
     private void ShowChatImage(ChatImageItem item)
     {
-        var previous = ChatImageDetail.Source as Bitmap;
         try
         {
-            var size = item.OriginalSize;
-
-            // Keep screenshot detail for zooming, with a bounded preview for very large images.
-            var scale = Math.Min(8192d / Math.Max(size.Width, size.Height), Math.Sqrt(24000000d / size.Width / size.Height));
-            var width = Math.Clamp((int)(scale * size.Width), 1, size.Width);
-            ChatImageDetail.Source = CreatePreview(item.Image, width);
+            _ = item.OriginalSize;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -339,9 +340,17 @@ internal sealed partial class MainWindow
             return;
         }
 
-        previous?.Dispose();
+        // The draft owns the thumbnail. Only the decoded detail belongs to this viewer.
+        ChatImageDetail.Source = item.Preview;
+        _decodedChatImage?.Dispose();
+        _decodedChatImage = null;
         ResetImageView();
         _previewedChatImage = item;
+        if (ChatImageLoad.IsCompleted)
+        {
+            ChatImageLoad = LoadCurrentChatImageAsync();
+        }
+
         ResetChatAnnotation();
         UpdateChatImageNavigation();
         if (ChatImageViewer.IsVisible)
@@ -356,6 +365,57 @@ internal sealed partial class MainWindow
 
         ChangeChatView(ChatImageSurface, () => FindChatThumbnail(item), true, () => ChatImageViewer.IsVisible = true);
         CollapseChatViewButton.Focus();
+    }
+
+    private async Task LoadCurrentChatImageAsync()
+    {
+        // Only one native decode at a time. Fast navigation skips intermediate images.
+        while (_previewedChatImage is { } item)
+        {
+            var size = item.OriginalSize;
+            if (size.Width <= item.Preview.PixelSize.Width && size.Height <= item.Preview.PixelSize.Height)
+            {
+                return;
+            }
+
+            Bitmap? detail = null;
+            try
+            {
+                detail = await Task.Run(() => DecodeChatImage(item.Image, size, 8192)).ConfigureAwait(true);
+                if (ReferenceEquals(item, _previewedChatImage))
+                {
+                    ChatImageDetail.Source = detail;
+                    _decodedChatImage = detail;
+                    detail = null;
+                    return;
+                }
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                if (ReferenceEquals(item, _previewedChatImage))
+                {
+                    if (DataContext is WorkspaceViewModel model)
+                    {
+                        model.ChatDiagnostic = Localization.Chat.InvalidImage;
+                    }
+
+                    return;
+                }
+            }
+            finally
+            {
+                detail?.Dispose();
+            }
+        }
+    }
+
+    private static Bitmap DecodeChatImage(ChatImage image, in PixelSize size, int maxSide)
+    {
+        var longest = Math.Max(size.Width, size.Height);
+        var scale = Math.Min((double)maxSide / longest, Math.Sqrt(24000000d / size.Width / size.Height));
+        var pixels = Math.Clamp((int)(scale * longest), 1, longest);
+        using var data = OpenChatImageStream(image);
+        return size.Width >= size.Height ? Bitmap.DecodeToWidth(data, pixels) : Bitmap.DecodeToHeight(data, pixels);
     }
 
     private Button? FindChatThumbnail(ChatImageItem? item)
@@ -398,17 +458,18 @@ internal sealed partial class MainWindow
             ResetImageView();
             _previewedChatImage = null;
             ResetChatAnnotation();
-            var bitmap = ChatImageDetail.Source as Bitmap;
             ChatImageDetail.Source = null;
-            bitmap?.Dispose();
+            _decodedChatImage?.Dispose();
+            _decodedChatImage = null;
         });
         ChatPromptBox.Focus();
     }
 
-    private static Bitmap CreatePreview(ChatImage image, int width = 180)
+    private static MemoryStream OpenChatImageStream(ChatImage image)
     {
-        using var data = new MemoryStream(image.Content.ToArray());
-        return Bitmap.DecodeToWidth(data, width);
+        return MemoryMarshal.TryGetArray(image.Content, out var bytes)
+            ? new MemoryStream(bytes.Array!, bytes.Offset, bytes.Count, writable: false)
+            : new MemoryStream(image.Content.ToArray(), writable: false);
     }
 
     internal static async Task<ChatImage> ReadImageAsync(Stream stream)

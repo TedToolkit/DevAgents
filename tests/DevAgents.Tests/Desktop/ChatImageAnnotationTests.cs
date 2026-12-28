@@ -117,6 +117,10 @@ internal sealed class ChatImageAnnotationTests
                 await Assert.That(window.FindControl<StackPanel>("TitleBarNavigation")!.IsVisible).IsFalse();
                 await Assert.That(tools.TranslatePoint(default, viewer)!.Value.Y < 0).IsTrue();
                 await Assert.That(window.FindControl<Canvas>("ChatImageViewport")!.Bounds.Top).IsLessThan(16d);
+                var detail = window.FindControl<Image>("ChatImageDetail")!;
+                await window.ChatImageLoad.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+                await Assert.That(detail.Source).IsNotNull();
+                await Assert.That(ReferenceEquals(detail.Source, model.ChatImages[1].Preview)).IsFalse();
                 await VerifyZoomAndPanAsync(window, model.ChatImages[1]).ConfigureAwait(true);
                 Click(window.FindControl<Button>("DrawChatRegionButton")!);
                 Press(window, PhysicalKey.Escape);
@@ -201,6 +205,11 @@ internal sealed class ChatImageAnnotationTests
                 await Assert.That(badges.Length).IsEqualTo(2);
                 await Assert.That(badges[0].IsVisible).IsFalse();
                 await Assert.That(badges[1].IsVisible).IsTrue();
+                Click(strip.GetVisualDescendants().OfType<Button>().First(button => button.Classes.Contains("breadcrumb")));
+                Press(window, PhysicalKey.ArrowRight);
+                Press(window, PhysicalKey.Escape);
+                await window.ChatImageLoad.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+                await Assert.That(detail.Source).IsNull();
 
                 chat.DelayedResult = new();
                 chat.DelayedResult.SetException(new InvalidOperationException("Retry"));

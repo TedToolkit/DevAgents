@@ -30,7 +30,17 @@ internal sealed partial class MainWindow
         layer.IsImage = ReferenceEquals(detail, ChatImageSurface);
         var origin = expanding ? findOrigin() : null;
         layer.Radius = ReferenceEquals(detail, ChatComposer) ? 12 : 8;
-        CaptureEndpoint(expanding, expanding ? origin : detail, animate);
+        if (expanding)
+        {
+            layer.Origin = ChatAnchor(origin);
+            layer.Compact = animate ? ChatViewTransition.Capture(ChatMotionRoot, RenderScaling) : null;
+        }
+        else
+        {
+            // On collapse the live workspace already supplies the background.
+            layer.Destination = ChatAnchor(detail);
+            layer.Expanded = animate ? ChatViewTransition.Capture(ChatMotionRoot, RenderScaling) : null;
+        }
 
         update();
         UpdateChatFocusMode();
@@ -54,12 +64,20 @@ internal sealed partial class MainWindow
                 origin.BringIntoView();
                 ChatMotionRoot.UpdateLayout();
             }
+
+            layer.Origin = ChatAnchor(origin);
+        }
+        else
+        {
+            layer.Destination = ChatAnchor(detail);
+
+            // Reveal the live viewer behind the moving thumbnail without a second workspace snapshot.
+            layer.Thumbnail = animate && layer.IsImage ? _previewedChatImage?.Preview : null;
+            layer.Expanded = animate && layer.Thumbnail is null ? ChatViewTransition.Capture(ChatMotionRoot, RenderScaling) : null;
         }
 
-        CaptureEndpoint(!expanding, expanding ? detail : origin, animate);
-
         var duration = expanding ? 250 : 300;
-        if (layer.Compact is null || layer.Expanded is null)
+        if (!animate || (expanding && layer.Compact is null) || (layer.Expanded is null && layer.Thumbnail is null))
         {
             duration = 0;
             ReleaseChatFrames();
@@ -99,14 +117,13 @@ internal sealed partial class MainWindow
             }
             else if (!expanding && elapsed < duration + 1000 && ChatAnchor(origin) is { Width: > 0, } current)
             {
-                if (layer.Compact is not null)
+                if (layer.Expanded is not null)
                 {
                     ReleaseChatFrames();
                 }
 
-                layer.Origin = current;
                 var remaining = duration + 1000 - elapsed;
-                layer.ShowFrame(0, animate ? Math.Min(1, remaining / 400) : 1);
+                layer.ShowHighlight(current, animate ? Math.Min(1, remaining / 400) : 1);
             }
             else
             {
@@ -118,21 +135,6 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void CaptureEndpoint(bool compact, Control? element, bool animate)
-    {
-        var bounds = ChatAnchor(element);
-        if (compact)
-        {
-            ChatTransitionLayer.Origin = bounds;
-            ChatTransitionLayer.Compact = animate ? ChatViewTransition.Capture(ChatMotionRoot, RenderScaling) : null;
-        }
-        else
-        {
-            ChatTransitionLayer.Destination = bounds;
-            ChatTransitionLayer.Expanded = animate ? ChatViewTransition.Capture(ChatMotionRoot, RenderScaling) : null;
-        }
-    }
-
     private Rect ChatAnchor(Control? origin)
     {
         if (origin is not { IsEffectivelyVisible: true, } || origin.TranslatePoint(default, ChatMotionRoot) is not { } point)
@@ -141,9 +143,9 @@ internal sealed partial class MainWindow
         }
 
         var visible = new Rect(point, origin.Bounds.Size).Intersect(new Rect(ChatMotionRoot.Bounds.Size));
-        foreach (var viewport in origin.GetVisualAncestors().OfType<Control>().Where(parent => parent.ClipToBounds))
+        for (var viewport = origin.GetVisualParent(); viewport is not null; viewport = viewport.GetVisualParent())
         {
-            if (viewport.TranslatePoint(default, ChatMotionRoot) is { } topLeft)
+            if (viewport.ClipToBounds && viewport.TranslatePoint(default, ChatMotionRoot) is { } topLeft)
             {
                 visible = visible.Intersect(new Rect(topLeft, viewport.Bounds.Size));
             }
@@ -187,9 +189,9 @@ internal sealed partial class MainWindow
 
     private static bool CanAnimateChat()
     {
-        const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+        const uint getClientAreaAnimation = 0x1042;
         return !OperatingSystem.IsWindows()
-            || (SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, out var enabled, 0) && enabled != 0);
+            || (SystemParametersInfo(getClientAreaAnimation, 0, out var enabled, 0) && enabled != 0);
     }
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

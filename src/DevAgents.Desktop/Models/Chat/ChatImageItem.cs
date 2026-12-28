@@ -24,20 +24,19 @@ internal sealed class ChatImageItem(ChatImage image, Bitmap preview)
     {
         get
         {
-            if (_originalSize is { } size)
-            {
-                return size;
-            }
-
-            var info = SKBitmap.DecodeBounds(Image.Content.Span);
-            if (info.Width <= 0 || info.Height <= 0)
-            {
-                throw new InvalidDataException(Localization.Chat.InvalidImage);
-            }
-
-            _originalSize = new(info.Width, info.Height);
-            return _originalSize.Value;
+            return _originalSize ??= ReadSize(Image);
         }
+    }
+
+    internal static PixelSize ReadSize(ChatImage image)
+    {
+        var info = SKBitmap.DecodeBounds(image.Content.Span);
+        if (info.Width <= 0 || info.Height <= 0)
+        {
+            throw new InvalidDataException(Localization.Chat.InvalidImage);
+        }
+
+        return new(info.Width, info.Height);
     }
 
     public ObservableCollection<ChatImageAnnotation> Annotations { get; } = [];
