@@ -243,7 +243,7 @@ public sealed partial class ProviderTaskDeliveryPublisher
             repoId,
             pullRequestNumber,
             new PullRequestUpdate() { State = ItemState.Closed, }).ConfigureAwait(false);
-        return result.Number == pullRequestNumber && result.State.Value == ItemState.Closed && !result.Merged;
+        return result.Number == pullRequestNumber && result.State.StringValue == "closed" && !result.Merged;
     }
 
     private async Task DeleteGitHubBranchAsync(RepositoryIdentity project, string branchName, string token)

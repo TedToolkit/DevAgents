@@ -16,7 +16,7 @@ namespace DevAgents.Infrastructure.Tasks;
 public sealed partial class ProviderTaskDeliveryPublisher
 {
     private static Task<DraftCandidate[]> ListGitLabCandidatesAsync(
-        IMergeRequestClient mrClient, TaskPullRequestIdentity identity, CancellationToken cancellationToken)
+        IMergeRequestClient mrClient, TaskPullRequestIdentity identity, in CancellationToken cancellationToken)
     {
         return Task.Run(
             () => mrClient.Get(new MergeRequestQuery() { SourceBranch = identity.BranchName, })

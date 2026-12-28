@@ -54,6 +54,25 @@ internal sealed class ProviderTaskDeliveryPublisherTests
     }
 
     [Test]
+    [Arguments(RepositoryPlatform.GitHub)]
+    [Arguments(RepositoryPlatform.GitLab)]
+    public async Task CancellationRequiresConfirmedClosureAsync(RepositoryPlatform provider)
+    {
+        var server = new ProviderServer(provider);
+        await using var lifetime = server.ConfigureAwait(false);
+        var publisher = new ProviderTaskDeliveryPublisher();
+        var linked = server.Request(7).Identity;
+        server.SetCandidates(server.Draft(7));
+        var refused = await publisher.CloseUnmergedPullRequestAsync(linked, 7, null, "fixture", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(refused).IsFalse();
+        server.UpdateResponse = server.Draft(7, open: false);
+        var closed = await publisher.CloseUnmergedPullRequestAsync(linked, 7, null, "fixture", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(closed).IsTrue();
+    }
+
+    [Test]
     [Arguments(RepositoryPlatform.GitHub, false)]
     [Arguments(RepositoryPlatform.GitHub, true)]
     [Arguments(RepositoryPlatform.GitLab, false)]
@@ -355,7 +374,7 @@ internal sealed class ProviderTaskDeliveryPublisherTests
                     "user" => """{"id":99,"login":"tester"}""",
                     "15" => """{"id":15,"name":"repo","owner":{"login":"owner"}}""",
                     "assignees" or "graphql" => "{}",
-                    "7" when request.HttpMethod == "PUT" && UpdateResponse is not null => UpdateResponse,
+                    "7" when request.HttpMethod is "PUT" or "PATCH" && UpdateResponse is not null => UpdateResponse,
                     "pulls" or "merge_requests" when request.HttpMethod == "GET" => $"[{string.Join(',', _candidates)}]",
                     "7" => Detail ?? _candidates.FirstOrDefault(item => item.Contains(Url(7).AbsoluteUri, StringComparison.Ordinal))
                         ?? (_candidates.Length > 0 ? _candidates[0] : "{}"),
