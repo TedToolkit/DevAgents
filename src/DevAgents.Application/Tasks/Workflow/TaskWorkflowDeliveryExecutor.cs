@@ -51,10 +51,19 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 UpdatedAt: time.GetUtcNow(),
                 BaseCommitSha: baseCommitSha,
                 DeliveryPhase: TaskDeliveryPhases.IN_PROGRESS);
-            if (localRecord.ApprovalDefinitionRevision is { } revision && revision != task.Current.Revision)
+            if (task.DeliveryApprovalRequired == true && (localRecord.BranchName != branchName
+                || localRecord.WorktreePath != worktreePath || (localRecord.ApprovalDefinitionRevision is { } revision
+                    && revision != task.Current.Revision)))
             {
                 localRecord = localRecord with
                 {
+                    BranchName = branchName,
+                    WorktreePath = worktreePath,
+                    BaseCommitSha = baseCommitSha,
+                    LastCommitSha = baseCommitSha,
+                    ApprovedCommitSha = null,
+                    PullRequestNumber = null,
+                    PullRequestUrl = null,
                     DeliveryPhase = TaskDeliveryPhases.IN_PROGRESS,
                     ApprovalRequestId = null,
                     ApprovalDefinitionRevision = null,

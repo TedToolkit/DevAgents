@@ -742,7 +742,9 @@ internal sealed class TaskDeliveryManagementTests
     }
 
     [Test]
-    public async Task GitConflictBouncesBackToDeveloperThenMandatoryReviewerApprovesAndLandsAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task GitConflictBouncesBackToDeveloperThenMandatoryReviewerApprovesAndLandsAsync(bool requireApproval)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
@@ -753,7 +755,7 @@ internal sealed class TaskDeliveryManagementTests
 
         await fixture.Service.UpdateScopeSettingsAsync(
             new WorkspaceSettingsScope(fixture.Root),
-            new WorkspaceScopeOverrides(DefaultDeliveryMode: TaskDeliveryMode.DirectCommit),
+            new WorkspaceScopeOverrides(DefaultDeliveryMode: TaskDeliveryMode.DirectCommit, RequireDeliveryApproval: requireApproval),
             CancellationToken.None).ConfigureAwait(false);
 
         var conflictReviewCalls = 0;
@@ -840,6 +842,27 @@ internal sealed class TaskDeliveryManagementTests
         await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
 
         await Assert.That(coordinator.LastError).IsNull();
+        if (requireApproval)
+        {
+            Guid? prior = null;
+            for (var round = 0; round < 2; round++)
+            {
+                var saved = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+                    .ConfigureAwait(false);
+                var pending = saved.Tasks.Single().Delivery!;
+                await Assert.That(pending.DeliveryPhase).IsEqualTo(TaskDeliveryPhases.AWAITING_APPROVAL);
+                await Assert.That(pending.ApprovalRequestId).IsNotEqualTo(prior);
+                var before = await RunGitAsync(repo.BarePath, ["show", "refs/heads/development:docs/shared.md",])
+                    .ConfigureAwait(false);
+                await Assert.That(before.Contains("Task feature line.", StringComparison.Ordinal)).IsFalse();
+                prior = pending.ApprovalRequestId;
+                await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id, prior!.Value, null, CancellationToken.None)
+                    .ConfigureAwait(false);
+                await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+                await Assert.That(coordinator.LastError).IsNull();
+            }
+        }
+
         await Assert.That(developerConflictCalls).IsEqualTo(1);
         await Assert.That(conflictReviewCalls).IsEqualTo(1);
 

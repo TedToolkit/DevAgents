@@ -132,7 +132,8 @@ public sealed partial class FileTaskDeliveryArtifactStore
         await using var lifetime = stream.ConfigureAwait(false);
         var current = await JsonSerializer.DeserializeAsync(stream, DeliveryArtifactJsonContext.Default.TaskDeliveryArtifactSummary,
             cancellationToken).ConfigureAwait(false);
-        if (current?.BundleId != summary.BundleId || current?.CandidateSha != summary.CandidateSha || current?.IsCleaned != false)
+        if (current?.BundleId != summary.BundleId || current?.IsCleaned != false
+            || current.CandidateSha != (summary.StagedCommitSha ?? summary.CandidateSha))
         {
             throw new InvalidOperationException("The build has changed. Refresh Delivery.");
         }

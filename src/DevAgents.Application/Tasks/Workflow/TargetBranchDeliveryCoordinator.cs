@@ -119,7 +119,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             var head = await worktrees.ResolveHeadShaAsync(worktree.WorktreePath, "", cancellationToken).ConfigureAwait(false);
             reviewedTree = await worktrees.ReadCleanTreeAsync(worktree.WorktreePath, head, cancellationToken).ConfigureAwait(false);
             if (task.Delivery is not { DeliveryPhase: TaskDeliveryPhases.APPROVED, ApprovalRequestId: not null, } approved
-                || approved.ApprovalDefinitionRevision != task.Current.Revision
+                || approved.ApprovedCommitSha != head || approved.ApprovalDefinitionRevision != task.Current.Revision
                 || approved.Mode != effectiveMode || approved.LastCommitSha != head || approved.BranchName != branchName)
             {
                 return await AwaitApprovalAsync(projectStateId, project, checkout, task, worktree, effectiveMode, setup,
@@ -858,6 +858,11 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         }
 
         var artifacts = task.Delivery?.Artifacts;
+        if (artifacts?.CandidateSha != finalSha)
+        {
+            artifacts = null;
+        }
+
         if (artifacts is null && Directory.Exists(worktree.WorktreePath))
         {
             artifacts = await StageArtifactsBestEffortAsync(
@@ -1017,6 +1022,18 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         Uri? prUrl = null)
     {
         var existing = task.Delivery;
+        var artifacts = existing?.Artifacts;
+        if (phase == TaskDeliveryPhases.INTEGRATING && existing?.ApprovedCommitSha is { } approved
+            && artifacts?.CandidateSha == approved)
+        {
+            // Finalization above verified identical Git trees before carrying the reviewed bundle forward.
+            artifacts = artifacts with { StagedCommitSha = artifacts.StagedCommitSha ?? approved, CandidateSha = candidateSha, };
+        }
+        else if (phase == TaskDeliveryPhases.CONFLICT_REWORK || artifacts?.CandidateSha != candidateSha)
+        {
+            artifacts = null;
+        }
+
         var updated = new TaskDeliveryRecord(
             branchName,
             worktreePath,
@@ -1035,7 +1052,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             IntegrationReworkCount: existing?.IntegrationReworkCount,
             RemoteBranchDeleted: existing?.RemoteBranchDeleted,
             StatusMessage: statusMessage,
-            Artifacts: task.DeliveryApprovalRequired == true ? existing?.Artifacts : null);
+            Artifacts: artifacts);
         return stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, updated, cancellationToken);
     }
@@ -1063,6 +1080,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             PullRequestNumber = prNumber ?? task.Delivery.PullRequestNumber,
             PullRequestUrl = prUrl ?? task.Delivery.PullRequestUrl,
             DeliveryPhase = TaskDeliveryPhases.AWAITING_APPROVAL,
+            BranchName = worktree.BranchName,
+            WorktreePath = worktree.WorktreePath,
+            ApprovedCommitSha = null,
             ApprovalRequestId = Guid.NewGuid(),
             ApprovalDefinitionRevision = task.Current.Revision,
             BaseCommitSha = baseSha,

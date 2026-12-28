@@ -738,6 +738,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                         {
                             BaseCommitSha = targetSha,
                             LastCommitSha = resolvedSha,
+                            DeliveryPhase = TaskDeliveryPhases.IN_PROGRESS,
+                            ApprovalRequestId = null,
+                            ApprovedCommitSha = null,
+                            Artifacts = null,
                             IntegrationReworkCount = reworkRound,
                             UpdatedAt = _time.GetUtcNow(),
                         },
@@ -829,6 +833,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                         {
                             BaseCommitSha = targetSha,
                             LastCommitSha = resolvedSha,
+                            DeliveryPhase = TaskDeliveryPhases.IN_PROGRESS,
+                            ApprovalRequestId = null,
+                            ApprovedCommitSha = null,
+                            Artifacts = null,
                             IntegrationReworkCount = reworkRound,
                             UpdatedAt = _time.GetUtcNow(),
                         },

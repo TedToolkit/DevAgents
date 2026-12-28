@@ -573,7 +573,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     var worktree = await _worktrees.EnsureWorktreeAsync(
                         checkout, taskId, branchName, task.Current.TargetBranch, targetRevision,
                         readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
-                    if (task.DeliveryApprovalRequired == true && task.Delivery?.BaseCommitSha is { } savedBase)
+                    if (task.DeliveryApprovalRequired == true && task.Delivery?.BaseCommitSha is { } savedBase
+                        && task.Delivery.BranchName == branchName && task.Delivery.WorktreePath == worktree.WorktreePath
+                        && task.Delivery.ApprovalDefinitionRevision == task.Current.Revision)
                     {
                         worktree = worktree with { BaseCommitSha = savedBase, };
                     }
@@ -683,6 +685,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
                         if (integration.BounceBackConflict)
                         {
+                            task = await _stateStore.ReloadTaskAsync(projectStateId, project, checkout, taskId, token)
+                                .ConfigureAwait(false);
                             integrationReworkRound++;
                             if (integrationReworkRound > MAX_INTEGRATION_REWORK_ROUNDS)
                             {
