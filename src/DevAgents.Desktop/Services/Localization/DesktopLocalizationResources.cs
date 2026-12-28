@@ -103,6 +103,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Issues.LinkedTasks"] = Localization.Issues.LinkedTasks,
             ["Loc.Issues.NativeReference"] = Localization.Issues.NativeReference,
             ["Loc.Issues.OpenDetail"] = Localization.Issues.OpenDetail,
+            ["Loc.Issues.RelationshipsIncomplete"] = Localization.Issues.RelationshipsIncomplete,
             ["Loc.Issues.OpenNative"] = Localization.Issues.OpenNative,
             ["Loc.Issues.OriginalContent"] = Localization.Issues.OriginalContent,
             ["Loc.References.Open"] = Localization.References.Open,
