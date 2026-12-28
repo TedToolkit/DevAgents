@@ -236,9 +236,11 @@ internal sealed class CodexProtocolTests
 
     /// <summary>Preserves MCP tool call evidence from item/completed notifications and tolerates same-account routing updates.</summary>
     [Test]
-    public async Task SummaryTurnViewAndRoutingReadyAccountUpdateStillCompleteAsync()
+    [Arguments("summary-and-routing-ready")]
+    [Arguments("summary-late-item")]
+    public async Task SummaryTurnViewAndRoutingReadyAccountUpdateStillCompleteAsync(string scenario)
     {
-        using var fixture = new CodexProtocolFixture("summary-and-routing-ready");
+        using var fixture = new CodexProtocolFixture(scenario);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var snapshot = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);

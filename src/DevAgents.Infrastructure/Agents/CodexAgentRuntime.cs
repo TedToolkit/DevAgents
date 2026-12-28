@@ -539,10 +539,19 @@ public sealed class CodexAgentRuntime(
         Action cancel,
         CancellationToken cancellationToken)
     {
+        var summaryIdle = new Timer(_ => turnObserved.TrySetResult());
+        await using var timerLifetime = summaryIdle.ConfigureAwait(false);
+        var drainingSummary = false;
         try
         {
             await foreach (var notification in codex.Notifications(cancellationToken).ConfigureAwait(false))
             {
+                if (drainingSummary)
+                {
+                    // Exclude time spent revalidating the account from the quiet interval.
+                    summaryIdle.Change(Timeout.Infinite, Timeout.Infinite);
+                }
+
                 if (notification is AccountRateLimitsUpdatedNotification update)
                 {
                     CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
@@ -586,7 +595,17 @@ public sealed class CodexAgentRuntime(
                 else if (notification is TurnCompletedNotification completedTurn
                     && string.Equals(completedTurn.ThreadId, threadId, StringComparison.Ordinal))
                 {
-                    turnObserved.TrySetResult();
+                    drainingSummary = ReadJsonString(completedTurn.Turn, "itemsView") == "summary";
+                    if (!drainingSummary)
+                    {
+                        turnObserved.TrySetResult();
+                    }
+                }
+
+                if (drainingSummary)
+                {
+                    // SDK dispatch can deliver item/completed after a summary that omits tool calls.
+                    summaryIdle.Change(TimeSpan.FromMilliseconds(100), Timeout.InfiniteTimeSpan);
                 }
             }
         }
