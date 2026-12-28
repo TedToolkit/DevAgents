@@ -802,6 +802,22 @@
                                               IsEnabled="{Binding CanEditOutputLanguage}" HorizontalAlignment="Stretch" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="ProjectNotificationInheritanceMode"
+                                                       Label="{DynamicResource Loc.Notifications.ProjectOverride}"
+                                                       Description="{DynamicResource Loc.Notifications.ProjectOverrideDescription}"
+                                                       EditorWidth="230"
+                                                       IsVisible="{Binding ShowProjectNotificationOverride}"
+                                                       CanInherit="True"
+                                                       IsInherited="{Binding InheritProjectNotificationOverride, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="ProjectNotificationOverrideSelector"
+                                              ItemsSource="{Binding ProjectNotificationOverrideOptions}"
+                                              SelectedIndex="{Binding ProjectNotificationOverrideIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditProjectNotificationOverride}"
+                                              HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
                             <StackPanel Spacing="4" Margin="0,8,0,0">
                                 <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" />
                                 <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSectionHint}"

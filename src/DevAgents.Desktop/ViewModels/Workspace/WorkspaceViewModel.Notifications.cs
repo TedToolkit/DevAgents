@@ -1,0 +1,541 @@
+// -----------------------------------------------------------------------
+// <copyright file="WorkspaceViewModel.Notifications.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Globalization;
+
+using Avalonia.Threading;
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+using DevAgents.Application.Contracts.Dtos;
+
+namespace DevAgents.Desktop.ViewModels;
+
+internal sealed partial class WorkspaceViewModel
+{
+    private bool _applyingNotificationState;
+
+    [ObservableProperty]
+    public partial bool NotificationsEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial int NotificationPrivacyLevelIndex { get; set; }
+
+    [ObservableProperty]
+    public partial bool EmailNotificationsEnabled { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSmtpPresetSelected))]
+    [NotifyPropertyChangedFor(nameof(IsResendPresetSelected))]
+    public partial int EmailProviderPresetIndex { get; set; }
+
+    [ObservableProperty]
+    public partial string EmailSmtpHost { get; set; } = "smtp.gmail.com";
+
+    [ObservableProperty]
+    public partial int EmailSmtpPort { get; set; } = 587;
+
+    [ObservableProperty]
+    public partial int EmailSecurityModeIndex { get; set; } = (int)EmailSmtpSecurityMode.StartTls;
+
+    [ObservableProperty]
+    public partial string EmailUsername { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string EmailFromAddress { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string EmailFromDisplayName { get; set; } = "DevAgents";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEmailRecipientInput))]
+    public partial bool EmailSendToSelf { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string EmailToAddress { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string EmailSecretInput { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool HasStoredEmailSecret { get; set; }
+
+    [ObservableProperty]
+    public partial string EmailResendEndpoint { get; set; } = "https://api.resend.com/emails";
+
+    [ObservableProperty]
+    public partial bool NotifyActionRequired { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool NotifyTaskFailed { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool NotifyTaskCompleted { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool NotifyOperationalBlocker { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool NotifyInformational { get; set; }
+
+    [ObservableProperty]
+    public partial bool SuppressNotificationsWhenFocused { get; set; } = true;
+
+    [ObservableProperty]
+    public partial int NotificationGracePeriodSeconds { get; set; } = 60;
+
+    [ObservableProperty]
+    public partial int NotificationCoalesceWindowSeconds { get; set; } = 30;
+
+    [ObservableProperty]
+    public partial bool QuietHoursEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial int QuietHoursStartHour { get; set; } = 22;
+
+    [ObservableProperty]
+    public partial int QuietHoursStartMinute { get; set; }
+
+    [ObservableProperty]
+    public partial int QuietHoursEndHour { get; set; } = 8;
+
+    [ObservableProperty]
+    public partial int QuietHoursEndMinute { get; set; }
+
+    [ObservableProperty]
+    public partial bool QuietHoursRollIntoDigest { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDigestWeeklySelected))]
+    [NotifyPropertyChangedFor(nameof(IsDigestScheduleActive))]
+    public partial int DigestFrequencyIndex { get; set; }
+
+    [ObservableProperty]
+    public partial int DigestWeeklyDayIndex { get; set; } = (int)DayOfWeek.Monday;
+
+    [ObservableProperty]
+    public partial int DigestLocalHour { get; set; } = 18;
+
+    [ObservableProperty]
+    public partial int DigestLocalMinute { get; set; }
+
+    [ObservableProperty]
+    public partial bool DigestSkipWhenEmpty { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string DigestLastSentSummary { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool IsNotificationBusy { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotificationFeedback))]
+    public partial string? NotificationFeedback { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> NotificationPrivacyOptions { get; set; } = BuildPrivacyOptions();
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> EmailProviderPresetOptions { get; set; } = BuildPresetOptions();
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> EmailSecurityModeOptions { get; set; } = BuildSecurityOptions();
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> DigestFrequencyOptions { get; set; } = BuildDigestFrequencyOptions();
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> DigestWeeklyDayOptions { get; set; } = BuildWeeklyDayOptions();
+
+    public bool IsSmtpPresetSelected
+    {
+        get
+        {
+            return EmailProviderPresetIndex != (int)EmailProviderPreset.ResendApi;
+        }
+    }
+
+    public bool IsResendPresetSelected
+    {
+        get
+        {
+            return EmailProviderPresetIndex == (int)EmailProviderPreset.ResendApi;
+        }
+    }
+
+    public bool ShowEmailRecipientInput
+    {
+        get
+        {
+            return !EmailSendToSelf;
+        }
+    }
+
+    public bool IsDigestWeeklySelected
+    {
+        get
+        {
+            return DigestFrequencyIndex == (int)NotificationDigestFrequency.Weekly;
+        }
+    }
+
+    public bool IsDigestScheduleActive
+    {
+        get
+        {
+            return DigestFrequencyIndex != (int)NotificationDigestFrequency.Off;
+        }
+    }
+
+    public bool HasNotificationFeedback
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(NotificationFeedback);
+        }
+    }
+
+    internal void SetWindowFocused(bool isFocused)
+    {
+        _notifications?.SetWindowFocused(isFocused);
+    }
+
+    partial void OnEmailProviderPresetIndexChanged(int value)
+    {
+        if (_applyingNotificationState)
+        {
+            return;
+        }
+
+        var preset = (EmailProviderPreset)Math.Clamp(value, 0, (int)EmailProviderPreset.ResendApi);
+        var (host, port, security) = EmailNotificationSettings.GetPresetDefaults(preset);
+        EmailSmtpHost = host;
+        EmailSmtpPort = port;
+        EmailSecurityModeIndex = (int)security;
+    }
+
+    private void InitializeNotifications()
+    {
+        RefreshNotificationLocalization();
+        if (_notifications is null)
+        {
+            return;
+        }
+
+        ApplyNotificationState(_notifications.State);
+    }
+
+    private void NotificationSettingsChanged(object? sender, NotificationSettingsChangedEventArgs args)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_stopping)
+            {
+                return;
+            }
+
+            ApplyNotificationState(args.State);
+        });
+    }
+
+    private void ApplyNotificationState(NotificationSettingsState state)
+    {
+        _applyingNotificationState = true;
+        try
+        {
+            var settings = state.Settings;
+            var email = settings.EffectiveEmail;
+            var quiet = settings.EffectiveQuietHours;
+            var digest = settings.EffectiveDigest;
+
+            NotificationsEnabled = settings.Enabled;
+            NotificationPrivacyLevelIndex = (int)settings.PrivacyLevel;
+            EmailNotificationsEnabled = email.Enabled;
+            EmailProviderPresetIndex = (int)email.Preset;
+            EmailSmtpHost = email.SmtpHost;
+            EmailSmtpPort = email.SmtpPort;
+            EmailSecurityModeIndex = (int)email.SecurityMode;
+            EmailUsername = email.Username;
+            EmailFromAddress = email.FromAddress;
+            EmailFromDisplayName = email.FromDisplayName;
+            EmailSendToSelf = email.SendToSelf;
+            EmailToAddress = email.ToAddress;
+            HasStoredEmailSecret = state.HasStoredCredential;
+            EmailResendEndpoint = email.ResendApiEndpoint;
+
+            NotifyActionRequired = (settings.EnabledCategories & NotificationEventCategory.ActionRequired) != 0;
+            NotifyTaskFailed = (settings.EnabledCategories & NotificationEventCategory.TaskFailed) != 0;
+            NotifyTaskCompleted = (settings.EnabledCategories & NotificationEventCategory.TaskCompleted) != 0;
+            NotifyOperationalBlocker = (settings.EnabledCategories & NotificationEventCategory.OperationalBlocker) != 0;
+            NotifyInformational = (settings.EnabledCategories & NotificationEventCategory.Informational) != 0;
+
+            SuppressNotificationsWhenFocused = settings.SuppressWhenWindowFocused;
+            NotificationGracePeriodSeconds = settings.GracePeriodSeconds;
+            NotificationCoalesceWindowSeconds = settings.CoalesceWindowSeconds;
+
+            QuietHoursEnabled = quiet.Enabled;
+            QuietHoursStartHour = quiet.StartHour;
+            QuietHoursStartMinute = quiet.StartMinute;
+            QuietHoursEndHour = quiet.EndHour;
+            QuietHoursEndMinute = quiet.EndMinute;
+            QuietHoursRollIntoDigest = quiet.RollIntoNextDigest;
+
+            DigestFrequencyIndex = (int)digest.Frequency;
+            DigestWeeklyDayIndex = (int)digest.WeeklyDay;
+            DigestLocalHour = digest.LocalHour;
+            DigestLocalMinute = digest.LocalMinute;
+            DigestSkipWhenEmpty = digest.SkipWhenEmpty;
+            DigestLastSentSummary = FormatLastDigestSent(digest.LastSentAtUtc);
+
+            if (!string.IsNullOrWhiteSpace(state.Error))
+            {
+                NotificationFeedback = state.Error;
+            }
+            else if (state.LastEmailDelivery is { Succeeded: false, LastError: { Length: > 0, } deliveryError, })
+            {
+                NotificationFeedback = deliveryError;
+            }
+        }
+        finally
+        {
+            _applyingNotificationState = false;
+        }
+    }
+
+    private NotificationSettings BuildDraftNotificationSettings()
+    {
+        var categories = NotificationEventCategory.None;
+        if (NotifyActionRequired)
+        {
+            categories |= NotificationEventCategory.ActionRequired;
+        }
+
+        if (NotifyTaskFailed)
+        {
+            categories |= NotificationEventCategory.TaskFailed;
+        }
+
+        if (NotifyTaskCompleted)
+        {
+            categories |= NotificationEventCategory.TaskCompleted;
+        }
+
+        if (NotifyOperationalBlocker)
+        {
+            categories |= NotificationEventCategory.OperationalBlocker;
+        }
+
+        if (NotifyInformational)
+        {
+            categories |= NotificationEventCategory.Informational;
+        }
+
+        var existing = _notifications?.State.Settings;
+        var email = new EmailNotificationSettings(
+            EmailNotificationsEnabled,
+            (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi),
+            EmailSmtpHost,
+            EmailSmtpPort,
+            (EmailSmtpSecurityMode)Math.Clamp(EmailSecurityModeIndex, 0, (int)EmailSmtpSecurityMode.None),
+            EmailUsername,
+            EmailFromAddress,
+            EmailFromDisplayName,
+            EmailSendToSelf,
+            EmailToAddress,
+            existing?.EffectiveEmail.CredentialId,
+            EmailResendEndpoint);
+        var quiet = new NotificationQuietHoursSettings(
+            QuietHoursEnabled,
+            QuietHoursStartHour,
+            QuietHoursStartMinute,
+            QuietHoursEndHour,
+            QuietHoursEndMinute,
+            QuietHoursRollIntoDigest);
+        var digest = new NotificationDigestSettings(
+            (NotificationDigestFrequency)Math.Clamp(DigestFrequencyIndex, 0, (int)NotificationDigestFrequency.Weekly),
+            (DayOfWeek)Math.Clamp(DigestWeeklyDayIndex, 0, 6),
+            DigestLocalHour,
+            DigestLocalMinute,
+            DigestSkipWhenEmpty,
+            existing?.EffectiveDigest.LastSentAtUtc);
+
+        return new(
+            NotificationsEnabled,
+            categories,
+            (NotificationPrivacyLevel)Math.Clamp(NotificationPrivacyLevelIndex, 0, (int)NotificationPrivacyLevel.Minimal),
+            SuppressNotificationsWhenFocused,
+            NotificationGracePeriodSeconds,
+            NotificationCoalesceWindowSeconds,
+            email,
+            quiet,
+            digest,
+            existing?.ProjectOverrides);
+    }
+
+    [RelayCommand]
+    private async Task SaveNotificationSettingsAsync()
+    {
+        if (_notifications is null || IsNotificationBusy)
+        {
+            return;
+        }
+
+        IsNotificationBusy = true;
+        try
+        {
+            var draft = BuildDraftNotificationSettings();
+            var secret = string.IsNullOrEmpty(EmailSecretInput) ? null : EmailSecretInput;
+            var state = await _notifications.UpdateSettingsAsync(draft, secret, clearSecret: false).ConfigureAwait(true);
+            EmailSecretInput = "";
+            ApplyNotificationState(state);
+            if (string.IsNullOrWhiteSpace(state.Error))
+            {
+                NotificationFeedback = "Notification settings saved.";
+            }
+        }
+        finally
+        {
+            IsNotificationBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ClearNotificationSecretAsync()
+    {
+        if (_notifications is null || IsNotificationBusy || !HasStoredEmailSecret)
+        {
+            return;
+        }
+
+        IsNotificationBusy = true;
+        try
+        {
+            var draft = BuildDraftNotificationSettings();
+            var state = await _notifications.UpdateSettingsAsync(draft, null, clearSecret: true).ConfigureAwait(true);
+            EmailSecretInput = "";
+            ApplyNotificationState(state);
+            NotificationFeedback = "Stored email credential cleared.";
+        }
+        finally
+        {
+            IsNotificationBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SendTestEmailAsync()
+    {
+        if (_notifications is null || IsNotificationBusy)
+        {
+            return;
+        }
+
+        IsNotificationBusy = true;
+        try
+        {
+            var draft = BuildDraftNotificationSettings();
+            var secret = string.IsNullOrEmpty(EmailSecretInput) ? null : EmailSecretInput;
+            var result = await _notifications.SendTestEmailAsync(draft, secret).ConfigureAwait(true);
+            NotificationFeedback = result.Message;
+        }
+        finally
+        {
+            IsNotificationBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SendDigestNowAsync()
+    {
+        if (_notifications is null || IsNotificationBusy)
+        {
+            return;
+        }
+
+        IsNotificationBusy = true;
+        try
+        {
+            var result = await _notifications.SendDigestNowAsync().ConfigureAwait(true);
+            NotificationFeedback = result.Message;
+        }
+        finally
+        {
+            IsNotificationBusy = false;
+        }
+    }
+
+    internal void RefreshNotificationLocalization()
+    {
+        NotificationPrivacyOptions = BuildPrivacyOptions();
+        EmailProviderPresetOptions = BuildPresetOptions();
+        EmailSecurityModeOptions = BuildSecurityOptions();
+        DigestFrequencyOptions = BuildDigestFrequencyOptions();
+        DigestWeeklyDayOptions = BuildWeeklyDayOptions();
+        DigestLastSentSummary = FormatLastDigestSent(_notifications?.State.Settings.EffectiveDigest.LastSentAtUtc);
+    }
+
+    private static string FormatLastDigestSent(DateTimeOffset? lastSentAtUtc)
+    {
+        if (lastSentAtUtc is null)
+        {
+            return Localization.Notifications.LastSentNever;
+        }
+
+        var local = lastSentAtUtc.Value.ToLocalTime();
+        return string.Format(CultureInfo.CurrentCulture, "Last digest: {0:yyyy-MM-dd HH:mm}", local);
+    }
+
+    private static IReadOnlyList<string> BuildPrivacyOptions()
+    {
+        return
+        [
+            Localization.Notifications.PrivacyStandard,
+            Localization.Notifications.PrivacyMinimal,
+        ];
+    }
+
+    private static IReadOnlyList<string> BuildPresetOptions()
+    {
+        return
+        [
+            Localization.Notifications.PresetGmail,
+            Localization.Notifications.PresetOutlook,
+            Localization.Notifications.PresetQQ,
+            Localization.Notifications.Preset163,
+            Localization.Notifications.PresetICloud,
+            Localization.Notifications.PresetCustom,
+            Localization.Notifications.PresetResend,
+        ];
+    }
+
+    private static IReadOnlyList<string> BuildSecurityOptions()
+    {
+        return
+        [
+            Localization.Notifications.SecurityAuto,
+            Localization.Notifications.SecurityStartTls,
+            Localization.Notifications.SecuritySsl,
+            Localization.Notifications.SecurityNone,
+        ];
+    }
+
+    private static IReadOnlyList<string> BuildDigestFrequencyOptions()
+    {
+        return
+        [
+            Localization.Notifications.DigestOff,
+            Localization.Notifications.DigestDaily,
+            Localization.Notifications.DigestWeekly,
+        ];
+    }
+
+    private static string[] BuildWeeklyDayOptions()
+    {
+        return CultureInfo.CurrentCulture.DateTimeFormat.DayNames;
+    }
+}

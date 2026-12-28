@@ -58,6 +58,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private readonly IDiagnosticsService? _diagnostics;
 
+    private readonly INotificationService? _notifications;
+
     private readonly ILogger<WorkspaceViewModel>? _logger;
 
     private readonly WorkspaceServiceOptions _workspaceOptions;
@@ -88,6 +90,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         IAgentActivityService? activity = null,
         IChatModeRegistry? chatModes = null,
         IDiagnosticsService? diagnostics = null,
+        INotificationService? notifications = null,
         ILogger<WorkspaceViewModel>? logger = null)
     {
         _chat = chat;
@@ -101,12 +104,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _activity = activity;
         _chatModes = chatModes;
         _diagnostics = diagnostics;
+        _notifications = notifications;
         _logger = logger;
         _workspaceOptions = workspaceOptions?.Value ?? new();
         _runtimeOptions = runtimeOptions?.Value ?? new();
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
         Browser = new(workspace, tasks: tasks, managedIssues: managedIssues, resolver: resolver,
-            workspaceOptions: _workspaceOptions, runtime: runtime);
+            workspaceOptions: _workspaceOptions, runtime: runtime, notifications: notifications);
         Browser.ContextChanging += (_, _) =>
         {
             ClearSecondaryViews();
@@ -167,6 +171,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         ApplyState(runtime.State);
+        InitializeNotifications();
         if (_updates is not null)
         {
             ApplyUpdateState(_updates.State);
@@ -636,6 +641,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             _desktopPreferences.Changed += DesktopPreferenceChanged;
         }
 
+        if (_notifications is not null)
+        {
+            _notifications.Changed += NotificationSettingsChanged;
+        }
+
         if (_updates is not null)
         {
             _updates.Changed += UpdateServiceChanged;
@@ -730,6 +740,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        if (_notifications is not null)
+        {
+            _notifications.Changed -= NotificationSettingsChanged;
+        }
+
         _backgroundScope.Dispose();
         Browser.Dispose();
     }
@@ -834,6 +849,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         RefreshChatLocalization();
         RefreshUpdateLocalization();
         RefreshDesktopPreferenceLocalization();
+        RefreshNotificationLocalization();
         RefreshActivityLocalization();
         RefreshSessionsLocalization();
         OnPropertyChanged(nameof(HeaderBreadcrumbs));

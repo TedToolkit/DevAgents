@@ -66,6 +66,11 @@ internal sealed partial class RuntimeSettingsView : UserControl
         SelectSection(RuntimeSettingsSection.Connections);
     }
 
+    public void SelectNotifications()
+    {
+        SelectSection(RuntimeSettingsSection.Notifications);
+    }
+
     public void SelectSection(RuntimeSettingsSection section)
     {
         if (section != RuntimeSettingsSection.Shortcuts && DataContext is WorkspaceViewModel viewModel)
@@ -80,6 +85,7 @@ internal sealed partial class RuntimeSettingsView : UserControl
             RuntimeSettingsSection.Ai => (AiPanel, AiNavButton),
             RuntimeSettingsSection.Agents => (AgentsPanel, AgentsNavButton),
             RuntimeSettingsSection.Connections => (ConnectionsPanel, ConnectionsNavButton),
+            RuntimeSettingsSection.Notifications => (NotificationsPanel, NotificationsNavButton),
             _ => (GeneralPanel, GeneralNavButton),
         };
         ShowSection(panel, activeNav);
@@ -135,6 +141,7 @@ internal sealed partial class RuntimeSettingsView : UserControl
         AiPanel.IsVisible = ReferenceEquals(panel, AiPanel);
         AgentsPanel.IsVisible = ReferenceEquals(panel, AgentsPanel);
         ConnectionsPanel.IsVisible = ReferenceEquals(panel, ConnectionsPanel);
+        NotificationsPanel.IsVisible = ReferenceEquals(panel, NotificationsPanel);
 
         GeneralNavButton.Classes.Set("active", ReferenceEquals(activeNav, GeneralNavButton));
         AppearanceNavButton.Classes.Set("active", ReferenceEquals(activeNav, AppearanceNavButton));
@@ -142,6 +149,7 @@ internal sealed partial class RuntimeSettingsView : UserControl
         AiNavButton.Classes.Set("active", ReferenceEquals(activeNav, AiNavButton));
         AgentsNavButton.Classes.Set("active", ReferenceEquals(activeNav, AgentsNavButton));
         ConnectionsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ConnectionsNavButton));
+        NotificationsNavButton.Classes.Set("active", ReferenceEquals(activeNav, NotificationsNavButton));
     }
 
     private void GeneralNavClicked(object? sender, RoutedEventArgs args)
@@ -172,6 +180,11 @@ internal sealed partial class RuntimeSettingsView : UserControl
     private void ConnectionsNavClicked(object? sender, RoutedEventArgs args)
     {
         SelectConnections();
+    }
+
+    private void NotificationsNavClicked(object? sender, RoutedEventArgs args)
+    {
+        SelectNotifications();
     }
 
     private async void OpenUpdateReleasePageClicked(object? sender, RoutedEventArgs args)

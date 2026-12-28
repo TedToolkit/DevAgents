@@ -31,6 +31,8 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
 
     private readonly IRuntimeService? _runtime;
 
+    private readonly INotificationService? _notifications;
+
     private readonly Func<WorkspaceSettingsScope> _getCurrentScope;
 
     private readonly Func<bool> _getIsAtRoot;
@@ -101,8 +103,10 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         Action<WorkspaceSettingsScope> onScopeSaved,
         Action<TaskDeliveryMode> onDefaultDeliveryModeChanged,
         Action onConnectionInheritanceChanged,
-        Func<CancellationToken> getCancellationToken)
+        Func<CancellationToken> getCancellationToken,
+        INotificationService? notifications = null)
     {
+        _notifications = notifications;
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(getCurrentScope);
         ArgumentNullException.ThrowIfNull(getIsAtRoot);
@@ -193,6 +197,41 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OutputLanguageIndex))]
     public partial AppearanceLanguage OutputLanguage { get; set; } = WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditProjectNotificationOverride))]
+    public partial bool InheritProjectNotificationOverride { get; set; } = true;
+
+    [ObservableProperty]
+    public partial int ProjectNotificationOverrideIndex { get; set; }
+
+    public bool ShowProjectNotificationOverride
+    {
+        get
+        {
+            return _notifications is not null && _getSelectedProject() is not null;
+        }
+    }
+
+    public bool CanEditProjectNotificationOverride
+    {
+        get
+        {
+            return ShowProjectNotificationOverride && !InheritProjectNotificationOverride;
+        }
+    }
+
+    public static IReadOnlyList<string> ProjectNotificationOverrideOptions
+    {
+        get
+        {
+            return
+            [
+                Localization.Notifications.OverrideActionRequiredOnly,
+                Localization.Notifications.OverrideMuted,
+            ];
+        }
+    }
 
     public AgentRoleAssignmentViewModel ChatAgentRole { get; }
 
@@ -492,10 +531,14 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
                     ?? WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE;
                 InheritOutputLanguage = CanInheritScopeSettings && settings.Overrides.OutputLanguage is null;
                 OutputLanguage = settings.Effective.OutputLanguage ?? WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE;
+                RefreshProjectNotificationOverride();
             });
 
             RefreshAgentAssignmentEditors(settings);
             _onConnectionInheritanceChanged();
+            OnPropertyChanged(nameof(ShowProjectNotificationOverride));
+            OnPropertyChanged(nameof(CanEditProjectNotificationOverride));
+            OnPropertyChanged(nameof(ProjectNotificationOverrideOptions));
             OnPropertyChanged(nameof(CanInheritScopeSettings));
             OnPropertyChanged(nameof(CanInheritScopeConnection));
             OnPropertyChanged(nameof(CanEditScopeInterval));
@@ -889,5 +932,52 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         }
 
         await LoadAsync(true).ConfigureAwait(true);
+    }
+
+    partial void OnInheritProjectNotificationOverrideChanged(bool value)
+    {
+        if (!CanMutateScopeSetting() || _notifications is null || _getSelectedProject() is not { } project)
+        {
+            return;
+        }
+
+        var mode = value
+            ? NotificationProjectOverrideMode.Inherit
+            : ProjectNotificationOverrideIndex == 1
+                ? NotificationProjectOverrideMode.Muted
+                : NotificationProjectOverrideMode.ActionRequiredOnly;
+        _ = _notifications.SetProjectOverrideAsync(project.Registration.ProjectStateId, mode, _getCancellationToken());
+    }
+
+    partial void OnProjectNotificationOverrideIndexChanged(int value)
+    {
+        if (!CanMutateScopeSetting() || InheritProjectNotificationOverride
+            || _notifications is null || _getSelectedProject() is not { } project)
+        {
+            return;
+        }
+
+        var mode = value == 1
+            ? NotificationProjectOverrideMode.Muted
+            : NotificationProjectOverrideMode.ActionRequiredOnly;
+        _ = _notifications.SetProjectOverrideAsync(project.Registration.ProjectStateId, mode, _getCancellationToken());
+    }
+
+    private void RefreshProjectNotificationOverride()
+    {
+        if (_notifications is null || _getSelectedProject() is not { } project)
+        {
+            InheritProjectNotificationOverride = true;
+            ProjectNotificationOverrideIndex = 0;
+            return;
+        }
+
+        var overrides = _notifications.State.Settings.ProjectOverrides;
+        var mode = overrides is not null
+            && overrides.TryGetValue(project.Registration.ProjectStateId, out var configured)
+            ? configured
+            : NotificationProjectOverrideMode.Inherit;
+        InheritProjectNotificationOverride = mode == NotificationProjectOverrideMode.Inherit;
+        ProjectNotificationOverrideIndex = mode == NotificationProjectOverrideMode.Muted ? 1 : 0;
     }
 }
