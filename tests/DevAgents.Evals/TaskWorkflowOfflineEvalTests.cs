@@ -114,7 +114,6 @@ internal sealed class TaskWorkflowOfflineEvalTests
         var snapshot = new RuntimeSnapshot(
             RuntimeKind.Gemini,
             RuntimeConnection.Connected,
-            true,
             "eval@example.com",
             "Google AI",
             ObservationState.Current,

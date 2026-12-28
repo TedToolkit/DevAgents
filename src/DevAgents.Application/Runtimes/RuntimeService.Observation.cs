@@ -222,19 +222,19 @@ public sealed partial class RuntimeService
 
     private void LogObservation(string operation, RuntimeSnapshot previous, RuntimeSnapshot snapshot)
     {
-        var healthy = snapshot.Connection == RuntimeConnection.Connected && snapshot.PassengerAvailable
+        var healthy = snapshot.Connection == RuntimeConnection.Connected
             && snapshot.CatalogState == ObservationState.Current && snapshot.Usage.State == ObservationState.Current;
-        var changed = previous.Connection != snapshot.Connection || previous.PassengerAvailable != snapshot.PassengerAvailable
+        var changed = previous.Connection != snapshot.Connection
             || previous.CatalogState != snapshot.CatalogState || previous.Usage.State != snapshot.Usage.State;
         var level = changed ? LogLevel.Information : LogLevel.Debug;
         LogRuntimeObservation(healthy ? level : LogLevel.Warning,
-            operation, snapshot.Runtime, snapshot.Connection, snapshot.PassengerAvailable, snapshot.CatalogState, snapshot.Usage.State);
+            operation, snapshot.Runtime, snapshot.Connection, snapshot.CatalogState, snapshot.Usage.State);
     }
 
-    [LoggerMessage(Message = "Runtime {Runtime} {Operation}: {Connection}. Passenger available: {PassengerAvailable}, "
+    [LoggerMessage(Message = "Runtime {Runtime} {Operation}: {Connection}. "
         + "catalog: {CatalogState}, usage: {UsageState}.")]
     private partial void LogRuntimeObservation(LogLevel level, string operation, RuntimeKind runtime, RuntimeConnection connection,
-        bool passengerAvailable, ObservationState catalogState, ObservationState usageState);
+        ObservationState catalogState, ObservationState usageState);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Runtime {Operation} could not complete ({ExceptionType}).")]
     private partial void LogRuntimeOperationFailed(string operation, string exceptionType);
@@ -325,7 +325,7 @@ public sealed partial class RuntimeService
 
     private static RuntimeSnapshot UnknownSnapshot(RuntimeAccountProfile profile)
     {
-        return new(profile.Runtime, RuntimeConnection.Unknown, false, null, null, ObservationState.Unknown, null, [],
+        return new(profile.Runtime, RuntimeConnection.Unknown, null, null, ObservationState.Unknown, null, [],
             new RuntimeUsage(ObservationState.Unknown, null, [], null, false), null, profile.Id,
             profile.DisplayName, !profile.IsDefaultProfile, profile.BillingMode,
             profile.BillingMode == RuntimeBillingMode.UserManaged

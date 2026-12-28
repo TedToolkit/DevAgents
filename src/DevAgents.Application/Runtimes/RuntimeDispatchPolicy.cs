@@ -48,19 +48,10 @@ public static class RuntimeDispatchPolicy
                 return "User-managed external runtime requires explicit billing and authentication acknowledgment.";
             }
 
-            if (snapshot.EffectiveCapabilities.SupportsNativeMcp && !snapshot.PassengerAvailable)
-            {
-                return "Passenger is required for engineering execution.";
-            }
-
             if (!snapshot.EffectiveCapabilities.SupportsQuotaTelemetry)
             {
                 return null;
             }
-        }
-        else if (!snapshot.PassengerAvailable)
-        {
-            return "Passenger is required for engineering execution.";
         }
 
         var canUseCredits = preference.AllowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, };

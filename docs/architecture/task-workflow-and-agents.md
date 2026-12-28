@@ -48,7 +48,7 @@ Mixed tasks (e.g., code feature + accompanying documentation) run under `CodeTdd
 | --- | --- | --- | --- |
 | **Pre-flight & Baseline** | Harness | 0 | Allocate/reuse worktree + branch; look up or record cached baseline verification for `TargetCommitSha`. |
 | **`Validation`** | Harness → AI if needed | 0–1 | Reuse valid proof (0 tokens) or run `Validation`. |
-| **`Planning`** | AI (`Planner`, read-only + Passenger) | 1 | Architecture analysis + exact file boundaries + vertical `TaskImplementationSlice`s mapped to `CriterionIds`; omit standalone `AcceptanceTest` when 1 slice covers all criteria. |
+| **`Planning`** | AI (`Planner`, read-only) | 1 | Architecture analysis + exact file boundaries + vertical `TaskImplementationSlice`s mapped to `CriterionIds`; omit standalone `AcceptanceTest` when 1 slice covers all criteria. |
 | **`AcceptanceTest`** *(conditional)* | AI (`Developer`, `WriteWorktreeTests`) + Harness | 0–1 | Only for multi-slice tasks needing cross-slice acceptance proof; Harness verifies build succeeds and behavioral assertions fail (Red) → checkpoint commit. |
 | **Slice `Test` (Red)** | AI (`Developer`, `WriteWorktreeTests`) + Harness | 1 / slice | Write failing slice tests → Harness runs Targeted verification and parses `.trx` to prove behavioral Red + Frame check (no prod edits) → Red checkpoint commit. |
 | **Slice `Implementation` (Green)** | AI (`Developer`, `WriteWorktreeCode`, same slice session) + Harness | 1 / slice | Reuse the slice's `Test` session to write clean passing code → Harness runs Targeted + regression tests (`executed > 0, failed == 0`) + Frame check → Green checkpoint commit. |
@@ -63,7 +63,7 @@ Mixed tasks (e.g., code feature + accompanying documentation) run under `CodeTdd
 | --- | --- | --- | --- |
 | **Pre-flight** | Harness | 0 | Allocate/reuse detached read-only worktree at `TargetRevision` (no candidate branch). |
 | **`Validation`** | Harness → AI if needed | 0–1 | Confirm investigation scope, question, and deliverable format. |
-| **`Planning` + `Implementation`** | AI (`Developer`, read-only + Passenger) | 1 (or `1 + N` for multi-subsystem) | Small/medium investigations coalesce planning and evidence gathering into 1 turn; large audits split into read-only slices. Produces structured report with cited files/symbols/line ranges. |
+| **`Planning` + `Implementation`** | AI (`Developer`, read-only) | 1 (or `1 + N` for multi-subsystem) | Small/medium investigations coalesce planning and evidence gathering into 1 turn; large audits split into read-only slices. Produces structured report with cited files/symbols/line ranges. |
 | **`Verification`** | Harness | 0 | Verify `WorktreeTree.new == WorktreeTree.old`, cited local paths/symbols exist at `TargetRevision`, schema valid, secrets sanitized. |
 | **`Review`** *(off by default)* | AI (`Reviewer`, read-only) | 0–1 | Enabled only for high-risk architectural audits. |
 | **`Delivery`** | Harness | 0 | Persist report to Task result & Task Chat; route proposed follow-up Issues to Chat approval; clean up read-only worktree and mark `Done`. |
@@ -105,16 +105,16 @@ Every AI prompt is assembled in a fixed, cache-friendly prefix order:
 3. `[Immutable TaskDefinition]`
 4. `[Dynamic Stage Payload: Current Slice / Compact Handoff / Extracted Failure Digest]`
 
-| Stage | Required Inputs (Must Not Omit) | Explicitly Excluded (Must Not Inject) | On-Demand Tools (Layer 2 / Passenger) | Deterministic Completeness Guard |
+| Stage | Required Inputs (Must Not Omit) | Explicitly Excluded (Must Not Inject) | On-Demand Tools (Layer 2) | Deterministic Completeness Guard |
 | --- | --- | --- | --- | --- |
-| **`Validation`** | `TaskDefinition`, target branch & revision, deterministic Layer-1 evaluation summary | Worktree diffs, other Tasks' logs, raw repo files | Read-only repo/Passenger (optional) | Rejects if `TaskDefinition` is null or archived |
-| **`Planning`** | `TaskDefinition`, Layer-0 Context Map (`Planner` hint), default inferred profile; if Re-Plan: prior Review blocking findings + `git diff --stat` | Raw Stage 3/4 transcripts, full file contents of unrelated modules, raw build logs | Read-only repo + Passenger (`outline`, `find_symbol`) | Rejects if `Title`/`Objective` or `ContextMap` is empty |
-| **`Documentation Implementation`** | `TaskDefinition`, Layer-0 Context Map (`Developer` hint), current `Slice` (`Title`, `Objective`, `TargetFiles`), compact passed-slice handoff, optional `FailureDigest` / `wip.patch` summary | Other pending slices' prompts, raw conversation logs, unrelated code files | Read/write docs in worktree; read-only code/Passenger to verify facts | Rejects if `Slice`, `TargetFiles`, or `ContextMap` is missing |
-| **`Code Test (Red)`** | `TaskDefinition`, current `Slice` + bound `CriterionIds`, Layer-0 Context Map (`TestEngineer` hint), `TargetFiles`, compact passed-slice handoff | Unrelated slices, raw build logs from other tasks | `WriteWorktreeTests` + Passenger + Targeted verify | Rejects if `CriterionIds` is empty |
-| **`Code Implementation (Green)`** | Same slice `Test` session (or Red test paths + `FailureDigest` if fresh), `Scope` / `Constraints`, `TargetFiles` | Raw passing test logs, unrelated slices | `WriteWorktreeCode` + Passenger + Targeted verify | Rejects if Red proof is missing |
-| **`Refactoring`** | `Green` diff stat, analyzer/review targets, `Constraints` | Full conversation history | `WriteWorktreeCode` + Passenger | Rejects if Green proof is missing |
-| **`Investigation`** | `TaskDefinition`, Layer-0 Context Map, research question & output schema | Write tools, unrelated Tasks | Read-only repo + Passenger | Rejects if `Objective` or `ContextMap` is empty |
-| **`Review`** | `TaskDefinition`, `git diff base..candidate` (plus diff stat), `VerifiedCandidateEvidence`, Layer-0 Context Map (`Reviewer` hint) | Development trial-and-error chat logs, write tools | Read-only repo + Passenger | Rejects if candidate SHA or `VerifiedCandidateEvidence` is missing |
+| **`Validation`** | `TaskDefinition`, target branch & revision, deterministic Layer-1 evaluation summary | Worktree diffs, other Tasks' logs, raw repo files | Read-only repo (optional) | Rejects if `TaskDefinition` is null or archived |
+| **`Planning`** | `TaskDefinition`, Layer-0 Context Map (`Planner` hint), default inferred profile; if Re-Plan: prior Review blocking findings + `git diff --stat` | Raw Stage 3/4 transcripts, full file contents of unrelated modules, raw build logs | Read-only repo with symbol navigation when available | Rejects if `Title`/`Objective` or `ContextMap` is empty |
+| **`Documentation Implementation`** | `TaskDefinition`, Layer-0 Context Map (`Developer` hint), current `Slice` (`Title`, `Objective`, `TargetFiles`), compact passed-slice handoff, optional `FailureDigest` / `wip.patch` summary | Other pending slices' prompts, raw conversation logs, unrelated code files | Read/write docs in worktree; read-only code to verify facts | Rejects if `Slice`, `TargetFiles`, or `ContextMap` is missing |
+| **`Code Test (Red)`** | `TaskDefinition`, current `Slice` + bound `CriterionIds`, Layer-0 Context Map (`TestEngineer` hint), `TargetFiles`, compact passed-slice handoff | Unrelated slices, raw build logs from other tasks | `WriteWorktreeTests` + Targeted verify | Rejects if `CriterionIds` is empty |
+| **`Code Implementation (Green)`** | Same slice `Test` session (or Red test paths + `FailureDigest` if fresh), `Scope` / `Constraints`, `TargetFiles` | Raw passing test logs, unrelated slices | `WriteWorktreeCode` + Targeted verify | Rejects if Red proof is missing |
+| **`Refactoring`** | `Green` diff stat, analyzer/review targets, `Constraints` | Full conversation history | `WriteWorktreeCode` | Rejects if Green proof is missing |
+| **`Investigation`** | `TaskDefinition`, Layer-0 Context Map, research question & output schema | Write tools, unrelated Tasks | Read-only repo | Rejects if `Objective` or `ContextMap` is empty |
+| **`Review`** | `TaskDefinition`, `git diff base..candidate` (plus diff stat), `VerifiedCandidateEvidence`, Layer-0 Context Map (`Reviewer` hint) | Development trial-and-error chat logs, write tools | Read-only repo | Rejects if candidate SHA or `VerifiedCandidateEvidence` is missing |
 
 ## 7. Pause, Resume, Retry, Cancel, Restart Recovery & Engineering Optimizations
 

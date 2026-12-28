@@ -7,7 +7,6 @@
 
 using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Runtimes;
 using DevAgents.Infrastructure.Agents;
 
@@ -18,7 +17,7 @@ namespace DevAgents.Evals;
 internal sealed class CodexLiveSmokeTests
 {
     [Test]
-    public async Task LiveAuthenticatedReadOnlyCodexAndPassengerTurnAsync()
+    public async Task LiveAuthenticatedReadOnlyCodexTurnAsync()
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("DEVAGENTS_RUN_LIVE_CODEX"), "1", StringComparison.Ordinal))
         {
@@ -37,7 +36,7 @@ internal sealed class CodexLiveSmokeTests
             var store = new RuntimePreferenceStore(new RuntimePreferenceStoreOptions(Path.Combine(tempRoot, "runtime.json")));
             store.Write(new RuntimePreference(RuntimeKind.Codex, AllowCreditsOverage: allowCredits));
 
-            var codex = new CodexAgentRuntime(new CodexRuntimeOptions(null), TimeProvider.System, new LocalPassengerLocator());
+            var codex = new CodexAgentRuntime(new CodexRuntimeOptions(null), TimeProvider.System);
             using var runtimeService = new RuntimeService(
                 [codex,],
                 store,
@@ -47,14 +46,13 @@ internal sealed class CodexLiveSmokeTests
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             var state = await runtimeService.RefreshAsync(timeout.Token).ConfigureAwait(false);
             await Assert.That(state.Snapshot.Connection).IsEqualTo(RuntimeConnection.Connected);
-            await Assert.That(state.Snapshot.PassengerAvailable).IsTrue();
             await Assert.That(state.Snapshot.Models.Count).IsGreaterThan(0);
 
             var repoRoot = FindRepositoryRoot();
             var workflow = new AgentWorkflow([codex,], runtimeService, NullLogger<AgentWorkflow>.Instance);
             var result = await workflow.AnalyzeAsync(
                 repoRoot,
-                "Use the Passenger workspace tool once and reply in one concise sentence with the loaded solution file name.",
+                "Inspect the repository root and return only the file name of its solution, including the extension.",
                 null,
                 timeout.Token).ConfigureAwait(false);
 
@@ -69,8 +67,7 @@ internal sealed class CodexLiveSmokeTests
             await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
             await Assert.That(result.IsPartial).IsFalse();
             await Assert.That(string.IsNullOrWhiteSpace(result.FinalResponse)).IsFalse();
-            await Assert.That(result.ToolCalls.Any(call => call.Server == "passenger" && call.Status == AgentRunStatus.Completed))
-                .IsTrue();
+            await Assert.That(result.FinalResponse).Contains("DevAgents.slnx");
         }
         finally
         {
@@ -90,43 +87,5 @@ internal sealed class CodexLiveSmokeTests
         }
 
         return current.FullName;
-    }
-
-    private sealed class LocalPassengerLocator : IEngineeringToolLocator
-    {
-        public string? FindPassenger()
-        {
-            var configured = Environment.GetEnvironmentVariable("DEVAGENTS_PASSENGER_EXECUTABLE");
-            if (!string.IsNullOrWhiteSpace(configured))
-            {
-                return File.Exists(configured) ? Path.GetFullPath(configured) : null;
-            }
-
-            if (OperatingSystem.IsWindows())
-            {
-                var directory = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "PassengerIDE");
-                return new[]
-                {
-                    Path.Combine(directory, "current", "Passenger.exe"),
-                    Path.Combine(directory, "Passenger.exe"),
-                }.FirstOrDefault(File.Exists);
-            }
-
-            if (OperatingSystem.IsMacOS())
-            {
-                const string path = "/Applications/Passenger.app/Contents/MacOS/Passenger";
-                return File.Exists(path) ? path : null;
-            }
-
-            var localPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".local",
-                "bin",
-                "passenger-ide");
-            return new[] { localPath, "/usr/local/bin/passenger-ide", "/usr/bin/passenger-ide", }
-                .FirstOrDefault(File.Exists);
-        }
     }
 }

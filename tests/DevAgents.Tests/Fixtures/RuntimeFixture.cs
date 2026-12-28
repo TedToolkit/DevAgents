@@ -79,11 +79,11 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
     public HashSet<string> ExternallyArchivedSessions { get; } = [];
 
     public AgentRunResult Result { get; set; } = new(RuntimeKind.Codex, "model-a", "high", "session", "turn",
-        AgentRunStatus.Completed, false, "response", [new AgentToolCall("passenger", "workspace", AgentRunStatus.Completed),], null);
+        AgentRunStatus.Completed, false, "response", [new AgentToolCall("fixture", "workspace", AgentRunStatus.Completed),], null);
 
     public static RuntimeSnapshot Available()
     {
-        return new(RuntimeKind.Codex, RuntimeConnection.Connected, true, "account-a", "test", ObservationState.Current, ObservedAt,
+        return new(RuntimeKind.Codex, RuntimeConnection.Connected, "account-a", "test", ObservationState.Current, ObservedAt,
             [new RuntimeModel("model-a", "Model A", ["low", "high",], "low", true),],
             new RuntimeUsage(ObservationState.Current, ObservedAt,
                 [new UsageWindow("codex", "Five hours", 25, 300, ObservedAt.AddHours(5)),],

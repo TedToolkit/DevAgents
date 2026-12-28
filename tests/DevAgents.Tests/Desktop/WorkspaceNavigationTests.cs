@@ -22,7 +22,6 @@ using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -522,9 +521,8 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var tools = new EngineeringToolsService(new StubPassenger());
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
-                runtime, tools, fixture.Service, appearance);
+                runtime, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -661,14 +659,6 @@ internal sealed class WorkspaceNavigationTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
-    }
-
     [Test]
     public async Task NavigationSearchFiltersTreeAndPreservesSelectionAsync()
     {
@@ -687,9 +677,8 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var tools = new EngineeringToolsService(new StubPassenger());
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
-                runtime, tools, fixture.Service, appearance);
+                runtime, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -957,7 +946,7 @@ internal sealed class WorkspaceNavigationTests
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+                fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -1253,9 +1242,8 @@ internal sealed class WorkspaceNavigationTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var tools = new EngineeringToolsService(new StubPassenger());
             var model = new WorkspaceViewModel(new DesktopChatFixture(),
-                runtime, tools, fixture.Service, appearance);
+                runtime, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();

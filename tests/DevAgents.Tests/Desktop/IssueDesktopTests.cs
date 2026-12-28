@@ -21,7 +21,6 @@ using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Application.Projects;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Controls;
@@ -326,7 +325,7 @@ internal sealed class IssueDesktopTests
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(chat, runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks, managedIssues: issues);
+                fixture.Service, appearance, tasks, managedIssues: issues);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -706,7 +705,7 @@ internal sealed class IssueDesktopTests
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
             var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance, tasks, issues, resolver);
+                fixture.Service, appearance, tasks, issues, resolver);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -870,14 +869,6 @@ internal sealed class IssueDesktopTests
         public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
-        }
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 }

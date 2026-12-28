@@ -12,7 +12,6 @@ using DevAgents.Application.Appearance;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Desktop;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -48,7 +47,6 @@ internal sealed class DesktopTrayAndLifecycleTests
                 var model = new WorkspaceViewModel(
                     new DesktopChatFixture(),
                     runtime,
-                    new EngineeringToolsService(new StubPassenger()),
                     workspace.Service,
                     appearance,
                     desktopPreferences: desktopPref);
@@ -111,7 +109,6 @@ internal sealed class DesktopTrayAndLifecycleTests
                 var model = new WorkspaceViewModel(
                     new DesktopChatFixture(),
                     runtime,
-                    new EngineeringToolsService(new StubPassenger()),
                     workspace.Service,
                     appearance);
 
@@ -247,14 +244,6 @@ internal sealed class DesktopTrayAndLifecycleTests
 
         public void Dispose()
         {
-        }
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 }
