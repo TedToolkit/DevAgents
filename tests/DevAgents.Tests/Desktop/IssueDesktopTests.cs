@@ -573,10 +573,10 @@ internal sealed class IssueDesktopTests
                 await Assert.That(commentItem.Quote).Contains("Requirement");
                 await Assert.That(commentItem.SourceRevision).IsEqualTo(model.Browser.IssueDetailSource.Revision);
                 await Assert.That(commentItem.TextOffset).IsEqualTo(0);
-                var field = annotationPane.GetVisualDescendants().OfType<AnnotationEditor>()
+                var field = annotationPane.GetVisualDescendants().OfType<MarkdownEditableField>()
                     .Single(item => item.DataContext == commentItem);
                 var commentEditor = field.FindControl<TextBox>("EditorBox")!;
-                await Assert.That(commentEditor.Classes.Contains("annotationEditor")).IsTrue();
+                await Assert.That(commentEditor.Classes.Contains("voiceEditor")).IsTrue();
                 await Assert.That(commentEditor.MinHeight).IsEqualTo(36d);
                 await Assert.That(commentEditor.AcceptsReturn).IsTrue();
                 await Assert.That(commentEditor.Bounds.Height).IsLessThan(50d);
@@ -588,7 +588,7 @@ internal sealed class IssueDesktopTests
                 await Assert.That(commentItem.Number).IsEqualTo(1);
                 var microphone = field.FindControl<Button>("DictateNoteButton")!;
                 await Assert.That(field.FindControl<Button>("FinishNoteButton")).IsNull();
-                await Assert.That(microphone.FindAncestorOfType<TextBox>()).IsSameReferenceAs(commentEditor);
+                await Assert.That(microphone.IsEffectivelyVisible).IsTrue();
                 var micPoint = microphone.TranslatePoint(new Rect(microphone.Bounds.Size).Center, window)!.Value;
                 var prompt = model.Prompt;
                 window.MouseDown(micPoint, MouseButton.Left);
@@ -603,19 +603,21 @@ internal sealed class IssueDesktopTests
                 window.MouseUp(blank, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(commentItem.IsSelected).IsFalse();
-                await Assert.That(microphone.IsEffectivelyVisible).IsTrue();
+                await Assert.That(microphone.IsEffectivelyVisible).IsFalse();
                 await Assert.That(card.Bounds.Size).IsEqualTo(selectedSize);
                 await Assert.That(removeComment.IsVisible).IsFalse();
                 model.Browser.RemoveIssueAnnotationCommentCommand.Execute(commentItem);
                 await Assert.That(model.Browser.IssueAnnotationComments.Single()).IsSameReferenceAs(commentItem);
-                var firstBadge = highlights.Children.OfType<Border>().Single(border => border.Classes.Contains("chatRegionIndex"));
+                var firstBadge = highlights.Children.OfType<Border>().Single(border => border.Classes.Contains("issueReference"));
                 var firstFrame = highlights.Children.OfType<Border>().First(border => border.Classes.Contains("issueRegion"));
                 await Assert.That(firstFrame.IsHitTestVisible).IsFalse();
-                await Assert.That(ReferenceEquals(firstBadge.BorderBrush, firstFrame.BorderBrush)).IsTrue();
+                await Assert.That(ReferenceEquals(((TextBlock)firstBadge.Child!).Foreground, firstFrame.BorderBrush)).IsTrue();
                 var inactiveBrush = firstFrame.BorderBrush;
-                await Assert.That(firstBadge.Classes.Contains("chatRegionIndex")).IsTrue();
+                await Assert.That(firstBadge.Classes.Contains("issueReference")).IsTrue();
                 await Assert.That(firstBadge.Classes.Contains("selected")).IsFalse();
-                await Assert.That(((TextBlock)firstBadge.Child!).Text).IsEqualTo("1");
+                await Assert.That(((TextBlock)firstBadge.Child!).Text).IsEqualTo("[1]");
+                await Assert.That(firstBadge.BorderThickness.Left).IsEqualTo(0d);
+                await Assert.That(firstBadge.Bounds.Height).IsLessThan(16d);
                 await Assert.That(firstBadge.Bounds.Intersects(highlights.AnnotationBounds(commentItem.Id)!.Value)).IsFalse();
                 var badgePoint = firstBadge.TranslatePoint(new Rect(firstBadge.Bounds.Size).Center, window)!.Value;
                 window.MouseDown(badgePoint, MouseButton.Left);
@@ -639,7 +641,7 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(highlights.HighlightCount).IsEqualTo(2);
-                await Assert.That(highlights.Children.Count(control => control.Classes.Contains("chatRegionIndex"))).IsEqualTo(2);
+                await Assert.That(highlights.Children.Count(control => control.Classes.Contains("issueReference"))).IsEqualTo(2);
                 var secondCard = annotationPane.GetVisualDescendants().OfType<Border>()
                     .Single(border => border.DataContext == second && border.Classes.Contains("annotationCard"));
                 second.IsEarlierRevision = true;
@@ -688,6 +690,12 @@ internal sealed class IssueDesktopTests
                 await Assert.That(second.IsSelected).IsTrue();
                 var locate = annotationPane.GetVisualDescendants().OfType<Button>()
                     .Single(item => item.Name == "LocateIssueAnnotationButton" && item.DataContext == commentItem);
+                await Assert.That(ToolTip.GetTip(locate)).IsNull();
+                var heading = locate.TranslatePoint(new Point(6, 6), window)!.Value;
+                window.MouseMove(heading);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(((ISolidColorBrush)locate.Background!).Color.A).IsEqualTo((byte)0);
+                window.MouseMove(new Point(1, 1));
                 locate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(commentItem.IsSelected).IsTrue();
                 await Assert.That(highlights.HighlightCount).IsEqualTo(2);

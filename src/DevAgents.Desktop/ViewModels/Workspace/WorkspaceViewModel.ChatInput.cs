@@ -148,20 +148,35 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    internal Task DictateAnnotationAsync(object target, Action<string> report)
+    internal async Task DictateFieldAsync(object target, Action<string> append, Action<string> report)
     {
         if (IsDictating)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         var scope = ChatScope;
         var issue = Browser.DetailIssue?.Id;
+        var workflow = ReferenceEquals(target, Browser) && Browser.IsTaskDetailOpen;
+        var task = Browser.SelectedTask is { } selected ? Browser.SelectionKey(selected) : null;
+
         bool CanEditTarget()
         {
             if (target is ChatImageAnnotation note)
             {
                 return CanTypeChatInput && ChatImages.Any(image => image.Annotations.Contains(note));
+            }
+
+            if (workflow)
+            {
+                return task is not null && Browser.IsTaskDetailOpen && Browser.CanRespondToWorkflowNeedsInput
+                    && !Browser.IsSubmittingWorkflowNeedsInput && Browser.SelectedTask is { } current
+                    && Browser.SelectionKey(current) == task;
+            }
+
+            if (target is TaskDefinitionEditor or TaskBulletEditor or TaskCriterionEditor)
+            {
+                return CanEditTaskField(target);
             }
 
             return Browser.IsIssueDetailOpen && Browser.CanEditIssueAnnotations && ChatScope == scope && Browser.DetailIssue?.Id == issue
@@ -170,34 +185,47 @@ internal sealed partial class WorkspaceViewModel
                     : ReferenceEquals(target, Browser) && Browser.HasGeneralIssueAnnotation);
         }
 
-        void Append(string text)
+        if (!CanEditTarget())
         {
-            // Recognition may finish after navigation, deletion or a change of selection.
-            if (!CanEditTarget())
-            {
-                return;
-            }
-
-            switch (target)
-            {
-                case ChatImageAnnotation note:
-                    note.Text = AppendSpeech(note.Text, text);
-                    break;
-
-                case IssueAnnotationCommentViewModel comment:
-                    comment.Markdown = AppendSpeech(comment.Markdown, text);
-                    break;
-
-                default:
-                    Browser.IssueAnnotationDraft = AppendSpeech(Browser.IssueAnnotationDraft, text);
-                    break;
-            }
+            return;
         }
 
-        return CanEditTarget() ? RecordSpeechAsync(Append, report) : Task.CompletedTask;
+        Browser.IsDictatingWorkflowInput = workflow;
+        try
+        {
+            await RecordSpeechAsync(text =>
+            {
+                // Speech recognition may complete after navigation, removal or a permission change.
+                if (!CanEditTarget())
+                {
+                    return;
+                }
+
+                append(text);
+            }, report).ConfigureAwait(true);
+        }
+        finally
+        {
+            Browser.IsDictatingWorkflowInput = false;
+        }
     }
 
-    private static string AppendSpeech(string original, string text)
+    private bool CanEditTaskField(object target)
+    {
+        if (!Browser.IsTaskDetailOpen || !Browser.CanEditTaskDefinition || Browser.DefinitionEditor is not { } editor)
+        {
+            return false;
+        }
+
+        return target switch
+        {
+            TaskBulletEditor bullet => editor.Scope.Contains(bullet) || editor.Constraints.Contains(bullet),
+            TaskCriterionEditor criterion => editor.Criteria.Contains(criterion),
+            _ => ReferenceEquals(target, editor),
+        };
+    }
+
+    internal static string AppendSpeech(string original, string text)
     {
         var separator = original.Length == 0 || char.IsWhiteSpace(original[^1]) ? "" : " ";
         return original + separator + text.Trim();

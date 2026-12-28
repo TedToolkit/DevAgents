@@ -911,7 +911,7 @@
                 <ColumnDefinition Width="0" />
             </Grid.ColumnDefinitions>
             <Grid x:Name="IssueDocumentPane" ColumnDefinitions="Auto,*">
-                <Border Width="32" IsVisible="{Binding HasIssueAnnotationItems}" />
+                <Border Width="23" IsVisible="{Binding HasIssueAnnotationItems}" />
                 <views:MarkdownDocumentView Grid.Column="1" x:Name="IssueBodyMarkdown" Markdown="{Binding IssueDetailSource.Issue.Body}"
                                             BaseUri="{Binding IssueDetailSource.Issue.Url}" IsVirtualizationEnabled="False" />
                 <views:IssueAnnotationHighlightLayer Grid.ColumnSpan="2" x:Name="IssueHighlights" ClipToBounds="True"
@@ -958,7 +958,7 @@
                                 Classes="annotationCard" Classes.selected="{Binding IsGeneralAnnotationSelected}">
                             <StackPanel Spacing="6">
                                 <Grid ColumnDefinitions="*,28" ColumnSpacing="4" MinHeight="26">
-                                    <Button Classes="breadcrumb" Click="SelectGeneralAnnotation" HorizontalAlignment="Stretch"
+                                    <Button Classes="breadcrumb annotationTitle" Click="SelectGeneralAnnotation" HorizontalAlignment="Stretch"
                                             HorizontalContentAlignment="Left">
                                         <TextBlock Text="{DynamicResource Loc.Issues.GeneralAnnotation}" Classes="muted" TextWrapping="Wrap" />
                                     </Button>
@@ -968,8 +968,8 @@
                                         <icons:MaterialIcon />
                                     </Button>
                                 </Grid>
-                                <views:AnnotationEditor x:Name="IssueAnnotationEditor" GotFocus="AnnotationEditorFocused"
-                                                        Text="{Binding IssueAnnotationDraft}" IsSelected="{Binding IsGeneralAnnotationSelected}"
+                                <controls:MarkdownEditableField UsePreview="False" x:Name="IssueAnnotationEditor" GotFocus="AnnotationEditorFocused"
+                                                        Text="{Binding IssueAnnotationDraft}" ShowMicrophone="{Binding IsGeneralAnnotationSelected}"
                                                         IsEnabled="{Binding CanEditIssueAnnotations}"
                                                         PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}" />
                             </StackPanel>
@@ -981,16 +981,17 @@
                                             Classes.selected="{Binding IsSelected}" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
                                             <Grid ColumnDefinitions="*,28" ColumnSpacing="4" MinHeight="26">
-                                                <Button x:Name="LocateIssueAnnotationButton" Classes="breadcrumb" Click="LocateIssueAnnotation"
+                                                <Button x:Name="LocateIssueAnnotationButton" Classes="breadcrumb annotationTitle" Click="LocateIssueAnnotation"
                                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Top"
-                                                        ToolTip.Tip="{DynamicResource Loc.Issues.LocateAnnotation}">
+                                                        AutomationProperties.Name="{DynamicResource Loc.Issues.LocateAnnotation}">
                                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                                         <Border Classes="chatRegionIndex" Classes.selected="{Binding IsSelected}"
                                                                 MinWidth="24" Height="22" Padding="4,0" VerticalAlignment="Top">
                                                             <TextBlock Text="{Binding Number}" />
                                                         </Border>
                                                         <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Quote}" VerticalAlignment="Center"
-                                                                   TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
+                                                                   TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"
+                                                                   services:TrimmedTextTooltip.AutoText="False" />
                                                     </Grid>
                                                 </Button>
                                                 <Button Grid.Column="1" x:Name="RemoveIssueAnnotationButton" Classes="breadcrumb annotationRemove"
@@ -1005,8 +1006,8 @@
                                                        IsVisible="{Binding IsEarlierRevision}" />
                                             <TextBlock Text="{Binding LocationDiagnostic}" Classes="muted" TextWrapping="Wrap"
                                                        IsVisible="{Binding LocationDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                            <views:AnnotationEditor x:Name="IssueAnnotationCommentEditor" GotFocus="AnnotationEditorFocused"
-                                                                    Text="{Binding Markdown}" IsSelected="{Binding IsSelected}"
+                                            <controls:MarkdownEditableField UsePreview="False" x:Name="IssueAnnotationCommentEditor" GotFocus="AnnotationEditorFocused"
+                                                                    Text="{Binding Markdown}" ShowMicrophone="{Binding IsSelected}"
                                                                     PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}"
                                                                     IsEnabled="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditIssueAnnotations}" />
                                         </StackPanel>

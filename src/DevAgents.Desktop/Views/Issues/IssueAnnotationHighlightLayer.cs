@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
 using System.Text;
 
 using Avalonia;
@@ -164,20 +165,34 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
 
     private Rect PlaceBadge(in Rect anchor, int number, TextMap map, List<Badge> badges)
     {
-        var width = AnnotationBadge.Width(number);
-        const double HEIGHT = AnnotationBadge.HEIGHT;
-        var left = Math.Clamp(anchor.Left, 0, Math.Max(0, Bounds.Width - width));
-        var above = new Rect(left, anchor.Top - HEIGHT, width, HEIGHT);
-        if (above.Top >= 0 && !badges.Any(badge => badge.Bounds.Intersects(above))
-            && !map.Blocks.Any(block => block.Overlaps(above.Deflate(1), this)))
+        const double HEIGHT = 13;
+        var width = 10 + (number.ToString(CultureInfo.CurrentCulture).Length * 6);
+        var maxLeft = Math.Max(0, Bounds.Width - width);
+
+        // Prefer a superscript after the quote, then try the space above either end.
+        var right = Math.Min(anchor.Right + 1, maxLeft);
+        var above = anchor.Top - HEIGHT;
+        var candidates = new Rect[]
         {
-            return above;
+            new(right, above + 4, width, HEIGHT),
+            new(Math.Min(anchor.Right - width, maxLeft), above, width, HEIGHT),
+            new(Math.Min(anchor.Left, maxLeft), above, width, HEIGHT),
+            new(right, anchor.Top, width, HEIGHT),
+        };
+        foreach (var reference in candidates)
+        {
+            if (reference.Top >= 0 && reference.Left >= 0 && !reference.Intersects(anchor)
+                && !badges.Any(badge => badge.Bounds.Intersects(reference))
+                && !map.Blocks.Any(block => block.Overlaps(reference.Deflate(0.5), this)))
+            {
+                return reference;
+            }
         }
 
-        // A wrapped paragraph often has no room above the line. Keep the text readable in that case.
+        // Dense lines fall back to the margin so the reference never masks the quoted words.
         var maxTop = Math.Max(0, Bounds.Height - HEIGHT);
         var y = Math.Clamp(anchor.Top, 0, maxTop);
-        var margin = new Rect(0, y, Math.Min(30, width), HEIGHT);
+        var margin = new Rect(0, y, Math.Min(22, width), HEIGHT);
         for (var offset = 0d; offset <= Bounds.Height; offset += HEIGHT + 2)
         {
             foreach (var top in new[] { y + offset, y - offset, })
@@ -221,11 +236,17 @@ internal sealed class IssueAnnotationHighlightLayer : Canvas
 
         foreach (var placement in badges)
         {
-            var badge = AnnotationBadge.Create(placement.Annotation, placement.Number);
+            var badge = new Border()
+            {
+                DataContext = placement.Annotation,
+                Width = placement.Bounds.Width,
+                Height = placement.Bounds.Height,
+                ZIndex = 2,
+                Child = new TextBlock() { Text = $"[{placement.Number}]", IsHitTestVisible = false, },
+            };
+            badge.Classes.Add("issueReference");
             SetLeft(badge, placement.Bounds.Left);
             SetTop(badge, placement.Bounds.Top);
-            badge.Width = placement.Bounds.Width;
-            badge.ZIndex = 2;
             Children.Add(badge);
         }
 

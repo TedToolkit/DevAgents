@@ -18,6 +18,7 @@ using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -205,11 +206,11 @@ internal sealed class ChatImageAnnotationTests
 
     private static async Task VerifyEditorLayoutAsync(MainWindow window, TextBox editor, ChatImageAnnotation note)
     {
-        var field = editor.FindAncestorOfType<AnnotationEditor>()!;
+        var field = editor.FindAncestorOfType<MarkdownEditableField>()!;
         var card = editor.GetVisualAncestors().OfType<Border>().First(border => border.Classes.Contains("annotationCard"));
         var mic = field.FindControl<Button>("DictateNoteButton")!;
         await Assert.That(field.FindControl<Button>("FinishNoteButton")).IsNull();
-        await Assert.That(mic.FindAncestorOfType<TextBox>()).IsSameReferenceAs(editor);
+        await Assert.That(mic.IsEffectivelyVisible).IsTrue();
         editor.Text = "Short";
         Dispatcher.UIThread.RunJobs();
         var oneLine = editor.Bounds.Height;
@@ -223,6 +224,10 @@ internal sealed class ChatImageAnnotationTests
         var selected = card.Bounds.Size;
         Press(window, PhysicalKey.Escape);
         await Assert.That(note.IsSelected).IsFalse();
+        await Assert.That(mic.IsEffectivelyVisible).IsFalse();
+        await Assert.That(card.Bounds.Size).IsEqualTo(selected);
+        editor.Focus();
+        Dispatcher.UIThread.RunJobs();
         await Assert.That(mic.IsEffectivelyVisible).IsTrue();
         await Assert.That(card.Bounds.Size).IsEqualTo(selected);
         var center = mic.TranslatePoint(new Rect(mic.Bounds.Size).Center, window)!.Value;

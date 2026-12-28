@@ -254,6 +254,20 @@
         <Style Selector="Border.chatHandle:pointerover > Border">
             <Setter Property="Background" Value="{DynamicResource TextSelectionBrush}" />
         </Style>
+        <Style Selector="Border.issueReference">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.issueReference TextBlock">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.issueReference.selected TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+        </Style>
         <Style Selector="Border.chatRegionIndex">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
@@ -275,7 +289,7 @@
         <Style Selector="Border.chatRegionIndex.selected TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextSelectionForegroundBrush}" />
         </Style>
-        <Style Selector="TextBox.annotationEditor /template/ TextBlock#PART_Watermark">
+        <Style Selector="TextBox.voiceEditor /template/ TextBlock#PART_Watermark">
             <Setter Property="MaxLines" Value="1" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
@@ -300,6 +314,9 @@
         </Style>
         <Style Selector="Button.breadcrumb:pointerover, Button.issueMetadata:pointerover, Button.queryChip:pointerover">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Border.annotationCard Button.breadcrumb.annotationTitle:pointerover">
+            <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="Button.issueMetadata:pointerover">
             <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />

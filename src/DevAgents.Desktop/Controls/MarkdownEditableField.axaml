@@ -1,33 +1,64 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Controls.MarkdownEditableField"
              x:Name="Field">
-    <Panel>
-        <Border x:Name="PreviewSurface"
-                Classes="inputSurface"
-                Classes.readonly="{Binding #Field.IsReadOnly}"
-                IsVisible="{Binding !#Field.IsEditing}"
-                MinHeight="{Binding #Field.FieldMinHeight}"
-                PointerPressed="PreviewPointerPressed">
-            <Panel>
-                <views:MarkdownDocumentView Markdown="{Binding #Field.Text}"
-                                            IsVisible="{Binding #Field.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <TextBlock Text="{Binding #Field.PlaceholderText}"
-                           Classes="muted"
-                           TextWrapping="Wrap"
-                           VerticalAlignment="Center"
-                           IsVisible="{Binding #Field.Text, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+    <StackPanel Spacing="4">
+        <Panel>
+            <Border x:Name="PreviewSurface" Classes="inputSurface" Classes.readonly="{Binding #Field.IsReadOnly}"
+                    MinHeight="{Binding #Field.FieldMinHeight}" Padding="9,7,41,7" PointerPressed="PreviewPointerPressed">
+                <Border.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding ElementName="Field" Path="UsePreview" />
+                        <Binding ElementName="Field" Path="!IsEditing" />
+                    </MultiBinding>
+                </Border.IsVisible>
+                <Panel>
+                    <views:MarkdownDocumentView Markdown="{Binding #Field.Text}"
+                                                IsVisible="{Binding #Field.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{Binding #Field.PlaceholderText}" Classes="muted" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               IsVisible="{Binding #Field.Text, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                </Panel>
+            </Border>
+            <TextBox x:Name="EditorBox" Classes="voiceEditor" Text="{Binding #Field.Text, Mode=TwoWay}"
+                     IsVisible="{Binding !#PreviewSurface.IsVisible}" IsReadOnly="{Binding #Field.IsReadOnly}"
+                     PlaceholderText="{Binding #Field.PlaceholderText}" AcceptsReturn="{Binding #Field.AcceptsReturn}"
+                     MinHeight="{Binding #Field.FieldMinHeight}" MaxHeight="{Binding #Field.EditorMaxHeight}"
+                     TextWrapping="Wrap" Padding="9,7,4,7" VerticalContentAlignment="Top"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     LostFocus="EditorLostFocus" KeyDown="EditorKeyDown">
+                <TextBox.InnerRightContent>
+                    <Border Width="37" IsHitTestVisible="False" />
+                </TextBox.InnerRightContent>
+            </TextBox>
+            <Panel HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{Binding !#Field.IsReadOnly}">
+                <Grid Width="34" Height="30" Margin="0,2,3,2" VerticalAlignment="Bottom" IsVisible="{Binding #Field.ShowMicrophone}">
+                    <Button x:Name="DictateNoteButton" Classes="breadcrumb" Focusable="False" Padding="0" Click="Dictate"
+                            VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
+                            IsEnabled="{Binding !$parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).IsDictating}"
+                            IsVisible="{Binding !#StopNoteButton.IsVisible}"
+                            ToolTip.Tip="{DynamicResource Loc.Chat.StartDictation}"
+                            AutomationProperties.Name="{DynamicResource Loc.Chat.StartDictation}">
+                        <icons:MaterialIcon Kind="Microphone" Width="18" Height="18" />
+                    </Button>
+                    <Button x:Name="StopNoteButton" Classes="breadcrumb" Focusable="False" Padding="0" IsVisible="False"
+                            VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
+                            Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).StopDictationCommand}"
+                            ToolTip.Tip="{DynamicResource Loc.Chat.StopDictation}"
+                            AutomationProperties.Name="{DynamicResource Loc.Chat.StopDictation}">
+                        <StackPanel>
+                            <icons:MaterialIcon Kind="Stop" Width="15" Height="15" Foreground="{DynamicResource TextDangerBrush}" />
+                            <TextBlock Text="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).DictationTime}"
+                                       FontSize="10" Foreground="{DynamicResource TextDangerBrush}" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
             </Panel>
-        </Border>
-        <TextBox x:Name="EditorBox"
-                 IsVisible="{Binding #Field.IsEditing}"
-                 Text="{Binding #Field.Text, Mode=TwoWay}"
-                 PlaceholderText="{Binding #Field.PlaceholderText}"
-                 AcceptsReturn="{Binding #Field.AcceptsReturn}"
-                 TextWrapping="Wrap"
-                 MinHeight="{Binding #Field.FieldMinHeight}"
-                 LostFocus="EditorLostFocus"
-                 KeyDown="EditorKeyDown" />
-    </Panel>
+        </Panel>
+        <TextBlock x:Name="NoteDiagnostic" Foreground="{DynamicResource TextDangerBrush}" TextWrapping="Wrap"
+                   IsVisible="{Binding #NoteDiagnostic.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
 </UserControl>

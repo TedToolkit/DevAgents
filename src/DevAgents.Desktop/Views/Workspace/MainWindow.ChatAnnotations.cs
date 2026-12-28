@@ -15,6 +15,7 @@ using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 
 namespace DevAgents.Desktop.Views;
@@ -212,7 +213,7 @@ internal sealed partial class MainWindow
 
     private void ChatRegionTapped(object? sender, TappedEventArgs args)
     {
-        if (sender is not Border { DataContext: ChatImageAnnotation note, } card || !AnnotationEditor.IsCardTap(args.Source, card))
+        if (sender is not Border { DataContext: ChatImageAnnotation note, } card || !AnnotationInteraction.IsCardTap(args.Source, card))
         {
             return;
         }
@@ -319,7 +320,7 @@ internal sealed partial class MainWindow
                 return;
             }
 
-            var editor = ChatNoteChoices.GetVisualDescendants().OfType<AnnotationEditor>()
+            var editor = ChatNoteChoices.GetVisualDescendants().OfType<MarkdownEditableField>()
                 .FirstOrDefault(box => ReferenceEquals(box.DataContext, note));
             editor?.FocusEditor();
             editor?.GetVisualAncestors().OfType<Border>().FirstOrDefault(border => border.Classes.Contains("chatNote"))?.BringIntoView();
@@ -347,7 +348,7 @@ internal sealed partial class MainWindow
 
     private void ChatNoteFocused(object? sender, RoutedEventArgs args)
     {
-        if (sender is not AnnotationEditor { DataContext: ChatImageAnnotation { IsSelected: false, } note, })
+        if (sender is not MarkdownEditableField { DataContext: ChatImageAnnotation { IsSelected: false, } note, })
         {
             return;
         }
@@ -417,7 +418,7 @@ internal sealed partial class MainWindow
 
     private void ChatBackgroundTapped(object? sender, TappedEventArgs args)
     {
-        if (_selectedChatNote is null || !AnnotationEditor.IsBackground(args.Source, ChatImageSurface))
+        if (_selectedChatNote is null || !AnnotationInteraction.IsBackground(args.Source, ChatImageSurface))
         {
             return;
         }

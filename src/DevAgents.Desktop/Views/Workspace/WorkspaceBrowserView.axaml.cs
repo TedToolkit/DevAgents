@@ -289,7 +289,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private void AnnotationPaneTapped(object? sender, TappedEventArgs args)
     {
-        if (!AnnotationEditor.IsBackground(args.Source))
+        if (!AnnotationInteraction.IsBackground(args.Source))
         {
             return;
         }
@@ -299,7 +299,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private void AnnotationCardTapped(object? sender, TappedEventArgs args)
     {
-        if (sender is not Border card || !AnnotationEditor.IsCardTap(args.Source, card))
+        if (sender is not Border card || !AnnotationInteraction.IsCardTap(args.Source, card))
         {
             return;
         }
@@ -319,7 +319,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private void AnnotationEditorFocused(object? sender, RoutedEventArgs args)
     {
-        if (sender is AnnotationEditor { DataContext: IssueAnnotationCommentViewModel item, })
+        if (sender is MarkdownEditableField { DataContext: IssueAnnotationCommentViewModel item, })
         {
             if (!item.IsSelected)
             {
@@ -382,7 +382,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
                 return;
             }
 
-            var editor = IssueAnnotationsPane.GetVisualDescendants().OfType<AnnotationEditor>()
+            var editor = IssueAnnotationsPane.GetVisualDescendants().OfType<MarkdownEditableField>()
                 .FirstOrDefault(control => control.DataContext == item);
             editor?.FocusEditor();
             editor?.GetVisualAncestors().OfType<Border>()

@@ -5,13 +5,17 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -345,6 +349,80 @@ internal sealed class WorkspaceDesktopTests
                 await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.ClarifyPreparation);
                 await Assert.That(chat.SentContext?.PreparationId).IsEqualTo(preparation.Id);
                 await Assert.That(chat.SentContext?.TaskId).IsNull();
+            }
+            finally
+            {
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TaskDictationEditsOnlyTheActiveFieldAndLeavesWorkflowRepliesUnsentAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var task = new PreparedTask(1,
+            [new(1, "Development", "Draft", "Objective", "Context", ["Scope",], ["Constraint",],
+                [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "main", "commit", [], [], "Delivery", IsManual: true),],
+            Delivery: new("branch", "", default, DeliveryPhase: TaskDeliveryPhases.MERGE_BLOCKED));
+        var tasks = new DesktopTasks(new([new(task, PreparedTaskStatus.Backlog, null),], [], [], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance,
+                tasks, dictation: new ChatImageAnnotationTests.NoteSpeech());
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                var browser = model.Browser;
+                await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+                await browser.RefreshTaskDataAsync().ConfigureAwait(true);
+                browser.OpenTaskDetail(browser.ProjectTasks.Single());
+                Dispatcher.UIThread.RunJobs();
+                var detail = window.GetVisualDescendants().OfType<TaskDetailView>().Single(view => view.IsEffectivelyVisible);
+                var tabs = detail.FindControl<TabControl>("TaskDetailTabs")!;
+                var prompt = model.Prompt;
+
+                void Speak(int tab, string value)
+                {
+                    tabs.SelectedIndex = tab;
+                    Dispatcher.UIThread.RunJobs();
+                    var field = detail.GetVisualDescendants().OfType<MarkdownEditableField>()
+                        .Single(control => control.IsEffectivelyVisible && control.Text == value);
+                    var mic = field.FindControl<Button>("DictateNoteButton")!;
+                    mic.BringIntoView();
+                    Dispatcher.UIThread.RunJobs();
+                    var center = mic.TranslatePoint(new Rect(mic.Bounds.Size).Center, window)!.Value;
+                    window.MouseDown(center, MouseButton.Left);
+                    window.MouseUp(center, MouseButton.Left);
+                    window.MouseMove(new Point(1, 1));
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                browser.WorkflowNeedsInputText = "Please";
+                Speak(4, "Please");
+                await Assert.That(browser.WorkflowNeedsInputText).IsEqualTo("Please this button");
+                await Assert.That(browser.CanSubmitWorkflowNeedsInput).IsTrue();
+                Speak(0, "Draft");
+                await Assert.That(browser.DefinitionEditor!.Title).IsEqualTo("Draft this button");
+                Speak(0, "Objective");
+                await Assert.That(browser.DefinitionEditor.Objective).IsEqualTo("Objective this button");
+                Speak(1, "Scope");
+                await Assert.That(browser.DefinitionEditor.Scope.Single().Text).IsEqualTo("Scope this button");
+                await Assert.That(browser.DefinitionEditor.Constraints.Single().Text).IsEqualTo("Constraint");
+                Speak(2, "Proof");
+                await Assert.That(browser.DefinitionEditor.Criteria.Single().Proof).IsEqualTo("Proof this button");
+                await Assert.That(browser.DefinitionEditor.Criteria.Single().Outcome).IsEqualTo("Outcome");
+                await Assert.That(model.Prompt).IsEqualTo(prompt);
             }
             finally
             {

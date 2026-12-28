@@ -1207,7 +1207,7 @@
                                             Tapped="ChatRegionTapped" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
                                             <Grid ColumnDefinitions="*,28" ColumnSpacing="4" MinHeight="26">
-                                                <Button x:Name="LocateChatNoteButton" Classes="breadcrumb" Click="LocateChatNote"
+                                                <Button x:Name="LocateChatNoteButton" Classes="breadcrumb annotationTitle" Click="LocateChatNote"
                                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                                         <Border Classes="chatRegionIndex" Classes.selected="{Binding IsSelected}"
@@ -1222,8 +1222,8 @@
                                                     <icons:MaterialIcon />
                                                 </Button>
                                             </Grid>
-                                            <views:AnnotationEditor x:Name="ChatNoteText" GotFocus="ChatNoteFocused"
-                                                                    Text="{Binding Text}" IsSelected="{Binding IsSelected}"
+                                            <controls:MarkdownEditableField UsePreview="False" x:Name="ChatNoteText" GotFocus="ChatNoteFocused"
+                                                                    Text="{Binding Text}" ShowMicrophone="{Binding IsSelected}"
                                                                     PlaceholderText="{DynamicResource Loc.Chat.RegionPlaceholder}" />
                                         </StackPanel>
                                     </Border>
