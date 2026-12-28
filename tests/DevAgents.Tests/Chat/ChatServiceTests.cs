@@ -199,6 +199,47 @@ internal sealed class ChatServiceTests
     }
 
     [Test]
+    public async Task ProjectApprovalResumesAfterPushFailureAndHandsOffOnceAsync()
+    {
+        using var fixture = new Fixture();
+        var workspace = fixture.Workspace;
+        await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
+        await workspace.Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var scope = new AggregateChatScope(workspace.Root);
+        fixture.Runtime.Result = fixture.Runtime.Result with
+        {
+            FinalResponse = """
+                {"reply":"Review the starter.","questions":[],"suggestedModeSwitch":null,
+                "project":{"account":0,"workspace":0,"owner":"owner","name":"linkcheck","isPrivate":true,
+                "brief":"CLI link checker","files":[{"path":"README.md","content":"Run the checker."}]}}
+                """,
+        };
+        var result = await fixture.Chat.SendAggregateModeAsync(scope, ChatModeId.PlanProject, "Link checker", CancellationToken.None)
+            .ConfigureAwait(false);
+        var review = result.Messages[^1];
+        await Assert.That(review.LaunchPlan?.Name).IsEqualTo("linkcheck");
+        await Assert.That(review.Text).Contains("owner/linkcheck");
+        await Assert.That(workspace.CreatedRepositories).IsEqualTo(0);
+        await Assert.That(() => fixture.Chat.ConfirmProjectAsync(scope, Guid.NewGuid(), CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(workspace.CreatedRepositories).IsEqualTo(0);
+
+        workspace.InterruptUpload = true;
+        await Assert.That(() => fixture.Chat.ConfirmProjectAsync(scope, review.Id, CancellationToken.None)).Throws<IOException>();
+        await Assert.That(workspace.CreatedRepositories).IsEqualTo(1);
+        workspace.InterruptUpload = false;
+        var reopened = fixture.CreateChat();
+        var created = await reopened.ConfirmProjectAsync(scope, review.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(workspace.CreatedRepositories).IsEqualTo(1);
+        await Assert.That(workspace.ProjectUploads).IsEqualTo(2);
+        var context = new ChatContext(workspace.Service.State.Manifest!.Projects.Single().ProjectStateId, created.Project);
+        var project = await reopened.ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(project.Messages.Single().Text).Contains("CLI link checker");
+        await Assert.That(() => reopened.ConfirmProjectAsync(scope, review.Id, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+    }
+
+    [Test]
     public async Task ProjectPlanningStartsWithoutARepositoryAndKeepsTheBriefInScopeAsync()
     {
         using var fixture = new Fixture();

@@ -445,6 +445,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             var repository = await Provider(connection.Provider)
                 .FindRepositoryAsync(connection.ApiBaseUri, projectPath, token, cancellationToken).ConfigureAwait(false);
             identity = new(connection.Provider, connection.ApiBaseUri, repository.Id);
+            if (selection?.ExpectedIdentity is { } expected && expected != identity)
+            {
+                throw new InvalidOperationException("The created repository identity changed. Check the provider.");
+            }
+
             var existing = manifest.Projects.FirstOrDefault(item => item.Identity == identity);
             if (existing is not null && !relink)
             {

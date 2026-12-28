@@ -140,6 +140,20 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             ? ProjectAvatarReader.ReadGitHubAccountAsync(account.AvatarUrl, cancellationToken) : Task.FromResult<byte[]?>(null);
     }
 
+    public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var request = new NewRepository(plan.Name) { Private = plan.IsPrivate, AutoInit = false, };
+        return ReadAsync(apiBaseUri, token, "create a repository", async client =>
+        {
+            var created = string.Equals(plan.NamespacePath, plan.Account.LastKnownLogin, StringComparison.OrdinalIgnoreCase)
+                ? await client.Repository.Create(request).ConfigureAwait(false)
+                : await client.Repository.Create(plan.NamespacePath, request).ConfigureAwait(false);
+            return Map(created);
+        }, cancellationToken, plan.FullName);
+    }
+
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
     {
         var segments = RepositoryConnection.ParseProjectPath(fullName, 2, 2);

@@ -242,6 +242,36 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.FromResult(RefreshedCredential);
     }
 
+    public int CreatedRepositories { get; private set; }
+
+    public int ProjectUploads { get; private set; }
+
+    public bool InterruptUpload { get; set; }
+
+    /// <inheritdoc/>
+    public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
+        CancellationToken cancellationToken)
+    {
+        CreatedRepositories++;
+        RemoteFullName = plan.FullName;
+        Repository = Repository with { FullName = plan.FullName, };
+        return Task.FromResult(Repository);
+    }
+
+    /// <inheritdoc/>
+    public Task InitializeProjectAsync(ProjectLaunchPlan plan, Uri remote, string token, CancellationToken cancellationToken)
+    {
+        ProjectUploads++;
+        if (InterruptUpload)
+        {
+            throw new IOException("Simulated push interruption.");
+        }
+
+        Directory.CreateDirectory(plan.Checkout);
+        EnsureCheckoutMarker(plan.Checkout);
+        return Task.CompletedTask;
+    }
+
     public async Task<RepositoryIdentity> RegisterAsync()
     {
         await Service.OpenAsync(Root, CancellationToken.None).ConfigureAwait(false);

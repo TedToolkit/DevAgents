@@ -57,6 +57,33 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         return ProjectAvatarReader.ReadGitLabAccountAsync(apiBaseUri, account.AvatarUrl, token, cancellationToken);
     }
 
+    public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return ReadAsync(apiBaseUri, token, "create a project", async client =>
+        {
+            var request = new ProjectCreate()
+            {
+                Name = plan.Name,
+                Path = plan.Name,
+                VisibilityLevel = plan.IsPrivate ? VisibilityLevel.Private : VisibilityLevel.Public,
+            };
+            if (!string.Equals(plan.NamespacePath, plan.Account.LastKnownLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                var group = await client.Groups.GetGroupAsync(plan.NamespacePath, cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(group.FullPath, plan.NamespacePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException("The GitLab namespace changed.");
+                }
+
+                request.NamespaceId = group.Id;
+            }
+
+            return Map(await client.Projects.CreateAsync(request, cancellationToken).ConfigureAwait(false));
+        }, cancellationToken, plan.FullName);
+    }
+
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fullName);

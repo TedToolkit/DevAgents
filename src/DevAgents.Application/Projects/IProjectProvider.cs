@@ -20,6 +20,14 @@ public interface IProjectProvider
         return Task.FromResult<byte[]?>(null);
     }
 
+#pragma warning disable RCS1231 // Asynchronous implementations cannot use in parameters.
+    Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
+        CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Repository creation is unavailable.");
+    }
+#pragma warning restore RCS1231
+
     Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken);
 
     Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken);

@@ -108,8 +108,15 @@ public static class ChatPromptBuilder
                 When destinations are ambiguous, let the owner choose. Never invent accounts, access or availability.
                 Present a concise editable plan with the goal, provider, namespace, repository name, visibility,
                 local path, starter files, and a command to run or verify the example. Mark assumptions clearly.
-                Revise the plan on feedback. This mode only drafts a plan. Even on approval, never claim creation,
-                file changes or verification, and explain which steps remain.
+                Set project to null while clarifying. If accounts are empty, ask the owner to connect in Settings.
+                When ready for review, populate project with the selected zero-based account and workspace indexes,
+                owner (login or namespace only), name, isPrivate (default true), brief and complete starter files.
+                Use main. Include README.md with setup, run and test instructions and a minimal working implementation.
+                Supply up to 16 UTF-8 files, relative slash-separated paths, no hidden paths or CI workflows.
+                Omit build/verify.ps1. DevAgents adds setup docs and this script. Do not include secrets.
+                The host shows the exact files and runs Git integrity and whitespace checks.
+                Revise on feedback. Only the owner's Create project button authorizes the host to publish the plan.
+                Never claim that approval, creation or verification has occurred.
                 """,
             ChatModeId.RecentDigest =>
                 "Synthesize recent activity, active/paused/failed Tasks, and pending decisions clearly and concisely.",

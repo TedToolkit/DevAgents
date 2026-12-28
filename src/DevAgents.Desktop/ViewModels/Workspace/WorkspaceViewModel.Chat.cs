@@ -75,6 +75,8 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
+    [NotifyPropertyChangedFor(nameof(HasProjectPlan))]
+    [NotifyPropertyChangedFor(nameof(ProjectApprovalLabel))]
     public partial IReadOnlyList<ChatMessage> ChatMessages { get; set; } = [];
 
     [ObservableProperty]

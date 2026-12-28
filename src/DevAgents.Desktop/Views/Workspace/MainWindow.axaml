@@ -914,6 +914,9 @@
                             </Grid>
                         </StackPanel>
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
+                        <Button IsVisible="{Binding HasProjectPlan}" Classes="primary" HorizontalAlignment="Stretch"
+                                Content="{Binding ProjectApprovalLabel}" Command="{Binding ConfirmProjectCommand}"
+                                IsEnabled="{Binding !IsChatBusy}" />
                         <Border Classes="composer">
                         <StackPanel Spacing="5">
                         <Grid x:Name="AuditBranchSelectorBar"

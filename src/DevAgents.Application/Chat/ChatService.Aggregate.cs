@@ -35,7 +35,7 @@ internal sealed partial class ChatService
         CancellationToken cancellationToken)
     {
         var messages = history.VisibleMessages;
-        if (messages.Count == 0 || pending.Count > 0)
+        if (messages.Count == 0 || pending.Count > 0 || messages[^1].LaunchPlan is not null)
         {
             return history;
         }
@@ -180,15 +180,18 @@ internal sealed partial class ChatService
     private async Task RunAggregateAiTurnAsync(IAggregateChatClaim claim, AggregateChatScope scope, ChatModeId mode,
         string? extraDirective, CancellationToken cancellationToken)
     {
-        var context = mode == ChatModeId.PlanProject
-            ? JsonSerializer.Serialize(scope, ChatJsonContext.Default.AggregateChatScope)
+        var destinations = mode == ChatModeId.PlanProject
+            ? await workspace.ProjectDestinationsAsync(scope, cancellationToken).ConfigureAwait(false) : null;
+        var context = destinations is not null
+            ? destinations.Describe(scope)
             : await AggregateContextAsync(scope, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(extraDirective))
         {
             context = $"{context}\n\n{extraDirective}";
         }
 
-        var history = JsonSerializer.Serialize(claim.Data.VisibleMessages.TakeLast(20).ToArray(),
+        var history = JsonSerializer.Serialize(claim.Data.VisibleMessages.TakeLast(20)
+                .Select(item => item with { LaunchPlan = null, }).ToArray(),
             ChatJsonContext.Default.ChatMessageArray);
         await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
         var settingsScope = ResolveAggregateSettingsScope(scope);
@@ -200,7 +203,7 @@ internal sealed partial class ChatService
         var workingDirectory = store.GetAggregateWorkingDirectory();
         var (resumeSessionId, resumeRuntime, resumeProfile) = ResolveResumeSession(claim.Data.VisibleMessages);
         var result = await agents.AnalyzeAsync(workingDirectory, prompt, null,
-            ChatReplySchema.CreateSchema(), null,
+            destinations is null ? ChatReplySchema.CreateSchema() : ChatReplySchema.CreateProjectSchema(), null,
             cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment,
             resumeSessionId: resumeSessionId,
             resumeSessionRuntime: resumeRuntime,
@@ -215,11 +218,18 @@ internal sealed partial class ChatService
         var validSwitch = FilterModeSwitch(mode, suggestedSwitch,
             suggestedSwitch is not null && _modes.IsAllowed(scope, suggestedSwitch.TargetMode));
         await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);
-        await AppendAggregateAsync(claim, Message("Agent", replyText, result.RunId, questions,
+        var message = Message("Agent", replyText, result.RunId, questions,
             modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
             reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
-            profileDirectory: result.ProfileDirectory),
-            cancellationToken).ConfigureAwait(false);
+            profileDirectory: result.ProfileDirectory);
+        if (destinations is not null && ProjectDestinations.Parse(result.FinalResponse, destinations, scope) is { } plan)
+        {
+            var preview = ProjectDestinations.Preview(plan);
+            await workspace.CheckAggregateChatTextAsync(preview, cancellationToken).ConfigureAwait(false);
+            message = message with { Text = replyText + "\n\n" + preview, LaunchPlan = plan, Questions = null, };
+        }
+
+        await AppendAggregateAsync(claim, message, cancellationToken).ConfigureAwait(false);
     }
 
     private static WorkspaceSettingsScope ResolveAggregateSettingsScope(AggregateChatScope scope)

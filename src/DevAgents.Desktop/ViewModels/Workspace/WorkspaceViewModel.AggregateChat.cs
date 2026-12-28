@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using CommunityToolkit.Mvvm.Input;
+
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Models;
 
@@ -14,6 +16,68 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceViewModel
 {
+    private ChatMessage? LatestChatMessage
+    {
+        get
+        {
+            return ChatMessages.Count > 0 ? ChatMessages[^1] : null;
+        }
+    }
+
+    public bool HasProjectPlan
+    {
+        get
+        {
+            return DiscussionScope is not null && LatestChatMessage?.LaunchPlan is not null;
+        }
+    }
+
+    public string ProjectApprovalLabel
+    {
+        get
+        {
+            var plan = LatestChatMessage?.LaunchPlan;
+            if (plan?.ApprovedAt is not null)
+            {
+                return "Resume setup · " + plan.FullName;
+            }
+
+            return (plan?.IsPrivate is true ? "Create private repository · " : "Create public repository · ") + plan?.FullName;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ConfirmProjectAsync(CancellationToken cancellationToken)
+    {
+        if (DiscussionScope is not { } scope || LatestChatMessage is not { LaunchPlan: not null, } review
+            || IsChatBusy || !string.IsNullOrWhiteSpace(Prompt))
+        {
+            ChatDiagnostic = "Send your revisions or clear the draft before approving.";
+            return;
+        }
+
+        ProjectLaunchResult? created = null;
+        await RunChatActionCoreAsync(async token =>
+        {
+            created = await _chat.ConfirmProjectAsync(scope, review.Id, token).ConfigureAwait(false);
+            return await _chat.ReadAggregateAsync(scope, token).ConfigureAwait(false);
+        }, ApplyAggregateSnapshot, cancellationToken).ConfigureAwait(true);
+        if (created is null || _workspace.State.Root != created.Root)
+        {
+            return;
+        }
+
+        var project = _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == created.Project);
+        if (project is null)
+        {
+            return;
+        }
+
+        Browser.SelectedProjectTab = 0;
+        Browser.SelectProjectCommand.Execute(project);
+        await RefreshChatAsync(cancellationToken).ConfigureAwait(true);
+    }
+
     private async Task RefreshAggregateChatAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
         var generation = _chatGeneration;
