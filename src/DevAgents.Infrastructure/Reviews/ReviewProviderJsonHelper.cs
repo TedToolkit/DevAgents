@@ -7,10 +7,55 @@
 
 using System.Text.Json;
 
+using DevAgents.Application.Contracts.Dtos;
+
 namespace DevAgents.Infrastructure.Reviews;
 
 internal static class ReviewProviderJsonHelper
 {
+    private const int MAX_FILE_PATCH_CHARS = 120_000;
+
+    private const int PAGE_SIZE = 100;
+
+    private const int MAX_FILE_PAGES = 10;
+
+    public static async Task<IReadOnlyList<ReviewDiffFile>> ReadDiffFilesAsync(Uri apiBaseUri, string path,
+        Func<Uri, Task<JsonDocument>> getPage, Func<JsonElement, ReviewDiffFile?> parseFile)
+    {
+        var files = new List<ReviewDiffFile>();
+        for (var page = 1; page <= MAX_FILE_PAGES; page++)
+        {
+            var uri = BuildApiUri(apiBaseUri, $"{path}?per_page={PAGE_SIZE}&page={page}");
+            using var doc = await getPage(uri).ConfigureAwait(false);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                break;
+            }
+
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (parseFile(item) is not { } file)
+                {
+                    continue;
+                }
+
+                files.Add(file.UnifiedDiff.Length <= MAX_FILE_PATCH_CHARS ? file : file with
+                {
+                    UnifiedDiff = file.UnifiedDiff[..MAX_FILE_PATCH_CHARS],
+                    IsTruncated = true,
+                    Notice = "Diff truncated because the file patch exceeds the display limit.",
+                });
+            }
+
+            if (doc.RootElement.GetArrayLength() < PAGE_SIZE)
+            {
+                break;
+            }
+        }
+
+        return files;
+    }
+
     public static async Task<JsonDocument> GetJsonAsync(
         HttpClient httpClient,
         HttpRequestMessage request,
