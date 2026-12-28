@@ -20,14 +20,14 @@ internal sealed class CodexProtocolTests
     [Test]
     [Arguments("safe", true)]
     [Arguments("summary-and-routing-ready", false)]
-    public async Task ChatInputSendsOneImageOnlyToAVisionModelAsync(string scenario, bool supportsImages)
+    public async Task ChatInputSendsOrderedImagesOnlyToAVisionModelAsync(string scenario, bool supportsImages)
     {
         using var fixture = new CodexProtocolFixture(scenario);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         var image = new ChatImage("image/png", new byte[] { 1, 2, 3, });
         var request = new AgentRunRequest(fixture.Workspace, "Explain this", new RuntimePreference(),
-            state.AccountKey!, true, Image: image);
+            state.AccountKey!, true, Images: [image, new ChatImage("image/jpeg", new byte[] { 4, 5, 6, }),]);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         var turns = fixture.ReadRequests().Where(item => item.GetProperty("method").GetString() == "turn/start").ToArray();
         if (!supportsImages)
@@ -39,10 +39,11 @@ internal sealed class CodexProtocolTests
 
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
         var input = turns.Single().GetProperty("params").GetProperty("input");
-        await Assert.That(input.GetArrayLength()).IsEqualTo(2);
+        await Assert.That(input.GetArrayLength()).IsEqualTo(3);
         await Assert.That(input[0].GetProperty("text").GetString()).IsEqualTo("Explain this");
         await Assert.That(input[1].GetProperty("type").GetString()).IsEqualTo("image");
         await Assert.That(input[1].GetProperty("url").GetString()).IsEqualTo("data:image/png;base64,AQID");
+        await Assert.That(input[2].GetProperty("url").GetString()).IsEqualTo("data:image/jpeg;base64,BAUG");
     }
 
     [Test]

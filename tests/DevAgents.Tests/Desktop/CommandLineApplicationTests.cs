@@ -146,7 +146,7 @@ internal sealed class CommandLineApplicationTests
         }
 
         public Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
-            CancellationToken cancellationToken, ChatImage? image = null)
+            CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
         {
             throw new InvalidOperationException("The CLI must not send aggregate Chat.");
         }
@@ -178,7 +178,8 @@ internal sealed class CommandLineApplicationTests
         }
 
         public Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
-            int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null, ChatImage? image = null)
+            int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null,
+            IReadOnlyList<ChatImage>? images = null)
         {
             return SendAsync(context, text ?? "", ChatIntent.Discuss, proposalId, expectedRevision, cancellationToken);
         }

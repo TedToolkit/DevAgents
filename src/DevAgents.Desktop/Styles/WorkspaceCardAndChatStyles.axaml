@@ -173,6 +173,21 @@
                 </ControlTemplate>
             </Setter>
         </Style>
+        <Style Selector="Button.removeChatImage">
+            <Setter Property="Width" Value="21" />
+            <Setter Property="Height" Value="21" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="CornerRadius" Value="11" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="#C51B1F29" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SurfacePanelBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.removeChatImage:pointerover">
+            <Setter Property="Background" Value="{DynamicResource ActionDangerHoverBrush}" />
+        </Style>
         <Style Selector="Button.breadcrumb">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />

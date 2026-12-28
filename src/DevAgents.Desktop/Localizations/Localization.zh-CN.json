@@ -140,6 +140,7 @@
     "ExpandInput": "展开为整页输入",
     "CollapseInput": "返回聊天",
     "AttachImage": "添加图片",
+    "PreviewImage": "预览图片",
     "RemoveImage": "移除图片",
     "StartDictation": "开始听写",
     "StopDictation": "停止听写",

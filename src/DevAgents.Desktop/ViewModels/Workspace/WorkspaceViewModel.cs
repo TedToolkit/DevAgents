@@ -731,7 +731,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         CancelDictation();
-        foreach (var attachment in _chatImages.Values)
+        foreach (var attachment in _chatImages.Values.SelectMany(items => items))
         {
             attachment.Preview.Dispose();
         }

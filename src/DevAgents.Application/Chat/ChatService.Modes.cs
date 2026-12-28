@@ -22,7 +22,7 @@ namespace DevAgents.Application.Chat;
 internal sealed partial class ChatService
 {
     public async Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
-        int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null, ChatImage? image = null)
+        int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null, IReadOnlyList<ChatImage>? images = null)
     {
         context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         if (!Enum.IsDefined(mode) || !_modes.IsAllowed(context, mode))
@@ -30,9 +30,9 @@ internal sealed partial class ChatService
             throw new InvalidOperationException($"Chat mode {mode} is not available in this scope.");
         }
 
-        if (image is not null && mode is not (ChatModeId.Ask or ChatModeId.BacklogTriage or ChatModeId.SummarizeFindings))
+        if (images is { Count: > 0, } && mode is not (ChatModeId.Ask or ChatModeId.BacklogTriage or ChatModeId.SummarizeFindings))
         {
-            throw new InvalidOperationException("Switch to Ask to send an image with your message.");
+            throw new InvalidOperationException("Switch to Ask to send images with your message.");
         }
 
         var definition = _modes.Find(mode) ?? throw new InvalidOperationException($"Unknown Chat mode {mode}.");
@@ -64,7 +64,7 @@ internal sealed partial class ChatService
             await AppendAsync(claim, context, owner, cancellationToken).ConfigureAwait(false);
             try
             {
-                await ProcessModeAsync(claim, context, owner, mode, trimmed, prior, targetBranch, image, cancellationToken)
+                await ProcessModeAsync(claim, context, owner, mode, trimmed, prior, targetBranch, images, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -80,7 +80,7 @@ internal sealed partial class ChatService
                     Message("Harness", "The Chat operation could not complete. Check the current Project and runtime.",
                         actionEvent: new(ChatEventKind.Failure, "Chat operation failed"), modeId: mode),
                     CancellationToken.None).ConfigureAwait(false);
-                throw new InvalidOperationException(image is null
+                throw new InvalidOperationException(images is not { Count: > 0, }
                     ? "The Chat operation could not complete. Check the current Project and runtime."
                     : "Image request failed. Check the runtime connection and choose a model that supports images.");
             }
@@ -91,7 +91,8 @@ internal sealed partial class ChatService
     }
 
     private async Task ProcessModeAsync(IChatProjectClaim claim, ChatContext context, ChatMessage owner, ChatModeId mode,
-        string? customText, ChatProposal? prior, string? targetBranch, ChatImage? image, CancellationToken cancellationToken)
+        string? customText, ChatProposal? prior, string? targetBranch, IReadOnlyList<ChatImage>? images,
+        CancellationToken cancellationToken)
     {
         switch (mode)
         {
@@ -154,7 +155,7 @@ internal sealed partial class ChatService
                 break;
 
             default:
-                await DiscussWithModeAsync(claim, context, owner.Text, mode, extraDirective: null, cancellationToken, image)
+                await DiscussWithModeAsync(claim, context, owner.Text, mode, extraDirective: null, cancellationToken, images)
                     .ConfigureAwait(false);
                 break;
         }
@@ -188,7 +189,7 @@ internal sealed partial class ChatService
     }
 
     private async Task DiscussWithModeAsync(IChatProjectClaim claim, ChatContext context, string ownerText, ChatModeId mode,
-        string? extraDirective, CancellationToken cancellationToken, ChatImage? image = null)
+        string? extraDirective, CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
     {
         var scope = await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false);
         var evidence = scope.Sources.Count == 0 && scope.Discussion is null
@@ -231,7 +232,7 @@ internal sealed partial class ChatService
                 ObjectId: context.TaskId ?? context.IssueId,
                 Stage: "Chat",
                 Role: nameof(AgentRole.Chat)),
-            image: image).ConfigureAwait(false);
+            images: images).ConfigureAwait(false);
         var response = result.FinalResponse;
         if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(response))
         {

@@ -35,7 +35,7 @@ internal sealed class DesktopChatFixture : IChatService
 
     public ChatModeId? SentMode { get; private set; }
 
-    public ChatImage? SentImage { get; private set; }
+    public IReadOnlyList<ChatImage>? SentImages { get; private set; }
 
     public string? SentText { get; private set; }
 
@@ -64,11 +64,11 @@ internal sealed class DesktopChatFixture : IChatService
     }
 
     public Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
-        CancellationToken cancellationToken, ChatImage? image = null)
+        CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
     {
         SentDiscussionScope = scope;
         SentAggregateMode = mode;
-        SentImage = image;
+        SentImages = images;
         SentText = text;
         var display = string.IsNullOrWhiteSpace(text) ? mode.ToString() : text;
         AggregateMessages = [.. AggregateMessages, new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", display, ModeId: mode),];
@@ -110,11 +110,11 @@ internal sealed class DesktopChatFixture : IChatService
     }
 
     public Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
-        int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null, ChatImage? image = null)
+        int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null, IReadOnlyList<ChatImage>? images = null)
     {
         SentContext = context;
         SentMode = mode;
-        SentImage = image;
+        SentImages = images;
         SentTargetBranch = targetBranch;
         SentIntent = proposalId is not null
             ? ChatIntent.ReviseProposal

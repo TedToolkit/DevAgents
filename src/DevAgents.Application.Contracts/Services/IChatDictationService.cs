@@ -10,5 +10,5 @@ namespace DevAgents.Application.Contracts.Services;
 public interface IChatDictationService
 {
     /// <summary>Capture one draft. Stopping finishes recognition, cancellation discards captured speech.</summary>
-    Task<string> DictateAsync(Task stop, CancellationToken cancellationToken);
+    Task<string> DictateAsync(Task stop, IProgress<int> audioLevel, CancellationToken cancellationToken);
 }

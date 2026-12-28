@@ -94,11 +94,11 @@ Repository integrations use [Octokit](https://github.com/octokit/octokit.net) fo
 
 ### Chat input
 
-Use **Expand editor** to write across the workspace. Press Escape or **Return to chat** to return to the side pane with the same draft. Both layouts use the same Send action.
+Use **Expand editor** to write across the workspace. Expanding the editor or a reply hides workspace controls and pauses navigation shortcuts. The window controls stay available. Press Escape to return to the same conversation and draft.
 
-On Windows, enable microphone access and install speech recognition for your language. Select **Start dictation**, speak, then select **Stop dictation**. Windows recognizes speech locally. Edit the transcript before sending. Switching conversations cancels dictation.
+On Windows, enable microphone access and install speech recognition for your language. Select the microphone next to **Send**. Watch the live input level and elapsed time as you speak, then select the red stop button. Windows recognizes speech locally. Edit the transcript before sending. Switching conversations cancels dictation.
 
-In **Ask**, attach one PNG, JPEG or WebP image up to 10 MB. Check the thumbnail and remove or replace the image as needed. Sending shares the image and text with the selected Codex model. If the runtime cannot confirm image support, select a vision-capable model or remove the image before retrying. DevAgents keeps the attachment in memory for the draft and excludes its bytes from the repository conversation history.
+In **Ask**, use **+** to select multiple PNG, JPEG or WebP images (up to 10 MB each), paste a screenshot or drop files onto the composer. Each action adds to the draft. Click a thumbnail to enlarge it or its × to remove just that image. Send shares the text and remaining images in order with the selected Codex model. If image input is unavailable, choose a vision-capable model or remove the images before retrying. DevAgents keeps draft images in memory and excludes their bytes from repository conversation history.
 
 ### Chat decisions and Issue publication
 

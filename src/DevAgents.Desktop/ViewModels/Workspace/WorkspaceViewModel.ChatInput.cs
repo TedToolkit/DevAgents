@@ -5,7 +5,12 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,7 +25,7 @@ internal sealed partial class WorkspaceViewModel
 {
     private readonly IChatDictationService? _dictation;
 
-    private readonly Dictionary<ChatConversationKey, (ChatImage Image, Bitmap Preview)> _chatImages = [];
+    private readonly Dictionary<ChatConversationKey, ObservableCollection<ChatImageItem>> _chatImages = [];
 
     private TaskCompletionSource? _stopDictation;
 
@@ -30,11 +35,21 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     public partial bool IsDictating { get; private set; }
 
-    public Bitmap? ChatImagePreview
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSendChat))]
+    public partial bool IsAddingChatImages { get; internal set; }
+
+    [ObservableProperty]
+    public partial string DictationTime { get; private set; } = "00:00";
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double> DictationLevels { get; private set; } = [];
+
+    public IReadOnlyList<ChatImageItem> ChatImages
     {
         get
         {
-            return _chatImages.GetValueOrDefault(CurrentConversationKey).Preview;
+            return _chatImages.TryGetValue(CurrentConversationKey, out var items) ? items : [];
         }
     }
 
@@ -42,37 +57,58 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return ChatImagePreview is not null;
+            return ChatImages.Count != 0;
         }
     }
 
     internal void AttachChatImage(ChatImage image, Bitmap preview)
     {
-        RemoveChatImage();
-        _chatImages[CurrentConversationKey] = (image, preview);
-        RefreshChatImage();
+        var key = CurrentConversationKey;
+        if (!_chatImages.TryGetValue(key, out var items))
+        {
+            items = [];
+            _chatImages.Add(key, items);
+        }
+
+        items.Add(new(image, preview));
+        RefreshChatImages();
     }
 
     [RelayCommand]
-    private void RemoveChatImage()
+    private void RemoveChatImage(ChatImageItem? item)
     {
-        ClearChatImage(CurrentConversationKey);
+        var key = CurrentConversationKey;
+        if (item is null || IsSendingChat || !_chatImages.TryGetValue(key, out var items) || !items.Remove(item))
+        {
+            return;
+        }
+
+        if (items.Count == 0)
+        {
+            _chatImages.Remove(key);
+        }
+
+        RefreshChatImages();
+        item.Preview.Dispose();
     }
 
-    private void ClearChatImage(in ChatConversationKey key)
+    private void ClearChatImages(in ChatConversationKey key)
     {
         if (!_chatImages.Remove(key, out var removed))
         {
             return;
         }
 
-        RefreshChatImage();
-        removed.Preview.Dispose();
+        RefreshChatImages();
+        foreach (var item in removed)
+        {
+            item.Preview.Dispose();
+        }
     }
 
-    private void RefreshChatImage()
+    private void RefreshChatImages()
     {
-        OnPropertyChanged(nameof(ChatImagePreview));
+        OnPropertyChanged(nameof(ChatImages));
         OnPropertyChanged(nameof(HasChatImage));
     }
 
@@ -98,6 +134,19 @@ internal sealed partial class WorkspaceViewModel
         using var cancellation = new CancellationTokenSource();
         _cancelDictation = cancellation.Cancel;
         _stopDictation = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = Stopwatch.StartNew();
+        var peak = 0;
+        var levels = new Progress<int>(level => peak = Math.Max(peak, Math.Clamp(level, 0, 100)));
+        DictationLevels = Enumerable.Repeat(3d, 12).ToArray();
+        DictationTime = "00:00";
+        var timer = new DispatcherTimer() { Interval = TimeSpan.FromMilliseconds(100), };
+        timer.Tick += (_, _) =>
+        {
+            DictationTime = started.Elapsed.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+            DictationLevels = [.. DictationLevels.Skip(1), 3 + (17 * Math.Sqrt(peak / 100d)),];
+            peak = 0;
+        };
+        timer.Start();
         IsDictating = true;
         ChatDiagnostic = "";
         try
@@ -107,7 +156,7 @@ internal sealed partial class WorkspaceViewModel
                 throw new PlatformNotSupportedException();
             }
 
-            var result = await _dictation.DictateAsync(_stopDictation.Task, cancellation.Token).ConfigureAwait(true);
+            var result = await _dictation.DictateAsync(_stopDictation.Task, levels, cancellation.Token).ConfigureAwait(true);
             cancellation.Token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(result))
             {
@@ -131,6 +180,7 @@ internal sealed partial class WorkspaceViewModel
         }
         finally
         {
+            timer.Stop();
             IsDictating = false;
             _stopDictation = null;
             _cancelDictation = null;

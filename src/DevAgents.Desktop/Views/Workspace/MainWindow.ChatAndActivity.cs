@@ -37,6 +37,7 @@ internal sealed partial class MainWindow
 
         if (args.PropertyName is nameof(WorkspaceViewModel.ChatScope) or nameof(WorkspaceViewModel.DiscussionScope))
         {
+            CloseChatImage();
             SetChatEditorExpanded(false);
             _lastPendingDecision = null;
             _followChatBottom = true;
@@ -49,6 +50,7 @@ internal sealed partial class MainWindow
             || (args.PropertyName == nameof(WorkspaceViewModel.IsChatSessionActive) && !model.IsChatSessionActive)
             || (args.PropertyName == nameof(WorkspaceViewModel.IsSendingChat) && model.IsSendingChat))
         {
+            CloseChatImage();
             SetChatEditorExpanded(false);
         }
 

@@ -29,4 +29,4 @@ public sealed record AgentExecutionRequest(
     RuntimeKind? ResumeSessionRuntime = null,
     string? ResumeSessionProfileDirectory = null,
     AgentDiagnosticContext? DiagnosticContext = null,
-    ChatImage? Image = null);
+    IReadOnlyList<ChatImage>? Images = null);

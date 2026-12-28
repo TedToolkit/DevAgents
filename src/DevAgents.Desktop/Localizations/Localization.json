@@ -140,6 +140,7 @@
     "ExpandInput": "Expand editor",
     "CollapseInput": "Return to chat",
     "AttachImage": "Attach image",
+    "PreviewImage": "Preview image",
     "RemoveImage": "Remove image",
     "StartDictation": "Start dictation",
     "StopDictation": "Stop dictation",

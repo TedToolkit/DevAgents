@@ -17,16 +17,16 @@ namespace DevAgents.Infrastructure.Desktop;
 [Singleton<IChatDictationService>]
 public sealed class ChatDictationService : IChatDictationService
 {
-    public Task<string> DictateAsync(Task stop, CancellationToken cancellationToken)
+    public Task<string> DictateAsync(Task stop, IProgress<int> audioLevel, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stop);
         return Task.Run(() => OperatingSystem.IsWindows()
-            ? RecognizeAsync(stop, cancellationToken)
+            ? RecognizeAsync(stop, audioLevel, cancellationToken)
             : throw new PlatformNotSupportedException("Dictation requires Windows speech recognition."), cancellationToken);
     }
 
     [SupportedOSPlatform("windows")]
-    private static async Task<string> RecognizeAsync(Task stop, CancellationToken cancellationToken)
+    private static async Task<string> RecognizeAsync(Task stop, IProgress<int> audioLevel, CancellationToken cancellationToken)
     {
         using var engine = new SpeechRecognitionEngine();
         engine.LoadGrammar(new DictationGrammar());
@@ -34,6 +34,7 @@ public sealed class ChatDictationService : IChatDictationService
         engine.SetInputToDefaultAudioDevice();
         var transcript = new List<string>();
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.AudioLevelUpdated += (_, args) => audioLevel.Report(args.AudioLevel);
         engine.SpeechRecognized += (_, args) => transcript.Add(args.Result.Text);
         engine.RecognizeCompleted += (_, args) =>
         {

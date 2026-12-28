@@ -447,7 +447,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         CancelDictation();
-        RemoveChatImage();
+        ClearChatImages(key);
         SelectedAuditBranch = null;
         AvailableAuditBranches = [];
         Prompt = "";

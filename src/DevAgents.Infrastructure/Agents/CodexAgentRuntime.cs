@@ -506,7 +506,7 @@ public sealed class CodexAgentRuntime(
                 AgentRunStatus.Failed, true, null, [], error ?? "The runtime account changed before dispatch.");
         }
 
-        if (request.Image is not null)
+        if (request.Images is { Count: > 0, })
         {
             var selected = thread.Thread.Model ?? request.Preference.ModelId;
             var capability = final.Models.FirstOrDefault(item => selected is null ? item.IsDefault : item.Id == selected);
@@ -626,7 +626,7 @@ public sealed class CodexAgentRuntime(
         CancellationToken cancellationToken)
     {
         var input = new List<TurnInputItem>() { TurnInputItem.Text(request.Prompt), };
-        if (request.Image is { } image)
+        foreach (var image in request.Images ?? [])
         {
             input.Add(TurnInputItem.ImageUrl($"data:{image.MediaType};base64,{Convert.ToBase64String(image.Content.Span)}"));
         }

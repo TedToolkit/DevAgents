@@ -17,4 +17,4 @@ public sealed record AgentRunRequest(
     JsonElement? OutputSchema = null, string? CredentialVariable = null, string? ProfileDirectory = null,
     AgentEffect AllowedEffects = AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode,
     string? ResumeSessionId = null, TimeSpan? StallTimeout = null, bool ArchiveSessionAfterCompletion = false,
-    RuntimeAccountProfile? Profile = null, ChatImage? Image = null);
+    RuntimeAccountProfile? Profile = null, IReadOnlyList<ChatImage>? Images = null);

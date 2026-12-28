@@ -57,6 +57,8 @@ internal sealed partial class MainWindow : SukiWindow
     public MainWindow()
     {
         InitializeComponent();
+        ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
+        ChatComposer.AddHandler(DragDrop.DropEvent, DropChatImages, RoutingStrategies.Bubble, handledEventsToo: true);
         _stickyHeaders = new(NavigationTree);
         StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
@@ -195,7 +197,7 @@ internal sealed partial class MainWindow : SukiWindow
     internal void OpenSettingsFromTray()
     {
         RestoreFromTray();
-        if (DataContext is not WorkspaceViewModel viewModel)
+        if (IsChatFocused || DataContext is not WorkspaceViewModel viewModel)
         {
             return;
         }
@@ -206,7 +208,7 @@ internal sealed partial class MainWindow : SukiWindow
     internal void OpenPendingDecisionsFromTray()
     {
         RestoreFromTray();
-        if (DataContext is not WorkspaceViewModel viewModel)
+        if (IsChatFocused || DataContext is not WorkspaceViewModel viewModel)
         {
             return;
         }
@@ -269,6 +271,7 @@ internal sealed partial class MainWindow : SukiWindow
         _closing = true;
         try
         {
+            CloseChatImage();
             Hide();
             await _monitorCancellation.CancelAsync().ConfigureAwait(true);
             if (DataContext is WorkspaceViewModel viewModel)

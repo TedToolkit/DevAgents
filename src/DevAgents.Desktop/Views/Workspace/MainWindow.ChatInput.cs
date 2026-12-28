@@ -12,6 +12,8 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Views;
@@ -35,8 +37,8 @@ internal sealed partial class MainWindow
         var destination = expanded ? FullChatHost : InlineChatHost;
         source.Child = null;
         destination.Child = ChatComposer;
-        NavigationSplitView.IsVisible = !expanded;
         FullChatEditor.IsVisible = expanded;
+        UpdateChatFocusMode();
         ExpandChatInputButton.IsVisible = !expanded;
         CollapseChatInputButton.IsVisible = expanded;
         ChatPromptBox.MaxHeight = expanded ? double.PositiveInfinity : 200;
@@ -44,49 +46,160 @@ internal sealed partial class MainWindow
         ChatPromptBox.CaretIndex = caret;
     }
 
-    private void FullChatEditorKeyDown(object? sender, KeyEventArgs args)
+    private bool IsChatFocused
     {
-        if (args.Key != Key.Escape)
+        get
         {
-            return;
+            return FullChatEditor.IsVisible || ChatReaderHost.IsVisible || ChatImageViewer.IsVisible;
         }
+    }
 
-        SetChatEditorExpanded(false);
-        args.Handled = true;
+    private void UpdateChatFocusMode()
+    {
+        PopupCoordinator.CloseActive();
+        var showWorkspace = !IsChatFocused;
+        FullChatEditor.IsEnabled = !ChatImageViewer.IsVisible;
+        NavigationSplitView.IsVisible = showWorkspace;
+        NavigationSplitView.IsEnabled = showWorkspace;
+        TitleBarNavigation.IsVisible = showWorkspace;
+        TitleBarActions.IsVisible = showWorkspace;
+        WorkspaceFooter.IsVisible = showWorkspace;
     }
 
     private async void PickChatImage(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceViewModel model || !model.CanTypeChatInput)
+        await ImportChatImagesAsync(async (model, key) =>
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions()
+            {
+                Title = Localization.Chat.AttachImage,
+                AllowMultiple = true,
+                FileTypeFilter = [new FilePickerFileType("PNG, JPEG, WebP") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp",], },],
+            }).ConfigureAwait(true);
+            await AddImageFilesAsync(model, key, files).ConfigureAwait(true);
+        }).ConfigureAwait(true);
+    }
+
+    private void ChatDragOver(object? sender, DragEventArgs args)
+    {
+        if (!args.DataTransfer.Contains(DataFormat.File) && !args.DataTransfer.Contains(DataFormat.Bitmap))
+        {
+            return;
+        }
+
+        args.DragEffects = DataContext is WorkspaceViewModel { CanTypeChatInput: true, IsAddingChatImages: false, }
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+        args.Handled = true;
+    }
+
+    private async void DropChatImages(object? sender, DragEventArgs args)
+    {
+        if (args.Handled)
+        {
+            return;
+        }
+
+        ChatDragOver(sender, args);
+        if (!args.Handled || args.DragEffects == DragDropEffects.None)
+        {
+            return;
+        }
+
+        await ImportChatImagesAsync(async (model, key) =>
+        {
+            if (args.DataTransfer.TryGetFiles() is { Length: > 0, } files)
+            {
+                await AddImageFilesAsync(model, key, files).ConfigureAwait(true);
+                return;
+            }
+
+            using var bitmap = args.DataTransfer.TryGetBitmap();
+            AddClipboardImage(model, bitmap);
+        }).ConfigureAwait(true);
+    }
+
+    private async void PasteChatImage(object? sender, RoutedEventArgs args)
+    {
+        if (args is not PastingFromClipboardEventArgs { Clipboard: { } clipboard, }
+            || DataContext is not WorkspaceViewModel { CanTypeChatInput: true, })
+        {
+            return;
+        }
+
+        args.Handled = true;
+        await ImportChatImagesAsync(async (model, key) =>
+        {
+            using var data = await clipboard.TryGetDataAsync().ConfigureAwait(true);
+            if (data is null)
+            {
+                return;
+            }
+
+            await PasteChatDataAsync(model, key, data).ConfigureAwait(true);
+        }).ConfigureAwait(true);
+    }
+
+    internal async Task PasteChatDataAsync(WorkspaceViewModel model, ChatConversationKey key, IAsyncDataTransfer data)
+    {
+        if (data.Contains(DataFormat.File) && await data.TryGetFilesAsync().ConfigureAwait(true) is { Length: > 0, } files)
+        {
+            await AddImageFilesAsync(model, key, files).ConfigureAwait(true);
+        }
+        else if (data.Contains(DataFormat.Bitmap))
+        {
+            using var bitmap = await data.TryGetBitmapAsync().ConfigureAwait(true);
+            if (key == model.CurrentConversationKey && model.CanTypeChatInput)
+            {
+                AddClipboardImage(model, bitmap);
+            }
+        }
+        else if (await data.TryGetTextAsync().ConfigureAwait(true) is { Length: > 0, } text
+            && key == model.CurrentConversationKey && model.CanTypeChatInput)
+        {
+            ChatPromptBox.SelectedText = text;
+        }
+    }
+
+    private static void AddClipboardImage(WorkspaceViewModel model, Bitmap? bitmap)
+    {
+        if (bitmap is null)
+        {
+            throw new InvalidDataException();
+        }
+
+        using var buffer = new MemoryStream();
+        bitmap.Save(buffer, PngBitmapEncoderOptions.Default);
+        var image = new ChatImage("image/png", buffer.ToArray());
+        AttachImage(model, image);
+    }
+
+    private static void AttachImage(WorkspaceViewModel model, ChatImage image)
+    {
+        Bitmap? preview = CreatePreview(image);
+        try
+        {
+            model.AttachChatImage(image, preview);
+            preview = null; // The draft now owns the thumbnail until removal, send or shutdown.
+        }
+        finally
+        {
+            preview?.Dispose();
+        }
+    }
+
+    private async Task ImportChatImagesAsync(Func<WorkspaceViewModel, ChatConversationKey, Task> import)
+    {
+        if (DataContext is not WorkspaceViewModel { CanTypeChatInput: true, IsAddingChatImages: false, } model)
         {
             return;
         }
 
         var key = model.CurrentConversationKey;
+        model.IsAddingChatImages = true;
         try
         {
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions()
-            {
-                Title = Localization.Chat.AttachImage,
-                FileTypeFilter = [new FilePickerFileType("PNG, JPEG, WebP") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp",], },],
-            }).ConfigureAwait(true);
-            if (files.Count == 0)
-            {
-                return;
-            }
-
-            using var file = files[0];
-            var stream = await file.OpenReadAsync().ConfigureAwait(true);
-            await using var lifetime = stream.ConfigureAwait(true);
-            var image = await ReadImageAsync(stream).ConfigureAwait(true);
-            if (model.CurrentConversationKey != key || !model.CanTypeChatInput)
-            {
-                return;
-            }
-
-            var preview = CreatePreview(image);
-            model.AttachChatImage(image, preview);
-            model.ChatDiagnostic = "";
+            await import(model, key).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -95,12 +208,109 @@ internal sealed partial class MainWindow
                 model.ChatDiagnostic = Localization.Chat.InvalidImage;
             }
         }
+        finally
+        {
+            model.IsAddingChatImages = false;
+        }
     }
 
-    private static Bitmap CreatePreview(ChatImage image)
+    private static async Task AddImageFilesAsync(
+        WorkspaceViewModel model, ChatConversationKey key, IReadOnlyList<IStorageItem> files)
+    {
+        var invalid = false;
+        foreach (var item in files)
+        {
+            using var owned = item;
+            if (model.CurrentConversationKey != key || !model.CanTypeChatInput)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (item is not IStorageFile file)
+                {
+                    invalid = true;
+                    continue;
+                }
+
+                var stream = await file.OpenReadAsync().ConfigureAwait(true);
+                await using var lifetime = stream.ConfigureAwait(true);
+                var image = await ReadImageAsync(stream).ConfigureAwait(true);
+                if (model.CurrentConversationKey == key && model.CanTypeChatInput)
+                {
+                    AttachImage(model, image);
+                }
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                invalid = true;
+            }
+        }
+
+        if (files.Count == 0 || model.CurrentConversationKey != key)
+        {
+            return;
+        }
+
+        model.ChatDiagnostic = invalid ? Localization.Chat.InvalidImage : "";
+    }
+
+    private void PreviewChatImage(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatImageItem item, } || ChatImageViewer.IsVisible)
+        {
+            return;
+        }
+
+        try
+        {
+            ChatImageDetail.Source = CreatePreview(item.Image, 1600);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            if (DataContext is WorkspaceViewModel model)
+            {
+                model.ChatDiagnostic = Localization.Chat.InvalidImage;
+            }
+
+            return;
+        }
+
+        if (DataContext is WorkspaceViewModel { IsDictating: true, } recording)
+        {
+            recording.StopDictationCommand.Execute(null);
+        }
+
+        ChatImageViewer.IsVisible = true;
+        UpdateChatFocusMode();
+        CloseChatImageButton.Focus();
+    }
+
+    private void CloseChatImageClicked(object? sender, RoutedEventArgs args)
+    {
+        CloseChatImage();
+    }
+
+    private void CloseChatImage()
+    {
+        if (!ChatImageViewer.IsVisible)
+        {
+            return;
+        }
+
+        ChatImageViewer.IsVisible = false;
+        var bitmap = ChatImageDetail.Source as Bitmap;
+        ChatImageDetail.Source = null;
+        bitmap?.Dispose();
+        UpdateChatFocusMode();
+        ChatPromptBox.Focus();
+    }
+
+    private static Bitmap CreatePreview(ChatImage image, int width = 180)
     {
         using var data = new MemoryStream(image.Content.ToArray());
-        return Bitmap.DecodeToWidth(data, 180);
+        return Bitmap.DecodeToWidth(data, width);
     }
 
     internal static async Task<ChatImage> ReadImageAsync(Stream stream)

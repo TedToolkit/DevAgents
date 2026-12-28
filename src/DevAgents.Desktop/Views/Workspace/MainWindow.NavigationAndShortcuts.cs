@@ -123,6 +123,29 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (IsChatFocused && _activeConfirmation is null && args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+        {
+            if (PopupCoordinator.Active is not null)
+            {
+                PopupCoordinator.CloseActive();
+            }
+            else if (ChatImageViewer.IsVisible)
+            {
+                CloseChatImage();
+            }
+            else if (ChatReaderHost.IsVisible)
+            {
+                CloseChatReader(this, EventArgs.Empty);
+            }
+            else
+            {
+                SetChatEditorExpanded(false);
+            }
+
+            args.Handled = true;
+            return;
+        }
+
         if (viewModel.IsRecordingShortcut)
         {
             await RuntimeSettingsView.HandleShortcutRecordingKeyDownAsync(args, viewModel).ConfigureAwait(true);
@@ -222,12 +245,17 @@ internal sealed partial class MainWindow
             return;
         }
 
-        DesktopShortcuts.HandleKeyDown(args, isTextInput, isChatPromptInput, viewModel.ShortcutOverrides, actions);
+        DesktopShortcuts.HandleKeyDown(args, isTextInput, isChatPromptInput, viewModel.ShortcutOverrides, actions, IsChatFocused);
     }
 
     private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs args)
     {
         if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        if (IsChatFocused)
         {
             return;
         }

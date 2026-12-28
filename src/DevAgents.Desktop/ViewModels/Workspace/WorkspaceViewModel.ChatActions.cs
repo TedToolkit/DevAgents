@@ -348,20 +348,20 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private Task SendChatAsync(CancellationToken cancellationToken)
     {
-        if (IsDictating)
+        if (IsDictating || IsAddingChatImages)
         {
             return Task.CompletedTask;
         }
 
-        var image = _chatImages.GetValueOrDefault(CurrentConversationKey).Image;
+        var images = ChatImages.Select(item => item.Image).ToArray();
         if (_revisionTarget is { } proposal)
         {
             return string.IsNullOrWhiteSpace(Prompt)
                 ? Task.CompletedTask
-                : SendModeProjectOrAggregateAsync(Prompt, ResolveRevisionMode(proposal), cancellationToken, proposal, image);
+                : SendModeProjectOrAggregateAsync(Prompt, ResolveRevisionMode(proposal), cancellationToken, proposal, images);
         }
 
-        return SendActiveModeChatAsync(Prompt, cancellationToken, image);
+        return SendActiveModeChatAsync(Prompt, cancellationToken, images);
     }
 #pragma warning restore RCS1231
 
@@ -380,7 +380,7 @@ internal sealed partial class WorkspaceViewModel
         return ChatModeId.FollowUpIssue;
     }
 
-    private Task SendActiveModeChatAsync(string? text, in CancellationToken cancellationToken, ChatImage? image = null)
+    private Task SendActiveModeChatAsync(string? text, in CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
     {
         if (!CanUseChat || IsChatBusy)
         {
@@ -394,12 +394,12 @@ internal sealed partial class WorkspaceViewModel
             return Task.CompletedTask;
         }
 
-        return SendModeProjectOrAggregateAsync(text, mode, cancellationToken, image: image);
+        return SendModeProjectOrAggregateAsync(text, mode, cancellationToken, images: images);
     }
 
     private async Task SendModeProjectOrAggregateAsync(
         string? text, ChatModeId mode, CancellationToken cancellationToken, ChatDecision? proposal = null,
-        ChatImage? image = null)
+        IReadOnlyList<ChatImage>? images = null)
     {
         if (!CanUseChat || IsChatBusy)
         {
@@ -408,7 +408,7 @@ internal sealed partial class WorkspaceViewModel
 
         if (DiscussionScope is { } discussion)
         {
-            await SendAggregateChatAsync(discussion, cancellationToken, mode, text, image).ConfigureAwait(true);
+            await SendAggregateChatAsync(discussion, cancellationToken, mode, text, images).ConfigureAwait(true);
             return;
         }
 
@@ -460,12 +460,12 @@ internal sealed partial class WorkspaceViewModel
             : null;
         try
         {
-            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token, targetBranch, image)
+            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token, targetBranch, images)
                 .ConfigureAwait(true);
             _chatStore.ProjectCache[key] = snapshot;
-            if (image is not null)
+            if (images is { Count: > 0, })
             {
-                ClearChatImage(key);
+                ClearChatImages(key);
             }
 
             completed = true;

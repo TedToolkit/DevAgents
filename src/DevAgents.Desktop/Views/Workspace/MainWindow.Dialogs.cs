@@ -59,9 +59,7 @@ internal sealed partial class MainWindow
             ? () => viewModel.SubmitChatQuestionsCommand.ExecuteAsync(null)
             : null;
         var dialog = new ChatMessageReaderDialog(item, onSubmitQuestions);
-        dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
-        dialog.CloseRequested += (_, _) => _dialogs.DismissDialog();
-        ShowOverlay(dialog);
+        ShowChatReader(dialog);
     }
 
     private void ExpandChatDecisionClicked(object? sender, RoutedEventArgs args)
@@ -79,9 +77,43 @@ internal sealed partial class MainWindow
             onReject: () => viewModel.RejectDecisionCommand.ExecuteAsync(decision),
             onRevise: () => viewModel.ReviseDecisionCommand.Execute(decision),
             isBusy: viewModel.IsChatBusy);
+        ShowChatReader(dialog);
+    }
+
+    internal void ShowChatReader(ChatMessageReaderDialog dialog)
+    {
+        if (IsChatFocused || _activeOverlay is not null)
+        {
+            return;
+        }
+
+        if (DataContext is WorkspaceViewModel { IsDictating: true, } model)
+        {
+            model.StopDictationCommand.Execute(null);
+        }
+
+        _activeOverlay = dialog;
         dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
-        dialog.CloseRequested += (_, _) => _dialogs.DismissDialog();
-        ShowOverlay(dialog);
+        dialog.CloseRequested += CloseChatReader;
+        ChatReaderHost.Child = dialog;
+        ChatReaderHost.IsVisible = true;
+        UpdateChatFocusMode();
+        dialog.FindControl<Button>("CopyButton")?.Focus();
+    }
+
+    private void CloseChatReader(object? sender, EventArgs args)
+    {
+        if (ChatReaderHost.Child is not ChatMessageReaderDialog dialog)
+        {
+            return;
+        }
+
+        dialog.CloseRequested -= CloseChatReader;
+        ChatReaderHost.Child = null;
+        ChatReaderHost.IsVisible = false;
+        _activeOverlay = null;
+        UpdateChatFocusMode();
+        ChatPromptBox.Focus();
     }
 
     private async void OpenFolderClicked(object? sender, RoutedEventArgs args)
@@ -193,7 +225,8 @@ internal sealed partial class MainWindow
 
     private bool ShowOverlay(Control content)
     {
-        if (!_dialogs.CreateDialog().WithContent(content).ShowCardBackground(false).Dismiss().ByClickingBackground().TryShow())
+        if (IsChatFocused
+            || !_dialogs.CreateDialog().WithContent(content).ShowCardBackground(false).Dismiss().ByClickingBackground().TryShow())
         {
             return false;
         }
