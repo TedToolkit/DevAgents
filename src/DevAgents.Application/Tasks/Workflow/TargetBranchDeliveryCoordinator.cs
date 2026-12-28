@@ -276,9 +276,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                 .ConfigureAwait(false);
         }
 
-        await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
-        await worktrees.DeleteLocalBranchAsync(checkout, branchName, task.Current.TargetBranch, cancellationToken)
-            .ConfigureAwait(false);
+        await RemoveWriterAsync(checkout, task, branchName, cancellationToken).ConfigureAwait(false);
 
         var summary = $"Committed `{ShortSha(landedSha)}` directly to `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
         var record = new TaskDeliveryRecord(
@@ -787,9 +785,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             remoteDeleted = true;
         }
 
-        await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
-        await worktrees.DeleteLocalBranchAsync(checkout, branchName, task.Current.TargetBranch, cancellationToken)
-            .ConfigureAwait(false);
+        await RemoveWriterAsync(checkout, task, branchName, cancellationToken).ConfigureAwait(false);
 
         var summary = $"Merged PR #{prNumber} into `{task.Current.TargetBranch}` ({totalSeconds:0.##}s).";
         var record = new TaskDeliveryRecord(
@@ -821,6 +817,18 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         return TaskIntegrationOutcome.Done();
     }
 
+    private async Task RemoveWriterAsync(string checkout, PreparedTask task, string branchName, CancellationToken cancellationToken)
+    {
+        var removed = await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
+        if (removed is null)
+        {
+            return;
+        }
+
+        await worktrees.DeleteLocalBranchAsync(checkout, removed, task.Current.TargetBranch, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     private async Task<TaskIntegrationOutcome> CompleteInvestigationAsync(
         Guid projectStateId,
         RepositoryIdentity project,
@@ -835,7 +843,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             .ConfigureAwait(false);
         var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, workflow.Revision);
         var body = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow);
-        await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
+        _ = await worktrees.RemoveWorktreeAsync(checkout, task.Id, branchName, cancellationToken).ConfigureAwait(false);
 
         var summary = $"Completed investigation `{ShortSha(sha)}` ({totalSeconds:0.##}s).";
         var record = new TaskDeliveryRecord(

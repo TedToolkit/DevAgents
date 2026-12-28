@@ -1532,9 +1532,10 @@ internal sealed class TaskDeliveryManagementTests
 
         public Task<TaskWorktreeHandle> EnsureWorktreeAsync(
             string checkout, int taskId, string branchName, string targetBranch, string targetRevision,
-            bool readOnly, CancellationToken cancellationToken)
+            bool readOnly, CancellationToken cancellationToken, TaskDeliveryRecord? delivery = null)
         {
-            return inner.EnsureWorktreeAsync(checkout, taskId, branchName, targetBranch, targetRevision, readOnly, cancellationToken);
+            return inner.EnsureWorktreeAsync(
+                checkout, taskId, branchName, targetBranch, targetRevision, readOnly, cancellationToken, delivery);
         }
 
         public Task<string> ResolveHeadShaAsync(string worktreePath, string fallback, CancellationToken cancellationToken)
@@ -1564,7 +1565,7 @@ internal sealed class TaskDeliveryManagementTests
             return inner.ExportWipPatchAndResetAsync(worktreePath, patchPath, cancellationToken);
         }
 
-        public Task RemoveWorktreeAsync(string checkout, int taskId, string? branchName, CancellationToken cancellationToken)
+        public Task<string?> RemoveWorktreeAsync(string checkout, int taskId, string? branchName, CancellationToken cancellationToken)
         {
             return inner.RemoveWorktreeAsync(checkout, taskId, branchName, cancellationToken);
         }
