@@ -21,8 +21,7 @@ internal sealed class CodeDiffViewModelTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             CodeDiffViewModel viewer = task
-                ? new TaskDeliveryViewModel(null, TimeProvider.System, () => null, () => null, () => null, () => null,
-                    () => Task.CompletedTask)
+                ? CreateTaskViewer()
                 : new ReviewDetailViewModel(null, _ => { });
             var renamed = new CodeDiffFileItem(new("src/new.cs", TaskDeliveryDiffFileStatus.Renamed, 1, 1,
                 PreviousPath: "src/old.cs"))
@@ -50,5 +49,34 @@ internal sealed class CodeDiffViewModelTests
             await Assert.That(viewer.FileTreeItems.Single().Children.Count).IsEqualTo(2);
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task ChangingTaskFilterBeforeTheNextBatchDiscardsPendingFilesAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var viewer = CreateTaskViewer();
+            viewer.DiffFiles = Enumerable.Range(1, 21)
+                .Select(i => new CodeDiffFileItem(new($"src/File{i}.cs", TaskDeliveryDiffFileStatus.Added, 1, 0)) { IsLoaded = true, })
+                .ToArray();
+
+            viewer.DiffFilterText = "src/";
+            var firstBatchCount = viewer.FilteredDiffFiles.Count;
+            viewer.DiffFilterText = "File1.cs";
+
+            // Let the pending batch resume on the dispatcher after the filter changes.
+            await Task.Delay(40).ConfigureAwait(true);
+            await Assert.That(firstBatchCount).IsEqualTo(20);
+            await Assert.That(viewer.FilteredDiffFiles.Single()).IsSameReferenceAs(viewer.DiffFiles[0]);
+            await Assert.That(viewer.SelectedTreeFilePath).IsEqualTo("src/File1.cs");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static TaskDeliveryViewModel CreateTaskViewer()
+    {
+        return new(null, TimeProvider.System, () => null, () => null, () => null, () => null, () => Task.CompletedTask);
     }
 }

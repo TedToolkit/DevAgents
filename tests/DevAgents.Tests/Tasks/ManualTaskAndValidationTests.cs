@@ -565,6 +565,16 @@ internal sealed class ManualTaskAndValidationTests
             window.Show();
             try
             {
+                var notifiedSummary = model.Browser.TaskSummary;
+                model.Browser.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName != nameof(model.Browser.TaskSummary))
+                    {
+                        return;
+                    }
+
+                    notifiedSummary = model.Browser.TaskSummary;
+                };
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
                 model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
                 await WaitForProjectTasksAsync(model.Browser, 2).ConfigureAwait(true);
@@ -572,6 +582,7 @@ internal sealed class ManualTaskAndValidationTests
                 await Assert.That(model.Browser.HideCancelledTasks).IsTrue();
                 await Assert.That(model.Browser.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.Active);
                 await Assert.That(model.Browser.ShowArchiveFilterChip).IsTrue();
+                await Assert.That(notifiedSummary).IsSameReferenceAs(model.Browser.TaskSummary);
                 await Assert.That(model.Browser.TaskSummary.ActiveTotal).IsEqualTo(1);
                 await Assert.That(model.Browser.TaskSummary.ArchivedTotal).IsEqualTo(1);
                 await Assert.That(model.Browser.TaskSummary.HasActive).IsTrue();
