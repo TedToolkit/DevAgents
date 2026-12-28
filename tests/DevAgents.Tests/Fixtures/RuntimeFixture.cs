@@ -38,13 +38,7 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
         CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public RuntimeKind Kind
-    {
-        get
-        {
-            return RuntimeKind.Codex;
-        }
-    }
+    public RuntimeKind Kind { get; init; } = RuntimeKind.Codex;
 
     public RuntimeSnapshot Snapshot { get; set; } = Available();
 

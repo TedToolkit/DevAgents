@@ -521,9 +521,19 @@ internal static class GeminiUsageMapping
             return false;
         }
 
-        return inferFromFullWindows && windows.Count > 0
-            ? !windows.Any(window => window.UsedPercent is >= 99.9)
-            : null;
+        if (!inferFromFullWindows || windows.Count == 0)
+        {
+            return null;
+        }
+
+        // Both limits of a pool apply together. One depleted pool must not disable a healthy sibling.
+        var pools = windows.GroupBy(window => RuntimeUsage.PoolForBucket(window.Bucket)).ToArray();
+        if (pools.Length == 2 && pools.All(group => group.Key != RuntimeQuotaPool.Default))
+        {
+            return pools.Any(group => group.All(window => window.UsedPercent is >= 0 and < 99.9));
+        }
+
+        return !windows.Any(window => window.UsedPercent is >= 99.9);
     }
 
     private static void AddWindow(

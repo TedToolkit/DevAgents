@@ -265,19 +265,21 @@ internal sealed partial class WorkspaceViewModel
 
     public bool TryRefreshUsageOnPopupOpen(DateTimeOffset? now = null)
     {
+        var state = _runtime.State;
+        RefreshUsagePresentation(state);
         if (!CanRefreshRuntime)
         {
             return false;
         }
 
-        var cooldown = GetPopupRefreshCooldown();
+        var cooldown = GetPopupRefreshCooldown(state.Preference);
         var current = now ?? DateTimeOffset.UtcNow;
         if (current - _lastPopupRefreshTriggeredAt < cooldown)
         {
             return false;
         }
 
-        var snapshots = _runtime.State.AllRuntimes;
+        var snapshots = state.AllRuntimes;
         var hasConnected = false;
         var allFresh = true;
         foreach (var item in snapshots)
@@ -420,11 +422,15 @@ internal sealed partial class WorkspaceViewModel
 
             ConnectedAiItems = RuntimeUsagePresenter.BuildConnectedAiItems(
                 snapshots, state.Preference, _checkingProfiles, IsCheckingCodex, IsCheckingGemini, IsRuntimeBusy);
-            RuntimeUsageIndicators = RuntimeUsagePresenter.BuildStatusIndicators(
+            var indicators = RuntimeUsagePresenter.BuildStatusIndicators(
                 snapshots, state.Preference.AllowCreditsOverage, state.Preference);
-            RuntimeUsageIndicatorGroups = RuntimeUsagePresenter.BuildStatusGroups(RuntimeUsageIndicators);
-            UsagePopupSections = RuntimeUsagePresenter.BuildPopupSections(
-                snapshots, DateTimeOffset.UtcNow, state.Preference.AllowCreditsOverage, state.Preference);
+            if (!RuntimeUsageIndicators.SequenceEqual(indicators))
+            {
+                RuntimeUsageIndicators = indicators;
+                RuntimeUsageIndicatorGroups = RuntimeUsagePresenter.BuildStatusGroups(indicators);
+            }
+
+            RefreshUsagePresentation(state);
         }
         finally
         {
@@ -689,9 +695,9 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    private TimeSpan GetPopupRefreshCooldown()
+    private TimeSpan GetPopupRefreshCooldown(RuntimePreference preference)
     {
-        var interval = _runtime.State.Preference.EffectiveUsageRefreshIntervalSeconds;
+        var interval = preference.EffectiveUsageRefreshIntervalSeconds;
         if (interval <= 0)
         {
             return _runtimeOptions.UsagePopupMinCooldown;

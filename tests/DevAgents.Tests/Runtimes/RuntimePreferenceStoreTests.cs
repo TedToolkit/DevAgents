@@ -34,6 +34,14 @@ internal sealed class RuntimePreferenceStoreTests
             var legacy = new RuntimePreferenceStore(new RuntimePreferenceStoreOptions(path)).Read();
             await Assert.That(legacy.ModelId).IsEqualTo("legacy-model");
             await Assert.That(legacy.AllowCreditsOverage).IsFalse();
+            await Assert.That(legacy.Priority).IsNull();
+
+            var pin = new PreferredUsageWindow(Guid.NewGuid(), "gemini", "Daily", RuntimeFixture.ObservedAt.AddDays(1));
+            var priority = new ProviderPriority(RuntimeKind.Gemini, pin);
+            store.Write(preference with { Priority = priority, });
+            var saved = new RuntimePreferenceStore(new RuntimePreferenceStoreOptions(path)).Read().Priority;
+            await Assert.That(saved?.PreferredProvider).IsEqualTo(RuntimeKind.Gemini);
+            await Assert.That(saved?.Temporary).IsEqualTo(pin);
 
             var acpProfile = new RuntimeAccountProfile(
                 Guid.NewGuid(),
