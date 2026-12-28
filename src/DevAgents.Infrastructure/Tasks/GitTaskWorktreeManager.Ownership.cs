@@ -55,9 +55,10 @@ public sealed partial class GitTaskWorktreeManager
             throw new InvalidOperationException($"Task &{taskId} worktree is missing or replaced at `{path}`.");
         }
 
-        var requestedRevision = readOnly && targetRevision == targetBranch
-            ? delivery?.BaseCommitSha ?? targetRevision
-            : targetRevision;
+        // A resumed writer already has a base. An explicit Investigation pin must still match the request.
+        var requestedRevision = readOnly && targetRevision != targetBranch
+            ? targetRevision
+            : delivery?.BaseCommitSha ?? targetRevision;
         var revision = await ResolveRevisionAsync(root, requestedRevision, targetBranch, readOnly, cancellationToken)
             .ConfigureAwait(false);
         if (!reuse)
@@ -81,9 +82,9 @@ public sealed partial class GitTaskWorktreeManager
             throw new InvalidOperationException($"Cannot verify ownership or revision of Task &{taskId} worktree at `{path}`.");
         }
 
-        if (baseSha != revision)
+        if (baseSha != revision && await TryResolveCommitAsync(root, baseSha, cancellationToken).ConfigureAwait(false) != baseSha)
         {
-            await VerifyRecordedBaseAsync(root, baseSha, cancellationToken).ConfigureAwait(false);
+            throw new InvalidOperationException("Invalid recorded Task worktree base.");
         }
 
         if (legacy && owner is null && !readOnly)
@@ -102,18 +103,6 @@ public sealed partial class GitTaskWorktreeManager
 
         cancellationToken.ThrowIfCancellationRequested();
         return new(root, path, branchName, baseSha, Reused: reuse);
-    }
-
-    private static async Task VerifyRecordedBaseAsync(string root, string sha, CancellationToken cancellationToken)
-    {
-        var commit = await RunGitAsync(root, ["rev-parse", "--verify", "--end-of-options", $"{sha}^{{commit}}",],
-            cancellationToken).ConfigureAwait(false);
-        if (commit.ExitCode == 0 && commit.Stdout.Trim() == sha)
-        {
-            return;
-        }
-
-        throw new InvalidOperationException("Invalid recorded Task worktree base.");
     }
 
     private static async Task VerifyLegacyHistoryAsync(

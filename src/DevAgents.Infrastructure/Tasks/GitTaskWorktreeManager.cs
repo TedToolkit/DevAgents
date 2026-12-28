@@ -312,37 +312,31 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         }
     }
 
+    private static async Task<string?> TryResolveCommitAsync(
+        string checkout, string revision, CancellationToken cancellationToken)
+    {
+        var result = await RunGitAsync(checkout,
+            ["rev-parse", "--verify", "--end-of-options", $"{revision}^{{commit}}",], cancellationToken)
+            .ConfigureAwait(false);
+        return result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.Stdout) ? result.Stdout.Trim() : null;
+    }
+
     private static async Task<string> ResolveRevisionAsync(
         string checkout, string targetRevision, string targetBranch, bool readOnly, CancellationToken cancellationToken)
     {
-        var direct = await RunGitAsync(checkout,
-            ["rev-parse", "--verify", "--end-of-options", $"{targetRevision}^{{commit}}",], cancellationToken)
-            .ConfigureAwait(false);
-        if (direct.ExitCode == 0 && !string.IsNullOrWhiteSpace(direct.Stdout))
+        string[] candidates = readOnly ? [targetRevision,] : [targetRevision, targetBranch, "HEAD",];
+        foreach (var revision in candidates.Distinct(StringComparer.Ordinal))
         {
-            return direct.Stdout.Trim();
-        }
-
-        if (readOnly)
-        {
-            throw new InvalidOperationException($"Could not resolve Investigation revision `{targetRevision}`.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(targetBranch))
-        {
-            var byBranch = await RunGitAsync(checkout, ["rev-parse", "--verify", $"{targetBranch}^{{commit}}",], cancellationToken)
-                .ConfigureAwait(false);
-            if (byBranch.ExitCode == 0 && !string.IsNullOrWhiteSpace(byBranch.Stdout))
+            if (string.IsNullOrWhiteSpace(revision))
             {
-                return byBranch.Stdout.Trim();
+                continue;
             }
-        }
 
-        var head = await RunGitAsync(checkout, ["rev-parse", "--verify", "HEAD^{commit}",], cancellationToken)
-            .ConfigureAwait(false);
-        if (head.ExitCode == 0 && !string.IsNullOrWhiteSpace(head.Stdout))
-        {
-            return head.Stdout.Trim();
+            var commit = await TryResolveCommitAsync(checkout, revision, cancellationToken).ConfigureAwait(false);
+            if (commit is not null)
+            {
+                return commit;
+            }
         }
 
         throw new InvalidOperationException($"Target revision `{targetRevision}` could not be resolved in `{checkout}`.");
