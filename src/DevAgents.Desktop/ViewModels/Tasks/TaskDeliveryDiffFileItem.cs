@@ -29,11 +29,13 @@ internal sealed partial class TaskDeliveryDiffFileItem : ObservableObject
         Uri? remoteFileUrl = null,
         string? localFilePath = null,
         Action<TaskDeliveryDiffFileItem>? onExpandRequested = null,
-        Action? onViewedChanged = null)
+        Action? onViewedChanged = null,
+        bool? canOpenLocalFile = null)
     {
         Entry = entry;
         RemoteFileUrl = remoteFileUrl;
         LocalFilePath = localFilePath;
+        CanOpenLocalFile = canOpenLocalFile ?? (!string.IsNullOrWhiteSpace(localFilePath) && File.Exists(localFilePath));
         _onExpandRequested = onExpandRequested;
         _onViewedChanged = onViewedChanged;
         DiffStatBlocks = BuildDiffStatBlocks(entry);
@@ -164,13 +166,7 @@ internal sealed partial class TaskDeliveryDiffFileItem : ObservableObject
         }
     }
 
-    public bool CanOpenLocalFile
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(LocalFilePath) && File.Exists(LocalFilePath);
-        }
-    }
+    public bool CanOpenLocalFile { get; }
 
     [ObservableProperty]
     public partial bool IsExpanded { get; set; }

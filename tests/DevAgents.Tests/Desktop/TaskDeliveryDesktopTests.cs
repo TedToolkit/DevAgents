@@ -43,9 +43,29 @@ internal sealed class TaskDeliveryDesktopTests
             DiffInsertions: 10,
             DiffDeletions: 2,
             DeliveryTakeaway: "Delivered cleanly.");
+        var workflowRevision = new TaskWorkflowRevision(
+            1,
+            1,
+            [
+                new TaskWorkflowStage(1, "Planning", TaskWorkflowStageKind.Planning,
+                [
+                    new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Agent,
+                        DateTimeOffset.UtcNow.AddMinutes(-3), DateTimeOffset.UtcNow.AddMinutes(-2),
+                        "abc1234", "Planned", []),
+                ]),
+                new TaskWorkflowStage(2, "Verification", TaskWorkflowStageKind.Verification,
+                [
+                    new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Harness,
+                        DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddMinutes(-1),
+                        "abc1234", "Verified", []),
+                ]),
+            ],
+            [],
+            TaskWorkflowProfile.CodeTdd);
         var task = new PreparedTask(
             1,
             [new(1, "Test Task", "Development", "Obj", "Ctx", [], [], [], "development", "", [], [], ""),],
+            WorkflowRevisions: [workflowRevision,],
             Delivery: delivery);
         var overview = new TaskOverview(task, PreparedTaskStatus.Done, null);
 
@@ -63,8 +83,11 @@ internal sealed class TaskDeliveryDesktopTests
         vm.Bind(overview, DeliveryDetailLevel.Summary, resetDetailMode: true);
         await Assert.That(vm.IsSummaryMode).IsTrue();
         await Assert.That(vm.HasArtifacts).IsTrue();
+        await Assert.That(vm.HasWorkflowStages).IsTrue();
+        await Assert.That(vm.WorkflowStages.Count).IsEqualTo(2);
         await Assert.That(vm.DiffFiles.Count).IsEqualTo(0);
         await Assert.That(stubService.SummaryCalls).IsEqualTo(0);
+        await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
         await Assert.That(vm.CommitUrl).IsNotNull();
         await Assert.That(vm.CompareUrl).IsNotNull();
 
@@ -73,13 +96,28 @@ internal sealed class TaskDeliveryDesktopTests
         await Assert.That(stubService.SummaryCalls).IsEqualTo(0);
 
         vm.SelectCodeDiffModeCommand.Execute(null);
-        await Task.Delay(50).ConfigureAwait(false);
+        for (var i = 0; i < 40 && (vm.IsLoadingDiff || vm.DiffFiles.Count == 0); i++)
+        {
+            await Task.Delay(25).ConfigureAwait(false);
+        }
+
         await Assert.That(vm.IsCodeDiffMode).IsTrue();
         await Assert.That(stubService.SummaryCalls).IsEqualTo(1);
+        await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
         await Assert.That(vm.DiffFiles.Count).IsEqualTo(1);
         await Assert.That(vm.HasMultipleDiffFiles).IsFalse();
         var file = vm.DiffFiles[0];
-        await Assert.That(file.IsExpanded).IsTrue();
+        await Assert.That(file.IsExpanded).IsFalse();
+        await Assert.That(file.IsLoaded).IsFalse();
+
+        file.IsExpanded = true;
+        for (var i = 0; i < 40 && (file.IsLoading || !file.IsLoaded); i++)
+        {
+            await Task.Delay(25).ConfigureAwait(false);
+        }
+
+        await Assert.That(stubService.FileDiffCalls).IsEqualTo(1);
+        await Assert.That(file.IsLoaded).IsTrue();
         await Assert.That(file.Lines.Count).IsEqualTo(3);
         await Assert.That(file.Lines[0].Prefix).IsEqualTo("");
         await Assert.That(file.Lines[1].ForegroundBrush).IsEqualTo(ThemeBrushes.TextPrimary);
@@ -151,6 +189,8 @@ internal sealed class TaskDeliveryDesktopTests
     {
         public int SummaryCalls { get; private set; }
 
+        public int FileDiffCalls { get; private set; }
+
         public int MarkReviewedCalls { get; private set; }
 
         public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
@@ -202,6 +242,7 @@ internal sealed class TaskDeliveryDesktopTests
             string root, Guid projectStateId, RepositoryIdentity project, int taskId, string filePath,
             bool loadFull, CancellationToken cancellationToken)
         {
+            FileDiffCalls++;
             return Task.FromResult(new TaskDeliveryFileDiff(
                 filePath,
                 false,

@@ -1083,7 +1083,10 @@
     "DeliveryFilesChanged": "file(s) changed",
     "DeliveryViewed": "Viewed",
     "DeliveryOpenWorktree": "Worktree",
-    "DeliverySourceIssues": "Source issues"
+    "DeliverySourceIssues": "Source issues",
+    "DeliveryOverview": "Leveringsoverzicht",
+    "DeliveryWorkflowBreakdown": "Workflow-uitsplitsing",
+    "DeliveryRawPrNotes": "Ruwe PR- en uitvoeringsnotities"
   },
   "Updates": {
     "AutoCheck": "Automatisch controleren op updates",

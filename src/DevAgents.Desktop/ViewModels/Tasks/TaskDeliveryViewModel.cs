@@ -21,8 +21,6 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskDeliveryViewModel : ObservableObject
 {
-    private const int AUTO_EXPAND_FILE_LIMIT = 5;
-
     private static readonly Regex _hunkHeaderRegex = new(
         @"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -358,6 +356,28 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWorkflowStages), nameof(WorkflowStageCountText))]
+    public partial IReadOnlyList<TaskWorkflowStageItem> WorkflowStages { get; set; } = [];
+
+    public bool HasWorkflowStages
+    {
+        get
+        {
+            return WorkflowStages.Count > 0;
+        }
+    }
+
+    public string WorkflowStageCountText
+    {
+        get
+        {
+            return WorkflowStages.Count > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"{WorkflowStages.Count}")
+                : "";
+        }
+    }
+
+    [ObservableProperty]
     public partial bool IsActionBusy { get; set; }
 
     public void Bind(TaskOverview? taskOverview, DeliveryDetailLevel defaultDetailLevel, bool resetDetailMode)
@@ -381,12 +401,14 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
             ResetLinks();
             TakeawayText = "";
             DiffStatText = "";
+            WorkflowStages = [];
             ResetArtifacts();
             ResetDiff();
             return;
         }
 
         BindLinks(task, delivery);
+        BindWorkflowStages(task);
 
         TakeawayText = string.IsNullOrWhiteSpace(delivery.DeliveryTakeaway)
             ? (delivery.StatusMessage ?? "")
@@ -816,6 +838,42 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         };
     }
 
+    private void BindWorkflowStages(PreparedTask task)
+    {
+        var revision = task.WorkflowRevisions?.LastOrDefault(r => r.DefinitionRevision == task.Current.Revision)
+            ?? (task.WorkflowRevisions is { Count: > 0, } revisions ? revisions[^1] : null);
+        if (revision is null)
+        {
+            WorkflowStages = [];
+            return;
+        }
+
+        var ordered = new List<TaskWorkflowStageItem>();
+        var before = revision.Stages.TakeWhile(s => s.Kind is not
+            (TaskWorkflowStageKind.Verification or TaskWorkflowStageKind.Review or TaskWorkflowStageKind.Delivery)).ToArray();
+        foreach (var stage in before)
+        {
+            ordered.Add(new(stage, profile: revision.Profile));
+        }
+
+        foreach (var slice in revision.Slices)
+        {
+            var sliceProfile = slice.Profile ?? revision.Profile;
+            foreach (var stage in slice.Stages)
+            {
+                ordered.Add(new(stage, profile: sliceProfile, sliceContext: slice.Title));
+            }
+        }
+
+        foreach (var stage in revision.Stages.Skip(before.Length))
+        {
+            ordered.Add(new(stage, profile: revision.Profile));
+        }
+
+        var withAttempts = ordered.Where(item => item.HasAttempts).ToArray();
+        WorkflowStages = withAttempts.Length > 0 ? withAttempts : ordered;
+    }
+
     private async Task LoadDiffSummaryAsync()
     {
         if (_taskService is null || _getRoot() is not { } root
@@ -834,9 +892,43 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
 
         try
         {
-            var summary = await _taskService.ReadDeliveryDiffSummaryAsync(
-                root, registration.ProjectStateId, registration.Identity, task.Id, cts.Token)
-                .ConfigureAwait(true);
+            var entry = _getSelectedEntry();
+            var delivery = task.Delivery;
+            var blobRevision = !string.IsNullOrWhiteSpace(delivery?.LastCommitSha)
+                ? delivery.LastCommitSha
+                : delivery?.BranchName;
+
+            var (summary, prepared) = await Task.Run(async () =>
+            {
+                var diffSummary = await _taskService.ReadDeliveryDiffSummaryAsync(
+                    root, registration.ProjectStateId, registration.Identity, task.Id, cts.Token)
+                    .ConfigureAwait(false);
+                if (!diffSummary.IsAvailable)
+                {
+                    return (
+                        diffSummary,
+                        Array.Empty<(TaskDeliveryDiffFileEntry File, Uri? RemoteUrl, string? LocalPath, bool CanOpenLocal)>());
+                }
+
+                var checkoutRoot = !string.IsNullOrWhiteSpace(delivery?.WorktreePath) && Directory.Exists(delivery.WorktreePath)
+                    ? delivery.WorktreePath
+                    : registration.CheckoutPath;
+
+                var entries = diffSummary.Files.Select(file =>
+                {
+                    var remoteUrl = file.Status == TaskDeliveryDiffFileStatus.Deleted
+                        ? null
+                        : WorkspaceNavigationBuilder.GetBlobUrl(entry, blobRevision, file.Path);
+                    var localPath = !string.IsNullOrWhiteSpace(checkoutRoot)
+                        ? Path.Combine(checkoutRoot, file.Path.Replace('/', Path.DirectorySeparatorChar))
+                        : null;
+                    var canOpenLocal = !string.IsNullOrWhiteSpace(localPath) && File.Exists(localPath);
+                    return (File: file, RemoteUrl: remoteUrl, LocalPath: localPath, CanOpenLocal: canOpenLocal);
+                }).ToArray();
+
+                return (diffSummary, entries);
+            }, cts.Token).ConfigureAwait(true);
+
             if (_diffLoadGeneration != generation || cts.IsCancellationRequested)
             {
                 return;
@@ -849,30 +941,13 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
                 return;
             }
 
-            var entry = _getSelectedEntry();
-            var delivery = task.Delivery;
-            var blobRevision = !string.IsNullOrWhiteSpace(delivery?.LastCommitSha)
-                ? delivery.LastCommitSha
-                : delivery?.BranchName;
-            var checkoutRoot = !string.IsNullOrWhiteSpace(delivery?.WorktreePath) && Directory.Exists(delivery.WorktreePath)
-                ? delivery.WorktreePath
-                : registration.CheckoutPath;
-
-            var items = summary.Files.Select(file =>
-            {
-                var remoteUrl = file.Status == TaskDeliveryDiffFileStatus.Deleted
-                    ? null
-                    : WorkspaceNavigationBuilder.GetBlobUrl(entry, blobRevision, file.Path);
-                var localPath = !string.IsNullOrWhiteSpace(checkoutRoot)
-                    ? Path.Combine(checkoutRoot, file.Path.Replace('/', Path.DirectorySeparatorChar))
-                    : null;
-                return new TaskDeliveryDiffFileItem(
-                    file,
-                    remoteUrl,
-                    localPath,
-                    item => _ = LoadFileDiffAsync(item, loadFull: false),
-                    () => OnPropertyChanged(nameof(ViewedProgressText)));
-            }).ToArray();
+            var items = prepared.Select(p => new TaskDeliveryDiffFileItem(
+                p.File,
+                p.RemoteUrl,
+                p.LocalPath,
+                item => _ = LoadFileDiffAsync(item, loadFull: false),
+                () => OnPropertyChanged(nameof(ViewedProgressText)),
+                p.CanOpenLocal)).ToArray();
 
             DiffFiles = items;
             TotalInsertionsText = string.Create(CultureInfo.InvariantCulture, $"+{summary.TotalInsertions}");
@@ -883,11 +958,6 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
             {
                 DiffStatText = string.Create(CultureInfo.InvariantCulture,
                     $"{items.Length} file(s) · +{summary.TotalInsertions} / -{summary.TotalDeletions}");
-            }
-
-            for (var i = 0; i < Math.Min(AUTO_EXPAND_FILE_LIMIT, items.Length); i++)
-            {
-                items[i].IsExpanded = true;
             }
         }
         catch (OperationCanceledException)
@@ -924,9 +994,17 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         item.IsLoading = true;
         try
         {
-            var diff = await _taskService.ReadDeliveryFileDiffAsync(
-                root, registration.ProjectStateId, registration.Identity, task.Id, item.Path, loadFull, token)
-                .ConfigureAwait(true);
+            var (diff, lines) = await Task.Run(async () =>
+            {
+                var fileDiff = await _taskService.ReadDeliveryFileDiffAsync(
+                    root, registration.ProjectStateId, registration.Identity, task.Id, item.Path, loadFull, token)
+                    .ConfigureAwait(false);
+                IReadOnlyList<TaskDeliveryDiffLineItem> parsedLines = fileDiff.IsBinary
+                    ? []
+                    : ParseUnifiedDiffLines(fileDiff.UnifiedDiff);
+                return (fileDiff, parsedLines);
+            }, token).ConfigureAwait(true);
+
             if (_diffLoadGeneration != generation || token.IsCancellationRequested)
             {
                 return;
@@ -935,7 +1013,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
             item.IsBinary = diff.IsBinary;
             item.IsTruncated = diff.IsTruncated;
             item.Notice = diff.Notice ?? "";
-            item.Lines = diff.IsBinary ? [] : ParseUnifiedDiffLines(diff.UnifiedDiff);
+            item.Lines = lines;
             item.IsLoaded = true;
         }
         catch (OperationCanceledException)

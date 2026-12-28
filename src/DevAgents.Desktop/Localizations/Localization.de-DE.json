@@ -1083,7 +1083,10 @@
     "DeliveryFilesChanged": "file(s) changed",
     "DeliveryViewed": "Viewed",
     "DeliveryOpenWorktree": "Worktree",
-    "DeliverySourceIssues": "Source issues"
+    "DeliverySourceIssues": "Source issues",
+    "DeliveryOverview": "Lieferübersicht",
+    "DeliveryWorkflowBreakdown": "Workflow-Aufschlüsselung",
+    "DeliveryRawPrNotes": "Rohe PR- und Ausführungsnotizen"
   },
   "Updates": {
     "AutoCheck": "Automatisch nach Updates suchen",
