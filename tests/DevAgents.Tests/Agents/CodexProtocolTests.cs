@@ -234,10 +234,11 @@ internal sealed class CodexProtocolTests
         await Assert.That(healthyResult.Status).IsEqualTo(AgentRunStatus.Completed);
     }
 
-    /// <summary>Preserves MCP tool call evidence from item/completed notifications and tolerates same-account routing updates.</summary>
+    /// <summary>Combines streamed and paged tool evidence for the current turn and tolerates same-account routing updates.</summary>
     [Test]
     [Arguments("summary-and-routing-ready")]
     [Arguments("late-summary-tool")]
+    [Arguments("missing-summary-tool")]
     public async Task SummaryTurnViewAndRoutingReadyAccountUpdateStillCompleteAsync(string scenario)
     {
         using var fixture = new CodexProtocolFixture(scenario);

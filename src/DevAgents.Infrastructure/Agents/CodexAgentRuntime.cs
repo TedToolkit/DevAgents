@@ -573,9 +573,10 @@ public sealed class CodexAgentRuntime(
                 }
                 else if (notification is ItemCompletedNotification completed
                     && string.Equals(completed.ThreadId, threadId, StringComparison.Ordinal)
-                    && TryReadMcpToolCall(completed, out var callId, out var toolCall))
+                    && TryReadMcpToolCall(completed.Item, out var toolCall))
                 {
-                    observedCalls.Enqueue((callId, toolCall));
+                    var id = string.IsNullOrWhiteSpace(completed.ItemId) ? ReadJsonString(completed.Item, "id") : completed.ItemId;
+                    observedCalls.Enqueue((id, toolCall));
                 }
                 else if (notification is ThreadTokenUsageUpdatedNotification tokenUsage
                     && string.Equals(tokenUsage.ThreadId, threadId, StringComparison.Ordinal)
@@ -654,18 +655,17 @@ public sealed class CodexAgentRuntime(
         try
         {
             await turnObserved.Task.WaitAsync(drain.Token).ConfigureAwait(false);
-            if (result.TerminalTurn.ValueKind == JsonValueKind.Object && ReadJsonString(result.TerminalTurn, "itemsView") == "summary")
+            if (result.TerminalTurn.ValueKind == JsonValueKind.Object
+                && ReadJsonString(result.TerminalTurn, "itemsView") == "summary"
+                && !string.IsNullOrWhiteSpace(result.TurnId))
             {
-                // The SDK can deliver turn/completed before the last item/completed notifications.
-                // Summary turns omit tool calls. Drain until quiet within the existing five-second budget.
-                int count;
-                do
-                {
-                    count = observedCalls.Count;
-                    await Task.Delay(TimeSpan.FromMilliseconds(50), drain.Token).ConfigureAwait(false);
-                }
-                while (count != observedCalls.Count);
+                // Summary turns omit tools and the SDK can deliver item notifications after turn/completed.
+                await ReadTurnToolsAsync(codex, thread.Id, result.TurnId, observedCalls, drain.Token).ConfigureAwait(false);
             }
+        }
+        catch (Exception exception) when (IsConnectionFailure(exception))
+        {
+            // Older servers may not support thread/items/list. Keep the streamed evidence.
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -696,6 +696,44 @@ public sealed class CodexAgentRuntime(
             result.FinalResponse, calls, diagnostic, tokenUsageBox.Current);
     }
 
+    private static async Task ReadTurnToolsAsync(
+        CodexAppServerClient codex,
+        string threadId,
+        string turnId,
+        ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
+        CancellationToken cancellationToken)
+    {
+        string? cursor = null;
+        do
+        {
+            var page = await codex.CallAsync("thread/items/list", new { threadId, turnId, cursor, }, cancellationToken)
+                .ConfigureAwait(false);
+            if (page.ValueKind != JsonValueKind.Object || !page.TryGetProperty("data", out var data)
+                || data.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+
+            foreach (var entry in data.EnumerateArray())
+            {
+                if (ReadJsonString(entry, "turnId") == turnId && entry.TryGetProperty("item", out var item)
+                    && TryReadMcpToolCall(item, out var call))
+                {
+                    observedCalls.Enqueue((ReadJsonString(item, "id"), call));
+                }
+            }
+
+            var next = ReadJsonString(page, "nextCursor");
+            if (next == cursor)
+            {
+                return;
+            }
+
+            cursor = next;
+        }
+        while (!string.IsNullOrEmpty(cursor));
+    }
+
     private static AgentToolCall[] CollectToolCalls(
         ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
         IReadOnlyList<CodexThreadItem> items)
@@ -722,19 +760,14 @@ public sealed class CodexAgentRuntime(
         return calls.ToArray();
     }
 
-    private static bool TryReadMcpToolCall(
-        ItemCompletedNotification completed, out string? callId, out AgentToolCall toolCall)
+    private static bool TryReadMcpToolCall(in JsonElement item, out AgentToolCall toolCall)
     {
-        callId = string.IsNullOrWhiteSpace(completed.ItemId) ? null : completed.ItemId;
         toolCall = default!;
-        var item = completed.Item;
-        if (!string.Equals(completed.ItemType, "mcpToolCall", StringComparison.Ordinal)
-            || item.ValueKind != JsonValueKind.Object)
+        if (item.ValueKind != JsonValueKind.Object || ReadJsonString(item, "type") != "mcpToolCall")
         {
             return false;
         }
 
-        callId ??= ReadJsonString(item, "id");
         var server = ReadJsonString(item, "server");
         var tool = ReadJsonString(item, "tool");
         if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(tool))
