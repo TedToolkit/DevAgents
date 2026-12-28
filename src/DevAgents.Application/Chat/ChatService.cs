@@ -28,7 +28,7 @@ namespace DevAgents.Application.Chat;
 
 [Singleton<IChatService>]
 internal sealed partial class ChatService(WorkspaceService workspace, IChatProjectStore store, ITaskRepository taskStore,
-    TaskPreparationService tasks, IAgentExecutionGateway agents, IssueWorkflow issueAuthor, IGitHubIssuePublisher publisher,
+    TaskPreparationService tasks, IAgentExecutionGateway agents, IssueWorkflow issueAuthor, IIssuePublisher publisher,
     TimeProvider time, ManagedIssueService managedIssues, IProjectObjectResolver resolver, TaskPreviewStore? taskPreviews = null,
     IAgentActivityService? activity = null, IAppearanceService? appearance = null, IChatModeRegistry? modeRegistry = null,
     ILogger<ChatService>? logger = null)
@@ -195,91 +195,6 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
                 runtime: definition?.Provenance.Runtime, modelId: definition?.Provenance.ModelId,
                 sessionId: definition?.Provenance.SessionId),
                 cancellationToken)
-            .ConfigureAwait(false);
-    }
-
-    private async Task PrepareIssueAsync(IChatProjectClaim claim, ChatContext context, ChatMessage owner, ChatProposal? prior,
-        CancellationToken cancellationToken)
-    {
-        if (context.Project.Provider != RepositoryPlatform.GitHub)
-        {
-            throw new InvalidOperationException(
-                "Native Issue publication currently requires a GitHub Project. Issue analysis remains available.");
-        }
-
-        var scope = await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false);
-        var evidence = await CaptureAsync(context, scope, cancellationToken).ConfigureAwait(false);
-        var objective = prior?.Objective ?? owner.Text;
-        var id = prior?.Decision.Id ?? Guid.NewGuid();
-        var revision = (prior?.Decision.Revision ?? 0) + 1;
-        var goalMarker = IssuePublication.GoalMarker(objective);
-        var duplicate = evidence.Project.Issues.FirstOrDefault(issue => issue.Body?.Contains(goalMarker, StringComparison.Ordinal) == true);
-        if (duplicate is not null)
-        {
-            await AddReuseAsync(claim, context, evidence, objective, id, revision, owner.Id, prior, duplicate, null, cancellationToken)
-                .ConfigureAwait(false);
-            await AppendAsync(claim, context, Message("Harness", "An existing native Issue matches the objective.",
-                    actionEvent: new(ChatEventKind.Info, "Matched existing Issue", $"#{duplicate.Number}", duplicate.Url,
-                        Details: [new("Title", duplicate.Title),])),
-                    cancellationToken)
-                .ConfigureAwait(false);
-            return;
-        }
-
-        var priorText = prior is null ? null : $"{prior.IssueTitle}\n\n{prior.IssueBody}";
-        var direction = prior is null ? objective : $"{objective}\nRevision guidance: {owner.Text}";
-        var references = await ReferenceContextAsync(context, owner.Text, cancellationToken).ConfigureAwait(false);
-        var authorContext = $"{evidence.Text}\nResolved Project objects:\n{references}\n"
-            + $"Recent conversation:\n{RecentHistory(claim, context)}";
-        await workspace.CheckChatTextAsync(context, authorContext, cancellationToken).ConfigureAwait(false);
-        var (draft, run) = await issueAuthor.AuthorAsync(evidence.Project, authorContext, direction, priorText, cancellationToken)
-            .ConfigureAwait(false);
-        await workspace.CheckChatTextAsync(context, run.FinalResponse!, cancellationToken).ConfigureAwait(false);
-        await workspace.CheckChatTextAsync(context, draft.Title + draft.Body, cancellationToken).ConfigureAwait(false);
-        var current = await CaptureAsync(context, await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false), cancellationToken)
-            .ConfigureAwait(false);
-        if (current.Digest != evidence.Digest)
-        {
-            await agents.ArchiveSessionAsync(run, evidence.Project.Directory, CancellationToken.None).ConfigureAwait(false);
-            throw new InvalidOperationException("The Issue authoring context changed. Retry the request.");
-        }
-
-        if (draft.ExistingIssueNumber is { } number)
-        {
-            var observed = evidence.Project.Issues.SingleOrDefault(issue => issue.Number == number);
-            duplicate = current.Project.Issues.SingleOrDefault(issue => issue.Number == number);
-            if (observed is null || duplicate is null || observed.Id != duplicate.Id
-                || IssueIntake.Revision(observed, context.Project.RepositoryId)
-                    != IssueIntake.Revision(duplicate, context.Project.RepositoryId))
-            {
-                await agents.ArchiveSessionAsync(run, evidence.Project.Directory, CancellationToken.None).ConfigureAwait(false);
-                throw new InvalidDataException("The suggested existing Issue is unverified.");
-            }
-
-            await AddReuseAsync(claim, context, current, objective, id, revision, owner.Id, prior, duplicate, run.RunId,
-                    cancellationToken)
-                .ConfigureAwait(false);
-            await AppendAsync(claim, context, Message("Issue Author", "An existing Issue covers the objective.", run.RunId,
-                    modeId: owner.ModeId, runtime: run.Runtime, modelId: run.ModelId, reasoningEffort: run.ReasoningEffort,
-                    tokenUsage: run.TokenUsage, sessionId: run.SessionId, profileDirectory: run.ProfileDirectory),
-                    cancellationToken)
-                .ConfigureAwait(false);
-            return;
-        }
-
-        var title = draft.Title.Trim();
-        var operation = IssuePublication.OperationMarker(id, revision);
-        var body = $"{draft.Body.Trim()}\n\n{goalMarker}\n{operation}";
-        var decision = new ChatDecision(id, revision, context, ChatDecisionKind.PublishIssue, ChatDecisionState.Pending,
-            title, body, Destination: current.Project.Destination);
-        var proposal = new ChatProposal(decision, IssuePublication.PayloadDigest(title, body), current.Digest, owner.Id, objective,
-            operation, title, body, RunId: run.RunId);
-        await AddProposalAsync(claim, proposal, prior, cancellationToken).ConfigureAwait(false);
-        await PublishPendingProposalAsync(context, decision, AgentActivityRole.Architect, cancellationToken)
-            .ConfigureAwait(false);
-        await AppendAsync(claim, context, Message("Issue Author", "The Issue draft is ready for owner review.", run.RunId,
-                modeId: owner.ModeId, runtime: run.Runtime, modelId: run.ModelId, reasoningEffort: run.ReasoningEffort,
-                tokenUsage: run.TokenUsage, sessionId: run.SessionId, profileDirectory: run.ProfileDirectory), cancellationToken)
             .ConfigureAwait(false);
     }
 

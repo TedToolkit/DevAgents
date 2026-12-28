@@ -106,7 +106,7 @@ internal sealed class ChatModeRegistry : IChatModeRegistry
     public IReadOnlyList<ChatModeDefinition> GetModes(ChatContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var supportsIssueDraft = context.Project.Provider == RepositoryPlatform.GitHub;
+        var supportsIssueDraft = context.Project.Provider is RepositoryPlatform.GitHub or RepositoryPlatform.GitLab;
 
         if (context.IssueId is not null)
         {

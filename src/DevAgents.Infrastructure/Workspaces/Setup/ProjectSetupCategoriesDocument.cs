@@ -15,4 +15,5 @@ internal sealed record ProjectSetupCategoriesDocument(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Architecture,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Testing,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Delivery,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Other);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Other,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoryEntryDocument? Issues = null);

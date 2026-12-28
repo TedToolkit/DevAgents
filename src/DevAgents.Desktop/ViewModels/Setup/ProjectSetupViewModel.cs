@@ -383,6 +383,9 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
         SetupCategories.Add(new(ProjectContextCategory.Testing, Localization.Setup.CategoryTesting,
             Localization.Setup.CategoryTestingDescription, "docs/testing/**",
             ScheduleSetupSave, CommitSetupImmediately));
+        SetupCategories.Add(new(ProjectContextCategory.Issues, Localization.Setup.CategoryIssues,
+            Localization.Setup.CategoryIssuesDescription, ".github/ISSUE_TEMPLATE/**, .gitlab/issue_templates/**, docs/issues/**",
+            ScheduleSetupSave, CommitSetupImmediately));
         SetupCategories.Add(new(ProjectContextCategory.Delivery, Localization.Setup.CategoryDelivery,
             Localization.Setup.CategoryDeliveryDescription, "docs/development/commits.md",
             ScheduleSetupSave, CommitSetupImmediately));
@@ -784,7 +787,9 @@ internal sealed partial class ProjectSetupViewModel : ObservableObject, IDisposa
                 byCategory[ProjectContextCategory.Delivery].GetPrompt(),
                 byCategory[ProjectContextCategory.Other].GetPrompt(),
                 _fullSetupConfiguration.BranchOverrides,
-                deliveryArtifacts);
+                deliveryArtifacts,
+                byCategory[ProjectContextCategory.Issues].GetLines(),
+                byCategory[ProjectContextCategory.Issues].GetPrompt());
         }
 
         var overrides = _fullSetupConfiguration.BranchOverrides is not null

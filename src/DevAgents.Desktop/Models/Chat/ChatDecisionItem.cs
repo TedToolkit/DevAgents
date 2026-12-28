@@ -62,6 +62,48 @@ internal sealed record ChatDecisionItem(ChatDecision Decision, string Destinatio
         }
     }
 
+    public IReadOnlyList<string> Labels
+    {
+        get
+        {
+            return Decision.Labels ?? [];
+        }
+    }
+
+    public bool HasLabels
+    {
+        get
+        {
+            return Labels.Count > 0;
+        }
+    }
+
+    public string? Milestone
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(Decision.Milestone) ? null : Decision.Milestone;
+        }
+    }
+
+    public bool HasMilestone
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(Decision.Milestone);
+        }
+    }
+
+    public string OpenIssueLabel
+    {
+        get
+        {
+            return Decision.Context.Project.Provider == RepositoryPlatform.GitLab
+                ? Localization.Issues.OpenOnGitLab
+                : Localization.Issues.OpenOnGitHub;
+        }
+    }
+
     public bool HasDistinctDestination
     {
         get

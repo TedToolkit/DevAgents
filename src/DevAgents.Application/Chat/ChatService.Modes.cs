@@ -86,6 +86,18 @@ internal sealed partial class ChatService
     private async Task ProcessModeAsync(IChatProjectClaim claim, ChatContext context, ChatMessage owner, ChatModeId mode,
         string? customText, ChatProposal? prior, CancellationToken cancellationToken, string? targetBranch = null)
     {
+        if (prior?.Decision.Kind == ChatDecisionKind.PublishIssue)
+        {
+            await PrepareIssueAsync(claim, context, owner, prior, cancellationToken, targetBranch).ConfigureAwait(false);
+            return;
+        }
+
+        if (prior?.Decision.Kind == ChatDecisionKind.ReviseTask)
+        {
+            await PrepareTaskAsync(claim, context, owner, prior, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         switch (mode)
         {
             case ChatModeId.RecentDigest:
@@ -124,7 +136,7 @@ internal sealed partial class ChatService
 
             case ChatModeId.DraftIssue:
             case ChatModeId.FollowUpIssue:
-                await PrepareIssueAsync(claim, context, owner, prior, cancellationToken).ConfigureAwait(false);
+                await PrepareIssueAsync(claim, context, owner, prior, cancellationToken, targetBranch).ConfigureAwait(false);
                 break;
 
             case ChatModeId.ReviseTask:

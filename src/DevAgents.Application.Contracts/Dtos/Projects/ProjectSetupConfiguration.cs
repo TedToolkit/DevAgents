@@ -25,7 +25,9 @@ public sealed record ProjectSetupConfiguration(
     string? DeliveryPrompt = null,
     string? OtherPrompt = null,
     IReadOnlyDictionary<string, ProjectSetupBranchOverride>? BranchOverrides = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectDeliveryArtifactOptions? DeliveryArtifacts = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectDeliveryArtifactOptions? DeliveryArtifacts = null,
+    IReadOnlyList<string>? Issues = null,
+    string? IssuesPrompt = null)
 {
     public static ProjectSetupConfiguration Empty { get; } = new(null, [], [], [], [], [], []);
 
@@ -39,6 +41,7 @@ public sealed record ProjectSetupConfiguration(
             ProjectContextCategory.Testing => Testing,
             ProjectContextCategory.Delivery => Delivery,
             ProjectContextCategory.Other => Other,
+            ProjectContextCategory.Issues => Issues ?? [],
             _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
         };
     }
@@ -53,6 +56,7 @@ public sealed record ProjectSetupConfiguration(
             ProjectContextCategory.Testing => TestingPrompt,
             ProjectContextCategory.Delivery => DeliveryPrompt,
             ProjectContextCategory.Other => OtherPrompt,
+            ProjectContextCategory.Issues => IssuesPrompt,
             _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
         };
     }
@@ -75,6 +79,7 @@ public sealed record ProjectSetupConfiguration(
         var testing = ResolveCategory(ProjectContextCategory.Testing, branchOverride);
         var delivery = ResolveCategory(ProjectContextCategory.Delivery, branchOverride);
         var other = ResolveCategory(ProjectContextCategory.Other, branchOverride);
+        var issues = ResolveCategory(ProjectContextCategory.Issues, branchOverride);
         var deliveryArtifacts = branchOverride.OverrideDeliveryArtifacts ? branchOverride.DeliveryArtifacts : DeliveryArtifacts;
         return new(
             script,
@@ -91,7 +96,9 @@ public sealed record ProjectSetupConfiguration(
             testing.Prompt,
             delivery.Prompt,
             other.Prompt,
-            DeliveryArtifacts: deliveryArtifacts);
+            DeliveryArtifacts: deliveryArtifacts,
+            Issues: issues.Patterns,
+            IssuesPrompt: issues.Prompt);
     }
 
     private (IReadOnlyList<string> Patterns, string? Prompt) ResolveCategory(ProjectContextCategory category,
