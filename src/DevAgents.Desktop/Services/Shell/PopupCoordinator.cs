@@ -59,9 +59,10 @@ internal static class PopupCoordinator
         popup.Closed += OnClosed;
     }
 
-    public static void RegisterInline(Control anchor, Control content)
+    public static void RegisterInline(Control anchor, Control content, Action? dismiss = null)
     {
         TopLevel? root = null;
+        dismiss ??= () => content.IsVisible = false;
         void DismissOutside(object? sender, PointerPressedEventArgs args)
         {
             if (!content.IsVisible || root is null)
@@ -75,7 +76,7 @@ internal static class PopupCoordinator
                 return;
             }
 
-            content.IsVisible = false;
+            dismiss();
         }
 
         anchor.AttachedToVisualTree += (_, _) =>
@@ -87,7 +88,7 @@ internal static class PopupCoordinator
         {
             root?.RemoveHandler(InputElement.PointerPressedEvent, DismissOutside);
             root = null;
-            content.IsVisible = false;
+            dismiss();
         };
     }
 

@@ -46,6 +46,27 @@ internal sealed class GeminiRuntimeTests
     }
 
     [Test]
+    [Arguments(100, 20, false, true)]
+    [Arguments(10, 100, true, false)]
+    [Arguments(100, 100, false, false)]
+    public async Task GroupedUsageKeepsIndependentAllowancesAsync(int weekly, int shortLimit, bool gemini, bool claude)
+    {
+        var usage = GeminiUsageMapping.MapAgyUsage($$"""
+            {
+              "groups": [
+                { "name": "Gemini Models", "buckets": [
+                  { "name": "5h", "usedPercent": 10 }, { "name": "Weekly", "usedPercent": {{weekly}} }] },
+                { "name": "Claude and GPT models", "buckets": [
+                  { "name": "5h", "usedPercent": {{shortLimit}} }, { "name": "Weekly", "usedPercent": 30 }] }
+              ]
+            }
+            """, RuntimeFixture.ObservedAt).Usage;
+        await Assert.That(usage.OrdinaryUsageAllowed).IsEqualTo(gemini || claude);
+        await Assert.That(usage.AllowsPool(RuntimeQuotaPool.Gemini)).IsEqualTo(gemini);
+        await Assert.That(usage.AllowsPool(RuntimeQuotaPool.ClaudeAndGpt)).IsEqualTo(claude);
+    }
+
+    [Test]
     public async Task HeadlessResultDetectsCompletionAndUsageLimitAsync()
     {
         var preference = new RuntimePreference(RuntimeKind.Gemini, "gemini-2.5-pro");

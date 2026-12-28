@@ -905,23 +905,15 @@ internal sealed partial class WorkspaceViewModel
     private (RuntimeKind? Runtime, string Tooltip, string ModelDisplayText) ResolveExpectedChatRuntime(
         IReadOnlyList<ChatMessage> messages)
     {
-        if (Browser.ScopeSettings.IsScopeSettingsReady
-            && Browser.ScopeSettings.ChatAgentRole.Candidates.FirstOrDefault() is { SelectedProfileIndex: >= 0, } scopeCandidate)
+        var selection = Browser.ScopeSettings.IsScopeSettingsReady
+            ? Browser.ScopeSettings.ChatAgentRole.ExpectedCandidate ?? ApplicationChatAgentRole.ExpectedCandidate
+            : ApplicationChatAgentRole.ExpectedCandidate;
+        if (selection?.Runtime is { } provider)
         {
             return (
-                scopeCandidate.Runtime,
-                FormatWaitingAvatarTooltip(scopeCandidate.Runtime, scopeCandidate.FullModelLabel, scopeCandidate.EffortDisplayLabel),
-                ChatMessageItem.FormatModelDisplay(
-                    scopeCandidate.Runtime, scopeCandidate.FullModelLabel, scopeCandidate.EffortDisplayLabel));
-        }
-
-        if (ApplicationChatAgentRole.Candidates.FirstOrDefault() is { SelectedProfileIndex: >= 0, } appCandidate)
-        {
-            return (
-                appCandidate.Runtime,
-                FormatWaitingAvatarTooltip(appCandidate.Runtime, appCandidate.FullModelLabel, appCandidate.EffortDisplayLabel),
-                ChatMessageItem.FormatModelDisplay(
-                    appCandidate.Runtime, appCandidate.FullModelLabel, appCandidate.EffortDisplayLabel));
+                provider,
+                FormatWaitingAvatarTooltip(provider, selection.ModelId, selection.ReasoningEffort),
+                ChatMessageItem.FormatModelDisplay(provider, selection.ModelId, selection.ReasoningEffort));
         }
 
         if (messages.LastOrDefault(msg => msg.Runtime is not null) is { Runtime: { } priorRuntime, } priorMsg)
@@ -960,7 +952,7 @@ internal sealed partial class WorkspaceViewModel
                 return;
             }
 
-            var candidate = candidates[0];
+            var candidate = _runtime.PreviewAssignment(assignment)?.Selection ?? candidates[0];
 
             var profile = candidate.ProfileId is { } profileId
                 ? _runtime.State.AllRuntimes.FirstOrDefault(item => item.ProfileId == profileId)
