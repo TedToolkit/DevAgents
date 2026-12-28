@@ -25,7 +25,8 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IProjectProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublisher
+[Singleton<IPlatformIssuePublisher>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
+public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePublisher
 {
     private static readonly ConcurrentDictionary<long, HttpClientAdapter> _httpClients = [];
 
@@ -77,21 +78,15 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         return new(connection);
     }
 
-    [Singleton<IGitHubIssuePublisher>]
-    internal static IGitHubIssuePublisher CreateIssuePublisher()
-    {
-        return new GitHubProjectProvider();
-    }
-
     public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyList<string>? labels = null, NativeMilestone? milestone = null)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         var project = receipt.Scope.Project;
         var endpoint = _endpoint ?? ProviderEndpoints.GitHubApiBaseUri;
         if (project.Provider != RepositoryPlatform.GitHub || project.ApiBaseUri != endpoint
             || project.RepositoryId <= 0 || receipt.Effect != AgentEffect.WriteRemoteIssueOrComment
-            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body))
+            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body, labels, milestone?.Title))
         {
             throw new IssuePublicationRejectedException("Issue publication requires approval of this exact destination and payload.");
         }
@@ -101,7 +96,24 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         var client = CreateClient(endpoint, token);
         try
         {
-            var issue = await client.Issue.Create(project.RepositoryId, new NewIssue(title) { Body = body, })
+            var newIssue = new NewIssue(title) { Body = body, };
+            if (labels is { Count: > 0, })
+            {
+                foreach (var label in labels)
+                {
+                    if (!string.IsNullOrWhiteSpace(label))
+                    {
+                        newIssue.Labels.Add(label.Trim());
+                    }
+                }
+            }
+
+            if (milestone is { Number: > 0, })
+            {
+                newIssue.Milestone = milestone.Number;
+            }
+
+            var issue = await client.Issue.Create(project.RepositoryId, newIssue)
                 .WaitAsync(cancellationToken).ConfigureAwait(false);
             return Map(issue);
         }

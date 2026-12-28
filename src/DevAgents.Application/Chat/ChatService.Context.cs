@@ -157,9 +157,10 @@ internal sealed partial class ChatService
             throw new ArgumentException("Unknown Chat intent.", nameof(intent));
         }
 
-        if (intent == ChatIntent.PrepareIssue && context.Project.Provider != RepositoryPlatform.GitHub)
+        if (intent == ChatIntent.PrepareIssue
+            && context.Project.Provider is not (RepositoryPlatform.GitHub or RepositoryPlatform.GitLab))
         {
-            throw new InvalidOperationException("Chat Issue publication currently supports GitHub Projects.");
+            throw new InvalidOperationException("Chat Issue publication currently supports GitHub and GitLab Projects.");
         }
 
         if (context.PreparationId is not null)
@@ -226,17 +227,19 @@ internal sealed partial class ChatService
         return result;
     }
 
-    private async Task<CapturedEvidence> CaptureAsync(ChatContext context, ScopeInput scope, CancellationToken cancellationToken)
+    private async Task<CapturedEvidence> CaptureAsync(ChatContext context, ScopeInput scope, CancellationToken cancellationToken,
+        Projects.ProjectContextRole contextRole = Projects.ProjectContextRole.Chat)
     {
         var result = await workspace.WithChatProjectAsync(context, scope.Branch, (project, _, _) =>
-            Task.FromResult(Evidence(context, project, scope)), cancellationToken,
+            Task.FromResult(Evidence(context, project, scope, contextRole)), cancellationToken,
             discussionIssueId: scope.Discussion?.Source.IssueId).ConfigureAwait(false);
         var issueTitles = string.Join("\n", result.Project.Issues.Select(issue => issue.Title));
         await workspace.CheckChatTextAsync(context, result.Text + issueTitles, cancellationToken).ConfigureAwait(false);
         return result;
     }
 
-    private static CapturedEvidence Evidence(ChatContext context, ChatProjectContext project, ScopeInput scope)
+    private static CapturedEvidence Evidence(ChatContext context, ChatProjectContext project, ScopeInput scope,
+        Projects.ProjectContextRole contextRole = Projects.ProjectContextRole.Chat)
     {
         if (scope.Discussion is { IsAvailable: true, } discussion
             && (project.Discussion is not { IsAvailable: true, } current || current.Source != discussion.Source
@@ -251,7 +254,7 @@ internal sealed partial class ChatService
         var sourceJson = JsonSerializer.Serialize(sources, ChatJsonContext.Default.NativeIssueArray);
         var guidanceEntries = project.Guidance.OrderBy(item => item.Key, StringComparer.Ordinal).ToArray();
         var guidance = project.Setup is { RevisionAvailable: true, } setup
-            ? Projects.ProjectContextMapBuilder.BuildPromptContext(setup, Projects.ProjectContextRole.Chat)
+            ? Projects.ProjectContextMapBuilder.BuildPromptContext(setup, contextRole)
             : string.Join("\n", guidanceEntries.Select(item => $"{item.Key}:\n{item.Value}"));
         var digestInputs = project.Setup is { RevisionAvailable: true, } activeSetup
             ? new[]

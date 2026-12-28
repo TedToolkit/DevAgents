@@ -102,48 +102,14 @@ public static class BranchAuditParser
         var materialize = string.Equals(parsed.Action?.Trim(), "materialize_issues", StringComparison.OrdinalIgnoreCase)
             && selectedKeys.Length > 0;
         var followUp = string.IsNullOrWhiteSpace(parsed.FollowUpQuestion) ? null : parsed.FollowUpQuestion.Trim();
+        var clarifying = ChatReplyParser.NormalizeQuestions(parsed.ClarifyingQuestions);
 
         return new(
             materialize,
             new BranchAuditPlan(branch, revision, summary, normalizedCandidates),
             selectedKeys,
-            followUp);
-    }
-
-    public static IReadOnlyList<ParsedBranchAuditDraft> ParseDrafts(string rawResponse)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(rawResponse);
-        var candidateJson = UnwrapJsonFence(rawResponse.Trim());
-        var parsed = JsonSerializer.Deserialize(candidateJson, BranchAuditJsonContext.Default.BranchAuditDraftsResponse)
-            ?? throw new InvalidDataException("Issue batch drafting returned no payload.");
-
-        if (parsed.Drafts is not { Count: > 0, })
-        {
-            throw new InvalidDataException("Issue batch drafting returned zero drafts.");
-        }
-
-        var drafts = new List<ParsedBranchAuditDraft>(parsed.Drafts.Count);
-        foreach (var raw in parsed.Drafts)
-        {
-            if (raw is null || string.IsNullOrWhiteSpace(raw.Key)
-                || string.IsNullOrWhiteSpace(raw.Title) || string.IsNullOrWhiteSpace(raw.Body))
-            {
-                throw new InvalidDataException("An Issue draft returned an empty key, title, or body.");
-            }
-
-            if (ContainsReservedMarker(raw.Title) || ContainsReservedMarker(raw.Body))
-            {
-                throw new InvalidDataException("An Issue draft returned a reserved operation marker.");
-            }
-
-            drafts.Add(new(
-                raw.Key.Trim().ToUpperInvariant(),
-                raw.Title.Trim(),
-                raw.Body.Trim(),
-                raw.ExistingIssueNumber));
-        }
-
-        return drafts;
+            followUp,
+            clarifying.Count > 0 ? clarifying : null);
     }
 
     public static string FormatPlanMarkdown(BranchAuditPlan plan, ResolvedOutputLanguage? outputLanguage = null)
@@ -204,7 +170,8 @@ public static class BranchAuditParser
     public static IReadOnlyList<ChatQuestion>? BuildSelectionQuestion(
         BranchAuditPlan plan,
         string? followUpPrompt = null,
-        ResolvedOutputLanguage? outputLanguage = null)
+        ResolvedOutputLanguage? outputLanguage = null,
+        IReadOnlyList<ChatQuestion>? clarifyingQuestions = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (plan.Candidates.Count == 0)
@@ -235,13 +202,25 @@ public static class BranchAuditParser
             })
             .ToArray();
 
-        return [new ChatQuestion("audit_plan_select", prompt, options, AllowMultiple: true, AllowCustomAnswer: true),];
-    }
+        var result = new List<ChatQuestion>(4);
+        result.Add(new("audit_plan_select", prompt, options, AllowMultiple: true, AllowCustomAnswer: true));
+        if (clarifyingQuestions is { Count: > 0, })
+        {
+            foreach (var question in clarifyingQuestions)
+            {
+                if (result.Count >= 4)
+                {
+                    break;
+                }
 
-    private static bool ContainsReservedMarker(string text)
-    {
-        return text.Contains("devagents:goal:", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("devagents:operation:", StringComparison.OrdinalIgnoreCase);
+                if (!string.Equals(question.Id, "audit_plan_select", StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Add(question);
+                }
+            }
+        }
+
+        return result;
     }
 
     private static string UnwrapJsonFence(string text)

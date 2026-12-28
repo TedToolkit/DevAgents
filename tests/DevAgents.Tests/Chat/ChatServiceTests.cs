@@ -360,9 +360,9 @@ internal sealed class ChatServiceTests
         await Assert.That((await fixture.Chat.ReadAggregateAsync(scope, CancellationToken.None).ConfigureAwait(false)).Messages).IsEmpty();
     }
 
-    /// <summary>Keeps GitLab Project discussion available without granting GitHub publication authority.</summary>
+    /// <summary>Allows GitLab Project discussion and Issue drafting/publication through the platform publisher.</summary>
     [Test]
-    public async Task GitLabProjectChatPreservesProviderBoundaryAsync()
+    public async Task GitLabProjectChatSupportsDiscussionAndIssuePublicationAsync()
     {
         using var fixture = new Fixture();
         var workspace = fixture.Workspace;
@@ -379,9 +379,28 @@ internal sealed class ChatServiceTests
         var discussion = await fixture.Chat.SendAsync(context, "Discuss the repository", ChatIntent.Discuss, null, null,
             CancellationToken.None).ConfigureAwait(false);
         await Assert.That(discussion.Messages[^1].Text).IsEqualTo("Discuss the registered GitLab repository.");
-        await Assert.That(() => fixture.Chat.SendAsync(context, "Publish an Issue", ChatIntent.PrepareIssue, null, null,
-            CancellationToken.None)).Throws<InvalidOperationException>();
-        await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
+
+        fixture.Runtime.Result = fixture.Runtime.Result with
+        {
+            FinalResponse = """
+                {
+                  "action": "draft_issue",
+                  "reply": "Prepared a GitLab Issue draft.",
+                  "questions": [],
+                  "draft": {
+                    "title": "Improve GitLab tests",
+                    "body": "Add end-to-end coverage.",
+                    "existingIssueNumber": null
+                  }
+                }
+                """,
+        };
+        var prepared = await fixture.PrepareIssueAsync(context).ConfigureAwait(false);
+        await Assert.That(prepared.State).IsEqualTo(ChatDecisionState.Pending);
+        var approved = await fixture.Chat.DecideAsync(context, prepared.Id, prepared.Revision, true,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(approved.Decisions.Single(item => item.Id == prepared.Id).State).IsEqualTo(ChatDecisionState.Completed);
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(1);
     }
 
     [Test]
@@ -1303,7 +1322,7 @@ internal sealed class ChatServiceTests
         }
     }
 
-    private sealed class ControlledPublisher(WorkspaceFixture workspace) : IGitHubIssuePublisher
+    private sealed class ControlledPublisher(WorkspaceFixture workspace) : IIssuePublisher
     {
         internal int Writes { get; private set; }
 
@@ -1320,7 +1339,7 @@ internal sealed class ChatServiceTests
         internal OwnerApprovalReceipt? Receipt { get; private set; }
 
         public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, IReadOnlyList<string>? labels = null, NativeMilestone? milestone = null)
         {
             Writes++;
             Title = title;
