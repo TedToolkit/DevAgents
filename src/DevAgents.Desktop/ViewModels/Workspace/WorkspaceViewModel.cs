@@ -90,9 +90,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         IDiagnosticsService? diagnostics = null,
         ILogger<WorkspaceViewModel>? logger = null,
         IReviewWorkflowService? reviewWorkflow = null,
-        INotificationService? notifications = null)
+        INotificationService? notifications = null,
+        IChatDictationService? dictation = null)
     {
         _chat = chat;
+        _dictation = dictation;
         _runtime = runtime;
         _workspace = workspace;
         _appearance = appearance;
@@ -432,6 +434,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     partial void OnShowChatChanged(bool value)
     {
+        if (!value)
+        {
+            CancelDictation();
+        }
+
         ConstrainPaneWidths();
         if (value)
         {
@@ -695,6 +702,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public async Task StopAsync()
     {
         _stopping = true;
+        CancelDictation();
         _chatGeneration++;
         PropertyChanged -= OnWorkspaceActivityDependencyChanged;
         ActivityFeed.PropertyChanged -= OnActivityFeedPropertyChanged;
@@ -742,6 +750,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        CancelDictation();
+        foreach (var attachment in _chatImages.Values.SelectMany(items => items))
+        {
+            attachment.Preview.Dispose();
+        }
+
+        _chatImages.Clear();
         if (_notifications is not null)
         {
             _notifications.Changed -= NotificationSettingsChanged;

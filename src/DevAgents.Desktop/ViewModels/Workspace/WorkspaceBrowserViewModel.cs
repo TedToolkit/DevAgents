@@ -338,9 +338,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         }
 
         StopWorkflowDurationTimer();
-        _backgroundScope.Dispose();
         CancelCatalogRefresh();
         CancelTaskPreload();
+        _backgroundScope.Dispose();
     }
 
     public event EventHandler? NavigationActivated;
@@ -965,7 +965,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             CancelTaskPreload();
             CancelCatalogRefresh();
             _backgroundScope.Dispose();
-            await _catalogRefreshTask.ConfigureAwait(true);
+            await WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
             await ScopeSettings.SettingsSave.ConfigureAwait(true);
             _ = await FlushIssueAnnotationsAsync().ConfigureAwait(true);
             await _workspace.CloseAsync(CancellationToken.None).ConfigureAwait(true);
@@ -1341,7 +1341,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     internal Task WaitForPendingRefreshWorkAsync()
     {
-        return _activeProjectPage?.RefreshWork ?? Task.CompletedTask;
+        return Task.WhenAll(AllEntries.Select(entry => entry.Content.RefreshWork)
+            .Append(_activeProjectPage?.RefreshWork ?? Task.CompletedTask).Append(_catalogRefreshTask).Distinct());
     }
 
     private Task RefreshSelectedIfDueAsync(RepositoryIdentity identity, in CancellationToken cancellationToken)

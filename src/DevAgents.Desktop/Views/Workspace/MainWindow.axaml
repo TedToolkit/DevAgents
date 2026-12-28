@@ -4,6 +4,7 @@
                  xmlns:views="using:DevAgents.Desktop.Views"
                  xmlns:models="using:DevAgents.Desktop.Models"
                  xmlns:controls="using:DevAgents.Desktop.Controls"
+                 xmlns:chrome="using:Avalonia.Controls.Chrome"
                  xmlns:services="using:DevAgents.Desktop.Services"
                  xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
                  xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
@@ -20,72 +21,112 @@
               PointerPressed="ConfirmationBackdropPressed" />
     </suki:SukiWindow.Hosts>
     <suki:SukiWindow.LogoContent>
-        <StackPanel Orientation="Horizontal" Spacing="5" Margin="6,0">
-            <Button Classes="WindowControlsButton" Command="{Binding ToggleNavigationCommand}" ToolTip.Tip="{DynamicResource Loc.Menu.ToggleProjectNavigationTip}" AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleProjectNavigation}">
-                <Panel Width="17" Height="17" VerticalAlignment="Center">
-                    <icons:MaterialIcon Kind="Menu" Width="17" Height="17"
-                                        Foreground="{DynamicResource IconCategoryCodeBrush}"
-                                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                                        IsVisible="{Binding ShowNavigation}" />
-                    <icons:MaterialIcon Kind="Menu" Width="17" Height="17"
-                                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                                        IsVisible="{Binding !ShowNavigation}" />
-                </Panel>
-            </Button>
-            <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateBackCommand}" IsEnabled="{Binding Browser.CanNavigateBack}"
-                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateBackTip}"
-                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoPreviousPage}"
-                    AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateBack}">
-                <icons:MaterialIcon Kind="ArrowLeft" Width="17" Height="17" />
-            </Button>
-            <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateForwardCommand}" IsEnabled="{Binding Browser.CanNavigateForward}"
-                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateForwardTip}"
-                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoNextPage}"
-                    AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateForward}">
-                <icons:MaterialIcon Kind="ArrowRight" Width="17" Height="17" />
-            </Button>
-            <Button x:Name="ApplicationHomeButton" Classes="WindowControlsButton" Command="{Binding OpenApplicationHomeCommand}" ToolTip.Tip="{DynamicResource Loc.Welcome.ApplicationHome}" AutomationProperties.Name="{DynamicResource Loc.Welcome.ApplicationHome}" Padding="0">
-                <controls:DevAgentsLogo x:Name="TitleBarLogo" Width="22" Height="22" VerticalAlignment="Center" />
-            </Button>
-            <Button x:Name="WorkspaceMenuButton" Classes="breadcrumb" Command="{Binding OpenWorkspaceHomeCommand}" RightTapped="WorkspaceBreadcrumbRightTapped" ToolTip.Tip="{Binding Browser.RootDirectory}" AutomationProperties.Name="{Binding Browser.Title}" IsVisible="{Binding Browser.IsViewingWorkspace}">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                    <icons:MaterialIcon Kind="FolderOutline" Width="16" Height="16"
-                                        Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
-                    <TextBlock Text="{Binding Browser.Title}" FontFamily="Segoe UI" FontSize="14"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                </StackPanel>
-            </Button>
-            <ItemsControl x:Name="HeaderBreadcrumbs" ItemsSource="{Binding HeaderBreadcrumbs}" IsVisible="{Binding Browser.IsViewingWorkspace}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="models:WorkspaceBreadcrumb">
-                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" RightTapped="BreadcrumbRightTapped">
-                            <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="{DynamicResource TextMutedBrush}" />
-                            <Button Classes="breadcrumb" Command="{Binding Navigate}" IsVisible="{Binding IsLink}">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
+        <Panel>
+            <StackPanel x:Name="TitleBarNavigation" Orientation="Horizontal" Spacing="5" Margin="6,0">
+                <Button Classes="WindowControlsButton" Command="{Binding ToggleNavigationCommand}" ToolTip.Tip="{DynamicResource Loc.Menu.ToggleProjectNavigationTip}" AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleProjectNavigation}">
+                    <Panel Width="17" Height="17" VerticalAlignment="Center">
+                        <icons:MaterialIcon Kind="Menu" Width="17" Height="17"
+                                            Foreground="{DynamicResource IconCategoryCodeBrush}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            IsVisible="{Binding ShowNavigation}" />
+                        <icons:MaterialIcon Kind="Menu" Width="17" Height="17"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            IsVisible="{Binding !ShowNavigation}" />
+                    </Panel>
+                </Button>
+                <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateBackCommand}" IsEnabled="{Binding Browser.CanNavigateBack}"
+                        ToolTip.Tip="{DynamicResource Loc.Menu.NavigateBackTip}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoPreviousPage}"
+                        AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateBack}">
+                    <icons:MaterialIcon Kind="ArrowLeft" Width="17" Height="17" />
+                </Button>
+                <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateForwardCommand}" IsEnabled="{Binding Browser.CanNavigateForward}"
+                        ToolTip.Tip="{DynamicResource Loc.Menu.NavigateForwardTip}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoNextPage}"
+                        AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateForward}">
+                    <icons:MaterialIcon Kind="ArrowRight" Width="17" Height="17" />
+                </Button>
+                <Button x:Name="ApplicationHomeButton" Classes="WindowControlsButton" Command="{Binding OpenApplicationHomeCommand}" ToolTip.Tip="{DynamicResource Loc.Welcome.ApplicationHome}" AutomationProperties.Name="{DynamicResource Loc.Welcome.ApplicationHome}" Padding="0">
+                    <controls:DevAgentsLogo x:Name="TitleBarLogo" Width="22" Height="22" VerticalAlignment="Center" />
+                </Button>
+                <Button x:Name="WorkspaceMenuButton" Classes="breadcrumb" Command="{Binding OpenWorkspaceHomeCommand}" RightTapped="WorkspaceBreadcrumbRightTapped" ToolTip.Tip="{Binding Browser.RootDirectory}" AutomationProperties.Name="{Binding Browser.Title}" IsVisible="{Binding Browser.IsViewingWorkspace}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <icons:MaterialIcon Kind="FolderOutline" Width="16" Height="16"
+                                            Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                        <TextBlock Text="{Binding Browser.Title}" FontFamily="Segoe UI" FontSize="14"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </StackPanel>
+                </Button>
+                <ItemsControl x:Name="HeaderBreadcrumbs" ItemsSource="{Binding HeaderBreadcrumbs}" IsVisible="{Binding Browser.IsViewingWorkspace}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:WorkspaceBreadcrumb">
+                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" RightTapped="BreadcrumbRightTapped">
+                                <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="{DynamicResource TextMutedBrush}" />
+                                <Button Classes="breadcrumb" Command="{Binding Navigate}" IsVisible="{Binding IsLink}">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <Grid Width="16" Height="16" IsVisible="{Binding HasIcon}">
+                                            <icons:MaterialIcon Kind="{Binding DisplayIcon}" Foreground="{Binding DisplayIconBrush}"
+                                                                IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" Width="16" Height="16" />
+                                            <Image Source="{Binding Avatar}" Stretch="Uniform" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding !IsLink}" VerticalAlignment="Center">
                                     <Grid Width="16" Height="16" IsVisible="{Binding HasIcon}">
                                         <icons:MaterialIcon Kind="{Binding DisplayIcon}" Foreground="{Binding DisplayIconBrush}"
                                                             IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" Width="16" Height="16" />
                                         <Image Source="{Binding Avatar}" Stretch="Uniform" />
                                     </Grid>
-                                    <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" />
                                 </StackPanel>
-                            </Button>
-                            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding !IsLink}" VerticalAlignment="Center">
-                                <Grid Width="16" Height="16" IsVisible="{Binding HasIcon}">
-                                    <icons:MaterialIcon Kind="{Binding DisplayIcon}" Foreground="{Binding DisplayIconBrush}"
-                                                        IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" Width="16" Height="16" />
-                                    <Image Source="{Binding Avatar}" Stretch="Uniform" />
-                                </Grid>
-                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" />
                             </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+            <StackPanel x:Name="ExpandedChatTitleBar" Orientation="Horizontal" VerticalAlignment="Center"
+                        Margin="6,0" Spacing="6" IsVisible="False" Background="Transparent"
+                        chrome:WindowDecorationProperties.ElementRole="TitleBar">
+                <StackPanel.Styles>
+                    <Style Selector="Button">
+                        <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User" />
+                    </Style>
+                </StackPanel.Styles>
+                <Button x:Name="CollapseChatViewButton" Classes="WindowControlsButton" Click="CollapseChatViewClicked"
+                        ToolTip.Tip="{DynamicResource Loc.Chat.CollapseViewTip}"
+                        AutomationProperties.Name="{DynamicResource Loc.Chat.CollapseView}">
+                    <icons:MaterialIcon Kind="FullscreenExit" Width="19" Height="19" />
+                </Button>
+                <Border Width="1" Height="18" Background="{DynamicResource BorderDividerBrush}" Margin="2,0" />
+                <TextBlock x:Name="ChatEditorTitleBar" Text="{Binding ChatScopeTitle}" IsVisible="False"
+                           FontWeight="Bold" VerticalAlignment="Center" MaxWidth="540" TextTrimming="CharacterEllipsis" />
+                <Border x:Name="ChatReaderTitleHost" IsVisible="False" />
+                <StackPanel x:Name="ChatImageTitleBar" Orientation="Horizontal" Spacing="6" IsVisible="False">
+                    <TextBlock x:Name="ChatImagePosition" Margin="6,0" VerticalAlignment="Center" FontWeight="Bold" />
+                    <Button x:Name="FitChatImageButton" Classes="breadcrumb" Click="FitChatImage"
+                            ToolTip.Tip="{DynamicResource Loc.Tasks.FitCanvas}" AutomationProperties.Name="{DynamicResource Loc.Tasks.FitCanvas}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <icons:MaterialIcon Kind="FitToScreenOutline" Width="18" Height="18" />
+                            <TextBlock x:Name="ChatZoomLevel" VerticalAlignment="Center" />
                         </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
+                    </Button>
+                    <Button x:Name="DrawChatRegionButton" Classes="breadcrumb" Click="BeginChatRegion"
+                            IsEnabled="{Binding CanTypeChatInput}"
+                            services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <icons:MaterialIcon Kind="CropFree" Width="18" Height="18" />
+                            <TextBlock Text="{DynamicResource Loc.Chat.DrawRegion}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CancelChatRegionButton" Classes="breadcrumb" IsVisible="False"
+                            Content="{DynamicResource Loc.Chat.Cancel}" Click="FinishChatAnnotation" />
+                </StackPanel>
+            </StackPanel>
+        </Panel>
     </suki:SukiWindow.LogoContent>
     <suki:SukiWindow.RightWindowTitleBarControls>
         <StackPanel x:Name="TitleBarActions" Orientation="Horizontal" FlowDirection="LeftToRight" VerticalAlignment="Center">
@@ -228,7 +269,7 @@
             </Button>
         </StackPanel>
     </suki:SukiWindow.RightWindowTitleBarControls>
-    <Grid RowDefinitions="*,Auto" Background="{DynamicResource SurfaceCanvasBrush}">
+    <Grid x:Name="ChatMotionRoot" RowDefinitions="*,Auto" Background="{DynamicResource SurfaceCanvasBrush}" ClipToBounds="True">
         <Grid x:Name="OpenWorkspaceSurface" SizeChanged="WorkspaceSurfaceSizeChanged">
             <SplitView x:Name="NavigationSplitView" Classes="workspacePane"
                        DisplayMode="Inline"
@@ -942,7 +983,9 @@
                                 HorizontalAlignment="Stretch" Content="{Binding ProjectApprovalLabel}" Command="{Binding ConfirmProjectCommand}"
                                 services:DisabledTooltip.Reason="{Binding ProjectApprovalDisabledReason}"
                                 IsEnabled="{Binding CanConfirmProject}" />
-                        <Border Classes="composer">
+                        <Border x:Name="InlineChatHost">
+                        <Border x:Name="ChatComposer" Classes="composer" DragDrop.AllowDrop="True">
+                        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
                         <StackPanel Spacing="5">
                         <ContentControl Content="{Binding ProjectPlanner}" HorizontalContentAlignment="Stretch"
                                         IsVisible="{Binding ShowProjectPlanner}" IsEnabled="{Binding CanEditProjectLocation}">
@@ -974,19 +1017,97 @@
                                       Padding="8,3"
                                       MinHeight="26" />
                         </Grid>
-                        <TextBox x:Name="ChatPromptBox" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" MaxHeight="156" IsVisible="{Binding HasChatImage}"
+                                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="ChatImageStrip" ItemsSource="{Binding ChatImages}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ChatImageItem">
+                                        <Grid Width="78" Height="76">
+                                            <Button x:Name="ChatThumbnail" Classes="breadcrumb" Margin="3,6,7,3" Padding="0" CornerRadius="8"
+                                                    ClipToBounds="True" Click="PreviewChatImage"
+                                                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                                    ToolTip.Tip="{DynamicResource Loc.Chat.PreviewImage}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.Chat.PreviewImage}">
+                                                <Border CornerRadius="8" ClipToBounds="True" Background="{DynamicResource SurfaceInsetBrush}">
+                                                    <Image Source="{Binding Preview}" Stretch="UniformToFill" />
+                                                </Border>
+                                            </Button>
+                                            <Border Classes="badge chatNoteCount" Margin="4,0,0,4" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                    Background="{DynamicResource SurfaceRaisedBrush}" IsHitTestVisible="False"
+                                                    IsVisible="{Binding !!Annotations.Count}">
+                                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                                    <icons:MaterialIcon Kind="CommentTextOutline" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    <TextBlock Text="{Binding Annotations.Count}" FontSize="11" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Button Classes="removeChatImage" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                    Command="{Binding $parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).RemoveChatImageCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    IsEnabled="{Binding !$parent[views:MainWindow].((vm:WorkspaceViewModel)DataContext).IsSendingChat}"
+                                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ChatBusy}"
+                                                    ToolTip.Tip="{DynamicResource Loc.Chat.RemoveImage}"
+                                                    AutomationProperties.Name="{DynamicResource Loc.Chat.RemoveImage}">
+                                                <icons:MaterialIcon Kind="Close" Width="14" Height="14" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBox Grid.Row="2" x:Name="ChatPromptBox" MaxHeight="200" ScrollViewer.VerticalScrollBarVisibility="Auto" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
                                  IsEnabled="{Binding !HasPendingChatInteraction}"
                                  TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
                                  PlaceholderText="{Binding ActiveChatPromptPlaceholder}"
-                                 KeyDown="ChatPromptBoxKeyDown" />
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                                 KeyDown="ChatPromptBoxKeyDown" PastingFromClipboard="PasteChatImage" />
+                        <Grid x:Name="ChatInputActions" Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
                         <WrapPanel ItemSpacing="4" LineSpacing="4" VerticalAlignment="Center">
+                            <Button x:Name="AttachChatImageButton" Classes="breadcrumb" Click="PickChatImage" IsEnabled="{Binding CanTypeChatInput}"
+                                    services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.AttachImage}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.AttachImage}">
+                                <icons:MaterialIcon Kind="Plus" Width="20" Height="20" />
+                            </Button>
+                            <Button x:Name="ExpandChatInputButton" Classes="breadcrumb" Click="ToggleChatEditor"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.ExpandInput}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.ExpandInput}">
+                                <icons:MaterialIcon Kind="Fullscreen" Width="17" Height="17" />
+                            </Button>
                             <Button x:Name="RetryPreparationButton" Classes="breadcrumb" Command="{Binding Browser.RetryPreparationCommand}"
                                     Content="{DynamicResource Loc.Tasks.Retry}"
                                     IsVisible="{Binding ShowRetryPreparationAction}" />
                         </WrapPanel>
-                        <Panel Grid.Column="1" VerticalAlignment="Bottom">
-                            <Button x:Name="SendChatButton" Classes="primary" Command="{Binding SendChatCommand}"
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center"
+                                    IsVisible="{Binding IsDictatingPrompt}" ToolTip.Tip="{DynamicResource Loc.Chat.Listening}">
+                            <ItemsControl ItemsSource="{Binding DictationLevels}" Height="20" VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:Double">
+                                        <Border Width="2" Height="{Binding}" CornerRadius="1" VerticalAlignment="Center"
+                                                Background="{DynamicResource StatusDangerBrush}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding DictationTime}" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextDangerBrush}" />
+                        </StackPanel>
+                            <Button x:Name="DictateChatButton" Grid.Column="2" Classes="breadcrumb" Padding="7" CornerRadius="16" Command="{Binding StartDictationCommand}" IsVisible="{Binding !IsDictatingPrompt}" IsEnabled="{Binding CanTypeChatInput}"
+                                    services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.StartDictation}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.StartDictation}">
+                                <icons:MaterialIcon Kind="Microphone" Width="17" Height="17" />
+                            </Button>
+                            <Button x:Name="StopDictationButton" Grid.Column="2" Classes="dangerAction" Padding="7" CornerRadius="16" Command="{Binding StopDictationCommand}" IsVisible="{Binding IsDictatingPrompt}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.StopDictation}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.StopDictation}">
+                                <icons:MaterialIcon Kind="Stop" Width="17" Height="17" />
+                            </Button>
+                            <Button x:Name="SendChatButton" Grid.Column="3" Classes="primary" Command="{Binding SendChatCommand}"
                                     IsVisible="{Binding !IsSendingChat}"
                                     IsEnabled="{Binding CanSendChat}" Padding="10,7" CornerRadius="16"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}"
@@ -994,16 +1115,16 @@
                                     AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
                                 <icons:MaterialIcon Kind="Send" Width="17" Height="17" />
                             </Button>
-                            <Button x:Name="StopChatButton" Classes="dangerAction" Command="{Binding CancelInteractiveChatCommand}"
+                            <Button x:Name="StopChatButton" Grid.Column="3" Classes="dangerAction" Command="{Binding CancelInteractiveChatCommand}"
                                     IsVisible="{Binding IsSendingChat}"
                                     Padding="10,7" CornerRadius="16"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.StopResponse}"
                                     AutomationProperties.Name="{DynamicResource Loc.Chat.StopResponse}">
                                 <icons:MaterialIcon Kind="Stop" Width="17" Height="17" />
                             </Button>
-                        </Panel>
                         </Grid>
-                        </StackPanel>
+                        </Grid>
+                        </Border>
                         </Border>
                     </StackPanel>
                 </Grid>
@@ -1016,8 +1137,152 @@
                     </SplitView>
                 </SplitView.Content>
             </SplitView>
+            <Border x:Name="ChatReaderHost" IsVisible="False" Background="{DynamicResource SurfaceCanvasBrush}" />
+            <Border x:Name="FullChatEditor" Background="{DynamicResource SurfaceCanvasBrush}" IsVisible="False"
+                    Padding="24,16">
+                <Grid RowDefinitions="Auto,*">
+                    <TextBlock Text="{Binding ChatDiagnostic}" TextWrapping="Wrap" Margin="0,0,0,12"
+                               IsVisible="{Binding HasChatDiagnostic}" Foreground="{DynamicResource TextDangerBrush}" />
+                    <Border Grid.Row="1" x:Name="FullChatHost" />
+                </Grid>
+            </Border>
+            <Grid x:Name="ChatImageViewer" IsVisible="False" Tapped="ChatBackgroundTapped" Background="{DynamicResource SurfaceCanvasBrush}"
+                  RowDefinitions="*,Auto,Auto" ColumnDefinitions="*,Auto">
+                <Canvas x:Name="ChatImageViewport" Margin="48,12,48,16" SizeChanged="ChatViewportResized"
+                        Background="Transparent" ClipToBounds="True" PointerWheelChanged="ZoomChatImage"
+                        PointerPressed="StartImagePan" PointerMoved="PanChatImage" PointerReleased="FinishImagePan"
+                        PointerCaptureLost="ImagePanCaptureLost">
+                    <Grid x:Name="ChatImageSurface"
+                          PointerPressed="ChatEditPressed" PointerMoved="ChatEditMoved" PointerReleased="ChatEditReleased"
+                          PointerCaptureLost="ChatEditCaptureLost">
+                        <Image x:Name="ChatImageDetail" Stretch="Fill" Cursor="Hand" Tapped="ChatImageTapped" />
+                        <Canvas x:Name="ChatRegionLayer" />
+                        <Canvas>
+                            <Grid x:Name="ChatResizeHandles" IsVisible="False">
+                                <Border x:Name="ChatTopLeftHandle" Classes="chatHandle" Cursor="TopLeftCorner"
+                                        HorizontalAlignment="Left" VerticalAlignment="Top">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatTopHandle" Classes="chatHandle" Cursor="SizeNorthSouth"
+                                        HorizontalAlignment="Center" VerticalAlignment="Top">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatTopRightHandle" Classes="chatHandle" Cursor="TopRightCorner"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatLeftHandle" Classes="chatHandle" Cursor="SizeWestEast"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatRightHandle" Classes="chatHandle" Cursor="SizeWestEast"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatBottomLeftHandle" Classes="chatHandle" Cursor="BottomLeftCorner"
+                                        HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatBottomHandle" Classes="chatHandle" Cursor="SizeNorthSouth"
+                                        HorizontalAlignment="Center" VerticalAlignment="Bottom">
+                                    <Border />
+                                </Border>
+                                <Border x:Name="ChatBottomRightHandle" Classes="chatHandle" Cursor="BottomRightCorner"
+                                        HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                    <Border />
+                                </Border>
+                            </Grid>
+                        </Canvas>
+                        <Canvas x:Name="ChatDrawingLayer" Background="Transparent" Cursor="Cross" IsVisible="False"
+                                PointerPressed="ChatRegionPressed" PointerMoved="ChatRegionMoved"
+                                PointerReleased="ChatRegionReleased" PointerCaptureLost="ChatRegionCaptureLost">
+                            <Border x:Name="ChatRegionDraft" Classes="chatRegion selected" IsVisible="False" IsHitTestVisible="False">
+                                <Border />
+                            </Border>
+                        </Canvas>
+                    </Grid>
+                </Canvas>
+                <Grid x:Name="ChatImageNavigation" IsVisible="False">
+                    <Button x:Name="PreviousChatImageButton" Classes="breadcrumb" HorizontalAlignment="Left"
+                            VerticalAlignment="Center" Padding="8,12" Click="ChangeChatImageClicked"
+                            ToolTip.Tip="{DynamicResource Loc.Chat.PreviousImage}"
+                            AutomationProperties.Name="{DynamicResource Loc.Chat.PreviousImage}">
+                        <icons:MaterialIcon Kind="ChevronLeft" Width="24" Height="24" />
+                    </Button>
+                    <Button x:Name="NextChatImageButton" Classes="breadcrumb" HorizontalAlignment="Right"
+                            VerticalAlignment="Center" Padding="8,12" Click="ChangeChatImageClicked"
+                            ToolTip.Tip="{DynamicResource Loc.Chat.NextImage}"
+                            AutomationProperties.Name="{DynamicResource Loc.Chat.NextImage}">
+                        <icons:MaterialIcon Kind="ChevronRight" Width="24" Height="24" />
+                    </Button>
+                </Grid>
+                <TextBlock Grid.Row="1" Margin="24,0,24,8" Text="{Binding ChatDiagnostic}" TextWrapping="Wrap"
+                           IsVisible="{Binding HasChatDiagnostic}" Foreground="{DynamicResource TextDangerBrush}" />
+                <Grid Grid.Row="2" Margin="24,0,24,16" Height="22">
+                    <TextBlock HorizontalAlignment="Center" Classes="muted" TextTrimming="CharacterEllipsis"
+                               IsVisible="{Binding !#ChatDrawingLayer.IsVisible}" Text="{DynamicResource Loc.Chat.ZoomHint}" />
+                    <TextBlock HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               IsVisible="{Binding #ChatDrawingLayer.IsVisible}" Text="{DynamicResource Loc.Chat.DrawRegionHint}" />
+                </Grid>
+                <Grid x:Name="ChatNotePanel" Grid.Column="1" Width="316" Margin="8,4,16,14"
+                      IsVisible="False" RowDefinitions="Auto,*" RowSpacing="10">
+                    <Grid.IsEnabled>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="CanTypeChatInput" />
+                            <Binding Path="!#ChatDrawingLayer.IsVisible" />
+                        </MultiBinding>
+                    </Grid.IsEnabled>
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
+                        <TextBlock Text="{DynamicResource Loc.Issues.Annotations}" FontSize="18"
+                                   FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ChatNoteCount" Grid.Column="1" Classes="muted" VerticalAlignment="Center" />
+                        <Button x:Name="PreviousChatNoteButton" Grid.Column="2" Classes="breadcrumb" Click="NavigateChatNote"
+                                ToolTip.Tip="{DynamicResource Loc.Issues.PreviousAnnotation}"
+                                AutomationProperties.Name="{DynamicResource Loc.Issues.PreviousAnnotation}">
+                            <icons:MaterialIcon Kind="ChevronUp" Width="17" Height="17" />
+                        </Button>
+                        <Button x:Name="NextChatNoteButton" Grid.Column="3" Classes="breadcrumb" Click="NavigateChatNote"
+                                ToolTip.Tip="{DynamicResource Loc.Issues.NextAnnotation}"
+                                AutomationProperties.Name="{DynamicResource Loc.Issues.NextAnnotation}">
+                            <icons:MaterialIcon Kind="ChevronDown" Width="17" Height="17" />
+                        </Button>
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="ChatNoteChoices" Margin="0,0,4,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChatImageAnnotation">
+                                    <Border Classes="annotationCard chatNote" Classes.selected="{Binding IsSelected}"
+                                            Tapped="ChatRegionTapped" Margin="0,0,0,8">
+                                        <StackPanel Spacing="6">
+                                            <Grid ColumnDefinitions="*,28" ColumnSpacing="4" MinHeight="26">
+                                                <Button x:Name="LocateChatNoteButton" Classes="breadcrumb annotationTitle" Click="LocateChatNote"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <Border Classes="chatRegionIndex" Classes.selected="{Binding IsSelected}"
+                                                                MinWidth="24" Height="22" Padding="4,0">
+                                                            <TextBlock Text="{Binding Number}" />
+                                                        </Border>
+                                                        <TextBlock Classes="muted" Text="{Binding Dimensions}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="DeleteChatNoteButton" Grid.Column="1" Classes="breadcrumb annotationRemove"
+                                                        IsVisible="{Binding IsSelected}" Click="RemoveChatNote">
+                                                    <icons:MaterialIcon />
+                                                </Button>
+                                            </Grid>
+                                            <controls:MarkdownEditableField UsePreview="False" x:Name="ChatNoteText" GotFocus="ChatNoteFocused"
+                                                                    Text="{Binding Text}" ShowMicrophone="{Binding IsSelected}"
+                                                                    PlaceholderText="{DynamicResource Loc.Chat.RegionPlaceholder}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
         </Grid>
-        <Border Grid.Row="1" Background="{DynamicResource SurfaceFooterBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
+        <Border x:Name="WorkspaceFooter" Grid.Row="1" Background="{DynamicResource SurfaceFooterBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                 BorderThickness="0,1,0,0" Padding="10,2">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="0">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" Margin="0,0,8,0">
@@ -1779,5 +2044,6 @@
                       HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <FlyoutPresenter x:Name="UsagePopupPresenter" Classes="workspacePopup" />
         </ScrollViewer>
+        <controls:ChatViewTransition x:Name="ChatTransitionLayer" Grid.RowSpan="2" IsVisible="False" IsHitTestVisible="False" />
     </Grid>
 </suki:SukiWindow>

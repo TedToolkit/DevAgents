@@ -37,11 +37,21 @@ internal sealed partial class MainWindow
 
         if (args.PropertyName is nameof(WorkspaceViewModel.ChatScope) or nameof(WorkspaceViewModel.DiscussionScope))
         {
+            CloseChatImage();
+            SetChatEditorExpanded(false);
             _lastPendingDecision = null;
             _followChatBottom = true;
             model.ShowJumpToLatestChat = false;
             ScrollChatToBottom();
             return;
+        }
+
+        if ((args.PropertyName == nameof(WorkspaceViewModel.ShowChat) && !model.ShowChat)
+            || (args.PropertyName == nameof(WorkspaceViewModel.IsChatSessionActive) && !model.IsChatSessionActive)
+            || (args.PropertyName == nameof(WorkspaceViewModel.IsSendingChat) && model.IsSendingChat))
+        {
+            CloseChatImage();
+            SetChatEditorExpanded(false);
         }
 
         if (args.PropertyName == nameof(WorkspaceViewModel.IsChatSessionActive)

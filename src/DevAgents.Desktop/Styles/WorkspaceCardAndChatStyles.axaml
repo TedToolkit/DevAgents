@@ -212,6 +212,21 @@
                 </ControlTemplate>
             </Setter>
         </Style>
+        <Style Selector="Button.removeChatImage">
+            <Setter Property="Width" Value="21" />
+            <Setter Property="Height" Value="21" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="CornerRadius" Value="11" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="{DynamicResource ActionDangerBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SurfacePanelBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.removeChatImage:pointerover">
+            <Setter Property="Background" Value="{DynamicResource ActionDangerHoverBrush}" />
+        </Style>
         <Style Selector="Button.breadcrumb">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -220,6 +235,116 @@
             <Setter Property="MinHeight" Value="0" />
         </Style>
 
+        <Style Selector="Border.annotationCard">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="8" />
+        </Style>
+        <Style Selector="Border.annotationCard.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Border.chatRegion, Border.issueRegion">
+            <Setter Property="BorderBrush" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="2" />
+        </Style>
+        <Style Selector="Border.chatRegion">
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="SizeAll" />
+            <Setter Property="BoxShadow" Value="0 0 0 1 #CBFFFFFF, 0 1 4 1 #40142B59" />
+        </Style>
+        <Style Selector="Border.chatRegion > Border, Border.issueRegion > Border">
+            <Setter Property="Background" Value="{DynamicResource AnnotationHighlightBrush}" />
+            <Setter Property="Opacity" Value="0.30" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style Selector="Border.chatRegion:pointerover > Border">
+            <Setter Property="Opacity" Value="0.60" />
+        </Style>
+        <Style Selector="Border.chatRegion.selected, Border.issueRegion.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+        </Style>
+        <Style Selector="Border.chatRegion.selected">
+            <Setter Property="BorderThickness" Value="3" />
+        </Style>
+        <Style Selector="Border.chatRegion.selected > Border, Border.issueRegion.selected > Border">
+            <Setter Property="Background" Value="{DynamicResource TextSelectionBrush}" />
+            <Setter Property="Opacity" Value="0.22" />
+        </Style>
+        <Style Selector="Border.chatHandle">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Padding" Value="3" />
+        </Style>
+        <Style Selector="Border.chatHandle > Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="BoxShadow" Value="0 1 3 0 #50142B59" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style Selector="Border.chatHandle:pointerover > Border">
+            <Setter Property="Background" Value="{DynamicResource TextSelectionBrush}" />
+        </Style>
+        <Style Selector="Border.issueReference">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.issueReference TextBlock">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.issueReference.selected TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Border.chatRegionIndex">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.chatRegionIndex.selected">
+            <Setter Property="Background" Value="{DynamicResource TextSelectionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Border.chatRegionIndex TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextHeadingBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.chatRegionIndex.selected TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextSelectionForegroundBrush}" />
+        </Style>
+        <Style Selector="TextBox.voiceEditor /template/ TextBlock#PART_Watermark">
+            <Setter Property="MaxLines" Value="1" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="Button.breadcrumb.annotationRemove">
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+            <Setter Property="ToolTip.Tip" Value="{DynamicResource Loc.Issues.RemoveAnnotation}" />
+            <Setter Property="AutomationProperties.Name" Value="{DynamicResource Loc.Issues.RemoveAnnotation}" />
+        </Style>
+        <Style Selector="Button.breadcrumb.annotationRemove icons|MaterialIcon">
+            <Setter Property="Kind" Value="DeleteOutline" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
         <Style Selector="Button.issueMetadata">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         </Style>
@@ -228,6 +353,9 @@
         </Style>
         <Style Selector="Button.breadcrumb:pointerover, Button.issueMetadata:pointerover, Button.queryChip:pointerover">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Border.annotationCard Button.breadcrumb.annotationTitle:pointerover">
+            <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="Button.issueMetadata:pointerover">
             <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
