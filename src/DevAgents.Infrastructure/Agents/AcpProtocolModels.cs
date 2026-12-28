@@ -59,19 +59,13 @@ internal static class AcpProtocolModels
         [property: JsonPropertyName("name")] string Name,
         [property: JsonPropertyName("version")] string Version);
 
-    internal sealed record McpServerStdio(
-        [property: JsonPropertyName("name")] string Name,
-        [property: JsonPropertyName("command")] string Command,
-        [property: JsonPropertyName("args")] IReadOnlyList<string> Args);
-
-    internal sealed record SessionNewParams(
+    internal sealed record SessionParams(
         [property: JsonPropertyName("cwd")] string Cwd,
-        [property: JsonPropertyName("mcpServers")] IReadOnlyList<McpServerStdio> McpServers);
-
-    internal sealed record SessionLoadParams(
-        [property: JsonPropertyName("sessionId")] string SessionId,
-        [property: JsonPropertyName("cwd")] string Cwd,
-        [property: JsonPropertyName("mcpServers")] IReadOnlyList<McpServerStdio> McpServers);
+        [property: JsonPropertyName("sessionId")] string? SessionId)
+    {
+        [JsonPropertyName("mcpServers")]
+        public IReadOnlyList<JsonElement> McpServers { get; } = [];
+    }
 
     internal sealed record SessionSetModelParams(
         [property: JsonPropertyName("sessionId")] string SessionId,

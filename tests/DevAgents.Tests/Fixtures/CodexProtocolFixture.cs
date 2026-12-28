@@ -16,10 +16,10 @@ internal sealed class CodexProtocolFixture : IDisposable
     private const string SERVER = """
         $ErrorActionPreference = 'Stop'
         $scenario = $args[0]
+        $summary = $scenario -like 'summary-*'
         $log = $args[1]
         $secretName = $args[2]
         $signedIn = $scenario -notin @('login-success', 'login-cancel', 'login-failure', 'logged-out')
-        $summary = $scenario -in @('summary-and-routing-ready', 'summary-late-item')
         $accountReads = 0
         function Write-Message($message) {
             [Console]::WriteLine(($message | ConvertTo-Json -Compress -Depth 30))
@@ -107,6 +107,14 @@ internal sealed class CodexProtocolFixture : IDisposable
                         model='model-a';modelProvider='openai';cwd=$message.params.cwd;approvalPolicy='never';sandbox=@{type='readOnly'};
                         reasoningEffort='high'}
                 }
+                'thread/turns/list' {
+                    $turnId = if ($scenario -eq 'summary-other-turn') {'previous-turn'} else {'turn-fixture'}
+                    $pending = $tool.Clone()
+                    $pending.id = 'mcp-pending'
+                    $pending.status = 'inProgress'
+                    $pending.result = $null
+                    Reply $id @{data=@(@{id=$turnId;status='completed';items=@($pending,$tool,$agent);itemsView='full';error=$null})}
+                }
                 'turn/start' {
                     $turn=@{id='turn-fixture';items=@();status='inProgress';error=$null}
                     Reply $id @{turn=$turn}
@@ -127,24 +135,19 @@ internal sealed class CodexProtocolFixture : IDisposable
                         Notify 'account/updated' @{authMode='apiKey';planType=$null}
                         continue
                     }
-                    if ($summary) {
+                    if ($scenario -eq 'summary-and-routing-ready') {
                         Notify 'account/updated' @{authMode='chatgpt';planType='plus';reason='workspaceRoutingReady'}
                     }
                     Notify 'item/agentMessage/delta' @{threadId='thread-fixture';turnId='turn-fixture';itemId='agent-1';delta='Fixture response'}
                     $tool=@{id='mcp-1';type='mcpToolCall';server='fixture';tool='workspace';status='completed';arguments=@{};
                         result=@{content=@()};error=$null;durationMs=1}
                     $agent=@{id='agent-1';type='agentMessage';text='Fixture response'}
-                    if ($scenario -ne 'summary-late-item') {
+                    if ($scenario -notin @('summary-missing-item','summary-other-turn')) {
                         Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
                     }
                     Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$agent}
                     if ($summary) {
                         Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($agent);itemsView='summary';error=$null}}
-                        if ($scenario -eq 'summary-late-item') {
-                            # Simulate out-of-order SDK dispatch after the summary has arrived.
-                            Start-Sleep -Milliseconds 25
-                            Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
-                        }
                     } else {
                         Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($tool,$agent);error=$null}}
                     }

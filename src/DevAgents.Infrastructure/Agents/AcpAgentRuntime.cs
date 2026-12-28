@@ -226,10 +226,11 @@ public sealed class AcpAgentRuntime(
                 };
 
                 var initResult = await InitializeAsync(rpc, timeout.Token).ConfigureAwait(false);
-                var (_, _, _, supportsLoadSession) = ParseInitializeResult(initResult);
-                sessionId = await OpenOrLoadSessionAsync(
-                    rpc, request, fullWorkingDirectory, supportsLoadSession, timeout.Token)
-                    .ConfigureAwait(false);
+                var resumeId = ParseInitializeResult(initResult).SupportsLoadSession && !string.IsNullOrWhiteSpace(request.ResumeSessionId)
+                    ? request.ResumeSessionId
+                    : null;
+                var session = await OpenSessionAsync(rpc, fullWorkingDirectory, resumeId, timeout.Token).ConfigureAwait(false);
+                sessionId = resumeId ?? AcpProtocolModels.ReadString(session, "sessionId");
                 if (string.IsNullOrWhiteSpace(sessionId))
                 {
                     return CreateRunResult(
@@ -324,11 +325,8 @@ public sealed class AcpAgentRuntime(
     {
         try
         {
-            var sessionResult = await rpc.SendRequestAsync(
-                "session/new",
-                new AcpProtocolModels.SessionNewParams(Path.GetFullPath(workingDirectory), []),
-                AcpJsonContext.Default.JsonRpcRequestSessionNewParams,
-                cancellationToken).ConfigureAwait(false);
+            var sessionResult = await OpenSessionAsync(rpc, Path.GetFullPath(workingDirectory), null, cancellationToken)
+                .ConfigureAwait(false);
             return ExtractModels(sessionResult);
         }
         catch (Exception exception) when (IsExecutionFailure(exception))
@@ -337,29 +335,14 @@ public sealed class AcpAgentRuntime(
         }
     }
 
-    private static async Task<string?> OpenOrLoadSessionAsync(
-        AcpJsonRpcClient rpc,
-        AgentRunRequest request,
-        string fullWorkingDirectory,
-        bool supportsLoadSession,
-        CancellationToken cancellationToken)
+    private static Task<JsonElement> OpenSessionAsync(
+        AcpJsonRpcClient rpc, string fullWorkingDirectory, string? resumeId, in CancellationToken cancellationToken)
     {
-        if (!string.IsNullOrWhiteSpace(request.ResumeSessionId) && supportsLoadSession)
-        {
-            await rpc.SendRequestAsync(
-                "session/load",
-                new AcpProtocolModels.SessionLoadParams(request.ResumeSessionId, fullWorkingDirectory, []),
-                AcpJsonContext.Default.JsonRpcRequestSessionLoadParams,
-                cancellationToken).ConfigureAwait(false);
-            return request.ResumeSessionId;
-        }
-
-        var sessionResult = await rpc.SendRequestAsync(
-            "session/new",
-            new AcpProtocolModels.SessionNewParams(fullWorkingDirectory, []),
-            AcpJsonContext.Default.JsonRpcRequestSessionNewParams,
-            cancellationToken).ConfigureAwait(false);
-        return AcpProtocolModels.ReadString(sessionResult, "sessionId");
+        return rpc.SendRequestAsync(
+            resumeId is null ? "session/new" : "session/load",
+            new AcpProtocolModels.SessionParams(fullWorkingDirectory, resumeId),
+            AcpJsonContext.Default.JsonRpcRequestSessionParams,
+            cancellationToken);
     }
 
     private static async Task TrySetModelAsync(
@@ -484,8 +467,7 @@ public sealed class AcpAgentRuntime(
                 && loadProp.ValueKind == JsonValueKind.True;
             if (caps.TryGetProperty("mcpCapabilities", out var mcpProp) && mcpProp.ValueKind == JsonValueKind.Object)
             {
-                supportsMcp = (mcpProp.TryGetProperty("stdio", out var stdioProp) && stdioProp.ValueKind == JsonValueKind.True)
-                    || mcpProp.EnumerateObject().Any(entry => entry.Value.ValueKind == JsonValueKind.True);
+                supportsMcp = mcpProp.EnumerateObject().Any(entry => entry.Value.ValueKind == JsonValueKind.True);
             }
         }
 
