@@ -10,4 +10,5 @@ namespace DevAgents.Agents.Review;
 public sealed record TaskReviewPayload(
     string Verdict,
     string Summary,
-    IReadOnlyList<TaskReviewFindingPayload>? Findings = null);
+    IReadOnlyList<TaskReviewFindingPayload>? Findings = null,
+    IReadOnlyList<ReviewThreadEvaluationPayload>? ThreadEvaluations = null);

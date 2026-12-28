@@ -11,4 +11,9 @@ public sealed record TaskReviewFindingPayload(
     string Severity,
     string FilePath,
     string Summary,
-    string? SuggestedFix = null);
+    string? SuggestedFix = null,
+    string? Title = null,
+    int? StartLine = null,
+    int? EndLine = null,
+    string? DiffSide = null,
+    string? Fingerprint = null);
