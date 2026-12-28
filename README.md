@@ -98,7 +98,7 @@ Use **Expand editor** to write across the workspace. Expanding the editor or a r
 
 On Windows, enable microphone access and install speech recognition for your language. Select the microphone next to **Send**. Watch the live input level and elapsed time as you speak, then select the red stop button. Windows recognizes speech locally. Edit the transcript before sending. Switching conversations cancels dictation.
 
-In **Ask**, use **+** to select multiple PNG, JPEG or WebP images (up to 10 MB each), paste a screenshot or drop files onto the composer. Each action adds to the draft. Click a thumbnail to enlarge it or its × to remove just that image. Send shares the text and remaining images in order with the selected Codex model. If image input is unavailable, choose a vision-capable model or remove the images before retrying. DevAgents keeps draft images in memory and excludes their bytes from repository conversation history.
+In **Ask**, use **+** to select multiple PNG, JPEG or WebP images (up to 10 MB each), paste a screenshot or drop files onto the composer. Each action adds to the draft. Click a thumbnail to enlarge it. Click the enlarged image or press Escape to return to the draft. The × on a thumbnail removes just that image. Send shares the text and remaining images in order with the selected Codex model. If image input is unavailable, choose a vision-capable model or remove the images before retrying. DevAgents keeps draft images in memory and excludes their bytes from repository conversation history.
 
 ### Chat decisions and Issue publication
 

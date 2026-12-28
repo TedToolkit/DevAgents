@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -88,7 +89,20 @@ internal sealed class ChatImageTransferTests
                 preview.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var viewer = window.FindControl<Grid>("ChatImageViewer")!;
                 await Assert.That(viewer.IsVisible).IsTrue();
-                await Assert.That(window.FindControl<Image>("ChatImageDetail")!.Source).IsNotNull();
+                var detail = window.FindControl<Image>("ChatImageDetail")!;
+                await Assert.That(detail.Source).IsNotNull();
+                Dispatcher.UIThread.RunJobs();
+                var point = detail.TranslatePoint(new Point(detail.Bounds.Width / 2, detail.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(viewer.IsVisible).IsFalse();
+                await Assert.That(detail.Source).IsNull();
+                await Assert.That(model.ChatImages.Single()).IsSameReferenceAs(first);
+                await Assert.That(model.Prompt).IsEqualTo("Compare screenshots");
+
+                preview.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(viewer.IsVisible).IsTrue();
                 window.FindControl<Button>("CloseChatImageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(viewer.IsVisible).IsFalse();
                 await Assert.That(model.ChatImages.Single()).IsSameReferenceAs(first);

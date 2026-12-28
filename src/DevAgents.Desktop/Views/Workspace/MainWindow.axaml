@@ -1062,7 +1062,7 @@
                 </Grid>
             </Border>
             <Grid x:Name="ChatImageViewer" IsVisible="False" Background="{DynamicResource SurfaceCanvasBrush}">
-                <Image x:Name="ChatImageDetail" Margin="42" Stretch="Uniform" />
+                <Image x:Name="ChatImageDetail" Margin="42" Stretch="Uniform" Cursor="Hand" Tapped="CloseChatImageClicked" />
                 <Button x:Name="CloseChatImageButton" Classes="breadcrumb" HorizontalAlignment="Right"
                         VerticalAlignment="Top" Margin="10" Padding="8" Click="CloseChatImageClicked"
                         ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
