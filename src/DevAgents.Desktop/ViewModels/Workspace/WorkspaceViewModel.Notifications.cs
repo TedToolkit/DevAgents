@@ -37,6 +37,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(IsSmtpPresetSelected))]
     [NotifyPropertyChangedFor(nameof(IsResendPresetSelected))]
     [NotifyPropertyChangedFor(nameof(ShowEmailNextStep))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailActionBar))]
     [NotifyPropertyChangedFor(nameof(ShowEmailHelpLink))]
     [NotifyPropertyChangedFor(nameof(EmailPresetServerSummary))]
     [NotifyPropertyChangedFor(nameof(ShowEmailPresetServerSummary))]
@@ -73,6 +74,7 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasValidEmailAddress))]
     [NotifyPropertyChangedFor(nameof(ShowEmailNextStep))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailActionBar))]
     [NotifyPropertyChangedFor(nameof(ShowEmailHelpLink))]
     [NotifyPropertyChangedFor(nameof(EmailDetectionSummary))]
     public partial string EmailFromAddress { get; set; } = "";
@@ -106,6 +108,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(ShowSavedEmailRow))]
     [NotifyPropertyChangedFor(nameof(ShowEmailEditorForm))]
     [NotifyPropertyChangedFor(nameof(ShowCancelEmailEdit))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailActionBar))]
     [NotifyPropertyChangedFor(nameof(EmailSecretPlaceholder))]
     public partial bool HasConfiguredEmailAccount { get; set; }
 
@@ -113,6 +116,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(ShowSavedEmailRow))]
     [NotifyPropertyChangedFor(nameof(ShowEmailEditorForm))]
     [NotifyPropertyChangedFor(nameof(ShowCancelEmailEdit))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailActionBar))]
     public partial bool IsEditingEmailAccount { get; set; }
 
     [ObservableProperty]
@@ -327,6 +331,14 @@ internal sealed partial class WorkspaceViewModel
         get
         {
             return HasValidEmailAddress || IsResendPresetSelected;
+        }
+    }
+
+    public bool ShowEmailActionBar
+    {
+        get
+        {
+            return ShowEmailNextStep || ShowCancelEmailEdit;
         }
     }
 
@@ -1138,6 +1150,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         OnPropertyChanged(nameof(ShowEmailNextStep));
+        OnPropertyChanged(nameof(ShowEmailActionBar));
         OnPropertyChanged(nameof(ShowEmailHelpLink));
         OnPropertyChanged(nameof(EmailPresetServerSummary));
         OnPropertyChanged(nameof(EmailDetectionSummary));

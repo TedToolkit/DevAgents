@@ -77,13 +77,18 @@ internal sealed class DesktopNotificationsTests
                     await Assert.That(model.ShowEmailEditorForm).IsTrue();
                     await Assert.That(model.ShowSavedEmailRow).IsFalse();
                     await Assert.That(model.ShowEmailNextStep).IsFalse();
+                    await Assert.That(model.ShowEmailActionBar).IsFalse();
                     await Assert.That(model.ShowEmailHelpLink).IsFalse();
+                    await Assert.That(settings.FindControl<StackPanel>("EmailNextStepPanel")!.IsVisible).IsFalse();
+                    await Assert.That(settings.FindControl<Grid>("EmailActionBarGrid")!.IsVisible).IsFalse();
 
                     // Typing a QQ address auto-detects QQMail preset, reveals next step + QQ guide link, and keeps advanced collapsed.
                     model.EmailFromAddress = "me@qq.com";
                     Dispatcher.UIThread.RunJobs();
 
                     await Assert.That(model.ShowEmailNextStep).IsTrue();
+                    await Assert.That(model.ShowEmailActionBar).IsTrue();
+                    await Assert.That(settings.FindControl<StackPanel>("EmailNextStepPanel")!.IsVisible).IsTrue();
                     await Assert.That(model.ShowEmailHelpLink).IsTrue();
                     await Assert.That(model.EmailProviderHelpLinkText).Contains("QQ");
                     await Assert.That(model.EmailProviderPresetIndex).IsEqualTo((int)EmailProviderPreset.QQMail);
@@ -164,6 +169,94 @@ internal sealed class DesktopNotificationsTests
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.HasConfiguredEmailAccount).IsFalse();
                     await Assert.That(model.ShowEmailEditorForm).IsTrue();
+                }
+                finally
+                {
+                    window.Close();
+                    model.Dispose();
+                }
+
+                return true;
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task ReopeningWithSavedEmailDisplaysAccountStatusRowImmediatelyAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"devagents-desktop-notif-reopen-{Guid.NewGuid():N}");
+        try
+        {
+            var notifStore = new NotificationSettingsStore(
+                new NotificationSettingsStoreOptions(Path.Combine(root, "notifications.json")));
+            var credStore = new StubCredentialStore();
+            var credId = Guid.NewGuid();
+            await credStore.SaveAsync(credId, "app-pass", false, CancellationToken.None).ConfigureAwait(false);
+            notifStore.Write(new NotificationSettings(
+                Enabled: true,
+                Email: new EmailNotificationSettings(
+                    Enabled: true,
+                    Preset: EmailProviderPreset.Gmail,
+                    SmtpHost: "smtp.gmail.com",
+                    SmtpPort: 587,
+                    SecurityMode: EmailSmtpSecurityMode.StartTls,
+                    FromAddress: "saved@gmail.com",
+                    CredentialId: credId)));
+
+            await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+            {
+                using var appearance = new AppearanceService(
+                    new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(Path.Combine(root, "appearance.json"))),
+                    new AppearanceFixture());
+                var runtimeFixture = new RuntimeFixture();
+                using var runtime = runtimeFixture.CreateService();
+                var tools = new EngineeringToolsService(new StubPassenger());
+                using var workspaceFixture = new WorkspaceFixture();
+                var clock = new RuntimeTestClock(new DateTimeOffset(2026, 12, 28, 10, 0, 0, TimeSpan.Zero));
+                using var activity = new AgentActivityService(
+                    new AgentActivityStore(new AgentActivityStoreOptions(Path.Combine(root, "activity.json"))),
+                    clock);
+                var fakeChannel = new StubEmailChannel();
+                using var notifications = new NotificationCoordinator(
+                    notifStore,
+                    credStore,
+                    activity,
+                    [fakeChannel,],
+                    clock,
+                    TimeZoneInfo.Utc);
+
+                var model = new WorkspaceViewModel(
+                    new DesktopChatFixture(),
+                    runtime,
+                    tools,
+                    workspaceFixture.Service,
+                    appearance,
+                    activity: activity,
+                    notifications: notifications);
+                var settings = new RuntimeSettingsView() { DataContext = model, };
+                var window = new Window() { Content = settings, };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                try
+                {
+                    settings.SelectNotifications();
+                    Dispatcher.UIThread.RunJobs();
+
+                    await Assert.That(model.HasConfiguredEmailAccount).IsTrue();
+                    await Assert.That(model.ShowSavedEmailRow).IsTrue();
+                    await Assert.That(model.ShowEmailEditorForm).IsFalse();
+                    await Assert.That(model.SavedEmailAddressDisplay).IsEqualTo("saved@gmail.com");
+                    await Assert.That(model.IsEmailAccountConnected).IsTrue();
+                    await Assert.That(settings.FindControl<StackPanel>("EmailEditorPanel")!.IsVisible).IsFalse();
                 }
                 finally
                 {
