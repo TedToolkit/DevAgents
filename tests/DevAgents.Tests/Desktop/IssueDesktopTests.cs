@@ -73,6 +73,8 @@ internal sealed class IssueDesktopTests
             {
                 >= 60 and <= 69 => new(new("owner/repo", 70, "Child", "open", new("https://github.com/owner/repo/issues/70")),
                     [], [], [], true),
+                52 => new(new("owner/repo", 62, "Nested", "open", new("https://github.com/owner/repo/issues/62")),
+                    [], [], [], true),
                 >= 53 and <= 58 => new(new("owner/repo", 59, "Sibling", "open", new("https://github.com/owner/repo/issues/59")),
                     [], [], [], true),
                 59 or 80 or (>= 70 and <= 78) => new(new("owner/repo", 79, "Root", "open", new("https://github.com/owner/repo/issues/79")),
@@ -169,6 +171,17 @@ internal sealed class IssueDesktopTests
                 var gap = childCheck.TranslatePoint(default, window)!.Value.X - left - firstDot.Bounds.Width;
                 await Assert.That(gap).IsGreaterThanOrEqualTo(10);
                 await Assert.That(dots[1].TranslatePoint(default, window)!.Value.X - left).IsEqualTo(14);
+                window.Height = 680;
+                window.UpdateLayout();
+                var nestedIndex = model.VisibleIssues.TakeWhile(item => item.Issue.Number != 62).Count();
+                scroll.Offset = new(0, parentHeight * (nestedIndex - 1.5));
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var nestedTitle = sticky.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.Name == "IssueTitleButton" && button.DataContext is ObservedIssue { Issue.Number: 62, });
+                await Assert.That(nestedTitle.TranslatePoint(default, window)!.Value.Y).IsEqualTo(child.Value.Y + parentHeight);
                 var nextIndex = model.VisibleIssues.TakeWhile(item => item.Issue.Number != 59).Count();
                 scroll.Offset = new(0, parentHeight * (nextIndex - 0.5));
                 window.UpdateLayout();

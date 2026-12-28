@@ -48,8 +48,8 @@ internal sealed record IssueHierarchy(IReadOnlyList<ObservedIssue> Rows, IReadOn
                 return;
             }
 
+            var branch = new IssueBranch(item, parent, rows.Count);
             rows.Add(item);
-            var branch = new IssueBranch(item, parent);
             branches[item.Issue.Url] = branch;
             if (parent is not null)
             {

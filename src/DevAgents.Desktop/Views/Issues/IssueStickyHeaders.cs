@@ -178,7 +178,7 @@ internal sealed class IssueStickyHeaders
             var shift = 0d;
             foreach (var (branch, top) in visible)
             {
-                if (branch == header || branch.Depth > header.Depth || top < 0)
+                if (branch.RowIndex <= header.RowIndex || branch.Depth > header.Depth || top < 0)
                 {
                     continue;
                 }
@@ -217,7 +217,7 @@ internal sealed class IssueStickyHeaders
             }
         }
 
-        visible.Sort(static (left, right) => left.Top.CompareTo(right.Top));
+        visible.Sort(static (left, right) => left.Branch.RowIndex.CompareTo(right.Branch.RowIndex));
         foreach (var row in _overlay.GetRealizedContainers())
         {
             if (row.DataContext is ObservedIssue item && row.Bounds.Height > 0)

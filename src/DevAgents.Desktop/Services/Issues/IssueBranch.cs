@@ -9,11 +9,13 @@ using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Desktop.Services;
 
-internal sealed class IssueBranch(ObservedIssue item, IssueBranch? parent)
+internal sealed class IssueBranch(ObservedIssue item, IssueBranch? parent, int rowIndex)
 {
     public ObservedIssue Item { get; } = item;
 
     public IssueBranch? Parent { get; } = parent;
+
+    public int RowIndex { get; } = rowIndex;
 
     public int Depth { get; } = parent is null ? 0 : parent.Depth + 1;
 
