@@ -62,10 +62,34 @@ internal sealed partial class MainWindow
         FullChatEditor.IsEnabled = !ChatImageViewer.IsVisible;
         NavigationSplitView.IsVisible = showWorkspace;
         NavigationSplitView.IsEnabled = showWorkspace;
+        ExpandedChatTitleBar.IsVisible = !showWorkspace;
+        ChatEditorTitleBar.IsVisible = FullChatEditor.IsVisible && !ChatImageViewer.IsVisible;
+        ChatReaderTitleHost.IsVisible = ChatReaderHost.IsVisible;
         ChatImageTitleBar.IsVisible = ChatImageViewer.IsVisible;
         TitleBarNavigation.IsVisible = showWorkspace;
         TitleBarActions.IsVisible = showWorkspace;
         WorkspaceFooter.IsVisible = showWorkspace;
+    }
+
+    private void CollapseChatViewClicked(object? sender, RoutedEventArgs args)
+    {
+        CollapseChatView();
+    }
+
+    private void CollapseChatView()
+    {
+        if (ChatImageViewer.IsVisible)
+        {
+            CloseChatImage();
+        }
+        else if (ChatReaderHost.IsVisible)
+        {
+            CloseChatReader(this, EventArgs.Empty);
+        }
+        else
+        {
+            SetChatEditorExpanded(false);
+        }
     }
 
     private async void PickChatImage(object? sender, RoutedEventArgs args)
@@ -329,7 +353,7 @@ internal sealed partial class MainWindow
 
         ChatImageViewer.IsVisible = true;
         UpdateChatFocusMode();
-        CloseChatImageButton.Focus();
+        CollapseChatViewButton.Focus();
     }
 
     private void UpdateChatImageNavigation()
@@ -350,11 +374,6 @@ internal sealed partial class MainWindow
         ChatImageNavigation.IsVisible = images.Count > 1;
         ChatImagePosition.IsVisible = images.Count > 1;
         ChatImagePosition.Text = $"{index + 1} / {images.Count}";
-    }
-
-    private void CloseChatImageClicked(object? sender, RoutedEventArgs args)
-    {
-        CloseChatImage();
     }
 
     private void CloseChatImage()

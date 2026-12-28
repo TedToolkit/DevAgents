@@ -153,17 +153,9 @@ internal sealed partial class MainWindow
             {
                 FinishChatAnnotation(sender, args);
             }
-            else if (ChatImageViewer.IsVisible)
-            {
-                CloseChatImage();
-            }
-            else if (ChatReaderHost.IsVisible)
-            {
-                CloseChatReader(this, EventArgs.Empty);
-            }
             else
             {
-                SetChatEditorExpanded(false);
+                CollapseChatView();
             }
 
             args.Handled = true;

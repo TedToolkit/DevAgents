@@ -84,6 +84,10 @@ internal sealed class DesktopChatExperienceTests
                 await Assert.That(box.IsEnabled).IsTrue();
             }
 
+            var header = window.FindControl<StackPanel>("ExpandedChatTitleBar")!;
+            await Assert.That(header.IsVisible).IsTrue();
+            await Assert.That(window.FindControl<Border>("ChatReaderTitleHost")!.IsVisible).IsEqualTo(reader);
+            await Assert.That(window.FindControl<StackPanel>("ChatEditorTitleBar")!.IsVisible).IsEqualTo(!reader);
             await Assert.That(workspace.IsVisible || workspace.IsEnabled).IsFalse();
             await Assert.That(navigation.IsVisible || actions.IsVisible || footer.IsVisible).IsFalse();
             PressKey(window, Key.B, DesktopShortcuts.PrimaryModifier);
@@ -92,9 +96,11 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.ShowChat).IsEqualTo(showChat);
             PressKey(window, Key.Escape, KeyModifiers.None);
             await Assert.That(workspace.IsVisible && workspace.IsEnabled).IsTrue();
+            await Assert.That(header.IsVisible).IsFalse();
             await Assert.That(navigation.IsVisible && actions.IsVisible && footer.IsVisible).IsTrue();
             await Assert.That(window.ActiveOverlay).IsNull();
             await Assert.That(model.Prompt).IsEqualTo("Draft text");
+            await model.Browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
@@ -959,8 +965,8 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(longOwner.IsLongMessage).IsFalse();
 
             var msgDialog = new DevAgents.Desktop.Views.ChatMessageReaderDialog(longAgent);
-            msgDialog.ConfigureForHostSize(1200, 900);
-            await Assert.That(msgDialog.Width).IsEqualTo(880d);
+            await Assert.That(double.IsNaN(msgDialog.Width)).IsTrue();
+            await Assert.That(double.IsPositiveInfinity(msgDialog.MaxHeight)).IsTrue();
 
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
@@ -996,8 +1002,8 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(viewModel.ChatDecisions.Count).IsEqualTo(1);
 
             var decisionDialog = new DevAgents.Desktop.Views.ChatMessageReaderDialog(viewModel.ChatDecisions[0]);
-            decisionDialog.ConfigureForHostSize(1200, 900);
-            await Assert.That(decisionDialog.Width).IsEqualTo(880d);
+            await Assert.That(double.IsNaN(decisionDialog.Width)).IsTrue();
+            await Assert.That(double.IsPositiveInfinity(decisionDialog.MaxHeight)).IsTrue();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

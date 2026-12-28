@@ -110,7 +110,7 @@ internal sealed class ChatImageTransferTests
 
                 preview.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(viewer.IsVisible).IsTrue();
-                window.FindControl<Button>("CloseChatImageButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.FindControl<Button>("CollapseChatViewButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(viewer.IsVisible).IsFalse();
                 await Assert.That(model.ChatImages.Single()).IsSameReferenceAs(first);
             }
@@ -128,12 +128,20 @@ internal sealed class ChatImageTransferTests
     {
         window.SetChatEditorExpanded(true);
         Dispatcher.UIThread.RunJobs();
+        var header = window.FindControl<StackPanel>("ChatEditorTitleBar")!;
+        var collapse = window.FindControl<Button>("CollapseChatViewButton")!;
+        var tools = window.FindControl<StackPanel>("ChatImageTitleBar")!;
+        await Assert.That(header.IsEffectivelyVisible && collapse.IsEffectivelyVisible).IsTrue();
+        await Assert.That(tools.IsVisible).IsFalse();
+        var exit = collapse.TranslatePoint(new Rect(collapse.Bounds.Size).Center, window)!.Value;
         var strip = window.FindControl<ItemsControl>("ChatImageStrip")!;
         var previews = strip.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("breadcrumb")).ToArray();
         previews[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var viewer = window.FindControl<Grid>("ChatImageViewer")!;
         var editor = window.FindControl<Border>("FullChatEditor")!;
         var detail = window.FindControl<Image>("ChatImageDetail")!;
+        await Assert.That(header.IsVisible).IsFalse();
+        await Assert.That(tools.IsVisible).IsTrue();
         var second = detail.Source;
         await Assert.That(second).IsNotNull();
         PressKey(window, PhysicalKey.ArrowRight);
@@ -152,9 +160,16 @@ internal sealed class ChatImageTransferTests
         PressKey(window, PhysicalKey.Escape);
         await Assert.That(viewer.IsVisible).IsFalse();
         await Assert.That(editor.IsVisible && editor.IsEnabled).IsTrue();
+        await Assert.That(header.IsEffectivelyVisible).IsTrue();
+        await Assert.That(tools.IsVisible).IsFalse();
+        await Assert.That(collapse.TranslatePoint(new Rect(collapse.Bounds.Size).Center, window)).IsEqualTo(exit);
         await Assert.That(window.FindControl<SplitView>("NavigationSplitView")!.IsVisible).IsFalse();
-        PressKey(window, PhysicalKey.Escape);
+        window.MouseDown(exit, MouseButton.Left);
+        window.MouseUp(exit, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
         await Assert.That(editor.IsVisible).IsFalse();
+        await Assert.That(collapse.IsEffectivelyVisible).IsFalse();
+        await Assert.That(window.FindControl<TextBox>("ChatPromptBox")!.IsFocused).IsTrue();
         await Assert.That(window.FindControl<SplitView>("NavigationSplitView")!.IsVisible).IsTrue();
     }
 

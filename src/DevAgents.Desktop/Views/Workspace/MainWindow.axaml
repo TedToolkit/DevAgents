@@ -87,31 +87,41 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
-            <StackPanel x:Name="ChatImageTitleBar" Orientation="Horizontal" VerticalAlignment="Center"
+            <StackPanel x:Name="ExpandedChatTitleBar" Orientation="Horizontal" VerticalAlignment="Center"
                         Margin="6,0" Spacing="6" IsVisible="False">
-                <Button x:Name="CloseChatImageButton" Classes="breadcrumb"
-                        Padding="6,3" Click="CloseChatImageClicked" ToolTip.Tip="{DynamicResource Loc.Common.Close}"
-                        AutomationProperties.Name="{DynamicResource Loc.Common.Close}">
-                    <icons:MaterialIcon Kind="Close" Width="20" Height="20" Foreground="{DynamicResource TextDangerBrush}" />
+                <Button x:Name="CollapseChatViewButton" Classes="breadcrumb" Padding="6,3" Click="CollapseChatViewClicked"
+                        AutomationProperties.Name="{DynamicResource Loc.Chat.CollapseView}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <icons:MaterialIcon Kind="FullscreenExit" Width="19" Height="19" />
+                        <TextBlock Text="{DynamicResource Loc.Chat.CollapseView}" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Button>
                 <Border Width="1" Height="18" Background="{DynamicResource BorderDividerBrush}" Margin="2,0" />
-                <TextBlock x:Name="ChatImagePosition" Margin="6,0" VerticalAlignment="Center" FontWeight="SemiBold" />
-                <Button x:Name="FitChatImageButton" Classes="breadcrumb" Click="FitChatImage"
-                        ToolTip.Tip="{DynamicResource Loc.Tasks.FitCanvas}" AutomationProperties.Name="{DynamicResource Loc.Tasks.FitCanvas}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <icons:MaterialIcon Kind="FitToScreenOutline" Width="18" Height="18" />
-                        <TextBlock x:Name="ChatZoomLevel" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button x:Name="DrawChatRegionButton" Classes="breadcrumb" Click="BeginChatRegion"
-                        IsEnabled="{Binding CanTypeChatInput}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <icons:MaterialIcon Kind="CropFree" Width="18" Height="18" />
-                        <TextBlock Text="{DynamicResource Loc.Chat.DrawRegion}" />
-                    </StackPanel>
-                </Button>
-                <Button x:Name="CancelChatRegionButton" Classes="breadcrumb" IsVisible="False"
-                        Content="{DynamicResource Loc.Chat.Cancel}" Click="FinishChatAnnotation" />
+                <StackPanel x:Name="ChatEditorTitleBar" Orientation="Horizontal" Spacing="6" IsVisible="False">
+                    <icons:MaterialIcon Kind="PencilOutline" Width="16" Height="16" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ChatScopeTitle}" FontWeight="SemiBold" VerticalAlignment="Center"
+                               MaxWidth="540" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Border x:Name="ChatReaderTitleHost" IsVisible="False" />
+                <StackPanel x:Name="ChatImageTitleBar" Orientation="Horizontal" Spacing="6" IsVisible="False">
+                    <TextBlock x:Name="ChatImagePosition" Margin="6,0" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <Button x:Name="FitChatImageButton" Classes="breadcrumb" Click="FitChatImage"
+                            ToolTip.Tip="{DynamicResource Loc.Tasks.FitCanvas}" AutomationProperties.Name="{DynamicResource Loc.Tasks.FitCanvas}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <icons:MaterialIcon Kind="FitToScreenOutline" Width="18" Height="18" />
+                            <TextBlock x:Name="ChatZoomLevel" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="DrawChatRegionButton" Classes="breadcrumb" Click="BeginChatRegion"
+                            IsEnabled="{Binding CanTypeChatInput}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <icons:MaterialIcon Kind="CropFree" Width="18" Height="18" />
+                            <TextBlock Text="{DynamicResource Loc.Chat.DrawRegion}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CancelChatRegionButton" Classes="breadcrumb" IsVisible="False"
+                            Content="{DynamicResource Loc.Chat.Cancel}" Click="FinishChatAnnotation" />
+                </StackPanel>
             </StackPanel>
         </Panel>
     </suki:SukiWindow.LogoContent>
@@ -1083,21 +1093,13 @@
                     </SplitView>
                 </SplitView.Content>
             </SplitView>
-            <Border x:Name="ChatReaderHost" IsVisible="False" Padding="24" Background="{DynamicResource SurfaceCanvasBrush}" />
-            <Border x:Name="FullChatEditor" Background="{DynamicResource SurfacePanelBrush}" IsVisible="False"
-                    Padding="24">
-                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <TextBlock Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <Button x:Name="CollapseChatInputButton" Grid.Column="1" Classes="breadcrumb" Click="ToggleChatEditor"
-                                ToolTip.Tip="{DynamicResource Loc.Chat.CollapseInput}"
-                                AutomationProperties.Name="{DynamicResource Loc.Chat.CollapseInput}">
-                            <icons:MaterialIcon Kind="Close" Width="20" Height="20" Foreground="{DynamicResource TextDangerBrush}" />
-                        </Button>
-                    </Grid>
-                    <TextBlock Grid.Row="1" Text="{Binding ChatDiagnostic}" TextWrapping="Wrap" IsVisible="{Binding HasChatDiagnostic}" />
-                    <Border Grid.Row="2" x:Name="FullChatHost" />
+            <Border x:Name="ChatReaderHost" IsVisible="False" Background="{DynamicResource SurfaceCanvasBrush}" />
+            <Border x:Name="FullChatEditor" Background="{DynamicResource SurfaceCanvasBrush}" IsVisible="False"
+                    Padding="24,16">
+                <Grid RowDefinitions="Auto,*">
+                    <TextBlock Text="{Binding ChatDiagnostic}" TextWrapping="Wrap" Margin="0,0,0,12"
+                               IsVisible="{Binding HasChatDiagnostic}" Foreground="{DynamicResource TextDangerBrush}" />
+                    <Border Grid.Row="1" x:Name="FullChatHost" />
                 </Grid>
             </Border>
             <Grid x:Name="ChatImageViewer" IsVisible="False" Tapped="ChatBackgroundTapped" Background="{DynamicResource SurfaceCanvasBrush}"

@@ -93,7 +93,7 @@ internal sealed partial class MainWindow
         }
 
         _activeOverlay = dialog;
-        dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
+        ChatReaderTitleHost.Child = dialog.TitleBar;
         dialog.CloseRequested += CloseChatReader;
         ChatReaderHost.Child = dialog;
         ChatReaderHost.IsVisible = true;
@@ -109,6 +109,7 @@ internal sealed partial class MainWindow
         }
 
         dialog.CloseRequested -= CloseChatReader;
+        ChatReaderTitleHost.Child = null;
         ChatReaderHost.Child = null;
         ChatReaderHost.IsVisible = false;
         _activeOverlay = null;

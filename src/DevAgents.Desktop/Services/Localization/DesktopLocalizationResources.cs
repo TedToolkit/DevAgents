@@ -337,7 +337,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.Issue"] = Localization.Chat.Issue,
             ["Loc.Chat.CancelAnalysis"] = Localization.Chat.CancelAnalysis,
             ["Loc.Chat.ExpandInput"] = Localization.Chat.ExpandInput,
-            ["Loc.Chat.CollapseInput"] = Localization.Chat.CollapseInput,
+            ["Loc.Chat.CollapseView"] = Localization.Chat.CollapseView,
             ["Loc.Chat.AttachImage"] = Localization.Chat.AttachImage,
             ["Loc.Chat.PreviewImage"] = Localization.Chat.PreviewImage,
             ["Loc.Chat.PreviousImage"] = Localization.Chat.PreviousImage,

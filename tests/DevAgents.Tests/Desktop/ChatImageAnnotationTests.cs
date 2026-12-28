@@ -76,24 +76,31 @@ internal sealed class ChatImageAnnotationTests
                 Dispatcher.UIThread.RunJobs();
                 var strip = window.FindControl<ItemsControl>("ChatImageStrip")!;
                 var preview = strip.GetVisualDescendants().OfType<Button>().Last(button => button.Classes.Contains("breadcrumb"));
-                var reader = new ChatMessageReaderDialog();
+                var message = ChatMessageItem.FromMessage(new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Reply",
+                    Runtime: RuntimeKind.Codex, ModelId: new string('m', 160)));
+                var reader = new ChatMessageReaderDialog(message);
                 window.ShowChatReader(reader);
+                var titleBar = window.FindControl<StackPanel>("ExpandedChatTitleBar")!;
+                var collapse = window.FindControl<Button>("CollapseChatViewButton")!;
+                await Assert.That(titleBar.Children[0]).IsSameReferenceAs(collapse);
                 Dispatcher.UIThread.RunJobs();
-                foreach (var close in new[]
-                {
-                    window.FindControl<Button>("CloseChatImageButton")!,
-                    window.FindControl<Button>("CollapseChatInputButton")!,
-                    reader.FindControl<Button>("CloseChatReaderButton")!,
-                })
-                {
-                    var cross = (MaterialIcon)close.Content!;
-                    await Assert.That(cross.Kind!.Value).IsEqualTo(MaterialIconKind.Close);
-                    var danger = ((ISolidColorBrush)cross.Foreground!).Color;
-                    await Assert.That(danger.R > danger.G && danger.R > danger.B).IsTrue();
-                }
-
-                Press(window, PhysicalKey.Escape);
+                var exitIcon = collapse.GetVisualDescendants().OfType<MaterialIcon>().Single();
+                await Assert.That(exitIcon.Kind!.Value).IsEqualTo(MaterialIconKind.FullscreenExit);
+                var titleHost = window.FindControl<Border>("ChatReaderTitleHost")!;
+                await Assert.That(titleHost.Child).IsSameReferenceAs(reader.TitleBar);
+                await Assert.That(reader.FindControl<Button>("CopyButton")!.IsEffectivelyVisible).IsTrue();
+                await Assert.That(reader.Bounds.Width).IsGreaterThan(880d);
+                await Assert.That(titleBar.Bounds.Width).IsLessThan(window.MinWidth - 200);
+                var exit = collapse.TranslatePoint(new Rect(collapse.Bounds.Size).Center, window)!.Value;
+                window.MouseDown(exit, MouseButton.Left);
+                window.MouseUp(exit, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(titleHost.Child).IsNull();
+                await Assert.That(window.ActiveOverlay).IsNull();
+                await Assert.That(titleBar.IsVisible).IsFalse();
                 Click(preview);
+                await Assert.That(collapse.IsEffectivelyVisible).IsTrue();
+                await Assert.That(collapse.TranslatePoint(new Rect(collapse.Bounds.Size).Center, window)).IsEqualTo(exit);
                 var viewer = window.FindControl<Grid>("ChatImageViewer")!;
                 var tools = window.FindControl<StackPanel>("ChatImageTitleBar")!;
                 await Assert.That(tools.IsEffectivelyVisible).IsTrue();
