@@ -57,10 +57,6 @@ jobs:
             rid: linux-x64
           - os: windows-latest
             rid: win-x64
-          - os: macos-latest
-            rid: osx-arm64
-          - os: macos-15-intel
-            rid: osx-x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -73,6 +69,12 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/global.json', '**/NuGet.Config', '**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
       - name: Full verification
         shell: pwsh
         run: pwsh -NoProfile -NonInteractive -File ./build/verify.ps1 -OutputDirectory artifacts/verification/full
@@ -97,6 +99,7 @@ jobs:
         with:
           name: nightly-${{ matrix.rid }}-${{ needs.nightly-version.outputs.version }}
           path: artifacts/release/package/
+          compression-level: 0
           if-no-files-found: error
           overwrite: true
 
@@ -130,8 +133,6 @@ jobs:
           required=("DevAgents-windows-x64.exe"
                     "releases.win-x64.json" "$win_nupkg"
                     "DevAgents-linux-x64.tar.gz"
-                    "DevAgents-macos-arm64.dmg"
-                    "DevAgents-macos-x64.dmg"
                     LICENSE)
           for asset in "${required[@]}"; do
             test -s "release/$asset"
