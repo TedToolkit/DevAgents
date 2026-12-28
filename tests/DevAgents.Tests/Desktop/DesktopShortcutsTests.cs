@@ -13,7 +13,6 @@ using Avalonia.VisualTree;
 
 using DevAgents.Application.Appearance;
 using DevAgents.Application.Desktop;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -223,7 +222,6 @@ internal sealed class DesktopShortcutsTests
                 var model = new WorkspaceViewModel(
                     new DesktopChatFixture(),
                     runtime,
-                    new EngineeringToolsService(new StubPassenger()),
                     workspace.Service,
                     appearance,
                     desktopPreferences: desktopPref);
@@ -320,7 +318,6 @@ internal sealed class DesktopShortcutsTests
                 var model = new WorkspaceViewModel(
                     new DesktopChatFixture(),
                     runtime,
-                    new EngineeringToolsService(new StubPassenger()),
                     workspace.Service,
                     appearance,
                     desktopPreferences: desktopPref);
@@ -542,13 +539,5 @@ internal sealed class DesktopShortcutsTests
             closeWindow ?? (() => { }),
             exitApplication ?? (() => { }),
             dismissOverlayOrDetail ?? (() => false));
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
     }
 }

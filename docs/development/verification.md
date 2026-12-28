@@ -68,7 +68,7 @@ A GitHub Release is published only when all of these verified assets are present
 
 A failed release upload can be retried using the same draft and version. If a workflow failed before creating its draft, re-run all jobs to resolve the current available version again, since another main workflow may have subsequently published the previously allocated number. Publication checks the candidate's existing release again and rejects a conflicting version or tag.
 
-Each archive contains the self-contained application and both repository license files. The Windows ZIP contains `DevAgents.exe`, the Linux archive contains the executable `DevAgents`, and the macOS archives contain an ad-hoc signed `DevAgents.app`. Executables bundle the .NET runtime, application assemblies, and native runtime libraries into one file. Keep Git, Codex, Passenger and their existing authentication prerequisites installed separately. To inspect the embedded version, pass `--version` to the executable. macOS Developer ID signing and notarization require separate signing credentials.
+Each archive contains the self-contained application and both repository license files. The Windows ZIP contains `DevAgents.exe`, the Linux archive contains the executable `DevAgents`, and the macOS archives contain an ad-hoc signed `DevAgents.app`. Executables bundle the .NET runtime, application assemblies, and native runtime libraries into one file. Keep Git, Codex and their existing authentication prerequisites installed separately. To inspect the embedded version, pass `--version` to the executable. macOS Developer ID signing and notarization require separate signing credentials.
 
 To build and verify a local package from the same entry point, select the identifier matching your native system (`win-x64`, `linux-x64`, `osx-arm64`, or `osx-x64`) and a new or empty output directory:
 
@@ -78,7 +78,7 @@ pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win
 
 The script fails if publishing does not succeed, the output needs runtime sidecar files, the archive cannot be extracted, or the extracted executable cannot report the expected version. Windows also verifies the direct EXE, and macOS checks the extracted app bundle signature. The portable packages use self-contained managed publishing; Native AOT qualification is covered separately below.
 
-For desktop interaction changes, verify the affected Avalonia views and commands using actual controls. Open `DevAgents.slnx` in Passenger for semantic inspection and UI verification.
+For desktop interaction changes, verify the affected Avalonia views and commands using actual controls.
 
 ## Native AOT release verification
 

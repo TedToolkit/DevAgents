@@ -13,13 +13,12 @@ namespace DevAgents.Tests;
 
 internal sealed class IssuePlanningContractTests
 {
-    /// <summary>Prevents admission of partial, failed, malformed or uninspected Issue proposals.</summary>
+    /// <summary>Prevents admission of partial, failed or malformed Issue proposals.</summary>
     [Test]
-    [Arguments(AgentRunStatus.Failed, false, true, true)]
-    [Arguments(AgentRunStatus.Completed, true, true, true)]
-    [Arguments(AgentRunStatus.Completed, false, false, true)]
-    [Arguments(AgentRunStatus.Completed, false, true, false)]
-    public async Task InvalidAgentResultCannotProposeAsync(AgentRunStatus status, bool partial, bool inspected, bool valid)
+    [Arguments(AgentRunStatus.Failed, false, true)]
+    [Arguments(AgentRunStatus.Completed, true, true)]
+    [Arguments(AgentRunStatus.Completed, false, false)]
+    public async Task InvalidAgentResultCannotProposeAsync(AgentRunStatus status, bool partial, bool valid)
     {
         var runtime = new RuntimeFixture();
         var response = valid ? "{\"title\":\"New issue\",\"body\":\"Details\",\"existingIssueNumber\":null}" : "{}";
@@ -28,7 +27,6 @@ internal sealed class IssuePlanningContractTests
             Status = status,
             IsPartial = partial,
             FinalResponse = response,
-            ToolCalls = inspected ? runtime.Result.ToolCalls : [],
         };
         using var settings = runtime.CreateService();
         var workflow = new IssueWorkflow(runtime.CreateWorkflow(settings));
@@ -38,11 +36,14 @@ internal sealed class IssuePlanningContractTests
 
     /// <summary>Returns complete structured native content without passing a credential reference into the authoring run.</summary>
     [Test]
-    public async Task ValidAgentResultProducesProposalAsync()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ValidAgentResultProducesProposalAsync(bool hasTelemetry)
     {
         var runtime = new RuntimeFixture();
         runtime.Result = runtime.Result with
         {
+            ToolCalls = hasTelemetry ? runtime.Result.ToolCalls : [],
             FinalResponse = "{\"title\":\"New issue\",\"body\":\"Details\",\"existingIssueNumber\":null}",
         };
         using var settings = runtime.CreateService();

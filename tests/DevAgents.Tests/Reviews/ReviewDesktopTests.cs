@@ -10,7 +10,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -134,8 +133,7 @@ internal sealed class ReviewDesktopTests
         {
             using var runtime = new RuntimeFixture().CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
-                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance);
             var window = new MainWindow() { DataContext = model, };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -182,13 +180,5 @@ internal sealed class ReviewDesktopTests
                 await closed.Task.ConfigureAwait(true);
             }
         }, CancellationToken.None).ConfigureAwait(false);
-    }
-
-    private sealed class StubPassenger : IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
-        }
     }
 }

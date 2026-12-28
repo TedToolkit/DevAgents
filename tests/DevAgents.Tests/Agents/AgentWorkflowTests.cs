@@ -244,7 +244,6 @@ internal sealed class AgentWorkflowTests
             return Task.FromResult(new RuntimeSnapshot(
                 RuntimeKind.Gemini,
                 RuntimeConnection.Connected,
-                true,
                 "gemini-account",
                 "gemini-user",
                 ObservationState.Current,

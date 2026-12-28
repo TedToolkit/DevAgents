@@ -1338,7 +1338,6 @@ internal sealed class TaskWorkflowExecutionTests
             var model = new DevAgents.Desktop.ViewModels.WorkspaceViewModel(
                 new DesktopChatFixture(),
                 runtime,
-                new DevAgents.Application.EngineeringTools.EngineeringToolsService(new StubPassenger()),
                 fixture.Service,
                 appearance,
                 taskService);
@@ -1450,7 +1449,6 @@ internal sealed class TaskWorkflowExecutionTests
         var snapshot = new RuntimeSnapshot(
             RuntimeKind.Gemini,
             RuntimeConnection.Connected,
-            true,
             "user@example.com",
             "Google AI",
             ObservationState.Current,
@@ -1520,7 +1518,7 @@ internal sealed class TaskWorkflowExecutionTests
             AgentRunStatus.Completed,
             false,
             response,
-            [new AgentToolCall("passenger", "workspace", AgentRunStatus.Completed),],
+            [],
             null);
     }
 
@@ -1702,14 +1700,6 @@ internal sealed class TaskWorkflowExecutionTests
             }
 
             return Task.FromResult(new TaskVerificationOutcome(true, "All checks passed.", "verify-pass"));
-        }
-    }
-
-    private sealed class StubPassenger : DevAgents.Application.EngineeringTools.IEngineeringToolLocator
-    {
-        public string FindPassenger()
-        {
-            return "Passenger";
         }
     }
 

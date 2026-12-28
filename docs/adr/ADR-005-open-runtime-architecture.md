@@ -46,7 +46,7 @@ Separate **billing/quota governance** from the **execution protocol**:
 Runtimes advertise `RuntimeCapabilities` (`SupportsQuotaTelemetry`, `SupportsNativeStructuredOutput`, `SupportsNativeMcp`, `SandboxEnforcement`) on `RuntimeSnapshot`:
 
 - When `SupportsNativeStructuredOutput` is `false`, the Harness applies prompt schema instructions and deterministic post-run JSON schema validation.
-- When `SupportsNativeMcp` is `true` and Passenger is available, the adapter injects the scoped Passenger MCP server; otherwise, the Harness relies on isolated worktree confinement and deterministic verification (`build/verify.ps1`).
+- `SupportsNativeMcp` describes the runtime. The host injects no servers and does not require a particular editor or tool event. The harness enforces worktree boundaries and deterministic verification.
 - Regardless of `SandboxEnforcement` (`NativeAndHarness` vs. `HarnessOnly`), `ADR-002` invariants remain mandatory: host credentials (`GITHUB_TOKEN`, `GH_TOKEN`, `GITLAB_TOKEN`, vault tokens) are scrubbed from child processes, ACP permission requests are filtered against `AgentRunRequest.AllowedEffects` and canonical worktree boundaries, and human approvals remain exclusive to Desktop Chat.
 
 ## Consequences
