@@ -752,6 +752,20 @@
                                                                        VerticalAlignment="Center" />
                                                         </Grid>
                                                         <TextBlock Text="{Binding Decision.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <ItemsControl ItemsSource="{Binding Labels}" IsVisible="{Binding HasLabels}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel Orientation="Horizontal" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="x:String">
+                                                                    <Border Classes="badge" Padding="6,1" Margin="0,0,4,4">
+                                                                        <TextBlock Text="{Binding}" FontSize="10.5" FontWeight="SemiBold" />
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
                                                         <TextBlock Text="{Binding Destination}" Classes="muted" TextWrapping="Wrap" />
                                                         <SelectableTextBlock Text="{Binding Decision.Destination}" IsVisible="{Binding HasDistinctDestination}"
                                                                              TextWrapping="Wrap" FontSize="12" />

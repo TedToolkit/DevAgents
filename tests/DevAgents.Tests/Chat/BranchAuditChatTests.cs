@@ -796,7 +796,8 @@ internal sealed class BranchAuditChatTests
             string title,
             string body,
             string token,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            IReadOnlyList<string>? labels = null)
         {
             var number = Interlocked.Increment(ref _nextNumber);
             Count++;

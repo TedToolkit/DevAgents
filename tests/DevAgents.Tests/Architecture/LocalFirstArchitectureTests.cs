@@ -506,7 +506,7 @@ internal sealed class LocalFirstArchitectureTests
     private sealed class NullPublisher : IIssuePublisher
     {
         public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, IReadOnlyList<string>? labels = null)
         {
             throw new NotSupportedException();
         }

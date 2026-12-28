@@ -17,7 +17,7 @@ public static class BranchAuditSchemas
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["action", "summary", "candidates", "selectedKeys", "followUpQuestion"],
+              "required": ["action", "summary", "candidates", "selectedKeys", "followUpQuestion", "clarifyingQuestions"],
               "properties": {
                 "action": {
                   "type": "string",
@@ -60,7 +60,36 @@ public static class BranchAuditSchemas
                   "maxItems": 6,
                   "items": { "type": "string" }
                 },
-                "followUpQuestion": { "type": ["string", "null"] }
+                "followUpQuestion": { "type": ["string", "null"] },
+                "clarifyingQuestions": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["id", "prompt", "allowMultiple", "options"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "prompt": { "type": "string" },
+                      "allowMultiple": { "type": "boolean" },
+                      "options": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 6,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["label", "description", "isRecommended"],
+                          "properties": {
+                            "label": { "type": "string" },
+                            "description": { "type": ["string", "null"] },
+                            "isRecommended": { "type": "boolean" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
             """;

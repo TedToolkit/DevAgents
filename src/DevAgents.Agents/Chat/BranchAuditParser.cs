@@ -102,12 +102,14 @@ public static class BranchAuditParser
         var materialize = string.Equals(parsed.Action?.Trim(), "materialize_issues", StringComparison.OrdinalIgnoreCase)
             && selectedKeys.Length > 0;
         var followUp = string.IsNullOrWhiteSpace(parsed.FollowUpQuestion) ? null : parsed.FollowUpQuestion.Trim();
+        var clarifying = ChatReplyParser.NormalizeQuestions(parsed.ClarifyingQuestions);
 
         return new(
             materialize,
             new BranchAuditPlan(branch, revision, summary, normalizedCandidates),
             selectedKeys,
-            followUp);
+            followUp,
+            clarifying.Count > 0 ? clarifying : null);
     }
 
     public static IReadOnlyList<ParsedBranchAuditDraft> ParseDrafts(string rawResponse)
@@ -204,7 +206,8 @@ public static class BranchAuditParser
     public static IReadOnlyList<ChatQuestion>? BuildSelectionQuestion(
         BranchAuditPlan plan,
         string? followUpPrompt = null,
-        ResolvedOutputLanguage? outputLanguage = null)
+        ResolvedOutputLanguage? outputLanguage = null,
+        IReadOnlyList<ChatQuestion>? clarifyingQuestions = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (plan.Candidates.Count == 0)
@@ -235,7 +238,25 @@ public static class BranchAuditParser
             })
             .ToArray();
 
-        return [new ChatQuestion("audit_plan_select", prompt, options, AllowMultiple: true, AllowCustomAnswer: true),];
+        var result = new List<ChatQuestion>(4);
+        result.Add(new("audit_plan_select", prompt, options, AllowMultiple: true, AllowCustomAnswer: true));
+        if (clarifyingQuestions is { Count: > 0, })
+        {
+            foreach (var question in clarifyingQuestions)
+            {
+                if (result.Count >= 4)
+                {
+                    break;
+                }
+
+                if (!string.Equals(question.Id, "audit_plan_select", StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Add(question);
+                }
+            }
+        }
+
+        return result;
     }
 
     private static bool ContainsReservedMarker(string text)

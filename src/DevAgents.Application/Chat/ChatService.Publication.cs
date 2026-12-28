@@ -291,7 +291,7 @@ internal sealed partial class ChatService
 
             var current = Evidence(decision.Context, project, scope);
             if (decision.Destination != project.Destination || !receipt.Approves(decision.Context, AgentEffect.WriteRemoteIssueOrComment,
-                IssuePublication.PayloadDigest(proposal.IssueTitle!, proposal.IssueBody!), current.Digest))
+                IssuePublication.PayloadDigest(proposal.IssueTitle!, proposal.IssueBody!, proposal.IssueLabels), current.Digest))
             {
                 throw new InvalidOperationException("The Issue proposal context changed.");
             }
@@ -337,7 +337,8 @@ internal sealed partial class ChatService
                     decision.Context.WorkspaceId, project.Directory, proposal.PayloadDigest, proposal.ContextDigest, proposal.ApprovedAt),
                 cancellation)
                 .ConfigureAwait(false);
-            var published = await publisher.PublishAsync(receipt, proposal.IssueTitle!, proposal.IssueBody!, token, cancellation)
+            var published = await publisher.PublishAsync(
+                    receipt, proposal.IssueTitle!, proposal.IssueBody!, token, cancellation, proposal.IssueLabels)
                 .ConfigureAwait(false);
             if (published.Id <= 0 || published.Number <= 0 || !published.Url.IsAbsoluteUri
                 || published.Title != proposal.IssueTitle || published.Body != proposal.IssueBody)

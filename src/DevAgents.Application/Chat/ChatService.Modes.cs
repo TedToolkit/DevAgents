@@ -124,7 +124,7 @@ internal sealed partial class ChatService
 
             case ChatModeId.DraftIssue:
             case ChatModeId.FollowUpIssue:
-                await PrepareIssueAsync(claim, context, owner, prior, cancellationToken).ConfigureAwait(false);
+                await PrepareIssueAsync(claim, context, owner, prior, cancellationToken, targetBranch).ConfigureAwait(false);
                 break;
 
             case ChatModeId.ReviseTask:

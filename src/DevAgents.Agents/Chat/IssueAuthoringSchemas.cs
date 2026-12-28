@@ -56,11 +56,16 @@ public static class IssueAuthoringSchemas
                 "draft": {
                   "type": ["object", "null"],
                   "additionalProperties": false,
-                  "required": ["title", "body", "existingIssueNumber"],
+                  "required": ["title", "body", "existingIssueNumber", "labels"],
                   "properties": {
                     "title": { "type": "string" },
                     "body": { "type": "string" },
-                    "existingIssueNumber": { "type": ["integer", "null"] }
+                    "existingIssueNumber": { "type": ["integer", "null"] },
+                    "labels": {
+                      "type": "array",
+                      "maxItems": 5,
+                      "items": { "type": "string" }
+                    }
                   }
                 }
               }
@@ -85,12 +90,17 @@ public static class IssueAuthoringSchemas
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["key", "title", "body", "existingIssueNumber"],
+                    "required": ["key", "title", "body", "existingIssueNumber", "labels"],
                     "properties": {
                       "key": { "type": "string" },
                       "title": { "type": "string" },
                       "body": { "type": "string" },
-                      "existingIssueNumber": { "type": ["integer", "null"] }
+                      "existingIssueNumber": { "type": ["integer", "null"] },
+                      "labels": {
+                        "type": "array",
+                        "maxItems": 5,
+                        "items": { "type": "string" }
+                      }
                     }
                   }
                 }

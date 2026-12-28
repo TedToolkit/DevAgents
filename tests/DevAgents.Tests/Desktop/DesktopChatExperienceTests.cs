@@ -613,6 +613,14 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(chat.SentMode).IsEqualTo(ChatModeId.AuditBranch);
             await Assert.That(chat.SentTargetBranch).IsEqualTo("release/2.0");
 
+            await viewModel.StartChatSessionCommand.ExecuteAsync(ChatModeId.DraftIssue).ConfigureAwait(true);
+            await Assert.That(viewModel.ShowAuditBranchSelector).IsTrue();
+            viewModel.SelectedAuditBranch = "release/2.0";
+            viewModel.Prompt = "Draft an Issue on release/2.0";
+            await viewModel.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.SentMode).IsEqualTo(ChatModeId.DraftIssue);
+            await Assert.That(chat.SentTargetBranch).IsEqualTo("release/2.0");
+
             var project = fixture.Service.State.Projects.Single().Registration;
             var context = new ChatContext(project.ProjectStateId, project.Identity, Tab: ChatTabKind.Issues);
             var publishedDecision = new ChatDecision(

@@ -11,4 +11,5 @@ internal sealed record IssueAuthoringDraftResponse(
     string? Key,
     string? Title,
     string? Body,
-    int? ExistingIssueNumber);
+    int? ExistingIssueNumber,
+    IReadOnlyList<string>? Labels = null);

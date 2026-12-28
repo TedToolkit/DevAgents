@@ -65,6 +65,7 @@ public static class BranchAuditPromptBuilder
             - Every candidate MUST include at least one concrete `evidence` item citing an exact file path, symbol, or contradiction observed in the checked-out branch.
             - Deduplicate against the Open Issues list below: if an existing open Issue already covers a finding, set `existingIssueNumber` to that number and `"recommended": false`.
             - Return 3–6 highest-impact candidates ordered by severity and engineering leverage (or fewer if the branch is genuinely clean). Use sequential keys `A1`, `A2`, ...
+            - Design-choice clarification: if any candidate has a genuine architectural or compatibility trade-off (e.g., breaking contract vs. compatibility adapter, or scope boundary choice) where different choices lead to different Issues, emit 1–3 click-first `clarifyingQuestions` (2–5 concrete options with `isRecommended: true` on the best default) so the owner can resolve them alongside candidate selection. Otherwise return `"clarifyingQuestions": []`.
             - {languageInstruction}
 
             {focusLine}

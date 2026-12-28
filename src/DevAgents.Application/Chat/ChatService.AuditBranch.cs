@@ -68,7 +68,8 @@ internal sealed partial class ChatService
                 : string.Join('\n', openIssues.Select(issue =>
                     FormattableString.Invariant($"#{issue.Number}: {issue.Title}")));
 
-            if (activePlan is not null && TryResolveQuestionSelection(activePlan, customText, out var selectedFromCard))
+            if (activePlan is not null
+                && TryResolveQuestionSelection(activePlan, customText, out var selectedFromCard, out var designGuidance))
             {
                 _ = await MaterializeAuditProposalsAsync(
                         claim,
@@ -82,7 +83,8 @@ internal sealed partial class ChatService
                         selectedFromCard,
                         ResolveResumeSession(visibleMessages),
                         AgentSessionRef.FromMessages(visibleMessages, evidence.Project.Directory).ToHashSet(),
-                        cancellationToken)
+                        cancellationToken,
+                        designGuidance)
                     .ConfigureAwait(false);
                 return;
             }
@@ -165,7 +167,8 @@ internal sealed partial class ChatService
                 }
 
                 var replyMarkdown = BranchAuditParser.FormatPlanMarkdown(parsed.Plan, outputLanguage);
-                var questions = BranchAuditParser.BuildSelectionQuestion(parsed.Plan, parsed.FollowUpQuestion, outputLanguage);
+                var questions = BranchAuditParser.BuildSelectionQuestion(
+                    parsed.Plan, parsed.FollowUpQuestion, outputLanguage, parsed.ClarifyingQuestions);
                 await workspace.CheckChatTextAsync(context, replyMarkdown, cancellationToken).ConfigureAwait(false);
 
                 await AppendAsync(
@@ -228,7 +231,8 @@ internal sealed partial class ChatService
         IReadOnlyList<BranchAuditCandidate> selectedCandidates,
         (string? SessionId, RuntimeKind? Runtime, string? ProfileDirectory) resumeSession,
         HashSet<AgentSessionRef> persistedSessions,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? designGuidance = null)
     {
         if (context.Project.Provider is not (RepositoryPlatform.GitHub or RepositoryPlatform.GitLab))
         {
@@ -250,7 +254,11 @@ internal sealed partial class ChatService
         var history = RecentHistory(claim, context);
         var outputLanguage = ResolveChatLanguage();
         var roleAssignment = ResolveIssueAuthorAssignment(context.Project);
-        await workspace.CheckChatTextAsync(context, authorEvidence.Text, cancellationToken).ConfigureAwait(false);
+        var inlinedTemplates = await BuildInlinedIssueTemplatesAsync(authorEvidence.Project, cancellationToken)
+            .ConfigureAwait(false);
+        var availableLabels = ResolveAvailableLabelNames(context.Project);
+        await workspace.CheckChatTextAsync(context, authorEvidence.Text + "\n" + inlinedTemplates, cancellationToken)
+            .ConfigureAwait(false);
 
         var (drafts, run) = await issueAuthor.DraftBatchAsync(
                 authorEvidence.Project,
@@ -272,7 +280,10 @@ internal sealed partial class ChatService
                     ObjectId: null,
                     Stage: "AuditBranchDraft",
                     Role: nameof(AgentRole.IssueAuthor)),
-                cancellationToken)
+                cancellationToken,
+                inlinedTemplates,
+                availableLabels,
+                designGuidance)
             .ConfigureAwait(false);
 
         var draftPersisted = false;
@@ -386,40 +397,72 @@ internal sealed partial class ChatService
     private static bool TryResolveQuestionSelection(
         BranchAuditPlan plan,
         string? customText,
-        out IReadOnlyList<BranchAuditCandidate> selected)
+        out IReadOnlyList<BranchAuditCandidate> selected,
+        out string? designGuidance)
     {
         selected = Array.Empty<BranchAuditCandidate>();
+        designGuidance = null;
         if (string.IsNullOrWhiteSpace(customText))
         {
             return false;
         }
 
-        var tokens = SplitSelectionTokens(customText);
-        if (tokens.Length == 0)
+        var lines = customText.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 0)
         {
             return false;
         }
 
         var resolved = new List<BranchAuditCandidate>();
-        foreach (var token in tokens)
+        var guidanceLines = new List<string>();
+        foreach (var rawLine in lines)
         {
-            var match = AuditSelectionToken().Match(token);
-            if (!match.Success)
+            var isQuestionAnswerLine = rawLine.StartsWith("- ", StringComparison.Ordinal);
+            var candidateLine = rawLine;
+            if (isQuestionAnswerLine)
             {
-                return false;
+                var separator = rawLine.IndexOf(": ", StringComparison.Ordinal);
+                if (separator > 2 && separator < rawLine.Length - 2)
+                {
+                    var candidateBody = rawLine[(separator + 2)..].Trim();
+                    if (AuditSelectionToken().IsMatch(candidateBody))
+                    {
+                        candidateLine = candidateBody;
+                    }
+                    else
+                    {
+                        guidanceLines.Add(rawLine);
+                        continue;
+                    }
+                }
             }
 
-            var key = match.Groups[1].Value;
-            var candidate = plan.Candidates.FirstOrDefault(item =>
-                string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
-            if (candidate is null)
+            foreach (var part in AuditSelectionSplitRegex().Split(candidateLine))
             {
-                return false;
-            }
+                var trimmed = part.Trim();
+                if (string.IsNullOrEmpty(trimmed))
+                {
+                    continue;
+                }
 
-            if (!resolved.Contains(candidate))
-            {
-                resolved.Add(candidate);
+                var match = AuditSelectionToken().Match(trimmed);
+                if (!match.Success)
+                {
+                    return false;
+                }
+
+                var key = match.Groups[1].Value;
+                var candidate = plan.Candidates.FirstOrDefault(item =>
+                    string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+                if (candidate is null)
+                {
+                    return false;
+                }
+
+                if (!resolved.Contains(candidate))
+                {
+                    resolved.Add(candidate);
+                }
             }
         }
 
@@ -429,40 +472,8 @@ internal sealed partial class ChatService
         }
 
         selected = resolved;
+        designGuidance = guidanceLines.Count > 0 ? string.Join('\n', guidanceLines) : null;
         return true;
-    }
-
-    private static string[] SplitSelectionTokens(string customText)
-    {
-        var lines = customText.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var tokens = new List<string>();
-        foreach (var rawLine in lines)
-        {
-            var line = rawLine;
-            if (line.StartsWith("- ", StringComparison.Ordinal))
-            {
-                var separator = line.IndexOf(": ", StringComparison.Ordinal);
-                if (separator > 2 && separator < line.Length - 2)
-                {
-                    var candidateBody = line[(separator + 2)..].Trim();
-                    if (AuditSelectionToken().IsMatch(candidateBody))
-                    {
-                        line = candidateBody;
-                    }
-                }
-            }
-
-            foreach (var part in AuditSelectionSplitRegex().Split(line))
-            {
-                var trimmed = part.Trim();
-                if (!string.IsNullOrEmpty(trimmed))
-                {
-                    tokens.Add(trimmed);
-                }
-            }
-        }
-
-        return [.. tokens,];
     }
 
     [GeneratedRegex(@"^(A[1-9][0-9]*):\s+.+$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]

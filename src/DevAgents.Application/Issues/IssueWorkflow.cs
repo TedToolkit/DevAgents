@@ -33,7 +33,9 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
         (string? SessionId, RuntimeKind? Runtime, string? ProfileDirectory) resumeSession,
         string? workingDirectory,
         AgentDiagnosticContext? diagnosticContext,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? inlinedTemplatesText = null,
+        IReadOnlyList<string>? availableLabels = null)
     {
         var shortSha = !string.IsNullOrWhiteSpace(project.TargetRevision) && project.TargetRevision.Length > 7
             ? project.TargetRevision[..7]
@@ -51,7 +53,9 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
             objective,
             priorDraftText,
             outputLanguage,
-            allowClarification);
+            allowClarification,
+            inlinedTemplatesText,
+            availableLabels);
 
         var effectiveDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? project.Directory : workingDirectory;
         var run = await agents.AnalyzeAsync(
@@ -101,7 +105,10 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
         (string? SessionId, RuntimeKind? Runtime, string? ProfileDirectory) resumeSession,
         string? workingDirectory,
         AgentDiagnosticContext? diagnosticContext,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? inlinedTemplatesText = null,
+        IReadOnlyList<string>? availableLabels = null,
+        string? designGuidance = null)
     {
         var prompt = IssueAuthoringPromptBuilder.BuildBatchDraftsPrompt(
             platform,
@@ -112,7 +119,10 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
             openIssuesText,
             selectedCandidates,
             historyJson,
-            outputLanguage);
+            outputLanguage,
+            inlinedTemplatesText,
+            availableLabels,
+            designGuidance);
 
         var effectiveDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? project.Directory : workingDirectory;
         var run = await agents.AnalyzeAsync(

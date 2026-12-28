@@ -84,6 +84,12 @@ internal sealed partial class ChatMessageReaderDialog : UserControl
         _rawMarkdown = item.Decision.Markdown;
         HeaderTitle.Text = item.Decision.Title;
         HeaderSubtitle.Text = $"{item.Status} · {item.Version} · {item.Destination}";
+        if (item.HasLabels)
+        {
+            DecisionLabelsList.ItemsSource = item.Labels;
+            DecisionLabelsList.IsVisible = true;
+        }
+
         ReaderMarkdownView.Markdown = _rawMarkdown;
 
         DecisionIcon.IsVisible = true;

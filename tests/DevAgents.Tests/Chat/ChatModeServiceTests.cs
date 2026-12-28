@@ -652,7 +652,7 @@ internal sealed class ChatModeServiceTests
     private sealed class FailingPublisher : IIssuePublisher
     {
         public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, IReadOnlyList<string>? labels = null)
         {
             throw new InvalidOperationException("Unexpected remote publish.");
         }

@@ -42,13 +42,13 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
     }
 
     public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyList<string>? labels = null)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         var project = receipt.Scope.Project;
         if (project.Provider != RepositoryPlatform.GitLab || project.RepositoryId <= 0
             || receipt.Effect != AgentEffect.WriteRemoteIssueOrComment
-            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body))
+            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body, labels))
         {
             throw new IssuePublicationRejectedException("Issue publication requires approval of this exact destination and payload.");
         }
@@ -59,9 +59,17 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         var server = ResolveServerUrl(project.ApiBaseUri);
         try
         {
-            var issue = await client.Issues.CreateAsync(
-                new IssueCreate() { ProjectId = project.RepositoryId, Title = title, Description = body, },
-                cancellationToken).ConfigureAwait(false);
+            var request = new IssueCreate() { ProjectId = project.RepositoryId, Title = title, Description = body, };
+            if (labels is { Count: > 0, })
+            {
+                var joined = string.Join(',', labels.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()));
+                if (!string.IsNullOrEmpty(joined))
+                {
+                    request.Labels = joined;
+                }
+            }
+
+            var issue = await client.Issues.CreateAsync(request, cancellationToken).ConfigureAwait(false);
             return Map(issue, new Dictionary<string, Label>(StringComparer.Ordinal));
         }
         catch (GitLabException exception) when ((int)exception.StatusCode is 400 or 401 or 403 or 404 or 422 or 429)

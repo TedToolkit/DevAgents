@@ -448,7 +448,8 @@ internal sealed partial class WorkspaceViewModel
         RebuildActiveChatSessionItems();
 
         var completed = false;
-        var targetBranch = mode == ChatModeId.AuditBranch && !string.IsNullOrWhiteSpace(SelectedAuditBranch)
+        var targetBranch = mode is ChatModeId.AuditBranch or ChatModeId.DraftIssue
+            && !string.IsNullOrWhiteSpace(SelectedAuditBranch)
             ? SelectedAuditBranch.Trim()
             : null;
         try

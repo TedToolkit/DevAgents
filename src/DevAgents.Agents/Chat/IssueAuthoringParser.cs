@@ -40,7 +40,12 @@ public static class IssueAuthoringParser
                     throw new InvalidDataException("Issue authoring returned no draft payload.");
                 }
 
-                var draft = ValidateDraft("I1", parsed.Draft.Title, parsed.Draft.Body, parsed.Draft.ExistingIssueNumber);
+                var draft = ValidateDraft(
+                    "I1",
+                    parsed.Draft.Title,
+                    parsed.Draft.Body,
+                    parsed.Draft.ExistingIssueNumber,
+                    parsed.Draft.Labels);
                 var reply = string.IsNullOrWhiteSpace(parsed.Reply)
                     ? "The Issue draft is ready for owner review."
                     : parsed.Reply.Trim();
@@ -86,14 +91,24 @@ public static class IssueAuthoringParser
                 throw new InvalidDataException("An Issue draft returned an empty key.");
             }
 
-            var draft = ValidateDraft(raw.Key.Trim().ToUpperInvariant(), raw.Title, raw.Body, raw.ExistingIssueNumber);
+            var draft = ValidateDraft(
+                raw.Key.Trim().ToUpperInvariant(),
+                raw.Title,
+                raw.Body,
+                raw.ExistingIssueNumber,
+                raw.Labels);
             drafts.Add(draft);
         }
 
         return drafts;
     }
 
-    private static ParsedIssueDraft ValidateDraft(string key, string? rawTitle, string? rawBody, int? existingIssueNumber)
+    private static ParsedIssueDraft ValidateDraft(
+        string key,
+        string? rawTitle,
+        string? rawBody,
+        int? existingIssueNumber,
+        IReadOnlyList<string>? rawLabels = null)
     {
         var title = rawTitle?.Trim() ?? "";
         var body = rawBody?.Trim() ?? "";
@@ -107,7 +122,43 @@ public static class IssueAuthoringParser
             throw new InvalidDataException("The Issue author returned a reserved operation marker.");
         }
 
-        return new(key, title, body, existingIssueNumber);
+        var labels = NormalizeLabels(rawLabels);
+        return new(key, title, body, existingIssueNumber, labels);
+    }
+
+    private static string[]? NormalizeLabels(IReadOnlyList<string>? rawLabels)
+    {
+        if (rawLabels is not { Count: > 0, })
+        {
+            return null;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>(5);
+        foreach (var raw in rawLabels)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var trimmed = raw.Trim();
+            if (ContainsReservedMarker(trimmed))
+            {
+                throw new InvalidDataException("The Issue author returned a reserved operation marker.");
+            }
+
+            if (seen.Add(trimmed))
+            {
+                result.Add(trimmed);
+                if (result.Count >= 5)
+                {
+                    break;
+                }
+            }
+        }
+
+        return result.Count > 0 ? [.. result,] : null;
     }
 
     private static bool ContainsReservedMarker(string text)

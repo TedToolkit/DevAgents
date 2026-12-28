@@ -145,11 +145,29 @@ internal sealed class IssueAuthoringTests
             [".github/ISSUE_TEMPLATE/bug_report.yml"] = """
                 name: Bug Report
                 description: Report a reproducible bug
+                body:
+                  - type: textarea
+                    id: repro
+                    attributes:
+                      label: Reproduction Steps
                 """,
         };
 
         await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
         var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        await workspace.Service.SaveProjectSetupAsync(
+            project,
+            new ProjectSetupConfiguration(
+                null,
+                [],
+                [],
+                [],
+                [],
+                [],
+                [],
+                Issues: [".github/ISSUE_TEMPLATE/**",],
+                IssuesPrompt: "Always include Non-Goals and Reproduction Steps."),
+            CancellationToken.None).ConfigureAwait(false);
         await workspace.Service.UpdateScopeSettingsAsync(
             new WorkspaceSettingsScope(workspace.Root, ProjectIdentity: project),
             new WorkspaceScopeOverrides(AgentAssignments:
@@ -210,7 +228,11 @@ internal sealed class IssueAuthoringTests
         await Assert.That(turn1.Messages[^1].Questions!.Count).IsEqualTo(1);
         await Assert.That(runtimeFixture.LastRequest?.Preference.ModelId).IsEqualTo("model-a");
         await Assert.That(runtimeFixture.LastRequest?.Prompt).Contains("bug_report.yml");
+        await Assert.That(runtimeFixture.LastRequest?.Prompt).Contains("Reproduction Steps");
+        await Assert.That(runtimeFixture.LastRequest?.Prompt).Contains("Always include Non-Goals and Reproduction Steps.");
+        await Assert.That(runtimeFixture.LastRequest?.Prompt).Contains("Non-Goals / Out of Scope");
         await Assert.That(runtimeFixture.LastRequest?.Prompt).Contains("Prioritize `Issues`");
+        await Assert.That(workspace.PlanningRevisions.Count).IsGreaterThan(0);
 
         runtimeFixture.Result = runtimeFixture.Result with
         {
@@ -222,7 +244,8 @@ internal sealed class IssueAuthoringTests
                   "draft": {
                     "title": "Fix template handling in ChatService",
                     "body": "## Summary\nFix template loading in ChatService.",
-                    "existingIssueNumber": null
+                    "existingIssueNumber": null,
+                    "labels": ["BUG", "unknown-label"]
                   }
                 }
                 """,
@@ -249,6 +272,162 @@ internal sealed class IssueAuthoringTests
             .ConfigureAwait(false);
         await Assert.That(approved.Decisions[0].State).IsEqualTo(ChatDecisionState.Completed);
         await Assert.That(publisher.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task DraftIssueFiltersVerifiedLabelsAndForwardsTargetBranchAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+
+        var runtimeFixture = new RuntimeFixture()
+        {
+            Result = new(
+                RuntimeKind.Codex,
+                "model-a",
+                "high",
+                "sess-label-1",
+                "run-label-1",
+                AgentRunStatus.Completed,
+                false,
+                """
+                {
+                  "action": "draft_issue",
+                  "reply": "Prepared Issue with verified labels.",
+                  "questions": [],
+                  "draft": {
+                    "title": "Verify release branch behavior",
+                    "body": "## Objective\nFix release check.",
+                    "existingIssueNumber": null,
+                    "labels": ["BUG", "nonexistent"]
+                  }
+                }
+                """,
+                [],
+                null),
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var publisher = new StubPlatformPublisher(RepositoryPlatform.GitHub);
+        var chat = CreateChat(workspace, runtimeFixture, runtime, publisher);
+        var context = new ChatContext(workspace.Service.State.Projects.Single().Registration.ProjectStateId, project);
+
+        var snapshot = await chat.SendModeAsync(
+            context,
+            ChatModeId.DraftIssue,
+            "Fix release check",
+            null,
+            null,
+            CancellationToken.None,
+            targetBranch: "release/2.0")
+            .ConfigureAwait(false);
+
+        await Assert.That(snapshot.Decisions.Count).IsEqualTo(1);
+        var decision = snapshot.Decisions[0];
+        await Assert.That(decision.Labels).IsNotNull();
+        await Assert.That(decision.Labels!.SequenceEqual(["bug",])).IsTrue();
+        await Assert.That(runtimeFixture.LastRequest?.Prompt).Contains("Target branch: release/2.0");
+
+        var approved = await chat.DecideAsync(context, decision.Id, decision.Revision, true, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(approved.Decisions[0].State).IsEqualTo(ChatDecisionState.Completed);
+        await Assert.That(publisher.LastLabels).IsNotNull();
+        await Assert.That(publisher.LastLabels!.SequenceEqual(["bug",])).IsTrue();
+    }
+
+    [Test]
+    public async Task AuditBranchStage1ClarifiesDesignChoiceAndForwardsGuidanceToStage2Async()
+    {
+        using var workspace = new WorkspaceFixture();
+        await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+
+        var runtimeFixture = new RuntimeFixture()
+        {
+            Result = new(
+                RuntimeKind.Codex,
+                "gpt-5.4",
+                "medium",
+                "sess-audit-design",
+                "run-audit-1",
+                AgentRunStatus.Completed,
+                false,
+                """
+                {
+                  "action": "present_plan",
+                  "summary": "Found 1 architectural trade-off.",
+                  "candidates": [
+                    {
+                      "key": "A1",
+                      "category": "Architecture",
+                      "severity": "High",
+                      "title": "Replace legacy publisher interface",
+                      "problem": "Legacy interface is GitHub-specific.",
+                      "evidence": ["src/DevAgents.Application/Projects/IIssuePublisher.cs"],
+                      "proposedScope": "Migrate callers.",
+                      "existingIssueNumber": null,
+                      "recommended": true
+                    }
+                  ],
+                  "selectedKeys": [],
+                  "followUpQuestion": "Select candidates to draft:",
+                  "clarifyingQuestions": [
+                    {
+                      "id": "compat",
+                      "prompt": "Compatibility approach?",
+                      "allowMultiple": false,
+                      "options": [
+                        { "label": "Keep adapter", "description": "Non-breaking", "isRecommended": true },
+                        { "label": "Breaking removal", "description": "Remove directly", "isRecommended": false }
+                      ]
+                    }
+                  ]
+                }
+                """,
+                [],
+                null),
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var publisher = new StubPlatformPublisher(RepositoryPlatform.GitHub);
+        var chat = CreateChat(workspace, runtimeFixture, runtime, publisher);
+        var context = new ChatContext(workspace.Service.State.Projects.Single().Registration.ProjectStateId, project);
+
+        var stage1 = await chat.SendModeAsync(context, ChatModeId.AuditBranch, null, null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(stage1.Messages[^1].Questions).IsNotNull();
+        await Assert.That(stage1.Messages[^1].Questions!.Count).IsEqualTo(2);
+
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = """
+                {
+                  "drafts": [
+                    {
+                      "key": "A1",
+                      "title": "Replace legacy publisher interface with adapter",
+                      "body": "## Objective\nMigrate with compatibility adapter.",
+                      "existingIssueNumber": null,
+                      "labels": []
+                    }
+                  ]
+                }
+                """,
+            RunId = "run-audit-2",
+        };
+
+        var stage2 = await chat.SendModeAsync(
+            context,
+            ChatModeId.AuditBranch,
+            "- Select candidates to draft:: A1: Replace legacy publisher interface\n- Compatibility approach?: Keep adapter",
+            null,
+            null,
+            CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await Assert.That(stage2.Decisions.Count).IsEqualTo(1);
+        await Assert.That(runtimeFixture.LastRequest?.Prompt).Contains("- Compatibility approach?: Keep adapter");
     }
 
     [Test]
@@ -400,15 +579,19 @@ internal sealed class IssueAuthoringTests
 
         internal int Count { get; private set; }
 
+        internal IReadOnlyList<string>? LastLabels { get; private set; }
+
         public Task<NativeIssue> PublishAsync(
             OwnerApprovalReceipt receipt,
             string title,
             string body,
             string token,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            IReadOnlyList<string>? labels = null)
         {
             var number = Interlocked.Increment(ref _nextNumber);
             Count++;
+            LastLabels = labels;
             var baseUrl = platform == RepositoryPlatform.GitLab
                 ? $"https://gitlab.com/group/repo/-/issues/{number}"
                 : $"https://github.com/owner/repo/issues/{number}";

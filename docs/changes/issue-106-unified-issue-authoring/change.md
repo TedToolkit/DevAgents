@@ -20,8 +20,9 @@ Unify Issue authoring across `DraftIssue`, `FollowUpIssue`, `ReviseProposal`, an
    - Implemented `IPlatformIssuePublisher` in `GitHubProjectProvider` and `GitLabProjectProvider`.
    - Enabled `DraftIssue`, `FollowUpIssue`, and `AuditBranch` proposal materialization for both GitHub and GitLab projects.
 
-3. **Unified Issue Authoring & Interactive Clarification Q&A**
+3. **Unified Issue Authoring, Quality Hardening, & Interactive Clarification Q&A**
    - Added `IssueAuthoringSchemas`, `IssueAuthoringPromptBuilder`, `IssueAuthoringParser`, and `IssueAuthoringJsonContext`.
    - Upgraded `IssueWorkflow` with `ClarifyOrAuthorAsync` and `DraftBatchAsync`, both wired to `AgentRole.IssueAuthor` (falling back to `AgentRole.Chat`) and `ProjectContextRole.IssueAuthor`.
    - Added `ChatService.IssueAuthoring.cs` with shared `MaterializeIssueProposalsAsync` used by both `PrepareIssueAsync` (`DraftIssue` / `FollowUpIssue` / `ReviseProposal`) and `AuditBranch` Stage 2.
-   - Enabled `DraftIssue` and `FollowUpIssue` to ask clarifying `ChatQuestion` cards before drafting when key details are ambiguous, while tracing back to the owner's original objective for idempotent `devagents:goal:` markers.
+   - Inlined `Issues` templates and `IssuesPrompt` directly into authoring prompts, aligned output structure with downstream `IssueDefinition` (`Objective`, `Background & Verified Evidence`, `Scope`, `Non-Goals / Out of Scope`, `Constraints`, `Acceptance Criteria & Verification`), and enforced click-first `ChatQuestion` clarification when material ambiguity remains.
+   - Added read-only `PlanningCheckout` isolation and target branch selector support to `DraftIssue`, verified AI auto-proposed repository `Labels` (bound in `PayloadDigest`, forwarded to GitHub/GitLab, and displayed as badges), and click-first design-choice `clarifyingQuestions` in `AuditBranch` Stage 1.

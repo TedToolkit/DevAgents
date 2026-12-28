@@ -746,6 +746,16 @@ public sealed partial class WorkspaceService
         return git.OpenPlanningCheckoutAsync(checkoutDirectory, revision, cancellationToken);
     }
 
+    internal Task<IReadOnlyDictionary<string, string>> ReadChatProjectContextFilesAsync(
+        string checkoutDirectory,
+        string revision,
+        IReadOnlyList<string> paths,
+        int maxTotalBytes,
+        in CancellationToken cancellationToken)
+    {
+        return git.ReadProjectContextFilesAsync(checkoutDirectory, revision, paths, maxTotalBytes, cancellationToken);
+    }
+
     private async Task<TaskBranchContext> ReadBranchAsync(string directory, ProjectRegistration registration, string branch,
         string token, CancellationToken cancellationToken, string? repositoryFullName = null)
     {

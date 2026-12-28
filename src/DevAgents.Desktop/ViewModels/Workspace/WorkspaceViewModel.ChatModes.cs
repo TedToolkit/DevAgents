@@ -49,7 +49,8 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return IsChatSessionActive && ChatScope is not null && SelectedChatMode?.Id == ChatModeId.AuditBranch;
+            return IsChatSessionActive && ChatScope is not null
+                && SelectedChatMode?.Id is ChatModeId.AuditBranch or ChatModeId.DraftIssue;
         }
     }
 
@@ -229,7 +230,7 @@ internal sealed partial class WorkspaceViewModel
         AvailableChatModes = options;
         SelectedChatMode = options.FirstOrDefault(item => item.IsSelected) ?? options[0];
         NotifyChatLifecycleChanged();
-        if (SelectedChatMode?.Id != ChatModeId.AuditBranch || ChatScope is not { } auditScope)
+        if (SelectedChatMode?.Id is not (ChatModeId.AuditBranch or ChatModeId.DraftIssue) || ChatScope is not { } auditScope)
         {
             return;
         }
@@ -240,7 +241,7 @@ internal sealed partial class WorkspaceViewModel
     partial void OnSelectedChatModeChanged(ChatModeOptionItem? value)
     {
         OnPropertyChanged(nameof(ShowAuditBranchSelector));
-        if (value?.Id != ChatModeId.AuditBranch || ChatScope is not { } scope)
+        if (value?.Id is not (ChatModeId.AuditBranch or ChatModeId.DraftIssue) || ChatScope is not { } scope)
         {
             return;
         }

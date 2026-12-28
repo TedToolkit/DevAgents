@@ -62,6 +62,22 @@ internal sealed record ChatDecisionItem(ChatDecision Decision, string Destinatio
         }
     }
 
+    public IReadOnlyList<string> Labels
+    {
+        get
+        {
+            return Decision.Labels ?? [];
+        }
+    }
+
+    public bool HasLabels
+    {
+        get
+        {
+            return Labels.Count > 0;
+        }
+    }
+
     public bool HasDistinctDestination
     {
         get

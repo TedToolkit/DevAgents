@@ -1204,7 +1204,7 @@ internal sealed class ChatServiceTests
         internal OwnerApprovalReceipt? Receipt { get; private set; }
 
         public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, IReadOnlyList<string>? labels = null)
         {
             Writes++;
             Title = title;

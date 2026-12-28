@@ -19,7 +19,7 @@ internal sealed class NativeIssuePublisherRouter(IEnumerable<IPlatformIssuePubli
         publishers.ToDictionary(item => item.Platform);
 
     public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyList<string>? labels = null)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         if (!_publishers.TryGetValue(receipt.Scope.Project.Provider, out var publisher))
@@ -28,6 +28,6 @@ internal sealed class NativeIssuePublisherRouter(IEnumerable<IPlatformIssuePubli
                 $"No Issue publisher is registered for {receipt.Scope.Project.Provider}.");
         }
 
-        return publisher.PublishAsync(receipt, title, body, token, cancellationToken);
+        return publisher.PublishAsync(receipt, title, body, token, cancellationToken, labels);
     }
 }

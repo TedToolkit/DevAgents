@@ -11,9 +11,26 @@ namespace DevAgents.Application.Chat;
 
 public static class IssuePublication
 {
-    public static string PayloadDigest(string title, string body)
+    public static string PayloadDigest(string title, string body, IReadOnlyList<string>? labels = null)
     {
-        return ChatProjectData.Digest(JsonSerializer.Serialize(new[] { title, body, }, ChatJsonContext.Default.StringArray));
+        if (labels is not { Count: > 0, })
+        {
+            return ChatProjectData.Digest(JsonSerializer.Serialize(new[] { title, body, }, ChatJsonContext.Default.StringArray));
+        }
+
+        var normalized = labels
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(item => item.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (normalized.Length == 0)
+        {
+            return ChatProjectData.Digest(JsonSerializer.Serialize(new[] { title, body, }, ChatJsonContext.Default.StringArray));
+        }
+
+        return ChatProjectData.Digest(
+            JsonSerializer.Serialize(new[] { title, body, }.Concat(normalized).ToArray(), ChatJsonContext.Default.StringArray));
     }
 
     public static string GoalMarker(string objective)

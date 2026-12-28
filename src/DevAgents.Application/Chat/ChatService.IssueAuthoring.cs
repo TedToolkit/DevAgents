@@ -5,7 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Globalization;
+using System.Text;
 
 using DevAgents.Agents.Chat;
 using DevAgents.Application.Activity;
@@ -19,12 +19,17 @@ namespace DevAgents.Application.Chat;
 
 internal sealed partial class ChatService
 {
+    private const int MAX_INLINED_ISSUE_TEMPLATE_BYTES = 24_000;
+
+    private const int MAX_INLINED_ISSUE_TEMPLATE_FILES = 8;
+
     private async Task PrepareIssueAsync(
         IChatProjectClaim claim,
         ChatContext context,
         ChatMessage owner,
         ChatProposal? prior,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? targetBranch = null)
     {
         if (context.Project.Provider is not (RepositoryPlatform.GitHub or RepositoryPlatform.GitLab))
         {
@@ -33,6 +38,11 @@ internal sealed partial class ChatService
         }
 
         var scope = await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(targetBranch) && string.IsNullOrWhiteSpace(scope.Branch))
+        {
+            scope = scope with { Branch = targetBranch.Trim(), };
+        }
+
         var evidence = await CaptureAsync(context, scope, cancellationToken, ProjectContextRole.IssueAuthor)
             .ConfigureAwait(false);
         var visibleMessages = claim.Data.Conversation(context);
@@ -72,8 +82,13 @@ internal sealed partial class ChatService
         var history = RecentHistory(claim, context);
         var outputLanguage = ResolveChatLanguage();
         var allowClarification = prior is null && owner.ModeId is ChatModeId.DraftIssue or ChatModeId.FollowUpIssue;
+        var inlinedTemplates = await BuildInlinedIssueTemplatesAsync(evidence.Project, cancellationToken).ConfigureAwait(false);
+        var availableLabels = ResolveAvailableLabelNames(context.Project);
 
-        await workspace.CheckChatTextAsync(context, evidence.Text + "\n" + references + "\n" + history, cancellationToken)
+        await workspace.CheckChatTextAsync(
+                context,
+                evidence.Text + "\n" + references + "\n" + history + "\n" + inlinedTemplates,
+                cancellationToken)
             .ConfigureAwait(false);
         await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
 
@@ -98,82 +113,103 @@ internal sealed partial class ChatService
             Stage: "IssueAuthoring",
             Role: nameof(AgentRole.IssueAuthor));
 
-        var (turn, run) = await issueAuthor.ClarifyOrAuthorAsync(
-                evidence.Project,
-                context.Project.Provider,
-                evidence.Text,
-                references,
-                history,
-                direction,
-                priorText,
-                outputLanguage,
-                allowClarification,
-                roleAssignment,
-                resumeSession,
-                evidence.Project.Directory,
-                diagnosticContext,
-                cancellationToken)
-            .ConfigureAwait(false);
+        PlanningCheckout? planningCheckout = null;
+        if (!string.IsNullOrWhiteSpace(evidence.Project.TargetRevision))
+        {
+            planningCheckout = await workspace.OpenChatPlanningCheckoutAsync(
+                    evidence.Project.Directory, evidence.Project.TargetRevision, cancellationToken)
+                .ConfigureAwait(false);
+        }
 
-        var persisted = false;
         try
         {
-            if (turn.ShouldClarify)
+            var analysisDirectory = planningCheckout?.Directory ?? evidence.Project.Directory;
+            var (turn, run) = await issueAuthor.ClarifyOrAuthorAsync(
+                    evidence.Project,
+                    context.Project.Provider,
+                    evidence.Text,
+                    references,
+                    history,
+                    direction,
+                    priorText,
+                    outputLanguage,
+                    allowClarification,
+                    roleAssignment,
+                    resumeSession,
+                    analysisDirectory,
+                    diagnosticContext,
+                    cancellationToken,
+                    inlinedTemplates,
+                    availableLabels)
+                .ConfigureAwait(false);
+
+            var persisted = false;
+            try
             {
-                await workspace.CheckChatTextAsync(context, turn.Reply, cancellationToken).ConfigureAwait(false);
-                await AppendAsync(
+                if (turn.ShouldClarify)
+                {
+                    await workspace.CheckChatTextAsync(context, turn.Reply, cancellationToken).ConfigureAwait(false);
+                    await AppendAsync(
+                            claim,
+                            context,
+                            Message(
+                                "Issue Author",
+                                turn.Reply,
+                                run.RunId,
+                                turn.Questions,
+                                modeId: owner.ModeId,
+                                runtime: run.Runtime,
+                                modelId: run.ModelId,
+                                reasoningEffort: run.ReasoningEffort,
+                                tokenUsage: run.TokenUsage,
+                                sessionId: run.SessionId,
+                                profileDirectory: run.ProfileDirectory),
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                    persisted = true;
+
+                    await AgentActivityPublisher.TryPublishAsync(
+                            activity,
+                            AgentActivityRole.Architect,
+                            AgentActivityEventKind.ChatReplyReceived,
+                            AgentActivityAttention.Informational,
+                            CreateChatTarget(context, openChat: true),
+                            time,
+                            cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
+                    return;
+                }
+
+                var draft = turn.Draft ?? throw new InvalidDataException("The Issue author returned no proposal.");
+                await MaterializeIssueProposalsAsync(
                         claim,
                         context,
-                        Message(
-                            "Issue Author",
-                            turn.Reply,
-                            run.RunId,
-                            turn.Questions,
-                            modeId: owner.ModeId,
-                            runtime: run.Runtime,
-                            modelId: run.ModelId,
-                            reasoningEffort: run.ReasoningEffort,
-                            tokenUsage: run.TokenUsage,
-                            sessionId: run.SessionId,
-                            profileDirectory: run.ProfileDirectory),
+                        owner,
+                        evidence,
+                        scope,
+                        [new IssueMaterializationItem(objective, draft, prior, TargetBranch: scope.Branch),],
+                        run,
+                        owner.ModeId,
+                        summaryMessage: null,
+                        verifyStrictExistingIssue: true,
                         cancellationToken)
                     .ConfigureAwait(false);
                 persisted = true;
-
-                await AgentActivityPublisher.TryPublishAsync(
-                        activity,
-                        AgentActivityRole.Architect,
-                        AgentActivityEventKind.ChatReplyReceived,
-                        AgentActivityAttention.Informational,
-                        CreateChatTarget(context, openChat: true),
-                        time,
-                        cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
-                return;
             }
-
-            var draft = turn.Draft ?? throw new InvalidDataException("The Issue author returned no proposal.");
-            await MaterializeIssueProposalsAsync(
-                    claim,
-                    context,
-                    owner,
-                    evidence,
-                    scope,
-                    [new IssueMaterializationItem(objective, draft, prior, TargetBranch: null),],
-                    run,
-                    owner.ModeId,
-                    summaryMessage: null,
-                    verifyStrictExistingIssue: true,
-                    cancellationToken)
-                .ConfigureAwait(false);
-            persisted = true;
+            finally
+            {
+                if (!persisted)
+                {
+                    await ArchiveIfUnpersistedAsync(run, persistedSessions, evidence.Project.Directory)
+                        .ConfigureAwait(false);
+                }
+            }
         }
         finally
         {
-            if (!persisted)
+            if (planningCheckout is not null)
             {
-                await ArchiveIfUnpersistedAsync(run, persistedSessions, evidence.Project.Directory)
-                    .ConfigureAwait(false);
+                await planningCheckout.DisposeAsync().ConfigureAwait(false);
             }
         }
     }
@@ -209,6 +245,7 @@ internal sealed partial class ChatService
             throw new InvalidOperationException("The Issue authoring context changed. Retry the request.");
         }
 
+        var availableLabelCatalog = ResolveAvailableLabels(context.Project);
         var createdCount = 0;
         var reusedCount = 0;
         foreach (var item in items)
@@ -254,6 +291,7 @@ internal sealed partial class ChatService
             var title = item.Draft.Title.Trim();
             var operation = IssuePublication.OperationMarker(id, revision);
             var body = $"{item.Draft.Body.Trim()}\n\n{goalMarker}\n{operation}";
+            var verifiedLabels = ResolveVerifiedLabels(item.Draft.Labels, availableLabelCatalog);
             var decision = new ChatDecision(
                 id,
                 revision,
@@ -262,10 +300,11 @@ internal sealed partial class ChatService
                 ChatDecisionState.Pending,
                 title,
                 body,
-                Destination: current.Project.Destination);
+                Destination: current.Project.Destination,
+                Labels: verifiedLabels);
             var proposal = new ChatProposal(
                 decision,
-                IssuePublication.PayloadDigest(title, body),
+                IssuePublication.PayloadDigest(title, body, verifiedLabels),
                 current.Digest,
                 owner.Id,
                 item.Objective,
@@ -273,7 +312,8 @@ internal sealed partial class ChatService
                 title,
                 body,
                 RunId: run.RunId,
-                TargetBranch: item.TargetBranch);
+                TargetBranch: item.TargetBranch,
+                IssueLabels: verifiedLabels);
             await AddProposalAsync(claim, proposal, item.Prior, cancellationToken).ConfigureAwait(false);
             await PublishPendingProposalAsync(context, decision, AgentActivityRole.Architect, cancellationToken)
                 .ConfigureAwait(false);
@@ -304,6 +344,113 @@ internal sealed partial class ChatService
                     profileDirectory: run.ProfileDirectory),
                 cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private async Task<string> BuildInlinedIssueTemplatesAsync(
+        ChatProjectContext project,
+        CancellationToken cancellationToken)
+    {
+        var issuesCategory = project.Setup?.Categories
+            .FirstOrDefault(item => item.Category == ProjectContextCategory.Issues);
+        if (issuesCategory is null)
+        {
+            return "";
+        }
+
+        var sb = new StringBuilder();
+        var prompt = ProjectContextMapBuilder.NormalizePrompt(issuesCategory.Prompt);
+        if (prompt is not null)
+        {
+            sb.AppendLine("### Authoring Guidelines (Project Setup)")
+                .AppendLine(prompt);
+        }
+
+        var paths = issuesCategory.Matches
+            .Where(item => !item.IsBinary && !item.IsOversized && !string.IsNullOrWhiteSpace(item.Path))
+            .Select(item => item.Path)
+            .Distinct(StringComparer.Ordinal)
+            .Take(MAX_INLINED_ISSUE_TEMPLATE_FILES)
+            .ToArray();
+        if (paths.Length > 0 && project.Setup is { RevisionAvailable: true, } setup
+            && !string.IsNullOrWhiteSpace(setup.Revision))
+        {
+            var contents = await workspace.ReadChatProjectContextFilesAsync(
+                    project.Directory,
+                    setup.Revision,
+                    paths,
+                    MAX_INLINED_ISSUE_TEMPLATE_BYTES,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var path in paths)
+            {
+                if (!contents.TryGetValue(path, out var text) || string.IsNullOrWhiteSpace(text))
+                {
+                    continue;
+                }
+
+                if (sb.Length > 0)
+                {
+                    sb.AppendLine();
+                }
+
+                sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"--- {path} ---")
+                    .AppendLine(text.TrimEnd());
+            }
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    private IReadOnlyList<NativeLabel> ResolveAvailableLabels(RepositoryIdentity project)
+    {
+        return workspace.State.Projects
+            .FirstOrDefault(item => item.Registration.Identity == project)
+            ?.Issues.Choices.Labels ?? [];
+    }
+
+    private string[] ResolveAvailableLabelNames(RepositoryIdentity project)
+    {
+        return ResolveAvailableLabels(project)
+            .Select(item => item.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static string[]? ResolveVerifiedLabels(
+        IReadOnlyList<string>? proposed,
+        IReadOnlyList<NativeLabel> available)
+    {
+        if (proposed is not { Count: > 0, } || available.Count == 0)
+        {
+            return null;
+        }
+
+        var lookup = available
+            .Where(item => !string.IsNullOrWhiteSpace(item.Name))
+            .GroupBy(item => item.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().Name.Trim(), StringComparer.OrdinalIgnoreCase);
+
+        var resolved = new List<string>(5);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in proposed)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            if (lookup.TryGetValue(raw.Trim(), out var canonical) && seen.Add(canonical))
+            {
+                resolved.Add(canonical);
+                if (resolved.Count >= 5)
+                {
+                    break;
+                }
+            }
+        }
+
+        return resolved.Count > 0 ? [.. resolved,] : null;
     }
 
     private AgentRoleAssignment? ResolveIssueAuthorAssignment(RepositoryIdentity project)
