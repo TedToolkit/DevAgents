@@ -15,7 +15,6 @@ public sealed partial class ProviderTaskDeliveryPublisher
     public async Task VerifyBranchAccessAsync(
         TaskPullRequestIdentity identity, int? number, string token, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(identity);
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
         ValidateIdentity(identity);
@@ -62,12 +61,12 @@ public sealed partial class ProviderTaskDeliveryPublisher
         var owners = candidates.Where(candidate => candidate.Open
             && !candidate.IsOtherSourceProject(identity)
             && (string.IsNullOrWhiteSpace(candidate.SourceBranch) || candidate.SourceBranch == identity.BranchName)).Take(2).ToArray();
-        if (owners.Length != 1)
+        if (owners is not [var owner])
         {
             throw Conflict("Cannot confirm exclusive use of the source branch.");
         }
 
-        owners[0].Verify(identity, expected.Value, requireDraft: number is null);
+        owner.Verify(identity, expected.Value, requireDraft: number is null);
         return expected;
     }
 
@@ -78,6 +77,7 @@ public sealed partial class ProviderTaskDeliveryPublisher
 
     private static void ValidateIdentity(TaskPullRequestIdentity identity)
     {
+        ArgumentNullException.ThrowIfNull(identity);
         if (identity.TaskId > 0 && identity.Project.RepositoryId > 0
             && !string.IsNullOrWhiteSpace(identity.BranchName) && !string.IsNullOrWhiteSpace(identity.TargetBranch))
         {
@@ -95,13 +95,13 @@ public sealed partial class ProviderTaskDeliveryPublisher
         }
 
         var matches = candidates.Where(candidate => candidate.MatchesBranches(identity)).Take(2).ToArray();
-        if (matches.Length != 1)
+        if (matches is not [var draft])
         {
             throw Conflict("Expected one matching proposal for the source and target repositories and branches.");
         }
 
-        matches[0].Verify(identity, matches[0].Number);
-        return matches[0].Number;
+        draft.Verify(identity, draft.Number);
+        return draft.Number;
     }
 
     private sealed record DraftCandidate(

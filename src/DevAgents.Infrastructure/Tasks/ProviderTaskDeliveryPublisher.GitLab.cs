@@ -31,12 +31,8 @@ public sealed partial class ProviderTaskDeliveryPublisher
         var client = CreateGitLabClient(identity.Project, token);
         var mrClient = client.GetMergeRequest(checked((int)identity.Project.RepositoryId));
         var title = markReady ? StripGitLabDraftPrefix(request.Title) : EnsureGitLabDraftPrefix(request.Title);
-        var number = request.ExistingPullRequestNumber;
-        if (number is null)
-        {
-            var candidates = await ListGitLabCandidatesAsync(mrClient, identity, cancellationToken).ConfigureAwait(false);
-            number = SelectDraft(identity, candidates);
-        }
+        var number = request.ExistingPullRequestNumber
+            ?? SelectDraft(identity, await ListGitLabCandidatesAsync(mrClient, identity, cancellationToken).ConfigureAwait(false));
 
         var selfId = request.AssignToSelf
             ? await TryGetGitLabSelfIdAsync(client, cancellationToken).ConfigureAwait(false)

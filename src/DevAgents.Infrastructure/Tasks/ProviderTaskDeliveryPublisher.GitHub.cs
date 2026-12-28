@@ -42,12 +42,8 @@ public sealed partial class ProviderTaskDeliveryPublisher
         var client = CreateGitHubClient(identity.Project, token, adapter);
         var repoId = identity.Project.RepositoryId;
 
-        var number = request.ExistingPullRequestNumber;
-        if (number is null)
-        {
-            var candidates = await ListGitHubCandidatesAsync(client, identity).ConfigureAwait(false);
-            number = SelectDraft(identity, candidates);
-        }
+        var number = request.ExistingPullRequestNumber
+            ?? SelectDraft(identity, await ListGitHubCandidatesAsync(client, identity).ConfigureAwait(false));
 
         PullRequest pr;
         if (number is { } existing)

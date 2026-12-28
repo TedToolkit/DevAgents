@@ -91,7 +91,6 @@ public sealed partial class ProviderTaskDeliveryPublisher(IOptions<ProviderClien
         TaskPullRequestIdentity identity, int pullRequestNumber, string? comment, string token,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(identity);
         ValidateIdentity(identity);
         var project = identity.Project;
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
