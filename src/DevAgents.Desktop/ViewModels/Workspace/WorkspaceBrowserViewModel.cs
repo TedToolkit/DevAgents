@@ -78,7 +78,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
         IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null,
-        WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null)
+        WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null,
+        INotificationService? notifications = null)
     {
         _workspace = workspace;
         _runtime = runtime;
@@ -119,7 +120,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 OnPropertyChanged(nameof(ProjectConnections));
                 OnPropertyChanged(nameof(FilteredProjectConnections));
             },
-            () => _windowCancellation);
+            () => _windowCancellation,
+            notifications);
         ScopeSettings.PropertyChanged += OnScopeSettingsPropertyChanged;
         Workflow = new(() => SelectedTask, () => ViewedTaskDefinition, () => IsTaskDetailOpen);
         Workflow.PropertyChanged += OnForwardedChildPropertyChanged;
