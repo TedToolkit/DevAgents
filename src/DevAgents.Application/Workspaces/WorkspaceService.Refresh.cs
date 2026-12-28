@@ -821,8 +821,7 @@ public sealed partial class WorkspaceService
     {
         try
         {
-            var accumulated = new List<NativePullRequest>();
-            IReadOnlyList<ObservedReview> observed = Array.Empty<ObservedReview>();
+            var observedById = new Dictionary<long, ObservedReview>();
             await foreach (var batch in projectProvider
                 .StreamOpenPullRequestsAsync(project.Identity.ApiBaseUri, repository.Id, token, cancellationToken)
                 .ConfigureAwait(false))
@@ -832,17 +831,31 @@ public sealed partial class WorkspaceService
                     continue;
                 }
 
-                accumulated.AddRange(batch.Where(item => item.IsOpen));
-                observed = ReviewIntake.Observe(accumulated, project);
-                if (priorReviews?.FinishedAt is null)
+                var added = false;
+                foreach (var pullRequest in batch)
                 {
+                    if (!pullRequest.IsOpen)
+                    {
+                        continue;
+                    }
+
+                    observedById[pullRequest.Id] = ReviewIntake.Observe(pullRequest, project);
+                    added = true;
+                }
+
+                if (added && priorReviews?.FinishedAt is null)
+                {
+                    var snapshot = observedById.Values.OrderByDescending(item => item.PullRequest.Number).ToArray();
                     await PublishObservationAsync(slot, project, connection, token, current => current with
                     {
-                        Reviews = new(IssueSyncState.Pending, observed, startedAt, null, null, null),
+                        Reviews = new(IssueSyncState.Pending, snapshot, startedAt, null, null, null),
                     }, cancellationToken).ConfigureAwait(false);
                 }
             }
 
+            var observed = observedById.Count == 0
+                ? Array.Empty<ObservedReview>()
+                : observedById.Values.OrderByDescending(item => item.PullRequest.Number).ToArray();
             return new(IssueSyncState.Fresh, observed, startedAt, DateTimeOffset.UtcNow, null, null)
             { AccountAvatars = priorReviews?.AccountAvatars, };
         }

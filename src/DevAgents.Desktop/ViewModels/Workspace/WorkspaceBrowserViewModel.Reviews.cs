@@ -328,8 +328,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         ReviewQueryOptions = options;
-        var updated = ReviewQuery.Chips(ReviewSearch, ReviewQueryOptions).Where(chip =>
-            ReviewQueryChips.Any(previous => previous.Token == chip.Token)).ToArray();
+        var activeTokens = new HashSet<IssueQueryToken>(ReviewQueryChips.Select(previous => previous.Token));
+        var updated = ReviewQuery.Chips(ReviewSearch, ReviewQueryOptions).Where(chip => activeTokens.Contains(chip.Token)).ToArray();
         if (ReviewQueryChips.SequenceEqual(updated))
         {
             return;
@@ -413,14 +413,19 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var aggregate = IsAggregateScope;
         var page = aggregate ? null : _activeProjectPage;
+        var singleSource = aggregate ? null : SelectedProject?.Reviews?.Reviews ?? Array.Empty<ObservedReview>();
         var sources = aggregate
             ? _scopeProjects.Select(project => project.Observation.Reviews?.Reviews ?? Array.Empty<ObservedReview>()).ToArray()
-            : new[] { SelectedProject?.Reviews?.Reviews ?? Array.Empty<ObservedReview>(), };
+            : null;
         var managed = Reviews;
         var query = ReviewSearch;
         var login = HeaderConnection?.Connection.LastKnownLogin;
         var owners = _reviewOwners;
-        var connections = Connections;
+        var loginsByConnection = aggregate
+            ? Connections.Where(item => item.Connected)
+                .GroupBy(item => (item.Connection.Id, item.Connection.AccountId))
+                .ToDictionary(group => group.Key, group => group.First().Connection.LastKnownLogin)
+            : null;
 
         if (page is not null)
         {
@@ -443,18 +448,21 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         string? OwnerLogin(ObservedReview review)
         {
-            if (!owners.TryGetValue(ReviewIdentity(review), out var owner))
+            if (loginsByConnection is null
+                || !owners.TryGetValue(ReviewIdentity(review), out var owner)
+                || owner.Registration.ConnectionAccountId is not { } accountId)
             {
                 return null;
             }
 
-            return connections.FirstOrDefault(item => item.Connected && item.Connection.Id == owner.Registration.ConnectionId
-                && item.Connection.AccountId == owner.Registration.ConnectionAccountId)?.Connection.LastKnownLogin;
+            return loginsByConnection.GetValueOrDefault((owner.Registration.ConnectionId, accountId));
         }
 
         (int OpenCount, IReadOnlyList<ObservedReview> Reviews) Compute()
         {
-            var open = sources.SelectMany(source => source).DistinctBy(ReviewIdentity).Where(review => review.PullRequest.IsOpen).ToArray();
+            var open = aggregate
+                ? sources!.SelectMany(source => source).DistinctBy(ReviewIdentity).Where(review => review.PullRequest.IsOpen).ToArray()
+                : singleSource!.Where(review => review.PullRequest.IsOpen).ToArray();
             var rows = Services.ReviewSearch.Apply(open, managed, query, login,
                 aggregate ? review => owners.GetValueOrDefault(ReviewIdentity(review))?.Path : null,
                 aggregate ? OwnerLogin : null);
@@ -476,7 +484,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             ApplyFilteredReviews(result.OpenCount, result.Reviews);
         }
 
-        if (sources.Sum(source => source.Count) >= 128)
+        var totalCount = aggregate ? sources!.Sum(source => source.Count) : singleSource!.Count;
+        if (totalCount >= 128)
         {
             if (page is null)
             {

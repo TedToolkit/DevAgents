@@ -43,6 +43,13 @@ public static class ReviewIntake
         return $"v1:{pullRequest.UpdatedAt.UtcDateTime:O}:{Convert.ToHexStringLower(SHA256.HashData(canonical))}";
     }
 
+    public static ObservedReview Observe(NativePullRequest pullRequest, ProjectRegistration project)
+    {
+        ArgumentNullException.ThrowIfNull(pullRequest);
+        ArgumentNullException.ThrowIfNull(project);
+        return new(pullRequest, Revision(pullRequest, project.Identity.RepositoryId));
+    }
+
     public static IReadOnlyList<ObservedReview> Observe(IEnumerable<NativePullRequest> pullRequests, ProjectRegistration project)
     {
         ArgumentNullException.ThrowIfNull(pullRequests);
@@ -50,7 +57,7 @@ public static class ReviewIntake
         var result = new Dictionary<long, ObservedReview>();
         foreach (var pullRequest in pullRequests)
         {
-            result[pullRequest.Id] = new(pullRequest, Revision(pullRequest, project.Identity.RepositoryId));
+            result[pullRequest.Id] = Observe(pullRequest, project);
         }
 
         return result.Values.OrderByDescending(item => item.PullRequest.Number).ToArray();

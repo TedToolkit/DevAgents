@@ -55,31 +55,88 @@ internal static class ReviewQuery
 
     public static IReadOnlyList<IssueQueryOption> Options(ReviewObservation? observation)
     {
-        var pullRequests = observation?.Reviews.Select(item => item.PullRequest).Where(item => item.IsOpen).ToArray()
-            ?? Array.Empty<NativePullRequest>();
-        var options = new List<IssueQueryOption>(_commonOptions);
+        var options = new List<IssueQueryOption>(_commonOptions.Length + 32);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Add(IssueQueryOption option)
+        {
+            if (!seen.Add(option.Term))
+            {
+                return;
+            }
+
+            options.Add(option);
+        }
+
+        foreach (var option in _commonOptions)
+        {
+            Add(option);
+        }
+
         foreach (var qualifier in _presenceQualifiers)
         {
             StructuredQueryEngine.AddPresenceOptions(options, qualifier);
         }
 
-        options.AddRange(pullRequests.SelectMany(item => item.Reviewers)
-            .Select(account => new IssueQueryOption("reviewer", account.Login)));
-        options.AddRange(pullRequests.Select(item => item.Author?.Login).OfType<string>()
-            .Select(value => new IssueQueryOption("author", value)));
-        options.AddRange(pullRequests.SelectMany(item => item.Assignees)
-            .Select(account => new IssueQueryOption("assignee", account.Login)));
-        options.AddRange(pullRequests.SelectMany(item => item.Labels)
-            .Select(label => new IssueQueryOption("label", label.Name, label.Color)));
-        options.AddRange(pullRequests.Select(item => item.Milestone).OfType<NativeMilestone>()
-            .Select(milestone => new IssueQueryOption("milestone", milestone.Title)));
-        options.AddRange(pullRequests.Where(item => !string.IsNullOrWhiteSpace(item.TargetBranch))
-            .Select(item => new IssueQueryOption("base", item.TargetBranch)));
-        options.AddRange(pullRequests.Where(item => !string.IsNullOrWhiteSpace(item.SourceBranch))
-            .Select(item => new IssueQueryOption("head", item.SourceBranch)));
+        if (observation is { Reviews.Count: > 0, })
+        {
+            var createdDates = new List<DateTimeOffset>();
+            var updatedDates = new List<DateTimeOffset>();
+            foreach (var observed in observation.Reviews)
+            {
+                var pr = observed.PullRequest;
+                if (!pr.IsOpen)
+                {
+                    continue;
+                }
 
-        StructuredQueryEngine.AddDateOptions(options, "created", pullRequests.Select(item => item.CreatedAt).OfType<DateTimeOffset>());
-        StructuredQueryEngine.AddDateOptions(options, "updated", pullRequests.Select(item => item.UpdatedAt));
+                foreach (var reviewer in pr.Reviewers)
+                {
+                    Add(new("reviewer", reviewer.Login));
+                }
+
+                if (pr.Author?.Login is { } authorLogin)
+                {
+                    Add(new("author", authorLogin));
+                }
+
+                foreach (var assignee in pr.Assignees)
+                {
+                    Add(new("assignee", assignee.Login));
+                }
+
+                foreach (var label in pr.Labels)
+                {
+                    Add(new("label", label.Name, label.Color));
+                }
+
+                if (pr.Milestone is { } milestone)
+                {
+                    Add(new("milestone", milestone.Title));
+                }
+
+                if (!string.IsNullOrWhiteSpace(pr.TargetBranch))
+                {
+                    Add(new("base", pr.TargetBranch));
+                }
+
+                if (!string.IsNullOrWhiteSpace(pr.SourceBranch))
+                {
+                    Add(new("head", pr.SourceBranch));
+                }
+
+                if (pr.CreatedAt is { } createdAt)
+                {
+                    createdDates.Add(createdAt);
+                }
+
+                updatedDates.Add(pr.UpdatedAt);
+            }
+
+            StructuredQueryEngine.AddDateOptions(options, "created", createdDates);
+            StructuredQueryEngine.AddDateOptions(options, "updated", updatedDates);
+        }
+
         return options.DistinctBy(option => option.Term, StringComparer.OrdinalIgnoreCase)
             .OrderBy(option => option.Value, StringComparer.OrdinalIgnoreCase).ToArray();
     }

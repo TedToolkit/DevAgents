@@ -214,36 +214,46 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         var cancellation = cancellationToken;
         return ReadAsync<IReadOnlyList<NativePullRequest>>(apiBaseUri, token, "list Merge Requests", async client =>
         {
-            var labels = await ListLabelsAsync(client, id, cancellation).ConfigureAwait(false);
+            var labelsTask = ListLabelsAsync(client, id, cancellation);
+            var mergeRequestsTask = RunBlockingAsync(() => client.GetMergeRequest(id)
+                .Get(new MergeRequestQuery() { PerPage = 100, State = MergeRequestState.opened, })
+                .ToArray(), cancellation);
+            await Task.WhenAll(labelsTask, mergeRequestsTask).ConfigureAwait(false);
+            var labels = await labelsTask.ConfigureAwait(false);
+            var mergeRequests = await mergeRequestsTask.ConfigureAwait(false);
             var labelMap = labels
                 .GroupBy(label => label.Name, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-            var mergeRequests = await RunBlockingAsync(() => client.GetMergeRequest(id)
-                .Get(new MergeRequestQuery() { PerPage = 100, State = MergeRequestState.opened, })
-                .ToArray(), cancellation).ConfigureAwait(false);
-            var sourceRepositoryUrls = new Dictionary<long, Uri>();
-            foreach (var sourceProjectId in mergeRequests
+            var forkProjectIds = mergeRequests
                 .Select(mr => mr.SourceProjectId)
                 .Where(sourceId => sourceId > 0 && sourceId != id)
-                .Distinct())
+                .Distinct()
+                .ToArray();
+            var sourceRepositoryUrls = new ConcurrentDictionary<long, Uri>();
+            if (forkProjectIds.Length > 0)
             {
-                try
-                {
-                    var sourceProject = await client.Projects.GetByIdAsync(sourceProjectId, new SingleProjectQuery(), cancellation)
-                        .ConfigureAwait(false);
-                    if (Uri.TryCreate(sourceProject.WebUrl, UriKind.Absolute, out var sourceUrl))
+                await Parallel.ForEachAsync(forkProjectIds,
+                    new ParallelOptions() { MaxDegreeOfParallelism = 4, CancellationToken = cancellation, },
+                    async (sourceProjectId, token) =>
                     {
-                        sourceRepositoryUrls[sourceProjectId] = sourceUrl;
-                    }
-                }
-                catch (GitLabException)
-                {
-                    // Skip private or deleted fork projects without failing MR listing.
-                }
-                catch (HttpRequestException)
-                {
-                    // Skip transient fork project lookup errors without failing MR listing.
-                }
+                        try
+                        {
+                            var sourceProject = await client.Projects.GetByIdAsync(sourceProjectId, new SingleProjectQuery(), token)
+                                .ConfigureAwait(false);
+                            if (Uri.TryCreate(sourceProject.WebUrl, UriKind.Absolute, out var sourceUrl))
+                            {
+                                sourceRepositoryUrls[sourceProjectId] = sourceUrl;
+                            }
+                        }
+                        catch (GitLabException)
+                        {
+                            // Skip private or deleted fork projects without failing MR listing.
+                        }
+                        catch (HttpRequestException)
+                        {
+                            // Skip transient fork project lookup errors without failing MR listing.
+                        }
+                    }).ConfigureAwait(false);
             }
 
             return mergeRequests

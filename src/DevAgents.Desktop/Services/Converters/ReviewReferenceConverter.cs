@@ -17,13 +17,19 @@ internal sealed class ReviewReferenceConverter : IMultiValueConverter
 {
     public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (values is not [ObservedReview source, IReadOnlyList<ManagedReview> reviews])
+        if (values is not [ObservedReview source, IReadOnlyList<ManagedReview> reviews] || reviews.Count == 0)
         {
             return null;
         }
 
-        var managed = reviews.FirstOrDefault(review => review.NativeUrl == source.PullRequest.Url
-            && review.NativeId == source.PullRequest.Id);
-        return managed?.Reference;
+        foreach (var review in reviews)
+        {
+            if (review.NativeId == source.PullRequest.Id && review.NativeUrl == source.PullRequest.Url)
+            {
+                return review.Reference;
+            }
+        }
+
+        return null;
     }
 }
