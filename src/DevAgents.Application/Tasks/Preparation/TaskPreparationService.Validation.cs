@@ -217,12 +217,8 @@ public sealed partial class TaskPreparationService
             AttemptId: Guid.NewGuid());
         var stage = new TaskWorkflowStage(1, "Task Completeness Validation", TaskWorkflowStageKind.Validation, [attempt,]);
         revisions.Add(new TaskWorkflowRevision(revisions.Count + 1, task.Current.Revision, [stage,], []));
-        var updatedData = claim.Data with
-        {
-            Tasks = claim.Data.Tasks.Select(existing => existing.Id == task.Id ? task with { WorkflowRevisions = revisions, } : existing)
-                .ToArray(),
-        };
-        await claim.CommitAsync(updatedData, cancellationToken).ConfigureAwait(false);
+        await TaskWorkflowStateStore.CommitTaskAsync(claim, task with { WorkflowRevisions = revisions, }, cancellationToken)
+            .ConfigureAwait(false);
         return new(claim.Data.WorkspaceId, claim.Data.Project, task.Id, task.Current.Revision, revisions[^1].Revision, stage.Id, attempt);
     }
 
@@ -283,11 +279,7 @@ public sealed partial class TaskPreparationService
             updatedTask = AddControlEvent(updatedTask, TaskControlAction.Pause);
         }
 
-        var updatedData = claim.Data with
-        {
-            Tasks = claim.Data.Tasks.Select(existing => existing.Id == task.Id ? updatedTask : existing).ToArray(),
-        };
-        await claim.CommitAsync(updatedData, cancellationToken).ConfigureAwait(false);
+        await TaskWorkflowStateStore.CommitTaskAsync(claim, updatedTask, cancellationToken).ConfigureAwait(false);
 
         await ApplyValidationConfirmationsAsync(claim, location, task.Id, validation, cancellationToken).ConfigureAwait(false);
     }
@@ -320,11 +312,7 @@ public sealed partial class TaskPreparationService
             updatedTask = AddControlEvent(updatedTask, TaskControlAction.Pause);
         }
 
-        var updatedData = claim.Data with
-        {
-            Tasks = claim.Data.Tasks.Select(existing => existing.Id == task.Id ? updatedTask : existing).ToArray(),
-        };
-        await claim.CommitAsync(updatedData, cancellationToken).ConfigureAwait(false);
+        await TaskWorkflowStateStore.CommitTaskAsync(claim, updatedTask, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ApplyValidationConfirmationsAsync(

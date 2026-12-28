@@ -327,8 +327,8 @@ internal sealed class TaskWorkflowExecutionTests
         var workflow = recovered.WorkflowRevisions![^1];
         var planning = workflow.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Planning);
         await Assert.That(planning.Attempts.Single().State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
-        _ = await restarted.BeginAgentAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow, planning,
-            "retry", "Retry planning.", null, CancellationToken.None).ConfigureAwait(false);
+        _ = await restarted.BeginAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow, planning,
+            TaskWorkflowActor.Agent, "retry", "Retry planning.", null, CancellationToken.None).ConfigureAwait(false);
         var before = await new FileTaskRepository().ReadAsync(projectId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
 
@@ -595,6 +595,13 @@ internal sealed class TaskWorkflowExecutionTests
 
         await Assert.That(attempt).IsEqualTo(2);
         await Assert.That(sawFailureDigest).IsTrue();
+        var attempts = finalTask.WorkflowRevisions![^1].Slices.Single().Stages.Single().Attempts;
+        await Assert.That(attempts.Count).IsEqualTo(3);
+        await Assert.That(attempts[1].Actor).IsEqualTo(TaskWorkflowActor.Harness);
+        await Assert.That(attempts[1].State).IsEqualTo(TaskWorkflowAttemptState.Failed);
+        await Assert.That(attempts[1].FinishedAt).IsEqualTo(attempts[1].StartedAt);
+        await Assert.That(attempts.All(item => item.AttemptId.HasValue)).IsTrue();
+        await Assert.That(attempts.Select(item => item.AttemptId).Distinct().Count()).IsEqualTo(3);
         await Assert.That(verificationStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
     }
 

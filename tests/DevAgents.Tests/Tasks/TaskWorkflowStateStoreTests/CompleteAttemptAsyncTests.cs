@@ -28,8 +28,8 @@ internal sealed class CompleteAttemptAsyncTests
         }
 
         var first = OpenStore();
-        var handle = await first.BeginHarnessAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow, stage,
-            "abc", "Checking.", CancellationToken.None).ConfigureAwait(false);
+        var handle = await first.BeginAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow, stage,
+            TaskWorkflowActor.Harness, "abc", "Checking.", null, CancellationToken.None).ConfigureAwait(false);
         var before = await new FileTaskRepository().ReadAsync(projectId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         var persisted = before.Tasks.Single().WorkflowRevisions!.Single().Stages.Single().Attempts.Single();
@@ -82,8 +82,8 @@ internal sealed class CompleteAttemptAsyncTests
         using var runtime = runtimeFixture.CreateService();
         var tasks = new TaskPreparationService(fixture.Service, repository, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         var state = new TaskWorkflowStateStore(repository, TimeProvider.System, (_, _, _, _, _) => { });
-        var handle = await state.BeginHarnessAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow,
-            stage, "abc", "Verifying", CancellationToken.None).ConfigureAwait(false);
+        var handle = await state.BeginAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow, stage,
+            TaskWorkflowActor.Harness, "abc", "Verifying", null, CancellationToken.None).ConfigureAwait(false);
         await tasks.EditDefinitionAsync(fixture.Root, projectId, project, task.Id, task.Current.Revision,
             new TaskDefinitionEdit("Updated", "Updated objective", "Context", ["README.md",], [],
                 task.Current.AcceptanceCriteria, "Guide"), CancellationToken.None).ConfigureAwait(false);
@@ -98,8 +98,8 @@ internal sealed class CompleteAttemptAsyncTests
 
         var next = await state.OpenNextWorkflowRevisionAsync(projectId, project, fixture.Checkout, task.Id, 2,
             TaskWorkflowProfile.Documentation, CancellationToken.None).ConfigureAwait(false);
-        _ = await state.BeginAgentAttemptAsync(projectId, project, fixture.Checkout, task.Id, next,
-            next.Stages.Single(), "def", "Planning", null, CancellationToken.None).ConfigureAwait(false);
+        _ = await state.BeginAttemptAsync(projectId, project, fixture.Checkout, task.Id, next, next.Stages.Single(),
+            TaskWorkflowActor.Agent, "def", "Planning", null, CancellationToken.None).ConfigureAwait(false);
         var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, (_, _, _, _, _) => { });
         await restarted.ReconcileOrphanedProjectRunsAsync(projectId, project, fixture.Checkout, _ => false, CancellationToken.None)
             .ConfigureAwait(false);
@@ -132,8 +132,8 @@ internal sealed class CompleteAttemptAsyncTests
         var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, (_, _, _, _, _) => { });
         await restarted.ReconcileOrphanedProjectRunsAsync(projectId, project, fixture.Checkout, _ => false, CancellationToken.None)
             .ConfigureAwait(false);
-        var retry = await restarted.BeginHarnessAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow,
-            stage, "retry", "Retry", CancellationToken.None).ConfigureAwait(false);
+        var retry = await restarted.BeginAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow, stage,
+            TaskWorkflowActor.Harness, "retry", "Retry", null, CancellationToken.None).ConfigureAwait(false);
 
         verifier.Answer.SetResult(new(passed, "Late result", "late-report"));
         await Assert.That(() => pending).Throws<WorkflowAttemptException>();

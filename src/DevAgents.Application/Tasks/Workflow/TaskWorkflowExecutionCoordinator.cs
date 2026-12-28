@@ -563,7 +563,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         reviewRound++;
                         if (reviewRound > MAX_REVIEW_ROUNDS)
                         {
-                            await SettleNeedsInputAsync(
+                            await _stateStore.SettleNeedsInputAsync(
                                 projectStateId, project, checkout, taskId, workflow, reviewStage,
                                 "Review loop budget exhausted. Owner confirmation required.", token).ConfigureAwait(false);
                             return;
@@ -602,7 +602,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             replanRound++;
                             if (replanRound > MAX_REPLAN_ROUNDS)
                             {
-                                await SettleNeedsInputAsync(
+                                await _stateStore.SettleNeedsInputAsync(
                                     projectStateId, project, checkout, taskId, workflow, reviewStage,
                                     "Re-plan budget exhausted. Owner confirmation required.", token).ConfigureAwait(false);
                                 return;
@@ -643,7 +643,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                                         : null);
                                 if (fallbackStage is not null)
                                 {
-                                    await SettleNeedsInputAsync(
+                                    await _stateStore.SettleNeedsInputAsync(
                                         projectStateId, project, checkout, taskId, workflow, fallbackStage,
                                         budgetMsg, token).ConfigureAwait(false);
                                 }

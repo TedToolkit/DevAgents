@@ -183,9 +183,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Planning)
             ?? _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare)
             ?? _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-        var planningStageAttempt = await _stateStore.BeginAgentAttemptAsync(
+        var planningStageAttempt = await _stateStore.BeginAttemptAsync(
             projectStateId, project, checkout, task.Id, workflow, planningStage,
-            baseCommitSha, "Planning workflow slices.", roleAssignment, cancellationToken)
+            TaskWorkflowActor.Agent, baseCommitSha, "Planning workflow slices.", roleAssignment, cancellationToken)
             .ConfigureAwait(false);
         RaiseWorkflowChanged(projectStateId, project, task.Id, planningStage.Title, "Planning slices...");
 
@@ -349,9 +349,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         CancellationToken cancellationToken)
     {
         var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Reviewer);
-        var reviewStageAttempt = await _stateStore.BeginAgentAttemptAsync(
+        var reviewStageAttempt = await _stateStore.BeginAttemptAsync(
             projectStateId, project, checkout, task.Id, workflow, reviewStage,
-            candidateSha, "Running independent review.", roleAssignment, cancellationToken)
+            TaskWorkflowActor.Agent, candidateSha, "Running independent review.", roleAssignment, cancellationToken)
             .ConfigureAwait(false);
         RaiseWorkflowChanged(projectStateId, project, task.Id, reviewStage.Title, "Reviewing candidate...");
 
@@ -423,31 +423,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             [new(TaskWorkflowEvidenceKind.Assessed, findingsText, result.RunId ?? result.SessionId, candidateSha),],
             result, candidateSha, cancellationToken).ConfigureAwait(false);
         return (workflow, new(action, findingsText), result.SessionId);
-    }
-
-    private async Task SettleNeedsInputAsync(
-        Guid projectStateId,
-        RepositoryIdentity project,
-        string checkout,
-        int taskId,
-        TaskWorkflowRevision workflow,
-        TaskWorkflowStage stage,
-        string reason,
-        CancellationToken cancellationToken)
-    {
-        _ = await _stateStore.AppendAttemptAsync(
-            projectStateId, project, checkout, taskId, workflow, stage.Id,
-            new TaskWorkflowAttempt(
-                stage.Attempts.Count + 1,
-                TaskWorkflowAttemptState.NeedsInput,
-                TaskWorkflowActor.Harness,
-                _time.GetUtcNow(),
-                _time.GetUtcNow(),
-                null,
-                reason,
-                []),
-            cancellationToken).ConfigureAwait(false);
-        RaiseWorkflowChanged(projectStateId, project, taskId, stage.Title, reason);
     }
 
     private async Task SettleInterruptedAsync(
@@ -549,9 +524,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         for (var attempt = 0; attempt <= MAX_SLICE_REWORK_ROUNDS; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var implStageAttempt = await _stateStore.BeginAgentAttemptAsync(
+            var implStageAttempt = await _stateStore.BeginAttemptAsync(
                 projectStateId, project, checkout, task.Id, workflow, implStage,
-                targetSha, $"Resolving integration conflict on `{task.Current.TargetBranch}`.", devRole, cancellationToken)
+                TaskWorkflowActor.Agent, targetSha, $"Resolving integration conflict on `{task.Current.TargetBranch}`.",
+                devRole, cancellationToken)
                 .ConfigureAwait(false);
             RaiseWorkflowChanged(
                 projectStateId, project, task.Id, implStage.Title,
@@ -725,9 +701,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 readOnlyFrame: true,
                 _time.GetUtcNow());
 
-            var reviewStageAttempt = await _stateStore.BeginAgentAttemptAsync(
+            var reviewStageAttempt = await _stateStore.BeginAttemptAsync(
                 projectStateId, project, checkout, task.Id, workflow, reviewStage,
-                resolvedSha, "Auditing dual-preservation conflict resolution.", reviewRole, cancellationToken)
+                TaskWorkflowActor.Agent, resolvedSha, "Auditing dual-preservation conflict resolution.",
+                reviewRole, cancellationToken)
                 .ConfigureAwait(false);
             RaiseWorkflowChanged(
                 projectStateId, project, task.Id, reviewStage.Title,
@@ -819,7 +796,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         }
 
         var exhaustedMsg = reviewFindings ?? "Conflict resolution rework budget exhausted. Owner judgment required.";
-        await SettleNeedsInputAsync(
+        await _stateStore.SettleNeedsInputAsync(
             projectStateId, project, checkout, task.Id, workflow, reviewStage,
             exhaustedMsg,
             cancellationToken).ConfigureAwait(false);

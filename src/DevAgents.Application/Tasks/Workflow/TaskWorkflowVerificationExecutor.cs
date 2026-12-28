@@ -25,9 +25,9 @@ internal sealed class TaskWorkflowVerificationExecutor(
     {
         var verificationStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Verification)
             ?? throw new WorkflowAttemptException($"Task {taskId}, workflow {workflow.Revision} has no verification stage.");
-        var verificationStageAttempt = await stateStore.BeginHarnessAttemptAsync(
+        var verificationStageAttempt = await stateStore.BeginAttemptAsync(
             projectStateId, project, checkout, taskId, workflow, verificationStage,
-            request.CandidateCommitSha, "Running deterministic verification.", cancellationToken)
+            TaskWorkflowActor.Harness, request.CandidateCommitSha, "Running deterministic verification.", null, cancellationToken)
             .ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, taskId, verificationStage.Title, "Verifying candidate...");
 
