@@ -617,7 +617,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public async Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
         ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken,
-        string? defaultBranch = null, string? remoteName = null)
+        string? defaultBranch = null, string? remoteName = null, RepositoryPlatform? platform = null)
     {
         if (GuidanceFailure is { } failure)
         {
@@ -665,7 +665,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         availableBranches.AddRange(branchSet.OrderBy(item => item, StringComparer.Ordinal));
 
         var hasSaved = savedConfiguration is not null;
-        var baseConfig = savedConfiguration ?? ProjectContextMapBuilder.DetectDefaults(treePaths);
+        var baseConfig = savedConfiguration ?? ProjectContextMapBuilder.DetectDefaults(treePaths, platform);
         var effectiveConfig = baseConfig.ResolveForBranch(branch, effectiveDefaultBranch);
         if (!GuidanceRevisionAvailable)
         {
@@ -723,10 +723,10 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     /// <inheritdoc/>
     public Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, RepositoryPlatform? platform = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(ProjectContextMapBuilder.DetectDefaults(SetupTreePaths));
+        return Task.FromResult(ProjectContextMapBuilder.DetectDefaults(SetupTreePaths, platform));
     }
 
     /// <inheritdoc/>

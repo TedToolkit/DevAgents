@@ -785,7 +785,7 @@ internal sealed class BranchAuditChatTests
         await Assert.That(stage2.Decisions.Count).IsEqualTo(2);
     }
 
-    private sealed class RecordingGitHubIssuePublisher : IGitHubIssuePublisher
+    private sealed class RecordingGitHubIssuePublisher : IIssuePublisher
     {
         private int _nextNumber = 100;
 

@@ -649,7 +649,7 @@ internal sealed class ChatModeServiceTests
         }
     }
 
-    private sealed class FailingPublisher : IGitHubIssuePublisher
+    private sealed class FailingPublisher : IIssuePublisher
     {
         public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
             CancellationToken cancellationToken)

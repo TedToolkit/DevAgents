@@ -704,7 +704,7 @@ public sealed partial class WorkspaceService
                         ? null
                         : await git.InspectProjectSetupAsync(checkout, branch, revision,
                             await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false), cancellationToken,
-                            branch, project.RemoteName)
+                            branch, project.RemoteName, project.Identity.Provider)
                             .ConfigureAwait(false);
                     return (guidance, unavailableSetup,
                         "The remote target revision could not be fetched into the checkout. Check repository access and refresh.");
@@ -715,7 +715,7 @@ public sealed partial class WorkspaceService
                 ? null
                 : await setupStore.ReadAsync(checkout, cancellationToken).ConfigureAwait(false);
             var setup = await git.InspectProjectSetupAsync(checkout, branch, revision, savedSetup, cancellationToken,
-                branch, project.RemoteName)
+                branch, project.RemoteName, project.Identity.Provider)
                 .ConfigureAwait(false);
             return (guidance, setup, null);
         }

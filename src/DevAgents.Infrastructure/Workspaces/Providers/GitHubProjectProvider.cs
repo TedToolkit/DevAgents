@@ -25,7 +25,8 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IProjectProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublisher
+[Singleton<IPlatformIssuePublisher>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
+public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePublisher
 {
     private static readonly ConcurrentDictionary<long, HttpClientAdapter> _httpClients = [];
 
@@ -75,12 +76,6 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             _httpClient,
             new SimpleJsonSerializer());
         return new(connection);
-    }
-
-    [Singleton<IGitHubIssuePublisher>]
-    internal static IGitHubIssuePublisher CreateIssuePublisher()
-    {
-        return new GitHubProjectProvider();
     }
 
     public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,

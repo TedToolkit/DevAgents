@@ -9,6 +9,8 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 
+using DevAgents.Application.Authorization;
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Projects;
@@ -23,7 +25,9 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure.Workspaces;
 
 [Singleton<IProjectProvider>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
-public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? providerOptions = null) : IProjectProvider
+[Singleton<IPlatformIssuePublisher>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
+public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? providerOptions = null)
+    : IProjectProvider, IPlatformIssuePublisher
 {
     private readonly ProviderClientOptions _providerOptions = providerOptions?.Value ?? new();
 
@@ -34,6 +38,40 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         get
         {
             return RepositoryPlatform.GitLab;
+        }
+    }
+
+    public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+        var project = receipt.Scope.Project;
+        if (project.Provider != RepositoryPlatform.GitLab || project.RepositoryId <= 0
+            || receipt.Effect != AgentEffect.WriteRemoteIssueOrComment
+            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body))
+        {
+            throw new IssuePublicationRejectedException("Issue publication requires approval of this exact destination and payload.");
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        cancellationToken.ThrowIfCancellationRequested();
+        var client = CreateClient(project.ApiBaseUri, token, _providerOptions.GitLabApiTimeout);
+        var server = ResolveServerUrl(project.ApiBaseUri);
+        try
+        {
+            var issue = await client.Issues.CreateAsync(
+                new IssueCreate() { ProjectId = project.RepositoryId, Title = title, Description = body, },
+                cancellationToken).ConfigureAwait(false);
+            return Map(issue, new Dictionary<string, Label>(StringComparer.Ordinal));
+        }
+        catch (GitLabException exception) when ((int)exception.StatusCode is 400 or 401 or 403 or 404 or 422 or 429)
+        {
+            throw new IssuePublicationRejectedException("The provider rejected Issue publication. Review access and retry.");
+        }
+        catch (Exception exception) when (exception is GitLabException or HttpRequestException or OperationCanceledException)
+        {
+            throw TranslateReadException(exception, "publish Issue", server, null,
+                _providerOptions.RateLimitFallbackDelay, cancellationToken);
         }
     }
 

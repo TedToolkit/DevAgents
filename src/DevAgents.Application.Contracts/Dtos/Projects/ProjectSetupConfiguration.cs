@@ -22,7 +22,9 @@ public sealed record ProjectSetupConfiguration(
     string? TestingPrompt = null,
     string? DeliveryPrompt = null,
     string? OtherPrompt = null,
-    IReadOnlyDictionary<string, ProjectSetupBranchOverride>? BranchOverrides = null)
+    IReadOnlyDictionary<string, ProjectSetupBranchOverride>? BranchOverrides = null,
+    IReadOnlyList<string>? Issues = null,
+    string? IssuesPrompt = null)
 {
     public static ProjectSetupConfiguration Empty { get; } = new(null, [], [], [], [], [], []);
 
@@ -36,6 +38,7 @@ public sealed record ProjectSetupConfiguration(
             ProjectContextCategory.Testing => Testing,
             ProjectContextCategory.Delivery => Delivery,
             ProjectContextCategory.Other => Other,
+            ProjectContextCategory.Issues => Issues ?? [],
             _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
         };
     }
@@ -50,6 +53,7 @@ public sealed record ProjectSetupConfiguration(
             ProjectContextCategory.Testing => TestingPrompt,
             ProjectContextCategory.Delivery => DeliveryPrompt,
             ProjectContextCategory.Other => OtherPrompt,
+            ProjectContextCategory.Issues => IssuesPrompt,
             _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
         };
     }
@@ -72,6 +76,7 @@ public sealed record ProjectSetupConfiguration(
         var testing = ResolveCategory(ProjectContextCategory.Testing, branchOverride);
         var delivery = ResolveCategory(ProjectContextCategory.Delivery, branchOverride);
         var other = ResolveCategory(ProjectContextCategory.Other, branchOverride);
+        var issues = ResolveCategory(ProjectContextCategory.Issues, branchOverride);
         return new(
             script,
             product.Patterns,
@@ -86,7 +91,9 @@ public sealed record ProjectSetupConfiguration(
             architecture.Prompt,
             testing.Prompt,
             delivery.Prompt,
-            other.Prompt);
+            other.Prompt,
+            Issues: issues.Patterns,
+            IssuesPrompt: issues.Prompt);
     }
 
     private (IReadOnlyList<string> Patterns, string? Prompt) ResolveCategory(ProjectContextCategory category,

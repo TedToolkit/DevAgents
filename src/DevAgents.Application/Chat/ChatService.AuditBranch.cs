@@ -12,6 +12,7 @@ using DevAgents.Agents.Chat;
 using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Diagnostics;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
 
@@ -229,152 +230,98 @@ internal sealed partial class ChatService
         HashSet<AgentSessionRef> persistedSessions,
         CancellationToken cancellationToken)
     {
-        if (context.Project.Provider != RepositoryPlatform.GitHub)
+        if (context.Project.Provider is not (RepositoryPlatform.GitHub or RepositoryPlatform.GitLab))
         {
             await AppendAsync(
                     claim,
                     context,
                     Message(
                         "Harness",
-                        "Native Issue publication currently requires a GitHub Project. The audit plan remains available for reference.",
+                        "Native Issue publication currently requires a supported GitHub or GitLab Project. The audit plan remains available for reference.",
                         modeId: ChatModeId.AuditBranch),
                     cancellationToken)
                 .ConfigureAwait(false);
             return null;
         }
 
+        var scopeInput = new ScopeInput(branch, [], "");
+        var authorEvidence = await CaptureAsync(context, scopeInput, cancellationToken, ProjectContextRole.IssueAuthor)
+            .ConfigureAwait(false);
         var history = RecentHistory(claim, context);
-        var draftPrompt = BranchAuditPromptBuilder.BuildIssueDraftsPrompt(
-            evidence.Project.Destination,
-            branch,
-            shortSha,
-            evidence.Text,
-            openIssuesText,
-            selectedCandidates,
-            history);
-        await workspace.CheckChatTextAsync(context, draftPrompt, cancellationToken).ConfigureAwait(false);
+        var outputLanguage = ResolveChatLanguage();
+        var roleAssignment = ResolveIssueAuthorAssignment(context.Project);
+        await workspace.CheckChatTextAsync(context, authorEvidence.Text, cancellationToken).ConfigureAwait(false);
 
-        var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Chat);
-        var result = await agents.AnalyzeAsync(
+        var (drafts, run) = await issueAuthor.DraftBatchAsync(
+                authorEvidence.Project,
+                context.Project.Provider,
+                branch,
+                shortSha,
+                authorEvidence.Text,
+                openIssuesText,
+                selectedCandidates,
+                history,
+                outputLanguage,
+                roleAssignment,
+                resumeSession,
                 analysisDirectory,
-                draftPrompt,
-                null,
-                BranchAuditSchemas.CreateDraftsSchema(),
-                null,
-                cancellationToken,
-                usesInteractiveSlot: true,
-                roleAssignment: roleAssignment,
-                resumeSessionId: resumeSession.SessionId,
-                resumeSessionRuntime: resumeSession.Runtime,
-                resumeSessionProfileDirectory: resumeSession.ProfileDirectory)
+                new AgentDiagnosticContext(
+                    Source: "Chat",
+                    ProjectName: context.Project.ToString(),
+                    ObjectKind: "Project",
+                    ObjectId: null,
+                    Stage: "AuditBranchDraft",
+                    Role: nameof(AgentRole.IssueAuthor)),
+                cancellationToken)
             .ConfigureAwait(false);
 
         var draftPersisted = false;
         try
         {
-            if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
-            {
-                throw new InvalidOperationException("The runtime did not return complete Issue drafts.");
-            }
-
-            var drafts = BranchAuditParser.ParseDrafts(result.FinalResponse);
-            foreach (var draft in drafts)
-            {
-                await workspace.CheckChatTextAsync(context, draft.Title + "\n" + draft.Body, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            var current = await CaptureAsync(context, new ScopeInput(branch, [], ""), cancellationToken).ConfigureAwait(false);
-            if (current.Digest != evidence.Digest)
-            {
-                throw new InvalidOperationException("The branch audit context changed while drafting Issue proposals. Retry the request.");
-            }
-
-            var createdCount = 0;
-            var reusedCount = 0;
-            foreach (var draft in drafts)
+            var items = drafts.Select(draft =>
             {
                 var candidate = selectedCandidates.FirstOrDefault(item =>
                     string.Equals(item.Key, draft.Key, StringComparison.OrdinalIgnoreCase));
                 var objective = $"audit:{branch}:{draft.Key}:{candidate?.Title ?? draft.Title}";
-                var id = Guid.NewGuid();
-                const int revision = 1;
-                var goalMarker = IssuePublication.GoalMarker(objective);
-                var duplicate = current.Project.Issues.FirstOrDefault(issue =>
-                        issue.Body?.Contains(goalMarker, StringComparison.Ordinal) == true)
-                    ?? (draft.ExistingIssueNumber is { } existingNum
-                        ? current.Project.Issues.SingleOrDefault(issue => issue.Number == existingNum)
-                        : null);
+                return new IssueMaterializationItem(objective, draft, Prior: null, TargetBranch: branch);
+            }).ToArray();
 
-                if (duplicate is not null)
-                {
-                    await AddReuseAsync(claim, context, current, objective, id, revision, owner.Id, null, duplicate,
-                            result.RunId, cancellationToken)
-                        .ConfigureAwait(false);
-                    reusedCount++;
-                    continue;
-                }
+            var goalMarkers = items.Select(item => IssuePublication.GoalMarker(item.Objective)).ToArray();
+            var reusedEstimate = items.Where((item, index) =>
+                    authorEvidence.Project.Issues.Any(issue => issue.Body?.Contains(goalMarkers[index], StringComparison.Ordinal) == true)
+                    || (item.Draft.ExistingIssueNumber is { } existingNum
+                        && authorEvidence.Project.Issues.Any(issue => issue.Number == existingNum)))
+                .Count();
+            var createdEstimate = items.Length - reusedEstimate;
 
-                var operation = IssuePublication.OperationMarker(id, revision);
-                var body = $"{draft.Body}\n\n{goalMarker}\n{operation}";
-                var decision = new ChatDecision(
-                    id,
-                    revision,
-                    context,
-                    ChatDecisionKind.PublishIssue,
-                    ChatDecisionState.Pending,
-                    draft.Title,
-                    body,
-                    Destination: current.Project.Destination);
-                var proposal = new ChatProposal(
-                    decision,
-                    IssuePublication.PayloadDigest(draft.Title, body),
-                    current.Digest,
-                    owner.Id,
-                    objective,
-                    operation,
-                    draft.Title,
-                    body,
-                    RunId: result.RunId,
-                    TargetBranch: branch);
-                await AddProposalAsync(claim, proposal, null, cancellationToken).ConfigureAwait(false);
-                await PublishPendingProposalAsync(context, decision, AgentActivityRole.Architect, cancellationToken)
-                    .ConfigureAwait(false);
-                createdCount++;
-            }
-
-            var outputLanguage = ResolveChatLanguage();
             var isChinese = outputLanguage.CultureTag.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
             var summary = isChinese
                 ? string.Create(CultureInfo.InvariantCulture,
-                    $"已基于 `{branch}` 生成 **{createdCount}** 条待确认 Issue 提案（另有 {reusedCount} 条复用已有 Issue）。请逐条点击 **Approve** 确认发布，或单独 **Reject / Revise**。")
+                    $"已基于 `{branch}` 生成 **{createdEstimate}** 条待确认 Issue 提案（另有 {reusedEstimate} 条复用已有 Issue）。请逐条点击 **Approve** 确认发布，或单独 **Reject / Revise**。")
                 : string.Create(CultureInfo.InvariantCulture,
-                    $"Prepared **{createdCount}** pending Issue proposal(s) from `{branch}` ({reusedCount} reused existing Issue). Review and click **Approve** individually for each Issue you want to publish.");
+                    $"Prepared **{createdEstimate}** pending Issue proposal(s) from `{branch}` ({reusedEstimate} reused existing Issue). Review and click **Approve** individually for each Issue you want to publish.");
 
-            await AppendAsync(
+            await MaterializeIssueProposalsAsync(
                     claim,
                     context,
-                    Message(
-                        "Issue Author",
-                        summary,
-                        result.RunId,
-                        modeId: ChatModeId.AuditBranch,
-                        runtime: result.Runtime,
-                        modelId: result.ModelId,
-                        reasoningEffort: result.ReasoningEffort,
-                        tokenUsage: result.TokenUsage,
-                        sessionId: result.SessionId,
-                        profileDirectory: result.ProfileDirectory),
+                    owner,
+                    authorEvidence,
+                    scopeInput,
+                    items,
+                    run,
+                    ChatModeId.AuditBranch,
+                    summary,
+                    verifyStrictExistingIssue: false,
                     cancellationToken)
                 .ConfigureAwait(false);
             draftPersisted = true;
-            return AgentSessionRef.TryCreate(result, evidence.Project.Directory);
+            return AgentSessionRef.TryCreate(run, evidence.Project.Directory);
         }
         finally
         {
             if (!draftPersisted)
             {
-                await ArchiveIfUnpersistedAsync(result, persistedSessions, evidence.Project.Directory)
+                await ArchiveIfUnpersistedAsync(run, persistedSessions, evidence.Project.Directory)
                     .ConfigureAwait(false);
             }
         }

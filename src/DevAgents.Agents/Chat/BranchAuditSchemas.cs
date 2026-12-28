@@ -70,32 +70,6 @@ public static class BranchAuditSchemas
 
     public static JsonElement CreateDraftsSchema()
     {
-        const string schema = """
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["drafts"],
-              "properties": {
-                "drafts": {
-                  "type": "array",
-                  "minItems": 1,
-                  "maxItems": 6,
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["key", "title", "body", "existingIssueNumber"],
-                    "properties": {
-                      "key": { "type": "string" },
-                      "title": { "type": "string" },
-                      "body": { "type": "string" },
-                      "existingIssueNumber": { "type": ["integer", "null"] }
-                    }
-                  }
-                }
-              }
-            }
-            """;
-        using var document = JsonDocument.Parse(schema);
-        return document.RootElement.Clone();
+        return IssueAuthoringSchemas.CreateBatchDraftsSchema();
     }
 }
