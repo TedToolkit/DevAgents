@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -116,5 +117,78 @@ internal sealed class ReviewDesktopTests
                 window.Close();
             }
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ReviewDetailUpdatesHeaderBreadcrumbsAndNavigatesBackToReviewsListAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var review = new NativePullRequest(
+            201, 11, "My review PR", "PR body markdown", new("https://github.com/owner/repo/pull/11"), "open",
+            "feat/mine", "development", "sha11", false,
+            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+        fixture.PullRequests = [review,];
+        await fixture.RegisterAsync().ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance);
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+                model.Browser.SelectedProjectTab = DevAgents.Desktop.Models.ProjectTabIndex.REVIEWS;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                await Assert.That(model.HeaderBreadcrumbs[^1].Label).IsEqualTo(DevAgents.Desktop.Localization.Nav.Reviews);
+                await Assert.That(model.HeaderBreadcrumbs[^1].IsLink).IsFalse();
+
+                var observed = model.Browser.VisibleObservedReviews.Single();
+                await model.Browser.OpenScopeReviewAsync(observed).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                await Assert.That(model.Browser.IsReviewDetailOpen).IsTrue();
+                await Assert.That(model.HeaderBreadcrumbs[^1].Label).IsEqualTo("PR #11");
+                await Assert.That(model.HeaderBreadcrumbs[^1].IsLink).IsFalse();
+                await Assert.That(model.HeaderBreadcrumbs[^1].HasIcon).IsTrue();
+                await Assert.That(model.HeaderBreadcrumbs[^2].Label).IsEqualTo(DevAgents.Desktop.Localization.Nav.Reviews);
+                await Assert.That(model.HeaderBreadcrumbs[^2].IsLink).IsTrue();
+
+                var siblings = await model.HeaderBreadcrumbs[^1].Siblings!.Invoke().ConfigureAwait(true);
+                await Assert.That(siblings.Select(item => item.Label)).Contains("#11 My review PR");
+
+                model.HeaderBreadcrumbs[^2].Navigate!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                await Assert.That(model.Browser.IsReviewDetailOpen).IsFalse();
+                await Assert.That(model.HeaderBreadcrumbs[^1].Label).IsEqualTo(DevAgents.Desktop.Localization.Nav.Reviews);
+                await Assert.That(model.HeaderBreadcrumbs[^1].IsLink).IsFalse();
+                return true;
+            }
+            finally
+            {
+                model.Dispose();
+                window.Close();
+                await closed.Task.ConfigureAwait(true);
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private sealed class StubPassenger : IEngineeringToolLocator
+    {
+        public string FindPassenger()
+        {
+            return "Passenger";
+        }
     }
 }
