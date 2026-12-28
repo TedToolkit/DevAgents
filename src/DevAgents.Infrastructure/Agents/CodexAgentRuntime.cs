@@ -510,12 +510,13 @@ public sealed class CodexAgentRuntime(
         var observedCalls = new ConcurrentQueue<(string? Id, AgentToolCall Call)>();
         var tokenUsageBox = new AtomicTokenUsageBox();
         var turnObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var toolCallObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var observer = ObserveNativeChangesAsync(
-            codex, thread.Id, request, observedCalls, tokenUsageBox, turnObserved, execution.Cancel, execution.Token);
+            codex, thread.Id, request, observedCalls, tokenUsageBox, turnObserved, toolCallObserved, execution.Cancel, execution.Token);
         try
         {
             return await ExecuteTurnAsync(
-                codex, thread, request, progress, observedCalls, tokenUsageBox, turnObserved, execution.Token)
+                codex, thread, request, progress, observedCalls, tokenUsageBox, turnObserved, toolCallObserved, execution.Token)
                 .ConfigureAwait(false);
         }
         finally
@@ -536,6 +537,7 @@ public sealed class CodexAgentRuntime(
         ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
         AtomicTokenUsageBox tokenUsageBox,
         TaskCompletionSource turnObserved,
+        TaskCompletionSource toolCallObserved,
         Action cancel,
         CancellationToken cancellationToken)
     {
@@ -576,6 +578,7 @@ public sealed class CodexAgentRuntime(
                     && TryReadMcpToolCall(completed, out var callId, out var toolCall))
                 {
                     observedCalls.Enqueue((callId, toolCall));
+                    toolCallObserved.TrySetResult();
                 }
                 else if (notification is ThreadTokenUsageUpdatedNotification tokenUsage
                     && string.Equals(tokenUsage.ThreadId, threadId, StringComparison.Ordinal)
@@ -612,6 +615,7 @@ public sealed class CodexAgentRuntime(
         ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
         AtomicTokenUsageBox tokenUsageBox,
         TaskCompletionSource turnObserved,
+        TaskCompletionSource toolCallObserved,
         CancellationToken cancellationToken)
     {
         var turn = await codex.StartTurnAsync(thread.Id, new TurnStartOptions()
@@ -651,6 +655,7 @@ public sealed class CodexAgentRuntime(
                 && TryReadMcpToolCall(completed, out var callId, out var toolCall))
             {
                 observedCalls.Enqueue((callId, toolCall));
+                toolCallObserved.TrySetResult();
             }
             else if (notification is ThreadTokenUsageUpdatedNotification tokenUsage
                 && string.Equals(tokenUsage.ThreadId, thread.Id, StringComparison.Ordinal)
@@ -673,6 +678,19 @@ public sealed class CodexAgentRuntime(
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (observedCalls.IsEmpty && !result.Items.OfType<CodexThreadItemMcpToolCall>().Any())
+        {
+            try
+            {
+                await toolCallObserved.Task.WaitAsync(TimeSpan.FromMilliseconds(200), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // No reordered item/completed notification arrived within the settle window.
+            }
+        }
 
         var calls = CollectToolCalls(observedCalls, result.Items);
 

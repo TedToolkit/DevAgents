@@ -129,12 +129,13 @@ internal sealed class CodexProtocolFixture : IDisposable
                     if ($scenario -eq 'summary-and-routing-ready') {
                         Notify 'account/updated' @{authMode='chatgpt';planType='plus';reason='workspaceRoutingReady'}
                     }
-                    Notify 'item/agentMessage/delta' @{threadId='thread-fixture';turnId='turn-fixture';itemId='agent-1';delta='Fixture response'}
                     $tool=@{id='mcp-1';type='mcpToolCall';server='fixture';tool='workspace';status='completed';arguments=@{};
                         result=@{content=@()};error=$null;durationMs=1}
                     $agent=@{id='agent-1';type='agentMessage';text='Fixture response'}
                     Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
+                    Notify 'item/agentMessage/delta' @{threadId='thread-fixture';turnId='turn-fixture';itemId='agent-1';delta='Fixture response'}
                     Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$agent}
+                    Start-Sleep -Milliseconds 25
                     if ($scenario -eq 'summary-and-routing-ready') {
                         Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($agent);itemsView='summary';error=$null}}
                     } else {
