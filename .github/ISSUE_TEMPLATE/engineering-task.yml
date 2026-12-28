@@ -1,0 +1,42 @@
+name: Engineering task
+description: Define a scoped, verifiable engineering task or sub-issue
+title: ""
+type: "Task"
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One concise statement of the engineering outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Boundaries, affected layers/components, and constraints.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Concrete checklist of verifiable outcomes.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification
+      description: Required tests, fixtures, and commands (e.g. `./build/verify.ps1 -Mode Targeted -Filter ...`).
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Code references (optional)
+      description: Relevant baseline commit, files, or related Issues.
+    validations:
+      required: false

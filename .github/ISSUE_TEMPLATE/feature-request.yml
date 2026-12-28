@@ -1,0 +1,39 @@
+name: Feature request
+description: Propose a new capability or user-facing improvement
+title: ""
+type: "Feature"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for concrete, scoped feature proposals. For open-ended brainstorming or architecture questions, start in [GitHub Discussions](https://github.com/TedToolkit/DevAgents/discussions).
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What problem does this solve, and who benefits?
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Proposed behavior / UX
+      description: Describe the desired behavior, workflow, or UI interaction.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope & non-goals (optional)
+      description: Clarify boundaries and what should explicitly remain out of scope.
+    validations:
+      required: false
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria (optional)
+      description: Measurable conditions that confirm the feature is complete.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: false

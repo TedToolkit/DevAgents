@@ -1,0 +1,50 @@
+name: Bug report
+description: Report unexpected behavior, regressions, or crashes
+title: ""
+type: "Bug"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug in DevAgents. Please include concrete reproduction steps and version/platform details.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Briefly describe what went wrong and what you expected to happen.
+      placeholder: When switching Projects during an async load...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Version & OS
+      description: Application version (or commit SHA) and operating system.
+      placeholder: e.g. v0.1.0 / Windows 11 x64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps to reproduce the issue.
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs. actual behavior
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics / Flight Recorder snapshot (optional)
+      description: Paste sanitized logs or a Flight Recorder diagnostic snapshot (Settings -> Diagnostics). Do not include tokens or credentials.
+    validations:
+      required: false
