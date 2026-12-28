@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Workspaces;
 
 namespace DevAgents.Application.Chat;
 
@@ -55,7 +56,7 @@ internal sealed partial class ChatService
             Messages = [.. claim.Data.Messages.Select(item => item.LaunchPlan?.OperationId == plan.OperationId
                 ? item with { LaunchPlan = null, } : item), completed,],
         }, CancellationToken.None).ConfigureAwait(false);
-        return new(plan.Root, identity);
+        return new(WorkspacePaths.NormalizeScopePath(plan.Root), identity);
 
         Task SaveProgressAsync(ProjectLaunchPlan progress)
         {

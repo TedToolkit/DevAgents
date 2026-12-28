@@ -78,7 +78,7 @@ internal sealed class WorkspaceDesktopTests
         var chat = new DesktopChatFixture()
         {
             ProposedProject = new(account, fixture.Root, "owner", "repo", true, "CLI", new Dictionary<string, string>()),
-            ProjectResult = new(fixture.Root, identity),
+            ProjectResult = new(fixture.Service.State.Root!, identity),
         };
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {

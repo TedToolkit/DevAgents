@@ -50,11 +50,12 @@ public sealed partial class WorkspaceService
             await OpenAsync(plan.Root, cancellationToken).ConfigureAwait(false);
         }
 
+        var root = WorkspacePaths.NormalizeScopePath(plan.Root);
         RepositoryIdentity identity;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!WorkspacePaths.SamePath(_root, plan.Root) || !WorkspacePaths.SamePath(
+            if (_root != root || !WorkspacePaths.SamePath(
                     await git.ResolveWorkspaceRootAsync(plan.Root, cancellationToken).ConfigureAwait(false), plan.Root))
             {
                 throw new InvalidOperationException("Choose a workspace outside existing repositories.");
@@ -79,7 +80,7 @@ public sealed partial class WorkspaceService
             ReleaseGate();
         }
 
-        var selection = new WorkspaceRemoteSelection(plan.Root, plan.Name, "origin", plan.FullName) { ExpectedIdentity = identity, };
+        var selection = new WorkspaceRemoteSelection(root, plan.Name, "origin", plan.FullName) { ExpectedIdentity = identity, };
         var registered = await RegisterAsync(plan.Checkout, "origin", plan.Account.Id, false, cancellationToken, selection)
             .ConfigureAwait(false);
         var setup = new ProjectSetupConfiguration(ProjectStarter.VERIFICATION_PATH, ["/README.md", "docs/product/**",],

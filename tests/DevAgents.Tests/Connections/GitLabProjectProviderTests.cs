@@ -56,6 +56,7 @@ internal sealed class GitLabProjectProviderTests
             {
               "id": 77,
               "path_with_namespace": "group/sub1/sub2/repo",
+              "visibility": "private",
               "default_branch": "development",
               "issues_enabled": true,
               "issues_access_level": "enabled",
@@ -66,13 +67,15 @@ internal sealed class GitLabProjectProviderTests
             """).ConfigureAwait(false);
         var repo = await repoTask.ConfigureAwait(false);
         await Assert.That(repoReq.Path).IsEqualTo("/team/api/v4/projects/group%2Fsub1%2Fsub2%2Frepo");
-        await Assert.That(repo).IsEqualTo(new NativeRepository(77, 99, "group/sub1/sub2/repo", "development", true));
+        var expected = new NativeRepository(77, 99, "group/sub1/sub2/repo", "development", true) { IsPrivate = true, };
+        await Assert.That(repo).IsEqualTo(expected);
 
         var disabledTask = provider.GetRepositoryAsync(endpoint, 77, "glpat-secret", CancellationToken.None);
         var getReq = await server.ReplyAsync("""
             {
               "id": 77,
               "path_with_namespace": "group/sub1/sub2/repo",
+              "visibility": "private",
               "default_branch": "development",
               "issues_enabled": true,
               "issues_access_level": "disabled",
