@@ -938,8 +938,8 @@
                                     <TextBlock Classes="muted" FontSize="11" Text="{DynamicResource Loc.Chat.ProjectRepository}" />
                                     <TextBox x:Name="ProjectRepositoryName" Classes="projectField" Text="{Binding ProjectPlanner.RepositoryName, Mode=TwoWay}">
                                         <TextBox.InnerLeftContent>
-                                            <icons:MaterialIcon Kind="PencilOutline" Width="14" Height="14" Margin="0,0,6,0"
-                                                                Foreground="{DynamicResource TextMutedBrush}" />
+                                            <icons:MaterialIcon Classes="projectFieldIcon" Kind="PencilOutline"
+                                                                Foreground="{DynamicResource IconCategoryCodeBrush}" />
                                         </TextBox.InnerLeftContent>
                                     </TextBox>
                                 </StackPanel>
@@ -947,8 +947,8 @@
                                     <TextBlock Classes="muted" FontSize="11" Text="{DynamicResource Loc.Chat.ProjectBranch}" />
                                     <TextBox Classes="projectField" Text="{Binding ProjectPlanner.Branch, Mode=TwoWay}">
                                         <TextBox.InnerLeftContent>
-                                            <icons:MaterialIcon Kind="SourceBranch" Width="14" Height="14" Margin="0,0,6,0"
-                                                                Foreground="{DynamicResource TextMutedBrush}" />
+                                            <icons:MaterialIcon Classes="projectFieldIcon" Kind="SourceBranch"
+                                                                Foreground="{DynamicResource IconCategoryGitBrush}" />
                                         </TextBox.InnerLeftContent>
                                     </TextBox>
                                 </StackPanel>
@@ -956,8 +956,8 @@
                             <TextBox Classes="projectField" Text="{Binding ProjectPlanner.Folder, Mode=TwoWay}"
                                      PlaceholderText="{DynamicResource Loc.Chat.ProjectFolder}" ToolTip.Tip="{DynamicResource Loc.Chat.ProjectFolder}">
                                 <TextBox.InnerLeftContent>
-                                    <icons:MaterialIcon Kind="FolderOutline" Width="14" Height="14" Margin="0,0,6,0"
-                                                        Foreground="{DynamicResource TextMutedBrush}" />
+                                    <icons:MaterialIcon Classes="projectFieldIcon" Kind="FolderOutline"
+                                                        Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
                                 </TextBox.InnerLeftContent>
                             </TextBox>
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
@@ -970,7 +970,8 @@
                                 <Button x:Name="ProjectGitSettings" Grid.Column="1" Classes="breadcrumb" ToolTip.Tip="{DynamicResource Loc.Chat.ProjectGit}"
                                         services:DisabledTooltip.Reason="{Binding RunStatus}">
                                     <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13" />
+                                        <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
+                                                            Foreground="{DynamicResource IconCategoryGitBrush}" />
                                         <TextBlock Text="Git" FontSize="12" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding ProjectPlanner.Visibility}" FontSize="12" />
                                         <icons:MaterialIcon Kind="ChevronDown" Width="13" Height="13" />

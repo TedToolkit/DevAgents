@@ -5,7 +5,10 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -16,6 +19,8 @@ using DevAgents.Application.EngineeringTools;
 using DevAgents.Desktop;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
+
+using Material.Icons.Avalonia;
 
 namespace DevAgents.Tests;
 
@@ -69,6 +74,58 @@ internal sealed class WorkspaceDesktopTests
         await Assert.That(fixedForm.CanChooseNamespace).IsFalse();
         await Assert.That(fixedForm.Namespaces.Single()).IsEqualTo("team/cli");
         await Assert.That(fixedForm.NamespacePath).IsEqualTo("team/cli");
+    }
+
+    [Test]
+    public async Task ProjectComposerIconsAlignWithTextAndFollowThemeCategoriesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var chat = new DesktopChatFixture() { Locations = new([fixture.Root,], []), };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(chat, runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance,
+                chatModes: new ChatModeRegistry());
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.PlanProject).ConfigureAwait(true);
+            var shell = new MainWindow();
+            var bar = shell.FindControl<StackPanel>("ProjectDestinationBar")!;
+            ((StackPanel)bar.Parent!).Children.Remove(bar);
+            var window = new Window() { Content = bar, DataContext = model, Width = 340, Height = 320, };
+            try
+            {
+                window.Show();
+                string[] categories = ["IconCategoryCodeBrush", "IconCategoryGitBrush", "IconCategoryWorkspaceBrush",];
+                foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark, })
+                {
+                    window.RequestedThemeVariant = theme;
+                    Dispatcher.UIThread.RunJobs();
+                    var fields = bar.GetVisualDescendants().OfType<TextBox>().ToArray();
+                    await Assert.That(fields.Length).IsEqualTo(categories.Length);
+                    for (var index = 0; index < fields.Length; index++)
+                    {
+                        var field = fields[index];
+                        var icon = (MaterialIcon)field.InnerLeftContent!;
+                        var center = icon.TranslatePoint(new Point(0, icon.Bounds.Height / 2), field)!.Value;
+                        var text = field.GetVisualDescendants().OfType<Control>().Single(item => item.Name == "PART_TextPresenter");
+                        var start = text.TranslatePoint(new Point(0, 0), field)!.Value;
+                        await Assert.That(center.X).IsGreaterThanOrEqualTo(8);
+                        await Assert.That(Math.Abs(center.Y - (field.Bounds.Height / 2))).IsLessThanOrEqualTo(1);
+                        await Assert.That(start.X - (center.X + icon.Bounds.Width)).IsGreaterThanOrEqualTo(6);
+                        var found = Avalonia.Application.Current!.TryGetResource(categories[index], theme, out var resource);
+                        await Assert.That(found).IsTrue();
+                        await Assert.That(((ISolidColorBrush)icon.Foreground!).Color).IsEqualTo(((ISolidColorBrush)resource!).Color);
+                    }
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     [Test]
