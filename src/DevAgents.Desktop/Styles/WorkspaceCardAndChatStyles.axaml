@@ -180,8 +180,8 @@
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="CornerRadius" Value="11" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Background" Value="#C51B1F29" />
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource ActionDangerBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SurfacePanelBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
@@ -196,6 +196,39 @@
             <Setter Property="MinHeight" Value="0" />
         </Style>
 
+        <Style Selector="Border.annotationCard">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="8" />
+        </Style>
+        <Style Selector="Border.annotationCard.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Border.annotationQuote">
+            <Setter Property="BorderBrush" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+        <Style Selector="TextBox.annotationEditor">
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="MinHeight" Value="62" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+        </Style>
+        <Style Selector="Button.breadcrumb.annotationRemove">
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+            <Setter Property="ToolTip.Tip" Value="{DynamicResource Loc.Issues.RemoveAnnotation}" />
+            <Setter Property="AutomationProperties.Name" Value="{DynamicResource Loc.Issues.RemoveAnnotation}" />
+        </Style>
+        <Style Selector="Button.breadcrumb.annotationRemove icons|MaterialIcon">
+            <Setter Property="Kind" Value="DeleteOutline" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+        </Style>
         <Style Selector="Button.issueMetadata">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         </Style>

@@ -136,8 +136,7 @@ internal sealed partial class WorkspaceViewModel
         var completed = false;
         try
         {
-            var files = images is null ? null : await images.RenderAsync(cts.Token).ConfigureAwait(true);
-            var snapshot = await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token, files).ConfigureAwait(true);
+            var snapshot = await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token, images?.Originals).ConfigureAwait(true);
             _chatStore.AggregateCache[key] = snapshot;
             if (images is not null)
             {

@@ -317,6 +317,11 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (DataContext is WorkspaceViewModel { IsDictating: true, } recording)
+        {
+            recording.StopDictationCommand.Execute(null);
+        }
+
         ChatImageViewer.IsVisible = true;
         UpdateChatFocusMode();
         CloseChatImageButton.Focus();

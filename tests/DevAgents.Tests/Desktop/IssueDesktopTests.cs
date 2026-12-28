@@ -575,6 +575,12 @@ internal sealed class IssueDesktopTests
                 await Assert.That(commentItem.TextOffset).IsEqualTo(0);
                 var commentEditor = annotationPane.GetVisualDescendants().OfType<TextBox>()
                     .Single(item => item.Name == "IssueAnnotationCommentEditor");
+                await Assert.That(commentEditor.Classes.Contains("annotationEditor")).IsTrue();
+                await Assert.That(commentEditor.MinHeight).IsEqualTo(62d);
+                await Assert.That(commentEditor.AcceptsReturn).IsTrue();
+                var removeComment = annotationPane.GetVisualDescendants().OfType<Button>()
+                    .Single(item => item.Name == "RemoveIssueAnnotationButton");
+                await Assert.That(removeComment.Classes.Contains("annotationRemove")).IsTrue();
                 commentEditor.Text = "Clarify the selected requirement.";
                 var secondOffset = highlights.CaptureOffset("existing behavior", null, null);
                 var second = model.Browser.AddIssueAnnotationComment("existing behavior", secondOffset)!;

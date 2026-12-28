@@ -123,7 +123,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (ChatImageViewer.IsVisible && !ChatNoteText.IsKeyboardFocusWithin && !ChatNotesPreview.IsKeyboardFocusWithin
+        if (ChatImageViewer.IsVisible && !DesktopShortcuts.IsTextInput(args.Source)
             && _activeConfirmation is null && PopupCoordinator.Active is null
             && args.KeyModifiers == KeyModifiers.None && args.Key is Key.Left or Key.Right)
         {
@@ -138,7 +138,7 @@ internal sealed partial class MainWindow
             {
                 PopupCoordinator.CloseActive();
             }
-            else if (ChatDrawingLayer.IsVisible || ChatNoteEditor.IsVisible || ChatNotesPreview.IsVisible)
+            else if (ChatDrawingLayer.IsVisible || _selectedChatNote is not null)
             {
                 FinishChatAnnotation(sender, args);
             }

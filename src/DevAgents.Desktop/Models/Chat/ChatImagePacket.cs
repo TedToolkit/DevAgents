@@ -11,43 +11,38 @@ using System.Text;
 using Avalonia;
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Models;
 
 internal sealed class ChatImagePacket
 {
-    private readonly List<ChatImage> _originals = [];
-
-    private readonly List<(ChatImage Image, PixelRect[] Regions)> _maps = [];
-
     private ChatImagePacket(string draft, IReadOnlyList<ChatImageItem> items)
     {
         Draft = draft;
-        var text = new StringBuilder(draft);
-        foreach (var item in items)
+        Originals = items.Select(item => item.Image).ToArray();
+        if (!items.Any(item => item.Annotations.Count > 0))
         {
-            _originals.Add(item.Image);
+            Text = draft;
+            return;
+        }
+
+        var text = new StringBuilder(draft);
+        if (!string.IsNullOrWhiteSpace(draft))
+        {
+            text.AppendLine().AppendLine();
+        }
+
+        text.AppendLine("Image annotations (original pixels from top left, x right, y down, end coordinates excluded)");
+        for (var imageIndex = 0; imageIndex < items.Count; imageIndex++)
+        {
+            var item = items[imageIndex];
             if (item.Annotations.Count == 0)
             {
                 continue;
             }
 
-            if (_maps.Count == 0)
-            {
-                if (!string.IsNullOrWhiteSpace(draft))
-                {
-                    text.AppendLine().AppendLine();
-                }
-
-                text.AppendLine("Image annotations (original pixels from top left, x right, y down, end coordinates excluded)");
-            }
-
-            _maps.Add((item.Image, item.Annotations.Select(note => note.Bounds).ToArray()));
             var size = item.OriginalSize;
-            var map = items.Count + _maps.Count;
-            text.AppendLine(CultureInfo.InvariantCulture,
-                $"Image {_originals.Count} ({size.Width} x {size.Height} px), numbered copy in attachment {map}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"Image {imageIndex + 1} ({size.Width} x {size.Height} px)");
             for (var index = 0; index < item.Annotations.Count; index++)
             {
                 var note = item.Annotations[index];
@@ -58,8 +53,10 @@ internal sealed class ChatImagePacket
             }
         }
 
-        Text = _maps.Count == 0 ? draft : text.ToString().TrimEnd();
+        Text = text.ToString().TrimEnd();
     }
+
+    public IReadOnlyList<ChatImage> Originals { get; }
 
     public string Draft { get; }
 
@@ -77,25 +74,5 @@ internal sealed class ChatImagePacket
         var column = x switch { < 1d / 3 => "left", > 2d / 3 => "right", _ => "center", };
         var row = y switch { < 1d / 3 => "top", > 2d / 3 => "bottom", _ => "middle", };
         return $"{row}-{column}";
-    }
-
-    public async Task<IReadOnlyList<ChatImage>> RenderAsync(CancellationToken cancellationToken)
-    {
-        if (_maps.Count == 0)
-        {
-            return _originals;
-        }
-
-        return await Task.Run(() =>
-        {
-            var result = new List<ChatImage>(_originals);
-            foreach (var (image, regions) in _maps)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                result.Add(ChatImageRenderer.Draw(image, regions));
-            }
-
-            return result;
-        }, cancellationToken).ConfigureAwait(false);
     }
 }

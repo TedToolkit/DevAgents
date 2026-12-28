@@ -16,7 +16,21 @@ internal sealed partial class ChatImageAnnotation(PixelRect bounds) : Observable
     public PixelRect Bounds { get; } = bounds;
 
     [ObservableProperty]
+    public partial int Number { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
+    [ObservableProperty]
     public partial string Text { get; set; } = "";
+
+    public string Dimensions
+    {
+        get
+        {
+            return $"{Bounds.Width} × {Bounds.Height} px";
+        }
+    }
 
     public static PixelRect ToPixels(in Rect selection, in Size view, in PixelSize image)
     {

@@ -146,7 +146,6 @@
     "DrawRegion": "範囲選択",
     "DrawRegionHint": "画像上でドラッグして範囲を選択",
     "RegionPlaceholder": "どこをどう変更しますか？",
-    "AnnotationPreview": "AI プレビュー",
     "RemoveImage": "画像を削除",
     "StartDictation": "音声入力を開始",
     "StopDictation": "音声入力を停止",

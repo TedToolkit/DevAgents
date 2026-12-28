@@ -11,7 +11,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
@@ -20,7 +21,7 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow
 {
-    private static readonly IBrush _regionColor = Brush.Parse("#C32D0A");
+    private ChatImageAnnotation? _selectedChatNote;
 
     private Point _regionStart;
 
@@ -35,7 +36,7 @@ internal sealed partial class MainWindow
     private void LayoutChatRegions()
     {
         var view = ChatImageViewport.Bounds.Size;
-        ChatRegionLayer.Children.Clear();
+        ChatSelectedRegion.IsVisible = false;
         if (_previewedChatImage is not { } item || view.Width <= 0 || view.Height <= 0)
         {
             return;
@@ -45,33 +46,13 @@ internal sealed partial class MainWindow
         var scale = Math.Min(view.Width / size.Width, view.Height / size.Height);
         ChatImageSurface.Width = size.Width * scale;
         ChatImageSurface.Height = size.Height * scale;
-        for (var index = 0; index < item.Annotations.Count; index++)
+        if (_selectedChatNote is not { Bounds: var box, })
         {
-            var note = item.Annotations[index];
-            var box = note.Bounds;
-            var selected = ReferenceEquals(note, ChatNoteText.DataContext);
-            var frame = new Border()
-            {
-                BorderBrush = _regionColor,
-                BorderThickness = new(selected ? 3 : 2),
-                Background = selected ? Brush.Parse("#22F65323") : Brushes.Transparent,
-                Cursor = ChatImageDetail.Cursor,
-            };
-            SetRegionBounds(frame, new(box.X * scale, box.Y * scale, box.Width * scale, box.Height * scale));
-            frame.Tapped += (_, _) => EditChatNote(note);
-            ChatRegionLayer.Children.Add(frame);
-            var number = new Border()
-            {
-                Background = _regionColor,
-                Padding = new(6, 2),
-                CornerRadius = new(4),
-                Child = new TextBlock() { Text = (index + 1).ToString(CultureInfo.InvariantCulture), Foreground = Brushes.White, },
-            };
-            Canvas.SetLeft(number, Math.Max(0, Math.Min(box.X * scale, ChatImageSurface.Width - 32)));
-            Canvas.SetTop(number, box.Y * scale >= 24 ? (box.Y * scale) - 24 : box.Y * scale);
-            number.Tapped += (_, _) => EditChatNote(note);
-            ChatRegionLayer.Children.Add(number);
+            return;
         }
+
+        SetRegionBounds(ChatSelectedRegion, new(box.X * scale, box.Y * scale, box.Width * scale, box.Height * scale));
+        ChatSelectedRegion.IsVisible = true;
     }
 
     private static void SetRegionBounds(Control control, in Rect rect)
@@ -88,8 +69,6 @@ internal sealed partial class MainWindow
         ChatDrawingLayer.IsVisible = true;
         DrawChatRegionButton.IsVisible = false;
         CancelChatRegionButton.IsVisible = true;
-        ChatNotePanel.IsVisible = false;
-        PreviewChatNotesButton.IsVisible = false;
         CancelChatRegionButton.Focus();
     }
 
@@ -144,6 +123,7 @@ internal sealed partial class MainWindow
 
         var note = new ChatImageAnnotation(ChatImageAnnotation.ToPixels(rect, size, item.OriginalSize));
         item.Annotations.Add(note);
+        ResetChatAnnotation();
         EditChatNote(note);
     }
 
@@ -162,33 +142,94 @@ internal sealed partial class MainWindow
 
     private void EditChatNote(ChatImageAnnotation note)
     {
-        ResetChatAnnotation(note);
-        ChatNoteText.Focus();
-        ChatNoteText.CaretIndex = note.Text.Length;
+        SelectChatNote(note);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(_selectedChatNote, note))
+            {
+                return;
+            }
+
+            var editor = ChatNoteChoices.GetVisualDescendants().OfType<TextBox>()
+                .FirstOrDefault(box => ReferenceEquals(box.DataContext, note));
+            editor?.BringIntoView();
+            editor?.Focus();
+        }, DispatcherPriority.Loaded);
     }
 
-    private void RemoveChatNote(object? sender, RoutedEventArgs args)
+    private void SelectChatNote(ChatImageAnnotation? note)
     {
-        if (ChatNoteText.DataContext is ChatImageAnnotation note)
+        if (!ReferenceEquals(_selectedChatNote, note))
         {
-            _previewedChatImage?.Annotations.Remove(note);
+            if (_selectedChatNote is not null)
+            {
+                _selectedChatNote.IsSelected = false;
+            }
+
+            if (DataContext is WorkspaceViewModel { IsDictating: true, } model)
+            {
+                model.StopDictationCommand.Execute(null);
+            }
+
+            _selectedChatNote = note;
+            if (note is not null)
+            {
+                note.IsSelected = true;
+            }
         }
 
-        FinishChatAnnotation(sender, args);
+        LayoutChatRegions();
     }
 
-    private void PreviewChatNotes(object? sender, RoutedEventArgs args)
+    private void ChatNoteFocused(object? sender, RoutedEventArgs args)
     {
-        var show = !ChatNotesPreview.IsVisible;
-        ResetChatAnnotation();
-        if (!show || DataContext is not WorkspaceViewModel model)
+        if (sender is not TextBox { DataContext: ChatImageAnnotation note, })
         {
             return;
         }
 
-        ChatNotesPreview.Text = ChatImagePacket.Create(model.Prompt, model.ChatImages)?.Text;
-        ChatNotesPreview.IsVisible = true;
-        ChatNotesPreview.Focus();
+        SelectChatNote(note);
+    }
+
+    private void LocateChatNote(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatImageAnnotation note, })
+        {
+            return;
+        }
+
+        EditChatNote(note);
+    }
+
+    private void NavigateChatNote(object? sender, RoutedEventArgs args)
+    {
+        if (_previewedChatImage is not { Annotations.Count: > 0, } item)
+        {
+            return;
+        }
+
+        var notes = item.Annotations;
+        var next = ReferenceEquals(sender, NextChatNoteButton);
+        var start = next ? -1 : 0;
+        var index = _selectedChatNote is null ? start : notes.IndexOf(_selectedChatNote);
+        EditChatNote(notes[(index + (next ? 1 : -1) + notes.Count) % notes.Count]);
+    }
+
+    private void RemoveChatNote(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatImageAnnotation note, } || _previewedChatImage is not { } item)
+        {
+            return;
+        }
+
+        item.Annotations.Remove(note);
+        if (ReferenceEquals(note, _selectedChatNote))
+        {
+            SelectChatNote(null);
+            DrawChatRegionButton.Focus();
+        }
+
+        UpdateChatNotePanel();
     }
 
     private void FinishChatAnnotation(object? sender, RoutedEventArgs args)
@@ -199,7 +240,7 @@ internal sealed partial class MainWindow
 
     private void ChatImageTapped(object? sender, TappedEventArgs args)
     {
-        if (ChatNoteEditor.IsVisible || ChatNotesPreview.IsVisible)
+        if (_selectedChatNote is not null)
         {
             FinishChatAnnotation(sender, args);
             return;
@@ -208,38 +249,32 @@ internal sealed partial class MainWindow
         CloseChatImage();
     }
 
-    private void ResetChatAnnotation(ChatImageAnnotation? selected = null)
+    private void ResetChatAnnotation()
     {
-        if (DataContext is WorkspaceViewModel { IsDictating: true, } model)
-        {
-            model.StopDictationCommand.Execute(null);
-        }
-
         ResetRegionDrag();
         ChatDrawingLayer.IsVisible = false;
         DrawChatRegionButton.IsVisible = true;
         CancelChatRegionButton.IsVisible = false;
-        ChatNotesPreview.IsVisible = false;
-        ChatNotesPreview.Text = "";
-        ChatNoteText.DataContext = selected;
-        DictateNoteButton.CommandParameter = selected;
-        ChatNoteEditor.IsVisible = selected is not null;
-        ChatNoteChoices.Children.Clear();
-        ChatNotePanel.IsVisible = _previewedChatImage is { Annotations.Count: > 0, };
-        PreviewChatNotesButton.IsVisible = ChatNotePanel.IsVisible;
-        LayoutChatRegions();
-        if (_previewedChatImage is not { } item)
+        SelectChatNote(null);
+        UpdateChatNotePanel();
+    }
+
+    private void UpdateChatNotePanel()
+    {
+        var notes = _previewedChatImage?.Annotations;
+        ChatNoteChoices.ItemsSource = notes;
+        ChatNotePanel.IsVisible = notes is { Count: > 0, };
+        if (notes is null)
         {
             return;
         }
 
-        for (var index = 0; index < item.Annotations.Count; index++)
+        ChatNoteCount.Text = notes.Count.ToString(CultureInfo.CurrentCulture);
+        PreviousChatNoteButton.IsEnabled = notes.Count > 1;
+        NextChatNoteButton.IsEnabled = notes.Count > 1;
+        for (var i = 0; i < notes.Count; i++)
         {
-            var note = item.Annotations[index];
-            var button = new Button() { Content = $"#{index + 1}", Padding = new(12, 4), };
-            button.Classes.Add(ReferenceEquals(selected, note) ? "primary" : "breadcrumb");
-            button.Click += (_, _) => EditChatNote(note);
-            ChatNoteChoices.Children.Add(button);
+            notes[i].Number = i + 1;
         }
     }
 }

@@ -462,8 +462,8 @@ internal sealed partial class WorkspaceViewModel
             : null;
         try
         {
-            var files = images is null ? null : await images.RenderAsync(cts.Token).ConfigureAwait(true);
-            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token, targetBranch, files)
+            var snapshot = await _chat.SendModeAsync(scope, mode, text, proposal?.Id, proposal?.Revision, cts.Token,
+                targetBranch, images?.Originals)
                 .ConfigureAwait(true);
             _chatStore.ProjectCache[key] = snapshot;
             if (images is not null)

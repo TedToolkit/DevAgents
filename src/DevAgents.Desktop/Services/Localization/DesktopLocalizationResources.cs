@@ -319,7 +319,6 @@ internal static class DesktopLocalizationResources
             ["Loc.Chat.DrawRegion"] = Localization.Chat.DrawRegion,
             ["Loc.Chat.DrawRegionHint"] = Localization.Chat.DrawRegionHint,
             ["Loc.Chat.RegionPlaceholder"] = Localization.Chat.RegionPlaceholder,
-            ["Loc.Chat.AnnotationPreview"] = Localization.Chat.AnnotationPreview,
             ["Loc.Chat.RemoveImage"] = Localization.Chat.RemoveImage,
             ["Loc.Chat.StartDictation"] = Localization.Chat.StartDictation,
             ["Loc.Chat.StopDictation"] = Localization.Chat.StopDictation,
