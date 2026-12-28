@@ -395,7 +395,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         RefreshChatModesForCurrentScope();
-        if (SelectedChatMode?.Id != modeId || !SelectedChatMode.AutoRunOnSelect)
+        if (HasChatImage || IsDictating || SelectedChatMode?.Id != modeId || !SelectedChatMode.AutoRunOnSelect)
         {
             return;
         }
@@ -446,6 +446,8 @@ internal sealed partial class WorkspaceViewModel
             _chatStore.Stopped.Remove(key);
         }
 
+        CancelDictation();
+        RemoveChatImage();
         SelectedAuditBranch = null;
         AvailableAuditBranches = [];
         Prompt = "";

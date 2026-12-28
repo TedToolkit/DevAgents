@@ -914,8 +914,9 @@
                             </Grid>
                         </StackPanel>
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
-                        <Border Classes="composer">
-                        <StackPanel Spacing="5">
+                        <Border x:Name="InlineChatHost">
+                        <Border x:Name="ChatComposer" Classes="composer">
+                        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
                         <Grid x:Name="AuditBranchSelectorBar"
                               IsVisible="{Binding ShowAuditBranchSelector}"
                               ColumnDefinitions="Auto,*"
@@ -938,13 +939,48 @@
                                       Padding="8,3"
                                       MinHeight="26" />
                         </Grid>
-                        <TextBox x:Name="ChatPromptBox" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasChatImage}">
+                            <Image Width="90" Height="64" Stretch="Uniform" Source="{Binding ChatImagePreview}" />
+                            <Button x:Name="RemoveChatImageButton" Classes="breadcrumb" Command="{Binding RemoveChatImageCommand}" IsEnabled="{Binding !IsSendingChat}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.RemoveImage}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.RemoveImage}">
+                                <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
+                            </Button>
+                        </StackPanel>
+                        <TextBox Grid.Row="2" x:Name="ChatPromptBox" MaxHeight="200" ScrollViewer.VerticalScrollBarVisibility="Auto" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
                                  IsEnabled="{Binding !HasPendingChatInteraction}"
                                  TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
                                  PlaceholderText="{Binding ActiveChatPromptPlaceholder}"
                                  KeyDown="ChatPromptBoxKeyDown" />
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="5">
                         <WrapPanel ItemSpacing="4" LineSpacing="4" VerticalAlignment="Center">
+                            <Button x:Name="ExpandChatInputButton" Classes="breadcrumb" Click="ToggleChatEditor"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.ExpandInput}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.ExpandInput}">
+                                <icons:MaterialIcon Kind="Fullscreen" Width="17" Height="17" />
+                            </Button>
+                            <Button x:Name="CollapseChatInputButton" Classes="breadcrumb" Click="ToggleChatEditor" IsVisible="False"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.CollapseInput}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.CollapseInput}">
+                                <icons:MaterialIcon Kind="FullscreenExit" Width="17" Height="17" />
+                            </Button>
+                            <Button x:Name="AttachChatImageButton" Classes="breadcrumb" Click="PickChatImage" IsEnabled="{Binding CanTypeChatInput}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.AttachImage}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.AttachImage}">
+                                <icons:MaterialIcon Kind="ImagePlus" Width="17" Height="17" />
+                            </Button>
+                            <Button x:Name="DictateChatButton" Classes="breadcrumb" Command="{Binding StartDictationCommand}" IsVisible="{Binding !IsDictating}" IsEnabled="{Binding CanTypeChatInput}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.StartDictation}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.StartDictation}">
+                                <icons:MaterialIcon Kind="Microphone" Width="17" Height="17" />
+                            </Button>
+                            <Button x:Name="StopDictationButton" Classes="breadcrumb" Command="{Binding StopDictationCommand}" IsVisible="{Binding IsDictating}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.StopDictation}"
+                                    AutomationProperties.Name="{DynamicResource Loc.Chat.StopDictation}">
+                                <icons:MaterialIcon Kind="StopCircleOutline" Width="17" Height="17" />
+                            </Button>
+                            <TextBlock Text="{DynamicResource Loc.Chat.Listening}" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource AccentTextBrush}" IsVisible="{Binding IsDictating}" />
                             <Button x:Name="RetryPreparationButton" Classes="breadcrumb" Command="{Binding Browser.RetryPreparationCommand}"
                                     Content="{DynamicResource Loc.Tasks.Retry}"
                                     IsVisible="{Binding ShowRetryPreparationAction}" />
@@ -967,7 +1003,8 @@
                             </Button>
                         </Panel>
                         </Grid>
-                        </StackPanel>
+                        </Grid>
+                        </Border>
                         </Border>
                     </StackPanel>
                 </Grid>
@@ -980,6 +1017,14 @@
                     </SplitView>
                 </SplitView.Content>
             </SplitView>
+            <Border x:Name="FullChatEditor" Background="{DynamicResource SurfacePanelBrush}" IsVisible="False"
+                    Padding="24" KeyDown="FullChatEditorKeyDown">
+                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+                    <TextBlock Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold" />
+                    <TextBlock Grid.Row="1" Text="{Binding ChatDiagnostic}" TextWrapping="Wrap" IsVisible="{Binding HasChatDiagnostic}" />
+                    <Border Grid.Row="2" x:Name="FullChatHost" />
+                </Grid>
+            </Border>
         </Grid>
         <Border Grid.Row="1" Background="{DynamicResource SurfaceFooterBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                 BorderThickness="0,1,0,0" Padding="10,2">

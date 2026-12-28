@@ -92,6 +92,14 @@ dotnet run --project src/DevAgents -- --create-issue GitHub https://api.github.c
 
 Repository integrations use [Octokit](https://github.com/octokit/octokit.net) for GitHub and [NGitLab](https://github.com/ubisoft/NGitLab) for GitLab.
 
+### Chat input
+
+Use **Expand editor** to write across the workspace. Press Escape or **Return to chat** to return to the side pane with the same draft. Both layouts use the same Send action.
+
+On Windows, enable microphone access and install speech recognition for your language. Select **Start dictation**, speak, then select **Stop dictation**. Windows recognizes speech locally. Edit the transcript before sending. Switching conversations cancels dictation.
+
+In **Ask**, attach one PNG, JPEG or WebP image up to 10 MB. Check the thumbnail and remove or replace the image as needed. Sending shares the image and text with the selected Codex model. If the runtime cannot confirm image support, select a vision-capable model or remove the image before retrying. DevAgents keeps the attachment in memory for the draft and excludes its bytes from the repository conversation history.
+
 ### Chat decisions and Issue publication
 
 Select a registered Project, managed Issue or prepared Task to open its conversation. The compact Chat header displays the active scope title, such as Project Chat or Issue 7 Chat, and provides a neutral gray clear icon to start a fresh conversation in that scope. Earlier messages and resolved proposals are archived from the conversation and excluded from future AI history, with pending decisions and durable audit evidence retained. Use the Issue Definition analysis action or Issue Chat to request structured requirements and revisions. Ask the agent to prepare an Issue, request changes to an existing proposal, or provide clarification for a blocked preparation. Task definition changes and native Issue publication require an explicit approval on the current decision card. The card contains the exact proposal and its destination. Revisions invalidate the earlier decision and retain its history. Messages, run references and decision history persist in the owning repository's `.devagents/conversations/state.json` and remain available across overlapping Workspace views. Interactive agent turns have one application-wide slot, while deterministic decisions and preparation remain independent of that capacity.

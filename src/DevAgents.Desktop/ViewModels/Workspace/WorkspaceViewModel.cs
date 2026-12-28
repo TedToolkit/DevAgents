@@ -86,9 +86,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         IAgentActivityService? activity = null,
         IChatModeRegistry? chatModes = null,
         IDiagnosticsService? diagnostics = null,
-        ILogger<WorkspaceViewModel>? logger = null)
+        ILogger<WorkspaceViewModel>? logger = null,
+        IChatDictationService? dictation = null)
     {
         _chat = chat;
+        _dictation = dictation;
         _runtime = runtime;
         _workspace = workspace;
         _appearance = appearance;
@@ -417,6 +419,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     partial void OnShowChatChanged(bool value)
     {
+        if (!value)
+        {
+            CancelDictation();
+        }
+
         ConstrainPaneWidths();
         if (value)
         {
@@ -675,6 +682,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public async Task StopAsync()
     {
         _stopping = true;
+        CancelDictation();
         _chatGeneration++;
         PropertyChanged -= OnWorkspaceActivityDependencyChanged;
         ActivityFeed.PropertyChanged -= OnActivityFeedPropertyChanged;
@@ -722,6 +730,13 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        CancelDictation();
+        foreach (var attachment in _chatImages.Values)
+        {
+            attachment.Preview.Dispose();
+        }
+
+        _chatImages.Clear();
         _backgroundScope.Dispose();
         Browser.Dispose();
     }

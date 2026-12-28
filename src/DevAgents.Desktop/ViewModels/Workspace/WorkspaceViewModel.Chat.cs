@@ -245,7 +245,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return CanTypeChatInput
+            return CanTypeChatInput && !IsDictating
                 && (!string.IsNullOrWhiteSpace(Prompt)
                     || (IsChatSessionActive && SelectedChatMode?.IsZeroTyping == true && !IsRevisingProposal));
         }
@@ -540,6 +540,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        CancelDictation();
         var previousKey = CurrentConversationKey;
         if (previousKey.IsValid)
         {
@@ -557,6 +558,7 @@ internal sealed partial class WorkspaceViewModel
         ChatScope = context;
         DiscussionScope = discussion;
         var nextKey = CurrentConversationKey;
+        RefreshChatImage();
         Prompt = nextKey.IsValid && _chatStore.Drafts.TryGetValue(nextKey, out var draft) ? draft : "";
         ShowJumpToLatestChat = false;
         ChatDiagnostic = "";

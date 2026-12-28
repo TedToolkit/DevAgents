@@ -92,7 +92,7 @@ internal sealed partial class WorkspaceViewModel
     }
 
     private async Task SendAggregateChatAsync(AggregateChatScope scope, CancellationToken cancellationToken,
-        ChatModeId? modeOverride = null, string? textOverride = null)
+        ChatModeId? modeOverride = null, string? textOverride = null, ChatImage? image = null)
     {
         var key = ChatConversationKey.FromAggregate(scope);
         if (_chatStore.InFlight.ContainsKey(key))
@@ -135,8 +135,13 @@ internal sealed partial class WorkspaceViewModel
         var completed = false;
         try
         {
-            var snapshot = await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token).ConfigureAwait(true);
+            var snapshot = await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token, image).ConfigureAwait(true);
             _chatStore.AggregateCache[key] = snapshot;
+            if (image is not null)
+            {
+                ClearChatImage(key);
+            }
+
             completed = true;
             if (CurrentConversationKey == key)
             {

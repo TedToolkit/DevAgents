@@ -151,6 +151,11 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
+        if (!IsShownAndUnminimized && DataContext is WorkspaceViewModel { IsDictating: true, } model)
+        {
+            model.StopDictationCommand.Execute(null);
+        }
+
         VisibilityStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
