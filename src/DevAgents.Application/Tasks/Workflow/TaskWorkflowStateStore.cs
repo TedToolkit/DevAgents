@@ -6,14 +6,15 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Agents.Planning;
+using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.Workspaces;
 
 namespace DevAgents.Application.Tasks;
 
 internal sealed class TaskWorkflowStateStore(
     ITaskRepository store,
     TimeProvider time,
+    IAgentExecutionGateway agents,
     Action<Guid, RepositoryIdentity, int, string?, string?> raiseStateChanged)
 {
     public async Task<TaskWorkflowRevision> EnsureActiveWorkflowRevisionAsync(
@@ -125,7 +126,7 @@ internal sealed class TaskWorkflowStateStore(
         AgentRoleAssignment? roleAssignment,
         CancellationToken cancellationToken)
     {
-        var (runtime, modelId, effort) = WorkspaceService.PreviewExecutor(roleAssignment);
+        var (runtime, modelId, effort) = agents.PreviewExecutor(roleAssignment);
         return AppendAttemptAsync(
             projectStateId, project, checkout, taskId, workflowRevision, stage.Id,
             new TaskWorkflowAttempt(

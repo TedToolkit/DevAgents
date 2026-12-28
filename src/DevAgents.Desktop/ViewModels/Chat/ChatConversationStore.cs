@@ -18,6 +18,8 @@ internal sealed class ChatConversationStore
 
     public Dictionary<ChatConversationKey, ChatModeId> ActiveSessions { get; } = [];
 
+    public Dictionary<ChatConversationKey, ProjectPlannerViewModel> ProjectPlanners { get; } = [];
+
     public Dictionary<ChatConversationKey, string> AuditBranches { get; } = [];
 
     public Dictionary<ChatConversationKey, ChatSnapshot> ProjectCache { get; } = [];
@@ -63,6 +65,14 @@ internal sealed class ChatConversationStore
         }
 
         ExpandedActionEventIds.Remove(messageId);
+    }
+
+    public void RemoveSession(in ChatConversationKey key)
+    {
+        ActiveSessions.Remove(key);
+        AuditBranches.Remove(key);
+        ProjectPlanners.Remove(key);
+        Stopped.Remove(key);
     }
 
     public void ClearCaches()

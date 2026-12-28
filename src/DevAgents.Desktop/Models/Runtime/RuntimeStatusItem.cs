@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Models;
 
@@ -19,8 +20,18 @@ internal sealed record RuntimeStatusItem(
     Guid? ProfileId = null,
     bool IsLoading = false,
     UsageIndicatorState State = UsageIndicatorState.Normal,
-    string? Tooltip = null)
+    string? Tooltip = null,
+    bool IsPreferred = false,
+    RuntimeQuotaPool Pool = RuntimeQuotaPool.Default)
 {
+    public RuntimeKind IconRuntime
+    {
+        get
+        {
+            return RuntimeUsagePresenter.PoolIcon(Runtime, Pool);
+        }
+    }
+
     public double LogoOpacity
     {
         get

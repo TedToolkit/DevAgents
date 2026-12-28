@@ -376,7 +376,7 @@ internal sealed partial class WorkspaceViewModel
 
     private Task SendActiveModeChatAsync(string? text, in CancellationToken cancellationToken)
     {
-        if (!CanUseChat || IsChatBusy)
+        if (!CanUseChat || IsChatBusy || (ShowProjectPlanner && ProjectPlanner?.Destination is null))
         {
             return Task.CompletedTask;
         }

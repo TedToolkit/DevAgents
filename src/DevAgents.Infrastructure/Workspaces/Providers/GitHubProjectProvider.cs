@@ -131,6 +131,15 @@ public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePubl
         }
     }
 
+    public Task<IReadOnlyList<string>> ListProjectGroupsAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync<IReadOnlyList<string>>(apiBaseUri, token, "list organizations", async client =>
+        {
+            var organizations = await client.Organization.GetAllForCurrent().ConfigureAwait(false);
+            return organizations.Select(item => item.Login).ToArray();
+        }, cancellationToken);
+    }
+
     public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
     {
         return ReadAsync(apiBaseUri, token, "read the signed-in account", async client =>
@@ -150,6 +159,41 @@ public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePubl
         ArgumentNullException.ThrowIfNull(account);
         return apiBaseUri == (_endpoint ?? ProviderEndpoints.GitHubApiBaseUri)
             ? ProjectAvatarReader.ReadGitHubAccountAsync(account.AvatarUrl, cancellationToken) : Task.FromResult<byte[]?>(null);
+    }
+
+    public Task EnsureDefaultBranchAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync(apiBaseUri, token, "set the default branch", async client =>
+        {
+            var current = await client.Repository.Get(id).ConfigureAwait(false);
+            if (current.DefaultBranch == branch)
+            {
+                return current.Id;
+            }
+
+            var update = new RepositoryUpdate() { DefaultBranch = branch, };
+            var updated = await client.Repository.Edit(id, update).ConfigureAwait(false);
+            return updated.DefaultBranch == branch ? updated.Id : throw new InvalidOperationException("Check the GitHub default branch.");
+        }, cancellationToken);
+    }
+
+    public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var request = new NewRepository(plan.Name)
+        {
+            Private = plan.IsPrivate,
+            AutoInit = false,
+            Description = plan.CreationMarker,
+        };
+        return ReadAsync(apiBaseUri, token, "create a repository", async client =>
+        {
+            var created = string.Equals(plan.NamespacePath, plan.Account.LastKnownLogin, StringComparison.OrdinalIgnoreCase)
+                ? await client.Repository.Create(request).ConfigureAwait(false)
+                : await client.Repository.Create(plan.NamespacePath, request).ConfigureAwait(false);
+            return Map(created);
+        }, cancellationToken, plan.FullName);
     }
 
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
@@ -359,7 +403,8 @@ public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePubl
     private static NativeRepository Map(Repository repository)
     {
         return new(repository.Id, repository.Owner.Id, repository.FullName, repository.DefaultBranch, repository.HasIssues,
-            repository.Description, Uri.TryCreate(repository.Owner.AvatarUrl, UriKind.Absolute, out var avatar) ? avatar : null);
+            repository.Description, Uri.TryCreate(repository.Owner.AvatarUrl, UriKind.Absolute, out var avatar) ? avatar : null)
+        { IsPrivate = repository.Private, };
     }
 
     private static NativeAccount Map(User user)

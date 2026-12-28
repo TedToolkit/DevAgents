@@ -61,7 +61,7 @@ public sealed partial class RuntimeService
                     true, schema, credentialVariable, activeProfile.ProfileDirectory, Profile: activeProfile), 0);
             }
 
-            if (state.Snapshot.Usage.OrdinaryUsageAllowed is false
+            if (RuntimeDispatchPolicy.AllowsModel(state.Snapshot, state.Preference) is false
                 && state.PreferenceError is null
                 && await TryFindHealthyFallbackAsync(
                     state, directory, credentialVariable, targetProfile.Id, cancellationToken).ConfigureAwait(false) is { } fallback)
@@ -81,102 +81,78 @@ public sealed partial class RuntimeService
             throw new InvalidOperationException(currentState.PreferenceError);
         }
 
-        var candidates = roleAssignment.ResolveCandidates();
-        RuntimeAccountProfile firstProfile;
-        lock (_stateLock)
+        var priority = currentState.Preference.Priority ?? new();
+        var ranked = RankCandidates(roleAssignment, currentState, priority, excludedCandidateIndices);
+        var compareUsage = priority.Temporary is not null;
+        if (compareUsage)
         {
-            firstProfile = ResolveCandidateProfile(candidates[0], currentState);
-        }
-
-        var primaryRuntime = candidates[0].Runtime ?? firstProfile.Runtime;
-        var resolved = new List<(int Index, RuntimeAccountProfile Profile,
-            RuntimeSnapshot Snapshot, RuntimePreference Preference)>(candidates.Count);
-        var diagnostics = new List<string>(candidates.Count);
-
-        // Pass 1: lazily probe each candidate only if reached and stale, preferring included usage before paid credits.
-        for (var i = 0; i < candidates.Count; i++)
-        {
-            if (excludedCandidateIndices?.Contains(i) == true)
-            {
-                continue;
-            }
-
-            var candidate = candidates[i];
-            RuntimeAccountProfile targetProfile;
-            bool isFresh;
+            // Only reset-aware choices need a fresh comparison across profiles.
+            var checks = ranked.Select(item => item.Profile).DistinctBy(item => item.Id)
+                .Where(profile => !IsProfileDispatchFreshThreadSafe(profile.Id))
+                .Select(profile => EnsureProfileFreshAsync(profile, directory, credentialVariable, cancellationToken));
+            await Task.WhenAll(checks).ConfigureAwait(false);
             lock (_stateLock)
             {
-                targetProfile = ResolveCandidateProfile(candidate, currentState);
-                isFresh = IsProfileDispatchFreshLocked(targetProfile.Id);
+                currentState = CreateState(_state.Preference, _state.PreferenceError);
             }
 
-            if (!isFresh)
-            {
-                currentState = await EnsureProfileFreshAsync(targetProfile, directory, credentialVariable, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            var snapshot = currentState.AllRuntimes.FirstOrDefault(item => item.ProfileId == targetProfile.Id)
-                ?? currentState.Snapshot;
-            var rawPreference = currentState.Preference with
-            {
-                Runtime = candidate.Runtime ?? targetProfile.Runtime,
-                ModelId = candidate.ModelId,
-                ReasoningEffort = candidate.ReasoningEffort,
-                SelectedProfileId = targetProfile.Id,
-            };
-            var effectivePreference = RuntimeDispatchPolicy.NormalizePreference(snapshot, rawPreference);
-            var includedOnly = effectivePreference with { AllowCreditsOverage = false, };
-            var diagnostic = RuntimeDispatchPolicy.Evaluate(
-                snapshot, includedOnly, true, currentState.PreferenceError, targetProfile);
-            if (diagnostic is null && snapshot.AccountKey is not null)
-            {
-                if (i > 0)
-                {
-                    LogRoleFallback(
-                        roleAssignment.Role,
-                        primaryRuntime,
-                        includedOnly.Runtime,
-                        includedOnly.ModelId ?? "Default");
-                }
-
-                return (new AgentRunRequest(directory, prompt, includedOnly, snapshot.AccountKey,
-                    true, schema, credentialVariable, targetProfile.ProfileDirectory, Profile: targetProfile), i);
-            }
-
-            diagnostics.Add(diagnostic ?? "Runtime execution is unavailable.");
-            resolved.Add((i, targetProfile, snapshot, effectivePreference));
+            ranked = RankCandidates(roleAssignment, currentState, priority, excludedCandidateIndices);
         }
 
-        // Pass 2: allow credits overage per candidate profile when enabled.
-        foreach (var entry in resolved)
+        var resolved = new List<RoleCandidate>(ranked.Length);
+        var diagnostics = new List<string>(ranked.Length);
+        foreach (var entry in ranked)
         {
-            var allowOverage = entry.Profile.AllowCreditsOverage ?? currentState.Preference.AllowCreditsOverage;
-            if (!allowOverage)
+            var candidate = entry;
+            if (!compareUsage && !IsProfileDispatchFreshThreadSafe(entry.Profile.Id))
             {
-                continue;
-            }
-
-            var candidatePreference = entry.Preference with { AllowCreditsOverage = true, };
-            var diagnostic = RuntimeDispatchPolicy.Evaluate(
-                entry.Snapshot, candidatePreference, true, currentState.PreferenceError, entry.Profile);
-            if (diagnostic is null && entry.Snapshot.AccountKey is not null)
-            {
-                if (entry.Index > 0)
+                currentState = await EnsureProfileFreshAsync(entry.Profile, directory, credentialVariable, cancellationToken)
+                    .ConfigureAwait(false);
+                var refreshed = currentState.AllRuntimes.FirstOrDefault(item => item.ProfileId == entry.Profile.Id);
+                if (refreshed is null)
                 {
-                    LogRoleFallback(
-                        roleAssignment.Role,
-                        primaryRuntime,
-                        candidatePreference.Runtime,
-                        candidatePreference.ModelId ?? "Default");
+                    continue;
                 }
 
-                return (new AgentRunRequest(directory, prompt, candidatePreference, entry.Snapshot.AccountKey,
-                    true, schema, credentialVariable, entry.Profile.ProfileDirectory, Profile: entry.Profile), entry.Index);
+                candidate = entry with
+                {
+                    Snapshot = refreshed,
+                    Preference = RuntimeDispatchPolicy.NormalizePreference(refreshed, entry.Preference),
+                };
+            }
+
+            var diagnostic = candidate.Check(currentState.PreferenceError, false);
+            if (diagnostic is null)
+            {
+                return Prepare(candidate, false);
+            }
+
+            diagnostics.Add(diagnostic);
+            resolved.Add(candidate);
+        }
+
+        // A quota preference never promotes a paid attempt or changes the saved overage order.
+        foreach (var entry in resolved.OrderBy(item => item.Index))
+        {
+            if (entry.AllowsCredits && entry.Check(currentState.PreferenceError, true) is null)
+            {
+                return Prepare(entry, true);
             }
         }
 
-        var firstPreference = resolved.FirstOrDefault().Preference ?? currentState.Preference;
+        (AgentRunRequest, int) Prepare(RoleCandidate candidate, bool credits)
+        {
+            var preference = candidate.Preference with { AllowCreditsOverage = credits, };
+            if (candidate.Index != ranked[0].Index)
+            {
+                LogRoleFallback(roleAssignment.Role, ranked[0].Profile.Runtime, preference.Runtime, preference.ModelId ?? "Default");
+            }
+
+            return (new AgentRunRequest(directory, prompt, preference, candidate.Snapshot.AccountKey!,
+                true, schema, credentialVariable, candidate.Profile.ProfileDirectory, Profile: candidate.Profile), candidate.Index);
+        }
+
+        var firstPreference = resolved.FirstOrDefault()?.Preference ?? currentState.Preference;
         var combinedDiagnostic = diagnostics.Count switch
         {
             0 => "Runtime execution is unavailable.",
@@ -210,15 +186,11 @@ public sealed partial class RuntimeService
             true, schema, credentialVariable, fallback.Profile.ProfileDirectory, Profile: fallback.Profile);
     }
 
-    private RuntimeAccountProfile ResolveCandidateProfile(AgentModelSelection assignment, RuntimeSettingsState state)
+    private RuntimeAccountProfile? ResolveCandidateProfile(AgentModelSelection assignment, RuntimeSettingsState state)
     {
         if (assignment.ProfileId is { } profileId)
         {
-            var matched = _profiles.FirstOrDefault(item => item.Id == profileId);
-            if (matched is not null)
-            {
-                return matched;
-            }
+            return _profiles.FirstOrDefault(item => item.Id == profileId);
         }
 
         if (assignment.Runtime is { } runtime)
@@ -234,11 +206,7 @@ public sealed partial class RuntimeService
                 }
             }
 
-            var first = _profiles.FirstOrDefault(item => item.Runtime == runtime);
-            if (first is not null)
-            {
-                return first;
-            }
+            return _profiles.FirstOrDefault(item => item.Runtime == runtime);
         }
 
         return ResolveActiveProfile(state.Preference);
@@ -255,7 +223,7 @@ public sealed partial class RuntimeService
         LogObservation("Refresh", previous, merged);
     }
 
-    internal Task RecordUsageLimitAsync(RuntimeKind runtime, string accountKey, Guid? profileId = null)
+    internal Task RecordUsageLimitAsync(RuntimeKind runtime, string accountKey, Guid? profileId = null, string? modelId = null)
     {
         RuntimeSettingsState published;
         lock (_stateLock)
@@ -269,6 +237,18 @@ public sealed partial class RuntimeService
                 if ((matchedById || matchedByAccount) && _snapshots.TryGetValue(profile.Id, out var snapshot))
                 {
                     var effectiveKey = snapshot.AccountKey ?? accountKey;
+                    var model = modelId ?? snapshot.Models.FirstOrDefault(item => item.IsDefault)?.Id;
+                    var pool = RuntimeUsage.PoolForModel(snapshot.Runtime, model);
+                    if (pool != RuntimeQuotaPool.Default && model is not null && snapshot.Usage.HasSeparateGeminiPools())
+                    {
+                        _limitedPools[(profile.Id, effectiveKey, pool)] = _time.GetUtcNow();
+                        _snapshots[profile.Id] = snapshot with
+                        {
+                            Usage = snapshot.Usage with { LimitedPools = snapshot.Usage.LimitedPools.Append(pool).Distinct().ToArray(), },
+                        };
+                        continue;
+                    }
+
                     _exhaustedAccounts.Add((profile.Id, effectiveKey));
                     _snapshots[profile.Id] = snapshot with { Usage = snapshot.Usage with { OrdinaryUsageAllowed = false, }, };
                 }
@@ -288,12 +268,31 @@ public sealed partial class RuntimeService
             return snapshot;
         }
 
-        var key = (profileId, account);
+        var key = (ProfileId: profileId, AccountKey: account);
+        if (_limitedPools.Count > 0)
+        {
+            foreach (var limit in _limitedPools.Keys.Where(item => (item.ProfileId, item.AccountKey) == key).ToArray())
+            {
+                // An inspection already in flight when the run failed cannot confirm recovery.
+                var usage = snapshot.Usage;
+                if (usage is { State: ObservationState.Current, ObservedAt: { } updated, } && updated > _limitedPools[limit]
+                    && updated <= _time.GetUtcNow() && _time.GetUtcNow() - updated < StaleAfter
+                    && usage.OrdinaryUsageAllowed is true && usage.HasAvailableWindows(limit.Pool))
+                {
+                    _limitedPools.Remove(limit);
+                    continue;
+                }
+
+                snapshot = snapshot with { Usage = usage with { LimitedPools = [.. usage.LimitedPools, limit.Pool,], }, };
+            }
+        }
+
         if (snapshot.Usage.OrdinaryUsageAllowed is false)
         {
             _exhaustedAccounts.Add(key);
         }
-        else if (snapshot.Usage.OrdinaryUsageAllowed is true && snapshot.Usage.BillingObservedAt is { } observed
+        else if (snapshot.Usage is { State: ObservationState.Current, OrdinaryUsageAllowed: true, ObservedAt: { } observed, }
+            && snapshot.Usage.BillingObservedAt is { } billing && _time.GetUtcNow() - billing < StaleAfter
             && _time.GetUtcNow() - observed < StaleAfter)
         {
             _exhaustedAccounts.Remove(key);

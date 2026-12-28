@@ -246,6 +246,59 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         return Task.FromResult(RefreshedCredential);
     }
 
+    public int CreatedRepositories { get; private set; }
+
+    public int ProjectUploads { get; private set; }
+
+    public bool InterruptUpload { get; set; }
+
+    public bool InterruptAfterCommit { get; set; }
+
+    public bool InterruptBranchSetup { get; set; }
+
+    /// <inheritdoc/>
+    public Task EnsureDefaultBranchAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
+    {
+        if (InterruptBranchSetup)
+        {
+            throw new IOException("Simulated interruption after publication.");
+        }
+
+        Repository = Repository with { DefaultBranch = branch, };
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc/>
+    public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
+        CancellationToken cancellationToken)
+    {
+        CreatedRepositories++;
+        RemoteFullName = plan.FullName;
+        Repository = Repository with { FullName = plan.FullName, };
+        return Task.FromResult(Repository);
+    }
+
+    /// <inheritdoc/>
+    public async Task InitializeProjectAsync(ProjectLaunchPlan plan, Uri remote, string token, Func<string, Task> saveRevision,
+        CancellationToken cancellationToken)
+    {
+        ProjectUploads++;
+        if (InterruptUpload)
+        {
+            throw new IOException("Simulated push interruption.");
+        }
+
+        Directory.CreateDirectory(plan.Checkout);
+        EnsureCheckoutMarker(plan.Checkout);
+        await saveRevision("approved-revision").ConfigureAwait(false);
+        if (!InterruptAfterCommit)
+        {
+            return;
+        }
+
+        throw new IOException("Simulated lost publication acknowledgement.");
+    }
+
     public async Task<RepositoryIdentity> RegisterAsync()
     {
         await Service.OpenAsync(Root, CancellationToken.None).ConfigureAwait(false);
