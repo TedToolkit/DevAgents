@@ -62,6 +62,7 @@ internal sealed partial class MainWindow
         FullChatEditor.IsEnabled = !ChatImageViewer.IsVisible;
         NavigationSplitView.IsVisible = showWorkspace;
         NavigationSplitView.IsEnabled = showWorkspace;
+        ChatImageTitleBar.IsVisible = ChatImageViewer.IsVisible;
         TitleBarNavigation.IsVisible = showWorkspace;
         TitleBarActions.IsVisible = showWorkspace;
         WorkspaceFooter.IsVisible = showWorkspace;

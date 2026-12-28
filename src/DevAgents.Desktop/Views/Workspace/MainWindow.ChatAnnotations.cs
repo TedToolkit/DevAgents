@@ -73,14 +73,28 @@ internal sealed partial class MainWindow
         var width = AnnotationBadge.Width(number);
         var maxX = Math.Max(0, ChatImageSurface.Width - width);
         var maxY = Math.Max(0, ChatImageSurface.Height - HEIGHT);
-        var left = Math.Min(rect.Left, maxX);
-        var top = Math.Clamp(rect.Top >= HEIGHT ? rect.Top - HEIGHT : rect.Top, 0, maxY);
+        var left = Math.Clamp(rect.Right - width, 0, maxX);
+        var top = Math.Clamp(rect.Top >= HEIGHT + 5 ? rect.Top - HEIGHT - 5 : rect.Top + 5, 0, maxY);
         var placement = new Rect(left, top, width, HEIGHT);
+        foreach (var occupied in badges.OrderByDescending(badge => badge.Left))
+        {
+            if (placement.Intersects(occupied))
+            {
+                placement = placement.WithX(occupied.Left - width - 2);
+            }
+        }
+
+        if (placement.Left >= 0)
+        {
+            return placement;
+        }
+
+        placement = placement.WithX(left);
         foreach (var occupied in badges.OrderBy(badge => badge.Left))
         {
-            if (placement.Intersects(occupied) && occupied.Right + 2 <= Math.Min(rect.Right, maxX))
+            if (placement.Intersects(occupied))
             {
-                placement = new(occupied.Right + 2, top, width, HEIGHT);
+                placement = placement.WithX(Math.Min(occupied.Right + 2, maxX));
             }
         }
 

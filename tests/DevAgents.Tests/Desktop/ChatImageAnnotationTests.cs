@@ -95,6 +95,11 @@ internal sealed class ChatImageAnnotationTests
                 Press(window, PhysicalKey.Escape);
                 Click(preview);
                 var viewer = window.FindControl<Grid>("ChatImageViewer")!;
+                var tools = window.FindControl<StackPanel>("ChatImageTitleBar")!;
+                await Assert.That(tools.IsEffectivelyVisible).IsTrue();
+                await Assert.That(window.FindControl<StackPanel>("TitleBarNavigation")!.IsVisible).IsFalse();
+                await Assert.That(tools.TranslatePoint(default, viewer)!.Value.Y < 0).IsTrue();
+                await Assert.That(window.FindControl<Canvas>("ChatImageViewport")!.Bounds.Top).IsLessThan(16d);
                 await VerifyZoomAndPanAsync(window, model.ChatImages[1]).ConfigureAwait(true);
                 Click(window.FindControl<Button>("DrawChatRegionButton")!);
                 Press(window, PhysicalKey.Escape);
@@ -105,6 +110,10 @@ internal sealed class ChatImageAnnotationTests
                 var layer = window.FindControl<Canvas>("ChatRegionLayer")!;
                 await Assert.That(layer).IsNotNull();
                 await Assert.That(Frames(layer).Single().Classes.Contains("selected")).IsTrue();
+                var label = layer.Children.Single(child => child.Classes.Contains("chatRegionIndex"));
+                var frame = Frames(layer).Single();
+                await Assert.That(Math.Abs(label.Bounds.Right - frame.Bounds.Right)).IsLessThan(2d);
+                await Assert.That(label.Bounds.Bottom <= frame.Bounds.Top).IsTrue();
                 var editor = choices.GetVisualDescendants().OfType<TextBox>().Single();
                 await Assert.That(editor.MinHeight).IsEqualTo(36d);
                 await Assert.That(editor.AcceptsReturn).IsTrue();
@@ -168,6 +177,8 @@ internal sealed class ChatImageAnnotationTests
                 await Assert.That(window.FindControl<TextBox>("ChatNotesPreview")).IsNull();
                 Press(window, PhysicalKey.Escape);
                 await Assert.That(viewer.IsVisible).IsFalse();
+                await Assert.That(tools.IsVisible).IsFalse();
+                await Assert.That(window.FindControl<StackPanel>("TitleBarNavigation")!.IsVisible).IsTrue();
                 await Assert.That(model.ChatImages[0].Annotations.Count).IsEqualTo(0);
                 var badges = strip.GetVisualDescendants().OfType<Border>().Where(x => x.Classes.Contains("chatNoteCount")).ToArray();
                 await Assert.That(badges.Length).IsEqualTo(2);
@@ -256,7 +267,12 @@ internal sealed class ChatImageAnnotationTests
         await Assert.That(zoomed.Width > fit.Width * 2).IsTrue();
         var local = window.TranslatePoint(anchor, surface)!.Value;
         await Assert.That(Math.Abs((local.X / zoomed.Width) - 0.4)).IsLessThan(0.002);
-        Click(window.FindControl<Button>("DrawChatRegionButton")!);
+        var draw = window.FindControl<Button>("DrawChatRegionButton")!;
+        var tool = draw.TranslatePoint(new Rect(draw.Bounds.Size).Center, window)!.Value;
+        window.MouseDown(tool, MouseButton.Left);
+        window.MouseUp(tool, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(window.FindControl<Canvas>("ChatDrawingLayer")!.IsVisible).IsTrue();
         await Assert.That(surface.Bounds).IsEqualTo(zoomed);
         var end = new Point(anchor.X + 40, anchor.Y - 25);
         window.MouseDown(anchor, MouseButton.Middle);

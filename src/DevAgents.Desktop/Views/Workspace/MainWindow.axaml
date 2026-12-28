@@ -20,72 +20,100 @@
               PointerPressed="ConfirmationBackdropPressed" />
     </suki:SukiWindow.Hosts>
     <suki:SukiWindow.LogoContent>
-        <StackPanel x:Name="TitleBarNavigation" Orientation="Horizontal" Spacing="5" Margin="6,0">
-            <Button Classes="WindowControlsButton" Command="{Binding ToggleNavigationCommand}" ToolTip.Tip="{DynamicResource Loc.Menu.ToggleProjectNavigationTip}" AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleProjectNavigation}">
-                <Panel Width="17" Height="17" VerticalAlignment="Center">
-                    <icons:MaterialIcon Kind="Menu" Width="17" Height="17"
-                                        Foreground="{DynamicResource IconCategoryCodeBrush}"
-                                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                                        IsVisible="{Binding ShowNavigation}" />
-                    <icons:MaterialIcon Kind="Menu" Width="17" Height="17"
-                                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                                        IsVisible="{Binding !ShowNavigation}" />
-                </Panel>
-            </Button>
-            <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateBackCommand}" IsEnabled="{Binding Browser.CanNavigateBack}"
-                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateBackTip}"
-                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoPreviousPage}"
-                    AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateBack}">
-                <icons:MaterialIcon Kind="ArrowLeft" Width="17" Height="17" />
-            </Button>
-            <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateForwardCommand}" IsEnabled="{Binding Browser.CanNavigateForward}"
-                    ToolTip.Tip="{DynamicResource Loc.Menu.NavigateForwardTip}"
-                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoNextPage}"
-                    AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateForward}">
-                <icons:MaterialIcon Kind="ArrowRight" Width="17" Height="17" />
-            </Button>
-            <Button x:Name="ApplicationHomeButton" Classes="WindowControlsButton" Command="{Binding OpenApplicationHomeCommand}" ToolTip.Tip="{DynamicResource Loc.Welcome.ApplicationHome}" AutomationProperties.Name="{DynamicResource Loc.Welcome.ApplicationHome}" Padding="0">
-                <controls:DevAgentsLogo x:Name="TitleBarLogo" Width="22" Height="22" VerticalAlignment="Center" />
-            </Button>
-            <Button x:Name="WorkspaceMenuButton" Classes="breadcrumb" Command="{Binding OpenWorkspaceHomeCommand}" RightTapped="WorkspaceBreadcrumbRightTapped" ToolTip.Tip="{Binding Browser.RootDirectory}" AutomationProperties.Name="{Binding Browser.Title}" IsVisible="{Binding Browser.IsViewingWorkspace}">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                    <icons:MaterialIcon Kind="FolderOutline" Width="16" Height="16"
-                                        Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
-                    <TextBlock Text="{Binding Browser.Title}" FontFamily="Segoe UI" FontSize="14"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                </StackPanel>
-            </Button>
-            <ItemsControl x:Name="HeaderBreadcrumbs" ItemsSource="{Binding HeaderBreadcrumbs}" IsVisible="{Binding Browser.IsViewingWorkspace}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="models:WorkspaceBreadcrumb">
-                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" RightTapped="BreadcrumbRightTapped">
-                            <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="{DynamicResource TextMutedBrush}" />
-                            <Button Classes="breadcrumb" Command="{Binding Navigate}" IsVisible="{Binding IsLink}">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
+        <Panel>
+            <StackPanel x:Name="TitleBarNavigation" Orientation="Horizontal" Spacing="5" Margin="6,0">
+                <Button Classes="WindowControlsButton" Command="{Binding ToggleNavigationCommand}" ToolTip.Tip="{DynamicResource Loc.Menu.ToggleProjectNavigationTip}" AutomationProperties.Name="{DynamicResource Loc.Menu.ToggleProjectNavigation}">
+                    <Panel Width="17" Height="17" VerticalAlignment="Center">
+                        <icons:MaterialIcon Kind="Menu" Width="17" Height="17"
+                                            Foreground="{DynamicResource IconCategoryCodeBrush}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            IsVisible="{Binding ShowNavigation}" />
+                        <icons:MaterialIcon Kind="Menu" Width="17" Height="17"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            IsVisible="{Binding !ShowNavigation}" />
+                    </Panel>
+                </Button>
+                <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateBackCommand}" IsEnabled="{Binding Browser.CanNavigateBack}"
+                        ToolTip.Tip="{DynamicResource Loc.Menu.NavigateBackTip}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoPreviousPage}"
+                        AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateBack}">
+                    <icons:MaterialIcon Kind="ArrowLeft" Width="17" Height="17" />
+                </Button>
+                <Button Classes="WindowControlsButton" Command="{Binding Browser.NavigateForwardCommand}" IsEnabled="{Binding Browser.CanNavigateForward}"
+                        ToolTip.Tip="{DynamicResource Loc.Menu.NavigateForwardTip}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoNextPage}"
+                        AutomationProperties.Name="{DynamicResource Loc.Menu.NavigateForward}">
+                    <icons:MaterialIcon Kind="ArrowRight" Width="17" Height="17" />
+                </Button>
+                <Button x:Name="ApplicationHomeButton" Classes="WindowControlsButton" Command="{Binding OpenApplicationHomeCommand}" ToolTip.Tip="{DynamicResource Loc.Welcome.ApplicationHome}" AutomationProperties.Name="{DynamicResource Loc.Welcome.ApplicationHome}" Padding="0">
+                    <controls:DevAgentsLogo x:Name="TitleBarLogo" Width="22" Height="22" VerticalAlignment="Center" />
+                </Button>
+                <Button x:Name="WorkspaceMenuButton" Classes="breadcrumb" Command="{Binding OpenWorkspaceHomeCommand}" RightTapped="WorkspaceBreadcrumbRightTapped" ToolTip.Tip="{Binding Browser.RootDirectory}" AutomationProperties.Name="{Binding Browser.Title}" IsVisible="{Binding Browser.IsViewingWorkspace}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <icons:MaterialIcon Kind="FolderOutline" Width="16" Height="16"
+                                            Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                        <TextBlock Text="{Binding Browser.Title}" FontFamily="Segoe UI" FontSize="14"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </StackPanel>
+                </Button>
+                <ItemsControl x:Name="HeaderBreadcrumbs" ItemsSource="{Binding HeaderBreadcrumbs}" IsVisible="{Binding Browser.IsViewingWorkspace}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:WorkspaceBreadcrumb">
+                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" RightTapped="BreadcrumbRightTapped">
+                                <icons:MaterialIcon Kind="ChevronRight" Width="13" Height="13" Foreground="{DynamicResource TextMutedBrush}" />
+                                <Button Classes="breadcrumb" Command="{Binding Navigate}" IsVisible="{Binding IsLink}">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <Grid Width="16" Height="16" IsVisible="{Binding HasIcon}">
+                                            <icons:MaterialIcon Kind="{Binding DisplayIcon}" Foreground="{Binding DisplayIconBrush}"
+                                                                IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" Width="16" Height="16" />
+                                            <Image Source="{Binding Avatar}" Stretch="Uniform" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding !IsLink}" VerticalAlignment="Center">
                                     <Grid Width="16" Height="16" IsVisible="{Binding HasIcon}">
                                         <icons:MaterialIcon Kind="{Binding DisplayIcon}" Foreground="{Binding DisplayIconBrush}"
                                                             IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" Width="16" Height="16" />
                                         <Image Source="{Binding Avatar}" Stretch="Uniform" />
                                     </Grid>
-                                    <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" />
                                 </StackPanel>
-                            </Button>
-                            <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding !IsLink}" VerticalAlignment="Center">
-                                <Grid Width="16" Height="16" IsVisible="{Binding HasIcon}">
-                                    <icons:MaterialIcon Kind="{Binding DisplayIcon}" Foreground="{Binding DisplayIconBrush}"
-                                                        IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" Width="16" Height="16" />
-                                    <Image Source="{Binding Avatar}" Stretch="Uniform" />
-                                </Grid>
-                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" />
                             </StackPanel>
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+            <StackPanel x:Name="ChatImageTitleBar" Orientation="Horizontal" VerticalAlignment="Center"
+                        Margin="6,0" Spacing="6" IsVisible="False">
+                <Button x:Name="CloseChatImageButton" Classes="breadcrumb"
+                        Padding="6,3" Click="CloseChatImageClicked" ToolTip.Tip="{DynamicResource Loc.Common.Close}"
+                        AutomationProperties.Name="{DynamicResource Loc.Common.Close}">
+                    <icons:MaterialIcon Kind="Close" Width="20" Height="20" Foreground="{DynamicResource TextDangerBrush}" />
+                </Button>
+                <Border Width="1" Height="18" Background="{DynamicResource BorderDividerBrush}" Margin="2,0" />
+                <TextBlock x:Name="ChatImagePosition" Margin="6,0" VerticalAlignment="Center" FontWeight="SemiBold" />
+                <Button x:Name="FitChatImageButton" Classes="breadcrumb" Click="FitChatImage"
+                        ToolTip.Tip="{DynamicResource Loc.Tasks.FitCanvas}" AutomationProperties.Name="{DynamicResource Loc.Tasks.FitCanvas}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <icons:MaterialIcon Kind="FitToScreenOutline" Width="18" Height="18" />
+                        <TextBlock x:Name="ChatZoomLevel" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="DrawChatRegionButton" Classes="breadcrumb" Click="BeginChatRegion"
+                        IsEnabled="{Binding CanTypeChatInput}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <icons:MaterialIcon Kind="CropFree" Width="18" Height="18" />
+                        <TextBlock Text="{DynamicResource Loc.Chat.DrawRegion}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="CancelChatRegionButton" Classes="breadcrumb" IsVisible="False"
+                        Content="{DynamicResource Loc.Chat.Cancel}" Click="FinishChatAnnotation" />
+            </StackPanel>
+        </Panel>
     </suki:SukiWindow.LogoContent>
     <suki:SukiWindow.RightWindowTitleBarControls>
         <StackPanel x:Name="TitleBarActions" Orientation="Horizontal" FlowDirection="LeftToRight" VerticalAlignment="Center">
@@ -1073,34 +1101,8 @@
                 </Grid>
             </Border>
             <Grid x:Name="ChatImageViewer" IsVisible="False" Tapped="ChatBackgroundTapped" Background="{DynamicResource SurfaceCanvasBrush}"
-                  RowDefinitions="Auto,*,Auto,Auto" ColumnDefinitions="*,Auto">
-                <Grid Grid.ColumnSpan="2" Margin="12,8" Height="40" ColumnDefinitions="*,Auto,*">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="FitChatImageButton" Classes="breadcrumb" Click="FitChatImage"
-                                ToolTip.Tip="{DynamicResource Loc.Tasks.FitCanvas}" AutomationProperties.Name="{DynamicResource Loc.Tasks.FitCanvas}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <icons:MaterialIcon Kind="FitToScreenOutline" Width="18" Height="18" />
-                                <TextBlock x:Name="ChatZoomLevel" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="DrawChatRegionButton" Classes="breadcrumb" Click="BeginChatRegion"
-                                IsEnabled="{Binding CanTypeChatInput}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <icons:MaterialIcon Kind="CropFree" Width="18" Height="18" />
-                                <TextBlock Text="{DynamicResource Loc.Chat.DrawRegion}" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="CancelChatRegionButton" Classes="breadcrumb" IsVisible="False"
-                                Content="{DynamicResource Loc.Chat.Cancel}" Click="FinishChatAnnotation" />
-                    </StackPanel>
-                    <TextBlock x:Name="ChatImagePosition" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" />
-                    <Button x:Name="CloseChatImageButton" Grid.Column="2" Classes="breadcrumb" HorizontalAlignment="Right"
-                            Padding="8" Click="CloseChatImageClicked" ToolTip.Tip="{DynamicResource Loc.Common.Close}"
-                            AutomationProperties.Name="{DynamicResource Loc.Common.Close}">
-                        <icons:MaterialIcon Kind="Close" Width="20" Height="20" Foreground="{DynamicResource TextDangerBrush}" />
-                    </Button>
-                </Grid>
-                <Canvas x:Name="ChatImageViewport" Grid.Row="1" Margin="48,16" SizeChanged="ChatViewportResized"
+                  RowDefinitions="*,Auto,Auto" ColumnDefinitions="*,Auto">
+                <Canvas x:Name="ChatImageViewport" Margin="48,12,48,16" SizeChanged="ChatViewportResized"
                         Background="Transparent" ClipToBounds="True" PointerWheelChanged="ZoomChatImage"
                         PointerPressed="StartImagePan" PointerMoved="PanChatImage" PointerReleased="FinishImagePan"
                         PointerCaptureLost="ImagePanCaptureLost">
@@ -1154,7 +1156,7 @@
                         </Canvas>
                     </Grid>
                 </Canvas>
-                <Grid x:Name="ChatImageNavigation" Grid.Row="1" IsVisible="False">
+                <Grid x:Name="ChatImageNavigation" IsVisible="False">
                     <Button x:Name="PreviousChatImageButton" Classes="breadcrumb" HorizontalAlignment="Left"
                             VerticalAlignment="Center" Padding="8,12" Click="ChangeChatImageClicked"
                             ToolTip.Tip="{DynamicResource Loc.Chat.PreviousImage}"
@@ -1168,15 +1170,15 @@
                         <icons:MaterialIcon Kind="ChevronRight" Width="24" Height="24" />
                     </Button>
                 </Grid>
-                <TextBlock Grid.Row="2" Margin="24,0,24,8" Text="{Binding ChatDiagnostic}" TextWrapping="Wrap"
+                <TextBlock Grid.Row="1" Margin="24,0,24,8" Text="{Binding ChatDiagnostic}" TextWrapping="Wrap"
                            IsVisible="{Binding HasChatDiagnostic}" Foreground="{DynamicResource TextDangerBrush}" />
-                <Grid Grid.Row="3" Margin="24,0,24,16" Height="22">
+                <Grid Grid.Row="2" Margin="24,0,24,16" Height="22">
                     <TextBlock HorizontalAlignment="Center" Classes="muted" TextTrimming="CharacterEllipsis"
                                IsVisible="{Binding !#ChatDrawingLayer.IsVisible}" Text="{DynamicResource Loc.Chat.ZoomHint}" />
                     <TextBlock HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
                                IsVisible="{Binding #ChatDrawingLayer.IsVisible}" Text="{DynamicResource Loc.Chat.DrawRegionHint}" />
                 </Grid>
-                <Grid x:Name="ChatNotePanel" Grid.Row="1" Grid.Column="1" Width="316" Margin="8,4,16,14"
+                <Grid x:Name="ChatNotePanel" Grid.Column="1" Width="316" Margin="8,4,16,14"
                       IsVisible="False" RowDefinitions="Auto,*" RowSpacing="10">
                     <Grid.IsEnabled>
                         <MultiBinding Converter="{x:Static BoolConverters.And}">

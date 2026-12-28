@@ -35,6 +35,83 @@ internal sealed class IssueDesktopTests
     private static readonly int[] _referenceWidths = [470, 355, 600,];
 
     [Test]
+    public async Task IssueReferenceNearAdjacentChineseLinesOnlyReservesSpaceOnMarkedRowsAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var text = new string('文', 43) + "甲乙丙丁" + new string('字', 56) + "末尾" + new string('文', 56);
+            var document = new MarkdownDocumentView() { Markdown = text, IsVirtualizationEnabled = false, };
+            var layer = new IssueAnnotationHighlightLayer();
+            layer.Attach(document);
+            var window = new Window()
+            {
+                Width = 420,
+                Height = 450,
+                Content = new Grid() { Children = { document, layer, }, },
+            };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var block = document.GetVisualDescendants().OfType<TextBlock>().Single(b => b.TextLayout.TextLines.Count > 4);
+                var firstLine = block.TranslatePoint(default, layer);
+                var height = block.TextLayout.TextLines[0].Height;
+                var count = block.TextLayout.TextLines.Count;
+
+                string SelectParagraph()
+                {
+                    var from = block.TranslatePoint(new Point(0, 2), window)!.Value;
+                    var to = block.TranslatePoint(new Point(block.Bounds.Width - 1, block.Bounds.Height - 3), window)!.Value;
+                    window.MouseDown(from, MouseButton.Left);
+                    window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+                    window.MouseUp(to, MouseButton.Left);
+                    Dispatcher.UIThread.RunJobs();
+                    var selected = document.GetSelectedText();
+                    document.ClearSelection();
+                    return selected;
+                }
+
+                var original = SelectParagraph();
+                await Assert.That(original.TrimEnd()).IsEqualTo(text);
+                layer.Annotations =
+                [
+                    new(new(Guid.NewGuid(), "r1", "甲乙", "")) { Number = 1, },
+                    new(new(Guid.NewGuid(), "r1", "丙丁", "")) { Number = 2, },
+                    new(new(Guid.NewGuid(), "r1", "末尾", "")) { Number = 3, },
+                ];
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var lines = block.TextLayout.TextLines;
+                await Assert.That(lines.Count).IsEqualTo(count);
+                await Assert.That(block.TranslatePoint(default, layer)).IsEqualTo(firstLine);
+                await Assert.That(lines.Count(line => line.Height > height + 1)).IsEqualTo(2);
+                await Assert.That(layer.CaptureOffset("末尾", null, null)).IsEqualTo(103);
+                await Assert.That(layer.HighlightCount).IsEqualTo(3);
+                foreach (var item in layer.Annotations)
+                {
+                    var badge = layer.Children.Single(child => child.Classes.Contains("issueReference") && child.DataContext == item);
+                    var bounds = layer.AnnotationBounds(item.Id)!.Value;
+                    await Assert.That(bounds.Height).IsLessThan(height + 1);
+                    await Assert.That(badge.Bounds.Bottom <= bounds.Top).IsTrue();
+                }
+
+                await Assert.That(SelectParagraph()).IsEqualTo(original);
+                layer.Annotations = [];
+                window.UpdateLayout();
+                await Assert.That(block.Inlines!.Text).IsEqualTo(text);
+                await Assert.That(block.TextLayout.TextLines.All(line => line.Height == height)).IsTrue();
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task IssueReferenceNearQuotedWordsSurvivesDenseTextAndWrappingAsync(bool list)
@@ -77,6 +154,14 @@ internal sealed class IssueDesktopTests
                     await Assert.That(quote.Inflate(4).Intersects(badge)).IsTrue();
                     await Assert.That(new Rect(layer.Bounds.Size).Contains(badge)).IsTrue();
                     await Assert.That(layer.CaptureOffset(quoteText, null, null)).IsEqualTo(offset);
+                    if (!list)
+                    {
+                        var paragraph = document.GetVisualDescendants().OfType<TextBlock>().Single(b => b.TextLayout.TextLines.Count > 4);
+                        var lines = paragraph.TextLayout.TextLines;
+                        await Assert.That(lines.Count(line => line.Height > lines[0].Height + 1)).IsLessThanOrEqualTo(1);
+                        await Assert.That(paragraph.LineSpacing).IsEqualTo(0d);
+                        await Assert.That(quote.Height).IsLessThan(lines[0].Height + 2);
+                    }
                 }
 
                 layer.Annotations = [];

@@ -11,7 +11,6 @@ using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
-using Avalonia.Data;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 
@@ -29,8 +28,6 @@ internal sealed partial class IssueAnnotationHighlightLayer : Canvas
     private const double REFERENCE_HEIGHT = 13;
 
     private const double REFERENCE_GAP = REFERENCE_HEIGHT + 2;
-
-    private readonly Dictionary<(Control Target, bool Before), IDisposable> _spacing = [];
 
     private MarkdownDocumentView? _document;
 
@@ -62,7 +59,6 @@ internal sealed partial class IssueAnnotationHighlightLayer : Canvas
     internal void Attach(MarkdownDocumentView document)
     {
         _document = document;
-        UpdateReferenceMargin();
         document.PropertyChanged += (_, change) =>
         {
             if (change.Property != MarkdownDocumentView.MarkdownProperty)
@@ -91,30 +87,13 @@ internal sealed partial class IssueAnnotationHighlightLayer : Canvas
         }
 
         _ = CancelResize();
-        UpdateReferenceMargin();
+        if (Annotations.Count == 0 && _document is not null)
+        {
+            _document.Margin = default;
+        }
+
         ResetSpacing();
         Refresh();
-    }
-
-    private void UpdateReferenceMargin()
-    {
-        // Keep the first visible reference above the text even at the top edge of the scroll viewport.
-        if (_document is null)
-        {
-            return;
-        }
-
-        _document.Margin = new(0, Annotations.Count == 0 ? 0 : REFERENCE_GAP, 0, 0);
-    }
-
-    private void ResetSpacing()
-    {
-        foreach (var handle in _spacing.Values)
-        {
-            handle.Dispose();
-        }
-
-        _spacing.Clear();
     }
 
     internal void UpdateSelection()
@@ -184,10 +163,15 @@ internal sealed partial class IssueAnnotationHighlightLayer : Canvas
 
         var map = _resize?.Map ?? BuildMap();
         var viewport = _document.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault();
+
+        // Only a scrollable document needs a strip for a reference clipped by the top edge.
+        var scrolling = viewport is not null && viewport.Extent.Height > viewport.Viewport.Height;
+        _document.Margin = new(0, scrolling ? REFERENCE_GAP : 0, 0, 0);
         var clip = viewport?.TranslatePoint(default, this) is { } origin && viewport is not null
             ? new Rect(origin, viewport.Bounds.Size).Intersect(new Rect(Bounds.Size)) : new Rect(Bounds.Size);
         var highlights = new List<Highlight>();
         var badges = new List<Badge>();
+        var crowded = new List<Highlight>();
         foreach (var annotation in Annotations)
         {
             var range = _resize is { } edit && edit.Note == annotation ? edit.Range : Resolve(map, annotation);
@@ -232,12 +216,19 @@ internal sealed partial class IssueAnnotationHighlightLayer : Canvas
 
             highlights[^1] = highlights[^1] with { EndsRange = lastVisible == index - 1, };
             var bounds = PlaceBadge(anchor.Bounds, annotation.Number, badges, clip);
-            if (_resize is null && map.Blocks.Any(block => block.Overlaps(bounds.Deflate(0.5), this)))
+            if (_resize is null && ((!scrolling && anchor.Bounds.Top < REFERENCE_HEIGHT + 1)
+                || map.Blocks.Any(block => block.Overlaps(bounds.Deflate(0.5), this))))
             {
-                ReserveReferenceSpace(anchor);
+                crowded.Add(anchor);
             }
 
             badges.Add(new(annotation, annotation.Number, bounds));
+        }
+
+        // Defer layout edits until all ranges have been measured against the same document.
+        foreach (var marker in crowded.OrderByDescending(item => item.Bounds.Top))
+        {
+            ReserveReferenceSpace(marker);
         }
 
         Publish(highlights, badges);
@@ -272,38 +263,6 @@ internal sealed partial class IssueAnnotationHighlightLayer : Canvas
         }
 
         return candidate;
-    }
-
-    private void ReserveReferenceSpace(Highlight anchor)
-    {
-        var block = anchor.Block;
-        var origin = block.TranslatePoint(new Point(block.Padding.Left, block.Padding.Top), this);
-        if (origin is null || anchor.Bounds.Top > origin.Value.Y + 1)
-        {
-            if (block.LineSpacing < REFERENCE_GAP && !_spacing.ContainsKey((block, false))
-                && block.SetValue(TextBlock.LineSpacingProperty, REFERENCE_GAP, BindingPriority.Animation) is { } spacing)
-            {
-                _spacing.Add((block, false), spacing);
-            }
-
-            return;
-        }
-
-        // Move a list item's marker and its text together when the first line needs room.
-        Control target = block;
-        if (block.Parent is StackPanel { Parent: Grid row, } panel && Grid.GetColumn(panel) > 0 && panel.Children[0] == block)
-        {
-            target = row;
-        }
-
-        var margin = target.Margin + new Thickness(0, REFERENCE_GAP, 0, 0);
-        if (_spacing.ContainsKey((target, true))
-            || target.SetValue(MarginProperty, margin, BindingPriority.Animation) is not { } handle)
-        {
-            return;
-        }
-
-        _spacing.Add((target, true), handle);
     }
 
     private void Publish(IReadOnlyList<Highlight> highlights, IReadOnlyList<Badge> badges)
@@ -379,6 +338,18 @@ internal sealed partial class IssueAnnotationHighlightLayer : Canvas
         foreach (var block in _document?.GetVisualDescendants().OfType<MarkdownSelectableTextBlock>() ?? [])
         {
             var plainText = block.Inlines?.Text;
+            var gaps = _gaps.GetValueOrDefault(block);
+            if (gaps is not null && plainText is not null)
+            {
+                var chars = plainText.ToCharArray();
+                foreach (var gap in gaps)
+                {
+                    chars[gap.Offset] = gap.Character;
+                }
+
+                plainText = new(chars);
+            }
+
             var normalized = Normalize(string.IsNullOrEmpty(plainText) ? block.Text ?? "" : plainText);
             if (normalized.Text.Length == 0)
             {
@@ -390,7 +361,7 @@ internal sealed partial class IssueAnnotationHighlightLayer : Canvas
                 _ = text.Append(' ');
             }
 
-            blocks.Add(new(block, text.Length, normalized.Indices));
+            blocks.Add(new(block, text.Length, normalized.Indices, gaps));
             _ = text.Append(normalized.Text);
         }
 
@@ -485,7 +456,7 @@ internal sealed partial class IssueAnnotationHighlightLayer : Canvas
         }
     }
 
-    private sealed record TextBlockSpan(TextBlock Control, int Start, IReadOnlyList<int> Indices)
+    private sealed record TextBlockSpan(TextBlock Control, int Start, IReadOnlyList<int> Indices, List<LineGap>? Gaps)
     {
         public bool Intersects(int start, int length)
         {
@@ -511,10 +482,32 @@ internal sealed partial class IssueAnnotationHighlightLayer : Canvas
             var offset = Indices[first];
             foreach (var rect in Control.TextLayout.HitTestTextRange(offset, Indices[last] - offset + 1))
             {
-                // Avalonia includes the space following each line in its hit-test rectangle.
-                var textHeight = rect.Height - Math.Max(0, Control.LineSpacing);
-                yield return rect.WithHeight(textHeight).Translate(new Vector(origin.X, origin.Y));
+                // Hit-testing includes the line ascent reserved for the reference. Highlight only the text below it.
+                var height = TextHeight(rect);
+                yield return new(origin.X + rect.Left, origin.Y + rect.Bottom - height, rect.Width, height);
             }
+        }
+
+        private double TextHeight(in Rect rect)
+        {
+            if (Gaps is not null)
+            {
+                var bottom = 0d;
+                foreach (var line in Control.TextLayout.TextLines)
+                {
+                    bottom += line.Height;
+                    if (rect.Center.Y >= bottom)
+                    {
+                        continue;
+                    }
+
+                    var start = line.FirstTextSourceIndex;
+                    var gap = Gaps.Find(item => item.Offset >= start && item.Offset < start + line.Length);
+                    return gap?.OriginalHeight ?? rect.Height;
+                }
+            }
+
+            return rect.Height;
         }
     }
 }
