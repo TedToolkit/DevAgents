@@ -108,7 +108,7 @@ internal sealed class CatalogRefreshTests
     }
 
     [Test]
-    public async Task ReopenedSummaryUsesCurrentRowsAndNavigatesFromBothHeaderAndStatusAsync()
+    public async Task ReopenedSummaryNavigatesFromBothHeaderAndStatusAsync()
     {
         var store = new FileTaskRepository();
         var previews = new TaskPreviewStore(store);
