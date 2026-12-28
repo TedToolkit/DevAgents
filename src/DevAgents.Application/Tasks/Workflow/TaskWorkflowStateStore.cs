@@ -16,6 +16,38 @@ internal sealed class TaskWorkflowStateStore(
     TimeProvider time,
     Action<Guid, RepositoryIdentity, int, string?, string?> raiseStateChanged)
 {
+    public async Task<PreparedTask?> LoadForDispatchAsync(
+        Guid projectStateId, RepositoryIdentity project, string checkout, int taskId, CancellationToken cancellationToken)
+    {
+        var task = await store.FindTaskAsync(projectStateId, project, checkout, taskId, cancellationToken).ConfigureAwait(false);
+        if (task is null || !NeedsPauseRecovery(task))
+        {
+            return task;
+        }
+
+        // The pause request is durable even if saving the interrupted attempt failed. Recheck under the task store lock.
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        task = claim.Data.Tasks.SingleOrDefault(item => item.Id == taskId);
+        if (task is null || !NeedsPauseRecovery(task))
+        {
+            return task;
+        }
+
+        const string summary = "Recovered an unfinished pause. Inspect the original worktree and index before editing.";
+        var recovered = SettleOrphanedTask(task, time.GetUtcNow(), summary);
+        await CommitTaskAsync(claim, recovered, cancellationToken).ConfigureAwait(false);
+        raiseStateChanged(projectStateId, project, taskId, null, summary);
+        return recovered;
+
+        static bool NeedsPauseRecovery(PreparedTask current)
+        {
+            return !current.IsArchived && current.LastControlAction == TaskControlAction.Start
+                && current.ControlHistory?.Any(item => item.Action == TaskControlAction.Pause) == true
+                && HasRunningAttempt(current);
+        }
+    }
+
     public async Task<TaskWorkflowRevision> EnsureActiveWorkflowRevisionAsync(
         Guid projectStateId,
         RepositoryIdentity project,
@@ -387,7 +419,8 @@ internal sealed class TaskWorkflowStateStore(
                 return task;
             }
 
-            var settled = SettleOrphanedTask(task, now);
+            var settled = SettleOrphanedTask(task, now,
+                "Previous execution was interrupted when DevAgents stopped. Click Start to resume.");
             reconciledTaskIds.Add(task.Id);
             return settled;
         }).ToArray();
@@ -479,16 +512,15 @@ internal sealed class TaskWorkflowStateStore(
         return stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Passed;
     }
 
-    internal static bool HasRunningAttempt(PreparedTask task)
+    private static bool HasRunningAttempt(PreparedTask task)
     {
         return task.WorkflowRevisions?.Any(rev =>
             rev.Stages.Concat(rev.Slices.SelectMany(slice => slice.Stages))
                 .Any(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running)) == true;
     }
 
-    private static PreparedTask SettleOrphanedTask(PreparedTask task, DateTimeOffset now)
+    private static PreparedTask SettleOrphanedTask(PreparedTask task, DateTimeOffset now, string summary)
     {
-        const string summary = "Previous execution was interrupted when DevAgents stopped. Click Start to resume.";
         var updatedRevisions = task.WorkflowRevisions!
             .Select(rev => rev with
             {

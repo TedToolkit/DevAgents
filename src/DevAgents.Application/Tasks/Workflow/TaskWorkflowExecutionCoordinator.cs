@@ -472,21 +472,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
             checkout = location.Value.Checkout;
 
-            var initialData = await _store.ReadAsync(projectStateId, project, checkout, token).ConfigureAwait(false);
-            var task = initialData.Tasks.SingleOrDefault(item => item.Id == taskId);
+            var task = await _stateStore.LoadForDispatchAsync(projectStateId, project, checkout, taskId, token).ConfigureAwait(false);
             if (task?.IsArchived != false || task.LastControlAction is TaskControlAction.Pause or TaskControlAction.Cancel)
             {
                 return;
-            }
-
-            // Pause is durable before cancellation. Settlement may have failed after the writer returned.
-            if (task.ControlHistory?.Any(item => item.Action == TaskControlAction.Pause) == true
-                && TaskWorkflowStateStore.HasRunningAttempt(task))
-            {
-                await _stateStore.ReconcileOrphanedProjectRunsAsync(
-                    projectStateId, project, checkout, id => id != taskId, token).ConfigureAwait(false);
-                initialData = await _store.ReadAsync(projectStateId, project, checkout, token).ConfigureAwait(false);
-                task = initialData.Tasks.Single(item => item.Id == taskId);
             }
 
             // 1. Mandatory Validation Gate (0-token reuse when current DefinitionRevision is already validated).
@@ -499,8 +488,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     return;
                 }
 
-                initialData = await _store.ReadAsync(projectStateId, project, checkout, token).ConfigureAwait(false);
-                task = initialData.Tasks.SingleOrDefault(item => item.Id == taskId);
+                task = await _store.FindTaskAsync(projectStateId, project, checkout, taskId, token).ConfigureAwait(false);
                 if (task?.IsArchived != false || task.LastControlAction is TaskControlAction.Pause or TaskControlAction.Cancel)
                 {
                     return;

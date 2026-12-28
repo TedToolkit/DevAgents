@@ -385,6 +385,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         var pausedIndex = await File.ReadAllBytesAsync(index).ConfigureAwait(false);
         await Assert.That(pausedIndex.SequenceEqual(originalIndex)).IsTrue();
 
+        var recoveryWarning = scenario == "conflict" ? "Resolve unmerged entries" : "Git status failed";
         if (scenario == "storage-failure")
         {
             await Assert.That(coordinator.LastError!).Contains("Check task storage");
@@ -394,22 +395,17 @@ internal sealed partial class TaskWorkflowExecutionTests
             Directory.Delete(Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json"));
             File.SetAttributes(gitFile, FileAttributes.Normal);
             await File.WriteAllTextAsync(gitFile, "invalid gitfile").ConfigureAwait(false);
-            await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
-            await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
-            await Assert.That(coordinator.LastError!).Contains("Git status failed");
-            await Assert.That(writeAttempt).IsEqualTo(1);
-            await Assert.That((await File.ReadAllBytesAsync(index).ConfigureAwait(false)).SequenceEqual(originalIndex)).IsTrue();
-            await File.WriteAllTextAsync(gitFile, pointer).ConfigureAwait(false);
-            await AssertMixedChangesAsync(tree).ConfigureAwait(false);
-            return;
+        }
+        else
+        {
+            var paused = await ReadInterruptedAttemptAsync().ConfigureAwait(false);
+            await Assert.That(paused.Summary!).Contains(tree);
+            if (scenario is "git-failure" or "edited" or "conflict")
+            {
+                await Assert.That(paused.Summary!).Contains(recoveryWarning);
+            }
         }
 
-        var pausedData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
-        var pausedTask = pausedData.Tasks.Single(t => t.Id == created.Id);
-        var pausedSliceStage = pausedTask.WorkflowRevisions![^1].Slices[0].Stages[0];
-        await Assert.That(pausedSliceStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
-        var status = pausedSliceStage.Attempts[^1].Summary!;
-        await Assert.That(status).Contains(tree);
         if (scenario != "resume")
         {
             if (scenario == "edited")
@@ -422,15 +418,19 @@ internal sealed partial class TaskWorkflowExecutionTests
                     .ConfigureAwait(false);
             }
 
-            if (scenario is "git-failure" or "edited" or "conflict")
+            if (scenario is "git-failure" or "edited" or "conflict" or "storage-failure")
             {
-                var warning = scenario == "conflict" ? "Resolve unmerged entries" : "Git status failed";
-                await Assert.That(status).Contains(warning);
-                await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
-                await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
-                await Assert.That(coordinator.LastError!).Contains(warning);
+                await ResumeAsync().ConfigureAwait(false);
+                await Assert.That(coordinator.LastError!).Contains(recoveryWarning);
                 await Assert.That(writeAttempt).IsEqualTo(1);
                 await Assert.That((await File.ReadAllBytesAsync(index).ConfigureAwait(false)).SequenceEqual(originalIndex)).IsTrue();
+                if (scenario == "storage-failure")
+                {
+                    var recovered = await ReadInterruptedAttemptAsync().ConfigureAwait(false);
+                    await Assert.That(recovered.Summary!).Contains("pause");
+                    await Assert.That(recovered.Summary!).DoesNotContain("DevAgents stopped");
+                }
+
                 if (scenario == "conflict")
                 {
                     return;
@@ -450,15 +450,13 @@ internal sealed partial class TaskWorkflowExecutionTests
         var pausedHead = await RunGitAsync(tree, ["rev-parse", "HEAD",]).ConfigureAwait(false);
         await RunGitAsync(fixture.Root, ["init", "--bare", origin,]).ConfigureAwait(false);
         await RunGitAsync(tree, ["remote", "add", "origin", origin,]).ConfigureAwait(false);
-        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
-        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await ResumeAsync().ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
 
         await Assert.That(writeAttempt).IsEqualTo(2);
         await Assert.That(resumedHead).IsEqualTo(pausedHead);
         await Assert.That(remoteRefs).IsEqualTo("");
-        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
-        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await ResumeAsync().ConfigureAwait(false);
         await Assert.That(writeAttempt).IsEqualTo(3);
         await Assert.That(resumedHead).IsEqualTo(pausedHead);
         await Assert.That(remoteRefs).IsEqualTo("");
@@ -473,6 +471,21 @@ internal sealed partial class TaskWorkflowExecutionTests
         var verification = resumedTask.WorkflowRevisions![^1].Stages
             .Single(s => s.Kind == TaskWorkflowStageKind.Verification);
         await Assert.That(verification.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
+
+        async Task ResumeAsync()
+        {
+            await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+            await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        async Task<TaskWorkflowAttempt> ReadInterruptedAttemptAsync()
+        {
+            var stored = await store.FindTaskAsync(projectStateId, project, fixture.Checkout, created.Id, CancellationToken.None)
+                .ConfigureAwait(false);
+            var attempt = stored!.WorkflowRevisions![^1].Slices[0].Stages[0].Attempts[^1];
+            await Assert.That(attempt.State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
+            return attempt;
+        }
     }
 
     [Test]
@@ -2082,6 +2095,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         var attempt = recovered.WorkflowRevisions!.Single().Stages.Single().Attempts.Single();
         await Assert.That(attempt.State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
         await Assert.That(attempt.FinishedAt).IsNotNull();
+        await Assert.That(attempt.Summary!).Contains("DevAgents stopped");
     }
 
     [Test]
