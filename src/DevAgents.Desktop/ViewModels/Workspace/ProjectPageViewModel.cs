@@ -22,6 +22,8 @@ internal sealed class ProjectPageViewModel
 {
     public AvaloniaList<ObservedIssue> Rows { get; } = [];
 
+    public IReadOnlyDictionary<Uri, IssueBranch> IssueBranches { get; set; } = new Dictionary<Uri, IssueBranch>();
+
     public AvaloniaList<ObservedReview> ReviewRows { get; } = [];
 
     public ObservableCollection<TaskOverview> VisibleTasks { get; } = [];
@@ -122,6 +124,7 @@ internal sealed class ProjectPageViewModel
             && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
             && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
             && (previous.Issue.Fields ?? []).SequenceEqual(issue.Issue.Fields ?? [])
+            && (previous.Issue.Relationships?.Matches(issue.Issue.Relationships) ?? issue.Issue.Relationships is null)
             && previous.Issue.CreatedAt == issue.Issue.CreatedAt
             && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees));
     }
