@@ -55,17 +55,9 @@ internal sealed partial class MainWindow
             SetRegionBounds(frame, rect);
             ChatRegionLayer.Children.Add(frame);
 
-            var label = note.Number.ToString(CultureInfo.CurrentCulture);
-            var badge = new Border()
-            {
-                DataContext = note,
-                Cursor = ChatImageDetail.Cursor,
-                ZIndex = 1,
-                Child = new TextBlock() { Text = label, IsHitTestVisible = false, },
-            };
-            badge.Classes.Add("chatRegionIndex");
+            var badge = AnnotationBadge.Create(note, note.Number);
             badge.Tapped += ChatRegionTapped;
-            var placement = PlaceChatBadge(rect, label.Length, badges);
+            var placement = PlaceChatBadge(rect, note.Number, badges);
             badges.Add(placement);
             SetRegionBounds(badge, placement);
             ChatRegionLayer.Children.Add(badge);
@@ -74,10 +66,10 @@ internal sealed partial class MainWindow
         HighlightChatRegions();
     }
 
-    private Rect PlaceChatBadge(in Rect rect, int digits, List<Rect> badges)
+    private Rect PlaceChatBadge(in Rect rect, int number, List<Rect> badges)
     {
-        const double HEIGHT = 22;
-        var width = Math.Max(24, 12 + (digits * 8));
+        const double HEIGHT = AnnotationBadge.HEIGHT;
+        var width = AnnotationBadge.Width(number);
         var maxX = Math.Max(0, ChatImageSurface.Width - width);
         var maxY = Math.Max(0, ChatImageSurface.Height - HEIGHT);
         var left = Math.Min(rect.Left, maxX);
@@ -181,7 +173,7 @@ internal sealed partial class MainWindow
             }
 
             SetRegionBounds(control, control.Classes.Contains("chatRegion")
-                ? rect : PlaceChatBadge(rect, edit.Note.Number.ToString(CultureInfo.CurrentCulture).Length, []));
+                ? rect : PlaceChatBadge(rect, edit.Note.Number, []));
         }
 
         PositionChatHandles();
@@ -220,7 +212,7 @@ internal sealed partial class MainWindow
 
     private void ChatRegionTapped(object? sender, TappedEventArgs args)
     {
-        if (!ReferenceEquals(args.Source, sender) || sender is not Border { DataContext: ChatImageAnnotation note, })
+        if (sender is not Border { DataContext: ChatImageAnnotation note, } card || !AnnotationActions.IsCardTap(args.Source, card))
         {
             return;
         }
@@ -393,18 +385,15 @@ internal sealed partial class MainWindow
 
     private void RemoveChatNote(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: ChatImageAnnotation note, } || _previewedChatImage is not { } item)
+        if (sender is not Button { DataContext: ChatImageAnnotation note, } || _previewedChatImage is not { } item
+            || !ReferenceEquals(note, _selectedChatNote) || !note.IsSelected || !ChatNotePanel.IsEnabled)
         {
             return;
         }
 
         item.Annotations.Remove(note);
-        if (ReferenceEquals(note, _selectedChatNote))
-        {
-            SelectChatNote(null);
-            DrawChatRegionButton.Focus();
-        }
-
+        SelectChatNote(null);
+        DrawChatRegionButton.Focus();
         UpdateChatNotePanel();
     }
 

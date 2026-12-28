@@ -600,6 +600,29 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(commentItem.IsSelected).IsFalse();
                 await Assert.That(actions.IsVisible).IsFalse();
+                await Assert.That(removeComment.IsVisible).IsFalse();
+                model.Browser.RemoveIssueAnnotationCommentCommand.Execute(commentItem);
+                await Assert.That(model.Browser.IssueAnnotationComments.Single()).IsSameReferenceAs(commentItem);
+                var firstBadge = highlights.Children.OfType<Border>().Single(border => border.Classes.Contains("chatRegionIndex"));
+                var firstFrame = highlights.Children.OfType<Border>().First(border => border.Classes.Contains("issueRegion"));
+                await Assert.That(firstFrame.IsHitTestVisible).IsFalse();
+                await Assert.That(ReferenceEquals(firstBadge.BorderBrush, firstFrame.BorderBrush)).IsTrue();
+                var inactiveBrush = firstFrame.BorderBrush;
+                await Assert.That(firstBadge.Classes.Contains("chatRegionIndex")).IsTrue();
+                await Assert.That(firstBadge.Classes.Contains("selected")).IsFalse();
+                await Assert.That(((TextBlock)firstBadge.Child!).Text).IsEqualTo("1");
+                await Assert.That(firstBadge.Bounds.Intersects(highlights.AnnotationBounds(commentItem.Id)!.Value)).IsFalse();
+                var badgePoint = firstBadge.TranslatePoint(new Rect(firstBadge.Bounds.Size).Center, window)!.Value;
+                window.MouseDown(badgePoint, MouseButton.Left);
+                window.MouseUp(badgePoint, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(commentItem.IsSelected).IsTrue();
+                await Assert.That(firstBadge.Classes.Contains("selected")).IsTrue();
+                await Assert.That(ReferenceEquals(firstFrame.BorderBrush, inactiveBrush)).IsFalse();
+                await Assert.That(ReferenceEquals(firstFrame.BorderBrush, card.BorderBrush)).IsTrue();
+                await Assert.That(removeComment.IsEffectivelyVisible).IsTrue();
+                actions.FindControl<Button>("FinishNoteButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
                 commentEditor.Focus();
                 await Assert.That(commentItem.IsSelected).IsTrue();
                 commentEditor.Text = "Clarify the selected requirement.";
@@ -609,6 +632,20 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(highlights.HighlightCount).IsEqualTo(2);
+                await Assert.That(highlights.Children.Count(control => control.Classes.Contains("chatRegionIndex"))).IsEqualTo(2);
+                var secondCard = annotationPane.GetVisualDescendants().OfType<Border>()
+                    .Single(border => border.DataContext == second && border.Classes.Contains("annotationCard"));
+                second.IsEarlierRevision = true;
+                Dispatcher.UIThread.RunJobs();
+                var revision = secondCard.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(text => text.Text == Localization.Issues.AnnotationEarlierRevision);
+                var messagePoint = revision.TranslatePoint(new Point(5, 5), window)!.Value;
+                window.MouseDown(messagePoint, MouseButton.Left);
+                window.MouseUp(messagePoint, MouseButton.Left);
+                second.IsEarlierRevision = false;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(second.IsSelected).IsTrue();
+                await Assert.That(commentItem.IsSelected).IsFalse();
                 toggleAnnotations.Command!.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(annotationPane.IsVisible).IsFalse();
@@ -686,7 +723,13 @@ internal sealed class IssueDesktopTests
                 await Assert.That(highlights.HighlightCount).IsEqualTo(2);
                 foreach (var item in model.Browser.IssueAnnotationComments.ToArray())
                 {
+                    var locateButton = annotationPane.GetVisualDescendants().OfType<Button>()
+                        .Single(button => button.Name == "LocateIssueAnnotationButton" && button.DataContext == item);
+                    locateButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(item.Number).IsEqualTo(1);
                     model.Browser.RemoveIssueAnnotationCommentCommand.Execute(item);
+                    Dispatcher.UIThread.RunJobs();
                 }
 
                 await Assert.That(await model.Browser.FlushIssueAnnotationsAsync().ConfigureAwait(true)).IsTrue();

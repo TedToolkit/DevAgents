@@ -206,15 +206,19 @@
         <Style Selector="Border.annotationCard.selected">
             <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
         </Style>
-        <Style Selector="Border.chatRegion">
+        <Style Selector="Border.chatRegion, Border.issueRegion">
             <Setter Property="BorderBrush" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="2" />
+        </Style>
+        <Style Selector="Border.chatRegion">
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="CornerRadius" Value="3" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Cursor" Value="SizeAll" />
             <Setter Property="BoxShadow" Value="0 0 0 1 #CBFFFFFF, 0 1 4 1 #40142B59" />
         </Style>
-        <Style Selector="Border.chatRegion > Border">
+        <Style Selector="Border.chatRegion > Border, Border.issueRegion > Border">
             <Setter Property="Background" Value="{DynamicResource AnnotationHighlightBrush}" />
             <Setter Property="Opacity" Value="0.30" />
             <Setter Property="IsHitTestVisible" Value="False" />
@@ -222,11 +226,14 @@
         <Style Selector="Border.chatRegion:pointerover > Border">
             <Setter Property="Opacity" Value="0.60" />
         </Style>
-        <Style Selector="Border.chatRegion.selected">
+        <Style Selector="Border.chatRegion.selected, Border.issueRegion.selected">
             <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+        </Style>
+        <Style Selector="Border.chatRegion.selected">
             <Setter Property="BorderThickness" Value="3" />
         </Style>
-        <Style Selector="Border.chatRegion.selected > Border">
+        <Style Selector="Border.chatRegion.selected > Border, Border.issueRegion.selected > Border">
             <Setter Property="Background" Value="{DynamicResource TextSelectionBrush}" />
             <Setter Property="Opacity" Value="0.22" />
         </Style>
@@ -248,6 +255,7 @@
             <Setter Property="Background" Value="{DynamicResource TextSelectionBrush}" />
         </Style>
         <Style Selector="Border.chatRegionIndex">
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="BorderBrush" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
@@ -266,14 +274,6 @@
         </Style>
         <Style Selector="Border.chatRegionIndex.selected TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextSelectionForegroundBrush}" />
-        </Style>
-        <Style Selector="Border.annotationCard.selected Border.annotationQuote">
-            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
-        </Style>
-        <Style Selector="Border.annotationQuote">
-            <Setter Property="BorderBrush" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
-            <Setter Property="BorderThickness" Value="3,0,0,0" />
-            <Setter Property="Padding" Value="8,2" />
         </Style>
         <Style Selector="TextBox.annotationEditor">
             <Setter Property="MaxHeight" Value="160" />

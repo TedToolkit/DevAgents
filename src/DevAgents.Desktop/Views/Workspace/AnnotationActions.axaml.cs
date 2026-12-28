@@ -36,6 +36,13 @@ internal sealed partial class AnnotationActions : UserControl
 
     public event EventHandler<RoutedEventArgs>? Done;
 
+    internal static bool IsCardTap(object? source, Border card)
+    {
+        // Let editors keep their caret and buttons handle their own action.
+        return source is Visual visual && !visual.GetSelfAndVisualAncestors()
+            .TakeWhile(control => control != card).Any(control => control is Button or TextBox or ScrollBar);
+    }
+
     internal static bool IsBackground(object? source, Visual? surface = null)
     {
         return source is Visual visual && !visual.GetSelfAndVisualAncestors()

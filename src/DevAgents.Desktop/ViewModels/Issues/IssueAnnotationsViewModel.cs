@@ -267,7 +267,7 @@ internal sealed partial class IssueAnnotationsViewModel : ObservableObject, IDis
     [RelayCommand]
     private void RemoveIssueAnnotationComment(IssueAnnotationCommentViewModel? item)
     {
-        if (!CanEditIssueAnnotations || item is null || !IssueAnnotationComments.Contains(item))
+        if (!CanEditIssueAnnotations || item is not { IsSelected: true, } || !IssueAnnotationComments.Contains(item))
         {
             return;
         }
@@ -280,7 +280,7 @@ internal sealed partial class IssueAnnotationsViewModel : ObservableObject, IDis
     [RelayCommand]
     private void RemoveGeneralIssueAnnotation()
     {
-        if (!CanEditIssueAnnotations)
+        if (!CanEditIssueAnnotations || !IsGeneralAnnotationSelected)
         {
             return;
         }

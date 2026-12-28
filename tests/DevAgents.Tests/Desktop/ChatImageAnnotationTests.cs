@@ -226,7 +226,18 @@ internal sealed class ChatImageAnnotationTests
         await Assert.That(note.IsSelected).IsFalse();
         await Assert.That(note.Bounds).IsEqualTo(original);
         await Assert.That(surface.IsEffectivelyVisible).IsTrue();
-        Click(window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "DeleteChatNoteButton"));
+        var remove = window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "DeleteChatNoteButton");
+        await Assert.That(remove.IsVisible).IsFalse();
+        Click(remove);
+        await Assert.That(item.Annotations.Single()).IsSameReferenceAs(note);
+        var card = remove.GetVisualAncestors().OfType<Border>().First(border => border.Classes.Contains("annotationCard"));
+        var padding = card.TranslatePoint(new Point(card.Bounds.Width - 5, 12), window)!.Value;
+        window.MouseDown(padding, MouseButton.Left);
+        window.MouseUp(padding, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(note.IsSelected).IsTrue();
+        await Assert.That(remove.IsEffectivelyVisible).IsTrue();
+        Click(remove);
         await Assert.That(surface.Bounds).IsEqualTo(fit);
     }
 
@@ -349,6 +360,8 @@ internal sealed class ChatImageAnnotationTests
 
         for (var i = 9; i > 2; i--)
         {
+            Click(choices.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "LocateChatNoteButton"
+                && x.DataContext is ChatImageAnnotation note && note.Number == i));
             var remove = choices.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "DeleteChatNoteButton"
                 && x.DataContext is ChatImageAnnotation note && note.Number == i);
             Click(remove);

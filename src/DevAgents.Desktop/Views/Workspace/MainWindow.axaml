@@ -1212,7 +1212,7 @@
                                     <Border Classes="annotationCard chatNote" Classes.selected="{Binding IsSelected}"
                                             Tapped="ChatRegionTapped" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                            <Grid ColumnDefinitions="*,28" ColumnSpacing="4">
                                                 <Button x:Name="LocateChatNoteButton" Classes="breadcrumb" Click="LocateChatNote"
                                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1224,7 +1224,7 @@
                                                     </StackPanel>
                                                 </Button>
                                                 <Button x:Name="DeleteChatNoteButton" Grid.Column="1" Classes="breadcrumb annotationRemove"
-                                                        Click="RemoveChatNote">
+                                                        IsVisible="{Binding IsSelected}" Click="RemoveChatNote">
                                                     <icons:MaterialIcon />
                                                 </Button>
                                             </Grid>

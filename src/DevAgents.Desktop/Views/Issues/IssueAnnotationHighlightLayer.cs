@@ -11,17 +11,15 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Interactivity;
-using Avalonia.Media;
 using Avalonia.VisualTree;
 
-using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 using MarkView.Avalonia.Rendering;
 
 namespace DevAgents.Desktop.Views;
 
-internal sealed class IssueAnnotationHighlightLayer : Control
+internal sealed class IssueAnnotationHighlightLayer : Canvas
 {
     public static readonly StyledProperty<IReadOnlyList<IssueAnnotationCommentViewModel>> AnnotationsProperty =
         AvaloniaProperty.Register<IssueAnnotationHighlightLayer, IReadOnlyList<IssueAnnotationCommentViewModel>>(nameof(Annotations), []);
@@ -29,6 +27,8 @@ internal sealed class IssueAnnotationHighlightLayer : Control
     private MarkdownDocumentView? _document;
 
     private IReadOnlyList<Highlight> _highlights = [];
+
+    private IReadOnlyList<Badge> _badges = [];
 
     public IReadOnlyList<IssueAnnotationCommentViewModel> Annotations
     {
@@ -58,28 +58,6 @@ internal sealed class IssueAnnotationHighlightLayer : Control
         document.AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) => Refresh(), RoutingStrategies.Bubble, true);
     }
 
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnAttachedToVisualTree(e);
-        if (Avalonia.Application.Current is not { } app)
-        {
-            return;
-        }
-
-        app.ActualThemeVariantChanged += OnThemeVariantChanged;
-    }
-
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnDetachedFromVisualTree(e);
-        if (Avalonia.Application.Current is not { } app)
-        {
-            return;
-        }
-
-        app.ActualThemeVariantChanged -= OnThemeVariantChanged;
-    }
-
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -91,35 +69,17 @@ internal sealed class IssueAnnotationHighlightLayer : Control
         Refresh();
     }
 
-    public override void Render(DrawingContext context)
+    internal void UpdateSelection()
     {
-        base.Render(context);
-        foreach (var marker in _highlights.Where(marker => !marker.Annotation.IsSelected))
+        foreach (var control in Children)
         {
-            context.DrawRectangle(ThemeBrushes.AnnotationHighlight, null, marker.Bounds, 2, 2);
-        }
-
-        if (!this.TryFindResource("TextSelectionBrush", ActualThemeVariant, out var selection) || selection is not IBrush fill
-            || !this.TryFindResource("LinkBrush", ActualThemeVariant, out var link) || link is not IBrush stroke)
-        {
-            return;
-        }
-
-        var outline = new Pen(stroke);
-        foreach (var marker in _highlights.Where(marker => marker.Annotation.IsSelected))
-        {
-            using (context.PushOpacity(0.22))
+            var selected = control.DataContext is IssueAnnotationCommentViewModel { IsSelected: true, };
+            control.Classes.Set("selected", selected);
+            if (control.Classes.Contains("issueRegion"))
             {
-                context.DrawRectangle(fill, null, marker.Bounds, 2, 2);
+                control.ZIndex = selected ? 1 : 0;
             }
-
-            context.DrawRectangle(null, outline, marker.Bounds, 2, 2);
         }
-    }
-
-    private void OnThemeVariantChanged(object? sender, EventArgs args)
-    {
-        InvalidateVisual();
     }
 
     internal IssueAnnotationCommentViewModel? AnnotationAt(Point point)
@@ -168,7 +128,7 @@ internal sealed class IssueAnnotationHighlightLayer : Control
     {
         if (_document is null || Bounds.Width <= 0 || Bounds.Height <= 0 || Annotations.Count == 0)
         {
-            Publish([]);
+            Publish([], []);
             return;
         }
 
@@ -177,6 +137,7 @@ internal sealed class IssueAnnotationHighlightLayer : Control
         var clip = viewport?.TranslatePoint(default, this) is { } origin && viewport is not null
             ? new Rect(origin, viewport.Bounds.Size).Intersect(new Rect(Bounds.Size)) : new Rect(Bounds.Size);
         var highlights = new List<Highlight>();
+        var badges = new List<Badge>();
         foreach (var annotation in Annotations)
         {
             if (Resolve(map, annotation) is not { } location)
@@ -184,25 +145,91 @@ internal sealed class IssueAnnotationHighlightLayer : Control
                 continue;
             }
 
+            var first = highlights.Count;
             foreach (var block in map.Blocks.Where(block => block.Intersects(location.Start, location.Length)))
             {
                 highlights.AddRange(block.GetRects(location.Start, location.Length, this).Select(rect => rect.Intersect(clip))
                     .Where(rect => rect.Width > 0 && rect.Height > 0).Select(rect => new Highlight(annotation, rect)));
             }
+
+            if (highlights.Count > first)
+            {
+                var placement = PlaceBadge(highlights[first].Bounds, annotation.Number, map, badges);
+                badges.Add(new(annotation, annotation.Number, placement));
+            }
         }
 
-        Publish(highlights);
+        Publish(highlights, badges);
     }
 
-    private void Publish(IReadOnlyList<Highlight> highlights)
+    private Rect PlaceBadge(in Rect anchor, int number, TextMap map, List<Badge> badges)
     {
-        if (_highlights.SequenceEqual(highlights))
+        var width = AnnotationBadge.Width(number);
+        const double HEIGHT = AnnotationBadge.HEIGHT;
+        var left = Math.Clamp(anchor.Left, 0, Math.Max(0, Bounds.Width - width));
+        var above = new Rect(left, anchor.Top - HEIGHT, width, HEIGHT);
+        if (above.Top >= 0 && !badges.Any(badge => badge.Bounds.Intersects(above))
+            && !map.Blocks.Any(block => block.Overlaps(above.Deflate(1), this)))
+        {
+            return above;
+        }
+
+        // A wrapped paragraph often has no room above the line. Keep the text readable in that case.
+        var maxTop = Math.Max(0, Bounds.Height - HEIGHT);
+        var y = Math.Clamp(anchor.Top, 0, maxTop);
+        var margin = new Rect(0, y, Math.Min(30, width), HEIGHT);
+        for (var offset = 0d; offset <= Bounds.Height; offset += HEIGHT + 2)
+        {
+            foreach (var top in new[] { y + offset, y - offset, })
+            {
+                var candidate = margin.WithY(top);
+                if (top >= 0 && top <= maxTop && !badges.Any(badge => badge.Bounds.Intersects(candidate)))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return margin;
+    }
+
+    private void Publish(IReadOnlyList<Highlight> highlights, IReadOnlyList<Badge> badges)
+    {
+        if (_highlights.SequenceEqual(highlights) && _badges.SequenceEqual(badges))
         {
             return;
         }
 
         _highlights = highlights;
-        InvalidateVisual();
+        _badges = badges;
+        Children.Clear();
+        foreach (var marker in highlights)
+        {
+            var frame = new Border()
+            {
+                DataContext = marker.Annotation,
+                IsHitTestVisible = false,
+                Child = new Border(),
+                Width = marker.Bounds.Width,
+                Height = marker.Bounds.Height,
+            };
+            frame.Classes.Add("issueRegion");
+            SetLeft(frame, marker.Bounds.Left);
+            SetTop(frame, marker.Bounds.Top);
+            Children.Add(frame);
+        }
+
+        foreach (var placement in badges)
+        {
+            var badge = AnnotationBadge.Create(placement.Annotation, placement.Number);
+            SetLeft(badge, placement.Bounds.Left);
+            SetTop(badge, placement.Bounds.Top);
+            badge.Width = placement.Bounds.Width;
+            badge.ZIndex = 2;
+            Children.Add(badge);
+        }
+
+        UpdateSelection();
     }
 
     private static (int Start, int Length)? Resolve(TextMap map, IssueAnnotationCommentViewModel annotation)
@@ -279,6 +306,8 @@ internal sealed class IssueAnnotationHighlightLayer : Control
         return (result.ToString(), indices);
     }
 
+    private sealed record Badge(IssueAnnotationCommentViewModel Annotation, int Number, Rect Bounds);
+
     private sealed record Highlight(IssueAnnotationCommentViewModel Annotation, Rect Bounds);
 
     private sealed record TextMap(string Text, IReadOnlyList<TextBlockSpan> Blocks)
@@ -324,6 +353,12 @@ internal sealed class IssueAnnotationHighlightLayer : Control
         public bool Intersects(int start, int length)
         {
             return Start < start + length && start < Start + Indices.Count;
+        }
+
+        public bool Overlaps(Rect area, Visual viewer)
+        {
+            return Control.TranslatePoint(default, viewer) is { } origin && new Rect(origin, Control.Bounds.Size).Intersects(area)
+                && GetRects(Start, Indices.Count, viewer).Any(rect => rect.Intersects(area));
         }
 
         public IEnumerable<Rect> GetRects(int start, int length, Visual viewer)

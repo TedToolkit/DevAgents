@@ -276,6 +276,17 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         _pendingAnnotation = null;
     }
 
+    private void IssueBadgeTapped(object? sender, TappedEventArgs args)
+    {
+        if (args.Source is not Border { DataContext: IssueAnnotationCommentViewModel item, })
+        {
+            return;
+        }
+
+        SelectAnnotationCard(item);
+        args.Handled = true;
+    }
+
     private void AnnotationPaneTapped(object? sender, TappedEventArgs args)
     {
         if (!AnnotationActions.IsBackground(args.Source))
@@ -288,7 +299,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private void AnnotationCardTapped(object? sender, TappedEventArgs args)
     {
-        if (!ReferenceEquals(args.Source, sender) || sender is not Border card)
+        if (sender is not Border card || !AnnotationActions.IsCardTap(args.Source, card))
         {
             return;
         }
@@ -352,7 +363,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             comment.IsSelected = comment == item;
         }
 
-        IssueHighlights.InvalidateVisual();
+        IssueHighlights.UpdateSelection();
     }
 
     private void SelectAnnotationCard(IssueAnnotationCommentViewModel item)
