@@ -65,9 +65,9 @@ internal sealed class TaskWorkflowSliceExecutor(
             var redStartedAt = time.GetUtcNow();
             var redRole = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.TestEngineer)
                 ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-            workflow = await stateStore.BeginAgentAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, redStage,
-                baseCommitSha, $"Writing Red tests for {slice.Title}.", redRole, cancellationToken)
+            var redStageAttempt = await stateStore.BeginAttemptAsync(
+                projectStateId, project, checkout, task.Id, workflow, redStage,
+                TaskWorkflowActor.Agent, baseCommitSha, $"Writing Red tests for {slice.Title}.", redRole, cancellationToken)
                 .ConfigureAwait(false);
             raiseStateChanged(projectStateId, project, task.Id, redStage.Title, "Writing failing tests...");
 
@@ -90,13 +90,14 @@ internal sealed class TaskWorkflowSliceExecutor(
             if (redResult.Status != AgentRunStatus.Completed)
             {
                 var err = redResult.Diagnostic ?? $"Red test authoring ended with {redResult.Status}.";
-                workflow = await stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, redStage.Id,
+                workflow = await stateStore.CompleteAndAdvanceAsync(
+                    redStageAttempt, checkout,
                     TaskWorkflowAttemptState.Failed, err, [], redResult, baseCommitSha, cancellationToken)
                     .ConfigureAwait(false);
                 return (workflow, false, err);
             }
 
+            await stateStore.RequireRunningAsync(redStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
             var redVerify = await verifier.VerifyAsync(
                 new TaskVerificationRequest(
                     projectStateId, worktreePath, baseCommitSha, baseCommitSha, TaskWorkflowProfile.CodeTdd,
@@ -106,8 +107,8 @@ internal sealed class TaskWorkflowSliceExecutor(
                 cancellationToken).ConfigureAwait(false);
             if (!redVerify.Passed)
             {
-                workflow = await stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, redStage.Id,
+                workflow = await stateStore.CompleteAndAdvanceAsync(
+                    redStageAttempt, checkout,
                     TaskWorkflowAttemptState.Failed, redVerify.FailureDigest ?? redVerify.Summary,
                     [new(TaskWorkflowEvidenceKind.Verified, redVerify.Summary, redVerify.ArtifactReference, baseCommitSha),],
                     redResult, baseCommitSha, cancellationToken).ConfigureAwait(false);
@@ -120,6 +121,7 @@ internal sealed class TaskWorkflowSliceExecutor(
                 redResult.FinalResponse, redFallback, redStage.Title, redStage.Attempts.Count,
                 AgentRole.TestEngineer, redResult, redElapsed);
             var redIdentity = TaskGitCommitFormatter.CreateIdentity(AgentRole.TestEngineer, redResult);
+            await stateStore.RequireRunningAsync(redStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
             var redCommit = await worktrees.CommitCheckpointAsync(
                 worktreePath,
                 redCommitMessage,
@@ -129,8 +131,8 @@ internal sealed class TaskWorkflowSliceExecutor(
                 redIdentity).ConfigureAwait(false);
             if (redCommit.FrameViolation is not null)
             {
-                workflow = await stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, redStage.Id,
+                workflow = await stateStore.CompleteAndAdvanceAsync(
+                    redStageAttempt, checkout,
                     TaskWorkflowAttemptState.Failed, redCommit.FrameViolation, [], redResult, baseCommitSha, cancellationToken)
                     .ConfigureAwait(false);
                 return (workflow, false, redCommit.FrameViolation);
@@ -138,12 +140,11 @@ internal sealed class TaskWorkflowSliceExecutor(
 
             redSessionId = redResult.SessionId;
             redSummary = string.IsNullOrWhiteSpace(redCleanSummary) ? redVerify.Summary : redCleanSummary;
-            workflow = await stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, redStage.Id,
+            workflow = await stateStore.CompleteAndAdvanceAsync(
+                redStageAttempt, checkout,
                 TaskWorkflowAttemptState.Passed, redSummary,
                 [new(TaskWorkflowEvidenceKind.Verified, redVerify.Summary, redCommit.CommitSha, redCommit.CommitSha),],
                 redResult, redCommit.CommitSha, cancellationToken).ConfigureAwait(false);
-            raiseStateChanged(projectStateId, project, task.Id, redStage.Title, redSummary);
         }
         else if (redStage is { Attempts.Count: > 0, })
         {
@@ -169,9 +170,9 @@ internal sealed class TaskWorkflowSliceExecutor(
 
         var greenStartedAt = time.GetUtcNow();
         var greenRole = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-        workflow = await stateStore.BeginAgentAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, greenStage,
-            baseCommitSha, $"Implementing Green code for {slice.Title}.", greenRole, cancellationToken)
+        var greenStageAttempt = await stateStore.BeginAttemptAsync(
+            projectStateId, project, checkout, task.Id, workflow, greenStage,
+            TaskWorkflowActor.Agent, baseCommitSha, $"Implementing Green code for {slice.Title}.", greenRole, cancellationToken)
             .ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, greenStage.Title, "Implementing code...");
 
@@ -196,12 +197,13 @@ internal sealed class TaskWorkflowSliceExecutor(
         if (greenResult.Status != AgentRunStatus.Completed)
         {
             var err = greenResult.Diagnostic ?? $"Green implementation ended with {greenResult.Status}.";
-            workflow = await stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, greenStage.Id,
+            workflow = await stateStore.CompleteAndAdvanceAsync(
+                greenStageAttempt, checkout,
                 TaskWorkflowAttemptState.Failed, err, [], greenResult, baseCommitSha, cancellationToken).ConfigureAwait(false);
             return (workflow, false, err);
         }
 
+        await stateStore.RequireRunningAsync(greenStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
         var greenVerify = await verifier.VerifyAsync(
             new TaskVerificationRequest(
                 projectStateId, worktreePath, baseCommitSha, baseCommitSha, TaskWorkflowProfile.CodeTdd,
@@ -210,8 +212,8 @@ internal sealed class TaskWorkflowSliceExecutor(
             cancellationToken).ConfigureAwait(false);
         if (!greenVerify.Passed)
         {
-            workflow = await stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, greenStage.Id,
+            workflow = await stateStore.CompleteAndAdvanceAsync(
+                greenStageAttempt, checkout,
                 TaskWorkflowAttemptState.Failed, greenVerify.FailureDigest ?? greenVerify.Summary,
                 [new(TaskWorkflowEvidenceKind.Verified, greenVerify.Summary, greenVerify.ArtifactReference, baseCommitSha),],
                 greenResult, baseCommitSha, cancellationToken).ConfigureAwait(false);
@@ -224,6 +226,7 @@ internal sealed class TaskWorkflowSliceExecutor(
             greenResult.FinalResponse, greenFallback, greenStage.Title, greenStage.Attempts.Count,
             AgentRole.Developer, greenResult, greenElapsed);
         var greenIdentity = TaskGitCommitFormatter.CreateIdentity(AgentRole.Developer, greenResult);
+        await stateStore.RequireRunningAsync(greenStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
         var greenCommit = await worktrees.CommitCheckpointAsync(
             worktreePath,
             greenCommitMessage,
@@ -233,20 +236,19 @@ internal sealed class TaskWorkflowSliceExecutor(
             greenIdentity).ConfigureAwait(false);
         if (greenCommit.FrameViolation is not null)
         {
-            workflow = await stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, greenStage.Id,
+            workflow = await stateStore.CompleteAndAdvanceAsync(
+                greenStageAttempt, checkout,
                 TaskWorkflowAttemptState.Failed, greenCommit.FrameViolation, [], greenResult, baseCommitSha, cancellationToken)
                 .ConfigureAwait(false);
             return (workflow, false, greenCommit.FrameViolation);
         }
 
         var greenSummary = string.IsNullOrWhiteSpace(greenCleanSummary) ? greenVerify.Summary : greenCleanSummary;
-        workflow = await stateStore.CompleteAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, greenStage.Id,
+        workflow = await stateStore.CompleteAndAdvanceAsync(
+            greenStageAttempt, checkout,
             TaskWorkflowAttemptState.Passed, greenSummary,
             [new(TaskWorkflowEvidenceKind.Verified, greenVerify.Summary, greenCommit.CommitSha, greenCommit.CommitSha),],
             greenResult, greenCommit.CommitSha, cancellationToken).ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, task.Id, greenStage.Title, greenSummary);
         return (workflow, true, greenSummary);
     }
 
@@ -270,9 +272,9 @@ internal sealed class TaskWorkflowSliceExecutor(
         IReadOnlyList<ChatImage>? images = null)
     {
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-        workflow = await stateStore.BeginAgentAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, stage,
-            baseCommitSha, $"Investigating {slice.Title}.", roleAssignment, cancellationToken)
+        var stageAttempt = await stateStore.BeginAttemptAsync(
+            projectStateId, project, checkout, task.Id, workflow, stage,
+            TaskWorkflowActor.Agent, baseCommitSha, $"Investigating {slice.Title}.", roleAssignment, cancellationToken)
             .ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, stage.Title, "Investigating...");
 
@@ -305,19 +307,18 @@ internal sealed class TaskWorkflowSliceExecutor(
         if (result.Status != AgentRunStatus.Completed || string.IsNullOrWhiteSpace(result.FinalResponse))
         {
             var err = result.Diagnostic ?? $"Investigation ended with {result.Status}.";
-            workflow = await stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, stage.Id,
+            workflow = await stateStore.CompleteAndAdvanceAsync(
+                stageAttempt, checkout,
                 TaskWorkflowAttemptState.Failed, err, [], result, baseCommitSha, cancellationToken).ConfigureAwait(false);
             return (workflow, false, err);
         }
 
         var summary = result.FinalResponse.Trim();
-        workflow = await stateStore.CompleteAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, stage.Id,
+        workflow = await stateStore.CompleteAndAdvanceAsync(
+            stageAttempt, checkout,
             TaskWorkflowAttemptState.Passed, summary,
             [new(TaskWorkflowEvidenceKind.Assessed, "Investigation findings recorded.", result.RunId ?? result.SessionId, baseCommitSha),],
             result, baseCommitSha, cancellationToken).ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, task.Id, stage.Title, "Investigation complete.");
         return (workflow, true, summary);
     }
 
@@ -347,9 +348,9 @@ internal sealed class TaskWorkflowSliceExecutor(
     {
         var startedAt = time.GetUtcNow();
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-        workflow = await stateStore.BeginAgentAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, stage,
-            baseCommitSha, $"Executing {slice.Title}.", roleAssignment, cancellationToken)
+        var stageAttempt = await stateStore.BeginAttemptAsync(
+            projectStateId, project, checkout, task.Id, workflow, stage,
+            TaskWorkflowActor.Agent, baseCommitSha, $"Executing {slice.Title}.", roleAssignment, cancellationToken)
             .ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, stage.Title, $"Working on {slice.Title}...");
 
@@ -389,12 +390,11 @@ internal sealed class TaskWorkflowSliceExecutor(
         if (result.Status != AgentRunStatus.Completed)
         {
             var failure = result.Diagnostic ?? $"Slice execution ended with {result.Status}.";
-            workflow = await stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, stage.Id,
+            workflow = await stateStore.CompleteAndAdvanceAsync(
+                stageAttempt, checkout,
                 TaskWorkflowAttemptState.Failed, failure,
                 [new(TaskWorkflowEvidenceKind.Assessed, failure, result.RunId ?? result.SessionId, baseCommitSha),],
                 result, baseCommitSha, cancellationToken).ConfigureAwait(false);
-            raiseStateChanged(projectStateId, project, task.Id, stage.Title, failure);
             return (workflow, false, failure);
         }
 
@@ -405,6 +405,7 @@ internal sealed class TaskWorkflowSliceExecutor(
             result.FinalResponse, docFallback, stage.Title, docAttemptNumber,
             AgentRole.Developer, result, docElapsed);
         var docIdentity = TaskGitCommitFormatter.CreateIdentity(AgentRole.Developer, result);
+        await stateStore.RequireRunningAsync(stageAttempt, checkout, cancellationToken).ConfigureAwait(false);
         var commit = await worktrees.CommitCheckpointAsync(
             worktreePath,
             docCommitMessage,
@@ -415,12 +416,11 @@ internal sealed class TaskWorkflowSliceExecutor(
 
         if (commit.FrameViolation is not null)
         {
-            workflow = await stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, stage.Id,
+            workflow = await stateStore.CompleteAndAdvanceAsync(
+                stageAttempt, checkout,
                 TaskWorkflowAttemptState.Failed, commit.FrameViolation,
                 [new(TaskWorkflowEvidenceKind.Verified, commit.FrameViolation, $"frame-{task.Id}", baseCommitSha),],
                 result, baseCommitSha, cancellationToken).ConfigureAwait(false);
-            raiseStateChanged(projectStateId, project, task.Id, stage.Title, commit.FrameViolation);
             return (workflow, false, commit.FrameViolation);
         }
 
@@ -442,12 +442,11 @@ internal sealed class TaskWorkflowSliceExecutor(
         var artifactRef = commit.HasChanges ? commit.CommitSha : (result.RunId ?? $"no-changes-{baseCommitSha}");
         var checkpointSummary =
             $"Checkpoint {TaskWorkflowDeliveryExecutor.ShortSha(commit.CommitSha)} ({commit.ChangedFiles.Count} file(s)).";
-        workflow = await stateStore.CompleteAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, stage.Id,
+        workflow = await stateStore.CompleteAndAdvanceAsync(
+            stageAttempt, checkout,
             TaskWorkflowAttemptState.Passed, summary,
             [new(TaskWorkflowEvidenceKind.Verified, checkpointSummary, artifactRef, commit.CommitSha),],
             result, commit.CommitSha, cancellationToken).ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, task.Id, stage.Title, summary);
         return (workflow, true, summary);
     }
 

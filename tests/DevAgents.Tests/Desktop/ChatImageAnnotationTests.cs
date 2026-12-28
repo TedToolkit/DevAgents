@@ -15,6 +15,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -321,22 +322,11 @@ internal sealed class ChatImageAnnotationTests
         Dispatcher.UIThread.RunJobs();
         window.FinishChatTransition();
         Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
 
-        // The compositor may still hit the previous header's buttons after the layout swap.
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(2);
-        do
-        {
-            window.UpdateLayout();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
-            if (RoleAtCenter(title) == WindowDecorationsElementRole.TitleBar)
-            {
-                break;
-            }
-
-            await Task.Delay(16).ConfigureAwait(true);
-        }
-        while (DateTimeOffset.UtcNow < deadline);
-
+        // Hit testing reads the committed scene, which can lag behind layout.
+        var compositor = ElementComposition.GetElementVisual(title)!.Compositor;
+        await compositor.RequestCommitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
         await Assert.That(window.ExtendClientAreaToDecorationsHint).IsTrue();
         await Assert.That(title.FontWeight).IsEqualTo(FontWeight.Bold);
         await Assert.That(RoleAtCenter(title)).IsEqualTo(WindowDecorationsElementRole.TitleBar);
