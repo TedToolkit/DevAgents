@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Ideas, Architecture RFCs, and Q&A
-    url: https://github.com/TedToolkit/DevAgents/discussions
-    about: Discuss open-ended ideas, design proposals, or usage questions before filing an actionable Issue.
+  - name: Ask a Question (Q&A)
+    url: https://github.com/TedToolkit/DevAgents/discussions/categories/q-a
+    about: Ask usage, setup, or troubleshooting questions in GitHub Discussions.
+  - name: Share an Idea or Architecture RFC
+    url: https://github.com/TedToolkit/DevAgents/discussions/categories/ideas
+    about: Discuss open-ended ideas, design proposals, or workflow concepts before filing an actionable Issue.

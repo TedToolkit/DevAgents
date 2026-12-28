@@ -33,6 +33,15 @@ flowchart LR
     G -->|"Merged"| H["Auto-closed (Completed)<br/>Unblocks downstream · Advances Milestone"]
 ```
 
+## Templates & Entry Points
+
+- **YAML Issue Forms (`.github/ISSUE_TEMPLATE/`)**:
+  - `bug-report.yml` (`type: "Bug"`): Captures affected capability area, OS, version/SHA, provider/runtime context, reproduction steps, and Flight Recorder (`Ctrl+Shift+D` / `Cmd+Shift+D`) diagnostics.
+  - `feature-request.yml` (`type: "Feature"`): Captures target area, goal, proposed UX, scope/non-goals, and optional acceptance criteria.
+  - `engineering-task.yml` (`type: "Task"`): Captures affected architecture layers, scope/constraints, verifiable acceptance criteria, and `./build/verify.ps1` plan; reminds maintainers to set sidebar `Priority`/`Effort`, `Milestone`, `Parent Issue`, and `Blocked by`.
+  - `config.yml`: Routes open-ended `Q&A` and `Ideas` to GitHub Discussions while keeping blank Issues enabled for `Epic` tracking.
+- **Pull Request Template (`.github/PULL_REQUEST_TEMPLATE.md`)**: Enforces `Closes #N` / `Refs #N` linking, compatibility/migration notes, `./build/verify.ps1` & `dotnet format` evidence, and layering/localization checks.
+
 ## Dogfooding alignment with DevAgents
 
 `DevAgents` synchronizes GitHub `IssueType` and `IssueFieldValues` (`NativeIssue.IssueType`, `NativeIssue.Fields`) and supports querying them in Desktop Issues. Repository governance and product capabilities evolve together—for example, tracking native Sub-issues, `blocked_by` dependencies, and `IssueType`/`IssueField` intake rules in [#143](https://github.com/TedToolkit/DevAgents/issues/143).
@@ -47,7 +56,7 @@ flowchart LR
    - Always tracks the **currently active Milestone** (for example `v0.1.0`, then `v0.1.1` or `v0.2.0`).
    - PRs targeting the active Milestone merge into `development` via **Squash Merge** with `Closes #N`, keeping one clean commit per Issue/Task and automatically closing Issues and advancing Milestone progress upon merge.
 2. **Holding future-Milestone work**
-   - PRs targeting a later Milestone (for example `v0.2.0` features while `v0.1.1` is active) remain open/draft on their feature branches—or integrate on an optional temporary `milestone/<version>` branch if multiple PRs must be combined—and merge into `development` only once that Milestone becomes active.
+   - PRs targeting a later Milestone (for example `v0.2.0` features while `v0.1.1` is active) remain open/draft on their feature branches—or integrate on an optional temporary `milestone/<version>` branch (using DevAgents' `Target branch` Issue Field when applicable) if multiple PRs must be combined—and merge into `development` only once that Milestone becomes active.
 3. **`main` (official release branch)**
    - Always matches the latest published official SemVer release (`vX.Y.Z`).
    - Never receives direct feature PRs. Promoted from `development` via **Merge Commit** (or fast-forward), **never Squash Merge**, preserving per-PR history and `git bisect` utility.

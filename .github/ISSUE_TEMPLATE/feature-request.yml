@@ -1,39 +1,64 @@
 name: Feature request
 description: Propose a new capability or user-facing improvement
-title: ""
 type: "Feature"
 body:
   - type: markdown
     attributes:
       value: |
-        Use this form for concrete, scoped feature proposals. For open-ended brainstorming or architecture questions, start in [GitHub Discussions](https://github.com/TedToolkit/DevAgents/discussions).
+        Use this form for concrete, scoped feature proposals in English. For open-ended brainstorming or architecture questions, start in [GitHub Discussions (Ideas)](https://github.com/TedToolkit/DevAgents/discussions/categories/ideas).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Target area
+      options:
+        - Desktop UI & Appearance
+        - Issues & Sync
+        - Tasks & Workflow Execution
+        - Task Delivery & Diff Viewer
+        - Reviews (PR / MR)
+        - Chat & Decisions
+        - Agent Runtimes & Billing Guard
+        - Providers (GitHub / GitLab)
+        - Notifications
+        - Updates & Installer
+        - CLI / Host
+        - Other
+    validations:
+      required: true
   - type: textarea
     id: goal
     attributes:
-      label: Goal
-      description: What problem does this solve, and who benefits?
+      label: Goal & user problem
+      description: What problem does this solve, who benefits, and why does it matter?
     validations:
       required: true
   - type: textarea
     id: behavior
     attributes:
       label: Proposed behavior / UX
-      description: Describe the desired behavior, workflow, or UI interaction.
+      description: Describe the desired workflow, Desktop UI interaction, or CLI behavior.
     validations:
       required: true
   - type: textarea
     id: scope
     attributes:
-      label: Scope & non-goals (optional)
-      description: Clarify boundaries and what should explicitly remain out of scope.
+      label: Scope & non-goals
+      description: Clarify boundaries and what should explicitly remain out of scope (optional).
     validations:
       required: false
   - type: textarea
     id: acceptance
     attributes:
-      label: Acceptance criteria (optional)
-      description: Measurable conditions that confirm the feature is complete.
+      label: Acceptance criteria
+      description: Measurable conditions that confirm the feature is complete (optional; aligns with DevAgents `IssueDefinition`).
       placeholder: |
         - [ ] ...
+    validations:
+      required: false
+  - type: textarea
+    id: references
+    attributes:
+      label: Alternatives & references
+      description: Related Discussions, Issues, ADRs, or prior art (optional).
     validations:
       required: false
