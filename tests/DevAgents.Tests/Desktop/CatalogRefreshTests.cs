@@ -168,7 +168,8 @@ internal sealed class CatalogRefreshTests
         fixture.PullRequests = [CreateReview(1),];
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var service = fixture.Service;
-        var snapshot = await service.ReadCatalogPreviewAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var root = service.State.Root!;
+        var snapshot = await service.ReadCatalogPreviewAsync(root, CancellationToken.None).ConfigureAwait(false);
         var stateId = snapshot.Projects.Single().Project.Registration.ProjectStateId;
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         await service.LoadConnectionsAsync(CancellationToken.None).ConfigureAwait(false);
@@ -176,7 +177,7 @@ internal sealed class CatalogRefreshTests
         await store.UpdatePreviewAsync(stateId, project, fixture.Checkout, view => (view with { Tasks = [task,], }, true),
             CancellationToken.None).ConfigureAwait(false);
 
-        var refreshed = await service.ReadCatalogContentAsync(fixture.Root, snapshot, CancellationToken.None).ConfigureAwait(false);
+        var refreshed = await service.ReadCatalogContentAsync(root, snapshot, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(refreshed.Projects.Single().Tasks.Single().Current.Title).IsEqualTo("Local edit");
         await Assert.That(refreshed.Projects.Single().Project.Reviews?.Reviews.Single().PullRequest.Number).IsEqualTo(1);
 
@@ -184,18 +185,18 @@ internal sealed class CatalogRefreshTests
         {
             Projects = [snapshot.Projects.Single() with { CredentialGeneration = Guid.NewGuid(), },],
         };
-        var replaced = await service.ReadCatalogContentAsync(fixture.Root, otherGeneration, CancellationToken.None).ConfigureAwait(false);
+        var replaced = await service.ReadCatalogContentAsync(root, otherGeneration, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(replaced.Projects.Single().Project.Reviews).IsNull();
 
         var registration = snapshot.Projects.Single().Project.Registration;
         await RepositoryLocalProjectStore.WriteAsync(fixture.Checkout, registration with { ConnectionId = Guid.NewGuid(), },
             CancellationToken.None).ConfigureAwait(false);
-        var rebound = await service.ReadCatalogContentAsync(fixture.Root, refreshed, CancellationToken.None).ConfigureAwait(false);
+        var rebound = await service.ReadCatalogContentAsync(root, refreshed, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(rebound.Projects.Single().Project.Reviews).IsNull();
         await RepositoryLocalProjectStore.WriteAsync(fixture.Checkout, registration, CancellationToken.None).ConfigureAwait(false);
 
         fixture.EndCredentialSessions();
-        var revoked = await service.ReadCatalogContentAsync(fixture.Root, refreshed, CancellationToken.None).ConfigureAwait(false);
+        var revoked = await service.ReadCatalogContentAsync(root, refreshed, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(revoked.Projects.Single().Project.Reviews).IsNull();
         await Assert.That(revoked.Projects.Single().Project.Issues.State).IsEqualTo(IssueSyncState.Disconnected);
     }
@@ -207,21 +208,22 @@ internal sealed class CatalogRefreshTests
     {
         using var fixture = new WorkspaceFixture() { PullRequests = [CreateReview(1),], };
         await fixture.RegisterAsync().ConfigureAwait(false);
-        var snapshot = await fixture.Service.ReadCatalogPreviewAsync(fixture.Root, CancellationToken.None).ConfigureAwait(false);
+        var root = fixture.Service.State.Root!;
+        var snapshot = await fixture.Service.ReadCatalogPreviewAsync(root, CancellationToken.None).ConfigureAwait(false);
         var preview = snapshot.Projects.Single();
         var project = preview.Project;
         var generation = preview.CredentialGeneration!.Value;
         var finished = project.Reviews!.FinishedAt!.Value.AddSeconds(cacheOffsetSeconds);
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
 
-        using var cache = new WorkspaceCacheStore(Path.Combine(fixture.Root, "cache"));
+        using var cache = new WorkspaceCacheStore(Path.Combine(root, "cache"));
         var cached = new CachedProjectObservation(project.Registration.Identity, null, project.Issues, null, generation)
         { Reviews = new(IssueSyncState.Fresh, [], finished, finished, null, null), };
         await cache.WriteAsync(fixture.Checkout, project.Registration, generation, cached, CancellationToken.None)
             .ConfigureAwait(false);
         using var service = new WorkspaceService(fixture.Store, fixture, [fixture,], fixture, fixture,
             NullLogger<WorkspaceService>.Instance, fixture.CatalogStore, cache);
-        var refreshed = await service.ReadCatalogContentAsync(fixture.Root, snapshot, CancellationToken.None).ConfigureAwait(false);
+        var refreshed = await service.ReadCatalogContentAsync(root, snapshot, CancellationToken.None).ConfigureAwait(false);
         var reviews = refreshed.Projects.Single().Project.Reviews;
         await Assert.That(reviews?.Reviews.Count).IsEqualTo(expectedCount);
         await Assert.That(reviews?.State).IsEqualTo(IssueSyncState.Stale);
