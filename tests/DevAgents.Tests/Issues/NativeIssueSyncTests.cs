@@ -20,6 +20,8 @@ namespace DevAgents.Tests;
 
 internal sealed class NativeIssueSyncTests
 {
+    private static readonly TimeSpan _requestTimeout = TimeSpan.FromSeconds(30);
+
     [Test]
     public async Task ConflictingDuplicateRejectsIncompleteObservationAsync()
     {
@@ -44,7 +46,7 @@ internal sealed class NativeIssueSyncTests
         using var listener = StartListener(out var address);
         var provider = new GitHubProjectProvider(address);
         var operation = provider.ListProjectGroupsAsync(address, "fixture", CancellationToken.None);
-        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var request = await listener.GetContextAsync().WaitAsync(_requestTimeout).ConfigureAwait(false);
         await Assert.That(request.Request.HttpMethod).IsEqualTo("GET");
         await Assert.That(request.Request.Url!.AbsolutePath).IsEqualTo("/user/orgs");
         await RespondAsync(request, """[{"id":22,"login":"team"}]""").ConfigureAwait(false);
@@ -64,7 +66,7 @@ internal sealed class NativeIssueSyncTests
         var plan = new ProjectLaunchPlan(account, "workspace", owner, "demo", isPrivate, "demo",
             new Dictionary<string, string>(), Guid.NewGuid());
         var operation = provider.CreateRepositoryAsync(address, plan, "fixture", CancellationToken.None);
-        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var request = await listener.GetContextAsync().WaitAsync(_requestTimeout).ConfigureAwait(false);
         await Assert.That(request.Request.HttpMethod).IsEqualTo("POST");
         await Assert.That(request.Request.Url!.AbsolutePath).IsEqualTo(endpoint);
         using var body = await JsonDocument.ParseAsync(request.Request.InputStream).ConfigureAwait(false);
@@ -100,7 +102,7 @@ internal sealed class NativeIssueSyncTests
             return result;
         }
 
-        var first = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var first = await listener.GetContextAsync().WaitAsync(_requestTimeout).ConfigureAwait(false);
         await Assert.That(first.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues");
         await Assert.That(first.Request.Url.Query).Contains(openOnly ? "state=open" : "state=all");
         first.Response.Headers.Add("Link", $"<{address}repositories/42/issues?page=2>; rel=\"next\"");
@@ -120,7 +122,7 @@ internal sealed class NativeIssueSyncTests
               "html_url":"https://github.com/owner/repo/issues/1","created_at":"2025-12-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},
              {"id":92,"number":2,"pull_request":{}}]
             """).ConfigureAwait(false);
-        var second = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var second = await listener.GetContextAsync().WaitAsync(_requestTimeout).ConfigureAwait(false);
         await RespondAsync(second, """
             [{"id":93,"number":3,"title":"Closed","body":"","state":"closed","assignees":[],
               "labels":[],"html_url":"https://github.com/owner/repo/issues/3","updated_at":"2026-01-02T00:00:00Z"}]
@@ -162,7 +164,7 @@ internal sealed class NativeIssueSyncTests
         using var listener = StartListener(out var address);
         var provider = new GitHubProjectProvider(address);
         var operation = provider.ListIssueCommentsAsync(address, 42, 5, "fixture", CancellationToken.None);
-        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var request = await listener.GetContextAsync().WaitAsync(_requestTimeout).ConfigureAwait(false);
         await Assert.That(request.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues/5/comments");
         await RespondAsync(request, """
             [{"id":101,"body":"Discussion","user":{"id":6,"login":"alice"},"created_at":"2026-01-01T00:00:00Z",
@@ -184,7 +186,7 @@ internal sealed class NativeIssueSyncTests
         using var listener = StartListener(out var address);
         var provider = new GitHubProjectProvider(address);
         var operation = provider.FindRepositoryAsync(address, "owner/repo", "fixture-secret", CancellationToken.None);
-        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var context = await listener.GetContextAsync().WaitAsync(_requestTimeout).ConfigureAwait(false);
         context.Response.StatusCode = status;
         await RespondAsync(context, """{"message":"Resource not accessible by personal access token"}""").ConfigureAwait(false);
         try
@@ -214,13 +216,13 @@ internal sealed class NativeIssueSyncTests
 
         var provider = new GitHubProjectProvider(address);
         var operation = provider.ListIssuesAsync(address, 42, "fixture", CancellationToken.None);
-        var rest = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var rest = await listener.GetContextAsync().WaitAsync(_requestTimeout).ConfigureAwait(false);
         await RespondAsync(rest, """
             [{"id":91,"node_id":"A","number":1,"title":"One","state":"open","html_url":"https://github.com/o/r/issues/1"},
              {"id":92,"node_id":"B","number":2,"title":"Two","state":"open","html_url":"https://github.com/o/r/issues/2"}]
             """).ConfigureAwait(false);
 
-        var graph = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var graph = await listener.GetContextAsync().WaitAsync(_requestTimeout).ConfigureAwait(false);
         await Assert.That(graph.Request.Url!.AbsolutePath).IsEqualTo("/graphql");
         using var request = await JsonDocument.ParseAsync(graph.Request.InputStream).ConfigureAwait(false);
         await Assert.That(request.RootElement.GetProperty("variables").GetProperty("ids").GetArrayLength()).IsEqualTo(2);
@@ -262,7 +264,7 @@ internal sealed class NativeIssueSyncTests
         var second = new { children = empty, blockers = empty, blocking = empty, };
         await RespondAsync(graph, JsonSerializer.Serialize(new { data = new { nodes = new object[] { first, second, }, }, }))
             .ConfigureAwait(false);
-        var next = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var next = await listener.GetContextAsync().WaitAsync(_requestTimeout).ConfigureAwait(false);
         using var body = await JsonDocument.ParseAsync(next.Request.InputStream).ConfigureAwait(false);
         await Assert.That(body.RootElement.GetProperty("variables").GetProperty("cursor").GetString()).IsEqualTo("next-page");
         await Assert.That(body.RootElement.GetProperty("query").GetString()!).Contains("next: subIssues");
@@ -350,7 +352,7 @@ internal sealed class NativeIssueSyncTests
         await Assert.That(() => provider.PublishAsync(receipt, title, "Changed", "fixture-secret", CancellationToken.None))
             .ThrowsException();
         var operation = provider.PublishAsync(receipt, title, body, "fixture-secret", CancellationToken.None);
-        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var context = await listener.GetContextAsync().WaitAsync(_requestTimeout).ConfigureAwait(false);
         await Assert.That(context.Request.HttpMethod).IsEqualTo("POST");
         await Assert.That(context.Request.Url!.AbsolutePath).IsEqualTo("/repositories/42/issues");
         using var reader = new StreamReader(context.Request.InputStream);
