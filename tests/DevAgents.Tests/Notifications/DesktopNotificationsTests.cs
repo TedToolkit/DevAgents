@@ -123,8 +123,17 @@ internal sealed class DesktopNotificationsTests
                     // Toggling a rule while flyout is open must auto-save without wiping the unsaved email draft.
                     model.Email.FromAddress = "me@qq.com";
                     model.Email.SecretInput = "qq-auth-code";
+                    var savedEmail = notifications.State.Settings.EffectiveEmail;
+                    var ruleSaved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    notifications.Changed += (_, _) => ruleSaved.TrySetResult();
                     model.NotifyInformational = true;
+                    await ruleSaved.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
                     Dispatcher.UIThread.RunJobs();
+                    var savedRules = notifStore.Read();
+                    await Assert.That((savedRules.EnabledCategories & NotificationEventCategory.Informational) != 0).IsTrue();
+                    await Assert.That(savedRules.EffectiveEmail).IsEqualTo(savedEmail);
+                    await Assert.That(notifications.State.HasStoredCredential).IsFalse();
+                    await Assert.That(model.Email.SecretInput).IsEqualTo("qq-auth-code");
                     await Assert.That(model.Email.FromAddress).IsEqualTo("me@qq.com");
 
                     // Connect persists the account, auto-closes the flyout, and shows no "saved" banner.
