@@ -69,6 +69,10 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
         OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE,
         DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE,
+        DefaultDeliveryDetailLevel: WorkspaceScopeOverrides.DEFAULT_DELIVERY_DETAIL_LEVEL,
+        DeliveryArtifactRetentionHours: WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_RETENTION_HOURS,
+        DeliveryReviewCleanupAction: WorkspaceScopeOverrides.DEFAULT_DELIVERY_REVIEW_CLEANUP_ACTION,
+        DeliveryArtifactQuotaMegabytes: WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES,
         DefaultReviewQuery: WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY);
 
     private WorkspaceScopeOverrides _parentOverrides = new(
@@ -77,6 +81,10 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         DefaultDeliveryMode: WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE,
         OutputLanguage: WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE,
         DeleteRemoteBranchAfterMerge: WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE,
+        DefaultDeliveryDetailLevel: WorkspaceScopeOverrides.DEFAULT_DELIVERY_DETAIL_LEVEL,
+        DeliveryArtifactRetentionHours: WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_RETENTION_HOURS,
+        DeliveryReviewCleanupAction: WorkspaceScopeOverrides.DEFAULT_DELIVERY_REVIEW_CLEANUP_ACTION,
+        DeliveryArtifactQuotaMegabytes: WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES,
         DefaultReviewQuery: WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY);
 
     private bool _applyingScopeSettings;
@@ -182,6 +190,22 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
     public partial bool InheritOutputLanguage { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditDefaultDeliveryDetailLevel))]
+    public partial bool InheritDefaultDeliveryDetailLevel { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditDeliveryArtifactRetentionHours))]
+    public partial bool InheritDeliveryArtifactRetentionHours { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditDeliveryReviewCleanupAction))]
+    public partial bool InheritDeliveryReviewCleanupAction { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditDeliveryArtifactQuotaMegabytes))]
+    public partial bool InheritDeliveryArtifactQuotaMegabytes { get; set; } = true;
+
+    [ObservableProperty]
     public partial string Interval { get; set; } =
         ProjectRegistration.DEFAULT_ISSUE_SYNC_INTERVAL_SECONDS.ToString(CultureInfo.InvariantCulture);
 
@@ -203,6 +227,24 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OutputLanguageIndex))]
     public partial AppearanceLanguage OutputLanguage { get; set; } = WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DefaultDeliveryDetailLevelIndex))]
+    public partial DeliveryDetailLevel DefaultDeliveryDetailLevel { get; set; } =
+        WorkspaceScopeOverrides.DEFAULT_DELIVERY_DETAIL_LEVEL;
+
+    [ObservableProperty]
+    public partial string DeliveryArtifactRetentionHours { get; set; } =
+        WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_RETENTION_HOURS.ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DeliveryReviewCleanupActionIndex))]
+    public partial DeliveryReviewCleanupAction DeliveryReviewCleanupAction { get; set; } =
+        WorkspaceScopeOverrides.DEFAULT_DELIVERY_REVIEW_CLEANUP_ACTION;
+
+    [ObservableProperty]
+    public partial string DeliveryArtifactQuotaMegabytes { get; set; } =
+        WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES.ToString(CultureInfo.InvariantCulture);
 
     public AgentRoleAssignmentViewModel ChatAgentRole { get; }
 
@@ -401,6 +443,101 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         }
     }
 
+    public bool CanEditDefaultDeliveryDetailLevel
+    {
+        get
+        {
+            return !InheritDefaultDeliveryDetailLevel || !CanInheritScopeSettings;
+        }
+    }
+
+    public bool CanEditDeliveryArtifactRetentionHours
+    {
+        get
+        {
+            return !InheritDeliveryArtifactRetentionHours || !CanInheritScopeSettings;
+        }
+    }
+
+    public bool CanEditDeliveryReviewCleanupAction
+    {
+        get
+        {
+            return !InheritDeliveryReviewCleanupAction || !CanInheritScopeSettings;
+        }
+    }
+
+    public bool CanEditDeliveryArtifactQuotaMegabytes
+    {
+        get
+        {
+            return !InheritDeliveryArtifactQuotaMegabytes || !CanInheritScopeSettings;
+        }
+    }
+
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<string> DefaultDeliveryDetailLevelOptions
+    {
+        get
+        {
+            return
+            [
+                Localization.Tasks.DeliverySummaryTab,
+                Localization.Tasks.DeliveryDetailsTab,
+            ];
+        }
+    }
+
+    public int DefaultDeliveryDetailLevelIndex
+    {
+        get
+        {
+            return (int)DefaultDeliveryDetailLevel;
+        }
+
+        set
+        {
+            if (value is < 0 or > 1)
+            {
+                return;
+            }
+
+            DefaultDeliveryDetailLevel = (DeliveryDetailLevel)value;
+        }
+    }
+
+    [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<string> DeliveryReviewCleanupActionOptions
+    {
+        get
+        {
+            return
+            [
+                Localization.ProjectSettings.DeliveryCleanupCleanImmediately,
+                Localization.ProjectSettings.DeliveryCleanupCleanAfterDelay,
+                Localization.ProjectSettings.DeliveryCleanupMarkOnly,
+            ];
+        }
+    }
+
+    public int DeliveryReviewCleanupActionIndex
+    {
+        get
+        {
+            return (int)DeliveryReviewCleanupAction;
+        }
+
+        set
+        {
+            if (value is < 0 or > 2)
+            {
+                return;
+            }
+
+            DeliveryReviewCleanupAction = (DeliveryReviewCleanupAction)value;
+        }
+    }
+
     [SuppressMessage("Performance", "CA1822", Justification = "Bound by Avalonia XAML.")]
     public IReadOnlyList<string> OutputLanguageOptions
     {
@@ -531,6 +668,23 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
                     ?? WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE;
                 InheritOutputLanguage = CanInheritScopeSettings && settings.Overrides.OutputLanguage is null;
                 OutputLanguage = settings.Effective.OutputLanguage ?? WorkspaceScopeOverrides.DEFAULT_OUTPUT_LANGUAGE;
+                InheritDefaultDeliveryDetailLevel = CanInheritScopeSettings && settings.Overrides.DefaultDeliveryDetailLevel is null;
+                DefaultDeliveryDetailLevel = settings.Effective.DefaultDeliveryDetailLevel
+                    ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_DETAIL_LEVEL;
+                InheritDeliveryArtifactRetentionHours = CanInheritScopeSettings
+                    && settings.Overrides.DeliveryArtifactRetentionHours is null;
+                DeliveryArtifactRetentionHours = (settings.Effective.DeliveryArtifactRetentionHours
+                    ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_RETENTION_HOURS)
+                    .ToString(CultureInfo.InvariantCulture);
+                InheritDeliveryReviewCleanupAction = CanInheritScopeSettings
+                    && settings.Overrides.DeliveryReviewCleanupAction is null;
+                DeliveryReviewCleanupAction = settings.Effective.DeliveryReviewCleanupAction
+                    ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_REVIEW_CLEANUP_ACTION;
+                InheritDeliveryArtifactQuotaMegabytes = CanInheritScopeSettings
+                    && settings.Overrides.DeliveryArtifactQuotaMegabytes is null;
+                DeliveryArtifactQuotaMegabytes = (settings.Effective.DeliveryArtifactQuotaMegabytes
+                    ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES)
+                    .ToString(CultureInfo.InvariantCulture);
             });
 
             RefreshAgentAssignmentEditors(settings);
@@ -543,6 +697,10 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
             OnPropertyChanged(nameof(CanEditDefaultDeliveryMode));
             OnPropertyChanged(nameof(CanEditDeleteRemoteBranchAfterMerge));
             OnPropertyChanged(nameof(CanEditOutputLanguage));
+            OnPropertyChanged(nameof(CanEditDefaultDeliveryDetailLevel));
+            OnPropertyChanged(nameof(CanEditDeliveryArtifactRetentionHours));
+            OnPropertyChanged(nameof(CanEditDeliveryReviewCleanupAction));
+            OnPropertyChanged(nameof(CanEditDeliveryArtifactQuotaMegabytes));
             OnPropertyChanged(nameof(IsConnectionInherited));
             OnPropertyChanged(nameof(InheritedConnection));
             OnPropertyChanged(nameof(ShowConnectionPrompt));
@@ -849,6 +1007,144 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
 
         _effectiveOverrides = _effectiveOverrides with { OutputLanguage = language, };
         QueueScopeSettings(_currentOverrides with { OutputLanguage = language, });
+    }
+
+    partial void OnInheritDefaultDeliveryDetailLevelChanged(bool value)
+    {
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
+        {
+            return;
+        }
+
+        var effectiveValue = (value ? _parentOverrides.DefaultDeliveryDetailLevel : _effectiveOverrides.DefaultDeliveryDetailLevel)
+            ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_DETAIL_LEVEL;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { DefaultDeliveryDetailLevel = effectiveValue, };
+            DefaultDeliveryDetailLevel = effectiveValue;
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            DefaultDeliveryDetailLevel = value ? null : effectiveValue,
+        });
+    }
+
+    partial void OnDefaultDeliveryDetailLevelChanged(DeliveryDetailLevel value)
+    {
+        if (!CanMutateScopeSetting(CanEditDefaultDeliveryDetailLevel))
+        {
+            return;
+        }
+
+        _effectiveOverrides = _effectiveOverrides with { DefaultDeliveryDetailLevel = value, };
+        QueueScopeSettings(_currentOverrides with { DefaultDeliveryDetailLevel = value, });
+    }
+
+    partial void OnInheritDeliveryArtifactRetentionHoursChanged(bool value)
+    {
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
+        {
+            return;
+        }
+
+        var effectiveValue = (value
+            ? _parentOverrides.DeliveryArtifactRetentionHours
+            : _effectiveOverrides.DeliveryArtifactRetentionHours)
+            ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_RETENTION_HOURS;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { DeliveryArtifactRetentionHours = effectiveValue, };
+            DeliveryArtifactRetentionHours = effectiveValue.ToString(CultureInfo.InvariantCulture);
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            DeliveryArtifactRetentionHours = value ? null : effectiveValue,
+        });
+    }
+
+    partial void OnDeliveryArtifactRetentionHoursChanged(string value)
+    {
+        if (!CanMutateScopeSetting(CanEditDeliveryArtifactRetentionHours)
+            || !int.TryParse(value, CultureInfo.InvariantCulture, out var hours)
+            || hours < 0)
+        {
+            return;
+        }
+
+        _effectiveOverrides = _effectiveOverrides with { DeliveryArtifactRetentionHours = hours, };
+        QueueScopeSettings(_currentOverrides with { DeliveryArtifactRetentionHours = hours, });
+    }
+
+    partial void OnInheritDeliveryReviewCleanupActionChanged(bool value)
+    {
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
+        {
+            return;
+        }
+
+        var effectiveValue = (value
+            ? _parentOverrides.DeliveryReviewCleanupAction
+            : _effectiveOverrides.DeliveryReviewCleanupAction)
+            ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_REVIEW_CLEANUP_ACTION;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { DeliveryReviewCleanupAction = effectiveValue, };
+            DeliveryReviewCleanupAction = effectiveValue;
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            DeliveryReviewCleanupAction = value ? null : effectiveValue,
+        });
+    }
+
+    partial void OnDeliveryReviewCleanupActionChanged(DeliveryReviewCleanupAction value)
+    {
+        if (!CanMutateScopeSetting(CanEditDeliveryReviewCleanupAction))
+        {
+            return;
+        }
+
+        _effectiveOverrides = _effectiveOverrides with { DeliveryReviewCleanupAction = value, };
+        QueueScopeSettings(_currentOverrides with { DeliveryReviewCleanupAction = value, });
+    }
+
+    partial void OnInheritDeliveryArtifactQuotaMegabytesChanged(bool value)
+    {
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
+        {
+            return;
+        }
+
+        var effectiveValue = (value
+            ? _parentOverrides.DeliveryArtifactQuotaMegabytes
+            : _effectiveOverrides.DeliveryArtifactQuotaMegabytes)
+            ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_ARTIFACT_QUOTA_MEGABYTES;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { DeliveryArtifactQuotaMegabytes = effectiveValue, };
+            DeliveryArtifactQuotaMegabytes = effectiveValue.ToString(CultureInfo.InvariantCulture);
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            DeliveryArtifactQuotaMegabytes = value ? null : effectiveValue,
+        });
+    }
+
+    partial void OnDeliveryArtifactQuotaMegabytesChanged(string value)
+    {
+        if (!CanMutateScopeSetting(CanEditDeliveryArtifactQuotaMegabytes)
+            || !int.TryParse(value, CultureInfo.InvariantCulture, out var mb)
+            || mb < 0)
+        {
+            return;
+        }
+
+        _effectiveOverrides = _effectiveOverrides with { DeliveryArtifactQuotaMegabytes = mb, };
+        QueueScopeSettings(_currentOverrides with { DeliveryArtifactQuotaMegabytes = mb, });
     }
 
     private void RefreshAgentAssignmentEditors(WorkspaceScopeSettings settings)
