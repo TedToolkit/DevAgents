@@ -412,6 +412,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         IsCatalogLoading = true;
         try
         {
+            bool IsSyncDue(WorkspaceRootNode node)
+            {
+                return !SameWorkspacePath(node.Path, RootDirectory) && (node.NextSynchronizationAt is null
+                    || node.NextSynchronizationAt <= DateTimeOffset.UtcNow);
+            }
+
             var nodes = WorkspaceNodes.Where(item => item.Available).ToArray();
             using var localGate = new SemaphoreSlim(6, 6);
             await Task.WhenAll(nodes.Select(async node =>
@@ -419,6 +425,13 @@ internal sealed partial class WorkspaceBrowserViewModel
                 await localGate.WaitAsync(cancellation.Token).ConfigureAwait(true);
                 try
                 {
+                    // A scheduled sync reads local content too. Keep the last complete snapshot
+                    // visible instead of publishing a potentially empty startup cache first.
+                    if (node.Preview is not null && IsSyncDue(node))
+                    {
+                        return;
+                    }
+
                     if (node.Preview is null)
                     {
                         await UpdateCatalogNodeAsync(node, (path, _, _) => _workspace.ReadCatalogDirectoryAsync(path, cancellation.Token),
@@ -438,8 +451,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 }
             })).ConfigureAwait(true);
 
-            var staleNodes = nodes.Where(node => !SameWorkspacePath(node.Path, RootDirectory) && (node.NextSynchronizationAt is null
-                || node.NextSynchronizationAt <= DateTimeOffset.UtcNow)).ToArray();
+            var staleNodes = nodes.Where(IsSyncDue).ToArray();
             await ReadCatalogStageAsync(staleNodes,
                 (path, preview, progress) => _workspace.SynchronizeCatalogAsync(path, cancellation.Token, progress, preview),
                 true, generation, 4, cancellation.Token).ConfigureAwait(true);
@@ -586,6 +598,14 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        if (entry.Project is { Reviews.FinishedAt: not null, } previous
+            && previous.Registration == observation.Registration
+            && observation.Issues.State != IssueSyncState.Disconnected
+            && (observation.IsStartupPreview || observation.Reviews is null or { State: IssueSyncState.Pending, }))
+        {
+            observation = observation with { Reviews = previous.Reviews, };
+        }
+
         entry.UpdateObservation(entry.Checkout, observation);
         if (_aggregateRefreshQueued)
         {
@@ -730,11 +750,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ApplyAggregateProjection(AggregateProjection projection)
     {
-        static (string Path, string Name, string FullName, PreparedTask Task) TaskDisplay(AggregateTaskItem item)
-        {
-            return (item.ProjectPath, item.ProjectName, item.FullName, item.Task);
-        }
-
         var previousOwners = _issueOwners;
         var previousReviewOwners = _reviewOwners;
         var sameProjects = _scopeProjects.Length == projection.Projects.Length && _scopeProjects.Zip(projection.Projects)
@@ -786,7 +801,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         ApplyReviewOptions(projection.ReviewOptions);
 
-        if (!sameProjects || !AggregateTasks.Select(TaskDisplay).SequenceEqual(projection.Tasks.Select(TaskDisplay)))
+        if (!sameProjects || AggregateTasks.Count != projection.Tasks.Count
+            || !AggregateTasks.Zip(projection.Tasks).All(pair => SameTaskDisplay(pair.First, pair.Second)))
         {
             var erroredEmptyIds = projection.Projects
                 .Where(item => !string.IsNullOrEmpty(item.Observation.Diagnostic))
@@ -808,8 +824,9 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        if (!sameProjects || !AggregateReviews.Select(item => (item.ProjectPath, item.Review))
-                .SequenceEqual(projection.Reviews.Select(item => (item.ProjectPath, item.Review))))
+        if (!sameProjects || AggregateReviews.Count != projection.Reviews.Count
+            || !AggregateReviews.Zip(projection.Reviews).All(pair => pair.First.ProjectPath == pair.Second.ProjectPath
+                && AreReviewsEquivalent(pair.First.Review, pair.Second.Review)))
         {
             AggregateReviews = projection.Reviews;
         }
@@ -817,6 +834,13 @@ internal sealed partial class WorkspaceBrowserViewModel
         FilterIssues();
         FilterReviews();
         NotifyActionAvailabilityChanged();
+    }
+
+    private static bool SameTaskDisplay(AggregateTaskItem first, AggregateTaskItem second)
+    {
+        return first.Selection == second.Selection && first.ProjectPath == second.ProjectPath
+            && first.ProjectName == second.ProjectName && first.FullName == second.FullName && first.IsRunning == second.IsRunning
+            && (ReferenceEquals(first.Task, second.Task) || AreTasksEquivalent(first.Task, second.Task));
     }
 
     private static bool SameOwner(ScopeProject first, ScopeProject second)
