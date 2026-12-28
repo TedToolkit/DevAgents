@@ -1335,6 +1335,15 @@
     "HelpLinkQQ": "QQ Mail auth code guide",
     "HelpLink163": "163 Mail auth code guide",
     "HelpLinkICloud": "Apple app-specific password guide",
-    "HelpLinkResend": "Open Resend API keys"
+    "HelpLinkResend": "Open Resend API keys",
+    "KeepSavedSecret": "Gespeichertes behalten",
+    "SecretSavedInVault": "Im Anmeldeinformationsspeicher gespeichert",
+    "ChangeSecret": "Ändern",
+    "NoEmailConnected": "Kein E-Mail-Konto verbunden. Fügen Sie ein E-Mail-Konto hinzu, um Benachrichtigungen und Zusammenfassungen zu erhalten.",
+    "UpdateEmail": "Aktualisieren",
+    "EditEmailTitle": "E-Mail bearbeiten",
+    "RemoveConfirmationTitle": "E-Mail-Konto entfernen?",
+    "AddEmail": "E-Mail hinzufügen",
+    "RemoveConfirmationMessage": "{{address}} aus DevAgents entfernen? Die gespeicherten Anmeldeinformationen werden aus dem Tresor Ihres Betriebssystems gelöscht."
   }
 }

@@ -1335,6 +1335,15 @@
     "HelpLinkQQ": "QQ 邮箱授权码教程",
     "HelpLink163": "163 邮箱授权码教程",
     "HelpLinkICloud": "Apple 专用密码教程",
-    "HelpLinkResend": "获取 Resend API Key"
+    "HelpLinkResend": "获取 Resend API Key",
+    "KeepSavedSecret": "保留原密码",
+    "SecretSavedInVault": "已保存到系统凭据库",
+    "ChangeSecret": "更换",
+    "NoEmailConnected": "尚未连接邮箱账号。添加邮箱账号以接收提醒和摘要邮件。",
+    "UpdateEmail": "更新",
+    "EditEmailTitle": "编辑邮箱",
+    "RemoveConfirmationTitle": "移除邮箱账号？",
+    "AddEmail": "添加邮箱",
+    "RemoveConfirmationMessage": "确定从 DevAgents 中移除 {{address}} 吗？系统凭据库中保存的密码也将被删除。"
   }
 }

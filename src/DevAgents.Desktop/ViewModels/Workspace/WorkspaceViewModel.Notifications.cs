@@ -37,7 +37,6 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(IsSmtpPresetSelected))]
     [NotifyPropertyChangedFor(nameof(IsResendPresetSelected))]
     [NotifyPropertyChangedFor(nameof(ShowEmailNextStep))]
-    [NotifyPropertyChangedFor(nameof(ShowEmailActionBar))]
     [NotifyPropertyChangedFor(nameof(ShowEmailHelpLink))]
     [NotifyPropertyChangedFor(nameof(EmailPresetServerSummary))]
     [NotifyPropertyChangedFor(nameof(ShowEmailPresetServerSummary))]
@@ -74,7 +73,6 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasValidEmailAddress))]
     [NotifyPropertyChangedFor(nameof(ShowEmailNextStep))]
-    [NotifyPropertyChangedFor(nameof(ShowEmailActionBar))]
     [NotifyPropertyChangedFor(nameof(ShowEmailHelpLink))]
     [NotifyPropertyChangedFor(nameof(EmailDetectionSummary))]
     public partial string EmailFromAddress { get; set; } = "";
@@ -101,23 +99,31 @@ internal sealed partial class WorkspaceViewModel
     public partial bool RevealEmailSecret { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EmailSecretPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(ShowSavedEmailSecretChip))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailSecretEditor))]
+    [NotifyPropertyChangedFor(nameof(ShowCancelReplaceEmailSecret))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailHelpLink))]
     public partial bool HasStoredEmailSecret { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowSavedEmailRow))]
-    [NotifyPropertyChangedFor(nameof(ShowEmailEditorForm))]
-    [NotifyPropertyChangedFor(nameof(ShowCancelEmailEdit))]
-    [NotifyPropertyChangedFor(nameof(ShowEmailActionBar))]
-    [NotifyPropertyChangedFor(nameof(EmailSecretPlaceholder))]
-    public partial bool HasConfiguredEmailAccount { get; set; }
+    [NotifyPropertyChangedFor(nameof(ShowSavedEmailSecretChip))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailSecretEditor))]
+    [NotifyPropertyChangedFor(nameof(ShowCancelReplaceEmailSecret))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailHelpLink))]
+    public partial bool IsReplacingEmailSecret { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowSavedEmailRow))]
-    [NotifyPropertyChangedFor(nameof(ShowEmailEditorForm))]
-    [NotifyPropertyChangedFor(nameof(ShowCancelEmailEdit))]
-    [NotifyPropertyChangedFor(nameof(ShowEmailActionBar))]
-    public partial bool IsEditingEmailAccount { get; set; }
+    [NotifyPropertyChangedFor(nameof(ShowEmptyEmailState))]
+    [NotifyPropertyChangedFor(nameof(EmailEditorTitle))]
+    [NotifyPropertyChangedFor(nameof(EmailConnectButtonText))]
+    public partial bool HasConfiguredEmailAccount { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsEmailEditorOpen { get; set; }
+
+    [ObservableProperty]
+    public partial string? NotificationFlyoutError { get; set; }
 
     [ObservableProperty]
     public partial string SavedEmailAddressDisplay { get; set; } = "";
@@ -221,23 +227,59 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return HasConfiguredEmailAccount && !IsEditingEmailAccount;
+            return HasConfiguredEmailAccount;
         }
     }
 
-    public bool ShowEmailEditorForm
+    public bool ShowEmptyEmailState
     {
         get
         {
-            return !HasConfiguredEmailAccount || IsEditingEmailAccount;
+            return !HasConfiguredEmailAccount;
         }
     }
 
-    public bool ShowCancelEmailEdit
+    public bool ShowSavedEmailSecretChip
     {
         get
         {
-            return HasConfiguredEmailAccount && IsEditingEmailAccount;
+            return HasStoredEmailSecret && !IsReplacingEmailSecret;
+        }
+    }
+
+    public bool ShowEmailSecretEditor
+    {
+        get
+        {
+            return !HasStoredEmailSecret || IsReplacingEmailSecret;
+        }
+    }
+
+    public bool ShowCancelReplaceEmailSecret
+    {
+        get
+        {
+            return HasStoredEmailSecret && IsReplacingEmailSecret;
+        }
+    }
+
+    public string EmailEditorTitle
+    {
+        get
+        {
+            return HasConfiguredEmailAccount
+                ? Localization.Notifications.EditEmailTitle
+                : Localization.Notifications.AddEmail;
+        }
+    }
+
+    public string EmailConnectButtonText
+    {
+        get
+        {
+            return HasConfiguredEmailAccount
+                ? Localization.Notifications.UpdateEmail
+                : Localization.Common.Connect;
         }
     }
 
@@ -334,19 +376,11 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool ShowEmailActionBar
-    {
-        get
-        {
-            return ShowEmailNextStep || ShowCancelEmailEdit;
-        }
-    }
-
     public bool ShowEmailHelpLink
     {
         get
         {
-            return ShowEmailNextStep && HasEmailProviderHelpUrl;
+            return ShowEmailNextStep && ShowEmailSecretEditor && HasEmailProviderHelpUrl;
         }
     }
 
@@ -427,11 +461,6 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            if (HasStoredEmailSecret)
-            {
-                return Localization.Notifications.PlaceholderStored;
-            }
-
             return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi) switch
             {
                 EmailProviderPreset.ResendApi => Localization.Notifications.PlaceholderResend,
@@ -685,13 +714,35 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
-    private void BeginEditEmailAccount()
+    private void BeginAddEmailAccount()
     {
+        if (_notifications is not null)
+        {
+            ApplyNotificationState(_notifications.State);
+        }
+
         EmailSecretInput = "";
         RevealEmailSecret = false;
-        IsEditingEmailAccount = true;
+        IsReplacingEmailSecret = false;
+        NotificationFlyoutError = null;
         NotificationError = null;
-        NotificationStatus = null;
+        IsEmailEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void BeginEditEmailAccount()
+    {
+        if (_notifications is not null)
+        {
+            ApplyNotificationState(_notifications.State);
+        }
+
+        EmailSecretInput = "";
+        RevealEmailSecret = false;
+        IsReplacingEmailSecret = false;
+        NotificationFlyoutError = null;
+        NotificationError = null;
+        IsEmailEditorOpen = true;
     }
 
     [RelayCommand]
@@ -704,9 +755,25 @@ internal sealed partial class WorkspaceViewModel
 
         EmailSecretInput = "";
         RevealEmailSecret = false;
-        IsEditingEmailAccount = false;
-        NotificationError = null;
-        NotificationStatus = null;
+        IsReplacingEmailSecret = false;
+        NotificationFlyoutError = null;
+        IsEmailEditorOpen = false;
+    }
+
+    [RelayCommand]
+    private void BeginReplaceEmailSecret()
+    {
+        EmailSecretInput = "";
+        RevealEmailSecret = false;
+        IsReplacingEmailSecret = true;
+    }
+
+    [RelayCommand]
+    private void CancelReplaceEmailSecret()
+    {
+        EmailSecretInput = "";
+        RevealEmailSecret = false;
+        IsReplacingEmailSecret = false;
     }
 
     private void InitializeNotifications()
@@ -735,7 +802,7 @@ internal sealed partial class WorkspaceViewModel
                 return;
             }
 
-            if (IsEditingEmailAccount || !HasConfiguredEmailAccount)
+            if (IsEmailEditorOpen)
             {
                 _lastAppliedNotificationSettings = args.State.Settings;
                 ApplyNotificationDeliveryStatus(args.State);
@@ -956,7 +1023,7 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
-    private async Task SaveNotificationSettingsAsync()
+    private async Task ConnectEmailAccountAsync()
     {
         if (_notifications is null || IsNotificationBusy)
         {
@@ -964,6 +1031,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         IsNotificationBusy = true;
+        NotificationFlyoutError = null;
         NotificationError = null;
         NotificationStatus = null;
         try
@@ -972,19 +1040,20 @@ internal sealed partial class WorkspaceViewModel
             var enableEmail = hasEmail;
             var enableGlobal = (!HasConfiguredEmailAccount && hasEmail) || NotificationsEnabled;
             var draft = BuildDraftNotificationSettings(enableEmailOverride: enableEmail, enableGlobalOverride: enableGlobal);
-            var secret = string.IsNullOrEmpty(EmailSecretInput) ? null : EmailSecretInput;
+            var secret = ShowEmailSecretEditor && !string.IsNullOrEmpty(EmailSecretInput) ? EmailSecretInput : null;
             var state = await _notifications.UpdateSettingsAsync(draft, secret, clearSecret: false).ConfigureAwait(true);
             EmailSecretInput = "";
             RevealEmailSecret = false;
+            IsReplacingEmailSecret = false;
             ApplyNotificationState(state);
             if (string.IsNullOrWhiteSpace(state.Error))
             {
-                IsEditingEmailAccount = false;
-                NotificationStatus = "Notification settings saved.";
+                IsEmailEditorOpen = false;
+                NotificationStatus = null;
             }
             else
             {
-                NotificationError = state.Error;
+                NotificationFlyoutError = state.Error;
             }
         }
         finally
@@ -1002,6 +1071,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         IsNotificationBusy = true;
+        NotificationFlyoutError = null;
         NotificationError = null;
         NotificationStatus = null;
         try
@@ -1017,13 +1087,10 @@ internal sealed partial class WorkspaceViewModel
             var state = await _notifications.UpdateSettingsAsync(updated, null, clearSecret: true).ConfigureAwait(true);
             EmailSecretInput = "";
             RevealEmailSecret = false;
-            IsEditingEmailAccount = false;
+            IsReplacingEmailSecret = false;
+            IsEmailEditorOpen = false;
             ApplyNotificationState(state);
-            if (string.IsNullOrWhiteSpace(state.Error))
-            {
-                NotificationStatus = Localization.Notifications.EmailRemoved;
-            }
-            else
+            if (!string.IsNullOrWhiteSpace(state.Error))
             {
                 NotificationError = state.Error;
             }
@@ -1074,14 +1141,14 @@ internal sealed partial class WorkspaceViewModel
         try
         {
             NotificationTestResult result;
-            if (ShowSavedEmailRow)
+            if (!IsEmailEditorOpen)
             {
                 result = await _notifications.SendTestEmailAsync().ConfigureAwait(true);
             }
             else
             {
                 var draft = BuildDraftNotificationSettings(enableEmailOverride: true);
-                var secret = string.IsNullOrEmpty(EmailSecretInput) ? null : EmailSecretInput;
+                var secret = ShowEmailSecretEditor && !string.IsNullOrEmpty(EmailSecretInput) ? EmailSecretInput : null;
                 result = await _notifications.SendTestEmailAsync(draft, secret).ConfigureAwait(true);
             }
 
@@ -1150,8 +1217,12 @@ internal sealed partial class WorkspaceViewModel
         }
 
         OnPropertyChanged(nameof(ShowEmailNextStep));
-        OnPropertyChanged(nameof(ShowEmailActionBar));
+        OnPropertyChanged(nameof(ShowSavedEmailSecretChip));
+        OnPropertyChanged(nameof(ShowEmailSecretEditor));
+        OnPropertyChanged(nameof(ShowCancelReplaceEmailSecret));
         OnPropertyChanged(nameof(ShowEmailHelpLink));
+        OnPropertyChanged(nameof(EmailEditorTitle));
+        OnPropertyChanged(nameof(EmailConnectButtonText));
         OnPropertyChanged(nameof(EmailPresetServerSummary));
         OnPropertyChanged(nameof(EmailDetectionSummary));
         OnPropertyChanged(nameof(EmailSecretLabel));

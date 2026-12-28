@@ -1335,6 +1335,15 @@
     "HelpLinkQQ": "QQ Mail auth code guide",
     "HelpLink163": "163 Mail auth code guide",
     "HelpLinkICloud": "Apple app-specific password guide",
-    "HelpLinkResend": "Open Resend API keys"
+    "HelpLinkResend": "Open Resend API keys",
+    "KeepSavedSecret": "Opgeslagen behouden",
+    "SecretSavedInVault": "Opgeslagen in referentiekluis",
+    "ChangeSecret": "Wijzigen",
+    "NoEmailConnected": "Geen e-mailaccount gekoppeld. Voeg een e-mailaccount toe om meldingen en samenvattingen te ontvangen.",
+    "UpdateEmail": "Bijwerken",
+    "EditEmailTitle": "E-mail bewerken",
+    "RemoveConfirmationTitle": "E-mailaccount verwijderen?",
+    "AddEmail": "E-mail toevoegen",
+    "RemoveConfirmationMessage": "{{address}} verwijderen uit DevAgents? De opgeslagen inloggegevens worden uit de kluis van het besturingssysteem verwijderd."
   }
 }

@@ -984,9 +984,245 @@
 
                             <StackPanel Spacing="8">
                                 <TextBlock Text="{DynamicResource Loc.Notifications.EmailSection}" Classes="section" />
-                                <Border Classes="panel">
-                                    <StackPanel Spacing="12">
-                                        <!-- Saved Email Account Row (matches Connections / AI tabs) -->
+                                <Border x:Name="EmailAccountCard" Classes="panel" Padding="10">
+                                    <FlyoutBase.AttachedFlyout>
+                                        <controls:WorkspaceFlyout Placement="Bottom"
+                                                                  Opening="EmailEditorFlyoutOpening"
+                                                                  Closed="EmailEditorFlyoutClosed">
+                                            <Border Width="440" Padding="6">
+                                                <StackPanel Spacing="14">
+                                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                                        <TextBlock Text="{Binding EmailEditorTitle}"
+                                                                   FontSize="17" FontWeight="SemiBold"
+                                                                   VerticalAlignment="Center" />
+                                                        <suki:CircleProgressBar Grid.Column="1" Width="18" Height="18"
+                                                                                StrokeWidth="2.5" VerticalAlignment="Center"
+                                                                                IsIndeterminate="{Binding IsNotificationBusy}"
+                                                                                IsVisible="{Binding IsNotificationBusy}" />
+                                                        <Button Grid.Column="2" Classes="breadcrumb danger"
+                                                                Click="CloseEmailFlyoutClicked"
+                                                                ToolTip.Tip="{DynamicResource Loc.Settings.CloseTooltip}"
+                                                                AutomationProperties.Name="{DynamicResource Loc.Settings.CloseName}">
+                                                            <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
+                                                        </Button>
+                                                    </Grid>
+
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock Text="{DynamicResource Loc.Notifications.EmailAddress}"
+                                                                   FontSize="12" FontWeight="SemiBold" />
+                                                        <TextBox x:Name="EmailFromAddressInput"
+                                                                 Text="{Binding EmailFromAddress, Mode=TwoWay}"
+                                                                 PlaceholderText="you@example.com" />
+                                                        <TextBlock x:Name="EmailDetectionSummaryText"
+                                                                   Text="{Binding EmailDetectionSummary}"
+                                                                   Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                                                    </StackPanel>
+
+                                                    <StackPanel x:Name="EmailNextStepPanel" Spacing="12" IsVisible="{Binding ShowEmailNextStep}">
+                                                        <StackPanel Spacing="4" IsVisible="{Binding ShowRecipientOnMainCard}">
+                                                            <TextBlock Text="{DynamicResource Loc.Notifications.ToAddress}"
+                                                                       FontSize="12" FontWeight="SemiBold" />
+                                                            <TextBox x:Name="EmailToAddressMainInput"
+                                                                     Text="{Binding EmailToAddress, Mode=TwoWay}"
+                                                                     PlaceholderText="inbox@example.com" />
+                                                        </StackPanel>
+
+                                                        <StackPanel Spacing="4">
+                                                            <TextBlock Text="{Binding EmailSecretLabel}"
+                                                                       FontSize="12" FontWeight="SemiBold" />
+                                                            <Border x:Name="SavedEmailSecretCard"
+                                                                    Classes="inputSurface readonly"
+                                                                    Padding="10,7"
+                                                                    IsVisible="{Binding ShowSavedEmailSecretChip}">
+                                                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                                                                    <icons:MaterialIcon Kind="LockCheckOutline" Width="16" Height="16"
+                                                                                        Foreground="{DynamicResource StatusSuccessBrush}"
+                                                                                        VerticalAlignment="Center" />
+                                                                    <TextBlock Grid.Column="1" Text="••••••••"
+                                                                               FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                                    <TextBlock Grid.Column="2"
+                                                                               Text="{DynamicResource Loc.Notifications.SecretSavedInVault}"
+                                                                               Classes="muted" FontSize="12"
+                                                                               VerticalAlignment="Center"
+                                                                               TextTrimming="CharacterEllipsis" />
+                                                                    <Button x:Name="ChangeEmailSecretButton" Grid.Column="3"
+                                                                            Classes="breadcrumb" Padding="6,2"
+                                                                            Content="{DynamicResource Loc.Notifications.ChangeSecret}"
+                                                                            Command="{Binding BeginReplaceEmailSecretCommand}"
+                                                                            VerticalAlignment="Center" />
+                                                                </Grid>
+                                                            </Border>
+
+                                                            <StackPanel Spacing="4" IsVisible="{Binding ShowEmailSecretEditor}">
+                                                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                                                    <TextBox x:Name="EmailSecretInputBox" Grid.Column="0"
+                                                                             PasswordChar="{Binding EmailSecretPasswordChar}"
+                                                                             Text="{Binding EmailSecretInput, Mode=TwoWay}"
+                                                                             PlaceholderText="{Binding EmailSecretPlaceholder}" />
+                                                                    <Button x:Name="ToggleRevealEmailSecretButton" Grid.Column="1"
+                                                                            Classes="breadcrumb" Padding="6" Margin="4,0,0,0"
+                                                                            Command="{Binding ToggleRevealEmailSecretCommand}"
+                                                                            ToolTip.Tip="{DynamicResource Loc.Notifications.ToggleRevealSecret}"
+                                                                            AutomationProperties.Name="{DynamicResource Loc.Notifications.ToggleRevealSecret}">
+                                                                        <Panel>
+                                                                            <icons:MaterialIcon Kind="EyeOutline" Width="17" Height="17"
+                                                                                                IsVisible="{Binding !RevealEmailSecret}" />
+                                                                            <icons:MaterialIcon Kind="EyeOffOutline" Width="17" Height="17"
+                                                                                                IsVisible="{Binding RevealEmailSecret}" />
+                                                                        </Panel>
+                                                                    </Button>
+                                                                    <Button x:Name="CancelReplaceEmailSecretButton" Grid.Column="2"
+                                                                            Classes="breadcrumb" Padding="8,4" Margin="4,0,0,0"
+                                                                            Content="{DynamicResource Loc.Notifications.KeepSavedSecret}"
+                                                                            Command="{Binding CancelReplaceEmailSecretCommand}"
+                                                                            IsVisible="{Binding ShowCancelReplaceEmailSecret}" />
+                                                                </Grid>
+                                                                <TextBlock Text="{Binding EmailProviderHelpHint}"
+                                                                           Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+
+                                                        <Button x:Name="ToggleEmailAdvancedButton"
+                                                                Classes="breadcrumb"
+                                                                HorizontalAlignment="Left"
+                                                                Padding="4,2"
+                                                                Command="{Binding ToggleEmailAdvancedCommand}">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <icons:MaterialIcon Kind="ChevronRight" Width="16" Height="16"
+                                                                                    IsVisible="{Binding !IsEmailAdvancedExpanded}" />
+                                                                <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16"
+                                                                                    IsVisible="{Binding IsEmailAdvancedExpanded}" />
+                                                                <TextBlock Text="{DynamicResource Loc.Notifications.AdvancedSettings}"
+                                                                           Classes="muted" FontSize="12.5" />
+                                                            </StackPanel>
+                                                        </Button>
+
+                                                        <StackPanel x:Name="EmailAdvancedPanel" Spacing="10" IsVisible="{Binding IsEmailAdvancedExpanded}">
+                                                            <StackPanel Spacing="4">
+                                                                <TextBlock Text="{DynamicResource Loc.Notifications.ProviderPreset}"
+                                                                           FontSize="12" FontWeight="SemiBold" />
+                                                                <ComboBox x:Name="EmailPresetSelector"
+                                                                          ItemsSource="{Binding EmailProviderPresetOptions}"
+                                                                          SelectedIndex="{Binding EmailProviderPresetIndex, Mode=TwoWay}"
+                                                                          HorizontalAlignment="Stretch" />
+                                                            </StackPanel>
+
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding IsSmtpPresetSelected}">
+                                                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{DynamicResource Loc.Notifications.SendToSelf}" FontWeight="SemiBold" />
+                                                                    <TextBlock Text="{DynamicResource Loc.Notifications.SendToSelfDescription}" Classes="muted" TextWrapping="Wrap" />
+                                                                </StackPanel>
+                                                                <ToggleSwitch x:Name="EmailSendToSelfSwitch" Grid.Column="1"
+                                                                              IsChecked="{Binding EmailSendToSelf, Mode=TwoWay}"
+                                                                              AutomationProperties.Name="{DynamicResource Loc.Notifications.SendToSelf}" />
+                                                            </Grid>
+
+                                                            <StackPanel Spacing="4" IsVisible="{Binding ShowRecipientInAdvanced}">
+                                                                <TextBlock Text="{DynamicResource Loc.Notifications.ToAddress}"
+                                                                           FontSize="12" FontWeight="SemiBold" />
+                                                                <TextBox x:Name="EmailToAddressInput"
+                                                                         Text="{Binding EmailToAddress, Mode=TwoWay}"
+                                                                         PlaceholderText="inbox@example.com" />
+                                                            </StackPanel>
+
+                                                            <StackPanel Spacing="4">
+                                                                <TextBlock Text="{DynamicResource Loc.Notifications.FromDisplayName}"
+                                                                           FontSize="12" FontWeight="SemiBold" />
+                                                                <TextBox x:Name="EmailFromDisplayNameInput"
+                                                                         Text="{Binding EmailFromDisplayName, Mode=TwoWay}" />
+                                                            </StackPanel>
+
+                                                            <StackPanel Spacing="10" IsVisible="{Binding IsSmtpPresetSelected}">
+                                                                <Grid ColumnDefinitions="*,96" ColumnSpacing="8">
+                                                                    <StackPanel Spacing="4">
+                                                                        <TextBlock Text="{DynamicResource Loc.Notifications.SmtpHost}"
+                                                                                   FontSize="12" FontWeight="SemiBold" />
+                                                                        <TextBox x:Name="EmailSmtpHostInput"
+                                                                                 Text="{Binding EmailSmtpHost, Mode=TwoWay}"
+                                                                                 PlaceholderText="smtp.gmail.com" />
+                                                                    </StackPanel>
+                                                                    <StackPanel Grid.Column="1" Spacing="4">
+                                                                        <TextBlock Text="Port" FontSize="12" FontWeight="SemiBold" />
+                                                                        <NumericUpDown x:Name="EmailSmtpPortInput"
+                                                                                       Minimum="1" Maximum="65535" FormatString="0"
+                                                                                       Value="{Binding EmailSmtpPort, Mode=TwoWay}" />
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                                <StackPanel Spacing="4">
+                                                                    <TextBlock Text="{DynamicResource Loc.Notifications.SecurityMode}"
+                                                                               FontSize="12" FontWeight="SemiBold" />
+                                                                    <ComboBox x:Name="EmailSecuritySelector"
+                                                                              ItemsSource="{Binding EmailSecurityModeOptions}"
+                                                                              SelectedIndex="{Binding EmailSecurityModeIndex, Mode=TwoWay}"
+                                                                              HorizontalAlignment="Stretch" />
+                                                                </StackPanel>
+                                                                <StackPanel Spacing="4">
+                                                                    <TextBlock Text="{DynamicResource Loc.Notifications.Username}"
+                                                                               FontSize="12" FontWeight="SemiBold" />
+                                                                    <TextBox x:Name="EmailUsernameInput"
+                                                                             Text="{Binding EmailUsername, Mode=TwoWay}"
+                                                                             PlaceholderText="{DynamicResource Loc.Notifications.UsernameOptionalPlaceholder}" />
+                                                                </StackPanel>
+                                                            </StackPanel>
+
+                                                            <StackPanel Spacing="4" IsVisible="{Binding IsResendPresetSelected}">
+                                                                <TextBlock Text="{DynamicResource Loc.Notifications.ResendEndpoint}"
+                                                                           FontSize="12" FontWeight="SemiBold" />
+                                                                <TextBox x:Name="EmailResendEndpointInput"
+                                                                         Text="{Binding EmailResendEndpoint, Mode=TwoWay}" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </StackPanel>
+
+                                                    <controls:NoticeBanner Message="{Binding NotificationFlyoutError}"
+                                                                           IconKind="AlertCircleOutline"
+                                                                           IsVisible="{Binding NotificationFlyoutError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                                                    <Grid x:Name="EmailActionBarGrid" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowEmailNextStep}">
+                                                        <Button x:Name="EmailHelpLinkButton" Grid.Column="0"
+                                                                Classes="breadcrumb"
+                                                                Click="OpenDocsClicked"
+                                                                Tag="{Binding EmailProviderHelpUrl}"
+                                                                IsVisible="{Binding ShowEmailHelpLink}"
+                                                                VerticalAlignment="Center"
+                                                                HorizontalAlignment="Left">
+                                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                <TextBlock Text="{Binding EmailProviderHelpLinkText}"
+                                                                           Foreground="{DynamicResource LinkBrush}" />
+                                                                <icons:MaterialIcon Kind="OpenInNew" Width="13" Height="13"
+                                                                                    Foreground="{DynamicResource LinkBrush}" />
+                                                            </StackPanel>
+                                                        </Button>
+
+                                                        <Button x:Name="ConnectEmailSubmitButton" Grid.Column="1"
+                                                                Classes="primary"
+                                                                Padding="14,7"
+                                                                Content="{Binding EmailConnectButtonText}"
+                                                                Command="{Binding ConnectEmailAccountCommand}"
+                                                                IsEnabled="{Binding !IsNotificationBusy}"
+                                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NotificationBusy}" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                        </controls:WorkspaceFlyout>
+                                    </FlyoutBase.AttachedFlyout>
+
+                                    <StackPanel Spacing="8">
+                                        <StackPanel x:Name="EmptyEmailStatePanel" Spacing="8" IsVisible="{Binding ShowEmptyEmailState}">
+                                            <TextBlock Text="{DynamicResource Loc.Notifications.NoEmailConnected}"
+                                                       Classes="muted" TextWrapping="Wrap" Margin="6" />
+                                            <Separator Margin="6,2" />
+                                            <Button x:Name="ConnectEmailButton" Classes="addListRow"
+                                                    Click="OpenAddEmailClicked"
+                                                    IsEnabled="{Binding !IsNotificationBusy}"
+                                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NotificationBusy}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                                    <icons:MaterialIcon Kind="Plus" Width="17" Height="17" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{DynamicResource Loc.Notifications.AddEmail}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+
                                         <views:AccountStatusRow x:Name="SavedEmailAccountRow"
                                                                 IsVisible="{Binding ShowSavedEmailRow}"
                                                                 PrimaryText="{Binding SavedEmailAddressDisplay}"
@@ -1022,7 +1258,7 @@
                                                     </Button>
                                                     <Button x:Name="RemoveEmailAccountButton"
                                                             Classes="breadcrumb danger" Padding="6"
-                                                            Command="{Binding RemoveEmailAccountCommand}"
+                                                            Click="RemoveEmailClicked"
                                                             IsEnabled="{Binding !IsNotificationBusy}"
                                                             ToolTip.Tip="{DynamicResource Loc.Notifications.RemoveAccount}"
                                                             services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NotificationBusy}"
@@ -1032,187 +1268,16 @@
                                                 </StackPanel>
                                             </views:AccountStatusRow.TrailingActions>
                                         </views:AccountStatusRow>
-
-                                        <!-- Email Setup / Edit Form -->
-                                        <StackPanel x:Name="EmailEditorPanel" Spacing="12" IsVisible="{Binding ShowEmailEditorForm}">
-                                            <Grid ColumnDefinitions="160,*" ColumnSpacing="12">
-                                                <TextBlock Text="{DynamicResource Loc.Notifications.EmailAddress}" VerticalAlignment="Center" />
-                                                <StackPanel Grid.Column="1" Spacing="4">
-                                                    <TextBox x:Name="EmailFromAddressInput"
-                                                             Text="{Binding EmailFromAddress, Mode=TwoWay}"
-                                                             PlaceholderText="you@example.com" />
-                                                    <TextBlock x:Name="EmailDetectionSummaryText"
-                                                               Text="{Binding EmailDetectionSummary}"
-                                                               Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <StackPanel x:Name="EmailNextStepPanel" Spacing="12" IsVisible="{Binding ShowEmailNextStep}">
-                                                <Grid ColumnDefinitions="160,*" ColumnSpacing="12" IsVisible="{Binding ShowRecipientOnMainCard}">
-                                                    <TextBlock Text="{DynamicResource Loc.Notifications.ToAddress}" VerticalAlignment="Center" />
-                                                    <TextBox x:Name="EmailToAddressMainInput" Grid.Column="1"
-                                                             Text="{Binding EmailToAddress, Mode=TwoWay}"
-                                                             PlaceholderText="inbox@example.com" />
-                                                </Grid>
-
-                                                <StackPanel Spacing="4">
-                                                    <Grid ColumnDefinitions="160,*" ColumnSpacing="12">
-                                                        <TextBlock Text="{Binding EmailSecretLabel}" VerticalAlignment="Center" />
-                                                        <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
-                                                            <TextBox x:Name="EmailSecretInputBox" Grid.Column="0"
-                                                                     PasswordChar="{Binding EmailSecretPasswordChar}"
-                                                                     Text="{Binding EmailSecretInput, Mode=TwoWay}"
-                                                                     PlaceholderText="{Binding EmailSecretPlaceholder}" />
-                                                            <Button x:Name="ToggleRevealEmailSecretButton" Grid.Column="1"
-                                                                    Classes="breadcrumb" Padding="6" Margin="4,0,0,0"
-                                                                    Command="{Binding ToggleRevealEmailSecretCommand}"
-                                                                    ToolTip.Tip="{DynamicResource Loc.Notifications.ToggleRevealSecret}"
-                                                                    AutomationProperties.Name="{DynamicResource Loc.Notifications.ToggleRevealSecret}">
-                                                                <Panel>
-                                                                    <icons:MaterialIcon Kind="EyeOutline" Width="17" Height="17"
-                                                                                        IsVisible="{Binding !RevealEmailSecret}" />
-                                                                    <icons:MaterialIcon Kind="EyeOffOutline" Width="17" Height="17"
-                                                                                        IsVisible="{Binding RevealEmailSecret}" />
-                                                                </Panel>
-                                                            </Button>
-                                                        </Grid>
-                                                    </Grid>
-                                                    <TextBlock Text="{Binding EmailProviderHelpHint}"
-                                                               Classes="muted" FontSize="11.5" TextWrapping="Wrap"
-                                                               Margin="172,0,0,0" />
-                                                </StackPanel>
-
-                                                <Button x:Name="ToggleEmailAdvancedButton"
-                                                        Classes="breadcrumb"
-                                                        HorizontalAlignment="Left"
-                                                        Padding="4,2"
-                                                        Command="{Binding ToggleEmailAdvancedCommand}">
-                                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <icons:MaterialIcon Kind="ChevronRight" Width="16" Height="16"
-                                                                            IsVisible="{Binding !IsEmailAdvancedExpanded}" />
-                                                        <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16"
-                                                                            IsVisible="{Binding IsEmailAdvancedExpanded}" />
-                                                        <TextBlock Text="{DynamicResource Loc.Notifications.AdvancedSettings}"
-                                                                   Classes="muted" FontSize="12.5" />
-                                                    </StackPanel>
-                                                </Button>
-
-                                                <StackPanel x:Name="EmailAdvancedPanel" Spacing="10" IsVisible="{Binding IsEmailAdvancedExpanded}">
-                                                    <Grid ColumnDefinitions="160,*" ColumnSpacing="12">
-                                                        <TextBlock Text="{DynamicResource Loc.Notifications.ProviderPreset}" VerticalAlignment="Center" />
-                                                        <ComboBox x:Name="EmailPresetSelector" Grid.Column="1"
-                                                                  ItemsSource="{Binding EmailProviderPresetOptions}"
-                                                                  SelectedIndex="{Binding EmailProviderPresetIndex, Mode=TwoWay}"
-                                                                  HorizontalAlignment="Stretch" />
-                                                    </Grid>
-
-                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding IsSmtpPresetSelected}">
-                                                        <StackPanel Spacing="2" VerticalAlignment="Center">
-                                                            <TextBlock Text="{DynamicResource Loc.Notifications.SendToSelf}" FontWeight="SemiBold" />
-                                                            <TextBlock Text="{DynamicResource Loc.Notifications.SendToSelfDescription}" Classes="muted" TextWrapping="Wrap" />
-                                                        </StackPanel>
-                                                        <ToggleSwitch x:Name="EmailSendToSelfSwitch" Grid.Column="1"
-                                                                      IsChecked="{Binding EmailSendToSelf, Mode=TwoWay}"
-                                                                      AutomationProperties.Name="{DynamicResource Loc.Notifications.SendToSelf}" />
-                                                    </Grid>
-
-                                                    <Grid ColumnDefinitions="160,*" ColumnSpacing="12" IsVisible="{Binding ShowRecipientInAdvanced}">
-                                                        <TextBlock Text="{DynamicResource Loc.Notifications.ToAddress}" VerticalAlignment="Center" />
-                                                        <TextBox x:Name="EmailToAddressInput" Grid.Column="1"
-                                                                 Text="{Binding EmailToAddress, Mode=TwoWay}"
-                                                                 PlaceholderText="inbox@example.com" />
-                                                    </Grid>
-
-                                                    <Grid ColumnDefinitions="160,*" ColumnSpacing="12">
-                                                        <TextBlock Text="{DynamicResource Loc.Notifications.FromDisplayName}" VerticalAlignment="Center" />
-                                                        <TextBox x:Name="EmailFromDisplayNameInput" Grid.Column="1"
-                                                                 Text="{Binding EmailFromDisplayName, Mode=TwoWay}" />
-                                                    </Grid>
-
-                                                    <StackPanel Spacing="10" IsVisible="{Binding IsSmtpPresetSelected}">
-                                                        <Grid ColumnDefinitions="160,*,100" ColumnSpacing="10">
-                                                            <TextBlock Text="{DynamicResource Loc.Notifications.SmtpHost}" VerticalAlignment="Center" />
-                                                            <TextBox x:Name="EmailSmtpHostInput" Grid.Column="1"
-                                                                     Text="{Binding EmailSmtpHost, Mode=TwoWay}"
-                                                                     PlaceholderText="smtp.gmail.com" />
-                                                            <NumericUpDown x:Name="EmailSmtpPortInput" Grid.Column="2"
-                                                                           Minimum="1" Maximum="65535" FormatString="0"
-                                                                           Value="{Binding EmailSmtpPort, Mode=TwoWay}" />
-                                                        </Grid>
-                                                        <Grid ColumnDefinitions="160,*" ColumnSpacing="12">
-                                                            <TextBlock Text="{DynamicResource Loc.Notifications.SecurityMode}" VerticalAlignment="Center" />
-                                                            <ComboBox x:Name="EmailSecuritySelector" Grid.Column="1"
-                                                                      ItemsSource="{Binding EmailSecurityModeOptions}"
-                                                                      SelectedIndex="{Binding EmailSecurityModeIndex, Mode=TwoWay}"
-                                                                      HorizontalAlignment="Stretch" />
-                                                        </Grid>
-                                                        <Grid ColumnDefinitions="160,*" ColumnSpacing="12">
-                                                            <TextBlock Text="{DynamicResource Loc.Notifications.Username}" VerticalAlignment="Center" />
-                                                            <TextBox x:Name="EmailUsernameInput" Grid.Column="1"
-                                                                     Text="{Binding EmailUsername, Mode=TwoWay}"
-                                                                     PlaceholderText="{DynamicResource Loc.Notifications.UsernameOptionalPlaceholder}" />
-                                                        </Grid>
-                                                    </StackPanel>
-
-                                                    <Grid ColumnDefinitions="160,*" ColumnSpacing="12" IsVisible="{Binding IsResendPresetSelected}">
-                                                        <TextBlock Text="{DynamicResource Loc.Notifications.ResendEndpoint}" VerticalAlignment="Center" />
-                                                        <TextBox x:Name="EmailResendEndpointInput" Grid.Column="1"
-                                                                 Text="{Binding EmailResendEndpoint, Mode=TwoWay}" />
-                                                    </Grid>
-                                                </StackPanel>
-                                            </StackPanel>
-
-                                            <Grid x:Name="EmailActionBarGrid" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowEmailActionBar}">
-                                                <Button x:Name="EmailHelpLinkButton" Grid.Column="0"
-                                                        Classes="breadcrumb"
-                                                        Click="OpenDocsClicked"
-                                                        Tag="{Binding EmailProviderHelpUrl}"
-                                                        IsVisible="{Binding ShowEmailHelpLink}"
-                                                        VerticalAlignment="Center"
-                                                        HorizontalAlignment="Left">
-                                                    <StackPanel Orientation="Horizontal" Spacing="5">
-                                                        <TextBlock Text="{Binding EmailProviderHelpLinkText}"
-                                                                   Foreground="{DynamicResource LinkBrush}" />
-                                                        <icons:MaterialIcon Kind="OpenInNew" Width="13" Height="13"
-                                                                            Foreground="{DynamicResource LinkBrush}" />
-                                                    </StackPanel>
-                                                </Button>
-
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                                    <Button x:Name="CancelEmailEditButton"
-                                                            Padding="12,7"
-                                                            Content="{DynamicResource Loc.Notifications.CancelEdit}"
-                                                            Command="{Binding CancelEditEmailAccountCommand}"
-                                                            IsVisible="{Binding ShowCancelEmailEdit}"
-                                                            IsEnabled="{Binding !IsNotificationBusy}"
-                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NotificationBusy}" />
-                                                    <Button x:Name="SendTestEmailButton"
-                                                            Padding="12,7"
-                                                            Content="{DynamicResource Loc.Notifications.SendTest}"
-                                                            Command="{Binding SendTestEmailCommand}"
-                                                            IsVisible="{Binding ShowEmailNextStep}"
-                                                            IsEnabled="{Binding !IsNotificationBusy}"
-                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NotificationBusy}" />
-                                                    <Button x:Name="SaveNotificationsButton"
-                                                            Classes="primary"
-                                                            Padding="14,7"
-                                                            Content="{DynamicResource Loc.Notifications.Save}"
-                                                            Command="{Binding SaveNotificationSettingsCommand}"
-                                                            IsVisible="{Binding ShowEmailNextStep}"
-                                                            IsEnabled="{Binding !IsNotificationBusy}"
-                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NotificationBusy}" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </StackPanel>
-
-                                        <controls:NoticeBanner Message="{Binding NotificationError}"
-                                                               IconKind="AlertCircleOutline"
-                                                               IsVisible="{Binding NotificationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                        <controls:NoticeBanner Message="{Binding NotificationStatus}"
-                                                               IconKind="InformationOutline"
-                                                               IsVisible="{Binding NotificationStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                     </StackPanel>
                                 </Border>
+
+                                <TextBlock x:Name="NotificationStatusText"
+                                           Text="{Binding NotificationStatus}"
+                                           Classes="muted" TextWrapping="Wrap"
+                                           IsVisible="{Binding NotificationStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <controls:NoticeBanner Message="{Binding NotificationError}"
+                                                       IconKind="AlertCircleOutline"
+                                                       IsVisible="{Binding NotificationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
 
                             <StackPanel Spacing="8">

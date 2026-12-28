@@ -1335,6 +1335,15 @@
     "HelpLinkQQ": "QQ Mail auth code guide",
     "HelpLink163": "163 Mail auth code guide",
     "HelpLinkICloud": "Apple app-specific password guide",
-    "HelpLinkResend": "Open Resend API keys"
+    "HelpLinkResend": "Open Resend API keys",
+    "KeepSavedSecret": "Mantener guardado",
+    "SecretSavedInVault": "Guardado en el almacén de credenciales",
+    "ChangeSecret": "Cambiar",
+    "NoEmailConnected": "No hay ninguna cuenta de correo conectada. Agrega una cuenta para recibir alertas y resúmenes.",
+    "UpdateEmail": "Actualizar",
+    "EditEmailTitle": "Editar correo",
+    "RemoveConfirmationTitle": "¿Eliminar cuenta de correo?",
+    "AddEmail": "Agregar correo",
+    "RemoveConfirmationMessage": "¿Eliminar {{address}} de DevAgents? Sus credenciales guardadas se borrarán del almacén de credenciales del sistema."
   }
 }

@@ -5,8 +5,11 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.ComponentModel;
+
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -21,6 +24,10 @@ internal sealed partial class RuntimeSettingsView : UserControl
 {
     private CustomThemeColorItem? _activeColorPickerItem;
 
+    private WorkspaceViewModel? _viewModel;
+
+    private bool _emailFlyoutOpen;
+
     public event EventHandler? CloseRequested;
 
     public RuntimeSettingsView()
@@ -33,6 +40,8 @@ internal sealed partial class RuntimeSettingsView : UserControl
         }
 
         AddHandler(KeyDownEvent, OnSettingsKeyDown, RoutingStrategies.Tunnel);
+        DataContextChanged += OnDataContextChanged;
+        AttachedToVisualTree += OnAttachedToVisualTree;
         SelectGeneral();
     }
 
@@ -125,12 +134,69 @@ internal sealed partial class RuntimeSettingsView : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        UnsubscribeViewModel();
         if (DataContext is not WorkspaceViewModel viewModel)
         {
             return;
         }
 
         viewModel.CancelShortcutRecording();
+    }
+
+    private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        OnDataContextChanged(sender, args);
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs args)
+    {
+        UnsubscribeViewModel();
+        _viewModel = DataContext as WorkspaceViewModel;
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+    }
+
+    private void UnsubscribeViewModel()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel = null;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (_viewModel is not { } model || !IsEffectivelyVisible)
+        {
+            return;
+        }
+
+        if (args.PropertyName != nameof(WorkspaceViewModel.IsEmailEditorOpen))
+        {
+            return;
+        }
+
+        if (FlyoutBase.GetAttachedFlyout(EmailAccountCard) is not FlyoutBase flyout)
+        {
+            return;
+        }
+
+        if (model.IsEmailEditorOpen && !_emailFlyoutOpen)
+        {
+            Control target = model.HasConfiguredEmailAccount ? SavedEmailAccountRow : ConnectEmailButton;
+            flyout.ShowAt(target);
+        }
+        else if (!model.IsEmailEditorOpen && _emailFlyoutOpen)
+        {
+            flyout.Hide();
+        }
     }
 
     private void ShowSection(Control panel, Button activeNav)
@@ -419,5 +485,58 @@ internal sealed partial class RuntimeSettingsView : UserControl
         }
 
         await viewModel.ImportCustomThemeJsonAsync(json).ConfigureAwait(true);
+    }
+
+    private void OpenAddEmailClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.BeginAddEmailAccountCommand.Execute(null);
+    }
+
+    private void CloseEmailFlyoutClicked(object? sender, RoutedEventArgs args)
+    {
+        FlyoutBase.GetAttachedFlyout(EmailAccountCard)?.Hide();
+    }
+
+    private void EmailEditorFlyoutOpening(object? sender, EventArgs args)
+    {
+        _emailFlyoutOpen = true;
+    }
+
+    private void EmailEditorFlyoutClosed(object? sender, EventArgs args)
+    {
+        _emailFlyoutOpen = false;
+        if (DataContext is not WorkspaceViewModel { IsEmailEditorOpen: true, } viewModel)
+        {
+            return;
+        }
+
+        viewModel.CancelEditEmailAccountCommand.Execute(null);
+    }
+
+    private async void RemoveEmailClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel
+            || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var request = new ConfirmationRequest(
+            Localization.Notifications.RemoveConfirmationTitle,
+            Localization.Notifications.RemoveConfirmationMessage(viewModel.SavedEmailAddressDisplay),
+            Localization.Connection.Remove,
+            Localization.Connection.CancelEditor,
+            true);
+        if (!await ConfirmationDialog.ConfirmAsync(owner, request).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await viewModel.RemoveEmailAccountCommand.ExecuteAsync(null).ConfigureAwait(true);
     }
 }

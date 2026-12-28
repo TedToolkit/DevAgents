@@ -1335,6 +1335,15 @@
     "HelpLinkQQ": "QQ Mail auth code guide",
     "HelpLink163": "163 Mail auth code guide",
     "HelpLinkICloud": "Apple app-specific password guide",
-    "HelpLinkResend": "Open Resend API keys"
+    "HelpLinkResend": "Open Resend API keys",
+    "KeepSavedSecret": "Keep saved",
+    "SecretSavedInVault": "Saved in credential vault",
+    "ChangeSecret": "Change",
+    "NoEmailConnected": "No email account connected. Add an email account to receive alerts and digests.",
+    "UpdateEmail": "Update",
+    "EditEmailTitle": "Edit email",
+    "RemoveConfirmationTitle": "Remove email account?",
+    "AddEmail": "Add email",
+    "RemoveConfirmationMessage": "Remove {{address}} from DevAgents? Its stored credential will be deleted from your OS credential vault."
   }
 }

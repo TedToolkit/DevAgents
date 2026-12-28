@@ -790,6 +790,13 @@ internal static class DesktopLocalizationResources
             ["Loc.Notifications.RemoveAccount"] = Localization.Notifications.RemoveAccount,
             ["Loc.Notifications.ToggleRevealSecret"] = Localization.Notifications.ToggleRevealSecret,
             ["Loc.Notifications.CancelEdit"] = Localization.Notifications.CancelEdit,
+            ["Loc.Notifications.NoEmailConnected"] = Localization.Notifications.NoEmailConnected,
+            ["Loc.Notifications.AddEmail"] = Localization.Notifications.AddEmail,
+            ["Loc.Notifications.EditEmailTitle"] = Localization.Notifications.EditEmailTitle,
+            ["Loc.Notifications.UpdateEmail"] = Localization.Notifications.UpdateEmail,
+            ["Loc.Notifications.SecretSavedInVault"] = Localization.Notifications.SecretSavedInVault,
+            ["Loc.Notifications.ChangeSecret"] = Localization.Notifications.ChangeSecret,
+            ["Loc.Notifications.KeepSavedSecret"] = Localization.Notifications.KeepSavedSecret,
         };
     }
 }

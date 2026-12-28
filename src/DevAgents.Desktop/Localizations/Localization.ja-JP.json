@@ -1335,6 +1335,15 @@
     "HelpLinkQQ": "QQ Mail auth code guide",
     "HelpLink163": "163 Mail auth code guide",
     "HelpLinkICloud": "Apple app-specific password guide",
-    "HelpLinkResend": "Open Resend API keys"
+    "HelpLinkResend": "Open Resend API keys",
+    "KeepSavedSecret": "保存済みを維持",
+    "SecretSavedInVault": "資格情報ストアに保存済み",
+    "ChangeSecret": "変更",
+    "NoEmailConnected": "メールアカウントが接続されていません。通知やダイジェストを受け取るにはメールアカウントを追加してください。",
+    "UpdateEmail": "更新",
+    "EditEmailTitle": "メールを編集",
+    "RemoveConfirmationTitle": "メールアカウントを削除しますか？",
+    "AddEmail": "メールを追加",
+    "RemoveConfirmationMessage": "DevAgents から {{address}} を削除しますか？OS の資格情報ストアに保存された資格情報も削除されます。"
   }
 }

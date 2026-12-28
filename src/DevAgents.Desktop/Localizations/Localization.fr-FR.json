@@ -1335,6 +1335,15 @@
     "HelpLinkQQ": "QQ Mail auth code guide",
     "HelpLink163": "163 Mail auth code guide",
     "HelpLinkICloud": "Apple app-specific password guide",
-    "HelpLinkResend": "Open Resend API keys"
+    "HelpLinkResend": "Open Resend API keys",
+    "KeepSavedSecret": "Conserver",
+    "SecretSavedInVault": "Enregistré dans le coffre d'identifiants",
+    "ChangeSecret": "Modifier",
+    "NoEmailConnected": "Aucun compte de messagerie connecté. Ajoutez un compte pour recevoir des alertes et des résumés.",
+    "UpdateEmail": "Mettre à jour",
+    "EditEmailTitle": "Modifier l'e-mail",
+    "RemoveConfirmationTitle": "Supprimer le compte de messagerie ?",
+    "AddEmail": "Ajouter un e-mail",
+    "RemoveConfirmationMessage": "Supprimer {{address}} de DevAgents ? Ses identifiants enregistrés seront supprimés du coffre du système."
   }
 }
