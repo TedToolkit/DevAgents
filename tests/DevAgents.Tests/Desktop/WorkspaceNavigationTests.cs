@@ -998,21 +998,24 @@ internal sealed class WorkspaceNavigationTests
         await fixture.Service.OpenAsync(otherRoot, CancellationToken.None).ConfigureAwait(false);
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            var model = new WorkspaceBrowserViewModel(fixture.Service);
+            using var model = new WorkspaceBrowserViewModel(fixture.Service);
             using var cancellation = new CancellationTokenSource();
             var monitor = model.MonitorAsync(cancellation.Token);
             try
             {
-                model.ShowApplicationHomeCommand.Execute(null);
-                model.ClearIssueQuery();
-                var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
-                while (model.VisibleIssues.Count == 0 && DateTimeOffset.UtcNow < deadline)
+                // Initial catalog loading can reset the aggregate query when the connection becomes available.
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+                while ((model.IsCatalogLoading || !model.RegisteredWorkspaceNodes.Any(node => node.Path == closedRoot
+                    && node.Groups.SelectMany(group => group.AllProjects).Any(entry => entry.Project?.Issues.Issues.Count > 0)))
+                    && DateTimeOffset.UtcNow < deadline)
                 {
                     await Task.Delay(10).ConfigureAwait(true);
                 }
 
-                await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
                 var closed = model.RegisteredWorkspaceNodes.Single(node => node.Path == closedRoot);
+                model.ShowApplicationHomeCommand.Execute(null);
+                model.ClearIssueQuery();
+                await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
                 await fixture.Service.RemoveConnectionAsync(connection, CancellationToken.None).ConfigureAwait(true);
                 deadline = DateTimeOffset.UtcNow.AddSeconds(5);
                 while (model.Connections.Count > 0 && DateTimeOffset.UtcNow < deadline)
