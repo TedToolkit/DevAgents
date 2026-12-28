@@ -496,6 +496,7 @@ public sealed partial class WorkspaceService
     }
 
     /// <summary>Checks content against the current Workspace scope and Connection credentials.</summary>
+    /// <returns><placeholder>A <see cref="Task"/> representing the asynchronous operation.</placeholder></returns>
     internal async Task CheckChatTextWhileAuthorityHeldAsync(ChatContext context, string text, CancellationToken cancellationToken)
     {
         var manifest = State.Manifest ?? throw new InvalidOperationException("Open a workspace first.");

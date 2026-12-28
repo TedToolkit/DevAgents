@@ -66,6 +66,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
     private readonly TaskWorkflowSliceExecutor _sliceExecutor;
 
+    private readonly ITaskDeliveryArtifactStore? _artifactStore;
+
     private readonly RuntimeService? _runtime;
 
     private readonly ConcurrentDictionary<(Guid ProjectStateId, int TaskId), ActiveExecution> _active = [];
@@ -98,7 +100,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         ITaskDeliveryPublisher? deliveryPublisher = null,
         RuntimeService? runtime = null,
         TimeSpan? deliveryCheckPollInterval = null,
-        TimeSpan? deliveryMaxCiGateWait = null)
+        TimeSpan? deliveryMaxCiGateWait = null,
+        ITaskDeliveryArtifactStore? artifactStore = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(store);
@@ -116,6 +119,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         _logger = logger;
         _activity = activity;
         _runtime = runtime;
+        _artifactStore = artifactStore;
         _taskGate = new(GetMaxConcurrentTasks);
         if (_runtime is not null)
         {
@@ -125,7 +129,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         _stateStore = new(store, time, RaiseStateChanged);
         _gatekeeper = new(
             workspace, worktrees, verifier, deliveryPublisher, _stateStore, time, logger,
-            RaiseStateChanged, PublishActivityAsync, deliveryCheckPollInterval, deliveryMaxCiGateWait);
+            RaiseStateChanged, PublishActivityAsync, deliveryCheckPollInterval, deliveryMaxCiGateWait, artifactStore);
         _deliveryExecutor = new(
             workspace, worktrees, deliveryPublisher, _stateStore, _gatekeeper, time, logger);
         _sliceExecutor = new(
@@ -282,14 +286,52 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
     }
 
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
-    public Task ReconcileOpenPullRequestsAsync(
+    public async Task ReconcileOpenPullRequestsAsync(
         Guid projectStateId, RepositoryIdentity project, string checkout, CancellationToken cancellationToken)
 #pragma warning restore RCS1231
     {
-        return _deliveryExecutor.ReconcileOpenPullRequestsAsync(
+        await _deliveryExecutor.ReconcileOpenPullRequestsAsync(
             projectStateId, project, checkout, _store,
             taskId => _active.ContainsKey((projectStateId, taskId)),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+        await SweepDeliveryArtifactsBestEffortAsync(projectStateId, project, checkout, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task SweepDeliveryArtifactsBestEffortAsync(
+        Guid projectStateId, RepositoryIdentity project, string checkout, CancellationToken cancellationToken)
+    {
+        if (_artifactStore is null || string.IsNullOrWhiteSpace(checkout))
+        {
+            return;
+        }
+
+        try
+        {
+            var data = await _store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+            var retentionHours = _workspace.ResolveEffectiveDeliveryArtifactRetentionHours(project);
+            var reviewAction = _workspace.ResolveEffectiveDeliveryReviewCleanupAction(project);
+            var quotaMegabytes = _workspace.ResolveEffectiveDeliveryArtifactQuotaMegabytes(project);
+            var updated = await _artifactStore.SweepAsync(
+                checkout, data.Tasks, retentionHours, reviewAction, quotaMegabytes, cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var (taskId, summary) in updated)
+            {
+                var task = data.Tasks.FirstOrDefault(t => t.Id == taskId);
+                if (task?.Delivery is null)
+                {
+                    continue;
+                }
+
+                _ = await _stateStore.SaveDeliveryRecordAsync(
+                    projectStateId, project, checkout, taskId, task.Delivery with { Artifacts = summary, }, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+        {
+            // Best-effort background sweep; ignore transient I/O errors.
+        }
     }
 
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
@@ -622,6 +664,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             projectStateId, project, checkout, worktree, task, workflow,
                             branchName, profile, setup, ExtractScopePaths(task.Current.Scope), token)
                             .ConfigureAwait(false);
+                        if (!integration.BounceBackConflict)
+                        {
+                            await SweepDeliveryArtifactsBestEffortAsync(projectStateId, project, checkout, token)
+                                .ConfigureAwait(false);
+                        }
+
                         if (integration.BounceBackConflict)
                         {
                             integrationReworkRound++;
