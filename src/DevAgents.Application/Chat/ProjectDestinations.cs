@@ -17,26 +17,7 @@ namespace DevAgents.Application.Chat;
 
 internal sealed record ProjectDestinations(ProviderConnection[] Accounts, string[] Roots)
 {
-    internal string Describe(AggregateChatScope scope)
-    {
-        var result = new StringBuilder(JsonSerializer.Serialize(scope, ChatJsonContext.Default.AggregateChatScope));
-        result.AppendLine().AppendLine("Available accounts (index, provider, server, login):");
-        foreach (var (index, account) in Accounts.Index())
-        {
-            result.AppendLine(FormattableString.Invariant(
-                $"{index}: {account.Provider} {RepositoryIdentity.ServerLabel(account.Provider, account.ApiBaseUri)} {account.LastKnownLogin}"));
-        }
-
-        result.AppendLine("Workspaces (index, path):");
-        foreach (var (index, root) in Roots.Index())
-        {
-            result.AppendLine(FormattableString.Invariant($"{index}: {root}"));
-        }
-
-        return result.ToString();
-    }
-
-    internal static ProjectLaunchPlan? Parse(string response, ProjectDestinations choices, AggregateChatScope scope)
+    internal static ProjectLaunchPlan? Parse(string response, ProjectDestination destination)
     {
         if (response.TrimStart() is not ['{', ..])
         {
@@ -50,16 +31,11 @@ internal sealed record ProjectDestinations(ProviderConnection[] Accounts, string
         }
 
         var draft = value.Deserialize(ChatJsonContext.Default.ProjectDraft) ?? throw new InvalidDataException("Invalid project.");
-        if ((uint)draft.Account >= choices.Accounts.Length || (uint)draft.Workspace >= choices.Roots.Length)
-        {
-            throw new InvalidOperationException("Select an available workspace and connected account, then request a revised plan.");
-        }
-
         if (draft.Files?.Any(item => item is null || string.IsNullOrWhiteSpace(item.Path)
                 || string.IsNullOrWhiteSpace(item.Content)) is not false
-            || string.IsNullOrWhiteSpace(draft.Owner) || string.IsNullOrWhiteSpace(draft.Name) || string.IsNullOrWhiteSpace(draft.Brief))
+            || string.IsNullOrWhiteSpace(draft.Brief))
         {
-            throw new InvalidDataException("Request a complete project name, namespace, brief and starter files.");
+            throw new InvalidDataException("Request a complete brief and starter files.");
         }
 
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -84,15 +60,13 @@ internal sealed record ProjectDestinations(ProviderConnection[] Accounts, string
 
         AddSetupFiles(files, draft);
 
-        var plan = new ProjectLaunchPlan(choices.Accounts[draft.Account], choices.Roots[draft.Workspace],
-            draft.Owner, draft.Name, draft.IsPrivate, draft.Brief, files);
-        choices.Validate(plan, scope);
-        return plan;
+        return new(destination.Account, destination.Root, destination.NamespacePath, destination.Name, destination.IsPrivate,
+            draft.Brief, files, DefaultBranch: destination.DefaultBranch, RelativePath: destination.RelativePath);
     }
 
     private static void AddSetupFiles(Dictionary<string, string> files, ProjectDraft draft)
     {
-        files.TryAdd("docs/product/README.md", "# " + draft.Name + "\n\n" + draft.Brief.Trim() + "\n");
+        files.TryAdd("docs/product/README.md", "# Project brief\n\n" + draft.Brief.Trim() + "\n");
         files.TryAdd("docs/principles/README.md", "# Principles\n\nKeep changes small and verify observable behavior.\n");
         files.TryAdd("docs/architecture/README.md", "# Architecture\n\n" + string.Join("\n",
             files.Keys.Where(path => !path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)).Select(path => "- `" + path + "`")) + "\n");
@@ -107,18 +81,50 @@ internal sealed record ProjectDestinations(ProviderConnection[] Accounts, string
         throw new InvalidDataException("DevAgents supplies build/verify.ps1. Request a plan without that file.");
     }
 
-    internal void Validate(ProjectLaunchPlan plan, AggregateChatScope scope)
+    internal void ValidateDestination(ProjectDestination destination, AggregateChatScope scope)
     {
-        if (!Accounts.Contains(plan.Account) || !Roots.Contains(plan.Root, StringComparer.Ordinal)
-            || !Path.IsPathFullyQualified(plan.Root) || !ValidSegment(plan.Name)
-            || plan.NamespacePath.Split('/').Any(segment => !ValidSegment(segment))
-            || (plan.Account.Provider == RepositoryPlatform.GitHub && plan.NamespacePath.Contains('/', StringComparison.Ordinal))
+        var account = destination.Account;
+        if (!Accounts.Contains(account) || !Roots.Contains(destination.Root, StringComparer.Ordinal)
+            || !Path.IsPathFullyQualified(destination.Root) || !ValidSegment(destination.Name)
+            || destination.Name.EndsWith(".git", StringComparison.OrdinalIgnoreCase)
+            || destination.NamespacePath.Split('/').Any(segment => !ValidSegment(segment))
+            || (account.Provider == RepositoryPlatform.GitHub && destination.NamespacePath.Contains('/', StringComparison.Ordinal))
             || (scope.Provider is not null && scope.GroupPath is not null && scope.GroupPath != "local"
-                && !string.Equals(scope.GroupPath, plan.NamespacePath, StringComparison.OrdinalIgnoreCase)))
+                && !string.Equals(scope.GroupPath, destination.NamespacePath, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidOperationException("Review the workspace, connected account, namespace and repository name again.");
+            throw new InvalidOperationException("Check the workspace, connected account, namespace and repository name.");
         }
 
+        if (string.IsNullOrWhiteSpace(destination.RelativePath) || Path.IsPathRooted(destination.RelativePath))
+        {
+            throw new InvalidOperationException("Enter a checkout folder relative to the workspace.");
+        }
+
+        var segments = destination.RelativePath.Split('/');
+        if (segments.Any(segment => !ValidSegment(segment)) || segments.Length > 6)
+        {
+            throw new InvalidOperationException("Choose a new relative folder inside the workspace, without links.");
+        }
+
+        var expected = Path.Combine(WorkspacePaths.NormalizeScopePath(destination.Root),
+            destination.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+        if (WorkspacePaths.Resolve(destination.Root, destination.RelativePath) != expected)
+        {
+            throw new InvalidOperationException("Choose a checkout inside the workspace without symbolic links.");
+        }
+
+        var branch = destination.DefaultBranch;
+        if (string.IsNullOrWhiteSpace(branch) || branch.Length > 128 || branch == "HEAD"
+            || branch.Contains("..", StringComparison.Ordinal)
+            || branch.Split('/').Any(segment => !ValidSegment(segment) || segment.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException("Choose a valid initial branch such as main or development.");
+        }
+    }
+
+    internal void Validate(ProjectLaunchPlan plan, AggregateChatScope scope)
+    {
+        ValidateDestination(plan.Destination, scope);
         if (!plan.Files.TryGetValue(ProjectStarter.VERIFICATION_PATH, out var script)
             || script != ProjectStarter.VERIFICATION_SCRIPT)
         {
@@ -158,18 +164,18 @@ internal sealed record ProjectDestinations(ProviderConnection[] Accounts, string
     internal static string Preview(ProjectLaunchPlan plan)
     {
         var visibility = plan.IsPrivate ? "Private" : "Public";
-        var server = RepositoryIdentity.ServerLabel(plan.Account.Provider, plan.Account.ApiBaseUri);
         var result = new StringBuilder()
             .AppendLine("## Review project creation")
             .AppendLine(plan.Brief)
             .AppendLine("Repository description: " + plan.CreationMarker)
             .AppendLine()
-            .AppendLine(CultureInfo.InvariantCulture, $"- **{visibility}** · {server}/{plan.FullName} · `main`")
+            .AppendLine(CultureInfo.InvariantCulture, $"- **{visibility}** · {plan.FullName} · `{plan.DefaultBranch}`")
             .AppendLine(CultureInfo.InvariantCulture, $"- Account: {plan.Account.LastKnownLogin} ({plan.Account.Provider})")
+            .AppendLine("- Remote: `origin` · `" + plan.Destination.Remote + "`")
             .AppendLine(CultureInfo.InvariantCulture, $"- Checkout: `{plan.Checkout}`")
-            .AppendLine("- Create the repository, run build/verify.ps1 with PowerShell 7, push main and register the Project.")
+            .AppendLine("- Create the repository, verify with build/verify.ps1 with PowerShell 7 and publish the reviewed branch.")
             .AppendLine("- Checks: Git integrity, whitespace and JSON syntax. Application tests are listed in README.md.")
-            .AppendLine("- Send changes in Chat to revise this plan or close the session to discard it.");
+            .AppendLine("- Adjust the destination in the composer or revise the starter in Chat.");
         foreach (var (path, content) in plan.Files)
         {
             var fence = "```";

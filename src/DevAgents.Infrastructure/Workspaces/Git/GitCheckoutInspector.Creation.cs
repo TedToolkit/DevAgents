@@ -63,7 +63,7 @@ public sealed partial class GitCheckoutInspector
                 await VerifyExistingCheckoutAsync(plan.Checkout, revision, remote, cancellationToken).ConfigureAwait(false);
             }
 
-            await PushStarterAsync(stage, revision, environment, cancellationToken).ConfigureAwait(false);
+            await PushStarterAsync(stage, revision, plan.DefaultBranch, environment, cancellationToken).ConfigureAwait(false);
             if (recovering)
             {
                 return;
@@ -132,7 +132,7 @@ public sealed partial class GitCheckoutInspector
     private static async Task<string> CommitStarterAsync(string stage, ProjectLaunchPlan plan, string remote,
         Dictionary<string, string> environment, CancellationToken cancellationToken)
     {
-        await RequireGitAsync(stage, ["init", "--template=", "--initial-branch=main",], environment, cancellationToken)
+        await RequireGitAsync(stage, ["init", "--template=", "--initial-branch=" + plan.DefaultBranch,], environment, cancellationToken)
             .ConfigureAwait(false);
         await RequireGitAsync(stage, ["remote", "add", "origin", remote,], environment, cancellationToken).ConfigureAwait(false);
         foreach (var (path, content) in plan.Files)
@@ -180,16 +180,18 @@ public sealed partial class GitCheckoutInspector
         throw new InvalidOperationException(result.Summary + " Check tracked JSON, Git integrity and whitespace.");
     }
 
-    private static async Task PushStarterAsync(string stage, string revision, Dictionary<string, string> environment,
+    private static async Task PushStarterAsync(string stage, string revision, string branch,
+        Dictionary<string, string> environment,
         CancellationToken cancellationToken)
     {
         var query = new[] { "ls-remote", "--heads", "origin", };
-        var expected = revision + "\trefs/heads/main";
+        var expected = revision + "\trefs/heads/" + branch;
         var existing = await RequireGitAsync(stage, query, environment, cancellationToken).ConfigureAwait(false);
         if (existing.Length == 0)
         {
-            await RequireGitAsync(stage, ["push", "--set-upstream", "--force-with-lease=refs/heads/main:", "origin", "main",],
-                environment, cancellationToken).ConfigureAwait(false);
+            var lease = "--force-with-lease=refs/heads/" + branch + ":";
+            await RequireGitAsync(stage, ["push", "--set-upstream", lease, "origin", branch,], environment, cancellationToken)
+                .ConfigureAwait(false);
             existing = await RequireGitAsync(stage, query, environment, cancellationToken).ConfigureAwait(false);
         }
 

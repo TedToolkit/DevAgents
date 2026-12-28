@@ -76,6 +76,9 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
     [NotifyPropertyChangedFor(nameof(HasProjectPlan))]
+    [NotifyPropertyChangedFor(nameof(HasRevisedDestination))]
+    [NotifyPropertyChangedFor(nameof(CanReviewDestination))]
+    [NotifyPropertyChangedFor(nameof(CanEditProjectLocation))]
     [NotifyPropertyChangedFor(nameof(ProjectApprovalLabel))]
     public partial IReadOnlyList<ChatMessage> ChatMessages { get; set; } = [];
 
@@ -146,6 +149,8 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(CanSendChat))]
     [NotifyPropertyChangedFor(nameof(InteractiveStatus))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(CanEditProjectLocation))]
+    [NotifyPropertyChangedFor(nameof(CanReviewDestination))]
     public partial bool IsChatBusy { get; set; }
 
     [ObservableProperty]
@@ -190,6 +195,7 @@ internal sealed partial class WorkspaceViewModel
 
     partial void OnDiscussionScopeChanged(AggregateChatScope? value)
     {
+        RefreshProjectPlanner();
         OnPropertyChanged(nameof(HasProjectPlan));
         if (ShowChat && value is not null)
         {
@@ -248,7 +254,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return CanTypeChatInput
+            return CanTypeChatInput && (!ShowProjectPlanner || ProjectPlanner?.Destination is not null)
                 && (!string.IsNullOrWhiteSpace(Prompt)
                     || (IsChatSessionActive && SelectedChatMode?.IsZeroTyping == true && !IsRevisingProposal));
         }
@@ -266,6 +272,11 @@ internal sealed partial class WorkspaceViewModel
             if (IsChatBusy)
             {
                 return Localization.Disabled.ChatBusy;
+            }
+
+            if (ShowProjectPlanner && ProjectPlanner?.Destination is null)
+            {
+                return ProjectPlanner?.Hint ?? Localization.Chat.ProjectChooseLocation;
             }
 
             return HasPendingChatInteraction

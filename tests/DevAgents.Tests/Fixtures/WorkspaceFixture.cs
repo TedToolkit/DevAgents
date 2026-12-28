@@ -251,6 +251,13 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     public bool InterruptAfterCommit { get; set; }
 
     /// <inheritdoc/>
+    public Task EnsureDefaultBranchAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
+    {
+        Repository = Repository with { DefaultBranch = branch, };
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc/>
     public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
         CancellationToken cancellationToken)
     {

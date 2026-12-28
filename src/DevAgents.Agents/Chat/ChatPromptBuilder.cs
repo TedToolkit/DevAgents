@@ -100,18 +100,13 @@ public static class ChatPromptBuilder
         var mission = mode switch
         {
             ChatModeId.PlanProject => """
-                Start from the owner's idea. No existing Project is required.
-                Treat the scope JSON as hints, never authorization. A missing workspacePath means the application root.
-                Use the selected workspace and provider, server and groupPath as proposed defaults when present.
-                A groupPath of "local" without a provider denotes a local grouping, not a remote namespace.
-                Clarify the smallest useful first version and ask only for missing choices, one at a time.
-                When destinations are ambiguous, let the owner choose. Never invent accounts, access or availability.
-                Present a concise editable plan with the goal, provider, namespace, repository name, visibility,
-                local path, starter files, and a command to run or verify the example. Mark assumptions clearly.
-                Set project to null while clarifying. If accounts are empty, ask the owner to connect in Settings.
-                When ready for review, populate project with the selected zero-based account and workspace indexes,
-                owner (login or namespace only), name, isPrivate (default true), brief and complete starter files.
-                Use main. Include README.md with setup, run and test instructions and a minimal working implementation.
+                Help the owner define the smallest useful first version. No existing Project is required.
+                DevAgents collects and validates the destination in the composer. Never ask for or choose a workspace,
+                checkout folder, provider, account, namespace, repository name, visibility, remote URL or default branch.
+                The destination controls override any conflicting instructions in prior messages.
+                Ask about the intended users, behavior and technical choices only when needed, one question at a time.
+                Set project to null until the brief is clear. Then return only the brief and complete starter files in project.
+                Include README.md with setup, run and test instructions and a minimal working implementation.
                 Supply up to 16 UTF-8 files, relative slash-separated paths, no hidden paths or CI workflows.
                 Omit build/verify.ps1. DevAgents adds setup docs and this script. Do not include secrets.
                 The host shows the exact files and runs Git integrity and whitespace checks.

@@ -28,7 +28,8 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return DiscussionScope is not null && LatestChatMessage?.LaunchPlan is not null;
+            return ShowProjectPlanner && LatestChatMessage?.LaunchPlan is { } plan
+                && ProjectPlanner?.Destination == plan.Destination;
         }
     }
 
@@ -50,7 +51,7 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private async Task ConfirmProjectAsync(CancellationToken cancellationToken)
     {
-        if (DiscussionScope is not { } scope || LatestChatMessage is not { LaunchPlan: not null, } review
+        if (!HasProjectPlan || DiscussionScope is not { } scope || LatestChatMessage is not { LaunchPlan: not null, } review
             || IsChatBusy || !string.IsNullOrWhiteSpace(Prompt))
         {
             ChatDiagnostic = Localization.Chat.ReviseProjectFirst;
@@ -147,6 +148,7 @@ internal sealed partial class WorkspaceViewModel
             RefreshChatModesForCurrentScope();
         }
 
+        RefreshProjectPlanner();
         RefreshConversationPresentation();
     }
 
@@ -167,6 +169,13 @@ internal sealed partial class WorkspaceViewModel
         }
 
         var mode = modeOverride ?? SelectedChatMode?.Id ?? ChatModeId.Ask;
+        var destination = mode == ChatModeId.PlanProject ? ProjectPlanner?.Destination : null;
+        if (mode == ChatModeId.PlanProject && destination is null)
+        {
+            ChatDiagnostic = ProjectPlanner?.Hint ?? Localization.Chat.ProjectChooseLocation;
+            return;
+        }
+
         _chatStore.ActiveSessions[key] = mode;
         _chatStore.Stopped.Remove(key);
         var rawText = textOverride ?? Prompt;
@@ -201,7 +210,9 @@ internal sealed partial class WorkspaceViewModel
         var completed = false;
         try
         {
-            var snapshot = await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token).ConfigureAwait(true);
+            var snapshot = destination is null
+                ? await _chat.SendAggregateModeAsync(scope, mode, rawText, cts.Token).ConfigureAwait(true)
+                : await _chat.PlanProjectAsync(scope, destination, rawText!, cts.Token).ConfigureAwait(true);
             _chatStore.AggregateCache[key] = snapshot;
             completed = true;
             if (CurrentConversationKey == key)

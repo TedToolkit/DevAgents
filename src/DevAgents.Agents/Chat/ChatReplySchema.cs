@@ -20,13 +20,8 @@ public static class ChatReplySchema
             {
               "type": ["object", "null"],
               "additionalProperties": false,
-              "required": ["account", "workspace", "owner", "name", "isPrivate", "brief", "files"],
+              "required": ["brief", "files"],
               "properties": {
-                "account": { "type": "integer" },
-                "workspace": { "type": "integer" },
-                "owner": { "type": "string" },
-                "name": { "type": "string" },
-                "isPrivate": { "type": "boolean" },
                 "brief": { "type": "string" },
                 "files": {
                   "type": "array",

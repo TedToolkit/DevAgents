@@ -21,6 +21,11 @@ public interface IProjectProvider
     }
 
 #pragma warning disable RCS1231 // Asynchronous implementations cannot use in parameters.
+    Task EnsureDefaultBranchAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Default branch selection is unavailable.");
+    }
+
     Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
         CancellationToken cancellationToken)
     {

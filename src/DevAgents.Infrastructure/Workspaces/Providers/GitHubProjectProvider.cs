@@ -140,6 +140,22 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             ? ProjectAvatarReader.ReadGitHubAccountAsync(account.AvatarUrl, cancellationToken) : Task.FromResult<byte[]?>(null);
     }
 
+    public Task EnsureDefaultBranchAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync(apiBaseUri, token, "set the default branch", async client =>
+        {
+            var current = await client.Repository.Get(id).ConfigureAwait(false);
+            if (current.DefaultBranch == branch)
+            {
+                return current.Id;
+            }
+
+            var update = new RepositoryUpdate() { DefaultBranch = branch, };
+            var updated = await client.Repository.Edit(id, update).ConfigureAwait(false);
+            return updated.DefaultBranch == branch ? updated.Id : throw new InvalidOperationException("Check the GitHub default branch.");
+        }, cancellationToken);
+    }
+
     public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
         CancellationToken cancellationToken)
     {

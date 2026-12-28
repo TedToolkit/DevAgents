@@ -19,8 +19,18 @@ public sealed record ProjectLaunchPlan(
     DateTimeOffset? ApprovedAt = null,
     long? RepositoryId = null,
     bool Published = false,
-    string? ApprovedRevision = null)
+    string? ApprovedRevision = null,
+    string DefaultBranch = "main",
+    string? RelativePath = null)
 {
+    public ProjectDestination Destination
+    {
+        get
+        {
+            return new(Account, Root, NamespacePath, Name, IsPrivate, DefaultBranch, RelativePath ?? Name);
+        }
+    }
+
     public string CreationMarker
     {
         get
@@ -33,7 +43,7 @@ public sealed record ProjectLaunchPlan(
     {
         get
         {
-            return NamespacePath + "/" + Name;
+            return Destination.FullName;
         }
     }
 
@@ -41,7 +51,7 @@ public sealed record ProjectLaunchPlan(
     {
         get
         {
-            return Path.Combine(Root, Name);
+            return Destination.Checkout;
         }
     }
 }

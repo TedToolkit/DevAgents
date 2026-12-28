@@ -48,7 +48,8 @@ internal sealed class WorkspaceDesktopTests
     public async Task ProjectPlanningLauncherAcceptsABriefBeforeOpeningAWorkspaceAsync()
     {
         using var fixture = new WorkspaceFixture();
-        var chat = new DesktopChatFixture();
+        var account = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 1, "owner");
+        var chat = new DesktopChatFixture() { Locations = new([fixture.Root,], [account,]), };
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             using var runtime = new RuntimeFixture().CreateService();
@@ -61,9 +62,26 @@ internal sealed class WorkspaceDesktopTests
             await Assert.That(model.ActiveChatPromptPlaceholder).IsEqualTo(Localization.Chat.ModePlanProjectPlaceholder);
             await Assert.That(model.CanSendChat).IsFalse();
             model.Prompt = "A Markdown link checker";
+            await Assert.That(model.CanSendChat).IsFalse();
+            var form = model.ProjectPlanner!;
+            await Assert.That(form.IsPrivate).IsTrue();
+            await Assert.That(form.Branch).IsEqualTo("main");
+            form.RepositoryName = "linkcheck";
+            await Assert.That(form.Destination?.RelativePath).IsEqualTo("linkcheck");
+            form.UpdateAccounts([]);
+            await Assert.That(model.CanSendChat).IsFalse();
+            form.UpdateAccounts([new(account, true, false),]);
+            await Assert.That(form.RepositoryName).IsEqualTo("linkcheck");
+            form.Branch = "development";
+            form.Folder = "tools/linkcheck";
+            await Assert.That(model.CanSendChat).IsTrue();
+            await Assert.That(form.CheckoutPreview).Contains("linkcheck");
+            await Assert.That(form.RemotePreview).Contains("owner/linkcheck");
             await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
             await Assert.That(chat.SentDiscussionScope).IsEqualTo(new AggregateChatScope());
             await Assert.That(chat.SentAggregateMode).IsEqualTo(ChatModeId.PlanProject);
+            await Assert.That(chat.SentDestination?.DefaultBranch).IsEqualTo("development");
+            await Assert.That(chat.SentDestination?.RelativePath).IsEqualTo("tools/linkcheck");
             await Assert.That(chat.SentText).IsEqualTo("A Markdown link checker");
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
@@ -77,6 +95,7 @@ internal sealed class WorkspaceDesktopTests
         var account = fixture.Service.State.Connections.Single().Connection;
         var chat = new DesktopChatFixture()
         {
+            Locations = new([fixture.Root,], [account,]),
             ProposedProject = new(account, fixture.Root, "owner", "repo", true, "CLI", new Dictionary<string, string>()),
             ProjectResult = new(fixture.Service.State.Root!, identity),
         };
@@ -87,8 +106,13 @@ internal sealed class WorkspaceDesktopTests
             var model = new WorkspaceViewModel(chat, runtime, new EngineeringToolsService(new StubPassenger()),
                 fixture.Service, appearance, chatModes: new ChatModeRegistry());
             await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.PlanProject).ConfigureAwait(true);
+            model.ProjectPlanner!.RepositoryName = "repo";
             model.Prompt = "Create a CLI";
             await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.HasProjectPlan).IsTrue();
+            model.ProjectPlanner!.Branch = "development";
+            await Assert.That(model.HasProjectPlan).IsFalse();
+            model.ProjectPlanner.Branch = "main";
             await Assert.That(model.HasProjectPlan).IsTrue();
             await model.ConfirmProjectCommand.ExecuteAsync(null).ConfigureAwait(true);
             Dispatcher.UIThread.RunJobs();

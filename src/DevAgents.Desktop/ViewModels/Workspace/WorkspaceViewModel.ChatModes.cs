@@ -183,6 +183,7 @@ internal sealed partial class WorkspaceViewModel
         OnPropertyChanged(nameof(SendChatDisabledReason));
         OnPropertyChanged(nameof(ActiveChatPromptPlaceholder));
         OnPropertyChanged(nameof(ShowAuditBranchSelector));
+        RefreshProjectPlanner();
     }
 
     private void RefreshChatModesForCurrentScope()
@@ -240,6 +241,7 @@ internal sealed partial class WorkspaceViewModel
     partial void OnSelectedChatModeChanged(ChatModeOptionItem? value)
     {
         OnPropertyChanged(nameof(ShowAuditBranchSelector));
+        RefreshProjectPlanner();
         if (value?.Id != ChatModeId.AuditBranch || ChatScope is not { } scope)
         {
             return;
@@ -442,6 +444,7 @@ internal sealed partial class WorkspaceViewModel
         {
             _chatStore.ActiveSessions.Remove(key);
             _chatStore.AuditBranches.Remove(key);
+            _chatStore.ProjectPlanners.Remove(key);
             _chatStore.Drafts.Remove(key);
             _chatStore.Stopped.Remove(key);
         }

@@ -206,20 +206,23 @@ internal sealed class ChatServiceTests
         await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
         await workspace.Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
         var scope = new AggregateChatScope(workspace.Root);
+        var connection = workspace.Service.State.Connections.Single().Connection;
+        var destination = new ProjectDestination(connection, workspace.Root, "owner", "linkcheck", true, "develop", "tools/linkcheck");
         fixture.Runtime.Result = fixture.Runtime.Result with
         {
             FinalResponse = """
                 {"reply":"Review the starter.","questions":[],"suggestedModeSwitch":null,
-                "project":{"account":0,"workspace":0,"owner":"owner","name":"linkcheck","isPrivate":true,
-                "brief":"CLI link checker","files":[{"path":"README.md","content":"Run the checker."},
+                "project":{"brief":"CLI link checker","files":[{"path":"README.md","content":"Run the checker."},
                 {"path":"main.py","content":"print('hello')"}]}}
                 """,
         };
-        var result = await fixture.Chat.SendAggregateModeAsync(scope, ChatModeId.PlanProject, "Link checker", CancellationToken.None)
+        var result = await fixture.Chat.PlanProjectAsync(scope, destination, "Link checker", CancellationToken.None)
             .ConfigureAwait(false);
         var review = result.Messages[^1];
         await Assert.That(review.LaunchPlan?.Name).IsEqualTo("linkcheck");
         await Assert.That(review.Text).Contains("owner/linkcheck");
+        await Assert.That(review.Text).Contains("develop");
+        await Assert.That(review.LaunchPlan?.Checkout).IsEqualTo(Path.Combine(workspace.Root, "tools", "linkcheck"));
         await Assert.That(workspace.CreatedRepositories).IsEqualTo(0);
         await Assert.That(() => fixture.Chat.ConfirmProjectAsync(scope, Guid.NewGuid(), CancellationToken.None))
             .Throws<InvalidOperationException>();
@@ -230,9 +233,13 @@ internal sealed class ChatServiceTests
         await Assert.That(workspace.CreatedRepositories).IsEqualTo(1);
         workspace.InterruptUpload = false;
         var reopened = fixture.CreateChat();
-        var revised = await reopened.SendAggregateModeAsync(scope, ChatModeId.PlanProject, "Revise intro", CancellationToken.None)
+        var revised = await reopened.PlanProjectAsync(scope, destination, "Revise intro", CancellationToken.None)
             .ConfigureAwait(false);
-        var revision = revised.Messages[^1];
+        destination = destination with { DefaultBranch = "feature/initial", };
+        var edited = await reopened.ReviewProjectDestinationAsync(scope, revised.Messages[^1].Id, destination, CancellationToken.None)
+            .ConfigureAwait(false);
+        var revision = edited.Messages[^1];
+        await Assert.That(revision.LaunchPlan?.OperationId).IsEqualTo(review.Id);
         await Assert.That(revision.LaunchPlan?.RepositoryId).IsEqualTo(workspace.Repository.Id);
         await Assert.That(() => reopened.ConfirmProjectAsync(scope, review.Id, CancellationToken.None))
             .Throws<InvalidOperationException>();
@@ -242,7 +249,7 @@ internal sealed class ChatServiceTests
         var checkpoint = progress.Messages[^1].LaunchPlan!;
         await Assert.That(checkpoint.ApprovedRevision).IsEqualTo("approved-revision");
         workspace.InterruptAfterCommit = false;
-        var resumed = await reopened.SendAggregateModeAsync(scope, ChatModeId.PlanProject, "Update the docs", CancellationToken.None)
+        var resumed = await reopened.PlanProjectAsync(scope, destination, "Update the docs", CancellationToken.None)
             .ConfigureAwait(false);
         var retry = resumed.Messages[^1];
         await Assert.That(retry.LaunchPlan?.ApprovedAt).IsEqualTo(checkpoint.ApprovedAt);
@@ -250,6 +257,7 @@ internal sealed class ChatServiceTests
         var created = await reopened.ConfirmProjectAsync(scope, retry.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(workspace.CreatedRepositories).IsEqualTo(1);
         await Assert.That(workspace.ProjectUploads).IsEqualTo(3);
+        await Assert.That(workspace.Repository.DefaultBranch).IsEqualTo(destination.DefaultBranch);
         var context = new ChatContext(workspace.Service.State.Manifest!.Projects.Single().ProjectStateId, created.Project);
         var project = await reopened.ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(project.Messages.Single().Text).Contains("CLI link checker");
@@ -260,41 +268,71 @@ internal sealed class ChatServiceTests
     }
 
     [Test]
-    public async Task ProjectPlanningStartsWithoutARepositoryAndKeepsTheBriefInScopeAsync()
+    public async Task ProjectPlanningKeepsGroupAndRootBriefsSeparateAsync()
     {
         using var fixture = new Fixture();
-        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "Which namespace?", };
+        var workspace = fixture.Workspace;
+        await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
+        await workspace.Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var account = workspace.Service.State.Connections.Single().Connection;
         var root = new AggregateChatScope();
-        var workspace = new AggregateChatScope(fixture.Workspace.Root);
-        var group = new AggregateChatScope(fixture.Workspace.Root, RepositoryPlatform.GitLab, "gitlab.example.org", "tools/cli");
-
-        await fixture.Chat.SendAggregateModeAsync(root, ChatModeId.PlanProject, "Markdown link checker", CancellationToken.None)
-            .ConfigureAwait(false);
-        await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains("Markdown link checker");
-        await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains("application root");
-
-        await fixture.Chat.SendAggregateModeAsync(workspace, ChatModeId.PlanProject, "Log viewer", CancellationToken.None)
-            .ConfigureAwait(false);
-        var escapedRoot = fixture.Workspace.Root.Replace("\\", "\\\\", StringComparison.Ordinal);
-        await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains(escapedRoot);
-        await Assert.That(fixture.Runtime.LastRequest?.Prompt).DoesNotContain("Markdown link checker");
-
-        await fixture.Chat.SendAggregateModeAsync(group, ChatModeId.PlanProject, "CSV explorer", CancellationToken.None)
-            .ConfigureAwait(false);
-        var snapshot = await fixture.Chat.SendAggregateModeAsync(group, ChatModeId.PlanProject, "Make it private", CancellationToken.None)
-            .ConfigureAwait(false);
+        var group = new AggregateChatScope(workspace.Root, account.Provider,
+            RepositoryIdentity.ServerLabel(account.Provider, account.ApiBaseUri), "team");
+        var options = await fixture.Chat.GetProjectLocationsAsync(root, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(options.Roots).Contains(workspace.Root);
+        var location = new ProjectDestination(account, workspace.Root, "owner", "cli", true, "main", "cli");
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "What should it print?", };
+        await fixture.Chat.PlanProjectAsync(root, location, "Report downloads", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => fixture.Chat.PlanProjectAsync(group, location, "Summarize logs", CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        var scoped = location with { NamespacePath = "team", };
+        await fixture.Chat.PlanProjectAsync(group, scoped, "Summarize logs", CancellationToken.None).ConfigureAwait(false);
+        await fixture.Chat.PlanProjectAsync(group, scoped, "List warnings", CancellationToken.None).ConfigureAwait(false);
         var prompt = fixture.Runtime.LastRequest!.Prompt;
-        await Assert.That(prompt).Contains("tools/cli");
-        await Assert.That(prompt).Contains("gitlab.example.org");
-        await Assert.That(prompt).Contains("GitLab");
-        await Assert.That(prompt).Contains("CSV explorer");
-        await Assert.That(prompt).Contains("Make it private");
-        await Assert.That(prompt).DoesNotContain("Log viewer");
-        await Assert.That(snapshot.Messages.Count).IsEqualTo(4);
-        await Assert.That(snapshot.Messages.All(message => message.ModeId == ChatModeId.PlanProject)).IsTrue();
-        await Assert.That(fixture.Workspace.Service.State.Projects).IsEmpty();
+        await Assert.That(prompt).Contains("Summarize logs");
+        await Assert.That(prompt).Contains("List warnings");
+        await Assert.That(prompt).DoesNotContain("Report downloads");
+        await Assert.That(workspace.CreatedRepositories).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task ProjectPlanningRequiresOwnerSettingsAndIgnoresRuntimeDestinationOverridesAsync()
+    {
+        using var fixture = new Fixture();
+        var workspace = fixture.Workspace;
+        var scope = new AggregateChatScope(workspace.Root);
+        await Assert.That(() => fixture.Chat.SendAggregateModeAsync(scope, ChatModeId.PlanProject, "A CLI", CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(fixture.Runtime.RunCalls).IsEqualTo(0);
+        await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
+        await workspace.Service.ConnectAsync("test-token", true, null, CancellationToken.None).ConfigureAwait(false);
+        var account = workspace.Service.State.Connections.Single().Connection;
+        var destination = new ProjectDestination(account, workspace.Root, "owner", "example", true, "release/v1", "apps/cli");
+        fixture.Runtime.Result = fixture.Runtime.Result with
+        {
+            FinalResponse = """
+                {"reply":"Review the files.","questions":[],"suggestedModeSwitch":null,
+                "project":{"workspace":99,"owner":"untrusted","isPrivate":false,"name":"other","defaultBranch":"master",
+                "brief":"A CLI","files":[{"path":"README.md","content":"Usage"},{"path":"src/main.py","content":"print(1)"}]}}
+                """,
+        };
+        var snapshot = await fixture.Chat.PlanProjectAsync(scope, destination, "A CLI", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(snapshot.Messages[^1].LaunchPlan?.Destination).IsEqualTo(destination);
+        await Assert.That(snapshot.Messages[^1].Text).Contains("release/v1");
+        await Assert.That(snapshot.Messages[^1].Text).Contains("owner/example");
+        await Assert.That(fixture.Runtime.LastRequest?.Prompt).DoesNotContain(workspace.Root);
+        var calls = fixture.Runtime.RunCalls;
+        var changed = destination with { IsPrivate = false, DefaultBranch = "trunk", RelativePath = "bin/example", };
+        var updated = await fixture.Chat.ReviewProjectDestinationAsync(scope, snapshot.Messages[^1].Id, changed, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(updated.Messages[^1].LaunchPlan?.Destination).IsEqualTo(changed);
+        var starter = snapshot.Messages[^1].LaunchPlan!.Files;
+        await Assert.That(updated.Messages[^1].LaunchPlan?.Files).IsEquivalentTo(starter);
+        await Assert.That(fixture.Runtime.RunCalls).IsEqualTo(calls);
+        await Assert.That(() => fixture.Chat.ConfirmProjectAsync(scope, snapshot.Messages[^1].Id, CancellationToken.None))
+            .Throws<InvalidOperationException>();
         await Assert.That(fixture.Runtime.WriteRunCalls).IsEqualTo(0);
-        await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
+        await Assert.That(workspace.CreatedRepositories).IsEqualTo(0);
     }
 
     [Test]

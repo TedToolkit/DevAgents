@@ -5,7 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Chat;
 
-internal sealed record ProjectDraft(int Account, int Workspace, string Owner, string Name, bool IsPrivate, string Brief,
-    IReadOnlyList<ProjectDraftFile> Files);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+internal sealed record ProjectDraft(string Brief, IReadOnlyList<ProjectDraftFile> Files);

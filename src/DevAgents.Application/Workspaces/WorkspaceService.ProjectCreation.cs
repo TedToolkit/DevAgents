@@ -16,10 +16,7 @@ public sealed partial class WorkspaceService
     internal async Task<ProjectDestinations> ProjectDestinationsAsync(AggregateChatScope scope, CancellationToken cancellationToken)
     {
         await LoadConnectionsAsync(cancellationToken).ConfigureAwait(false);
-        var accounts = State.Connections.Where(item => item.Connected).Select(item => item.Connection)
-            .Where(item => scope.Provider is null || (item.Provider == scope.Provider
-                && RepositoryIdentity.ServerLabel(item.Provider, item.ApiBaseUri).Equals(scope.Server, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
+        var accounts = ProjectLocations.ConnectedAccounts(scope, State.Connections);
         if (scope.WorkspacePath is not null)
         {
             return new(accounts, [scope.WorkspacePath,]);
@@ -80,7 +77,8 @@ public sealed partial class WorkspaceService
             ReleaseGate();
         }
 
-        var selection = new WorkspaceRemoteSelection(root, plan.Name, "origin", plan.FullName) { ExpectedIdentity = identity, };
+        var folder = plan.RelativePath ?? plan.Name;
+        var selection = new WorkspaceRemoteSelection(root, folder, "origin", plan.FullName) { ExpectedIdentity = identity, };
         var registered = await RegisterAsync(plan.Checkout, "origin", plan.Account.Id, false, cancellationToken, selection)
             .ConfigureAwait(false);
         var setup = new ProjectSetupConfiguration(ProjectStarter.VERIFICATION_PATH, ["/README.md", "docs/product/**",],
@@ -98,6 +96,7 @@ public sealed partial class WorkspaceService
             throw new InvalidOperationException("The destination already exists. Move it aside or revise the project name.");
         }
 
+        Directory.CreateDirectory(Path.GetDirectoryName(plan.Checkout)!);
         var account = plan.Account;
         var provider = Provider(account.Provider);
         var repository = plan.RepositoryId is { } id
@@ -132,6 +131,8 @@ public sealed partial class WorkspaceService
             await checkpoint(plan with { Published = true, }).ConfigureAwait(false);
         }
 
+        await provider.EnsureDefaultBranchAsync(account.ApiBaseUri, repository.Id, plan.DefaultBranch, token, cancellationToken)
+            .ConfigureAwait(false);
         return identity;
     }
 

@@ -95,14 +95,19 @@ Repository integrations use [Octokit](https://github.com/octokit/octokit.net) fo
 
 ### Start a project in Chat
 
-Choose **Plan a Project** at the application root, in a Workspace or in a Group. Describe the first working example.
+Choose **Plan a Project** at the application root, in a Workspace or in a Group. Select a Workspace
+and enter a repository name above the Chat prompt. The folder defaults to the repository name. Override it with a
+relative path such as `tools/linkcheck`. Workspace and Group conversations keep their current scope.
+Choose the initial branch (default `main`). Open the Git menu to select a connected account, owner or group and
+visibility (private by default). Check the local path and generated origin URL before sending the brief.
 Connect a GitHub or GitLab account with permission to create repositories and push the initial branch.
 Install Git and PowerShell 7 (`pwsh`). With no recent Workspace, the proposed checkout goes under `~/DevAgentsProjects`.
 
-Review the account, namespace, repository visibility, folder, main branch and file contents. Send revisions in Chat or
+Discuss the first working example in Chat. Changing the destination requires a new review without another agent call.
+Review the destination and file contents. Send revisions in Chat or
 close the session to discard the proposal. The create button approves the displayed plan and starts publication.
 The host records a creation marker in the repository description for recovery. It commits the starter, runs the built-in
-`build/verify.ps1` for Git integrity, whitespace and JSON syntax, pushes main and checks the remote revision.
+`build/verify.ps1` for Git integrity, whitespace and JSON syntax, pushes the selected branch, sets it as the default and checks the remote revision.
 DevAgents registers the checkout, configures Setup and opens Project Chat with the brief, files and verification results.
 Follow the README for application-specific tests.
 

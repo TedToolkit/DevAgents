@@ -57,6 +57,22 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         return ProjectAvatarReader.ReadGitLabAccountAsync(apiBaseUri, account.AvatarUrl, token, cancellationToken);
     }
 
+    public Task EnsureDefaultBranchAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync(apiBaseUri, token, "set the default branch", async client =>
+        {
+            var current = await client.Projects.GetByIdAsync(id, new SingleProjectQuery(), cancellationToken).ConfigureAwait(false);
+            if (current.DefaultBranch == branch)
+            {
+                return current.Id;
+            }
+
+            var update = new ProjectUpdate() { DefaultBranch = branch, };
+            var updated = await client.Projects.UpdateAsync(id, update, cancellationToken).ConfigureAwait(false);
+            return updated.DefaultBranch == branch ? updated.Id : throw new InvalidOperationException("Check the GitLab default branch.");
+        }, cancellationToken);
+    }
+
     public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
         CancellationToken cancellationToken)
     {

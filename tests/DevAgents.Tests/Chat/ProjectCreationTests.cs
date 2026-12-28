@@ -30,9 +30,12 @@ internal sealed class ProjectCreationTests
         using var git = Process.Start(start) ?? throw new InvalidOperationException("Git is required.");
         await git.WaitForExitAsync().ConfigureAwait(false);
         await Assert.That(git.ExitCode).IsEqualTo(0);
-        var plan = CreatePlan(fixture.Root);
+        var plan = CreatePlan(fixture.Root) with { DefaultBranch = "development", RelativePath = "tools/demo", };
+        Directory.CreateDirectory(Path.GetDirectoryName(plan.Checkout)!);
         await GitCheckoutInspector.PublishStarterAsync(plan, origin, null, CancellationToken.None).ConfigureAwait(false);
-        var revision = await File.ReadAllTextAsync(Path.Combine(origin, "refs", "heads", "main")).ConfigureAwait(false);
+        var head = await File.ReadAllTextAsync(Path.Combine(plan.Checkout, ".git", "HEAD")).ConfigureAwait(false);
+        await Assert.That(head.Trim()).IsEqualTo("ref: refs/heads/development");
+        var revision = await File.ReadAllTextAsync(Path.Combine(origin, "refs", "heads", "development")).ConfigureAwait(false);
         await Assert.That(revision.Trim()).IsNotEmpty();
         var source = await File.ReadAllTextAsync(Path.Combine(plan.Checkout, "src", "main.py")).ConfigureAwait(false);
         await Assert.That(source).IsEqualTo(plan.Files["src/main.py"]);
@@ -41,11 +44,11 @@ internal sealed class ProjectCreationTests
         Directory.Move(plan.Checkout, Path.Combine(fixture.Root, "previous"));
         await GitCheckoutInspector.PublishStarterAsync(plan, origin, null, CancellationToken.None).ConfigureAwait(false);
         var changed = new Dictionary<string, string>(plan.Files) { ["README.md"] = "Different", };
-        var modified = plan with { Name = "other", Files = changed, };
+        var modified = plan with { Name = "other", RelativePath = "other", Files = changed, };
         await Assert.That(() => GitCheckoutInspector.PublishStarterAsync(modified, origin, null, CancellationToken.None))
             .Throws<InvalidOperationException>();
         await Assert.That(Directory.Exists(modified.Checkout)).IsFalse();
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(origin, "refs", "heads", "main")).ConfigureAwait(false))
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(origin, "refs", "heads", "development")).ConfigureAwait(false))
             .IsEqualTo(revision);
     }
 
@@ -76,6 +79,23 @@ internal sealed class ProjectCreationTests
         var choices = new ProjectDestinations([plan.Account,], [fixture.Root,]);
         var files = new Dictionary<string, string>(plan.Files) { [path] = "unsafe", };
         await Assert.That(() => choices.Validate(plan with { Files = files, }, new(fixture.Root))).Throws<InvalidDataException>();
+        await Assert.That(Directory.Exists(plan.Checkout)).IsFalse();
+    }
+
+    [Test]
+    [Arguments("../escape", "main")]
+    [Arguments("tools/../escape", "main")]
+    [Arguments("tools/demo", "feature..x")]
+    [Arguments("demo", "HEAD")]
+    [Arguments("demo", "test.lock")]
+    [Arguments("demo", "a//b")]
+    public async Task RejectsInvalidCheckoutOrBranchBeforeWritingAsync(string folder, string branch)
+    {
+        using var fixture = new WorkspaceFixture();
+        var plan = CreatePlan(fixture.Root);
+        var options = new ProjectDestinations([plan.Account,], [fixture.Root,]);
+        var destination = plan.Destination with { RelativePath = folder, DefaultBranch = branch, };
+        await Assert.That(() => options.ValidateDestination(destination, new(fixture.Root))).Throws<InvalidOperationException>();
         await Assert.That(Directory.Exists(plan.Checkout)).IsFalse();
     }
 

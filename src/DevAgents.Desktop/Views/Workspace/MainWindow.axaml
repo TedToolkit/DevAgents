@@ -914,12 +914,81 @@
                             </Grid>
                         </StackPanel>
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
+                        <Button IsVisible="{Binding HasRevisedDestination}" HorizontalAlignment="Stretch"
+                                Content="{DynamicResource Loc.Chat.ReviewDestination}" Command="{Binding ReviewDestinationCommand}"
+                                services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
+                                IsEnabled="{Binding CanReviewDestination}" />
                         <Button IsVisible="{Binding HasProjectPlan}" Classes="primary" HorizontalAlignment="Stretch"
                                 Content="{Binding ProjectApprovalLabel}" Command="{Binding ConfirmProjectCommand}"
                                 services:DisabledTooltip.Reason="{Binding RunStatus}"
                                 IsEnabled="{Binding !IsChatBusy}" />
                         <Border Classes="composer">
                         <StackPanel Spacing="5">
+                        <StackPanel x:Name="ProjectDestinationBar" Spacing="4" Margin="2"
+                                    IsVisible="{Binding ShowProjectPlanner}" IsEnabled="{Binding CanEditProjectLocation}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <TextBlock Classes="muted" FontSize="12" VerticalAlignment="Center" Text="{DynamicResource Loc.Workspace.LocalWorkspace}" />
+                                <ComboBox x:Name="ProjectWorkspaceSelector" Grid.Column="1" HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding ProjectPlanner.Workspaces}" SelectedItem="{Binding ProjectPlanner.WorkspaceRoot, Mode=TwoWay}"
+                                          IsEnabled="{Binding ProjectPlanner.CanChooseWorkspace}" ToolTip.Tip="{Binding ProjectPlanner.WorkspaceRoot}"
+                                          Padding="6,2" FontSize="12" MinHeight="26" />
+                            </Grid>
+                            <Grid ColumnDefinitions="3*,2*" ColumnSpacing="6">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Classes="muted" FontSize="11" Text="{DynamicResource Loc.Chat.ProjectRepository}" />
+                                    <TextBox x:Name="ProjectRepositoryName" Text="{Binding ProjectPlanner.RepositoryName, Mode=TwoWay}"
+                                             Padding="6,3" MinHeight="27" FontSize="12" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Classes="muted" FontSize="11" Text="{DynamicResource Loc.Chat.ProjectBranch}" />
+                                    <TextBox Text="{Binding ProjectPlanner.Branch, Mode=TwoWay}" Padding="6,3" MinHeight="27" FontSize="12" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBox Text="{Binding ProjectPlanner.Folder, Mode=TwoWay}" Padding="6,3" MinHeight="27" FontSize="12"
+                                     PlaceholderText="{DynamicResource Loc.Chat.ProjectFolder}" ToolTip.Tip="{DynamicResource Loc.Chat.ProjectFolder}" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                                <StackPanel VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding ProjectPlanner.CheckoutPreview}" Text="{Binding ProjectPlanner.CheckoutPreview}" />
+                                    <TextBlock Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding ProjectPlanner.RemotePreview}" Text="{Binding ProjectPlanner.RemotePreview}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="breadcrumb" ToolTip.Tip="{DynamicResource Loc.Chat.ProjectGit}"
+                                        services:DisabledTooltip.Reason="{Binding RunStatus}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13" />
+                                        <TextBlock Text="Git" FontSize="12" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding ProjectPlanner.Visibility}" FontSize="12" />
+                                        <icons:MaterialIcon Kind="ChevronDown" Width="13" Height="13" />
+                                    </StackPanel>
+                                    <Button.Flyout>
+                                        <controls:WorkspaceFlyout Placement="TopEdgeAlignedRight">
+                                            <StackPanel Width="286" Spacing="6" IsEnabled="{Binding CanEditProjectLocation}">
+                                                <TextBlock FontWeight="SemiBold" Text="{DynamicResource Loc.Chat.ProjectGit}" />
+                                                <TextBlock Classes="muted" Text="{DynamicResource Loc.Chat.ProjectAccount}" />
+                                                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ProjectPlanner.Accounts}"
+                                                          SelectedItem="{Binding ProjectPlanner.Account, Mode=TwoWay}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="dto:ProviderConnection">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding LastKnownLogin}" />
+                                                                <TextBlock Classes="muted" FontSize="11" Text="{Binding ApiBaseUri.Host}" />
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <TextBlock Classes="muted" Text="{DynamicResource Loc.Chat.ProjectOwner}" />
+                                                <TextBox Text="{Binding ProjectPlanner.NamespacePath, Mode=TwoWay}" IsEnabled="{Binding ProjectPlanner.CanChooseNamespace}" />
+                                                <CheckBox IsChecked="{Binding ProjectPlanner.IsPrivate, Mode=TwoWay}" Content="{DynamicResource Loc.Chat.PrivateStarter}" />
+                                                <TextBlock TextWrapping="Wrap" FontSize="12" Text="{Binding ProjectPlanner.RemotePreview}" />
+                                            </StackPanel>
+                                        </controls:WorkspaceFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </Grid>
+                            <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" Text="{Binding ProjectPlanner.Hint}"
+                                       IsVisible="{Binding !!ProjectPlanner.Hint}" />
+                        </StackPanel>
                         <Grid x:Name="AuditBranchSelectorBar"
                               IsVisible="{Binding ShowAuditBranchSelector}"
                               ColumnDefinitions="Auto,*"
