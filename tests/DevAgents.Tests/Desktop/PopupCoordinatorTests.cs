@@ -8,6 +8,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -128,12 +129,12 @@ internal sealed class PopupCoordinatorTests
                 var parentValue = model.Interval;
                 await Assert.That(model.InheritInterval).IsTrue();
                 await Assert.That(interval.IsEnabled).IsFalse();
-                ClickControl(window, inheritance);
+                ClickControl(inheritance);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.InheritInterval).IsFalse();
                 await Assert.That(interval.IsEnabled).IsTrue();
                 model.Interval = "42";
-                ClickControl(window, inheritance);
+                ClickControl(inheritance);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.InheritInterval).IsTrue();
                 await Assert.That(interval.IsEnabled).IsFalse();
@@ -160,6 +161,62 @@ internal sealed class PopupCoordinatorTests
                 PopupCoordinator.CloseActive();
                 await cancellation.CancelAsync().ConfigureAwait(true);
                 await monitor.ConfigureAwait(true);
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task MainWindowOpensTaskStatusTooltipAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var window = new MainWindow();
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var button = window.FindControl<Button>("TaskStatusSummaryButton")!;
+                ToolTip.SetIsOpen(button, true);
+                await Assert.That(ToolTip.GetIsOpen(button)).IsTrue();
+                ToolTip.SetIsOpen(button, false);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task TooltipTimerCannotOpenWithoutAnOverlayHostAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var target = new Button() { Content = "Settings", };
+            ToolTip.SetTip(target, "Open settings");
+            ToolTip.SetShouldUseOverlayLayer(target, true);
+            var window = new Window()
+            {
+                Width = 360,
+                Height = 240,
+                Template = new FuncControlTemplate<Window>((_, _) => target),
+            };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(target.IsEffectivelyVisible).IsTrue();
+                await Assert.That(TopLevel.GetTopLevel(target)).IsEqualTo(window);
+                ToolTip.SetIsOpen(target, true);
+                await Assert.That(ToolTip.GetIsOpen(target)).IsFalse();
+            }
+            finally
+            {
                 window.Close();
             }
 
@@ -453,7 +510,7 @@ internal sealed class PopupCoordinatorTests
                 Dispatcher.UIThread.RunJobs();
                 menu = (MenuFlyout)PopupCoordinator.Active!;
                 branch = menu.Items.OfType<MenuItem>().Single();
-                ClickControl(window, branch);
+                ClickControl(branch);
                 await Assert.That(opened).IsEqualTo(-1);
                 await Assert.That(menu.IsOpen).IsFalse();
             }
@@ -475,8 +532,9 @@ internal sealed class PopupCoordinatorTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static void ClickControl(Window window, Control control)
+    private static void ClickControl(Control control)
     {
+        var window = TopLevel.GetTopLevel(control)!;
         window.UpdateLayout();
         var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
         window.MouseMove(point);

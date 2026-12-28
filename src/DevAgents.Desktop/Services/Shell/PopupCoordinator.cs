@@ -147,7 +147,8 @@ internal static class PopupCoordinator
     private static void OnTooltipOpening(Control target, CancelRoutedEventArgs args)
     {
         // The hover delay can outlive the control or its window.
-        if (target.IsEffectivelyVisible && TopLevel.GetTopLevel(target) is { IsVisible: true, })
+        if (target.IsEffectivelyVisible && TopLevel.GetTopLevel(target) is { IsVisible: true, }
+            && (!ToolTip.GetShouldUseOverlayLayer(target) || OverlayLayer.GetOverlayLayer(target) is not null))
         {
             return;
         }
