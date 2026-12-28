@@ -27,6 +27,27 @@ namespace DevAgents.Tests;
 internal sealed class ChatModeServiceTests
 {
     [Test]
+    public async Task InteractiveSchemasKeepTheirQuestionLimitsAndOptionContractAsync()
+    {
+        var chat = ChatReplySchema.CreateSchema().GetProperty("properties").GetProperty("questions");
+        var project = ChatReplySchema.CreateProjectSchema().GetProperty("properties").GetProperty("questions");
+        var issue = IssueAuthoringSchemas.CreateInteractiveSchema().GetProperty("properties").GetProperty("questions");
+        var audit = BranchAuditSchemas.CreatePlanSchema().GetProperty("properties").GetProperty("clarifyingQuestions");
+        await Assert.That(JsonElement.DeepEquals(chat, project)).IsTrue();
+        await Assert.That(JsonElement.DeepEquals(chat, issue)).IsTrue();
+        await Assert.That(chat.GetProperty("maxItems").GetInt32()).IsEqualTo(4);
+        await Assert.That(audit.GetProperty("maxItems").GetInt32()).IsEqualTo(3);
+
+        var question = chat.GetProperty("items");
+        await Assert.That(JsonElement.DeepEquals(question, audit.GetProperty("items"))).IsTrue();
+        var options = question.GetProperty("properties").GetProperty("options");
+        await Assert.That(options.GetProperty("minItems").GetInt32()).IsEqualTo(2);
+        await Assert.That(options.GetProperty("maxItems").GetInt32()).IsEqualTo(6);
+        await Assert.That(options.GetProperty("items").GetProperty("required").EnumerateArray().Select(field => field.GetString()!))
+            .IsEquivalentTo(["label", "description", "isRecommended",]);
+    }
+
+    [Test]
     public async Task DeterministicPresetsRunWithoutAiOrRemoteCallsAsync()
     {
         using var workspace = new WorkspaceFixture();

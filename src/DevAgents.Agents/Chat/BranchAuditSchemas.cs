@@ -13,7 +13,7 @@ public static class BranchAuditSchemas
 {
     public static JsonElement CreatePlanSchema()
     {
-        const string schema = """
+        const string schema = $$"""
             {
               "type": "object",
               "additionalProperties": false,
@@ -64,31 +64,7 @@ public static class BranchAuditSchemas
                 "clarifyingQuestions": {
                   "type": "array",
                   "maxItems": 3,
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["id", "prompt", "allowMultiple", "options"],
-                    "properties": {
-                      "id": { "type": "string" },
-                      "prompt": { "type": "string" },
-                      "allowMultiple": { "type": "boolean" },
-                      "options": {
-                        "type": "array",
-                        "minItems": 2,
-                        "maxItems": 6,
-                        "items": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "required": ["label", "description", "isRecommended"],
-                          "properties": {
-                            "label": { "type": "string" },
-                            "description": { "type": ["string", "null"] },
-                            "isRecommended": { "type": "boolean" }
-                          }
-                        }
-                      }
-                    }
-                  }
+                  "items": {{ChatReplySchema.QUESTION_ITEM}}
                 }
               }
             }
