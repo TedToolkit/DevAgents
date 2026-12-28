@@ -50,11 +50,13 @@ internal sealed class TaskDeliveryDesktopTests
         var overview = new TaskOverview(task, PreparedTaskStatus.Done, null);
 
         var stubService = new StubDeliveryTaskService();
+        var entry = WorkspaceNavigationBuilder.CreateEntry(null, project);
         var vm = new TaskDeliveryViewModel(
             stubService,
             TimeProvider.System,
             () => "C:/ws",
             () => project,
+            () => entry,
             () => overview,
             () => Task.CompletedTask);
 
@@ -63,17 +65,57 @@ internal sealed class TaskDeliveryDesktopTests
         await Assert.That(vm.HasArtifacts).IsTrue();
         await Assert.That(vm.DiffFiles.Count).IsEqualTo(0);
         await Assert.That(stubService.SummaryCalls).IsEqualTo(0);
+        await Assert.That(vm.CommitUrl).IsNotNull();
+        await Assert.That(vm.CompareUrl).IsNotNull();
 
         vm.SelectDetailsModeCommand.Execute(null);
         await Task.Delay(50).ConfigureAwait(false);
         await Assert.That(vm.IsDetailsMode).IsTrue();
         await Assert.That(stubService.SummaryCalls).IsEqualTo(1);
         await Assert.That(vm.DiffFiles.Count).IsEqualTo(1);
-        await Assert.That(vm.DiffLines.Count).IsGreaterThan(0);
+        var file = vm.DiffFiles[0];
+        await Assert.That(file.IsExpanded).IsTrue();
+        await Assert.That(file.Lines.Count).IsGreaterThan(0);
+        await Assert.That(file.DiffStatBlocks.Count).IsEqualTo(5);
+        await Assert.That(file.RemoteFileUrl).IsNotNull();
+
+        file.IsViewed = true;
+        await Assert.That(file.IsExpanded).IsFalse();
+        await Assert.That(vm.ViewedProgressText).Contains("1 / 1");
 
         await vm.MarkReviewedCommand.ExecuteAsync(null).ConfigureAwait(false);
         await Assert.That(stubService.MarkReviewedCalls).IsEqualTo(1);
         await Assert.That(vm.IsReviewed).IsTrue();
+    }
+
+    [Test]
+    public async Task NavigationBuilderBuildsCommitCompareAndBlobUrlsForGitHubAndGitLabAsync()
+    {
+        var ghRepo = new RepositoryIdentity(RepositoryPlatform.GitHub, new("https://github.com/"), 1);
+        var ghReg = new ProjectRegistration(ghRepo, Guid.NewGuid(), 1, "TedToolkit/DevAgents", "development", "C:/gh",
+            "https://github.com/TedToolkit/DevAgents.git", null, new IssueIntakeRule(AssigneeMode.Any, null, [], null), 120);
+        var ghEntry = WorkspaceNavigationBuilder.CreateEntry(null, new(ghReg, null,
+            new(IssueSyncState.Fresh, [], new([], [], []), null, null, null, null), null));
+
+        await Assert.That(WorkspaceNavigationBuilder.GetCommitUrl(ghEntry, "abc123")?.AbsoluteUri)
+            .IsEqualTo("https://github.com/TedToolkit/DevAgents/commit/abc123");
+        await Assert.That(WorkspaceNavigationBuilder.GetCompareUrl(ghEntry, "base1", "head2")?.AbsoluteUri)
+            .IsEqualTo("https://github.com/TedToolkit/DevAgents/compare/base1...head2");
+        await Assert.That(WorkspaceNavigationBuilder.GetBlobUrl(ghEntry, "main", "src/App.cs")?.AbsoluteUri)
+            .IsEqualTo("https://github.com/TedToolkit/DevAgents/blob/main/src/App.cs");
+
+        var glRepo = new RepositoryIdentity(RepositoryPlatform.GitLab, new("https://gitlab.example.com/api/v4/"), 2);
+        var glReg = new ProjectRegistration(glRepo, Guid.NewGuid(), 2, "group/sub/repo", "main", "C:/gl",
+            "https://gitlab.example.com/group/sub/repo.git", null, new IssueIntakeRule(AssigneeMode.Any, null, [], null), 120);
+        var glEntry = WorkspaceNavigationBuilder.CreateEntry(null, new(glReg, null,
+            new(IssueSyncState.Fresh, [], new([], [], []), null, null, null, null), null));
+
+        await Assert.That(WorkspaceNavigationBuilder.GetCommitUrl(glEntry, "abc123")?.AbsoluteUri)
+            .IsEqualTo("https://gitlab.example.com/group/sub/repo/-/commit/abc123");
+        await Assert.That(WorkspaceNavigationBuilder.GetCompareUrl(glEntry, "base1", "head2")?.AbsoluteUri)
+            .IsEqualTo("https://gitlab.example.com/group/sub/repo/-/compare/base1...head2");
+        await Assert.That(WorkspaceNavigationBuilder.GetBlobUrl(glEntry, "main", "src/App.cs")?.AbsoluteUri)
+            .IsEqualTo("https://gitlab.example.com/group/sub/repo/-/blob/main/src/App.cs");
     }
 
     [Test]

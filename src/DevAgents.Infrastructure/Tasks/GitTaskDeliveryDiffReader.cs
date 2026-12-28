@@ -35,8 +35,9 @@ public sealed class GitTaskDeliveryDiffReader : ITaskDeliveryDiffReader
         ArgumentNullException.ThrowIfNull(delivery);
 
         var fullCheckout = Path.GetFullPath(checkout);
-        var hasBase = await CommitExistsAsync(fullCheckout, delivery.BaseCommitSha, cancellationToken).ConfigureAwait(false);
-        var hasHead = await CommitExistsAsync(fullCheckout, delivery.LastCommitSha, cancellationToken).ConfigureAwait(false);
+        var gitDir = await ResolveGitDirectoryAsync(fullCheckout, delivery, cancellationToken).ConfigureAwait(false);
+        var hasBase = await CommitExistsAsync(gitDir, delivery.BaseCommitSha, cancellationToken).ConfigureAwait(false);
+        var hasHead = await CommitExistsAsync(gitDir, delivery.LastCommitSha, cancellationToken).ConfigureAwait(false);
 
         if (hasHead)
         {
@@ -48,8 +49,8 @@ public sealed class GitTaskDeliveryDiffReader : ITaskDeliveryDiffReader
                 ? new[] { "diff", "--name-status", "--find-renames", baseSha, delivery.LastCommitSha!, }
                 : new[] { "show", "--name-status", "--find-renames", "--format=", delivery.LastCommitSha!, };
 
-            var numstatResult = await RunGitAsync(fullCheckout, numstatArgs, cancellationToken).ConfigureAwait(false);
-            var statusResult = await RunGitAsync(fullCheckout, statusArgs, cancellationToken).ConfigureAwait(false);
+            var numstatResult = await RunGitAsync(gitDir, numstatArgs, cancellationToken).ConfigureAwait(false);
+            var statusResult = await RunGitAsync(gitDir, statusArgs, cancellationToken).ConfigureAwait(false);
             if (numstatResult.ExitCode == 0 && statusResult.ExitCode == 0)
             {
                 var files = ParseGitSummary(numstatResult.Stdout, statusResult.Stdout);
@@ -96,8 +97,9 @@ public sealed class GitTaskDeliveryDiffReader : ITaskDeliveryDiffReader
 
         var normalizedPath = filePath.Trim().Replace('\\', '/');
         var fullCheckout = Path.GetFullPath(checkout);
-        var hasBase = await CommitExistsAsync(fullCheckout, delivery.BaseCommitSha, cancellationToken).ConfigureAwait(false);
-        var hasHead = await CommitExistsAsync(fullCheckout, delivery.LastCommitSha, cancellationToken).ConfigureAwait(false);
+        var gitDir = await ResolveGitDirectoryAsync(fullCheckout, delivery, cancellationToken).ConfigureAwait(false);
+        var hasBase = await CommitExistsAsync(gitDir, delivery.BaseCommitSha, cancellationToken).ConfigureAwait(false);
+        var hasHead = await CommitExistsAsync(gitDir, delivery.LastCommitSha, cancellationToken).ConfigureAwait(false);
 
         string? rawDiff = null;
         if (hasHead)
@@ -105,7 +107,7 @@ public sealed class GitTaskDeliveryDiffReader : ITaskDeliveryDiffReader
             var args = hasBase
                 ? new[] { "diff", "--unified=3", "--no-color", delivery.BaseCommitSha!, delivery.LastCommitSha!, "--", normalizedPath, }
                 : new[] { "show", "--unified=3", "--no-color", "--format=", delivery.LastCommitSha!, "--", normalizedPath, };
-            var result = await RunGitAsync(fullCheckout, args, cancellationToken).ConfigureAwait(false);
+            var result = await RunGitAsync(gitDir, args, cancellationToken).ConfigureAwait(false);
             if (result.ExitCode == 0)
             {
                 rawDiff = result.Stdout;
@@ -364,6 +366,28 @@ public sealed class GitTaskDeliveryDiffReader : ITaskDeliveryDiffReader
         }
 
         return capturing ? sb.ToString() : null;
+    }
+
+    private static async Task<string> ResolveGitDirectoryAsync(
+        string fullCheckout,
+        TaskDeliveryRecord delivery,
+        CancellationToken cancellationToken)
+    {
+        if (await CommitExistsAsync(fullCheckout, delivery.LastCommitSha, cancellationToken).ConfigureAwait(false))
+        {
+            return fullCheckout;
+        }
+
+        if (!string.IsNullOrWhiteSpace(delivery.WorktreePath) && Directory.Exists(delivery.WorktreePath))
+        {
+            var fullWorktree = Path.GetFullPath(delivery.WorktreePath);
+            if (await CommitExistsAsync(fullWorktree, delivery.LastCommitSha, cancellationToken).ConfigureAwait(false))
+            {
+                return fullWorktree;
+            }
+        }
+
+        return fullCheckout;
     }
 
     private static async Task<bool> CommitExistsAsync(string checkout, string? sha, CancellationToken cancellationToken)

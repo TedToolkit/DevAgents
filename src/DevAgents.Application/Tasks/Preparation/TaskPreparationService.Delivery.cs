@@ -26,7 +26,9 @@ public sealed partial class TaskPreparationService
             return new(false, [], 0, 0, "Unavailable", "Code diff inspection is unavailable.");
         }
 
-        var checkout = ProjectLocation(workspace.State, project).Checkout;
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var checkout = location.Checkout;
         var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         var task = data.Tasks.FirstOrDefault(item => item.Id == taskId);
         if (task?.Delivery is not { } delivery)
@@ -55,7 +57,9 @@ public sealed partial class TaskPreparationService
             return new(filePath, false, false, 0, "", "Code diff inspection is unavailable.");
         }
 
-        var checkout = ProjectLocation(workspace.State, project).Checkout;
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var checkout = location.Checkout;
         var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         var task = data.Tasks.FirstOrDefault(item => item.Id == taskId);
         if (task?.Delivery is not { } delivery)
@@ -77,7 +81,9 @@ public sealed partial class TaskPreparationService
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(project);
 
-        var checkout = ProjectLocation(workspace.State, project).Checkout;
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var checkout = location.Checkout;
         var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         var task = data.Tasks.FirstOrDefault(item => item.Id == taskId);
         if (task?.Delivery is not { } delivery)
@@ -120,7 +126,9 @@ public sealed partial class TaskPreparationService
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(project);
 
-        var checkout = ProjectLocation(workspace.State, project).Checkout;
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var checkout = location.Checkout;
         var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         var task = data.Tasks.FirstOrDefault(item => item.Id == taskId);
         if (task?.Delivery?.Artifacts is not { } artifacts)
@@ -147,7 +155,9 @@ public sealed partial class TaskPreparationService
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(project);
 
-        var checkout = ProjectLocation(workspace.State, project).Checkout;
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var checkout = location.Checkout;
         var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         var task = data.Tasks.FirstOrDefault(item => item.Id == taskId);
         if (task?.Delivery?.Artifacts is not { } artifacts || deliveryArtifacts is null)
@@ -179,7 +189,9 @@ public sealed partial class TaskPreparationService
             return 0;
         }
 
-        var checkout = ProjectLocation(workspace.State, project).Checkout;
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var checkout = location.Checkout;
         var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         var retentionHours = workspace.ResolveEffectiveDeliveryArtifactRetentionHours(project);
         var reviewAction = workspace.ResolveEffectiveDeliveryReviewCleanupAction(project);

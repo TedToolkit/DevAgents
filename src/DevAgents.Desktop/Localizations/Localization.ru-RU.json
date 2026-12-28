@@ -1073,7 +1073,17 @@
     "DeliverySummaryTab": "Summary",
     "DeliveryLoadingDiff": "Loading diff...",
     "DeliveryCleanupReplaced": "Replaced by newer build",
-    "DeliveryExpiringSoon": "expiring soon"
+    "DeliveryExpiringSoon": "expiring soon",
+    "DeliveryCollapseAll": "Collapse all",
+    "DeliveryOpenLocal": "Open local file",
+    "DeliveryCompare": "Compare",
+    "DeliveryExpandAll": "Expand all",
+    "DeliveryLinks": "Links",
+    "DeliveryViewRemote": "View on remote",
+    "DeliveryFilesChanged": "file(s) changed",
+    "DeliveryViewed": "Viewed",
+    "DeliveryOpenWorktree": "Worktree",
+    "DeliverySourceIssues": "Source issues"
   },
   "Updates": {
     "AutoCheck": "Проверять обновления автоматически",

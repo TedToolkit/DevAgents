@@ -13,8 +13,10 @@ namespace DevAgents.Desktop.Models;
 
 internal sealed record TaskDeliveryDiffLineItem(
     TaskDeliveryDiffLineKind Kind,
-    string Text,
-    string LineNumberText)
+    string OldLineNumberText,
+    string NewLineNumberText,
+    string Prefix,
+    string CodeText)
 {
     public IBrush BackgroundBrush
     {
@@ -40,6 +42,20 @@ internal sealed record TaskDeliveryDiffLineItem(
                 TaskDeliveryDiffLineKind.Removed => ThemeBrushes.DiffRemovedText,
                 TaskDeliveryDiffLineKind.HunkHeader => ThemeBrushes.DiffHunkText,
                 _ => null,
+            };
+        }
+    }
+
+    public IBrush GutterBackgroundBrush
+    {
+        get
+        {
+            return Kind switch
+            {
+                TaskDeliveryDiffLineKind.Added => ThemeBrushes.DiffAddedSurface,
+                TaskDeliveryDiffLineKind.Removed => ThemeBrushes.DiffRemovedSurface,
+                TaskDeliveryDiffLineKind.HunkHeader => ThemeBrushes.DiffHunkSurface,
+                _ => Brushes.Transparent,
             };
         }
     }

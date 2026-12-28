@@ -15,11 +15,14 @@ using CommunityToolkit.Mvvm.Input;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskDeliveryViewModel : ObservableObject
 {
+    private const int AUTO_EXPAND_FILE_LIMIT = 5;
+
     private static readonly Regex _hunkHeaderRegex = new(
         @"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -31,6 +34,8 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     private readonly Func<string?> _getRoot;
 
     private readonly Func<ProjectObservation?> _getProject;
+
+    private readonly Func<WorkspaceProjectEntry?> _getSelectedEntry;
 
     private readonly Func<TaskOverview?> _getSelectedTask;
 
@@ -49,6 +54,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         TimeProvider time,
         Func<string?> getRoot,
         Func<ProjectObservation?> getProject,
+        Func<WorkspaceProjectEntry?> getSelectedEntry,
         Func<TaskOverview?> getSelectedTask,
         Func<Task> refreshTasksAsync)
     {
@@ -56,6 +62,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         _time = time;
         _getRoot = getRoot;
         _getProject = getProject;
+        _getSelectedEntry = getSelectedEntry;
         _getSelectedTask = getSelectedTask;
         _refreshTasksAsync = refreshTasksAsync;
     }
@@ -77,6 +84,105 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         get
         {
             return SelectedDetailMode == DeliveryDetailLevel.Details;
+        }
+    }
+
+    [ObservableProperty]
+    public partial Uri? RepositoryUrl { get; set; }
+
+    [ObservableProperty]
+    public partial string BranchName { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBranchUrl))]
+    public partial Uri? BranchUrl { get; set; }
+
+    public bool HasBranchUrl
+    {
+        get
+        {
+            return BranchUrl is not null;
+        }
+    }
+
+    [ObservableProperty]
+    public partial string TargetBranchName { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTargetBranchUrl))]
+    public partial Uri? TargetBranchUrl { get; set; }
+
+    public bool HasTargetBranchUrl
+    {
+        get
+        {
+            return TargetBranchUrl is not null;
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPullRequestUrl))]
+    public partial Uri? PullRequestUrl { get; set; }
+
+    public bool HasPullRequestUrl
+    {
+        get
+        {
+            return PullRequestUrl is not null;
+        }
+    }
+
+    [ObservableProperty]
+    public partial string PullRequestLabel { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCommit))]
+    public partial string CommitShaFull { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string CommitShaShort { get; set; } = "";
+
+    public bool HasCommit
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(CommitShaFull);
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCommitUrl))]
+    public partial Uri? CommitUrl { get; set; }
+
+    public bool HasCommitUrl
+    {
+        get
+        {
+            return CommitUrl is not null;
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCompareUrl))]
+    public partial Uri? CompareUrl { get; set; }
+
+    public bool HasCompareUrl
+    {
+        get
+        {
+            return CompareUrl is not null;
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanOpenWorktreeFolder))]
+    public partial string WorktreePath { get; set; } = "";
+
+    public bool CanOpenWorktreeFolder
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(WorktreePath) && Directory.Exists(WorktreePath);
         }
     }
 
@@ -168,7 +274,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDiffFiles), nameof(FilteredDiffFiles))]
+    [NotifyPropertyChangedFor(nameof(HasDiffFiles), nameof(FilteredDiffFiles), nameof(ViewedProgressText))]
     public partial IReadOnlyList<TaskDeliveryDiffFileItem> DiffFiles { get; set; } = [];
 
     public bool HasDiffFiles
@@ -193,15 +299,32 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
             }
 
             var filter = DiffFilterText.Trim();
-            return DiffFiles.Where(f => f.Path.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+            return DiffFiles.Where(f => f.DisplayPath.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
         }
     }
 
     [ObservableProperty]
-    public partial TaskDeliveryDiffFileItem? SelectedDiffFile { get; set; }
+    public partial string TotalInsertionsText { get; set; } = "";
 
     [ObservableProperty]
-    public partial IReadOnlyList<TaskDeliveryDiffLineItem> DiffLines { get; set; } = [];
+    public partial string TotalDeletionsText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string DiffSummaryFilesText { get; set; } = "";
+
+    public string ViewedProgressText
+    {
+        get
+        {
+            if (DiffFiles.Count == 0)
+            {
+                return "";
+            }
+
+            var viewed = DiffFiles.Count(f => f.IsViewed);
+            return string.Create(CultureInfo.InvariantCulture, $"{viewed} / {DiffFiles.Count} {Localization.Tasks.DeliveryViewed}");
+        }
+    }
 
     [ObservableProperty]
     public partial bool IsLoadingDiff { get; set; }
@@ -219,35 +342,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    public partial bool IsFileDiffTruncated { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFileDiffNotice))]
-    public partial string FileDiffNotice { get; set; } = "";
-
-    public bool HasFileDiffNotice
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(FileDiffNotice);
-        }
-    }
-
-    [ObservableProperty]
     public partial bool IsActionBusy { get; set; }
-
-    partial void OnSelectedDiffFileChanged(TaskDeliveryDiffFileItem? value)
-    {
-        if (value is null)
-        {
-            DiffLines = [];
-            IsFileDiffTruncated = false;
-            FileDiffNotice = "";
-            return;
-        }
-
-        _ = LoadFileDiffAsync(value.Path, loadFull: false);
-    }
 
     public void Bind(TaskOverview? taskOverview, DeliveryDetailLevel defaultDetailLevel, bool resetDetailMode)
     {
@@ -265,12 +360,15 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
             CancelDiffLoading();
             _loadedTaskId = null;
             _loadedCommitSha = null;
+            ResetLinks();
             TakeawayText = "";
             DiffStatText = "";
             ResetArtifacts();
             ResetDiff();
             return;
         }
+
+        BindLinks(task, delivery);
 
         TakeawayText = string.IsNullOrWhiteSpace(delivery.DeliveryTakeaway)
             ? (delivery.StatusMessage ?? "")
@@ -316,6 +414,74 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         }
 
         _ = LoadDiffSummaryAsync();
+    }
+
+    [RelayCommand]
+    private static void OpenUrl(Uri? url)
+    {
+        if (url is null)
+        {
+            return;
+        }
+
+        OpenWithShell(url.AbsoluteUri);
+    }
+
+    [RelayCommand]
+    private void OpenWorktreeFolder()
+    {
+        if (!CanOpenWorktreeFolder)
+        {
+            return;
+        }
+
+        OpenWithShell(WorktreePath);
+    }
+
+    [RelayCommand]
+    private static void OpenLocalDiffFile(TaskDeliveryDiffFileItem? item)
+    {
+        if (item?.CanOpenLocalFile != true || string.IsNullOrWhiteSpace(item.LocalFilePath))
+        {
+            return;
+        }
+
+        OpenWithShell(item.LocalFilePath);
+    }
+
+    [RelayCommand]
+    private void ExpandAllDiffFiles()
+    {
+        foreach (var file in FilteredDiffFiles)
+        {
+            file.IsExpanded = true;
+        }
+    }
+
+    [RelayCommand]
+    private void CollapseAllDiffFiles()
+    {
+        foreach (var file in FilteredDiffFiles)
+        {
+            file.IsExpanded = false;
+        }
+    }
+
+    [RelayCommand]
+    private static void JumpToDiffFile(TaskDeliveryDiffFileItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        item.IsExpanded = true;
+    }
+
+    [RelayCommand]
+    private Task LoadFullFileDiffAsync(TaskDeliveryDiffFileItem? item)
+    {
+        return item is null ? Task.CompletedTask : LoadFileDiffAsync(item, loadFull: true);
     }
 
     [RelayCommand]
@@ -455,12 +621,45 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         OpenWithShell(parent);
     }
 
-    [RelayCommand]
-    private Task LoadFullFileDiffAsync()
+    private void BindLinks(PreparedTask task, TaskDeliveryRecord delivery)
     {
-        return SelectedDiffFile is { } file
-            ? LoadFileDiffAsync(file.Path, loadFull: true)
-            : Task.CompletedTask;
+        var entry = _getSelectedEntry();
+        RepositoryUrl = WorkspaceNavigationBuilder.GetRepositoryUrl(entry);
+
+        BranchName = delivery.BranchName;
+        var branchRemoteDeleted = delivery.RemoteBranchDeleted == true
+            || delivery.DeliveryPhase is TaskDeliveryPhases.DELIVERED_DIRECT;
+        BranchUrl = branchRemoteDeleted ? null : WorkspaceNavigationBuilder.GetBranchUrl(entry, delivery.BranchName);
+
+        TargetBranchName = task.Current.TargetBranch;
+        TargetBranchUrl = WorkspaceNavigationBuilder.GetBranchUrl(entry, task.Current.TargetBranch);
+
+        PullRequestUrl = delivery.PullRequestUrl;
+        PullRequestLabel = delivery.PullRequestNumber is { } prNumber
+            ? string.Create(CultureInfo.InvariantCulture, $"#{prNumber}")
+            : delivery.PullRequestUrl?.AbsoluteUri ?? "";
+
+        CommitShaFull = delivery.LastCommitSha ?? "";
+        CommitShaShort = CommitShaFull.Length > 8 ? CommitShaFull[..8] : CommitShaFull;
+        CommitUrl = WorkspaceNavigationBuilder.GetCommitUrl(entry, delivery.LastCommitSha);
+        CompareUrl = WorkspaceNavigationBuilder.GetCompareUrl(entry, delivery.BaseCommitSha, delivery.LastCommitSha);
+        WorktreePath = delivery.WorktreePath;
+    }
+
+    private void ResetLinks()
+    {
+        RepositoryUrl = null;
+        BranchName = "";
+        BranchUrl = null;
+        TargetBranchName = "";
+        TargetBranchUrl = null;
+        PullRequestUrl = null;
+        PullRequestLabel = "";
+        CommitShaFull = "";
+        CommitShaShort = "";
+        CommitUrl = null;
+        CompareUrl = null;
+        WorktreePath = "";
     }
 
     private void BindArtifacts(TaskDeliveryArtifactSummary? artifacts)
@@ -535,12 +734,11 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     {
         DiffFiles = [];
         DiffFilterText = "";
-        SelectedDiffFile = null;
-        DiffLines = [];
+        TotalInsertionsText = "";
+        TotalDeletionsText = "";
+        DiffSummaryFilesText = "";
         IsLoadingDiff = false;
         DiffUnavailableReason = "";
-        IsFileDiffTruncated = false;
-        FileDiffNotice = "";
     }
 
     private string FormatLifecycleText(TaskDeliveryArtifactSummary artifacts)
@@ -627,16 +825,45 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
                 return;
             }
 
-            DiffFiles = summary.Files.Select(f => new TaskDeliveryDiffFileItem(f)).ToArray();
-            if (string.IsNullOrWhiteSpace(DiffStatText) && summary.Files.Count > 0)
+            var entry = _getSelectedEntry();
+            var delivery = task.Delivery;
+            var blobRevision = !string.IsNullOrWhiteSpace(delivery?.LastCommitSha)
+                ? delivery.LastCommitSha
+                : delivery?.BranchName;
+            var checkoutRoot = !string.IsNullOrWhiteSpace(delivery?.WorktreePath) && Directory.Exists(delivery.WorktreePath)
+                ? delivery.WorktreePath
+                : registration.CheckoutPath;
+
+            var items = summary.Files.Select(file =>
+            {
+                var remoteUrl = file.Status == TaskDeliveryDiffFileStatus.Deleted
+                    ? null
+                    : WorkspaceNavigationBuilder.GetBlobUrl(entry, blobRevision, file.Path);
+                var localPath = !string.IsNullOrWhiteSpace(checkoutRoot)
+                    ? Path.Combine(checkoutRoot, file.Path.Replace('/', Path.DirectorySeparatorChar))
+                    : null;
+                return new TaskDeliveryDiffFileItem(
+                    file,
+                    remoteUrl,
+                    localPath,
+                    item => _ = LoadFileDiffAsync(item, loadFull: false),
+                    () => OnPropertyChanged(nameof(ViewedProgressText)));
+            }).ToArray();
+
+            DiffFiles = items;
+            TotalInsertionsText = string.Create(CultureInfo.InvariantCulture, $"+{summary.TotalInsertions}");
+            TotalDeletionsText = string.Create(CultureInfo.InvariantCulture, $"-{summary.TotalDeletions}");
+            DiffSummaryFilesText = string.Create(CultureInfo.InvariantCulture,
+                $"{items.Length} {Localization.Tasks.DeliveryFilesChanged}");
+            if (string.IsNullOrWhiteSpace(DiffStatText) && items.Length > 0)
             {
                 DiffStatText = string.Create(CultureInfo.InvariantCulture,
-                    $"{summary.Files.Count} file(s) · +{summary.TotalInsertions} / -{summary.TotalDeletions}");
+                    $"{items.Length} file(s) · +{summary.TotalInsertions} / -{summary.TotalDeletions}");
             }
 
-            if (DiffFiles.Count > 0)
+            for (var i = 0; i < Math.Min(AUTO_EXPAND_FILE_LIMIT, items.Length); i++)
             {
-                SelectedDiffFile = DiffFiles[0];
+                items[i].IsExpanded = true;
             }
         }
         catch (OperationCanceledException)
@@ -659,7 +886,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         }
     }
 
-    private async Task LoadFileDiffAsync(string filePath, bool loadFull)
+    private async Task LoadFileDiffAsync(TaskDeliveryDiffFileItem item, bool loadFull)
     {
         if (_taskService is null || _getRoot() is not { } root
             || _getProject()?.Registration is not { } registration
@@ -670,19 +897,22 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
 
         var generation = _diffLoadGeneration;
         var token = _diffCts?.Token ?? CancellationToken.None;
+        item.IsLoading = true;
         try
         {
             var diff = await _taskService.ReadDeliveryFileDiffAsync(
-                root, registration.ProjectStateId, registration.Identity, task.Id, filePath, loadFull, token)
+                root, registration.ProjectStateId, registration.Identity, task.Id, item.Path, loadFull, token)
                 .ConfigureAwait(true);
             if (_diffLoadGeneration != generation || token.IsCancellationRequested)
             {
                 return;
             }
 
-            IsFileDiffTruncated = diff.IsTruncated;
-            FileDiffNotice = diff.Notice ?? "";
-            DiffLines = diff.IsBinary ? [] : ParseUnifiedDiffLines(diff.UnifiedDiff);
+            item.IsBinary = diff.IsBinary;
+            item.IsTruncated = diff.IsTruncated;
+            item.Notice = diff.Notice ?? "";
+            item.Lines = diff.IsBinary ? [] : ParseUnifiedDiffLines(diff.UnifiedDiff);
+            item.IsLoaded = true;
         }
         catch (OperationCanceledException)
         {
@@ -692,8 +922,15 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         {
             if (_diffLoadGeneration == generation)
             {
-                FileDiffNotice = ex.Message;
-                DiffLines = [];
+                item.Notice = ex.Message;
+                item.Lines = [];
+            }
+        }
+        finally
+        {
+            if (_diffLoadGeneration == generation)
+            {
+                item.IsLoading = false;
             }
         }
     }
@@ -726,10 +963,14 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         {
             if (line.StartsWith("diff --git ", StringComparison.Ordinal)
                 || line.StartsWith("index ", StringComparison.Ordinal)
+                || line.StartsWith("new file mode ", StringComparison.Ordinal)
+                || line.StartsWith("deleted file mode ", StringComparison.Ordinal)
+                || line.StartsWith("similarity index ", StringComparison.Ordinal)
+                || line.StartsWith("rename from ", StringComparison.Ordinal)
+                || line.StartsWith("rename to ", StringComparison.Ordinal)
                 || line.StartsWith("--- ", StringComparison.Ordinal)
                 || line.StartsWith("+++ ", StringComparison.Ordinal))
             {
-                items.Add(new(TaskDeliveryDiffLineKind.FileHeader, line, ""));
                 continue;
             }
 
@@ -742,31 +983,36 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
                     newLine = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
                 }
 
-                items.Add(new(TaskDeliveryDiffLineKind.HunkHeader, line, "@@"));
+                items.Add(new(TaskDeliveryDiffLineKind.HunkHeader, "...", "...", "@@", line));
                 continue;
             }
 
             if (line.StartsWith('+', StringComparison.Ordinal))
             {
-                var num = newLine > 0 ? newLine++.ToString(CultureInfo.InvariantCulture) : "+";
-                items.Add(new(TaskDeliveryDiffLineKind.Added, line, num));
+                var num = newLine > 0 ? newLine++.ToString(CultureInfo.InvariantCulture) : "";
+                var code = line.Length > 1 ? line[1..] : "";
+                items.Add(new(TaskDeliveryDiffLineKind.Added, "", num, "+", code));
                 continue;
             }
 
             if (line.StartsWith('-', StringComparison.Ordinal))
             {
-                var num = oldLine > 0 ? oldLine++.ToString(CultureInfo.InvariantCulture) : "-";
-                items.Add(new(TaskDeliveryDiffLineKind.Removed, line, num));
+                var num = oldLine > 0 ? oldLine++.ToString(CultureInfo.InvariantCulture) : "";
+                var code = line.Length > 1 ? line[1..] : "";
+                items.Add(new(TaskDeliveryDiffLineKind.Removed, num, "", "-", code));
                 continue;
             }
 
-            var ctxNum = newLine > 0 ? newLine++.ToString(CultureInfo.InvariantCulture) : "";
-            if (oldLine > 0)
+            if (line.StartsWith("\\ No newline at end of file", StringComparison.Ordinal))
             {
-                oldLine++;
+                items.Add(new(TaskDeliveryDiffLineKind.HunkHeader, "", "", "\\", line));
+                continue;
             }
 
-            items.Add(new(TaskDeliveryDiffLineKind.Context, line, ctxNum));
+            var oldCtx = oldLine > 0 ? oldLine++.ToString(CultureInfo.InvariantCulture) : "";
+            var newCtx = newLine > 0 ? newLine++.ToString(CultureInfo.InvariantCulture) : "";
+            var ctxCode = line.Length > 1 && line[0] == ' ' ? line[1..] : line;
+            items.Add(new(TaskDeliveryDiffLineKind.Context, oldCtx, newCtx, " ", ctxCode));
         }
 
         return items;

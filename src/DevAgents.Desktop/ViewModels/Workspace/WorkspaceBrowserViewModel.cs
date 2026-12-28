@@ -128,6 +128,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             TimeProvider.System,
             () => RootDirectory,
             () => SelectedProject,
+            () => SelectedEntry,
             () => SelectedTask,
             () => LoadTaskDataAsync());
         ReviewsModel = new(() => SelectedProject, () => _activeProjectPage, RefreshAggregateReviewFilter);

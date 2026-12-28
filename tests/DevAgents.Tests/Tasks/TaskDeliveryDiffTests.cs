@@ -98,6 +98,40 @@ internal sealed class TaskDeliveryDiffTests
         await Assert.That(unavailable.Source).IsEqualTo("Unavailable");
     }
 
+    [Test]
+    public async Task FallsBackToWorktreePathWhenCommitObjectsOnlyExistInWorktreeAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var wt = Path.Combine(fixture.Checkout, ".devagents", "worktrees", "wt-isolated");
+        Directory.CreateDirectory(wt);
+        await File.WriteAllTextAsync(Path.Combine(wt, "init.txt"), "base\n").ConfigureAwait(false);
+        _ = await RunGitAsync(wt, ["init",]).ConfigureAwait(false);
+        _ = await RunGitAsync(wt, ["config", "user.name", "Test",]).ConfigureAwait(false);
+        _ = await RunGitAsync(wt, ["config", "user.email", "test@example.com",]).ConfigureAwait(false);
+        _ = await RunGitAsync(wt, ["add", "init.txt",]).ConfigureAwait(false);
+        _ = await RunGitAsync(wt, ["commit", "-m", "init",]).ConfigureAwait(false);
+        var baseSha = await RunGitAsync(wt, ["rev-parse", "HEAD",]).ConfigureAwait(false);
+
+        await File.WriteAllTextAsync(Path.Combine(wt, "feature.cs"), "Console.WriteLine(1);\n").ConfigureAwait(false);
+        _ = await RunGitAsync(wt, ["add", "feature.cs",]).ConfigureAwait(false);
+        _ = await RunGitAsync(wt, ["commit", "-m", "feat: add feature",]).ConfigureAwait(false);
+        var headSha = await RunGitAsync(wt, ["rev-parse", "HEAD",]).ConfigureAwait(false);
+
+        var delivery = new TaskDeliveryRecord(
+            "feat/isolated",
+            wt,
+            TaskDeliveryMode.PullRequest,
+            LastCommitSha: headSha,
+            BaseCommitSha: baseSha);
+        var reader = new GitTaskDeliveryDiffReader();
+        var summary = await reader.ReadSummaryAsync(fixture.Checkout, delivery, taskId: 77, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await Assert.That(summary.IsAvailable).IsTrue();
+        await Assert.That(summary.Source).IsEqualTo("Git");
+        await Assert.That(summary.Files.Single().Path).IsEqualTo("feature.cs");
+    }
+
     private static async Task<string> RunGitAsync(string dir, string[] args)
     {
         var psi = new ProcessStartInfo("git")

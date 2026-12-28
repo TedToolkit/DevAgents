@@ -1073,7 +1073,17 @@
     "DeliverySummaryTab": "粗略摘要",
     "DeliveryLoadingDiff": "正在加载 Diff...",
     "DeliveryCleanupReplaced": "已被新构建替换",
-    "DeliveryExpiringSoon": "即将过期"
+    "DeliveryExpiringSoon": "即将过期",
+    "DeliveryCollapseAll": "全部折叠",
+    "DeliveryOpenLocal": "打开本地文件",
+    "DeliveryCompare": "对比变更",
+    "DeliveryExpandAll": "全部展开",
+    "DeliveryLinks": "相关链接",
+    "DeliveryViewRemote": "在远程查看",
+    "DeliveryFilesChanged": "个文件变更",
+    "DeliveryViewed": "已阅",
+    "DeliveryOpenWorktree": "工作树目录",
+    "DeliverySourceIssues": "关联 Issue"
   },
   "Updates": {
     "AutoCheck": "自动检查更新",
