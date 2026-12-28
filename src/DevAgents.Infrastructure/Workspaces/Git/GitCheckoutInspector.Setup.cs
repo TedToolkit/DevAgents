@@ -22,7 +22,7 @@ public sealed partial class GitCheckoutInspector
 
     public async Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
         ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken,
-        string? defaultBranch = null, string? remoteName = null)
+        string? defaultBranch = null, string? remoteName = null, RepositoryPlatform? platform = null)
     {
         var effectiveDefaultBranch = string.IsNullOrWhiteSpace(defaultBranch) ? branch : defaultBranch;
         var availableBranches = await ListAvailableBranchesAsync(
@@ -45,7 +45,7 @@ public sealed partial class GitCheckoutInspector
         }
 
         var allPaths = blobs.Keys.OrderBy(path => path, StringComparer.Ordinal).ToArray();
-        var fullConfig = savedConfiguration ?? ProjectContextMapBuilder.DetectDefaults(allPaths);
+        var fullConfig = savedConfiguration ?? ProjectContextMapBuilder.DetectDefaults(allPaths, platform);
         var effectiveConfig = fullConfig.ResolveForBranch(branch, effectiveDefaultBranch);
 
         var scriptPath = string.IsNullOrWhiteSpace(effectiveConfig.VerificationScript)
@@ -101,7 +101,7 @@ public sealed partial class GitCheckoutInspector
     }
 
     public async Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, RepositoryPlatform? platform = null)
     {
         var target = string.IsNullOrWhiteSpace(revision) ? "HEAD" : revision;
         if (target != "HEAD" && !ShaPattern().IsMatch(target))
@@ -123,7 +123,7 @@ public sealed partial class GitCheckoutInspector
         }
 
         var allPaths = blobs.Keys.OrderBy(path => path, StringComparer.Ordinal).ToArray();
-        return ProjectContextMapBuilder.DetectDefaults(allPaths);
+        return ProjectContextMapBuilder.DetectDefaults(allPaths, platform);
     }
 
     public async Task<IReadOnlyDictionary<string, string>> ReadProjectContextFilesAsync(string checkout, string revision,
@@ -352,7 +352,7 @@ public sealed partial class GitCheckoutInspector
                 continue;
             }
 
-            if (!ProjectContextMapBuilder.IsMarkdownPath(path))
+            if (!ProjectContextMapBuilder.IsSummaryReadablePath(path))
             {
                 metadata[path] = (null, false, false);
                 continue;

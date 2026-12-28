@@ -448,7 +448,8 @@ internal sealed partial class WorkspaceViewModel
         RebuildActiveChatSessionItems();
 
         var completed = false;
-        var targetBranch = mode == ChatModeId.AuditBranch && !string.IsNullOrWhiteSpace(SelectedAuditBranch)
+        var targetBranch = mode is ChatModeId.AuditBranch or ChatModeId.DraftIssue
+            && !string.IsNullOrWhiteSpace(SelectedAuditBranch)
             ? SelectedAuditBranch.Trim()
             : null;
         try
@@ -565,6 +566,18 @@ internal sealed partial class WorkspaceViewModel
         SelectChatScope(Browser.ProjectChatContext is { } project
             ? targetContext with { WorkspaceId = project.WorkspaceId, }
             : targetContext);
+    }
+
+    [RelayCommand]
+    private async Task OpenPublishedIssueInAppAsync(ChatDecision? decision)
+    {
+        if (decision?.Issue is not { Number: > 0, } issue)
+        {
+            return;
+        }
+
+        ClearSecondaryViews();
+        await Browser.NavigateToNativeIssueNumberAsync(decision.Context.Project, issue.Number).ConfigureAwait(true);
     }
 
     private static MaterialIconKind IconForContext(ChatContext context)

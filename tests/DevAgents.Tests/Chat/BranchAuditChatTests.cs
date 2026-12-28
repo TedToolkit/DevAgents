@@ -785,7 +785,7 @@ internal sealed class BranchAuditChatTests
         await Assert.That(stage2.Decisions.Count).IsEqualTo(2);
     }
 
-    private sealed class RecordingGitHubIssuePublisher : IGitHubIssuePublisher
+    private sealed class RecordingGitHubIssuePublisher : IIssuePublisher
     {
         private int _nextNumber = 100;
 
@@ -796,7 +796,9 @@ internal sealed class BranchAuditChatTests
             string title,
             string body,
             string token,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            IReadOnlyList<string>? labels = null,
+            NativeMilestone? milestone = null)
         {
             var number = Interlocked.Increment(ref _nextNumber);
             Count++;

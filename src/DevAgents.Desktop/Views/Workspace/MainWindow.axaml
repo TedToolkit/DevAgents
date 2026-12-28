@@ -752,6 +752,25 @@
                                                                        VerticalAlignment="Center" />
                                                         </Grid>
                                                         <TextBlock Text="{Binding Decision.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <WrapPanel Orientation="Horizontal" IsVisible="{Binding HasMilestone}">
+                                                            <Border Classes="badge" Padding="6,1" Margin="0,0,4,4">
+                                                                <TextBlock Text="{Binding Milestone}" FontSize="10.5" FontWeight="SemiBold" />
+                                                            </Border>
+                                                        </WrapPanel>
+                                                        <ItemsControl ItemsSource="{Binding Labels}" IsVisible="{Binding HasLabels}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel Orientation="Horizontal" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="x:String">
+                                                                    <Border Classes="badge" Padding="6,1" Margin="0,0,4,4">
+                                                                        <TextBlock Text="{Binding}" FontSize="10.5" FontWeight="SemiBold" />
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
                                                         <TextBlock Text="{Binding Destination}" Classes="muted" TextWrapping="Wrap" />
                                                         <SelectableTextBlock Text="{Binding Decision.Destination}" IsVisible="{Binding HasDistinctDestination}"
                                                                              TextWrapping="Wrap" FontSize="12" />
@@ -769,8 +788,13 @@
                                                         <TextBlock Text="{Binding Decision.Diagnostic}" IsVisible="{Binding HasDiagnostic}" TextWrapping="Wrap" />
                                                         <SelectableTextBlock Text="{Binding Decision.Issue.Url}" IsVisible="{Binding HasIssue}"
                                                                              Foreground="{DynamicResource LinkBrush}" TextWrapping="Wrap" />
-                                                        <Button x:Name="OpenPublishedIssueButton" Content="{DynamicResource Loc.Issues.OpenOnGitHub}"
-                                                                IsVisible="{Binding HasIssue}" HorizontalAlignment="Left" Click="OpenPublishedIssue" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasIssue}">
+                                                            <Button x:Name="OpenPublishedIssueButton" Content="{Binding OpenIssueLabel}"
+                                                                    Click="OpenPublishedIssue" />
+                                                            <Button x:Name="OpenPublishedIssueInAppButton" Content="{DynamicResource Loc.Chat.OpenIssueInApp}"
+                                                                    Command="{Binding $parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).OpenPublishedIssueInAppCommand}"
+                                                                    CommandParameter="{Binding Decision}" />
+                                                        </StackPanel>
                                                         <Button Content="{DynamicResource Loc.Tasks.Retry}" IsVisible="{Binding CanRetry}"
                                                                 HorizontalAlignment="Left"
                                                                 IsEnabled="{Binding !$parent[ItemsControl].((vm:WorkspaceViewModel)DataContext).IsChatBusy}"

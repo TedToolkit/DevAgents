@@ -24,4 +24,6 @@ public enum ProjectContextRole
     Reviewer = 6,
 
     Delivery = 7,
+
+    IssueAuthor = 8,
 }
