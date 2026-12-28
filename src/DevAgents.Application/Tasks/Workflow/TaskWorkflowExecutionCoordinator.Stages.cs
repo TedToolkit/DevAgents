@@ -141,8 +141,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                         && setup?.VerificationScriptPresent == true
                         && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)));
 
-            var (afterVerifyWorkflow, verifyOutcome) = await ExecuteVerificationStageAsync(
-                projectStateId, project, checkout, task.Id, workflow, verificationStage, verifyRequest, cancellationToken)
+            var (afterVerifyWorkflow, verifyOutcome) = await _verification.ExecuteAsync(
+                projectStateId, project, checkout, task.Id, workflow, verifyRequest, cancellationToken)
                 .ConfigureAwait(false);
             workflow = afterVerifyWorkflow;
 
@@ -183,8 +183,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Planning)
             ?? _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare)
             ?? _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-        workflow = await _stateStore.BeginAgentAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, planningStage,
+        var planningStageAttempt = await _stateStore.BeginAgentAttemptAsync(
+            projectStateId, project, checkout, task.Id, workflow, planningStage,
             baseCommitSha, "Planning workflow slices.", roleAssignment, cancellationToken)
             .ConfigureAwait(false);
         RaiseWorkflowChanged(projectStateId, project, task.Id, planningStage.Title, "Planning slices...");
@@ -222,12 +222,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         if (result.Status != AgentRunStatus.Completed || string.IsNullOrWhiteSpace(result.FinalResponse))
         {
             var reason = result.Diagnostic ?? $"Planning failed with status {result.Status}.";
-            _ = await _stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, planningStage.Id,
+            _ = await _stateStore.CompleteAndAdvanceAsync(
+                planningStageAttempt, checkout,
                 TaskWorkflowAttemptState.Failed, reason,
                 [new(TaskWorkflowEvidenceKind.Assessed, reason, result.RunId ?? result.SessionId, baseCommitSha),],
                 result, baseCommitSha, cancellationToken).ConfigureAwait(false);
-            RaiseWorkflowChanged(projectStateId, project, task.Id, planningStage.Title, reason);
             throw new InvalidOperationException(reason);
         }
 
@@ -245,6 +244,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             .DefaultIfEmpty(0)
             .Max() + 1;
         var slices = new List<TaskImplementationSlice>();
+        var targets = new Dictionary<int, IReadOnlyList<string>>();
         var rawSlices = plan.Slices is { Count: > 0, }
             ? plan.Slices
             : [new TaskWorkflowSlicePlanPayload(task.Current.Title, task.Current.Objective, defaultCriteria, plan.TargetFiles),];
@@ -284,11 +284,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 sliceId, slicePlan.Title, slicePlan.Objective, criterionIds, sliceStages, sliceProfile));
             if (slicePlan.TargetFiles is { Count: > 0, })
             {
-                _sliceTargetFiles[(projectStateId, task.Id, sliceId)] = slicePlan.TargetFiles;
+                targets[sliceId] = slicePlan.TargetFiles;
             }
             else if (plan.TargetFiles is { Count: > 0, })
             {
-                _sliceTargetFiles[(projectStateId, task.Id, sliceId)] = plan.TargetFiles;
+                targets[sliceId] = plan.TargetFiles;
             }
         }
 
@@ -305,63 +305,28 @@ public sealed partial class TaskWorkflowExecutionCoordinator
 
         var resolvedBranch = TaskWorkflowDeliveryExecutor.ResolveTaskBranchName(task, resolvedProfile, plan.BranchName);
 
-        var claim = await _store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
-        var currentTask = claim.Data.Tasks.Single(item => item.Id == task.Id);
-        var targetRev = currentTask.WorkflowRevisions!.Single(rev => rev.Revision == workflow.Revision);
-        var updatedPlanning = TaskWorkflowStateStore.FinishLastAttempt(
-            targetRev.Stages.Single(s => s.Id == planningStage.Id),
-            TaskWorkflowAttemptState.Passed,
-            planSummary,
+        var updatedTask = await _stateStore.CompleteAttemptAsync(
+            planningStageAttempt, checkout, TaskWorkflowAttemptState.Passed, planSummary,
             [new(TaskWorkflowEvidenceKind.Assessed, planSummary, result.RunId ?? result.SessionId, baseCommitSha),],
-            result,
-            baseCommitSha,
-            _time.GetUtcNow());
-
-        var remainingStages = targetRev.Stages.Where(s =>
-            s.Id != planningStage.Id
-            && s.Kind is not (TaskWorkflowStageKind.Verification or TaskWorkflowStageKind.Review or TaskWorkflowStageKind.Delivery));
-        var updatedRevision = targetRev with
+            result, baseCommitSha, cancellationToken,
+            revision => revision with
+            {
+                Profile = resolvedProfile,
+                Stages =
+                [
+                    .. revision.Stages.Where(s => s.Kind is not (TaskWorkflowStageKind.Verification
+                        or TaskWorkflowStageKind.Review or TaskWorkflowStageKind.Delivery)),
+                    .. stagesAfterPlanning,
+                ],
+                Slices = slices,
+            },
+            resolvedBranch).ConfigureAwait(false) ?? throw planningStageAttempt.Rejected("Plan already processed");
+        foreach (var (sliceId, files) in targets)
         {
-            Profile = resolvedProfile,
-            Stages = [.. remainingStages, updatedPlanning, .. stagesAfterPlanning,],
-            Slices = slices,
-        };
-        var updatedTask = TaskWorkflowStateStore.ReplaceWorkflowRevision(currentTask, updatedRevision) with
-        {
-            WorktreeBranch = resolvedBranch,
-        };
-        await TaskWorkflowStateStore.CommitTaskAsync(claim, updatedTask, cancellationToken).ConfigureAwait(false);
-        RaiseWorkflowChanged(projectStateId, project, task.Id, planningStage.Title, planSummary);
-        return (updatedTask, updatedRevision);
-    }
+            _sliceTargetFiles[(projectStateId, task.Id, sliceId)] = files;
+        }
 
-    private async Task<(TaskWorkflowRevision Workflow, TaskVerificationOutcome Outcome)> ExecuteVerificationStageAsync(
-        Guid projectStateId,
-        RepositoryIdentity project,
-        string checkout,
-        int taskId,
-        TaskWorkflowRevision workflow,
-        TaskWorkflowStage verificationStage,
-        TaskVerificationRequest request,
-        CancellationToken cancellationToken)
-    {
-        workflow = await _stateStore.BeginHarnessAttemptAsync(
-            projectStateId, project, checkout, taskId, workflow.Revision, verificationStage,
-            request.CandidateCommitSha, "Running deterministic verification.", cancellationToken)
-            .ConfigureAwait(false);
-        RaiseWorkflowChanged(projectStateId, project, taskId, verificationStage.Title, "Verifying candidate...");
-
-        var outcome = await _verifier.VerifyAsync(request, cancellationToken).ConfigureAwait(false);
-        var state = outcome.Passed ? TaskWorkflowAttemptState.Passed : TaskWorkflowAttemptState.Failed;
-        var summary = outcome.Passed ? outcome.Summary : (outcome.FailureDigest ?? outcome.Summary);
-        workflow = await _stateStore.CompleteAttemptAsync(
-            projectStateId, project, checkout, taskId, workflow.Revision, verificationStage.Id,
-            state, summary,
-            [new(TaskWorkflowEvidenceKind.Verified, outcome.Summary, outcome.ArtifactReference, request.CandidateCommitSha),],
-            null, request.CandidateCommitSha, cancellationToken).ConfigureAwait(false);
-        RaiseWorkflowChanged(projectStateId, project, taskId, verificationStage.Title, outcome.Summary);
-        return (workflow, outcome);
+        return (updatedTask, updatedTask.WorkflowRevisions![^1]);
     }
 
     private async Task<(TaskWorkflowRevision Workflow, ReviewOutcome Outcome, string? SessionId)> ExecuteReviewStageAsync(
@@ -384,8 +349,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         CancellationToken cancellationToken)
     {
         var roleAssignment = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Reviewer);
-        workflow = await _stateStore.BeginAgentAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, reviewStage,
+        var reviewStageAttempt = await _stateStore.BeginAgentAttemptAsync(
+            projectStateId, project, checkout, task.Id, workflow, reviewStage,
             candidateSha, "Running independent review.", roleAssignment, cancellationToken)
             .ConfigureAwait(false);
         RaiseWorkflowChanged(projectStateId, project, task.Id, reviewStage.Title, "Reviewing candidate...");
@@ -423,8 +388,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         if (result.Status != AgentRunStatus.Completed || string.IsNullOrWhiteSpace(result.FinalResponse))
         {
             var reason = result.Diagnostic ?? $"Review ended with status {result.Status}.";
-            workflow = await _stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, reviewStage.Id,
+            workflow = await _stateStore.CompleteAndAdvanceAsync(
+                reviewStageAttempt, checkout,
                 TaskWorkflowAttemptState.Failed, reason, [], result, candidateSha, cancellationToken).ConfigureAwait(false);
             return (workflow, new(ReviewRouteAction.Failed, reason), result.SessionId);
         }
@@ -452,12 +417,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             _ => TaskWorkflowAttemptState.Failed,
         };
 
-        workflow = await _stateStore.CompleteAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow.Revision, reviewStage.Id,
+        workflow = await _stateStore.CompleteAndAdvanceAsync(
+            reviewStageAttempt, checkout,
             attemptState, payload.Summary,
             [new(TaskWorkflowEvidenceKind.Assessed, findingsText, result.RunId ?? result.SessionId, candidateSha),],
             result, candidateSha, cancellationToken).ConfigureAwait(false);
-        RaiseWorkflowChanged(projectStateId, project, task.Id, reviewStage.Title, payload.Summary);
         return (workflow, new(action, findingsText), result.SessionId);
     }
 
@@ -472,7 +436,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         CancellationToken cancellationToken)
     {
         _ = await _stateStore.AppendAttemptAsync(
-            projectStateId, project, checkout, taskId, workflow.Revision, stage.Id,
+            projectStateId, project, checkout, taskId, workflow, stage.Id,
             new TaskWorkflowAttempt(
                 stage.Attempts.Count + 1,
                 TaskWorkflowAttemptState.NeedsInput,
@@ -492,7 +456,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         string? checkout,
         int taskId,
         string? worktreePath,
-        string? wipPatchPath)
+        string? wipPatchPath,
+        WorkflowAttemptHandle? attempt)
     {
         if (!string.IsNullOrWhiteSpace(worktreePath) && !string.IsNullOrWhiteSpace(wipPatchPath))
         {
@@ -510,27 +475,35 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             }
         }
 
-        if (ResolveCheckoutForSettle(projectStateId, project, checkout) is not { } resolvedCheckout)
+        if (attempt is null || ResolveCheckoutForSettle(projectStateId, project, checkout) is not { } resolvedCheckout)
         {
             return;
         }
 
-        await _stateStore.SettleRunningAttemptAsync(
-            projectStateId, project, resolvedCheckout, taskId, TaskWorkflowAttemptState.Interrupted, "Paused by owner.")
+        await SettleAttemptAsync(attempt, resolvedCheckout, TaskWorkflowAttemptState.Interrupted, "Paused by owner.")
             .ConfigureAwait(false);
     }
 
-    private async Task SettleFailedAsync(
-        Guid projectStateId, RepositoryIdentity project, string? checkout, int taskId, string reason)
+    private async Task SettleAttemptAsync(
+        WorkflowAttemptHandle attempt, string checkout, TaskWorkflowAttemptState state, string summary)
     {
-        if (ResolveCheckoutForSettle(projectStateId, project, checkout) is not { } resolvedCheckout)
+        try
         {
-            return;
+            _ = await _stateStore.CompleteAttemptAsync(attempt, checkout, state, summary, [], null, null, CancellationToken.None)
+                .ConfigureAwait(false);
         }
-
-        await _stateStore.SettleRunningAttemptAsync(
-            projectStateId, project, resolvedCheckout, taskId, TaskWorkflowAttemptState.Failed, reason)
-            .ConfigureAwait(false);
+        catch (WorkflowAttemptException ex) when (ex.OwnerCancelled && state == TaskWorkflowAttemptState.Failed)
+        {
+            await SettleAttemptAsync(attempt, checkout, TaskWorkflowAttemptState.Interrupted, ex.Message).ConfigureAwait(false);
+        }
+        catch (WorkflowAttemptException ex)
+        {
+            LastError = ex.Message;
+            if (_logger is not null)
+            {
+                LogWorkflowExecutionFailed(_logger, ex, attempt.TaskId, ex.Message);
+            }
+        }
     }
 
     private async Task<bool> HandleIntegrationConflictBounceBackAsync(
@@ -570,19 +543,16 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         var implStage = lastSlice?.Stages.FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Implementation)
             ?? (lastSlice is { Stages.Count: > 0, } ? lastSlice.Stages[^1] : null)
             ?? workflow.Stages[^1];
-        var verificationStage = workflow.Stages.FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Verification);
         var reviewStage = workflow.Stages.FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Review) ?? implStage;
 
         string? reviewFindings = null;
         for (var attempt = 0; attempt <= MAX_SLICE_REWORK_ROUNDS; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            workflow = await _stateStore.BeginAgentAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, implStage,
+            var implStageAttempt = await _stateStore.BeginAgentAttemptAsync(
+                projectStateId, project, checkout, task.Id, workflow, implStage,
                 targetSha, $"Resolving integration conflict on `{task.Current.TargetBranch}`.", devRole, cancellationToken)
                 .ConfigureAwait(false);
-            implStage = workflow.Slices.SelectMany(s => s.Stages).Concat(workflow.Stages)
-                .Single(s => s.Id == implStage.Id);
             RaiseWorkflowChanged(
                 projectStateId, project, task.Id, implStage.Title,
                 $"Resolving conflict onto `{task.Current.TargetBranch}`...");
@@ -631,8 +601,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             if (devResult.Status != AgentRunStatus.Completed || string.IsNullOrWhiteSpace(devResult.FinalResponse))
             {
                 var err = devResult.Diagnostic ?? $"Conflict resolution ended with status {devResult.Status}.";
-                _ = await _stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, implStage.Id,
+                _ = await _stateStore.CompleteAndAdvanceAsync(
+                    implStageAttempt, checkout,
                     TaskWorkflowAttemptState.Failed, err, [], devResult, targetSha, cancellationToken)
                     .ConfigureAwait(false);
                 return false;
@@ -645,8 +615,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             if (string.Equals(devPayload.Outcome, "FunctionalConflict", StringComparison.OrdinalIgnoreCase))
             {
                 var reason = devPayload.ConflictExplanation ?? devPayload.Summary;
-                _ = await _stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, implStage.Id,
+                _ = await _stateStore.CompleteAndAdvanceAsync(
+                    implStageAttempt, checkout,
                     TaskWorkflowAttemptState.NeedsInput, reason,
                     [new(TaskWorkflowEvidenceKind.Assessed, reason, devResult.RunId ?? devResult.SessionId, targetSha),],
                     devResult, targetSha, cancellationToken).ConfigureAwait(false);
@@ -657,21 +627,21 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                     projectStateId, project, task, AgentActivityRole.Implementer,
                     AgentActivityEventKind.TaskRecoveryNeedsAttention, AgentActivityAttention.ActionRequired,
                     reason, cancellationToken).ConfigureAwait(false);
-                RaiseWorkflowChanged(projectStateId, project, task.Id, implStage.Title, reason);
                 return false;
             }
 
             var commitMessage = string.IsNullOrWhiteSpace(devPayload.CommitMessage)
                 ? $"merge(task-&{task.Id}): resolve conflict with {task.Current.TargetBranch}"
                 : devPayload.CommitMessage.Trim();
+            await _stateStore.RequireRunningAsync(implStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
             var commit = await _worktrees.CommitCheckpointAsync(
                 worktree.WorktreePath, commitMessage, null, profile == TaskWorkflowProfile.Documentation,
                 cancellationToken).ConfigureAwait(false);
             if (commit.FrameViolation is not null)
             {
                 reviewFindings = commit.FrameViolation;
-                _ = await _stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, implStage.Id,
+                _ = await _stateStore.CompleteAndAdvanceAsync(
+                    implStageAttempt, checkout,
                     TaskWorkflowAttemptState.ChangesRequested, commit.FrameViolation, [], devResult, targetSha, cancellationToken)
                     .ConfigureAwait(false);
                 continue;
@@ -680,8 +650,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             var resolvedSha = string.IsNullOrWhiteSpace(commit.CommitSha)
                 ? await _worktrees.ResolveHeadShaAsync(worktree.WorktreePath, targetSha, cancellationToken).ConfigureAwait(false)
                 : commit.CommitSha;
-            _ = await _stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, implStage.Id,
+            _ = await _stateStore.CompleteAndAdvanceAsync(
+                implStageAttempt, checkout,
                 TaskWorkflowAttemptState.Passed,
                 $"Conflict resolved: {devPayload.Summary}",
                 [new(TaskWorkflowEvidenceKind.Assessed, devPayload.Summary, resolvedSha, resolvedSha),],
@@ -701,18 +671,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                         && setup?.VerificationScriptPresent == true
                         && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)));
 
-            TaskVerificationOutcome verifyOutcome;
-            if (verificationStage is not null)
-            {
-                (workflow, verifyOutcome) = await ExecuteVerificationStageAsync(
-                    projectStateId, project, checkout, task.Id, workflow, verificationStage, verifyRequest, cancellationToken)
-                    .ConfigureAwait(false);
-                verificationStage = workflow.Stages.FirstOrDefault(s => s.Id == verificationStage.Id);
-            }
-            else
-            {
-                verifyOutcome = await _verifier.VerifyAsync(verifyRequest, cancellationToken).ConfigureAwait(false);
-            }
+            (workflow, var verifyOutcome) = await _verification.ExecuteAsync(
+                projectStateId, project, checkout, task.Id, workflow, verifyRequest, cancellationToken).ConfigureAwait(false);
 
             if (!verifyOutcome.Passed)
             {
@@ -765,12 +725,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 readOnlyFrame: true,
                 _time.GetUtcNow());
 
-            workflow = await _stateStore.BeginAgentAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, reviewStage,
+            var reviewStageAttempt = await _stateStore.BeginAgentAttemptAsync(
+                projectStateId, project, checkout, task.Id, workflow, reviewStage,
                 resolvedSha, "Auditing dual-preservation conflict resolution.", reviewRole, cancellationToken)
                 .ConfigureAwait(false);
-            reviewStage = workflow.Stages.Concat(workflow.Slices.SelectMany(s => s.Stages))
-                .Single(s => s.Id == reviewStage.Id);
             RaiseWorkflowChanged(
                 projectStateId, project, task.Id, reviewStage.Title,
                 "Reviewing conflict resolution...");
@@ -786,8 +744,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             if (reviewResult.Status != AgentRunStatus.Completed || string.IsNullOrWhiteSpace(reviewResult.FinalResponse))
             {
                 var err = reviewResult.Diagnostic ?? $"Conflict review ended with status {reviewResult.Status}.";
-                _ = await _stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, reviewStage.Id,
+                _ = await _stateStore.CompleteAndAdvanceAsync(
+                    reviewStageAttempt, checkout,
                     TaskWorkflowAttemptState.Failed, err, [], reviewResult, resolvedSha, cancellationToken)
                     .ConfigureAwait(false);
                 return false;
@@ -806,8 +764,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                     reviewPayload.Summary,
                     reviewResult.RunId ?? reviewResult.SessionId,
                     resolvedSha);
-                _ = await _stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, reviewStage.Id,
+                _ = await _stateStore.CompleteAndAdvanceAsync(
+                    reviewStageAttempt, checkout,
                     TaskWorkflowAttemptState.Passed,
                     $"Dual-preservation review approved: {reviewPayload.Summary}",
                     [evidence,],
@@ -837,16 +795,16 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             if (verdict == "SLICEREWORK")
             {
                 reviewFindings = findingsText;
-                _ = await _stateStore.CompleteAttemptAsync(
-                    projectStateId, project, checkout, task.Id, workflow.Revision, reviewStage.Id,
+                _ = await _stateStore.CompleteAndAdvanceAsync(
+                    reviewStageAttempt, checkout,
                     TaskWorkflowAttemptState.ChangesRequested, reviewPayload.Summary,
                     [new(TaskWorkflowEvidenceKind.Assessed, findingsText, reviewResult.RunId ?? reviewResult.SessionId, resolvedSha),],
                     reviewResult, resolvedSha, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
-            _ = await _stateStore.CompleteAttemptAsync(
-                projectStateId, project, checkout, task.Id, workflow.Revision, reviewStage.Id,
+            _ = await _stateStore.CompleteAndAdvanceAsync(
+                reviewStageAttempt, checkout,
                 TaskWorkflowAttemptState.NeedsInput, findingsText,
                 [new(TaskWorkflowEvidenceKind.Assessed, findingsText, reviewResult.RunId ?? reviewResult.SessionId, resolvedSha),],
                 reviewResult, resolvedSha, cancellationToken).ConfigureAwait(false);
@@ -857,7 +815,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 projectStateId, project, task, AgentActivityRole.Reviewer,
                 AgentActivityEventKind.TaskRecoveryNeedsAttention, AgentActivityAttention.ActionRequired,
                 findingsText, cancellationToken).ConfigureAwait(false);
-            RaiseWorkflowChanged(projectStateId, project, task.Id, reviewStage.Title, findingsText);
             return false;
         }
 

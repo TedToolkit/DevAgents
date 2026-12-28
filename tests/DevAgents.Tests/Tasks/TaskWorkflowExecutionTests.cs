@@ -209,6 +209,150 @@ internal sealed class TaskWorkflowExecutionTests
         await Assert.That(File.Exists(worktreeGuidePath)).IsTrue();
     }
 
+    /// <summary>Validation cannot publish a late result into a new workflow for the same definition.</summary>
+    [Test]
+    [Arguments("replace")]
+    [Arguments("cancel")]
+    [Arguments("interrupt")]
+    public async Task LateValidationCannotAdvanceAfterInterruptionAsync(string reason)
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<AgentRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtimeFixture = new RuntimeFixture()
+        {
+            RunHook = (_, _) =>
+            {
+                dispatched.TrySetResult();
+                return answer.Task;
+            },
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var repository = new FileTaskRepository();
+        var tasks = new TaskPreparationService(fixture.Service, repository, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+        var task = await tasks.CreateManualTaskAsync(fixture.Root, projectId, project,
+            new TaskCreateRequest("Documentation", "Validate guide", "Exercise validation", "Context", ["README.md",], [],
+                [new TaskCriterion("c1", "Docs", "Check", TaskCriterionKind.Outcome),], "main", "Guide"), CancellationToken.None)
+            .ConfigureAwait(false);
+        using var cancellation = new CancellationTokenSource();
+        var pending = tasks.ValidateTaskAsync(fixture.Root, projectId, project, task.Id, cancellation.Token);
+        await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, (_, _, _, _, _) => { });
+        var before = await restarted.ReloadTaskAsync(projectId, project, fixture.Checkout, task.Id, CancellationToken.None)
+            .ConfigureAwait(false);
+        var started = before.WorkflowRevisions!.Single().Stages.Single().Attempts.Single();
+        var replaceWorkflow = reason == "replace";
+        if (replaceWorkflow)
+        {
+            await restarted.ReconcileOrphanedProjectRunsAsync(projectId, project, fixture.Checkout, _ => false, CancellationToken.None)
+                .ConfigureAwait(false);
+            _ = await restarted.OpenNextWorkflowRevisionAsync(projectId, project, fixture.Checkout, task.Id, task.Current.Revision,
+                TaskWorkflowProfile.Documentation, CancellationToken.None).ConfigureAwait(false);
+        }
+        else if (reason == "cancel")
+        {
+            await tasks.ControlAsync(project, task.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+        }
+        else
+        {
+            await cancellation.CancelAsync().ConfigureAwait(false);
+        }
+
+        answer.SetResult(CompletedResult("""{"isComplete":true,"summary":"Complete","issues":[]}"""));
+        if (reason != "interrupt")
+        {
+            await Assert.That(() => pending).Throws<WorkflowAttemptException>();
+        }
+        else
+        {
+            await Assert.That(() => pending).Throws<OperationCanceledException>();
+        }
+
+        var after = await restarted.ReloadTaskAsync(projectId, project, fixture.Checkout, task.Id, CancellationToken.None)
+            .ConfigureAwait(false);
+        var revisions = after.WorkflowRevisions!;
+        await Assert.That(revisions.Count).IsEqualTo(replaceWorkflow ? 2 : 1);
+        var validation = revisions[0].Stages.Single().Attempts.Single();
+        await Assert.That(validation.AttemptId).IsNotNull();
+        await Assert.That(validation.State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
+        await Assert.That(validation.AttemptId).IsEqualTo(started.AttemptId);
+        await Assert.That(revisions.Skip(1).SelectMany(rev => rev.Stages).SelectMany(stage => stage.Attempts)).IsEmpty();
+    }
+
+    /// <summary>Late planner results cannot settle the retry or start a writable slice after recovery.</summary>
+    [Test]
+    [Arguments("success")]
+    [Arguments("failure")]
+    [Arguments("malformed")]
+    public async Task LatePlannerCannotSettleRestartedAttemptAsync(string outcome)
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<AgentRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = 0;
+        var runtimeFixture = new RuntimeFixture()
+        {
+            RunHook = (_, _) => Task.FromResult(CompletedResult("""{"isComplete":true,"summary":"Complete","issues":[]}""")),
+            WriteRunHook = (_, _) =>
+            {
+                Interlocked.Increment(ref writes);
+                return Task.FromResult(CompletedResult("Unexpected write."));
+            },
+        };
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
+        var task = await CreateAndValidateManualDocTaskAsync(tasks, fixture.Root, projectId, project).ConfigureAwait(false);
+        runtimeFixture.RunHook = (_, ct) =>
+        {
+            dispatched.TrySetResult();
+            return answer.Task.WaitAsync(ct);
+        };
+
+        await tasks.ControlAsync(project, task.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, (_, _, _, _, _) => { });
+        await restarted.ReconcileOrphanedProjectRunsAsync(projectId, project, fixture.Checkout, _ => false, CancellationToken.None)
+            .ConfigureAwait(false);
+        var recovered = await restarted.ReloadTaskAsync(projectId, project, fixture.Checkout, task.Id, CancellationToken.None)
+            .ConfigureAwait(false);
+        var workflow = recovered.WorkflowRevisions![^1];
+        var planning = workflow.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Planning);
+        await Assert.That(planning.Attempts.Single().State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
+        _ = await restarted.BeginAgentAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow, planning,
+            "retry", "Retry planning.", null, CancellationToken.None).ConfigureAwait(false);
+        var before = await new FileTaskRepository().ReadAsync(projectId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        var plan = new TaskWorkflowPlanPayload("Documentation", "Late plan", ["docs/guide.md",], []);
+        answer.SetResult(outcome switch
+        {
+            "success" => CompletedResult(JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)),
+            "failure" => CompletedResult("") with { Status = AgentRunStatus.Failed, Diagnostic = "Late failure.", },
+            _ => CompletedResult("{"),
+        });
+        await coordinator.WaitForIdleAsync(projectId, task.Id, CancellationToken.None).ConfigureAwait(false);
+
+        var after = await new FileTaskRepository().ReadAsync(projectId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        var retry = after.Tasks.Single().WorkflowRevisions![^1].Stages.Single(s => s.Id == planning.Id).Attempts[^1];
+        await Assert.That(retry.State).IsEqualTo(TaskWorkflowAttemptState.Running);
+        await Assert.That(retry.FinishedAt).IsNull();
+        await Assert.That(retry.Evidence).IsEmpty();
+        await Assert.That(retry.Summary).IsEqualTo("Retry planning.");
+        await Assert.That(after.Revision).IsEqualTo(before.Revision);
+        await Assert.That(writes).IsEqualTo(0);
+        await Assert.That(coordinator.LastError).IsNotNull();
+    }
+
     [Test]
     public async Task MidStagePauseExportsWipPatchAndResumeSkipsPassedStagesAsync()
     {
@@ -514,6 +658,9 @@ internal sealed class TaskWorkflowExecutionTests
 
         var finalData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var finalTask = finalData.Tasks.Single(t => t.Id == created.Id);
+        var cancelled = finalTask.WorkflowRevisions![^1].Slices.Single().Stages.Single().Attempts.Single();
+        await Assert.That(cancelled.State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
+        await Assert.That(cancelled.FinishedAt).IsNotNull();
         await Assert.That(finalTask.LastControlAction).IsEqualTo(TaskControlAction.Cancel);
         await Assert.That(finalTask.IsArchived).IsTrue();
     }
@@ -1905,6 +2052,15 @@ internal sealed class TaskWorkflowExecutionTests
                 claim.Data with { Tasks = claim.Data.Tasks.Select(item => item.Id == created.Id ? runningTask : item).ToArray(), },
                 CancellationToken.None).ConfigureAwait(false);
         }
+
+        var legacy = await new FileTaskRepository().ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        var running = legacy.Tasks.Single().WorkflowRevisions!.Single().Stages.Single().Attempts.Single();
+        await Assert.That(running.AttemptId).IsNull();
+        var handle = new WorkflowAttemptHandle(projectStateId, project, created.Id, 1, 1, 1, running);
+        var state = new TaskWorkflowStateStore(store, TimeProvider.System, (_, _, _, _, _) => { });
+        await Assert.That(() => state.CompleteAttemptAsync(handle, fixture.Checkout, TaskWorkflowAttemptState.Passed,
+            "Stale success", [], null, null, CancellationToken.None)).Throws<WorkflowAttemptException>();
 
         var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         var recovered = view.Tasks.Single(item => item.Task.Id == created.Id).Task;

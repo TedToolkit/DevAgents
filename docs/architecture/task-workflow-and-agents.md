@@ -14,6 +14,12 @@ DevAgents governs every Task Workflow execution by four complementary rules:
 3. **Precise, need-to-know AI context**: Supply every AI stage with *exactly* what its role and stage need—never bloated with unrelated slices, raw build logs, or unrequested file dumps, and never missing required inputs. Every stage prompt builder enforces a deterministic **Pre-Dispatch Completeness Guard** before an AI turn is dispatched.
 4. **Mediate human intent via the front-desk `Chat` Agent**: Users should generally avoid prompting downstream execution Agents directly with raw or informal descriptions. Instead, the interactive `Chat` Agent translates user intent into unambiguous engineering and domain terminology (with clear scope, constraints, and verifiable acceptance criteria) before delegating to downstream Agents.
 
+### Stage attempt identity
+
+Before dispatching a stage, the coordinator persists a unique `AttemptId` on its running attempt. Runtime `RunId` and `SessionId` are optional provenance. The repository claim that accepts a result also checks the project, Task, current definition, latest workflow revision, stage and active attempt. Only the first accepted completion writes evidence and timing, emits a completion notification and permits downstream work. An identical replay has no effect. Conflicting or superseded results leave the accepted record intact and identify the rejected attempt in diagnostics.
+
+Older attempts without an ID remain readable. Recovery may interrupt an orphan in the latest workflow revision, but an identity-free callback cannot settle it. Earlier workflow revisions remain immutable.
+
 ## 2. Mandatory Pre-Execution Validation Gate
 
 Before dispatching `Planning` or any writable stage for a queued/started Task:
