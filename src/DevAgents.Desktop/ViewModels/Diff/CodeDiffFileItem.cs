@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="TaskDeliveryDiffFileItem.cs" company="TedToolkit">
+// <copyright file="CodeDiffFileItem.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
@@ -18,18 +18,18 @@ using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed partial class TaskDeliveryDiffFileItem : ObservableObject
+internal sealed partial class CodeDiffFileItem : ObservableObject
 {
-    private readonly Action<TaskDeliveryDiffFileItem>? _onExpandRequested;
+    private readonly Action<CodeDiffFileItem>? _onExpandRequested;
 
-    private readonly Action<TaskDeliveryDiffFileItem>? _onViewedChanged;
+    private readonly Action<CodeDiffFileItem>? _onViewedChanged;
 
-    public TaskDeliveryDiffFileItem(
+    public CodeDiffFileItem(
         TaskDeliveryDiffFileEntry entry,
         Uri? remoteFileUrl = null,
         string? localFilePath = null,
-        Action<TaskDeliveryDiffFileItem>? onExpandRequested = null,
-        Action<TaskDeliveryDiffFileItem>? onViewedChanged = null,
+        Action<CodeDiffFileItem>? onExpandRequested = null,
+        Action<CodeDiffFileItem>? onViewedChanged = null,
         bool? canOpenLocalFile = null)
     {
         Entry = entry;
@@ -240,7 +240,7 @@ internal sealed partial class TaskDeliveryDiffFileItem : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLines))]
-    public partial IReadOnlyList<TaskDeliveryDiffLineItem> Lines { get; set; } = [];
+    public partial IReadOnlyList<CodeDiffLineItem> Lines { get; set; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFindingBadge))]

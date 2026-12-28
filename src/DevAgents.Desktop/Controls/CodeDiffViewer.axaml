@@ -365,7 +365,7 @@
                              ScrollViewer.HorizontalScrollBarVisibility="{Binding #RootControl.DiffHorizontalScrollBarVisibility}"
                              ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="models:TaskDeliveryDiffLineItem">
+                            <DataTemplate x:DataType="models:CodeDiffLineItem">
                                 <StackPanel Spacing="0">
                                     <Border Background="{Binding BackgroundBrush}">
                                         <Grid ColumnDefinitions="40,40,18,*" ColumnSpacing="0">

@@ -26,7 +26,7 @@ internal sealed partial class TaskDeliveryViewModel
     private int _filterGeneration;
 
     [RelayCommand]
-    private Task LoadFullFileDiffAsync(TaskDeliveryDiffFileItem? item)
+    private Task LoadFullFileDiffAsync(CodeDiffFileItem? item)
     {
         return item is null ? Task.CompletedTask : LoadFileDiffAsync(item, loadFull: true);
     }
@@ -74,9 +74,7 @@ internal sealed partial class TaskDeliveryViewModel
                     var remoteUrl = file.Status == TaskDeliveryDiffFileStatus.Deleted
                         ? null
                         : WorkspaceNavigationBuilder.GetBlobUrl(entry, blobRevision, file.Path);
-                    var localPath = !string.IsNullOrWhiteSpace(checkoutRoot)
-                        ? Path.Combine(checkoutRoot, file.Path.Replace('/', Path.DirectorySeparatorChar))
-                        : null;
+                    var localPath = CodeDiffNavigationHelper.LocalPath(checkoutRoot, file.Path);
                     var canOpenLocal = !string.IsNullOrWhiteSpace(localPath) && File.Exists(localPath);
                     return (File: file, RemoteUrl: remoteUrl, LocalPath: localPath, CanOpenLocal: canOpenLocal);
                 }).ToArray();
@@ -96,7 +94,7 @@ internal sealed partial class TaskDeliveryViewModel
                 return;
             }
 
-            var items = prepared.Select(p => new TaskDeliveryDiffFileItem(
+            var items = prepared.Select(p => new CodeDiffFileItem(
                 p.File, p.RemoteUrl, p.LocalPath,
                 requested => _ = LoadFileDiffAsync(requested, loadFull: false),
                 FileViewedChanged, p.CanOpenLocal)).ToArray();
@@ -129,7 +127,7 @@ internal sealed partial class TaskDeliveryViewModel
         }
     }
 
-    private async Task LoadFileDiffAsync(TaskDeliveryDiffFileItem item, bool loadFull)
+    private async Task LoadFileDiffAsync(CodeDiffFileItem item, bool loadFull)
     {
         if (!TryGetActiveTaskContext(out var taskService, out var root, out var registration, out var task))
         {
@@ -149,7 +147,7 @@ internal sealed partial class TaskDeliveryViewModel
                     var fileDiff = await taskService.ReadDeliveryFileDiffAsync(
                         root, registration.ProjectStateId, registration.Identity, task.Id, item.Path, loadFull, token)
                         .ConfigureAwait(false);
-                    IReadOnlyList<TaskDeliveryDiffLineItem> parsedLines = fileDiff.IsBinary
+                    IReadOnlyList<CodeDiffLineItem> parsedLines = fileDiff.IsBinary
                         ? []
                         : UnifiedDiffParser.Parse(fileDiff.UnifiedDiff);
                     return (fileDiff, parsedLines);
@@ -197,7 +195,7 @@ internal sealed partial class TaskDeliveryViewModel
         _ = PopulateFilteredDiffFilesAsync(_diffLoadGeneration, _diffCts?.Token ?? CancellationToken.None);
     }
 
-    protected override void SelectFile(TaskDeliveryDiffFileItem? target)
+    protected override void SelectFile(CodeDiffFileItem? target)
     {
         base.SelectFile(target);
         if (target?.IsLoaded != false || target.IsLoading)

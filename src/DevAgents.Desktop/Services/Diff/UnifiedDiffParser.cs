@@ -14,7 +14,7 @@ namespace DevAgents.Desktop.Services;
 
 internal static partial class UnifiedDiffParser
 {
-    public static List<TaskDeliveryDiffLineItem> Parse(string unifiedDiff)
+    public static List<CodeDiffLineItem> Parse(string unifiedDiff)
     {
         if (string.IsNullOrEmpty(unifiedDiff))
         {
@@ -22,7 +22,7 @@ internal static partial class UnifiedDiffParser
         }
 
         var lines = unifiedDiff.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var items = new List<TaskDeliveryDiffLineItem>(lines.Length);
+        var items = new List<CodeDiffLineItem>(lines.Length);
         var oldLine = 0;
         var newLine = 0;
 
@@ -50,7 +50,7 @@ internal static partial class UnifiedDiffParser
                     newLine = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
                 }
 
-                items.Add(new(TaskDeliveryDiffLineKind.HunkHeader, "...", "...", "", line));
+                items.Add(new(CodeDiffLineKind.HunkHeader, "...", "...", "", line));
                 continue;
             }
 
@@ -59,7 +59,7 @@ internal static partial class UnifiedDiffParser
                 var currentNew = newLine > 0 ? newLine++ : (int?)null;
                 var num = currentNew?.ToString(CultureInfo.InvariantCulture) ?? "";
                 var code = line.Length > 1 ? line[1..] : "";
-                items.Add(new(TaskDeliveryDiffLineKind.Added, "", num, "+", code, NewLineNumber: currentNew));
+                items.Add(new(CodeDiffLineKind.Added, "", num, "+", code, NewLineNumber: currentNew));
                 continue;
             }
 
@@ -68,13 +68,13 @@ internal static partial class UnifiedDiffParser
                 var currentOld = oldLine > 0 ? oldLine++ : (int?)null;
                 var num = currentOld?.ToString(CultureInfo.InvariantCulture) ?? "";
                 var code = line.Length > 1 ? line[1..] : "";
-                items.Add(new(TaskDeliveryDiffLineKind.Removed, num, "", "-", code, OldLineNumber: currentOld));
+                items.Add(new(CodeDiffLineKind.Removed, num, "", "-", code, OldLineNumber: currentOld));
                 continue;
             }
 
             if (line.StartsWith("\\ No newline at end of file", StringComparison.Ordinal))
             {
-                items.Add(new(TaskDeliveryDiffLineKind.HunkHeader, "", "", "\\", line));
+                items.Add(new(CodeDiffLineKind.HunkHeader, "", "", "\\", line));
                 continue;
             }
 
@@ -83,7 +83,7 @@ internal static partial class UnifiedDiffParser
             var oldCtx = ctxOld?.ToString(CultureInfo.InvariantCulture) ?? "";
             var newCtx = ctxNew?.ToString(CultureInfo.InvariantCulture) ?? "";
             var ctxCode = line.Length > 1 && line[0] == ' ' ? line[1..] : line;
-            items.Add(new(TaskDeliveryDiffLineKind.Context, oldCtx, newCtx, " ", ctxCode, ctxOld, ctxNew));
+            items.Add(new(CodeDiffLineKind.Context, oldCtx, newCtx, " ", ctxCode, ctxOld, ctxNew));
         }
 
         return items;

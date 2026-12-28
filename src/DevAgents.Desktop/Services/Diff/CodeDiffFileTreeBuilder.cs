@@ -11,7 +11,7 @@ namespace DevAgents.Desktop.Services;
 
 internal static class CodeDiffFileTreeBuilder
 {
-    public static List<CodeDiffFileTreeItem> Build(IEnumerable<TaskDeliveryDiffFileItem> files)
+    public static List<CodeDiffFileTreeItem> Build(IEnumerable<CodeDiffFileItem> files)
     {
         ArgumentNullException.ThrowIfNull(files);
 
@@ -67,7 +67,7 @@ internal static class CodeDiffFileTreeBuilder
         return null;
     }
 
-    public static void SyncFileNode(IEnumerable<CodeDiffFileTreeItem> nodes, TaskDeliveryDiffFileItem file)
+    public static void SyncFileNode(IEnumerable<CodeDiffFileTreeItem> nodes, CodeDiffFileItem file)
     {
         if (FindFileNode(nodes, file.Path) is not { } node)
         {
@@ -128,6 +128,6 @@ internal static class CodeDiffFileTreeBuilder
 
         public Dictionary<string, TreeNode> Directories { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public List<(string Name, TaskDeliveryDiffFileItem File)> Files { get; } = [];
+        public List<(string Name, CodeDiffFileItem File)> Files { get; } = [];
     }
 }

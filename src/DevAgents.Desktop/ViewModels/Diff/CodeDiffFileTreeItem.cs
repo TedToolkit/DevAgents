@@ -21,7 +21,7 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
         string fullPath,
         bool isDirectory,
         IReadOnlyList<CodeDiffFileTreeItem>? children = null,
-        TaskDeliveryDiffFileItem? file = null,
+        CodeDiffFileItem? file = null,
         string statusBadge = "",
         IBrush? statusBrush = null,
         string insertionsText = "",
@@ -62,7 +62,7 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
 
     public IReadOnlyList<CodeDiffFileTreeItem> Children { get; }
 
-    public TaskDeliveryDiffFileItem? File { get; }
+    public CodeDiffFileItem? File { get; }
 
     public string StatusBadge { get; }
 

@@ -30,13 +30,7 @@ internal sealed partial class ReviewDetailViewModel
             return;
         }
 
-        SelectedTabIndex = 1;
-        if (string.IsNullOrWhiteSpace(item.Finding.FilePath))
-        {
-            return;
-        }
-
-        FocusFileInDiff(item.Finding.FilePath);
+        ShowDiff(item.Finding.FilePath);
     }
 
     [RelayCommand]
@@ -47,13 +41,18 @@ internal sealed partial class ReviewDetailViewModel
             return;
         }
 
+        ShowDiff(item.Thread.FilePath);
+    }
+
+    private void ShowDiff(string? filePath)
+    {
         SelectedTabIndex = 1;
-        if (string.IsNullOrWhiteSpace(item.Thread.FilePath))
+        if (string.IsNullOrWhiteSpace(filePath))
         {
             return;
         }
 
-        FocusFileInDiff(item.Thread.FilePath);
+        FocusFileInDiff(filePath);
     }
 
     private async Task LoadDiffSnapshotAsync()
@@ -116,20 +115,15 @@ internal sealed partial class ReviewDetailViewModel
         var totalIns = snapshot.Files.Sum(f => f.Insertions);
         var totalDel = snapshot.Files.Sum(f => f.Deletions);
         var checkoutRoot = _project?.Registration.CheckoutPath;
-        var items = new List<TaskDeliveryDiffFileItem>(snapshot.Files.Count);
+        var items = new List<CodeDiffFileItem>(snapshot.Files.Count);
         foreach (var file in snapshot.Files)
         {
             var entry = file.ToEntry();
-            var localPath = !string.IsNullOrWhiteSpace(checkoutRoot)
-                ? Path.Combine(checkoutRoot, file.Path.Replace('/', Path.DirectorySeparatorChar))
-                : null;
-            var canOpenLocal = !string.IsNullOrWhiteSpace(localPath) && File.Exists(localPath);
-            var fileItem = new TaskDeliveryDiffFileItem(
+            var fileItem = new CodeDiffFileItem(
                 entry,
                 remoteFileUrl: file.BlobUrl,
-                localFilePath: localPath,
-                onViewedChanged: FileViewedChanged,
-                canOpenLocalFile: canOpenLocal)
+                localFilePath: CodeDiffNavigationHelper.LocalPath(checkoutRoot, file.Path),
+                onViewedChanged: FileViewedChanged)
             {
                 IsTruncated = file.IsTruncated,
                 Notice = file.Notice ?? "",
@@ -230,7 +224,7 @@ internal sealed partial class ReviewDetailViewModel
                     IsResolved: thread.State == ReviewThreadState.Resolved || eval?.ResolvedRemotely == true));
             }
 
-            var updatedLines = new List<TaskDeliveryDiffLineItem>(fileItem.Lines.Count);
+            var updatedLines = new List<CodeDiffLineItem>(fileItem.Lines.Count);
             for (var i = 0; i < fileItem.Lines.Count; i++)
             {
                 var line = fileItem.Lines[i];
@@ -241,8 +235,6 @@ internal sealed partial class ReviewDetailViewModel
 
             fileItem.Lines = updatedLines;
         }
-
-        CodeDiffNavigationHelper.RebuildTree(FileTreeItems, FilteredDiffFiles);
     }
 
     protected override void ApplyDiffFilter()
@@ -253,7 +245,7 @@ internal sealed partial class ReviewDetailViewModel
     }
 
     private static int FindTargetLineIndex(
-        IReadOnlyList<TaskDeliveryDiffLineItem> lines,
+        IReadOnlyList<CodeDiffLineItem> lines,
         ReviewDiffSide side,
         int? targetLine)
     {

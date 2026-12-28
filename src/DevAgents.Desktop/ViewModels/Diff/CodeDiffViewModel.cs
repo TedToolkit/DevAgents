@@ -18,9 +18,9 @@ internal abstract partial class CodeDiffViewModel : ObservableObject
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDiffFiles), nameof(HasMultipleDiffFiles), nameof(ViewedProgressText))]
-    public partial IReadOnlyList<TaskDeliveryDiffFileItem> DiffFiles { get; set; } = [];
+    public partial IReadOnlyList<CodeDiffFileItem> DiffFiles { get; set; } = [];
 
-    public ObservableCollection<TaskDeliveryDiffFileItem> FilteredDiffFiles { get; } = [];
+    public ObservableCollection<CodeDiffFileItem> FilteredDiffFiles { get; } = [];
 
     public ObservableCollection<CodeDiffFileTreeItem> FileTreeItems { get; } = [];
 
@@ -84,13 +84,13 @@ internal abstract partial class CodeDiffViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    public partial TaskDeliveryDiffFileItem? SelectedDiffFile { get; set; }
+    public partial CodeDiffFileItem? SelectedDiffFile { get; set; }
 
     [ObservableProperty]
     public partial string? SelectedTreeFilePath { get; set; }
 
     [RelayCommand]
-    private static void OpenLocalDiffFile(TaskDeliveryDiffFileItem? item)
+    private static void OpenLocalDiffFile(CodeDiffFileItem? item)
     {
         CodeDiffNavigationHelper.OpenLocalFile(item);
     }
@@ -124,7 +124,7 @@ internal abstract partial class CodeDiffViewModel : ObservableObject
         StepSelectedDiffFile(1);
     }
 
-    protected void SetDiffSummary(IReadOnlyList<TaskDeliveryDiffFileItem> files, int insertions, int deletions)
+    protected void SetDiffSummary(IReadOnlyList<CodeDiffFileItem> files, int insertions, int deletions)
     {
         DiffFiles = files;
         TotalInsertionsText = CodeDiffNavigationHelper.FormatSignedCount('+', insertions);
@@ -132,7 +132,7 @@ internal abstract partial class CodeDiffViewModel : ObservableObject
         DiffSummaryFilesText = CodeDiffNavigationHelper.FormatSummaryFiles(files.Count);
     }
 
-    protected void FileViewedChanged(TaskDeliveryDiffFileItem file)
+    protected void FileViewedChanged(CodeDiffFileItem file)
     {
         OnPropertyChanged(nameof(ViewedProgressText));
         CodeDiffFileTreeBuilder.SyncFileNode(FileTreeItems, file);
@@ -140,13 +140,13 @@ internal abstract partial class CodeDiffViewModel : ObservableObject
 
     protected abstract void ApplyDiffFilter();
 
-    protected void UpdateDiffNavigation(IReadOnlyList<TaskDeliveryDiffFileItem> matching)
+    protected void UpdateDiffNavigation(IReadOnlyList<CodeDiffFileItem> matching)
     {
         CodeDiffNavigationHelper.RebuildTree(FileTreeItems, matching);
         SelectFile(CodeDiffNavigationHelper.ResolveSelection(matching, SelectedDiffFile));
     }
 
-    protected virtual void SelectFile(TaskDeliveryDiffFileItem? target)
+    protected virtual void SelectFile(CodeDiffFileItem? target)
     {
         SelectedDiffFile = target;
         SelectedTreeFilePath = target?.Path;

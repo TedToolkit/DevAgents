@@ -23,8 +23,8 @@ namespace DevAgents.Desktop.Controls;
 
 internal sealed partial class CodeDiffViewer : UserControl
 {
-    public static readonly StyledProperty<TaskDeliveryDiffFileItem?> SelectedFileProperty =
-        AvaloniaProperty.Register<CodeDiffViewer, TaskDeliveryDiffFileItem?>(nameof(SelectedFile));
+    public static readonly StyledProperty<CodeDiffFileItem?> SelectedFileProperty =
+        AvaloniaProperty.Register<CodeDiffViewer, CodeDiffFileItem?>(nameof(SelectedFile));
 
     public static readonly DirectProperty<CodeDiffViewer, bool> HasSelectedFileProperty =
         AvaloniaProperty.RegisterDirect<CodeDiffViewer, bool>(
@@ -138,7 +138,7 @@ internal sealed partial class CodeDiffViewer : UserControl
         InitializeComponent();
     }
 
-    public TaskDeliveryDiffFileItem? SelectedFile
+    public CodeDiffFileItem? SelectedFile
     {
         get
         {

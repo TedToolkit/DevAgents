@@ -15,7 +15,7 @@ namespace DevAgents.Desktop.Services;
 
 internal static class CodeDiffNavigationHelper
 {
-    public static string FormatViewedProgress(IReadOnlyList<TaskDeliveryDiffFileItem> files)
+    public static string FormatViewedProgress(IReadOnlyList<CodeDiffFileItem> files)
     {
         if (files.Count == 0)
         {
@@ -36,8 +36,8 @@ internal static class CodeDiffNavigationHelper
         return string.Create(CultureInfo.InvariantCulture, $"{sign}{count}");
     }
 
-    public static IReadOnlyList<TaskDeliveryDiffFileItem> FilterFiles(
-        IReadOnlyList<TaskDeliveryDiffFileItem> files,
+    public static IReadOnlyList<CodeDiffFileItem> FilterFiles(
+        IReadOnlyList<CodeDiffFileItem> files,
         string? filterText,
         bool matchDisplayPath)
     {
@@ -53,9 +53,9 @@ internal static class CodeDiffNavigationHelper
             .ToArray();
     }
 
-    public static TaskDeliveryDiffFileItem? ResolveSelection(
-        IReadOnlyList<TaskDeliveryDiffFileItem> matching,
-        TaskDeliveryDiffFileItem? current)
+    public static CodeDiffFileItem? ResolveSelection(
+        IReadOnlyList<CodeDiffFileItem> matching,
+        CodeDiffFileItem? current)
     {
         if (matching.Count == 0)
         {
@@ -70,9 +70,9 @@ internal static class CodeDiffNavigationHelper
         return matching[0];
     }
 
-    public static TaskDeliveryDiffFileItem? StepSelection(
-        IReadOnlyList<TaskDeliveryDiffFileItem> filtered,
-        TaskDeliveryDiffFileItem? current,
+    public static CodeDiffFileItem? StepSelection(
+        IReadOnlyList<CodeDiffFileItem> filtered,
+        CodeDiffFileItem? current,
         int delta)
     {
         if (filtered.Count == 0)
@@ -99,15 +99,22 @@ internal static class CodeDiffNavigationHelper
         return filtered[nextIndex];
     }
 
-    public static TaskDeliveryDiffFileItem? FindFileByPath(
-        IReadOnlyList<TaskDeliveryDiffFileItem> files,
+    public static CodeDiffFileItem? FindFileByPath(
+        IReadOnlyList<CodeDiffFileItem> files,
         string fullPath)
     {
         return files.FirstOrDefault(file => string.Equals(file.Path, fullPath, StringComparison.Ordinal))
             ?? files.FirstOrDefault(file => string.Equals(file.Path, fullPath, StringComparison.OrdinalIgnoreCase));
     }
 
-    public static void OpenLocalFile(TaskDeliveryDiffFileItem? item)
+    public static string? LocalPath(string? checkoutRoot, string path)
+    {
+        return !string.IsNullOrWhiteSpace(checkoutRoot)
+            ? Path.Combine(checkoutRoot, path.Replace('/', Path.DirectorySeparatorChar))
+            : null;
+    }
+
+    public static void OpenLocalFile(CodeDiffFileItem? item)
     {
         if (item?.CanOpenLocalFile != true || string.IsNullOrWhiteSpace(item.LocalFilePath))
         {
@@ -119,7 +126,7 @@ internal static class CodeDiffNavigationHelper
 
     public static void RebuildTree(
         ObservableCollection<CodeDiffFileTreeItem> treeItems,
-        IReadOnlyList<TaskDeliveryDiffFileItem> files)
+        IReadOnlyList<CodeDiffFileItem> files)
     {
         var tree = CodeDiffFileTreeBuilder.Build(files);
         WorkspaceNavigationBuilder.Reconcile(treeItems, tree);

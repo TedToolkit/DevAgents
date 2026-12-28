@@ -24,10 +24,10 @@ internal sealed class CodeDiffViewModelTests
                 ? new TaskDeliveryViewModel(null, TimeProvider.System, () => null, () => null, () => null, () => null,
                     () => Task.CompletedTask)
                 : new ReviewDetailViewModel(null, _ => { });
-            var renamed = new TaskDeliveryDiffFileItem(new("src/new.cs", TaskDeliveryDiffFileStatus.Renamed, 1, 1,
+            var renamed = new CodeDiffFileItem(new("src/new.cs", TaskDeliveryDiffFileStatus.Renamed, 1, 1,
                 PreviousPath: "src/old.cs"))
             { IsLoaded = true, };
-            var added = new TaskDeliveryDiffFileItem(new("src/added.cs", TaskDeliveryDiffFileStatus.Added, 1, 0))
+            var added = new CodeDiffFileItem(new("src/added.cs", TaskDeliveryDiffFileStatus.Added, 1, 0))
             { IsLoaded = true, };
             viewer.DiffFiles = [renamed, added,];
             viewer.DiffFilterText = "src/";
