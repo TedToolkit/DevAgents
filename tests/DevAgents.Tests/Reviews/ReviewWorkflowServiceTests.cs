@@ -400,7 +400,7 @@ internal sealed class ReviewWorkflowServiceTests
             CancellationToken cancellationToken)
         {
             EnsuredPullRequests.Add(pullRequestNumber);
-            LastWorktreePath = Path.Combine(checkout, ".devagents", "worktrees", $"review-{pullRequestNumber}");
+            LastWorktreePath = Path.Combine(checkout, ".devagents", "review-worktrees", $"review-{pullRequestNumber}");
             return Task.FromResult(new ReviewWorktreeHandle(
                 checkout, LastWorktreePath, headSha ?? "head", baseSha, IsIsolatedWorktree: true, Reused: false));
         }
