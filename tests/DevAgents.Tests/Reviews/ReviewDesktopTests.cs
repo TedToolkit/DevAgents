@@ -57,7 +57,7 @@ internal sealed class ReviewDesktopTests
 
                 var editor = view.GetVisualDescendants().OfType<ReviewQueryEditor>().Single();
                 var chip = editor.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("queryChip"));
-                await Assert.That(((IssueQueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
+                await Assert.That(((QueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
 
                 browser.ClearReviewQuery();
                 Dispatcher.UIThread.RunJobs();

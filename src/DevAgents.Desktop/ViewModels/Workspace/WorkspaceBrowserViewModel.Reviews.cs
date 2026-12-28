@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Collections;
-using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,12 +19,6 @@ namespace DevAgents.Desktop.ViewModels;
 internal sealed partial class WorkspaceBrowserViewModel
 {
     private readonly AvaloniaList<ObservedReview> _aggregateReviewRows = [];
-
-    private bool _projectReviewOptionsPending;
-
-    private bool _projectReviewFilterPending;
-
-    private bool _projectReviewPresentationQueued;
 
     private bool _resettingReviewScope;
 
@@ -196,7 +189,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         _updatingReviewQuery = true;
         try
         {
-            ReviewSearch = ReviewQuery.Compose(ReviewQueryChips, value);
+            ReviewSearch = StructuredQueryEngine.Compose(ReviewQueryChips, value);
         }
         finally
         {
@@ -205,11 +198,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [ObservableProperty]
-    public partial IReadOnlyList<IssueQueryOption> ReviewQueryOptions { get; set; } = ReviewQuery.Options(null);
+    public partial IReadOnlyList<QueryOption> ReviewQueryOptions { get; set; } = ReviewQuery.Options(null);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReviewSearch))]
-    public partial IReadOnlyList<IssueQueryChip> ReviewQueryChips { get; set; } = ReviewQuery.Chips(ReviewQuery.DEFAULT_QUERY,
+    public partial IReadOnlyList<QueryChip> ReviewQueryChips { get; set; } = ReviewQuery.Engine.Chips(ReviewQuery.DEFAULT_QUERY,
         ReviewQuery.Options(null), true);
 
     [ObservableProperty]
@@ -254,79 +247,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    private void QueueProjectReviewPresentation(bool updateOptions, bool filter)
-    {
-        _projectReviewOptionsPending |= updateOptions;
-        _projectReviewFilterPending |= filter;
-        if (_projectReviewPresentationQueued || (!_projectReviewOptionsPending && !_projectReviewFilterPending))
-        {
-            return;
-        }
-
-        _projectReviewPresentationQueued = true;
-        Dispatcher.UIThread.Post(() =>
-        {
-            _projectReviewPresentationQueued = false;
-            var pendingOptions = _projectReviewOptionsPending;
-            var pendingFilter = _projectReviewFilterPending;
-            _projectReviewOptionsPending = false;
-            _projectReviewFilterPending = false;
-            if (IsAggregateScope || _windowCancellation.IsCancellationRequested)
-            {
-                return;
-            }
-
-            if (pendingOptions)
-            {
-                UpdateProjectReviewOptions(SelectedProject?.Reviews);
-            }
-
-            if (!pendingFilter)
-            {
-                return;
-            }
-
-            FilterReviews();
-        }, DispatcherPriority.Background);
-    }
-
-    private void UpdateProjectReviewOptions(ReviewObservation? observation)
-    {
-        if (_activeProjectPage is not { } page)
-        {
-            return;
-        }
-
-        if (ReferenceEquals(page.ReviewOptionsObservation, observation))
-        {
-            ApplyReviewOptions(page.ReviewOptions);
-            return;
-        }
-
-        var generation = ++page.ReviewOptionsVersion;
-        void Publish(IReadOnlyList<IssueQueryOption> options)
-        {
-            page.ReviewOptionsObservation = observation;
-            page.ReviewOptions = options;
-            if (!ReferenceEquals(_activeProjectPage, page))
-            {
-                return;
-            }
-
-            ApplyReviewOptions(options);
-        }
-
-        if (observation?.Reviews.Count >= 128)
-        {
-            page.ReviewOptionsWork = ProjectLatestAsync(page.ReviewOptionsWork, () => generation == page.ReviewOptionsVersion,
-                () => ReviewQuery.Options(observation), Publish);
-            return;
-        }
-
-        Publish(ReviewQuery.Options(observation));
-    }
-
-    private void ApplyReviewOptions(IReadOnlyList<IssueQueryOption> options)
+    private void ApplyReviewOptions(IReadOnlyList<QueryOption> options)
     {
         if (ReviewQueryOptions.SequenceEqual(options))
         {
@@ -334,8 +255,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         ReviewQueryOptions = options;
-        var activeTokens = new HashSet<IssueQueryToken>(ReviewQueryChips.Select(previous => previous.Token));
-        var updated = ReviewQuery.Chips(ReviewSearch, ReviewQueryOptions).Where(chip => activeTokens.Contains(chip.Token)).ToArray();
+        var updated = ReviewQuery.Engine.RefreshChips(ReviewSearch, ReviewQueryOptions, ReviewQueryChips);
         if (ReviewQueryChips.SequenceEqual(updated))
         {
             return;
@@ -389,9 +309,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         FilterReviews();
     }
 
-    public void RemoveReviewQueryChip(IssueQueryChip chip)
+    public void RemoveReviewQueryChip(QueryChip chip)
     {
-        SetReviewQuery(ReviewQuery.Compose(ReviewQueryChips.Where(item => item != chip), ReviewQueryText), false);
+        SetReviewQuery(StructuredQueryEngine.Compose(ReviewQueryChips.Where(item => item != chip), ReviewQueryText), false);
     }
 
     private void SetReviewQuery(string query, bool commitTrailing)
@@ -399,15 +319,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         _updatingReviewQuery = true;
         try
         {
-            ReviewSearch = ReviewQuery.RemoveDuplicateFilters(
-                ReviewQuery.RemoveObsoleteTerms(query, commitTrailing), commitTrailing);
-            var chips = ReviewQuery.Chips(ReviewSearch, ReviewQueryOptions, commitTrailing);
+            ReviewSearch = ReviewQuery.Engine.Normalize(query, commitTrailing);
+            var chips = ReviewQuery.Engine.Chips(ReviewSearch, ReviewQueryOptions, commitTrailing);
             if (!ReviewQueryChips.SequenceEqual(chips))
             {
                 ReviewQueryChips = chips;
             }
 
-            ReviewQueryText = ReviewQuery.Draft(ReviewSearch, chips);
+            ReviewQueryText = StructuredQueryEngine.Draft(ReviewSearch, chips);
         }
         finally
         {
@@ -484,7 +403,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             var open = aggregate
                 ? sources!.SelectMany(source => source).DistinctBy(ReviewIdentity).Where(review => review.PullRequest.IsOpen).ToArray()
                 : singleSource!.Where(review => review.PullRequest.IsOpen).ToArray();
-            var rows = Services.ReviewSearch.Apply(open, managed, query, login,
+            var rows = ReviewQuery.Search.Apply(open, managed, query, login,
                 aggregate ? review => owners.GetValueOrDefault(ReviewIdentity(review))?.Path : null,
                 aggregate ? OwnerLogin : null);
             rows = ApplyReviewStatusFilter(rows);

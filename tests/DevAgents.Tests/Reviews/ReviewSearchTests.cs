@@ -31,8 +31,8 @@ internal sealed class ReviewSearchTests
         };
         ObservedReview[] reviews = [new(first, "r1"), new(second, "r2"),];
 
-        await Assert.That(ReviewSearch.Apply(reviews, [], ReviewQuery.DEFAULT_QUERY, "alice").Single().PullRequest.Id).IsEqualTo(1);
-        await Assert.That(ReviewSearch.Apply(reviews, [], ReviewQuery.DEFAULT_QUERY, null,
+        await Assert.That(ReviewQuery.Search.Apply(reviews, [], ReviewQuery.DEFAULT_QUERY, "alice").Single().PullRequest.Id).IsEqualTo(1);
+        await Assert.That(ReviewQuery.Search.Apply(reviews, [], ReviewQuery.DEFAULT_QUERY, null,
             projectLogin: item => item.PullRequest.Id == 2 ? "gitlab-me" : "other").Single().PullRequest.Id).IsEqualTo(2);
     }
 
@@ -62,15 +62,17 @@ internal sealed class ReviewSearchTests
         };
         ObservedReview[] reviews = [new(draft, "r1"), new(ready, "r2"),];
 
-        await Assert.That(ReviewSearch.Apply(reviews, [], "base:development head:feat/parser is:draft", null).Single().PullRequest.Id)
+        await Assert.That(ReviewQuery.Search.Apply(reviews, [], "base:development head:feat/parser is:draft", null).Single().PullRequest.Id)
             .IsEqualTo(1);
-        await Assert.That(ReviewSearch.Apply(reviews, [], "is:ready draft:false", null).Single().PullRequest.Id).IsEqualTo(2);
-        await Assert.That(ReviewSearch.Apply(reviews, [], "no:reviewer -base:development", null).Single().PullRequest.Id).IsEqualTo(2);
-        await Assert.That(ReviewSearch.Apply(reviews, [], "reviewer:*", null).Single().PullRequest.Id).IsEqualTo(1);
-        await Assert.That(ReviewSearch.Apply(reviews, [new(1, 1, 1, draft.Url, ["sha1",]),], "!1", null).Single().PullRequest.Id)
+        await Assert.That(ReviewQuery.Search.Apply(reviews, [], "is:ready draft:false", null).Single().PullRequest.Id)
+            .IsEqualTo(2);
+        await Assert.That(ReviewQuery.Search.Apply(reviews, [], "no:reviewer -base:development", null).Single().PullRequest.Id)
+            .IsEqualTo(2);
+        await Assert.That(ReviewQuery.Search.Apply(reviews, [], "reviewer:*", null).Single().PullRequest.Id).IsEqualTo(1);
+        await Assert.That(ReviewQuery.Search.Apply(reviews, [new(1, 1, 1, draft.Url, ["sha1",]),], "!1", null).Single().PullRequest.Id)
             .IsEqualTo(1);
-        await Assert.That(ReviewSearch.Apply(reviews, [], "sort:updated-asc", null)[0].PullRequest.Id).IsEqualTo(2);
-        await Assert.That(ReviewSearch.Apply(reviews, [], "sort:created-asc", null)[0].PullRequest.Id).IsEqualTo(1);
+        await Assert.That(ReviewQuery.Search.Apply(reviews, [], "sort:updated-asc", null)[0].PullRequest.Id).IsEqualTo(2);
+        await Assert.That(ReviewQuery.Search.Apply(reviews, [], "sort:created-asc", null)[0].PullRequest.Id).IsEqualTo(1);
     }
 
     [Test]
@@ -83,14 +85,14 @@ internal sealed class ReviewSearchTests
         var observation = new ReviewObservation(IssueSyncState.Fresh, [new(pr, "rev"),], null, DateTimeOffset.UnixEpoch, null, null);
         var options = ReviewQuery.Options(observation);
 
-        var chips = ReviewQuery.Chips("reviewer:@me base:development", options);
+        var chips = ReviewQuery.Engine.Chips("reviewer:@me base:development", options);
         await Assert.That(chips.Count).IsEqualTo(2);
 
-        var toggled = ReviewQuery.Toggle("reviewer:@me ", new("base", "development"));
+        var toggled = ReviewQuery.Engine.Toggle("reviewer:@me ", new("base", "development"));
         await Assert.That(toggled).IsEqualTo("reviewer:@me base:development ");
-        await Assert.That(ReviewQuery.Toggle(toggled, new("base", "development"))).IsEqualTo("reviewer:@me");
+        await Assert.That(ReviewQuery.Engine.Toggle(toggled, new("base", "development"))).IsEqualTo("reviewer:@me");
 
-        var suggested = ReviewQuery.Suggest("rev", 3, options);
+        var suggested = ReviewQuery.Engine.Suggest("rev", 3, options);
         await Assert.That(suggested.Any(item => item.Option.Qualifier == "reviewer")).IsTrue();
     }
 }

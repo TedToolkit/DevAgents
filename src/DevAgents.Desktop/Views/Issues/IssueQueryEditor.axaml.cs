@@ -38,11 +38,11 @@ internal sealed partial class IssueQueryEditor : UserControl
                 (model, chip) => model.RemoveIssueQueryChip(chip),
                 (option, qualifier) => qualifier switch
                 {
-                    "field" => IssueQuery.IsFieldQualifier(option.Qualifier)
-                        || (option.Qualifier == "no" && IssueQuery.IsFieldQualifier(option.Value)),
+                    "field" => IssueQuery.Engine.IsFieldQualifier(option.Qualifier)
+                        || (option.Qualifier == "no" && IssueQuery.Engine.IsFieldQualifier(option.Value)),
                     _ => option.Qualifier == qualifier || (option.Qualifier == "no" && option.Value == qualifier),
                 },
-                option => IssueQuery.GetFieldName(option.Qualifier == "no" ? option.Value : option.Qualifier)));
+                option => StructuredQueryEngine.GetFieldName(option.Qualifier == "no" ? option.Value : option.Qualifier)));
     }
 
     private void QueryTextChanged(object? sender, TextChangedEventArgs args)

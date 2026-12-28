@@ -718,19 +718,21 @@ internal sealed partial class WorkspaceBrowserViewModel
             .GroupBy(item => item.Key).ToDictionary(group => group.Key, group => group.First().Project);
         var managed = projects.SelectMany(project => (project.Preview?.ManagedIssues ?? []).Where(issue =>
             owners.GetValueOrDefault(IssueIdentity(issue.Source)) == project)).ToArray();
-        var options = projects.SelectMany(project => IssueQuery.Options(project.Observation.Issues))
-            .Concat(IssueQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path,
-                DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
-            .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
+        QueryOption[] AggregateOptions(Func<ScopeProject, IReadOnlyList<QueryOption>> select, IReadOnlyList<QueryOption> defaults)
+        {
+            return projects.SelectMany(select).Concat(defaults)
+                .Concat(projects.Select(project => new QueryOption("project", project.Path,
+                    DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
+                .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
+        }
+
+        var options = AggregateOptions(project => IssueQuery.Options(project.Observation.Issues), IssueQuery.Options(null));
         var reviewOwners = projects.SelectMany(project => (project.Observation.Reviews?.Reviews ?? [])
                 .Select(review => (Key: ReviewIdentity(review), Project: project)))
             .GroupBy(item => item.Key).ToDictionary(group => group.Key, group => group.First().Project);
         var managedReviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Where(review =>
             reviewOwners.GetValueOrDefault((review.NativeUrl, review.NativeId)) == project)).ToArray();
-        var reviewOptions = projects.SelectMany(project => ReviewQuery.Options(project.Observation.Reviews))
-            .Concat(ReviewQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path,
-                DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
-            .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
+        var reviewOptions = AggregateOptions(project => ReviewQuery.Options(project.Observation.Reviews), ReviewQuery.Options(null));
 
         // Keep task ordering stable as projects alternate between fresh and stale.
         var tasks = projects.OrderBy(project => project.Root.Path, WorkspacePathComparer)
@@ -1255,9 +1257,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private sealed record AggregateProjection(ScopeProject[] Projects, Dictionary<(Uri Url, long NativeId), ScopeProject> Owners,
-        IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<IssueQueryOption> Options,
+        IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<QueryOption> Options,
         Dictionary<(Uri Url, long NativeId), ScopeProject> ReviewOwners, IReadOnlyList<ManagedReview> ManagedReviews,
-        IReadOnlyList<IssueQueryOption> ReviewOptions, IReadOnlyList<AggregateTaskItem> Tasks,
+        IReadOnlyList<QueryOption> ReviewOptions, IReadOnlyList<AggregateTaskItem> Tasks,
         IReadOnlyList<AggregateReviewItem> Reviews);
 
     private sealed record ScopeProject(WorkspaceRootNode Root, WorkspaceProjectEntry Entry, ProjectObservation Observation,

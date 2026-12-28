@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="IssueQueryToken.cs" company="TedToolkit">
+// <copyright file="QueryToken.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
@@ -7,7 +7,7 @@
 
 namespace DevAgents.Desktop.Services;
 
-internal sealed record IssueQueryToken(string Raw, int Start)
+internal sealed record QueryToken(string Raw, int Start)
 {
     public string Text
     {
@@ -37,7 +37,8 @@ internal sealed record IssueQueryToken(string Raw, int Start)
             }
 
             var value = Decode(Raw[(separator + 1)..].Trim());
-            return IssueQuery.IsTimeQualifier(Qualifier) ? string.Concat(value.Where(character => !char.IsWhiteSpace(character))) : value;
+            return StructuredQueryEngine.IsTimeQualifier(Qualifier)
+                ? string.Concat(value.Where(character => !char.IsWhiteSpace(character))) : value;
         }
     }
 

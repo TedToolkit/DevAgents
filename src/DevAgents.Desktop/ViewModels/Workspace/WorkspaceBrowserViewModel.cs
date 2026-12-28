@@ -1590,7 +1590,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             _backgroundScope.Run(token => RefreshSelectedIfDueAsync(value.Registration.Identity, token));
         }
 
-        QueueProjectPresentation(scopeChanged || !ReferenceEquals(oldValue?.Issues.Issues, value?.Issues.Issues)
+        QueueProjectIssuePresentation(scopeChanged || !ReferenceEquals(oldValue?.Issues.Issues, value?.Issues.Issues)
                 || !ReferenceEquals(oldValue?.Issues.Choices, value?.Issues.Choices),
             scopeChanged || !ReferenceEquals(oldValue?.Issues, value?.Issues)
                 || oldValue?.Registration.ConnectionId != value?.Registration.ConnectionId);
@@ -1645,7 +1645,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         _updatingIssueQuery = true;
         try
         {
-            Search = IssueQuery.Compose(IssueQueryChips, value);
+            Search = StructuredQueryEngine.Compose(IssueQueryChips, value);
         }
         finally
         {
@@ -1673,7 +1673,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         }
         else
         {
-            QueueProjectPresentation(false, true);
+            QueueProjectIssuePresentation(false, true);
         }
     }
 

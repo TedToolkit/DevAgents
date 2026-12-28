@@ -40,13 +40,7 @@ internal sealed class ProjectPageViewModel
 
     public string ReviewSearch { get; set; } = ReviewQuery.DEFAULT_QUERY;
 
-    public ReviewObservation? ReviewOptionsObservation { get; set; }
-
-    public IReadOnlyList<IssueQueryOption> ReviewOptions { get; set; } = ReviewQuery.Options(null);
-
-    public long ReviewOptionsVersion { get; set; }
-
-    public Task ReviewOptionsWork { get; set; } = Task.CompletedTask;
+    public QueryOptionCache<ReviewObservation> ReviewOptions { get; } = new(ReviewQuery.Options);
 
     public long ReviewFilterVersion { get; set; }
 
@@ -62,13 +56,7 @@ internal sealed class ProjectPageViewModel
 
     public bool HasReviewFilterResult { get; set; }
 
-    public IssueObservation? OptionsObservation { get; set; }
-
-    public IReadOnlyList<IssueQueryOption> Options { get; set; } = IssueQuery.Options(null);
-
-    public long OptionsVersion { get; set; }
-
-    public Task OptionsWork { get; set; } = Task.CompletedTask;
+    public QueryOptionCache<IssueObservation> IssueOptions { get; } = new(IssueQuery.Options);
 
     public long FilterVersion { get; set; }
 
@@ -239,29 +227,23 @@ internal sealed class ProjectPageViewModel
         AuthorityVersion++;
         Diagnostics.Clear();
         FilterVersion++;
-        OptionsVersion++;
+        IssueOptions.Invalidate();
         Rows.Clear();
-        OptionsObservation = null;
-        Options = IssueQuery.Options(null);
         FilterObservation = null;
         FilterManaged = null;
         FilterQuery = null;
         FilterLogin = null;
         HasFilterResult = false;
         FilterWork = Task.CompletedTask;
-        OptionsWork = Task.CompletedTask;
         ReviewFilterVersion++;
-        ReviewOptionsVersion++;
+        ReviewOptions.Invalidate();
         ReviewRows.Clear();
-        ReviewOptionsObservation = null;
-        ReviewOptions = ReviewQuery.Options(null);
         ReviewFilterObservation = null;
         ReviewFilterManaged = null;
         ReviewFilterQuery = null;
         ReviewFilterLogin = null;
         HasReviewFilterResult = false;
         ReviewFilterWork = Task.CompletedTask;
-        ReviewOptionsWork = Task.CompletedTask;
         RefreshWork = Task.CompletedTask;
         IsRefreshing = false;
         ContentObservationTime = null;
@@ -271,6 +253,28 @@ internal sealed class ProjectPageViewModel
         VisibleTasks.Clear();
         VisiblePreparations.Clear();
         VisibleReviews.Clear();
+    }
+
+    public sealed class QueryOptionCache<T>(Func<T?, IReadOnlyList<QueryOption>> build)
+        where T : class
+    {
+        public Func<T?, IReadOnlyList<QueryOption>> Build { get; } = build;
+
+        public T? Observation { get; set; }
+
+        public IReadOnlyList<QueryOption> Value { get; set; } = build(null);
+
+        public long Version { get; set; }
+
+        public Task Work { get; set; } = Task.CompletedTask;
+
+        public void Invalidate()
+        {
+            Version++;
+            Observation = null;
+            Value = Build(null);
+            Work = Task.CompletedTask;
+        }
     }
 
     public sealed record TaskData(IReadOnlyList<TaskOverview> Tasks, IReadOnlyList<TaskPreparationItem> Requests,

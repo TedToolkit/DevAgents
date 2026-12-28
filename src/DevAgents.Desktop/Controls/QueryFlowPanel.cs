@@ -18,15 +18,15 @@ namespace DevAgents.Desktop.Controls;
 
 internal sealed class QueryFlowPanel : Panel
 {
-    public static readonly StyledProperty<IReadOnlyList<IssueQueryChip>?> ChipsProperty =
-        AvaloniaProperty.Register<QueryFlowPanel, IReadOnlyList<IssueQueryChip>?>(nameof(Chips));
+    public static readonly StyledProperty<IReadOnlyList<QueryChip>?> ChipsProperty =
+        AvaloniaProperty.Register<QueryFlowPanel, IReadOnlyList<QueryChip>?>(nameof(Chips));
 
     public static readonly StyledProperty<IDataTemplate?> ChipTemplateProperty =
         AvaloniaProperty.Register<QueryFlowPanel, IDataTemplate?>(nameof(ChipTemplate));
 
     private const double GAP = 4;
 
-    public IReadOnlyList<IssueQueryChip>? Chips
+    public IReadOnlyList<QueryChip>? Chips
     {
         get
         {

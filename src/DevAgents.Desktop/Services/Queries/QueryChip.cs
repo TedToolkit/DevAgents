@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="IssueQueryChip.cs" company="TedToolkit">
+// <copyright file="QueryChip.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
@@ -7,7 +7,7 @@
 
 namespace DevAgents.Desktop.Services;
 
-internal sealed record IssueQueryChip(IssueQueryToken Token, string? Color, string? DisplayOverride = null, string? FullName = null)
+internal sealed record QueryChip(QueryToken Token, string? Color, string? DisplayOverride = null, string? FullName = null)
 {
     public string Prefix
     {

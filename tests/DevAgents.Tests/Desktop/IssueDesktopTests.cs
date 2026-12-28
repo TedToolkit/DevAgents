@@ -245,7 +245,7 @@ internal sealed class IssueDesktopTests
                 var bar = scroll.GetVisualDescendants().OfType<ScrollBar>()
                     .Single(item => item.Orientation == Avalonia.Layout.Orientation.Vertical);
                 var chip = view.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("queryChip"));
-                await Assert.That(((IssueQueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
+                await Assert.That(((QueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(80);
                 await Assert.That(model.VisibleIssues[0].Issue.Number).IsEqualTo(79);
                 await Assert.That(model.VisibleIssues[1].Issue.Number).IsEqualTo(80);
@@ -389,13 +389,13 @@ internal sealed class IssueDesktopTests
                 end.SelectedDate = new DateTime(2026, 1, 20);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(apply.IsEnabled).IsTrue();
-                IssueQueryOption? applied = null;
+                QueryOption? applied = null;
                 view.Applied += (_, option) => applied = option;
                 apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(applied?.Term).IsEqualTo("updated:2026-01-12..2026-01-20");
                 var quickDate = view.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Tag, "6"));
                 quickDate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var expected = IssueDateFilter.Format(DateOnly.FromDateTime(DateTime.Today.AddDays(-6)));
+                var expected = QueryDateFilter.Format(DateOnly.FromDateTime(DateTime.Today.AddDays(-6)));
                 await Assert.That(applied?.Term).IsEqualTo("updated:>=" + expected);
             }
             finally
@@ -683,7 +683,7 @@ internal sealed class IssueDesktopTests
                 window.KeyTextInput("created: >= ");
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.IssueQueryChips).IsEmpty();
-                var createdDate = IssueDateFilter.Format(DateOnly.FromDateTime(native.CreatedAt!.Value.LocalDateTime));
+                var createdDate = QueryDateFilter.Format(DateOnly.FromDateTime(native.CreatedAt!.Value.LocalDateTime));
                 window.KeyTextInput(createdDate + " ");
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.IssueQueryChips.Count).IsEqualTo(1);
@@ -699,10 +699,10 @@ internal sealed class IssueDesktopTests
                 queryInput.Focus();
                 window.KeyTextInput("author:");
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(suggestions.ItemsSource!.OfType<IssueQuerySuggestion>()
+                await Assert.That(suggestions.ItemsSource!.OfType<QuerySuggestion>()
                     .Any(item => item.Option.Value == "issue-author")).IsTrue();
                 var completion = suggestions.GetVisualDescendants().OfType<Button>()
-                    .Single(button => button.DataContext is IssueQuerySuggestion { Option.Value: "issue-author", });
+                    .Single(button => button.DataContext is QuerySuggestion { Option.Value: "issue-author", });
                 completion.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(model.Browser.Search).IsEqualTo("author:issue-author ");
                 await Assert.That(model.Browser.IssueQueryChips.Count).IsEqualTo(1);

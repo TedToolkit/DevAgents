@@ -118,7 +118,7 @@ internal sealed class StructuredQueryEditorController
 
     public void ChooseSuggestion(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: IssueQuerySuggestion suggestion, })
+        if (sender is not Button { DataContext: QuerySuggestion suggestion, })
         {
             return;
         }
@@ -156,7 +156,7 @@ internal sealed class StructuredQueryEditorController
 
     public void RemoveFilter(object? sender, RoutedEventArgs args)
     {
-        if (Model is not { } model || sender is not Button { DataContext: IssueQueryChip chip, })
+        if (Model is not { } model || sender is not Button { DataContext: QueryChip chip, })
         {
             return;
         }
@@ -179,7 +179,7 @@ internal sealed class StructuredQueryEditorController
             _adapter.Clear(model);
             _searchBox.SetCurrentValue(TextBox.TextProperty, "");
             _searchBox.CaretIndex = 0;
-            _suggestions.ItemsSource = Array.Empty<IssueQuerySuggestion>();
+            _suggestions.ItemsSource = Array.Empty<QuerySuggestion>();
             _suggestions.IsVisible = false;
         }
         finally
@@ -198,7 +198,7 @@ internal sealed class StructuredQueryEditorController
         var query = _searchBox.Text ?? "";
         if (string.IsNullOrWhiteSpace(query))
         {
-            _suggestions.ItemsSource = Array.Empty<IssueQuerySuggestion>();
+            _suggestions.ItemsSource = Array.Empty<QuerySuggestion>();
             _suggestions.IsVisible = false;
             return;
         }
@@ -211,7 +211,7 @@ internal sealed class StructuredQueryEditorController
 
     private void QueryKeyDown(object? sender, KeyEventArgs args)
     {
-        if (args.Key == Key.Enter && (!_suggestions.IsVisible || _suggestions.SelectedItem is not IssueQuerySuggestion))
+        if (args.Key == Key.Enter && (!_suggestions.IsVisible || _suggestions.SelectedItem is not QuerySuggestion))
         {
             ApplySearch();
             args.Handled = true;
@@ -237,7 +237,7 @@ internal sealed class StructuredQueryEditorController
 
             case Key.Enter:
             case Key.Tab:
-                if (_suggestions.SelectedItem is not IssueQuerySuggestion selected)
+                if (_suggestions.SelectedItem is not QuerySuggestion selected)
                 {
                     return;
                 }
@@ -256,7 +256,7 @@ internal sealed class StructuredQueryEditorController
         args.Handled = true;
     }
 
-    private void ApplySuggestion(IssueQuerySuggestion suggestion)
+    private void ApplySuggestion(QuerySuggestion suggestion)
     {
         if (Model is not { } model)
         {
@@ -327,7 +327,7 @@ internal sealed class StructuredQueryEditorController
         };
         list.SelectionChanged += (_, _) =>
         {
-            if (list.SelectedItem is not IssueQueryOption option)
+            if (list.SelectedItem is not QueryOption option)
             {
                 return;
             }

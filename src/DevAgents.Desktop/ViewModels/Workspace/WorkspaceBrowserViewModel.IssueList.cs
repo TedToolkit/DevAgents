@@ -11,7 +11,6 @@ using System.Text.Json;
 
 using Avalonia.Collections;
 using Avalonia.Media.Imaging;
-using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -24,12 +23,6 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private bool _projectPresentationQueued;
-
-    private bool _projectOptionsPending;
-
-    private bool _projectFilterPending;
-
     private bool _resettingIssueScope;
 
     [ObservableProperty]
@@ -63,83 +56,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     public partial string IssueStatus { get; set; } = Localization.Issues.NoProjectSelected;
 
-    private void QueueProjectPresentation(bool updateOptions, bool filter)
-    {
-        _projectOptionsPending |= updateOptions;
-        _projectFilterPending |= filter;
-        if (_projectPresentationQueued || (!_projectOptionsPending && !_projectFilterPending))
-        {
-            return;
-        }
-
-        _projectPresentationQueued = true;
-        Dispatcher.UIThread.Post(() =>
-        {
-            _projectPresentationQueued = false;
-            var pendingOptions = _projectOptionsPending;
-            var pendingFilter = _projectFilterPending;
-            _projectOptionsPending = false;
-            _projectFilterPending = false;
-            if (IsAggregateScope || _windowCancellation.IsCancellationRequested)
-            {
-                return;
-            }
-
-            if (pendingOptions)
-            {
-                UpdateProjectIssueOptions(SelectedProject?.Issues);
-            }
-
-            if (!pendingFilter)
-            {
-                return;
-            }
-
-            FilterIssues();
-        }, DispatcherPriority.Background);
-    }
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasIssueFields))]
-    public partial IReadOnlyList<IssueQueryOption> IssueQueryOptions { get; set; } = IssueQuery.Options(null);
+    public partial IReadOnlyList<QueryOption> IssueQueryOptions { get; set; } = IssueQuery.Options(null);
 
-    private void UpdateProjectIssueOptions(IssueObservation? observation)
-    {
-        if (_activeProjectPage is not { } page)
-        {
-            return;
-        }
-
-        if (ReferenceEquals(page.OptionsObservation, observation))
-        {
-            ApplyIssueOptions(page.Options);
-            return;
-        }
-
-        var generation = ++page.OptionsVersion;
-        void Publish(IReadOnlyList<IssueQueryOption> options)
-        {
-            page.OptionsObservation = observation;
-            page.Options = options;
-            if (!ReferenceEquals(_activeProjectPage, page))
-            {
-                return;
-            }
-
-            ApplyIssueOptions(options);
-        }
-
-        if (observation?.Issues.Count >= 128)
-        {
-            page.OptionsWork = ProjectLatestAsync(page.OptionsWork, () => generation == page.OptionsVersion,
-                () => IssueQuery.Options(observation), Publish);
-            return;
-        }
-
-        Publish(IssueQuery.Options(observation));
-    }
-
-    private void ApplyIssueOptions(IReadOnlyList<IssueQueryOption> options)
+    private void ApplyIssueOptions(IReadOnlyList<QueryOption> options)
     {
         if (IssueQueryOptions.SequenceEqual(options))
         {
@@ -147,8 +68,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         IssueQueryOptions = options;
-        var updated = IssueQuery.Chips(Search, IssueQueryOptions).Where(chip =>
-            IssueQueryChips.Any(previous => previous.Token == chip.Token)).ToArray();
+        var updated = IssueQuery.Engine.RefreshChips(Search, IssueQueryOptions, IssueQueryChips);
         if (IssueQueryChips.SequenceEqual(updated))
         {
             return;
@@ -161,13 +81,13 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return IssueQueryOptions.Any(option => IssueQuery.IsFieldQualifier(option.Qualifier));
+            return IssueQueryOptions.Any(option => IssueQuery.Engine.IsFieldQualifier(option.Qualifier));
         }
     }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasIssueSearch))]
-    public partial IReadOnlyList<IssueQueryChip> IssueQueryChips { get; set; } = IssueQuery.Chips(IssueQuery.DEFAULT_QUERY,
+    public partial IReadOnlyList<QueryChip> IssueQueryChips { get; set; } = IssueQuery.Engine.Chips(IssueQuery.DEFAULT_QUERY,
         IssueQuery.Options(null), true);
 
     public bool HasIssueSearch
@@ -210,9 +130,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         SetIssueQuery("", true);
     }
 
-    public void RemoveIssueQueryChip(IssueQueryChip chip)
+    public void RemoveIssueQueryChip(QueryChip chip)
     {
-        SetIssueQuery(IssueQuery.Compose(IssueQueryChips.Where(item => item != chip), IssueQueryText), false);
+        SetIssueQuery(StructuredQueryEngine.Compose(IssueQueryChips.Where(item => item != chip), IssueQueryText), false);
     }
 
     private void SetIssueQuery(string query, bool commitTrailing)
@@ -220,14 +140,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         _updatingIssueQuery = true;
         try
         {
-            Search = IssueQuery.RemoveDuplicateFilters(IssueQuery.RemoveObsoleteTerms(query, commitTrailing), commitTrailing);
-            var chips = IssueQuery.Chips(Search, IssueQueryOptions, commitTrailing);
+            Search = IssueQuery.Engine.Normalize(query, commitTrailing);
+            var chips = IssueQuery.Engine.Chips(Search, IssueQueryOptions, commitTrailing);
             if (!IssueQueryChips.SequenceEqual(chips))
             {
                 IssueQueryChips = chips;
             }
 
-            IssueQueryText = IssueQuery.Draft(Search, chips);
+            IssueQueryText = StructuredQueryEngine.Draft(Search, chips);
         }
         finally
         {
@@ -291,7 +211,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         (int OpenCount, IssueHierarchy Hierarchy) Compute()
         {
             var open = sources.SelectMany(source => source).DistinctBy(IssueIdentity).Where(issue => issue.Issue.IsOpen).ToArray();
-            var rows = IssueSearch.Apply(open, managed, query, login,
+            var rows = IssueQuery.Search.Apply(open, managed, query, login,
                 aggregate ? issue => owners.GetValueOrDefault(IssueIdentity(issue))?.Path : null,
                 aggregate ? OwnerLogin : null);
             return (open.Length, IssueHierarchy.Create(rows));
@@ -333,23 +253,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             Publish(Compute());
         }
-    }
-
-    private async Task ProjectLatestAsync<T>(Task previous, Func<bool> isCurrent, Func<T> compute, Action<T> apply)
-    {
-        await previous.ConfigureAwait(true);
-        if (!isCurrent() || _windowCancellation.IsCancellationRequested)
-        {
-            return;
-        }
-
-        var result = await Task.Run(compute).ConfigureAwait(true);
-        if (!isCurrent() || _windowCancellation.IsCancellationRequested)
-        {
-            return;
-        }
-
-        apply(result);
     }
 
     private void ApplyFilteredIssues(int openCount, IReadOnlyList<ObservedIssue> issues)

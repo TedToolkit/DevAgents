@@ -16,10 +16,10 @@ internal sealed record StructuredQueryEditorAdapter(
     Action<WorkspaceBrowserViewModel, string> SetQuery,
     Func<WorkspaceBrowserViewModel, string> GetQueryText,
     Action<WorkspaceBrowserViewModel, string> SetQueryText,
-    Func<WorkspaceBrowserViewModel, IReadOnlyList<IssueQueryOption>> GetOptions,
+    Func<WorkspaceBrowserViewModel, IReadOnlyList<QueryOption>> GetOptions,
     Action<WorkspaceBrowserViewModel> Commit,
     Action<WorkspaceBrowserViewModel> Apply,
     Action<WorkspaceBrowserViewModel> Clear,
-    Action<WorkspaceBrowserViewModel, IssueQueryChip> RemoveChip,
-    Func<IssueQueryOption, string, bool>? OptionFilter = null,
-    Func<IssueQueryOption, string?>? OptionGroupSortKey = null);
+    Action<WorkspaceBrowserViewModel, QueryChip> RemoveChip,
+    Func<QueryOption, string, bool>? OptionFilter = null,
+    Func<QueryOption, string?>? OptionGroupSortKey = null);

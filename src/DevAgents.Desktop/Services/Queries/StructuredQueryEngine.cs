@@ -35,7 +35,7 @@ internal sealed class StructuredQueryEngine
         _supportsFieldQualifiers = supportsFieldQualifiers;
     }
 
-    public static IEnumerable<IssueQueryToken> Tokenize(string query)
+    public static IEnumerable<QueryToken> Tokenize(string query)
     {
         var start = -1;
         var quoted = false;
@@ -46,7 +46,7 @@ internal sealed class StructuredQueryEngine
             {
                 if (start >= 0)
                 {
-                    var token = new IssueQueryToken(query[start..index], start);
+                    var token = new QueryToken(query[start..index], start);
                     if (ContinuesDateFilter(query, index, token))
                     {
                         continue;
@@ -64,7 +64,7 @@ internal sealed class StructuredQueryEngine
                 start = index;
             }
 
-            if (quoted && IssueQueryToken.IsEscape(query, index))
+            if (quoted && QueryToken.IsEscape(query, index))
             {
                 index++;
             }
@@ -122,22 +122,40 @@ internal sealed class StructuredQueryEngine
         return "field." + name;
     }
 
-    public static void AddPresenceOptions(List<IssueQueryOption> options, string qualifier)
+    public void AddStandardOptions(List<QueryOption> options)
+    {
+        options.Add(new("sort", "created-desc"));
+        options.Add(new("sort", "created-asc"));
+        options.Add(new("sort", "updated-desc"));
+        options.Add(new("sort", "updated-asc"));
+        foreach (var qualifier in _presenceQualifiers)
+        {
+            AddPresenceOptions(options, qualifier);
+        }
+    }
+
+    public static IReadOnlyList<QueryOption> OrderOptions(IEnumerable<QueryOption> options)
+    {
+        return options.DistinctBy(option => option.Term, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(option => option.Value, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    public static void AddPresenceOptions(List<QueryOption> options, string qualifier)
     {
         options.Add(new(qualifier, "*", DisplayOverride: Localization.Issues.AnyValue, IsAny: true));
         options.Add(new("no", qualifier, DisplayOverride: Localization.Issues.NoneValue));
     }
 
-    public static void AddDateOptions(List<IssueQueryOption> options, string qualifier, IEnumerable<DateTimeOffset> timestamps)
+    public static void AddDateOptions(List<QueryOption> options, string qualifier, IEnumerable<DateTimeOffset> timestamps)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
         var dates = timestamps.Select(time => DateOnly.FromDateTime(time.LocalDateTime)).Distinct();
-        options.AddRange(dates.Select(date => new IssueQueryOption(qualifier, IssueDateFilter.Format(date))));
-        options.Add(new(qualifier, ">=" + IssueDateFilter.Format(today.AddDays(-6))));
-        options.Add(new(qualifier, ">=" + IssueDateFilter.Format(today.AddDays(-29))));
+        options.AddRange(dates.Select(date => new QueryOption(qualifier, QueryDateFilter.Format(date))));
+        options.Add(new(qualifier, ">=" + QueryDateFilter.Format(today.AddDays(-6))));
+        options.Add(new(qualifier, ">=" + QueryDateFilter.Format(today.AddDays(-29))));
     }
 
-    public IReadOnlyList<IssueQuerySuggestion> Suggest(string query, int caret, IReadOnlyList<IssueQueryOption> options)
+    public IReadOnlyList<QuerySuggestion> Suggest(string query, int caret, IReadOnlyList<QueryOption> options)
     {
         caret = Math.Clamp(caret, 0, query.Length);
         var token = Tokenize(query).FirstOrDefault(item => item.Start <= caret && item.Start + item.Raw.Length >= caret);
@@ -149,13 +167,13 @@ internal sealed class StructuredQueryEngine
         token ??= new("", caret);
         var negation = token.Raw.StartsWith('-', StringComparison.Ordinal) ? "-" : "";
         var text = token.Text.TrimStart('-');
-        IEnumerable<IssueQueryOption> candidates;
+        IEnumerable<QueryOption> candidates;
         if (token.Qualifier.Length == 0)
         {
             candidates = _qualifiers.Concat(options.Select(option => option.Qualifier))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(qualifier => qualifier.StartsWith(text, StringComparison.OrdinalIgnoreCase))
-                .Select(qualifier => new IssueQueryOption(negation + qualifier, ""));
+                .Select(qualifier => new QueryOption(negation + qualifier, ""));
         }
         else
         {
@@ -173,19 +191,31 @@ internal sealed class StructuredQueryEngine
             var end = token.Start + token.Raw.Length;
             var suffix = query[end..];
             var space = option.Value.Length > 0 && (suffix.Length == 0 || !char.IsWhiteSpace(suffix[0])) ? " " : "";
-            return new IssueQuerySuggestion(option, query[..token.Start] + option.Term + space + suffix,
+            return new QuerySuggestion(option, query[..token.Start] + option.Term + space + suffix,
                 token.Start + option.Term.Length + space.Length);
         }).ToArray();
     }
 
-    public IReadOnlyList<IssueQueryChip> Chips(string query, IReadOnlyList<IssueQueryOption> options, bool commitTrailing = true)
+    public IReadOnlyList<QueryChip> Chips(string query, IReadOnlyList<QueryOption> options, bool commitTrailing = true)
     {
         return Tokenize(query).Where(token => IsQualifier(token.Qualifier) && IsComplete(token, query, commitTrailing))
             .Select(token =>
             {
                 var option = options.FirstOrDefault(item => MatchesOption(token, item));
-                return new IssueQueryChip(token, option?.Color, option?.SuggestionValue, option?.FullName);
+                return new QueryChip(token, option?.Color, option?.SuggestionValue, option?.FullName);
             }).ToArray();
+    }
+
+    public IReadOnlyList<QueryChip> RefreshChips(string query, IReadOnlyList<QueryOption> options,
+        IReadOnlyList<QueryChip> activeChips)
+    {
+        var activeTokens = activeChips.Select(chip => chip.Token).ToHashSet();
+        return Chips(query, options).Where(chip => activeTokens.Contains(chip.Token)).ToArray();
+    }
+
+    public string Normalize(string query, bool commitTrailing)
+    {
+        return RemoveDuplicateFilters(RemoveObsoleteTerms(query, commitTrailing), commitTrailing);
     }
 
     public bool IsObsoleteQualifier(string qualifier)
@@ -199,18 +229,18 @@ internal sealed class StructuredQueryEngine
             && IsComplete(token, query, commitTrailing)));
     }
 
-    public static string Compose(IEnumerable<IssueQueryChip> chips, string text)
+    public static string Compose(IEnumerable<QueryChip> chips, string text)
     {
         var prefix = string.Join(' ', chips.Select(chip => chip.Token.Raw));
         return prefix.Length == 0 ? text : prefix + " " + text;
     }
 
-    public static string Draft(string query, IReadOnlyList<IssueQueryChip> chips)
+    public static string Draft(string query, IReadOnlyList<QueryChip> chips)
     {
         return RemoveTerms(query, chips.Select(chip => chip.Token));
     }
 
-    public string Toggle(string query, IssueQueryOption option)
+    public string Toggle(string query, QueryOption option)
     {
         var tokens = Tokenize(query).ToArray();
         var matching = tokens.FirstOrDefault(token => MatchesOption(token, option)
@@ -218,7 +248,7 @@ internal sealed class StructuredQueryEngine
         return matching is not null ? Remove(query, matching) : Set(query, option);
     }
 
-    public string Set(string query, IssueQueryOption option)
+    public string Set(string query, QueryOption option)
     {
         var tokens = Tokenize(query);
         var target = option.Qualifier == "no" ? option.Value : option.Qualifier;
@@ -252,7 +282,7 @@ internal sealed class StructuredQueryEngine
             && IsComplete(token, query, commitTrailing) && !seen.Add(FilterIdentity(token))));
     }
 
-    public static string Remove(string query, IssueQueryToken token)
+    public static string Remove(string query, QueryToken token)
     {
         if (token.Start + token.Raw.Length > query.Length || !query.AsSpan(token.Start, token.Raw.Length).SequenceEqual(token.Raw))
         {
@@ -274,7 +304,7 @@ internal sealed class StructuredQueryEngine
         return string.Equals(NormalizeQualifier(left), NormalizeQualifier(right), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool ContinuesDateFilter(string query, int index, IssueQueryToken token)
+    private static bool ContinuesDateFilter(string query, int index, QueryToken token)
     {
         if (!IsTimeQualifier(token.Qualifier) || token.Value is not ("" or ">" or ">=" or "<" or "<=" or "="))
         {
@@ -289,14 +319,14 @@ internal sealed class StructuredQueryEngine
         return index == query.Length || char.IsAsciiDigit(query[index]) || query[index] is '>' or '<' or '=';
     }
 
-    private static bool IsComplete(IssueQueryToken token, string query, bool commitTrailing)
+    private static bool IsComplete(QueryToken token, string query, bool commitTrailing)
     {
         return token.Value.Length > 0 && token.HasClosedQuotes
-            && (!IsTimeQualifier(token.Qualifier) || IssueDateFilter.TryParse(token.Value, out _))
+            && (!IsTimeQualifier(token.Qualifier) || QueryDateFilter.TryParse(token.Value, out _))
             && (commitTrailing || token.Start + token.Raw.Length < query.Length);
     }
 
-    private static string RemoveTerms(string query, IEnumerable<IssueQueryToken> terms)
+    private static string RemoveTerms(string query, IEnumerable<QueryToken> terms)
     {
         var builder = new StringBuilder();
         var start = 0;
@@ -319,7 +349,7 @@ internal sealed class StructuredQueryEngine
         return builder.ToString().TrimStart();
     }
 
-    private bool MatchesOption(IssueQueryToken token, IssueQueryOption option)
+    private bool MatchesOption(QueryToken token, QueryOption option)
     {
         if (!SameQualifier(token.Qualifier, option.Qualifier))
         {
@@ -342,7 +372,7 @@ internal sealed class StructuredQueryEngine
             && (option.Value != "*" || option.IsAny == token.IsAnyValue);
     }
 
-    private (string Qualifier, string Value) FilterIdentity(IssueQueryToken token)
+    private (string Qualifier, string Value) FilterIdentity(QueryToken token)
     {
         var qualifier = NormalizeQualifier(token.Qualifier);
         if (token.Qualifier.StartsWith('-', StringComparison.Ordinal))
@@ -354,10 +384,10 @@ internal sealed class StructuredQueryEngine
         if (IsFieldQualifier(token.Qualifier))
         {
             value = string.Join(',', token.FieldValues().Select(item =>
-                    item.Value == "*" && !item.Quoted ? "*" : IssueQueryToken.Quote(item.Value, true))
+                    item.Value == "*" && !item.Quoted ? "*" : QueryToken.Quote(item.Value, true))
                 .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase));
         }
-        else if (IsTimeQualifier(token.Qualifier) && IssueDateFilter.TryParse(value, out var date))
+        else if (IsTimeQualifier(token.Qualifier) && QueryDateFilter.TryParse(value, out var date))
         {
             value = date.Query;
         }

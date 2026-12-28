@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="IssueDateFilter.cs" company="TedToolkit">
+// <copyright file="QueryDateFilter.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
@@ -9,7 +9,7 @@ using System.Globalization;
 
 namespace DevAgents.Desktop.Services;
 
-internal readonly record struct IssueDateFilter(DateOnly First, DateOnly? Last, string Operator)
+internal readonly record struct QueryDateFilter(DateOnly First, DateOnly? Last, string Operator)
 {
     public string Query
     {
@@ -19,7 +19,7 @@ internal readonly record struct IssueDateFilter(DateOnly First, DateOnly? Last, 
         }
     }
 
-    public static bool TryParse(string text, out IssueDateFilter filter)
+    public static bool TryParse(string text, out QueryDateFilter filter)
     {
         filter = default;
         var range = text.IndexOf("..", StringComparison.Ordinal);

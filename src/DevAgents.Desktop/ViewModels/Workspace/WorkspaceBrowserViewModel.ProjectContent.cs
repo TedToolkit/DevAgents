@@ -80,7 +80,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        ApplyIssueOptions(page.Options);
+        ApplyIssueOptions(page.IssueOptions.Value);
         if (page.Tasks.Value is { } tasks)
         {
             ApplyTaskData(tasks);

@@ -30,7 +30,7 @@ internal sealed partial class ProjectReviewsView : UserControl
             return;
         }
 
-        model.ReviewSearch = ReviewQuery.Toggle(model.ReviewSearch, new(qualifier, value));
+        model.ReviewSearch = ReviewQuery.Engine.Toggle(model.ReviewSearch, new(qualifier, value));
     }
 
     private async void OpenReviewTitle(object? sender, RoutedEventArgs args)

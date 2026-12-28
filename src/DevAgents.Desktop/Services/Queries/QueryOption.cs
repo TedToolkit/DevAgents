@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="IssueQueryOption.cs" company="TedToolkit">
+// <copyright file="QueryOption.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
@@ -7,18 +7,18 @@
 
 namespace DevAgents.Desktop.Services;
 
-internal sealed record IssueQueryOption(string Qualifier, string Value, string? Color = null, string? DisplayOverride = null,
+internal sealed record QueryOption(string Qualifier, string Value, string? Color = null, string? DisplayOverride = null,
     string? FullName = null, bool IsAny = false)
 {
     public string Prefix
     {
         get
         {
-            var fieldName = IssueQuery.GetFieldName(Qualifier);
+            var fieldName = StructuredQueryEngine.GetFieldName(Qualifier);
             if (fieldName is not null && Qualifier.TrimStart('-').StartsWith("field.", StringComparison.OrdinalIgnoreCase))
             {
                 var negation = Qualifier.StartsWith('-', StringComparison.Ordinal) ? "-" : "";
-                return negation + "field." + IssueQueryToken.Quote(fieldName) + ":";
+                return negation + "field." + QueryToken.Quote(fieldName) + ":";
             }
 
             return Qualifier + ":";
@@ -29,7 +29,7 @@ internal sealed record IssueQueryOption(string Qualifier, string Value, string? 
     {
         get
         {
-            var name = IssueQuery.GetFieldName(Qualifier == "no" ? Value : Qualifier) ?? Qualifier switch
+            var name = StructuredQueryEngine.GetFieldName(Qualifier == "no" ? Value : Qualifier) ?? Qualifier switch
             {
                 "created" => Localization.Issues.Created,
                 "updated" => Localization.Issues.Updated,
@@ -68,7 +68,8 @@ internal sealed record IssueQueryOption(string Qualifier, string Value, string? 
     {
         get
         {
-            return Prefix + (IsAny ? "*" : IssueQueryToken.Quote(Value, IssueQuery.IsFieldQualifier(Qualifier) || Value == "*"));
+            var quoteField = StructuredQueryEngine.GetFieldName(Qualifier) is not null || Value == "*";
+            return Prefix + (IsAny ? "*" : QueryToken.Quote(Value, quoteField));
         }
     }
 }
