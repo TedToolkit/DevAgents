@@ -192,8 +192,22 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
             throw new InvalidOperationException($"Git status failed in {worktreePath}. Check the worktree before resuming.");
         }
 
-        var entries = status.Stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        return new(worktreePath, entries.Length, entries.Any(entry => entry.StartsWith("u ", StringComparison.Ordinal)));
+        var entries = status.Stdout.AsSpan();
+        var count = 0;
+        var hasConflicts = false;
+        foreach (var range in entries.Split('\0'))
+        {
+            var entry = entries[range];
+            if (entry.IsEmpty)
+            {
+                continue;
+            }
+
+            count++;
+            hasConflicts |= entry.StartsWith("u ", StringComparison.Ordinal);
+        }
+
+        return new(worktreePath, count, hasConflicts);
     }
 
     public async Task<TaskCheckpointCommitResult> CommitCheckpointAsync(
