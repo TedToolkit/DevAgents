@@ -18,6 +18,7 @@ internal sealed class StructuredSearchTests
     [Arguments("sort:updated-desc sort:updated-asc", "1,2,3")]
     [Arguments("created:invalid state:closed author: sort:updated-desc", "3,2,1")]
     [Arguments("project:a project:b -project:b", "1")]
+    [Arguments("project:a \"-project\":b", "2,1")]
     [Arguments("author:@me label:bug,task -assignee:*", "2,1")]
     [Arguments("no:label -author:@me", "3")]
     public async Task IssuesAndReviewsShareFilterAndOrderingRulesAsync(string query, string expected)
@@ -32,9 +33,11 @@ internal sealed class StructuredSearchTests
             var author = new NativeAccount(number, "owner" + number);
             var url = new Uri($"https://example.org/repo/{number}");
             issues.Add(new(new NativeIssue(number, number, "Title", null, url, "open", null, [], labels, null,
-                timestamp, author) { CreatedAt = created, }, "revision", true));
+                timestamp, author)
+            { CreatedAt = created, }, "revision", true));
             reviews.Add(new(new NativePullRequest(number, number, "Title", null, url, "open", "feature", "main",
-                null, false, [], [], labels, null, timestamp, author) { CreatedAt = created, }, "revision"));
+                null, false, [], [], labels, null, timestamp, author)
+            { CreatedAt = created, }, "revision"));
         }
 
         static string? Login(int number)

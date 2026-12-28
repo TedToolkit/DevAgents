@@ -56,6 +56,14 @@ internal abstract class SearchTerm<TRow>
 
     private bool IsPresence { get; }
 
+    public string? IncludedProject
+    {
+        get
+        {
+            return Qualifier == "PROJECT" && !_negated ? Value : null;
+        }
+    }
+
     public bool NeedsReference
     {
         get

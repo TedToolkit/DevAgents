@@ -47,13 +47,13 @@ internal sealed class StructuredSearch<TRow, TManaged>(
                 continue;
             }
 
-            if (qualifier.Equals("project", StringComparison.OrdinalIgnoreCase))
+            var term = createTerm(token);
+            if (term.IncludedProject is { } project)
             {
-                projects.Add(value);
+                projects.Add(project);
                 continue;
             }
 
-            var term = createTerm(token);
             needsReference |= term.NeedsReference;
             terms.Add(term);
         }
