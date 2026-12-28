@@ -916,6 +916,7 @@
                         <TextBlock Text="{Binding ChatDiagnostic}" IsVisible="{Binding HasChatDiagnostic}" TextWrapping="Wrap" />
                         <Button IsVisible="{Binding HasProjectPlan}" Classes="primary" HorizontalAlignment="Stretch"
                                 Content="{Binding ProjectApprovalLabel}" Command="{Binding ConfirmProjectCommand}"
+                                services:DisabledTooltip.Reason="{Binding RunStatus}"
                                 IsEnabled="{Binding !IsChatBusy}" />
                         <Border Classes="composer">
                         <StackPanel Spacing="5">

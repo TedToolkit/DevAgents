@@ -37,6 +37,7 @@ internal sealed class ProjectCreationTests
         var source = await File.ReadAllTextAsync(Path.Combine(plan.Checkout, "src", "main.py")).ConfigureAwait(false);
         await Assert.That(source).IsEqualTo(plan.Files["src/main.py"]);
 
+        await GitCheckoutInspector.PublishStarterAsync(plan, origin, null, CancellationToken.None).ConfigureAwait(false);
         Directory.Move(plan.Checkout, Path.Combine(fixture.Root, "previous"));
         await GitCheckoutInspector.PublishStarterAsync(plan, origin, null, CancellationToken.None).ConfigureAwait(false);
         var changed = new Dictionary<string, string>(plan.Files) { ["README.md"] = "Different", };
@@ -86,6 +87,6 @@ internal sealed class ProjectCreationTests
             [ProjectStarter.VERIFICATION_PATH] = ProjectStarter.VERIFICATION_SCRIPT,
             ["README.md"] = "Run python src/main.py\n",
             ["src/main.py"] = "print('hello')\n",
-        }, DateTimeOffset.UtcNow, 12);
+        }, Guid.NewGuid(), DateTimeOffset.UtcNow, 12);
     }
 }

@@ -70,6 +70,35 @@ internal sealed class WorkspaceDesktopTests
     }
 
     [Test]
+    public async Task ConfirmingAProjectOpensItsProjectChatAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var account = fixture.Service.State.Connections.Single().Connection;
+        var chat = new DesktopChatFixture()
+        {
+            ProposedProject = new(account, fixture.Root, "owner", "repo", true, "CLI", new Dictionary<string, string>()),
+            ProjectResult = new(fixture.Root, identity),
+        };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(chat, runtime, new EngineeringToolsService(new StubPassenger()),
+                fixture.Service, appearance, chatModes: new ChatModeRegistry());
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.PlanProject).ConfigureAwait(true);
+            model.Prompt = "Create a CLI";
+            await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.HasProjectPlan).IsTrue();
+            await model.ConfirmProjectCommand.ExecuteAsync(null).ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ChatScope?.Project).IsEqualTo(identity);
+            await Assert.That(model.HasProjectPlan).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task RegisteredProjectExposesRealIssueAndSetupTabsAsync()
     {
         using var fixture = new WorkspaceFixture();

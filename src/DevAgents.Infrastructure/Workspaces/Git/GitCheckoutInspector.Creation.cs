@@ -46,7 +46,17 @@ public sealed partial class GitCheckoutInspector
                 environment["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + authorization;
             }
 
+            var recovering = Directory.Exists(plan.Checkout);
+            if (recovering)
+            {
+                await VerifyExistingCheckoutAsync(plan.Checkout, revision, remote, cancellationToken).ConfigureAwait(false);
+            }
+
             await PushStarterAsync(stage, revision, environment, cancellationToken).ConfigureAwait(false);
+            if (recovering)
+            {
+                return;
+            }
 
             Directory.Move(stage, plan.Checkout);
         }
@@ -63,6 +73,32 @@ public sealed partial class GitCheckoutInspector
                 Directory.Delete(stage, true);
             }
         }
+    }
+
+    private static async Task VerifyExistingCheckoutAsync(string checkout, string revision, string remote,
+        CancellationToken cancellationToken)
+    {
+        var metadata = new DirectoryInfo(Path.Combine(checkout, ".git"));
+        if (!metadata.Exists || metadata.LinkTarget is not null || new DirectoryInfo(checkout).LinkTarget is not null)
+        {
+            throw new InvalidOperationException("The destination is not the original checkout.");
+        }
+
+        var environment = new Dictionary<string, string>()
+        {
+            ["GIT_OPTIONAL_LOCKS"] = "0",
+            ["GIT_CONFIG_NOSYSTEM"] = "1",
+            ["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null",
+        };
+        var actual = await RequireGitAsync(checkout, ["rev-parse", "HEAD",], environment, cancellationToken).ConfigureAwait(false);
+        var origin = await RequireGitAsync(checkout, ["remote", "get-url", "origin",], environment, cancellationToken)
+            .ConfigureAwait(false);
+        if (actual == revision && origin == remote)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The checkout revision or origin changed. Inspect the existing directory.");
     }
 
     private static Dictionary<string, string> StarterEnvironment(ProjectLaunchPlan plan)

@@ -66,6 +66,7 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
             var request = new ProjectCreate()
             {
                 Name = plan.Name,
+                Description = plan.CreationMarker,
                 Path = plan.Name,
                 VisibilityLevel = plan.IsPrivate ? VisibilityLevel.Private : VisibilityLevel.Public,
             };
@@ -432,7 +433,8 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         var ownerId = project.Owner?.Id ?? project.Namespace?.Id ?? 0;
         var hasIssues = !string.Equals(project.IssuesAccessLevel, "disabled", StringComparison.OrdinalIgnoreCase);
         return new(project.Id, ownerId, project.PathWithNamespace, project.DefaultBranch ?? "", hasIssues,
-            project.Description, Uri.TryCreate(project.AvatarUrl, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null);
+            project.Description, Uri.TryCreate(project.AvatarUrl, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null)
+        { IsPrivate = project.VisibilityLevel == VisibilityLevel.Private, };
     }
 
     private static NativeLabel Map(Label label)

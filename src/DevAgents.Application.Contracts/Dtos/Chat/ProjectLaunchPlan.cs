@@ -15,10 +15,19 @@ public sealed record ProjectLaunchPlan(
     bool IsPrivate,
     string Brief,
     IReadOnlyDictionary<string, string> Files,
+    Guid OperationId = default,
     DateTimeOffset? ApprovedAt = null,
     long? RepositoryId = null,
     bool Published = false)
 {
+    public string CreationMarker
+    {
+        get
+        {
+            return "Created by DevAgents · " + OperationId.ToString("N");
+        }
+    }
+
     public string FullName
     {
         get

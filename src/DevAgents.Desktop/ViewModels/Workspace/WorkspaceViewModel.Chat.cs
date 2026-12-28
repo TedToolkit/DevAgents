@@ -190,6 +190,7 @@ internal sealed partial class WorkspaceViewModel
 
     partial void OnDiscussionScopeChanged(AggregateChatScope? value)
     {
+        OnPropertyChanged(nameof(HasProjectPlan));
         if (ShowChat && value is not null)
         {
             MarkChatKeyRead(ChatConversationKey.FromAggregate(value));

@@ -55,13 +55,31 @@ internal sealed record ProjectDestinations(ProviderConnection[] Accounts, string
             throw new InvalidOperationException("Select an available workspace and connected account, then request a revised plan.");
         }
 
+        if (draft.Files is null || draft.Files.Any(item => item is null || string.IsNullOrWhiteSpace(item.Path)
+                || string.IsNullOrWhiteSpace(item.Content))
+            || string.IsNullOrWhiteSpace(draft.Owner) || string.IsNullOrWhiteSpace(draft.Name) || string.IsNullOrWhiteSpace(draft.Brief))
+        {
+            throw new InvalidDataException("Request a complete project name, namespace, brief and starter files.");
+        }
+
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in draft.Files)
         {
-            if (!files.TryAdd(file.Path, file.Content))
+            var normalized = file.Content.ReplaceLineEndings("\n").TrimEnd() + "\n";
+            if (!files.TryAdd(file.Path, normalized))
             {
                 throw new InvalidDataException("The plan contains duplicate starter files.");
             }
+        }
+
+        if (files.Keys.All(path => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidDataException("Request at least one implementation file alongside README.md.");
+        }
+
+        if (draft.Files.Count > 16 || files.Values.Sum(content => (long)content.Length) > 64000)
+        {
+            throw new InvalidDataException("Reduce the starter to 16 files and 64,000 characters.");
         }
 
         AddSetupFiles(files, draft);
@@ -95,7 +113,7 @@ internal sealed record ProjectDestinations(ProviderConnection[] Accounts, string
             || !Path.IsPathFullyQualified(plan.Root) || !ValidSegment(plan.Name)
             || plan.NamespacePath.Split('/').Any(segment => !ValidSegment(segment))
             || (plan.Account.Provider == RepositoryPlatform.GitHub && plan.NamespacePath.Contains('/', StringComparison.Ordinal))
-            || (scope.Provider is not null && scope.GroupPath is not null
+            || (scope.Provider is not null && scope.GroupPath is not null && scope.GroupPath != "local"
                 && !string.Equals(scope.GroupPath, plan.NamespacePath, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException("Review the workspace, connected account, namespace and repository name again.");
@@ -144,16 +162,24 @@ internal sealed record ProjectDestinations(ProviderConnection[] Accounts, string
         var result = new StringBuilder()
             .AppendLine("## Review project creation")
             .AppendLine(plan.Brief)
+            .AppendLine("Repository description: " + plan.CreationMarker)
             .AppendLine()
             .AppendLine(CultureInfo.InvariantCulture, $"- **{visibility}** · {server}/{plan.FullName} · `main`")
             .AppendLine(CultureInfo.InvariantCulture, $"- Account: {plan.Account.LastKnownLogin} ({plan.Account.Provider})")
             .AppendLine(CultureInfo.InvariantCulture, $"- Checkout: `{plan.Checkout}`")
-            .AppendLine("- Create the repository, run the built-in checks with PowerShell 7, push main and register the Project.")
+            .AppendLine("- Create the repository, run build/verify.ps1 with PowerShell 7, push main and register the Project.")
+            .AppendLine("- Checks: Git integrity, whitespace and JSON syntax. Application tests are listed in README.md.")
             .AppendLine("- Send changes in Chat to revise this plan or close the session to discard it.");
         foreach (var (path, content) in plan.Files)
         {
+            var fence = "```";
+            while (content.Contains(fence, StringComparison.Ordinal))
+            {
+                fence += "`";
+            }
+
             result.AppendLine().AppendLine(CultureInfo.InvariantCulture, $"**{path}**")
-                .AppendLine("```").AppendLine(content).AppendLine("```");
+                .AppendLine(fence).AppendLine(content).AppendLine(fence);
         }
 
         return result.ToString();

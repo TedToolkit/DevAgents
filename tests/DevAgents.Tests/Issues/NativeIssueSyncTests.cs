@@ -39,6 +39,38 @@ internal sealed class NativeIssueSyncTests
 
     [Test]
     [NotInParallel("LoopbackHttp")]
+    [Arguments("owner", true, "/user/repos")]
+    [Arguments("group", false, "/orgs/group/repos")]
+    public async Task CreatesEmptyRepositoryWithReviewedVisibilityAsync(string owner, bool isPrivate, string endpoint)
+    {
+        using var socket = new TcpListener(IPAddress.Loopback, 0);
+        socket.Start();
+        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(address.AbsoluteUri);
+        listener.Start();
+        var provider = new GitHubProjectProvider(address);
+        var account = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, address, 1, "owner");
+        var plan = new ProjectLaunchPlan(account, "workspace", owner, "demo", isPrivate, "demo",
+            new Dictionary<string, string>(), Guid.NewGuid());
+        var operation = provider.CreateRepositoryAsync(address, plan, "fixture", CancellationToken.None);
+        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await Assert.That(request.Request.HttpMethod).IsEqualTo("POST");
+        await Assert.That(request.Request.Url!.AbsolutePath).IsEqualTo(endpoint);
+        using var body = await JsonDocument.ParseAsync(request.Request.InputStream).ConfigureAwait(false);
+        await Assert.That(body.RootElement.GetProperty("private").GetBoolean()).IsEqualTo(isPrivate);
+        await Assert.That(body.RootElement.GetProperty("name").GetString()).IsEqualTo("demo");
+        await Assert.That(body.RootElement.GetProperty("description").GetString()).IsEqualTo(plan.CreationMarker);
+        await RespondAsync(request, $$"""
+            {"id":22,"name":"demo","full_name":"{{owner}}/demo","owner":{"id":7,"login":"{{owner}}"},"default_branch":"main"}
+            """).ConfigureAwait(false);
+        await Assert.That((await operation.ConfigureAwait(false)).FullName).IsEqualTo(plan.FullName);
+    }
+
+    [Test]
+    [NotInParallel("LoopbackHttp")]
     [Arguments(false)]
     [Arguments(true)]
     public async Task NativeProviderReadsAllPagesByRepositoryIdAndExcludesPullRequestsAsync(bool openOnly)

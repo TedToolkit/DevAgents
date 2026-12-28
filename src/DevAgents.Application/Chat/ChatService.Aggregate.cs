@@ -224,6 +224,18 @@ internal sealed partial class ChatService
             profileDirectory: result.ProfileDirectory);
         if (destinations is not null && ProjectDestinations.Parse(result.FinalResponse, destinations, scope) is { } plan)
         {
+            var previous = claim.Data.Messages.Select(item => item.LaunchPlan)
+                .LastOrDefault(item => item?.ApprovedAt is not null && item.Account.Id == plan.Account.Id && item.Root == plan.Root
+                    && item.FullName == plan.FullName && item.IsPrivate == plan.IsPrivate);
+            if (previous?.Published is true)
+            {
+                var notice = Message("Harness", "Publication finished. Resume registration before revising files in Project Chat.",
+                    modeId: ChatModeId.PlanProject) with { LaunchPlan = previous, };
+                await AppendAggregateAsync(claim, notice, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            plan = plan with { RepositoryId = previous?.RepositoryId, OperationId = previous?.OperationId ?? message.Id, };
             var preview = ProjectDestinations.Preview(plan);
             await workspace.CheckAggregateChatTextAsync(preview, cancellationToken).ConfigureAwait(false);
             message = message with { Text = replyText + "\n\n" + preview, LaunchPlan = plan, Questions = null, };

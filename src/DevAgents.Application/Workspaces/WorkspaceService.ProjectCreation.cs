@@ -34,9 +34,14 @@ public sealed partial class WorkspaceService
     internal async Task<RepositoryIdentity> ProvisionAsync(ProjectLaunchPlan plan, Func<ProjectLaunchPlan, Task> checkpoint,
         CancellationToken cancellationToken)
     {
-        if (plan.ApprovedAt is null)
+        if (plan.ApprovedAt is null || plan.OperationId == Guid.Empty)
         {
             throw new InvalidOperationException("Review and approve the project in Chat first.");
+        }
+
+        if (Directory.Exists(Path.Combine(plan.Root, ".git")) || File.Exists(Path.Combine(plan.Root, ".git")))
+        {
+            throw new InvalidOperationException("Select a workspace folder outside a Git checkout.");
         }
 
         Directory.CreateDirectory(plan.Root);
@@ -87,7 +92,7 @@ public sealed partial class WorkspaceService
     private async Task<RepositoryIdentity> CreateAndPublishAsync(ProjectLaunchPlan plan, string token,
         Func<ProjectLaunchPlan, Task> checkpoint, CancellationToken cancellationToken)
     {
-        if (!plan.Published && (File.Exists(plan.Checkout) || Directory.Exists(plan.Checkout)))
+        if (File.Exists(plan.Checkout) || (plan.RepositoryId is null && Directory.Exists(plan.Checkout)))
         {
             throw new InvalidOperationException("The destination already exists. Move it aside or revise the project name.");
         }
@@ -96,7 +101,12 @@ public sealed partial class WorkspaceService
         var provider = Provider(account.Provider);
         var repository = plan.RepositoryId is { } id
             ? await provider.GetRepositoryAsync(account.ApiBaseUri, id, token, cancellationToken).ConfigureAwait(false)
-            : await provider.CreateRepositoryAsync(account.ApiBaseUri, plan, token, cancellationToken).ConfigureAwait(false);
+            : await CreateOrRecoverAsync(provider, plan, token, cancellationToken).ConfigureAwait(false);
+        if (repository.IsPrivate is { } visibility && visibility != plan.IsPrivate)
+        {
+            throw new InvalidOperationException("Repository visibility changed. Check it before publishing any files.");
+        }
+
         if (repository.Id <= 0 || (plan.RepositoryId.HasValue && repository.Id != plan.RepositoryId)
             || !string.Equals(repository.FullName, plan.FullName, StringComparison.OrdinalIgnoreCase))
         {
@@ -118,5 +128,26 @@ public sealed partial class WorkspaceService
         }
 
         return identity;
+    }
+
+    private static async Task<NativeRepository> CreateOrRecoverAsync(IProjectProvider provider, ProjectLaunchPlan plan, string token,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await provider.CreateRepositoryAsync(plan.Account.ApiBaseUri, plan, token, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (ProviderReadException failure) when (!failure.AuthorityInvalid && !cancellationToken.IsCancellationRequested)
+        {
+            var existing = await provider.FindRepositoryAsync(plan.Account.ApiBaseUri, plan.FullName, token, cancellationToken)
+                .ConfigureAwait(false);
+            if (existing.Description == plan.CreationMarker)
+            {
+                return existing;
+            }
+
+            throw new InvalidOperationException("This name is already taken. Request a different repository name.", failure);
+        }
     }
 }

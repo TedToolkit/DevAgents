@@ -39,10 +39,11 @@ internal sealed partial class WorkspaceViewModel
             var plan = LatestChatMessage?.LaunchPlan;
             if (plan?.ApprovedAt is not null)
             {
-                return "Resume setup · " + plan.FullName;
+                return Localization.Chat.ResumeProjectSetup + " · " + plan.FullName;
             }
 
-            return (plan?.IsPrivate is true ? "Create private repository · " : "Create public repository · ") + plan?.FullName;
+            var label = plan?.IsPrivate is true ? Localization.Chat.CreatePrivateProject : Localization.Chat.CreatePublicProject;
+            return label + " · " + plan?.FullName;
         }
     }
 
@@ -52,7 +53,7 @@ internal sealed partial class WorkspaceViewModel
         if (DiscussionScope is not { } scope || LatestChatMessage is not { LaunchPlan: not null, } review
             || IsChatBusy || !string.IsNullOrWhiteSpace(Prompt))
         {
-            ChatDiagnostic = "Send your revisions or clear the draft before approving.";
+            ChatDiagnostic = Localization.Chat.ReviseProjectFirst;
             return;
         }
 
@@ -75,6 +76,7 @@ internal sealed partial class WorkspaceViewModel
 
         Browser.SelectedProjectTab = 0;
         Browser.SelectProjectCommand.Execute(project);
+        SelectChatScope(new ChatContext(project.Registration.ProjectStateId, created.Project), false);
         await RefreshChatAsync(cancellationToken).ConfigureAwait(true);
     }
 

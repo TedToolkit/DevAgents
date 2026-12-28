@@ -144,7 +144,12 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        var request = new NewRepository(plan.Name) { Private = plan.IsPrivate, AutoInit = false, };
+        var request = new NewRepository(plan.Name)
+        {
+            Private = plan.IsPrivate,
+            AutoInit = false,
+            Description = plan.CreationMarker,
+        };
         return ReadAsync(apiBaseUri, token, "create a repository", async client =>
         {
             var created = string.Equals(plan.NamespacePath, plan.Account.LastKnownLogin, StringComparison.OrdinalIgnoreCase)
@@ -342,7 +347,8 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
     private static NativeRepository Map(Repository repository)
     {
         return new(repository.Id, repository.Owner.Id, repository.FullName, repository.DefaultBranch, repository.HasIssues,
-            repository.Description, Uri.TryCreate(repository.Owner.AvatarUrl, UriKind.Absolute, out var avatar) ? avatar : null);
+            repository.Description, Uri.TryCreate(repository.Owner.AvatarUrl, UriKind.Absolute, out var avatar) ? avatar : null)
+        { IsPrivate = repository.Private, };
     }
 
     private static NativeAccount Map(User user)

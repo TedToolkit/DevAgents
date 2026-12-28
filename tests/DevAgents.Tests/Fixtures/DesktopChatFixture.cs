@@ -18,6 +18,22 @@ internal sealed class DesktopChatFixture : IChatService
 
     public ChatDecision? Decision { get; set; }
 
+    public ProjectLaunchResult? ProjectResult { get; set; }
+
+    public ProjectLaunchPlan? ProposedProject { get; set; }
+
+    public Task<ProjectLaunchResult> ConfirmProjectAsync(AggregateChatScope scope, Guid messageId,
+        CancellationToken cancellationToken)
+    {
+        if (AggregateMessages[^1].Id != messageId || ProjectResult is null)
+        {
+            throw new InvalidOperationException("Unexpected project confirmation.");
+        }
+
+        AggregateMessages = [];
+        return Task.FromResult(ProjectResult);
+    }
+
     public InvalidDataException? ReadFailure { get; set; }
 
     public IReadOnlyList<ChatMessage> Messages { get; set; } = [];
@@ -69,6 +85,13 @@ internal sealed class DesktopChatFixture : IChatService
         SentText = text;
         var display = string.IsNullOrWhiteSpace(text) ? mode.ToString() : text;
         AggregateMessages = [.. AggregateMessages, new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", display, ModeId: mode),];
+        if (mode == ChatModeId.PlanProject && ProposedProject is not null)
+        {
+            var plan = new ChatMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, "Agent", "Review", ModeId: mode,
+                LaunchPlan: ProposedProject);
+            AggregateMessages = [.. AggregateMessages, plan,];
+        }
+
         return ReadAggregateAsync(scope, cancellationToken);
     }
 

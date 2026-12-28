@@ -35,7 +35,9 @@ internal sealed partial class ChatService
         var context = new ChatContext(registration.ProjectStateId, identity);
         var summary = $"Created {plan.FullName} at {plan.Checkout} on main.\n\n{plan.Brief}\n\n"
             + $"Published {plan.Files.Count} files. build/verify.ps1 and remote revision checks passed. "
-            + "See README.md for the application-specific checks.";
+            + "Git integrity, whitespace and JSON checks passed. See README.md for application tests.\n\n"
+            + $"Account: {plan.Account.Provider} · {plan.Account.LastKnownLogin} · {(plan.IsPrivate ? "Private" : "Public")}\n"
+            + "Starter files: " + string.Join(", ", plan.Files.Keys);
         var project = await ClaimProjectAsync(identity, cancellationToken).ConfigureAwait(false);
         await using (project.ConfigureAwait(false))
         {
@@ -47,8 +49,12 @@ internal sealed partial class ChatService
         }
 
         InvalidateActiveSessionCache(identity);
-        await AppendAggregateAsync(claim, Message("Harness", summary, modeId: ChatModeId.PlanProject), CancellationToken.None)
-            .ConfigureAwait(false);
+        var completed = Message("Harness", summary, modeId: ChatModeId.PlanProject);
+        await claim.WriteAsync(claim.Data with
+        {
+            Messages = [.. claim.Data.Messages.Select(item => item.LaunchPlan?.OperationId == plan.OperationId
+                ? item with { LaunchPlan = null, } : item), completed,],
+        }, CancellationToken.None).ConfigureAwait(false);
         return new(plan.Root, identity);
 
         Task SaveProgressAsync(ProjectLaunchPlan progress)

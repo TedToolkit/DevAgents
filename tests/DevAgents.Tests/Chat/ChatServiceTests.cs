@@ -211,7 +211,8 @@ internal sealed class ChatServiceTests
             FinalResponse = """
                 {"reply":"Review the starter.","questions":[],"suggestedModeSwitch":null,
                 "project":{"account":0,"workspace":0,"owner":"owner","name":"linkcheck","isPrivate":true,
-                "brief":"CLI link checker","files":[{"path":"README.md","content":"Run the checker."}]}}
+                "brief":"CLI link checker","files":[{"path":"README.md","content":"Run the checker."},
+                {"path":"main.py","content":"print('hello')"}]}}
                 """,
         };
         var result = await fixture.Chat.SendAggregateModeAsync(scope, ChatModeId.PlanProject, "Link checker", CancellationToken.None)
@@ -229,12 +230,20 @@ internal sealed class ChatServiceTests
         await Assert.That(workspace.CreatedRepositories).IsEqualTo(1);
         workspace.InterruptUpload = false;
         var reopened = fixture.CreateChat();
-        var created = await reopened.ConfirmProjectAsync(scope, review.Id, CancellationToken.None).ConfigureAwait(false);
+        var revised = await reopened.SendAggregateModeAsync(scope, ChatModeId.PlanProject, "Revise intro", CancellationToken.None)
+            .ConfigureAwait(false);
+        var revision = revised.Messages[^1];
+        await Assert.That(revision.LaunchPlan?.RepositoryId).IsEqualTo(workspace.Repository.Id);
+        await Assert.That(() => reopened.ConfirmProjectAsync(scope, review.Id, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        var created = await reopened.ConfirmProjectAsync(scope, revision.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(workspace.CreatedRepositories).IsEqualTo(1);
         await Assert.That(workspace.ProjectUploads).IsEqualTo(2);
         var context = new ChatContext(workspace.Service.State.Manifest!.Projects.Single().ProjectStateId, created.Project);
         var project = await reopened.ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(project.Messages.Single().Text).Contains("CLI link checker");
+        await Assert.That(project.Messages.Single().Text).Contains("main.py");
+        await Assert.That(project.Messages.Single().Text).Contains("Private");
         await Assert.That(() => reopened.ConfirmProjectAsync(scope, review.Id, CancellationToken.None))
             .Throws<InvalidOperationException>();
     }
