@@ -41,14 +41,7 @@ internal sealed class NativeIssueSyncTests
     [NotInParallel("LoopbackHttp")]
     public async Task ProjectOwnersUseSignedInGitHubOrganizationsAsync()
     {
-        using var socket = new TcpListener(IPAddress.Loopback, 0);
-        socket.Start();
-        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
-        socket.Stop();
-        var address = new Uri($"http://127.0.0.1:{port}/");
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(address.AbsoluteUri);
-        listener.Start();
+        using var listener = StartListener(out var address);
         var provider = new GitHubProjectProvider(address);
         var operation = provider.ListProjectGroupsAsync(address, "fixture", CancellationToken.None);
         var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
@@ -65,14 +58,7 @@ internal sealed class NativeIssueSyncTests
     [Arguments("group", false, "/orgs/group/repos")]
     public async Task CreatesEmptyRepositoryWithReviewedVisibilityAsync(string owner, bool isPrivate, string endpoint)
     {
-        using var socket = new TcpListener(IPAddress.Loopback, 0);
-        socket.Start();
-        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
-        socket.Stop();
-        var address = new Uri($"http://127.0.0.1:{port}/");
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(address.AbsoluteUri);
-        listener.Start();
+        using var listener = StartListener(out var address);
         var provider = new GitHubProjectProvider(address);
         var account = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, address, 1, "owner");
         var plan = new ProjectLaunchPlan(account, "workspace", owner, "demo", isPrivate, "demo",
@@ -97,14 +83,7 @@ internal sealed class NativeIssueSyncTests
     [Arguments(true)]
     public async Task NativeProviderReadsAllPagesByRepositoryIdAndExcludesPullRequestsAsync(bool openOnly)
     {
-        using var socket = new TcpListener(IPAddress.Loopback, 0);
-        socket.Start();
-        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
-        socket.Stop();
-        var address = new Uri($"http://127.0.0.1:{port}/");
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(address.AbsoluteUri);
-        listener.Start();
+        using var listener = StartListener(out var address);
 
         var provider = new GitHubProjectProvider(address);
         var operation = openOnly ? ReadOpenAsync() : provider.ListIssuesAsync(address, 42, "fixture", CancellationToken.None);
@@ -180,14 +159,7 @@ internal sealed class NativeIssueSyncTests
     [NotInParallel("LoopbackHttp")]
     public async Task ReadsNativeGitHubDiscussionByIssueNumberAsync()
     {
-        using var socket = new TcpListener(IPAddress.Loopback, 0);
-        socket.Start();
-        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
-        socket.Stop();
-        var address = new Uri($"http://127.0.0.1:{port}/");
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(address.AbsoluteUri);
-        listener.Start();
+        using var listener = StartListener(out var address);
         var provider = new GitHubProjectProvider(address);
         var operation = provider.ListIssueCommentsAsync(address, 42, 5, "fixture", CancellationToken.None);
         var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
@@ -209,14 +181,7 @@ internal sealed class NativeIssueSyncTests
     [Arguments(404)]
     public async Task InaccessibleMetadataResponseExplainsFineGrainedTokenScopeWithoutEchoingSecretAsync(int status)
     {
-        using var socket = new TcpListener(IPAddress.Loopback, 0);
-        socket.Start();
-        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
-        socket.Stop();
-        var address = new Uri($"http://127.0.0.1:{port}/");
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(address.AbsoluteUri);
-        listener.Start();
+        using var listener = StartListener(out var address);
         var provider = new GitHubProjectProvider(address);
         var operation = provider.FindRepositoryAsync(address, "owner/repo", "fixture-secret", CancellationToken.None);
         var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
@@ -238,6 +203,34 @@ internal sealed class NativeIssueSyncTests
         }
     }
 
+    private static HttpListener StartListener(out Uri address)
+    {
+        // HttpListener cannot reserve port zero. Another process can claim the port after the probe stops.
+        for (var attempt = 1; ; attempt++)
+        {
+            using var probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            address = new($"http://127.0.0.1:{port}/");
+            var listener = new HttpListener();
+            listener.Prefixes.Add(address.AbsoluteUri);
+            try
+            {
+                listener.Start();
+                return listener;
+            }
+            catch (HttpListenerException)
+            {
+                listener.Close();
+                if (attempt >= 3)
+                {
+                    throw;
+                }
+            }
+        }
+    }
+
     private static async Task RespondAsync(HttpListenerContext context, string json)
     {
         using var response = context.Response;
@@ -252,14 +245,7 @@ internal sealed class NativeIssueSyncTests
     [NotInParallel("LoopbackHttp")]
     public async Task NativePublicationRequiresExactReceiptAndPostsApprovedPayloadAsync()
     {
-        using var socket = new TcpListener(IPAddress.Loopback, 0);
-        socket.Start();
-        var port = ((IPEndPoint)socket.LocalEndpoint).Port;
-        socket.Stop();
-        var address = new Uri($"http://127.0.0.1:{port}/");
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(address.AbsoluteUri);
-        listener.Start();
+        using var listener = StartListener(out var address);
 
         const string title = "Approved change";
         const string body = "Exact Markdown";
