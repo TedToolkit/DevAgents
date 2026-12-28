@@ -304,9 +304,9 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 ObjectId: task.Id,
                 Stage: "PrepareRevision",
                 Role: nameof(AgentRole.Prepare))).ConfigureAwait(false);
-        RequireStructuredResponse(result);
-        await workspace.CheckChatTextAsync(scope, result.FinalResponse!, cancellationToken).ConfigureAwait(false);
-        var definition = JsonSerializer.Deserialize(result.FinalResponse!, PlannerJsonContext.Default.TaskDefinition)
+        var response = RequireStructuredResponse(result);
+        await workspace.CheckChatTextAsync(scope, response, cancellationToken).ConfigureAwait(false);
+        var definition = JsonSerializer.Deserialize(response, PlannerJsonContext.Default.TaskDefinition)
             ?? throw new InvalidDataException("The Planner returned no Task revision.");
         if (definition.PlanningRevision != branch.Revision)
         {
@@ -901,8 +901,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
     private static PlannerProposal Parse(AgentRunResult result)
     {
-        RequireStructuredResponse(result);
-        var proposal = JsonSerializer.Deserialize(result.FinalResponse!, PlannerJsonContext.Default.PlannerProposal)
+        var response = RequireStructuredResponse(result);
+        var proposal = JsonSerializer.Deserialize(response, PlannerJsonContext.Default.PlannerProposal)
             ?? throw new InvalidDataException("The Planner returned no preparation proposal.");
         if (proposal.Tasks?.Any(item => item is null || string.IsNullOrWhiteSpace(item.TargetBranch)) != false
             || proposal.ReuseTasks?.Any(item => item is null) != false)
@@ -1029,26 +1029,19 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             : "ActiveBacklogOrDraft";
     }
 
-    private static void RequireStructuredResponse(
-        AgentRunResult result, string stageLabel = "Preparation")
+    private static string RequireStructuredResponse(AgentRunResult result, string stageLabel = "Preparation")
     {
-        if (result.Status != AgentRunStatus.Completed)
+        if (result.GetCompleteResponse() is { } response)
         {
-            throw new InvalidDataException(!string.IsNullOrWhiteSpace(result.Diagnostic)
-                ? result.Diagnostic
-                : $"{stageLabel} failed ({result.Status}).");
+            return response;
         }
 
-        if (result.IsPartial)
+        if (result.Status != AgentRunStatus.Completed || result.IsPartial)
         {
-            throw new InvalidDataException(!string.IsNullOrWhiteSpace(result.Diagnostic)
-                ? result.Diagnostic
-                : $"{stageLabel} returned an incomplete response.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(result.FinalResponse))
-        {
-            return;
+            var message = result.Status != AgentRunStatus.Completed
+                ? $"{stageLabel} failed ({result.Status})."
+                : $"{stageLabel} returned an incomplete response.";
+            throw new InvalidDataException(string.IsNullOrWhiteSpace(result.Diagnostic) ? message : result.Diagnostic);
         }
 
         throw new InvalidDataException(
