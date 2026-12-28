@@ -807,11 +807,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             && string.Equals(TaskBranchNamer.ToWorktreeFolderName(delivery.BranchName),
                 TaskBranchNamer.ToWorktreeFolderName(branchName), StringComparison.OrdinalIgnoreCase);
 
-        // A failed retry has no checkpoint and cannot release an earlier interruption.
+        // A superseded revision can retain Running after a failed pause. Only a passed checkpoint releases protection.
         return revisions.Any(revision => (sameTree || revision == revisions[^1])
             && revision.Slices.SelectMany(slice => slice.Stages).Any(stage =>
                 stage.Attempts.LastOrDefault(attempt => attempt.State is TaskWorkflowAttemptState.Interrupted
-                    or TaskWorkflowAttemptState.Passed)?.State == TaskWorkflowAttemptState.Interrupted));
+                    or TaskWorkflowAttemptState.Running or TaskWorkflowAttemptState.Passed)
+                    is { State: not TaskWorkflowAttemptState.Passed, }));
     }
 
     private string? ResolveCheckoutForSettle(in Guid projectStateId, RepositoryIdentity project, string? checkout)
