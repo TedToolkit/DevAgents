@@ -5,12 +5,10 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using DevAgents.Application.Contracts.Dtos;
-
 namespace DevAgents.Application.Tasks;
 
 public sealed record TaskPullRequestReadyRequest(
-    RepositoryIdentity Project,
+    TaskPullRequestIdentity Identity,
     int PullRequestNumber,
     string Title,
     string Body,
