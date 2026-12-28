@@ -8,9 +8,34 @@
 namespace DevAgents.Desktop.Models;
 
 internal sealed record StatusSummarySnapshot<TChoice>(
-    TChoice[] All,
-    TChoice[] Active,
-    TChoice[] Archived,
-    TChoice[] Highlights,
+    IReadOnlyList<TChoice> All,
+    IReadOnlyList<TChoice> Active,
+    IReadOnlyList<TChoice> Archived,
+    IReadOnlyList<TChoice> Highlights,
     int ActiveTotal,
-    int ArchivedTotal);
+    int ArchivedTotal)
+{
+    public bool HasHighlights
+    {
+        get
+        {
+            return Highlights.Count > 0;
+        }
+    }
+
+    public bool HasActive
+    {
+        get
+        {
+            return ActiveTotal > 0;
+        }
+    }
+
+    public bool HasArchived
+    {
+        get
+        {
+            return ArchivedTotal > 0;
+        }
+    }
+}

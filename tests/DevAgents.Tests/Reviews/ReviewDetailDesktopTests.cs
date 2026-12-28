@@ -174,8 +174,11 @@ internal sealed class ReviewDetailDesktopTests
                 var statusButton = detailView.FindControl<Button>("ReviewDetailStatusButton");
                 await Assert.That(statusButton).IsNotNull();
                 await Assert.That(detailView.GetVisualDescendants().OfType<ReviewActionButton>().Any()).IsTrue();
-                await Assert.That(browser.ReviewSummaryTotal).IsEqualTo(1);
-                await Assert.That(browser.HasReviewStatusHighlights).IsTrue();
+                await Assert.That(browser.ReviewSummary.ActiveTotal).IsEqualTo(1);
+                await Assert.That(browser.ReviewSummary.HasHighlights).IsTrue();
+                await Assert.That(browser.ReviewSummary.HasArchived).IsFalse();
+                await Assert.That(browser.ReviewSummary.Active.Sum(choice => choice.Count)).IsEqualTo(1);
+                await Assert.That(browser.ReviewSummary.Highlights.Single().Count).IsEqualTo(1);
                 await Assert.That(browser.ReviewDetail.DiffFiles.Count).IsEqualTo(1);
                 await Assert.That(browser.ReviewDetail.SelectedDiffFile).IsEqualTo(browser.ReviewDetail.DiffFiles[0]);
                 await Assert.That(browser.ReviewDetail.DiffFiles[0].FindingCount).IsEqualTo(1);

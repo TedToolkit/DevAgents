@@ -168,10 +168,10 @@ internal sealed class DesktopAgentActivityTests
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(taskStatusContent.GetVisualDescendants().OfType<Button>()
                         .Any(button => button.Classes.Contains("breadcrumb"))).IsFalse();
-                    await Assert.That(model.Browser.HasActiveTasks).IsFalse();
-                    await Assert.That(model.Browser.HasArchivedTasks).IsFalse();
-                    await Assert.That(model.Browser.ActiveTaskStatusSummary.All(item => !item.HasCount)).IsTrue();
-                    await Assert.That(model.Browser.ArchivedTaskStatusSummary.All(item => !item.HasCount)).IsTrue();
+                    await Assert.That(model.Browser.TaskSummary.HasActive).IsFalse();
+                    await Assert.That(model.Browser.TaskSummary.HasArchived).IsFalse();
+                    await Assert.That(model.Browser.TaskSummary.Active.All(item => !item.HasCount)).IsTrue();
+                    await Assert.That(model.Browser.TaskSummary.Archived.All(item => !item.HasCount)).IsTrue();
                     var cards = taskStatusContent.GetVisualDescendants().OfType<DevAgents.Desktop.Controls.StatusPopupCard>()
                         .ToArray();
                     await Assert.That(cards.Length).IsEqualTo(2);

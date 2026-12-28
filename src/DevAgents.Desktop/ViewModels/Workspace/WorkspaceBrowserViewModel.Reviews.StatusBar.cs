@@ -35,18 +35,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private readonly HashSet<Guid> _hydratedReviewSummaryProjects = [];
 
-    private ReviewStatusChoice[] _reviewStatusSummary = [];
-
-    private ReviewStatusChoice[] _activeReviewStatusSummary = [];
-
-    private ReviewStatusChoice[] _archivedReviewStatusSummary = [];
-
-    private ReviewStatusChoice[] _reviewStatusHighlights = [];
-
-    private int _reviewSummaryTotal;
-
-    private int _reviewArchivedTotal;
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReviewStatusFilter), nameof(ReviewStatusFilterLabel), nameof(HasReviewSearch))]
     public partial ReviewExecutionStatus? ReviewStatusFilter { get; set; }
@@ -108,77 +96,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    public IReadOnlyList<ReviewStatusChoice> ReviewStatusSummary
-    {
-        get
-        {
-            return _reviewStatusSummary;
-        }
-    }
-
-    public IReadOnlyList<ReviewStatusChoice> ActiveReviewStatusSummary
-    {
-        get
-        {
-            return _activeReviewStatusSummary;
-        }
-    }
-
-    public IReadOnlyList<ReviewStatusChoice> ArchivedReviewStatusSummary
-    {
-        get
-        {
-            return _archivedReviewStatusSummary;
-        }
-    }
-
-    public IReadOnlyList<ReviewStatusChoice> ReviewStatusHighlights
-    {
-        get
-        {
-            return _reviewStatusHighlights;
-        }
-    }
-
-    public bool HasReviewStatusHighlights
-    {
-        get
-        {
-            return _reviewStatusHighlights.Length > 0;
-        }
-    }
-
-    public int ReviewSummaryTotal
-    {
-        get
-        {
-            return _reviewSummaryTotal;
-        }
-    }
-
-    public int ReviewArchivedTotal
-    {
-        get
-        {
-            return _reviewArchivedTotal;
-        }
-    }
-
-    public bool HasActiveReviews
-    {
-        get
-        {
-            return _reviewSummaryTotal > 0;
-        }
-    }
-
-    public bool HasArchivedReviews
-    {
-        get
-        {
-            return _reviewArchivedTotal > 0;
-        }
-    }
+    [ObservableProperty]
+    public partial StatusSummarySnapshot<ReviewStatusChoice> ReviewSummary { get; private set; } =
+        new([], [], [], [], 0, 0);
 
     [RelayCommand]
     internal void OpenReviewsView()
@@ -369,77 +289,32 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var statuses = new List<ReviewExecutionStatus>();
-        if (IsAggregateScope)
+        var projects = (IsAggregateScope, SelectedProject) switch
         {
-            foreach (var project in _workspace.State.Projects)
-            {
-                var projectStateId = project.Registration.ProjectStateId;
-                if (_reviewWorkflow is not null && _hydratedReviewSummaryProjects.Add(projectStateId))
-                {
-                    _ = LoadProjectReviewSummariesAsync(project.Registration.Identity);
-                }
-
-                foreach (var item in project.Reviews?.Reviews ?? [])
-                {
-                    statuses.Add(ResolveObservedReviewStatus(projectStateId, item.PullRequest.Number));
-                }
-            }
-        }
-        else if (SelectedProject is { } selected)
+            (true, _) => _workspace.State.Projects,
+            (false, { } selected) => [selected,],
+            _ => [],
+        };
+        foreach (var project in projects)
         {
-            var projectStateId = selected.Registration.ProjectStateId;
+            var projectStateId = project.Registration.ProjectStateId;
             if (_reviewWorkflow is not null && _hydratedReviewSummaryProjects.Add(projectStateId))
             {
-                _ = LoadProjectReviewSummariesAsync(selected.Registration.Identity);
+                _ = LoadProjectReviewSummariesAsync(project.Registration.Identity);
             }
 
-            foreach (var item in selected.Reviews?.Reviews ?? [])
+            foreach (var item in project.Reviews?.Reviews ?? [])
             {
                 statuses.Add(ResolveObservedReviewStatus(projectStateId, item.PullRequest.Number));
             }
         }
 
-        var snapshot = StatusSummaryBuilder.Build(
+        ReviewSummary = StatusSummaryBuilder.Build(
             statuses,
             _reviewStatusDisplayOrder,
             ReviewStatusPresentation.IsArchived,
             ReviewStatusPresentation.IsActiveHighlight,
             static (status, count) => new ReviewStatusChoice(status, count));
-
-        var hadHighlights = _reviewStatusHighlights.Length > 0;
-        var previousActiveTotal = _reviewSummaryTotal;
-        var previousArchivedTotal = _reviewArchivedTotal;
-
-        _reviewStatusSummary = snapshot.All;
-        _activeReviewStatusSummary = snapshot.Active;
-        _archivedReviewStatusSummary = snapshot.Archived;
-        _reviewStatusHighlights = snapshot.Highlights;
-        _reviewSummaryTotal = snapshot.ActiveTotal;
-        _reviewArchivedTotal = snapshot.ArchivedTotal;
-
-        OnPropertyChanged(nameof(ReviewStatusSummary));
-        OnPropertyChanged(nameof(ActiveReviewStatusSummary));
-        OnPropertyChanged(nameof(ArchivedReviewStatusSummary));
-        OnPropertyChanged(nameof(ReviewStatusHighlights));
-
-        if (hadHighlights != (_reviewStatusHighlights.Length > 0))
-        {
-            OnPropertyChanged(nameof(HasReviewStatusHighlights));
-        }
-
-        if (previousActiveTotal != snapshot.ActiveTotal)
-        {
-            OnPropertyChanged(nameof(ReviewSummaryTotal));
-            OnPropertyChanged(nameof(HasActiveReviews));
-        }
-
-        if (previousArchivedTotal == snapshot.ArchivedTotal)
-        {
-            return;
-        }
-
-        OnPropertyChanged(nameof(ReviewArchivedTotal));
-        OnPropertyChanged(nameof(HasArchivedReviews));
     }
 
     private ReviewExecutionStatus ResolveObservedReviewStatus(in Guid projectStateId, int pullRequestNumber)

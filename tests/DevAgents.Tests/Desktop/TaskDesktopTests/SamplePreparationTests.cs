@@ -91,7 +91,7 @@ internal sealed class SamplePreparationTests
                 window.UpdateLayout();
                 var list = browser.FindControl<ItemsControl>("TaskList")!;
                 await Assert.That(list.ItemCount).IsEqualTo(model.ProjectTasks.Count);
-                await Assert.That(model.TaskStatusSummary.Single(item => item.Status == TaskDisplayStatus.Backlog).Count)
+                await Assert.That(model.TaskSummary.All.Single(item => item.Status == TaskDisplayStatus.Backlog).Count)
                     .IsEqualTo(model.ProjectTasks.Count);
                 var rowTitle = list.GetVisualDescendants().OfType<MarkdownTitle>().First(item => item.Name == "TaskListTitle");
                 await Assert.That(rowTitle.FontWeight).IsEqualTo(FontWeight.Bold);
@@ -161,7 +161,7 @@ internal sealed class SamplePreparationTests
                 await Assert.That(TabHeaderText((TabItem)tab.Items[3]!)).IsEqualTo(Localization.Tasks.RelatedWork);
                 await Assert.That(TabHeaderText((TabItem)tab.Items[4]!)).IsEqualTo(Localization.Tasks.Workflow);
                 await Assert.That(TabHeaderText((TabItem)tab.Items[5]!)).IsEqualTo(Localization.Tasks.Delivery);
-                await Assert.That(model.TaskSummaryTotal).IsEqualTo(model.ProjectTasks.Count);
+                await Assert.That(model.TaskSummary.ActiveTotal).IsEqualTo(model.ProjectTasks.Count);
                 await Assert.That(model.SelectedTask?.Blocker).IsNull();
                 await Assert.That(model.ProjectTasks.All(item => item.Task.Current.Kind == "Development")).IsTrue();
 

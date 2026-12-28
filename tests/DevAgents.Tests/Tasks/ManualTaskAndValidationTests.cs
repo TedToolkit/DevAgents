@@ -572,8 +572,12 @@ internal sealed class ManualTaskAndValidationTests
                 await Assert.That(model.Browser.HideCancelledTasks).IsTrue();
                 await Assert.That(model.Browser.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.Active);
                 await Assert.That(model.Browser.ShowArchiveFilterChip).IsTrue();
-                await Assert.That(model.Browser.TaskSummaryTotal).IsEqualTo(1);
-                await Assert.That(model.Browser.TaskArchivedTotal).IsEqualTo(1);
+                await Assert.That(model.Browser.TaskSummary.ActiveTotal).IsEqualTo(1);
+                await Assert.That(model.Browser.TaskSummary.ArchivedTotal).IsEqualTo(1);
+                await Assert.That(model.Browser.TaskSummary.HasActive).IsTrue();
+                await Assert.That(model.Browser.TaskSummary.HasArchived).IsTrue();
+                await Assert.That(model.Browser.TaskSummary.All.Sum(choice => choice.Count)).IsEqualTo(2);
+                await Assert.That(model.Browser.TaskSummary.Archived.Sum(choice => choice.Count)).IsEqualTo(1);
                 await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(1);
 
                 model.Browser.ShowArchivedTaskStatusesCommand.Execute(null);

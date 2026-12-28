@@ -672,7 +672,7 @@
                                                             Foreground="{DynamicResource IconCategoryAiBrush}" />
                                         <Button.Flyout>
                                             <controls:WorkspaceFlyout Placement="BottomEdgeAlignedRight" IsCompact="True">
-                                                <views:TaskStatusDiagramView StatusCounts="{Binding TaskStatusSummary}" />
+                                                <views:TaskStatusDiagramView StatusCounts="{Binding TaskSummary.All}" />
                                             </controls:WorkspaceFlyout>
                                         </Button.Flyout>
                                     </Button>

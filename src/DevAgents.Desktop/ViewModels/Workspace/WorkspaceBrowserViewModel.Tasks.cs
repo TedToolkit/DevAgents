@@ -437,91 +437,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    private IReadOnlyList<TaskStatusChoice> _taskStatusSummary = [];
-
-    private IReadOnlyList<TaskStatusChoice> _activeTaskStatusSummary = [];
-
-    private IReadOnlyList<TaskStatusChoice> _archivedTaskStatusSummary = [];
-
-    private TaskStatusChoice[] _taskStatusHighlights = [];
-
-    private int _taskSummaryTotal;
-
-    private int _taskArchivedTotal;
-
     private bool _resettingTaskFilters;
 
-    public IReadOnlyList<TaskStatusChoice> TaskStatusSummary
-    {
-        get
-        {
-            return _taskStatusSummary;
-        }
-    }
-
-    public IReadOnlyList<TaskStatusChoice> ActiveTaskStatusSummary
-    {
-        get
-        {
-            return _activeTaskStatusSummary;
-        }
-    }
-
-    public IReadOnlyList<TaskStatusChoice> ArchivedTaskStatusSummary
-    {
-        get
-        {
-            return _archivedTaskStatusSummary;
-        }
-    }
-
-    public IReadOnlyList<TaskStatusChoice> TaskStatusHighlights
-    {
-        get
-        {
-            return _taskStatusHighlights;
-        }
-    }
-
-    public bool HasTaskStatusHighlights
-    {
-        get
-        {
-            return _taskStatusHighlights.Length > 0;
-        }
-    }
-
-    public int TaskSummaryTotal
-    {
-        get
-        {
-            return _taskSummaryTotal;
-        }
-    }
-
-    public int TaskArchivedTotal
-    {
-        get
-        {
-            return _taskArchivedTotal;
-        }
-    }
-
-    public bool HasActiveTasks
-    {
-        get
-        {
-            return _taskSummaryTotal > 0;
-        }
-    }
-
-    public bool HasArchivedTasks
-    {
-        get
-        {
-            return _taskArchivedTotal > 0;
-        }
-    }
+    [ObservableProperty]
+    public partial StatusSummarySnapshot<TaskStatusChoice> TaskSummary { get; private set; } =
+        new([], [], [], [], 0, 0);
 
     private static readonly TaskDisplayStatus[] _statusDisplayOrder =
     [
@@ -565,45 +485,13 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        var snapshot = StatusSummaryBuilder.Build(
+        TaskSummary = StatusSummaryBuilder.Build(
             statuses,
             _statusDisplayOrder,
             TaskStatusPresentation.IsArchived,
             static status => status is TaskDisplayStatus.NeedsInput or TaskDisplayStatus.NeedsConfirmation
                 or TaskDisplayStatus.Failed or TaskDisplayStatus.Delivering or TaskDisplayStatus.Running,
             static (status, count) => new TaskStatusChoice(status, count));
-
-        var hadHighlights = _taskStatusHighlights.Length > 0;
-        var previousActiveTotal = _taskSummaryTotal;
-        var previousArchivedTotal = _taskArchivedTotal;
-        _taskStatusSummary = snapshot.All;
-        _activeTaskStatusSummary = snapshot.Active;
-        _archivedTaskStatusSummary = snapshot.Archived;
-        _taskStatusHighlights = snapshot.Highlights;
-        _taskSummaryTotal = snapshot.ActiveTotal;
-        _taskArchivedTotal = snapshot.ArchivedTotal;
-        OnPropertyChanged(nameof(TaskStatusSummary));
-        OnPropertyChanged(nameof(ActiveTaskStatusSummary));
-        OnPropertyChanged(nameof(ArchivedTaskStatusSummary));
-        OnPropertyChanged(nameof(TaskStatusHighlights));
-        if (hadHighlights != (_taskStatusHighlights.Length > 0))
-        {
-            OnPropertyChanged(nameof(HasTaskStatusHighlights));
-        }
-
-        if (previousActiveTotal != snapshot.ActiveTotal)
-        {
-            OnPropertyChanged(nameof(TaskSummaryTotal));
-            OnPropertyChanged(nameof(HasActiveTasks));
-        }
-
-        if (previousArchivedTotal == snapshot.ArchivedTotal)
-        {
-            return;
-        }
-
-        OnPropertyChanged(nameof(TaskArchivedTotal));
-        OnPropertyChanged(nameof(HasArchivedTasks));
     }
 
     [RelayCommand]
