@@ -180,7 +180,9 @@ internal sealed partial class ChatService
     private async Task RunAggregateAiTurnAsync(IAggregateChatClaim claim, AggregateChatScope scope, ChatModeId mode,
         string? extraDirective, CancellationToken cancellationToken)
     {
-        var context = await AggregateContextAsync(scope, cancellationToken).ConfigureAwait(false);
+        var context = mode == ChatModeId.PlanProject
+            ? JsonSerializer.Serialize(scope, ChatJsonContext.Default.AggregateChatScope)
+            : await AggregateContextAsync(scope, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(extraDirective))
         {
             context = $"{context}\n\n{extraDirective}";

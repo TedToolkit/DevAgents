@@ -13,6 +13,7 @@ using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.EngineeringTools;
+using DevAgents.Desktop;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -39,6 +40,31 @@ internal sealed class WorkspaceDesktopTests
             await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
             await Assert.That(chat.SentDiscussionScope).IsEqualTo(new AggregateChatScope());
             await Assert.That(model.ChatMessages.Single().Text).IsEqualTo("Discuss the entire workspace catalogue");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ProjectPlanningLauncherAcceptsABriefBeforeOpeningAWorkspaceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var chat = new DesktopChatFixture();
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(chat, runtime,
+                new EngineeringToolsService(new StubPassenger()), fixture.Service, appearance,
+                chatModes: new ChatModeRegistry());
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.PlanProject).ConfigureAwait(true);
+            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.PlanProject);
+            await Assert.That(model.ActiveChatPromptPlaceholder).IsEqualTo(Localization.Chat.ModePlanProjectPlaceholder);
+            await Assert.That(model.CanSendChat).IsFalse();
+            model.Prompt = "A Markdown link checker";
+            await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.SentDiscussionScope).IsEqualTo(new AggregateChatScope());
+            await Assert.That(chat.SentAggregateMode).IsEqualTo(ChatModeId.PlanProject);
+            await Assert.That(chat.SentText).IsEqualTo("A Markdown link checker");
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

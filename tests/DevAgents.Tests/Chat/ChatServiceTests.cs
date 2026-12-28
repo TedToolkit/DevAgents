@@ -199,6 +199,44 @@ internal sealed class ChatServiceTests
     }
 
     [Test]
+    public async Task ProjectPlanningStartsWithoutARepositoryAndKeepsTheBriefInScopeAsync()
+    {
+        using var fixture = new Fixture();
+        fixture.Runtime.Result = fixture.Runtime.Result with { FinalResponse = "Which namespace?", };
+        var root = new AggregateChatScope();
+        var workspace = new AggregateChatScope(fixture.Workspace.Root);
+        var group = new AggregateChatScope(fixture.Workspace.Root, RepositoryPlatform.GitLab, "gitlab.example.org", "tools/cli");
+
+        await fixture.Chat.SendAggregateModeAsync(root, ChatModeId.PlanProject, "Markdown link checker", CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains("Markdown link checker");
+        await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains("application root");
+
+        await fixture.Chat.SendAggregateModeAsync(workspace, ChatModeId.PlanProject, "Log viewer", CancellationToken.None)
+            .ConfigureAwait(false);
+        var escapedRoot = fixture.Workspace.Root.Replace("\\", "\\\\", StringComparison.Ordinal);
+        await Assert.That(fixture.Runtime.LastRequest?.Prompt).Contains(escapedRoot);
+        await Assert.That(fixture.Runtime.LastRequest?.Prompt).DoesNotContain("Markdown link checker");
+
+        await fixture.Chat.SendAggregateModeAsync(group, ChatModeId.PlanProject, "CSV explorer", CancellationToken.None)
+            .ConfigureAwait(false);
+        var snapshot = await fixture.Chat.SendAggregateModeAsync(group, ChatModeId.PlanProject, "Make it private", CancellationToken.None)
+            .ConfigureAwait(false);
+        var prompt = fixture.Runtime.LastRequest!.Prompt;
+        await Assert.That(prompt).Contains("tools/cli");
+        await Assert.That(prompt).Contains("gitlab.example.org");
+        await Assert.That(prompt).Contains("GitLab");
+        await Assert.That(prompt).Contains("CSV explorer");
+        await Assert.That(prompt).Contains("Make it private");
+        await Assert.That(prompt).DoesNotContain("Log viewer");
+        await Assert.That(snapshot.Messages.Count).IsEqualTo(4);
+        await Assert.That(snapshot.Messages.All(message => message.ModeId == ChatModeId.PlanProject)).IsTrue();
+        await Assert.That(fixture.Workspace.Service.State.Projects).IsEmpty();
+        await Assert.That(fixture.Runtime.WriteRunCalls).IsEqualTo(0);
+        await Assert.That(fixture.Publisher.Writes).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task ApplicationChatDoesNotRequireOrReuseAProjectConversationAsync()
     {
         using var fixture = new Fixture();
