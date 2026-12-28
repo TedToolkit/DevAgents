@@ -120,12 +120,10 @@ internal sealed partial class ChatService
             var resultPersisted = false;
             try
             {
-                if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
-                {
-                    throw new InvalidOperationException("The interactive runtime did not return a complete branch audit result.");
-                }
+                var response = result.GetCompleteResponse()
+                    ?? throw new InvalidOperationException("The interactive runtime did not return a complete branch audit result.");
 
-                var parsed = BranchAuditParser.ParsePlan(result.FinalResponse, effectiveBranch, effectiveRevision, validOpenNumbers);
+                var parsed = BranchAuditParser.ParsePlan(response, effectiveBranch, effectiveRevision, validOpenNumbers);
                 if (parsed.MaterializeRequested)
                 {
                     var selected = parsed.SelectedKeys
@@ -272,12 +270,10 @@ internal sealed partial class ChatService
         var draftPersisted = false;
         try
         {
-            if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
-            {
-                throw new InvalidOperationException("The runtime did not return complete Issue drafts.");
-            }
+            var response = result.GetCompleteResponse()
+                ?? throw new InvalidOperationException("The runtime did not return complete Issue drafts.");
 
-            var drafts = BranchAuditParser.ParseDrafts(result.FinalResponse);
+            var drafts = BranchAuditParser.ParseDrafts(response);
             foreach (var draft in drafts)
             {
                 await workspace.CheckChatTextAsync(context, draft.Title + "\n" + draft.Body, cancellationToken)
