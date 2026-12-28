@@ -6,16 +6,13 @@
 // -----------------------------------------------------------------------
 
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.Versioning;
 
 using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Rendering.SceneGraph;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop;
@@ -102,7 +99,7 @@ internal sealed class DesktopUsagePopupProbe
             await Assert.That(model.UsagePopupSections.Sum(section => section.Groups.Sum(group => group.Rows.Count))).IsEqualTo(5);
             var flyout = (WorkspaceFlyout)button.Flyout!;
             var panel = (StackPanel)flyout.Content!;
-            var marker = new FrameMarker() { Width = 1, Height = 1, IsHitTestVisible = false, };
+            var marker = new NativeInteractionRecorder.FrameMarker() { Width = 1, Height = 1, IsHitTestVisible = false, };
             ((Grid)panel.Children[0]).Children.Add(marker);
             var peer = new ButtonAutomationPeer(button);
             var directory = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "TestResults", $"usage-{Guid.NewGuid():N}"));
@@ -176,45 +173,5 @@ internal sealed class DesktopUsagePopupProbe
         using var image = new RenderTargetBitmap(PixelSize.FromSize(control.Bounds.Size, scale), new Vector(96 * scale, 96 * scale));
         image.Render(control);
         image.Save(path, new PngBitmapEncoderOptions());
-    }
-
-    private sealed class FrameMarker : Control
-    {
-        public TaskCompletionSource<long>? Frame { get; set; }
-
-        [SuppressMessage("Reliability", "CA2000", Justification = "Avalonia owns and disposes each submitted draw operation.")]
-        public override void Render(DrawingContext context)
-        {
-            if (Frame is not { } frame)
-            {
-                return;
-            }
-
-            context.Custom(new FrameDraw(frame));
-        }
-    }
-
-    private sealed class FrameDraw(TaskCompletionSource<long> frame) : ICustomDrawOperation
-    {
-        public Rect Bounds { get; } = new(0, 0, 1, 1);
-
-        public bool HitTest(Point p)
-        {
-            return false;
-        }
-
-        public bool Equals(ICustomDrawOperation? other)
-        {
-            return false;
-        }
-
-        public void Render(ImmediateDrawingContext context)
-        {
-            frame.TrySetResult(Stopwatch.GetTimestamp());
-        }
-
-        public void Dispose()
-        {
-        }
     }
 }
