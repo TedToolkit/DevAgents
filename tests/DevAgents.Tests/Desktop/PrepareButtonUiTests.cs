@@ -306,7 +306,7 @@ internal sealed class PrepareButtonUiTests
             }
             finally
             {
-                window.Close();
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
             }
 
             return true;
