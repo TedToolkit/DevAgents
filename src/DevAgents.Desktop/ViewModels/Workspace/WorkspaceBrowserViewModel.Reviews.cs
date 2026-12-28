@@ -387,7 +387,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         string? OwnerLogin(ObservedReview review)
         {
             if (loginsByConnection is null
-                || !owners.TryGetValue(ReviewIdentity(review), out var owner)
+                || !owners.TryGetValue(ProjectRows.ReviewIdentity(review), out var owner)
                 || owner.Registration.ConnectionAccountId is not { } accountId)
             {
                 return null;
@@ -399,10 +399,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         (int OpenCount, IReadOnlyList<ObservedReview> Reviews) Compute()
         {
             var open = aggregate
-                ? sources!.SelectMany(source => source).DistinctBy(ReviewIdentity).Where(review => review.PullRequest.IsOpen).ToArray()
+                ? sources!.SelectMany(source => source).DistinctBy(ProjectRows.ReviewIdentity)
+                    .Where(review => review.PullRequest.IsOpen).ToArray()
                 : singleSource!.Where(review => review.PullRequest.IsOpen).ToArray();
             var rows = ReviewQuery.Search.Apply(open, managed, query, login,
-                aggregate ? review => owners.GetValueOrDefault(ReviewIdentity(review))?.Path : null,
+                aggregate ? review => owners.GetValueOrDefault(ProjectRows.ReviewIdentity(review))?.Path : null,
                 aggregate ? OwnerLogin : null);
             rows = ApplyReviewStatusFilter(rows);
             return (open.Length, rows);
@@ -447,9 +448,10 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ApplyFilteredReviews(int openCount, IReadOnlyList<ObservedReview> reviews)
     {
-        var selectedIdentity = SelectedObservedReview is { } selected ? ReviewIdentity(selected) : ((Uri Url, long NativeId)?)null;
+        var selectedIdentity = SelectedObservedReview is { } selected
+            ? ProjectRows.ReviewIdentity(selected) : ((Uri Url, long NativeId)?)null;
         ProjectPageViewModel.ReconcileReviewRows(VisibleObservedReviews, reviews);
-        SelectedObservedReview = VisibleObservedReviews.FirstOrDefault(item => ReviewIdentity(item) == selectedIdentity);
+        SelectedObservedReview = VisibleObservedReviews.FirstOrDefault(item => ProjectRows.ReviewIdentity(item) == selectedIdentity);
         RefreshReviewStatusSummary();
         if (SelectedProject is not { } project)
         {
@@ -468,11 +470,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         UpdateReviewStatus(project);
-    }
-
-    private static (Uri Url, long NativeId) ReviewIdentity(ObservedReview review)
-    {
-        return (review.PullRequest.Url, review.PullRequest.Id);
     }
 
     private void UpdateReviewStatus(ProjectObservation project)

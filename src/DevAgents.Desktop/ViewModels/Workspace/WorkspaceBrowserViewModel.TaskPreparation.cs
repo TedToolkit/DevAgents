@@ -147,9 +147,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     public void SetIssueChecked(ObservedIssue issue, bool isChecked)
     {
-        var remaining = PreparationSelection.Where(item => IssueIdentity(item) != IssueIdentity(issue));
+        var remaining = PreparationSelection.Where(item => ProjectRows.IssueIdentity(item) != ProjectRows.IssueIdentity(issue));
         PreparationSelection = isChecked && !IsIssuePreparing(issue)
-            && VisibleIssues.Any(item => IssueIdentity(item) == IssueIdentity(issue))
+            && VisibleIssues.Any(item => ProjectRows.IssueIdentity(item) == ProjectRows.IssueIdentity(issue))
             ? remaining.Append(issue).ToArray() : remaining.ToArray();
     }
 

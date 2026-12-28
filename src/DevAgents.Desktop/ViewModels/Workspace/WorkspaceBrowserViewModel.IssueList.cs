@@ -199,7 +199,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         string? OwnerLogin(ObservedIssue issue)
         {
-            if (!owners.TryGetValue(IssueIdentity(issue), out var owner))
+            if (!owners.TryGetValue(ProjectRows.IssueIdentity(issue), out var owner))
             {
                 return null;
             }
@@ -210,9 +210,10 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         (int OpenCount, IssueHierarchy Hierarchy) Compute()
         {
-            var open = sources.SelectMany(source => source).DistinctBy(IssueIdentity).Where(issue => issue.Issue.IsOpen).ToArray();
+            var open = sources.SelectMany(source => source).DistinctBy(ProjectRows.IssueIdentity)
+                .Where(issue => issue.Issue.IsOpen).ToArray();
             var rows = IssueQuery.Search.Apply(open, managed, query, login,
-                aggregate ? issue => owners.GetValueOrDefault(IssueIdentity(issue))?.Path : null,
+                aggregate ? issue => owners.GetValueOrDefault(ProjectRows.IssueIdentity(issue))?.Path : null,
                 aggregate ? OwnerLogin : null);
             return (open.Length, IssueHierarchy.Create(rows));
         }
@@ -261,7 +262,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ApplyFilteredIssues(int openCount, IReadOnlyList<ObservedIssue> issues)
     {
-        var selectedIdentity = SelectedIssue is { } selected ? IssueIdentity(selected) : ((Uri Url, long NativeId)?)null;
+        var selectedIdentity = SelectedIssue is { } selected ? ProjectRows.IssueIdentity(selected) : ((Uri Url, long NativeId)?)null;
         if (ProjectPageViewModel.ReconcileIssueRows(VisibleIssues, issues))
         {
             var selectedReferences = PreparationSelection.Select(item => (item.Issue.Url, item.Reference)).ToHashSet();
@@ -272,7 +273,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        SelectedIssue = VisibleIssues.FirstOrDefault(item => IssueIdentity(item) == selectedIdentity);
+        SelectedIssue = VisibleIssues.FirstOrDefault(item => ProjectRows.IssueIdentity(item) == selectedIdentity);
         if (SelectedProject is not { } project)
         {
             if (IsAggregateScope)
@@ -290,11 +291,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         UpdateIssueStatus(project);
-    }
-
-    private static (Uri Url, long NativeId) IssueIdentity(ObservedIssue issue)
-    {
-        return (issue.Issue.Url, issue.Issue.Id);
     }
 
     private void UpdateIssueStatus(ProjectObservation project)

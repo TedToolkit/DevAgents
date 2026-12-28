@@ -96,7 +96,7 @@ internal sealed class ProjectPageViewModel
 
     internal static bool ReconcileReviewRows(AvaloniaList<ObservedReview> rows, IReadOnlyList<ObservedReview> reviews)
     {
-        return ReconcileRows(rows, reviews, ReviewIdentity, static (previous, review) =>
+        return ReconcileRows(rows, reviews, ProjectRows.ReviewIdentity, static (previous, review) =>
             previous.Revision == review.Revision
             && previous.PullRequest.Author == review.PullRequest.Author
             && previous.PullRequest.CreatedAt == review.PullRequest.CreatedAt
@@ -107,7 +107,7 @@ internal sealed class ProjectPageViewModel
 
     internal static bool ReconcileIssueRows(AvaloniaList<ObservedIssue> rows, IReadOnlyList<ObservedIssue> issues)
     {
-        return ReconcileRows(rows, issues, Identity, static (previous, issue) =>
+        return ReconcileRows(rows, issues, ProjectRows.IssueIdentity, static (previous, issue) =>
             previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
             && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
             && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
@@ -210,16 +210,6 @@ internal sealed class ProjectPageViewModel
         }
 
         return changed;
-    }
-
-    private static (Uri Url, long NativeId) ReviewIdentity(ObservedReview review)
-    {
-        return (review.PullRequest.Url, review.PullRequest.Id);
-    }
-
-    private static (Uri Url, long NativeId) Identity(ObservedIssue issue)
-    {
-        return (issue.Issue.Url, issue.Issue.Id);
     }
 
     public void InvalidateAuthority()

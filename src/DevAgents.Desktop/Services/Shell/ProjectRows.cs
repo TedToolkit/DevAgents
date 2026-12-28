@@ -11,6 +11,16 @@ namespace DevAgents.Desktop.Services;
 
 internal static class ProjectRows
 {
+    internal static (Uri Url, long NativeId) IssueIdentity(ObservedIssue issue)
+    {
+        return (issue.Issue.Url, issue.Issue.Id);
+    }
+
+    internal static (Uri Url, long NativeId) ReviewIdentity(ObservedReview review)
+    {
+        return (review.PullRequest.Url, review.PullRequest.Id);
+    }
+
     internal static IReadOnlyList<T> Retain<T, TKey>(IReadOnlyList<T>? previous, IReadOnlyList<T> current,
         Func<T, TKey> key, Func<T, T, bool> equivalent)
         where T : class

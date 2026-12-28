@@ -196,7 +196,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             if (review is not null)
             {
                 var currentReview = SelectedProject?.Reviews?.Reviews.FirstOrDefault(source =>
-                    ReviewIdentity(source) == ReviewIdentity(review));
+                    ProjectRows.ReviewIdentity(source) == ProjectRows.ReviewIdentity(review));
                 if (currentReview is null)
                 {
                     await RefreshSelectedIfDueAsync(expected.Identity, _windowCancellation).ConfigureAwait(true);
@@ -207,7 +207,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                     }
 
                     currentReview = SelectedProject.Reviews?.Reviews.FirstOrDefault(source =>
-                        ReviewIdentity(source) == ReviewIdentity(review)) ?? review;
+                        ProjectRows.ReviewIdentity(source) == ProjectRows.ReviewIdentity(review)) ?? review;
                 }
 
                 SelectedObservedReview = currentReview;
@@ -222,7 +222,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return;
             }
 
-            SelectedIssue = SelectedProject?.Issues.Issues.FirstOrDefault(source => IssueIdentity(source) == IssueIdentity(issue));
+            SelectedIssue = SelectedProject?.Issues.Issues
+                .FirstOrDefault(source => ProjectRows.IssueIdentity(source) == ProjectRows.IssueIdentity(issue));
             if (SelectedIssue is null)
             {
                 await RefreshSelectedIfDueAsync(expected.Identity, _windowCancellation).ConfigureAwait(true);
@@ -232,7 +233,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                     return;
                 }
 
-                SelectedIssue = SelectedProject.Issues.Issues.FirstOrDefault(source => IssueIdentity(source) == IssueIdentity(issue));
+                SelectedIssue = SelectedProject.Issues.Issues
+                    .FirstOrDefault(source => ProjectRows.IssueIdentity(source) == ProjectRows.IssueIdentity(issue));
             }
 
             OpenIssueDetail();

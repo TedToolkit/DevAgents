@@ -881,7 +881,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         CancellationToken cancellationToken)
     {
         var scope = CurrentSettingsScope();
-        var owners = selected.GroupBy(issue => _issueOwners.GetValueOrDefault(IssueIdentity(issue))).ToArray();
+        var owners = selected.GroupBy(issue => _issueOwners.GetValueOrDefault(ProjectRows.IssueIdentity(issue))).ToArray();
         if (_taskService is null || owners.Any(batch => batch.Key?.Entry.Project is null))
         {
             SetPreparationMessage(Localization.Tasks.PrepareRefreshIssues, DiagnosticSeverity.Warning);
