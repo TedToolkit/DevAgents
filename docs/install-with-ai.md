@@ -38,11 +38,11 @@ Follow the procedures and guardrails below in order. Do not improvise around nat
 
 ### Current Release Assets
 
+macOS maintenance is [temporarily paused](https://github.com/TedToolkit/DevAgents/issues/154). New stable and nightly releases cover Windows x64 and Linux x64. On macOS, explain the pause and stop the installation unless the user explicitly selects an older release that includes a matching package. The macOS instructions below remain available for those releases and existing installations.
+
 | OS & Architecture | Release Asset | Format / Mechanism |
 | --- | --- | --- |
 | Windows x64 (`win-x64`) | `DevAgents-windows-x64.exe` | Velopack installer (pack ID `DevAgentsApp`) |
-| macOS Apple Silicon (`osx-arm64`) | `DevAgents-macos-arm64.dmg` | Disk image containing `DevAgents.app` |
-| macOS Intel (`osx-x64`) | `DevAgents-macos-x64.dmg` | Disk image containing `DevAgents.app` |
 | Linux x64 (`linux-x64`) | `DevAgents-linux-x64.tar.gz` | Archive extracting `devagents/DevAgents` |
 | All platforms | `SHA256SUMS` | SHA-256 checksums for all release assets |
 
@@ -56,7 +56,7 @@ Older releases (such as `2026.12.21.40`) used versioned portable filenames witho
 - macOS Intel: `DevAgents-<version>-osx-x64.tar.gz`
 - Linux x64: `DevAgents-<version>-linux-x64.tar.gz`
 
-Always inspect the asset list of the chosen release first. If the latest stable release only provides legacy portable assets, inform the user (and optionally mention the nightly pre-release channel if they specifically want the Windows Velopack installer or macOS `.dmg`).
+Always inspect the asset list of the chosen release first. For historical macOS disk images, match `DevAgents-macos-arm64.dmg` to Apple silicon or `DevAgents-macos-x64.dmg` to Intel.
 
 ### Unsupported Architectures
 
