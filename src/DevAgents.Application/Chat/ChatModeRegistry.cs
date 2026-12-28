@@ -35,6 +35,12 @@ internal sealed class ChatModeRegistry : IChatModeRegistry
                 ChatModeExecutionKind.AiConversational,
                 IsDefault: false,
                 ShowAsQuickPreset: true),
+        [ChatModeId.PlanProject] = new(
+                ChatModeId.PlanProject,
+                ChatModeInputRequirement.Required,
+                ChatModeExecutionKind.AiConversational,
+                IsDefault: false,
+                ShowAsQuickPreset: false),
         [ChatModeId.DraftIssue] = new(
                 ChatModeId.DraftIssue,
                 ChatModeInputRequirement.Required,
@@ -180,7 +186,7 @@ internal sealed class ChatModeRegistry : IChatModeRegistry
             ChatTabKind.Tasks => BuildList([ChatModeId.Ask, ChatModeId.RecentDigest,], ChatModeId.Ask),
             ChatTabKind.Reviews => BuildList([ChatModeId.Ask, ChatModeId.RecentDigest,], ChatModeId.Ask),
             ChatTabKind.Settings => BuildList([ChatModeId.Ask, ChatModeId.AuditSettings,], ChatModeId.Ask),
-            _ => BuildList([ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage,], ChatModeId.Ask),
+            _ => BuildList([ChatModeId.Ask, ChatModeId.RecentDigest, ChatModeId.BacklogTriage, ChatModeId.PlanProject,], ChatModeId.Ask),
         };
     }
 
