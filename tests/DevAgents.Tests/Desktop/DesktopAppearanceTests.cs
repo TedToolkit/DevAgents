@@ -690,52 +690,52 @@ internal sealed class DesktopAppearanceTests
     [NotInParallel("DesktopHeadless")]
     public async Task SemanticIconCategoriesCoverWorkflowStagesActionsAndBrandsAsync()
     {
-        var expectedStageKinds = new (TaskWorkflowStageKind Kind, Avalonia.Media.IBrush KindBrush, Avalonia.Media.IBrush RoleBrush)[]
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            (TaskWorkflowStageKind.Validation, ThemeBrushes.IconCategoryAi, ThemeBrushes.IconCategoryAi),
-            (TaskWorkflowStageKind.Planning, ThemeBrushes.IconCategoryAi, ThemeBrushes.IconCategoryAi),
-            (TaskWorkflowStageKind.AcceptanceTest, ThemeBrushes.IconCategoryDanger, ThemeBrushes.IconCategoryCode),
-            (TaskWorkflowStageKind.Test, ThemeBrushes.IconCategoryDanger, ThemeBrushes.IconCategoryCode),
-            (TaskWorkflowStageKind.Implementation, ThemeBrushes.IconCategoryExecution, ThemeBrushes.IconCategoryCode),
-            (TaskWorkflowStageKind.Refactoring, ThemeBrushes.IconCategoryCode, ThemeBrushes.IconCategoryCode),
-            (TaskWorkflowStageKind.Verification, ThemeBrushes.IconCategoryExecution, ThemeBrushes.IconCategoryExecution),
-            (TaskWorkflowStageKind.Review, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryGit),
-            (TaskWorkflowStageKind.Delivery, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryExecution),
-            (TaskWorkflowStageKind.IssueCoordination, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryAi),
-        };
-        foreach (var (kind, expectedKindBrush, expectedRoleBrush) in expectedStageKinds)
-        {
-            var stage = new TaskWorkflowStageItem(new TaskWorkflowStage(
-                1,
-                $"{kind} Stage",
-                kind,
-                []));
-            await Assert.That(stage.KindBrush).IsEqualTo(expectedKindBrush);
-            await Assert.That(stage.AgentRoleBrush).IsEqualTo(expectedRoleBrush);
-        }
+            var expectedStageKinds = new (TaskWorkflowStageKind Kind, Avalonia.Media.IBrush KindBrush, Avalonia.Media.IBrush RoleBrush)[]
+            {
+                (TaskWorkflowStageKind.Validation, ThemeBrushes.IconCategoryAi, ThemeBrushes.IconCategoryAi),
+                (TaskWorkflowStageKind.Planning, ThemeBrushes.IconCategoryAi, ThemeBrushes.IconCategoryAi),
+                (TaskWorkflowStageKind.AcceptanceTest, ThemeBrushes.IconCategoryDanger, ThemeBrushes.IconCategoryCode),
+                (TaskWorkflowStageKind.Test, ThemeBrushes.IconCategoryDanger, ThemeBrushes.IconCategoryCode),
+                (TaskWorkflowStageKind.Implementation, ThemeBrushes.IconCategoryExecution, ThemeBrushes.IconCategoryCode),
+                (TaskWorkflowStageKind.Refactoring, ThemeBrushes.IconCategoryCode, ThemeBrushes.IconCategoryCode),
+                (TaskWorkflowStageKind.Verification, ThemeBrushes.IconCategoryExecution, ThemeBrushes.IconCategoryExecution),
+                (TaskWorkflowStageKind.Review, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryGit),
+                (TaskWorkflowStageKind.Delivery, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryExecution),
+                (TaskWorkflowStageKind.IssueCoordination, ThemeBrushes.IconCategoryGit, ThemeBrushes.IconCategoryAi),
+            };
+            foreach (var (kind, expectedKindBrush, expectedRoleBrush) in expectedStageKinds)
+            {
+                var stage = new TaskWorkflowStageItem(new TaskWorkflowStage(
+                    1,
+                    $"{kind} Stage",
+                    kind,
+                    []));
+                await Assert.That(stage.KindBrush).IsEqualTo(expectedKindBrush);
+                await Assert.That(stage.AgentRoleBrush).IsEqualTo(expectedRoleBrush);
+            }
 
-        var converter = new TaskDisplayStatusConverter();
-        await Assert.That(converter.Convert(
-                TaskDisplayStatus.Backlog,
-                typeof(Avalonia.Media.IBrush),
-                "PrimaryIconBrush",
-                CultureInfo.InvariantCulture))
-            .IsEqualTo(ThemeBrushes.IconCategoryExecution);
-        await Assert.That(converter.Convert(
-                TaskDisplayStatus.Running,
-                typeof(Avalonia.Media.IBrush),
-                "PrimaryIconBrush",
-                CultureInfo.InvariantCulture))
-            .IsEqualTo(ThemeBrushes.IconCategoryWorkspace);
-        await Assert.That(converter.Convert(
-                TaskDisplayStatus.NeedsConfirmation,
-                typeof(Avalonia.Media.IBrush),
-                "PrimaryIconBrush",
-                CultureInfo.InvariantCulture))
-            .IsEqualTo(ThemeBrushes.IconCategoryAi);
+            var converter = new TaskDisplayStatusConverter();
+            await Assert.That(converter.Convert(
+                    TaskDisplayStatus.Backlog,
+                    typeof(Avalonia.Media.IBrush),
+                    "PrimaryIconBrush",
+                    CultureInfo.InvariantCulture))
+                .IsEqualTo(ThemeBrushes.IconCategoryExecution);
+            await Assert.That(converter.Convert(
+                    TaskDisplayStatus.Running,
+                    typeof(Avalonia.Media.IBrush),
+                    "PrimaryIconBrush",
+                    CultureInfo.InvariantCulture))
+                .IsEqualTo(ThemeBrushes.IconCategoryWorkspace);
+            await Assert.That(converter.Convert(
+                    TaskDisplayStatus.NeedsConfirmation,
+                    typeof(Avalonia.Media.IBrush),
+                    "PrimaryIconBrush",
+                    CultureInfo.InvariantCulture))
+                .IsEqualTo(ThemeBrushes.IconCategoryAi);
 
-        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(() =>
-        {
             var logo = new RuntimeBrandLogo() { Runtime = RuntimeKind.Codex, };
             if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.BrandCodex))
             {
@@ -761,12 +761,9 @@ internal sealed class DesktopAppearanceTests
             }
 
             logo.IconBrush = ThemeBrushes.StatusNeutral;
-            if (!ReferenceEquals(logo.EffectiveBrush, ThemeBrushes.StatusNeutral))
-            {
-                throw new InvalidOperationException("Expected explicit IconBrush override to win.");
-            }
+            await Assert.That(logo.EffectiveBrush).IsSameReferenceAs(ThemeBrushes.StatusNeutral);
 
-            return Task.FromResult(true);
+            return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
 

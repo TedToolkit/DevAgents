@@ -100,6 +100,18 @@ dotnet run --project src/DevAgents -- --create-issue GitHub https://api.github.c
 
 Repository integrations use [Octokit](https://github.com/octokit/octokit.net) for GitHub and [NGitLab](https://github.com/ubisoft/NGitLab) for GitLab.
 
+### Chat input
+
+Use **Expand editor** to write across the workspace. Expanding the editor or a reply hides workspace controls and pauses navigation shortcuts. The window controls stay available. Select **Collapse** at the top left or press Escape to return to the same conversation and draft. A brief highlight shows the original editor, message or thumbnail.
+
+On Windows, enable microphone access and install speech recognition for your language. Select the microphone next to **Send**. Watch the live input level and elapsed time as you speak, then select the red stop button. Windows recognizes speech locally. Edit the transcript before sending. Switching conversations cancels dictation.
+
+In **Ask**, use **+** to select multiple PNG, JPEG or WebP images (up to 10 MB each), paste a screenshot or drop files onto the composer. Each action adds to the draft. Click a thumbnail to enlarge it. Use the left and right arrow keys or the side buttons to cycle through the images. Use the mouse wheel to zoom and drag with the middle button to pan. Select **Collapse** to return to the draft. Clicking an unmarked image at its initial zoom also closes it. If the editor was expanded, press Escape again to return to chat. The × on a thumbnail removes just that image.
+
+Use **Mark area** to drag a rectangle on the enlarged image. Type or dictate a note in the annotations pane. All numbered regions stay visible in the viewer. Click a region or its number to focus the matching note. Selecting a note highlights its region with the same selection colors used for Issues. Drag inside a region to move it or use its side and corner handles to resize it. Press Escape during a drag to restore the previous bounds. Click outside a region or press Escape to clear the selection and keep all outlines visible. Select a note to reveal its microphone and red delete button. Notes stay with the draft when switching images and after a failed send.
+
+Send shares only the original images in order with the selected Codex model. Each region includes its approximate position and pixel bounds measured from the original top left, with the right and bottom edges excluded. The text of the notes becomes part of the message. If image input is unavailable, choose a vision-capable model or remove the images before retrying. DevAgents keeps draft images in memory and excludes their bytes from repository conversation history.
+
 ### Start a project in Chat
 
 Choose **Plan a Project** at the application root, in a Workspace or in a Group. Select a Workspace

@@ -256,8 +256,9 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            return CanTypeChatInput && (!ShowProjectPlanner || ProjectPlanner?.Destination is not null)
-                && (!string.IsNullOrWhiteSpace(Prompt)
+            return CanTypeChatInput && !IsDictating && !IsAddingChatImages
+                && (!ShowProjectPlanner || ProjectPlanner?.Destination is not null)
+                && (!string.IsNullOrWhiteSpace(Prompt) || ChatImages.Any(image => image.Annotations.Count > 0)
                     || (IsChatSessionActive && SelectedChatMode?.IsZeroTyping == true && !IsRevisingProposal));
         }
     }
@@ -556,6 +557,7 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
+        CancelDictation();
         var previousKey = CurrentConversationKey;
         if (previousKey.IsValid)
         {
@@ -573,6 +575,7 @@ internal sealed partial class WorkspaceViewModel
         ChatScope = context;
         DiscussionScope = discussion;
         var nextKey = CurrentConversationKey;
+        RefreshChatImages();
         Prompt = nextKey.IsValid && _chatStore.Drafts.TryGetValue(nextKey, out var draft) ? draft : "";
         ShowJumpToLatestChat = false;
         ChatDiagnostic = "";

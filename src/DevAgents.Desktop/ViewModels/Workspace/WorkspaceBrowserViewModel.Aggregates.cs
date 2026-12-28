@@ -50,7 +50,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private long _catalogPreviewGeneration;
 
-    private Action? _cancelCatalog;
+    private Action? _cancelCatalogRead;
 
     private Task _catalogRefreshTask = Task.CompletedTask;
 
@@ -329,7 +329,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void CancelCatalogRefresh()
     {
         _catalogRequestVersion++;
-        _cancelCatalog?.Invoke();
+        _cancelCatalogRead?.Invoke();
     }
 
     private void InvalidateChangedCatalogAuthority(IReadOnlyList<ConnectionObservation> previous,
@@ -408,8 +408,10 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         var generation = ++_catalogPreviewGeneration;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_windowCancellation);
+
+        // Only this operation disposes its source, after all queued workers have completed.
         var token = cancellation.Token;
-        _cancelCatalog = cancellation.Cancel;
+        _cancelCatalogRead = cancellation.Cancel;
         IsCatalogLoading = true;
         try
         {
@@ -452,7 +454,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
             or ArgumentException or JsonException or OperationCanceledException)
         {
-            if (generation == _catalogPreviewGeneration && !_windowCancellation.IsCancellationRequested)
+            if (generation == _catalogPreviewGeneration && !token.IsCancellationRequested)
             {
                 Status = exception.Message;
             }
@@ -461,9 +463,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (generation == _catalogPreviewGeneration)
             {
-                _cancelCatalog = null;
+                _cancelCatalogRead = null;
                 IsCatalogLoading = false;
-                if (!_disposed)
+                if (!_disposed && !token.IsCancellationRequested)
                 {
                     RefreshAggregateScope();
                 }
@@ -522,7 +524,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException
             or ArgumentException or JsonException)
         {
-            if (generation == _catalogPreviewGeneration)
+            if (generation == _catalogPreviewGeneration && !cancellationToken.IsCancellationRequested)
             {
                 Status = exception.Message;
             }
