@@ -261,7 +261,7 @@ internal sealed partial class ChatService
             modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
             reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
             profileDirectory: result.ProfileDirectory);
-        if (destination is not null && ProjectDestinations.Parse(result.FinalResponse, destination) is { } plan)
+        if (destination is not null && ProjectDestinations.Parse(response, destination) is { } plan)
         {
             var previous = FindApprovedProject(claim.Data.Messages, destination);
             plan = plan with { RepositoryId = previous?.RepositoryId, OperationId = previous?.OperationId ?? message.Id, };
