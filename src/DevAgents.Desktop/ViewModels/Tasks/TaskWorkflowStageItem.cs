@@ -315,10 +315,36 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
         {
             return Stage.Kind switch
             {
-                TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => ThemeBrushes.StatusDanger,
-                TaskWorkflowStageKind.Implementation => ThemeBrushes.StatusSuccess,
-                TaskWorkflowStageKind.Refactoring => ThemeBrushes.StatusInfo,
+                TaskWorkflowStageKind.Validation => ThemeBrushes.IconCategoryAi,
+                TaskWorkflowStageKind.Planning => ThemeBrushes.IconCategoryAi,
+                TaskWorkflowStageKind.AcceptanceTest or TaskWorkflowStageKind.Test => ThemeBrushes.IconCategoryDanger,
+                TaskWorkflowStageKind.Implementation => ThemeBrushes.IconCategoryExecution,
+                TaskWorkflowStageKind.Refactoring => ThemeBrushes.IconCategoryCode,
+                TaskWorkflowStageKind.Verification => ThemeBrushes.IconCategoryExecution,
+                TaskWorkflowStageKind.Review
+                    or TaskWorkflowStageKind.Delivery
+                    or TaskWorkflowStageKind.IssueCoordination => ThemeBrushes.IconCategoryGit,
                 _ => ThemeBrushes.StatusNeutral,
+            };
+        }
+    }
+
+    public IBrush AgentRoleBrush
+    {
+        get
+        {
+            return Stage.Kind switch
+            {
+                TaskWorkflowStageKind.Validation => ThemeBrushes.IconCategoryAi,
+                TaskWorkflowStageKind.Planning => ThemeBrushes.IconCategoryAi,
+                TaskWorkflowStageKind.AcceptanceTest
+                    or TaskWorkflowStageKind.Test
+                    or TaskWorkflowStageKind.Implementation
+                    or TaskWorkflowStageKind.Refactoring => ThemeBrushes.IconCategoryCode,
+                TaskWorkflowStageKind.Review => ThemeBrushes.IconCategoryGit,
+                TaskWorkflowStageKind.Verification
+                    or TaskWorkflowStageKind.Delivery => ThemeBrushes.IconCategoryExecution,
+                _ => ThemeBrushes.IconCategoryAi,
             };
         }
     }

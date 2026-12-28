@@ -160,7 +160,7 @@ internal sealed class BreadcrumbMenu
 
     private MenuItem CreateItem(WorkspaceBreadcrumb choice)
     {
-        var item = CreateMenuItem(choice.Label, choice.Icon);
+        var item = CreateMenuItem(choice.Label, choice.Icon, choice.IconBrush);
         if (choice.Avatar is not null)
         {
             item.Icon = new Image() { Source = choice.Avatar, Width = 15, Height = 15, };
@@ -263,12 +263,18 @@ internal sealed class BreadcrumbMenu
         };
     }
 
-    private static MenuItem CreateMenuItem(string label, MaterialIconKind? icon)
+    private static MenuItem CreateMenuItem(string label, MaterialIconKind? icon, IBrush? iconBrush = null)
     {
+        var iconControl = icon is { } kind ? new MaterialIcon() { Kind = kind, Width = 15, Height = 15, } : null;
+        if (iconControl is not null && iconBrush is not null)
+        {
+            iconControl.Foreground = iconBrush;
+        }
+
         return new()
         {
             Header = new TextBlock() { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 245, FontSize = 13, },
-            Icon = icon is { } kind ? new MaterialIcon() { Kind = kind, Width = 15, Height = 15, } : null,
+            Icon = iconControl,
             MinHeight = 26,
             Padding = new(5, 2),
             MaxWidth = 330,

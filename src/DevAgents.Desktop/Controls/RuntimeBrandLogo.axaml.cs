@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Controls;
 
@@ -24,6 +25,7 @@ internal sealed partial class RuntimeBrandLogo : UserControl
     static RuntimeBrandLogo()
     {
         RuntimeProperty.Changed.AddClassHandler<RuntimeBrandLogo>((control, _) => control.UpdateMark());
+        IconBrushProperty.Changed.AddClassHandler<RuntimeBrandLogo>((control, _) => control.UpdateMark());
     }
 
     public RuntimeBrandLogo()
@@ -58,8 +60,33 @@ internal sealed partial class RuntimeBrandLogo : UserControl
         }
     }
 
+    internal IBrush EffectiveBrush
+    {
+        get
+        {
+            return IconBrush ?? BrandBrushFor(Runtime);
+        }
+    }
+
+    private static SolidColorBrush BrandBrushFor(RuntimeKind runtime)
+    {
+        return runtime switch
+        {
+            RuntimeKind.Codex => ThemeBrushes.BrandCodex,
+            RuntimeKind.ClaudeCode => ThemeBrushes.BrandClaude,
+            RuntimeKind.Gemini or RuntimeKind.Antigravity => ThemeBrushes.BrandGemini,
+            RuntimeKind.Acp => ThemeBrushes.BrandAcp,
+            _ => ThemeBrushes.BrandCodex,
+        };
+    }
+
     private void UpdateMark()
     {
+        var brush = EffectiveBrush;
+        CodexMark.Fill = brush;
+        ClaudeMark.Fill = brush;
+        GeminiMark.Fill = brush;
+        AcpMark.Fill = brush;
         CodexMark.IsVisible = Runtime == RuntimeKind.Codex;
         ClaudeMark.IsVisible = Runtime == RuntimeKind.ClaudeCode;
         GeminiMark.IsVisible = Runtime is RuntimeKind.Gemini or RuntimeKind.Antigravity;

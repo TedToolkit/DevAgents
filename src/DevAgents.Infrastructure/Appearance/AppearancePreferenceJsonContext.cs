@@ -17,4 +17,5 @@ namespace DevAgents.Infrastructure.Appearance;
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AppearancePreference))]
+[JsonSerializable(typeof(CustomThemePalette))]
 internal sealed partial class AppearancePreferenceJsonContext : JsonSerializerContext;

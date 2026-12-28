@@ -29,7 +29,7 @@
     <Grid RowDefinitions="Auto,*" ColumnDefinitions="1.15*,*" ColumnSpacing="12" RowSpacing="10" Margin="0,12,8,4">
         <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
             <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="{DynamicResource LinkBrush}" />
+                <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="{DynamicResource IconCategoryAiBrush}" />
                 <TextBlock Text="{DynamicResource Loc.Tasks.ExecutionWorkflow}" Classes="section" VerticalAlignment="Center" />
             </StackPanel>
             <Button Grid.Column="1" x:Name="WorkflowGuideButton" Classes="breadcrumb" Padding="5,3" VerticalAlignment="Center"
@@ -108,7 +108,7 @@
                                                             <TextBlock Text="{Binding SliceContext}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
                                                                 IsVisible="{Binding HasSliceContext}" />
                                                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                                                <icons:MaterialIcon Kind="{Binding AgentRoleIcon}" Width="13" Height="13" Foreground="{DynamicResource TextMutedBrush}" />
+                                                                <icons:MaterialIcon Kind="{Binding AgentRoleIcon}" Width="13" Height="13" Foreground="{Binding AgentRoleBrush}" />
                                                                 <TextBlock Text="{Binding AgentRoleLabel}" Classes="muted" FontSize="11.5" />
                                                             </StackPanel>
                                                             <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -132,7 +132,7 @@
                                                             </StackPanel>
                                                             <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
                                                                 IsVisible="{Binding HasTokenSummary}">
-                                                                <icons:MaterialIcon Kind="Creation" Width="11" Height="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                                <icons:MaterialIcon Kind="Creation" Width="11" Height="11" Foreground="{DynamicResource IconCategoryAiBrush}" VerticalAlignment="Center" />
                                                                 <TextBlock Text="{Binding TokenSummaryText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                                                             </StackPanel>
                                                         </StackPanel>
@@ -213,7 +213,7 @@
                         <WrapPanel ItemSpacing="6" LineSpacing="4">
                             <Border Padding="6,2" CornerRadius="999" Background="{DynamicResource SurfaceInsetBrush}">
                                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                    <icons:MaterialIcon Kind="{Binding SelectedWorkflowStage.AgentRoleIcon}" Width="12" Height="12" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                    <icons:MaterialIcon Kind="{Binding SelectedWorkflowStage.AgentRoleIcon}" Width="12" Height="12" Foreground="{Binding SelectedWorkflowStage.AgentRoleBrush}" VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding SelectedWorkflowStage.AgentRoleLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Border>
@@ -229,7 +229,7 @@
                                     IsVisible="{Binding SelectedWorkflowStage.HasTokenSummary}"
                                     ToolTip.Tip="{Binding SelectedWorkflowStage.TokenBreakdownTooltip}">
                                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                    <icons:MaterialIcon Kind="Creation" Width="12" Height="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <icons:MaterialIcon Kind="Creation" Width="12" Height="12" Foreground="{DynamicResource IconCategoryAiBrush}" VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding SelectedWorkflowStage.TokenSummaryText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Border>

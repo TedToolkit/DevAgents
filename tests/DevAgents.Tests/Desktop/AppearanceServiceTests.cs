@@ -84,6 +84,22 @@ internal sealed class AppearanceServiceTests
         await Assert.That(invalidResult.Preference).IsEqualTo(initial);
         await Assert.That(invalidResult.PreferenceError).IsNotNull();
 
+        var invalidPalette = new AppearancePreference(AppearanceLanguage.English, AppearanceTheme.Light, (AppearancePalette)99);
+        var invalidPaletteResult = await service.SetPreferenceAsync(invalidPalette, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(invalidPaletteResult.Preference).IsEqualTo(initial);
+        await Assert.That(invalidPaletteResult.PreferenceError).IsNotNull();
+
+        var invalidCustom = new AppearancePreference(
+            AppearanceLanguage.English,
+            AppearanceTheme.Light,
+            AppearancePalette.Custom,
+            new CustomThemePalette(
+                AppearancePalette.Slate,
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["ActionPrimaryBrush"] = "bad", }));
+        var invalidCustomResult = await service.SetPreferenceAsync(invalidCustom, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(invalidCustomResult.Preference).IsEqualTo(initial);
+        await Assert.That(invalidCustomResult.PreferenceError).IsNotNull();
+
         fixture.WriteException = new IOException("disk full");
         var failedResult = await service.SetPreferenceAsync(
             new AppearancePreference(AppearanceLanguage.SimplifiedChinese, AppearanceTheme.Dark),

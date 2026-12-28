@@ -31,6 +31,23 @@ internal sealed class AppearancePreferenceStoreTests
                 await Assert.That(new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)).Read()).IsEqualTo(preference);
             }
 
+            foreach (var palette in Enum.GetValues<AppearancePalette>())
+            {
+                var custom = palette == AppearancePalette.Custom
+                    ? new CustomThemePalette(
+                        AppearancePalette.Nord,
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["ActionPrimaryBrush"] = "#123456", },
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["IconCategoryAiBrush"] = "#ABCDEF", })
+                    : null;
+                var preference = new AppearancePreference(AppearanceLanguage.English, AppearanceTheme.Light, palette, custom);
+                store.Write(preference);
+                await Assert.That(new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)).Read()).IsEqualTo(preference);
+            }
+
+            await File.WriteAllTextAsync(path, "{\"language\":\"English\",\"theme\":\"Dark\"}").ConfigureAwait(false);
+            await Assert.That(new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(path)).Read())
+                .IsEqualTo(new AppearancePreference(AppearanceLanguage.English, AppearanceTheme.Dark, AppearancePalette.Slate));
+
             await Assert.That(Directory.GetFiles(root).Length).IsEqualTo(1);
         }
         finally
@@ -49,6 +66,10 @@ internal sealed class AppearancePreferenceStoreTests
     [Arguments("{\"language\":\"Unknown\",\"theme\":\"Light\"}")]
     [Arguments("{\"language\":999,\"theme\":0}")]
     [Arguments("{\"language\":\"English\",\"theme\":\"Sepia\"}")]
+    [Arguments("{\"language\":\"English\",\"theme\":\"Light\",\"palette\":\"Neon\"}")]
+    [Arguments("{\"language\":\"English\",\"theme\":\"Light\",\"palette\":\"Custom\",\"customTheme\":{\"basePalette\":\"Custom\"}}")]
+    [Arguments("{\"language\":\"English\",\"theme\":\"Light\",\"palette\":\"Custom\","
+        + "\"customTheme\":{\"basePalette\":\"Slate\",\"light\":{\"SurfacePanelBrush\":\"not-a-color\"}}}")]
     public async Task InvalidPreferencesAreRejectedAsync(string content)
     {
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json");
