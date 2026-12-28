@@ -42,27 +42,28 @@
         <Style Selector="Button.diffFileToggle:pointerover">
             <Setter Property="Opacity" Value="0.85" />
         </Style>
-        <Style Selector="ListBox.diffFileList">
+        <Style Selector="ListBox.diffFileList, ListBox.diffLines">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
         </Style>
-        <Style Selector="ListBox.diffFileList > ListBoxItem">
+        <Style Selector="ListBox.diffFileList > ListBoxItem, ListBox.diffLines > ListBoxItem">
             <Setter Property="Padding" Value="0" />
             <Setter Property="Margin" Value="0" />
             <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Focusable" Value="False" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        </Style>
-        <Style Selector="ListBox.diffFileList > ListBoxItem:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-        <Style Selector="ListBox.diffFileList > ListBoxItem:selected /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-        <Style Selector="ListBox.diffFileList > ListBoxItem:selected:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <ContentPresenter Name="PART_ContentPresenter"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </ControlTemplate>
+            </Setter>
         </Style>
         <Style Selector="Border.diffFileCard">
             <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}" />
@@ -81,28 +82,6 @@
             <Setter Property="CornerRadius" Value="7,7,0,0" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
-        </Style>
-        <Style Selector="ListBox.diffLines">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="0" />
-        </Style>
-        <Style Selector="ListBox.diffLines ListBoxItem">
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        </Style>
-        <Style Selector="ListBox.diffLines ListBoxItem:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-        <Style Selector="ListBox.diffLines ListBoxItem:selected /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-        <Style Selector="ListBox.diffLines ListBoxItem:selected:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
         </Style>
     </UserControl.Styles>
     <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="0,12,8,4">
@@ -254,16 +233,6 @@
                                                                 Foreground="{DynamicResource IconCategoryGitBrush}" />
                                             <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCompare}" FontSize="12" FontWeight="SemiBold" />
                                             <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Classes="breadcrumb issueMetadata" Padding="6,2"
-                                            IsVisible="{Binding Delivery.CanOpenWorktreeFolder}"
-                                            Command="{Binding Delivery.OpenWorktreeFolderCommand}"
-                                            ToolTip.Tip="{Binding Delivery.WorktreePath}">
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <icons:MaterialIcon Kind="FolderOpenOutline" Width="13.5" Height="13.5"
-                                                                Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
-                                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOpenWorktree}" FontSize="12" />
                                         </StackPanel>
                                     </Button>
                                 </WrapPanel>
@@ -653,6 +622,8 @@
                 <!-- Virtualized Per-File Diff Cards -->
                 <ListBox Grid.Row="1" Classes="diffFileList" ItemsSource="{Binding Delivery.FilteredDiffFiles}"
                          IsVisible="{Binding Delivery.HasDiffFiles}"
+                         AutoScrollToSelectedItem="False"
+                         SelectionChanged="OnNonSelectableListSelectionChanged"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
@@ -662,8 +633,10 @@
                                     <!-- File Header Bar -->
                                     <Border Classes="diffFileHeader" Classes.expanded="{Binding IsExpanded}">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                            <WrapPanel ItemSpacing="8" LineSpacing="3" VerticalAlignment="Center">
-                                                <Button Classes="diffFileToggle" Command="{Binding ToggleExpandedCommand}">
+                                            <Button Grid.Column="0" Classes="diffFileToggle"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                    Command="{Binding ToggleExpandedCommand}">
+                                                <WrapPanel ItemSpacing="8" LineSpacing="3" VerticalAlignment="Center">
                                                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                                                         <Panel VerticalAlignment="Center">
                                                             <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16"
@@ -677,31 +650,32 @@
                                                                        FontSize="11" ToolTip.Tip="{Binding StatusLabel}" />
                                                         </Border>
                                                         <TextBlock Text="{Binding DisplayPath}"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                                                    FontFamily="Cascadia Mono, Consolas, monospace"
                                                                    FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"
                                                                    ToolTip.Tip="{Binding DisplayPath}" VerticalAlignment="Center" />
                                                     </StackPanel>
-                                                </Button>
-                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding InsertionsText}"
-                                                               Foreground="{DynamicResource StatusSuccessBrush}"
-                                                               FontFamily="Cascadia Mono, Consolas, monospace"
-                                                               FontWeight="SemiBold" FontSize="11.5"
-                                                               IsVisible="{Binding HasInsertions}" />
-                                                    <TextBlock Text="{Binding DeletionsText}"
-                                                               Foreground="{DynamicResource StatusDangerBrush}"
-                                                               FontFamily="Cascadia Mono, Consolas, monospace"
-                                                               FontWeight="SemiBold" FontSize="11.5"
-                                                               IsVisible="{Binding HasDeletions}" />
-                                                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                                        <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock0}" />
-                                                        <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock1}" />
-                                                        <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock2}" />
-                                                        <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock3}" />
-                                                        <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock4}" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding InsertionsText}"
+                                                                   Foreground="{DynamicResource StatusSuccessBrush}"
+                                                                   FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                   FontWeight="SemiBold" FontSize="11.5"
+                                                                   IsVisible="{Binding HasInsertions}" />
+                                                        <TextBlock Text="{Binding DeletionsText}"
+                                                                   Foreground="{DynamicResource StatusDangerBrush}"
+                                                                   FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                   FontWeight="SemiBold" FontSize="11.5"
+                                                                   IsVisible="{Binding HasDeletions}" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                                            <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock0}" />
+                                                            <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock1}" />
+                                                            <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock2}" />
+                                                            <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock3}" />
+                                                            <Border Width="6" Height="6" CornerRadius="1.5" Background="{Binding DiffStatBlock4}" />
+                                                        </StackPanel>
                                                     </StackPanel>
-                                                </StackPanel>
-                                            </WrapPanel>
+                                                </WrapPanel>
+                                            </Button>
 
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                                 <CheckBox IsChecked="{Binding IsViewed, Mode=TwoWay}"
@@ -751,6 +725,8 @@
 
                                         <ListBox Classes="diffLines" ItemsSource="{Binding Lines}" MaxHeight="520"
                                                  IsVisible="{Binding HasLines}"
+                                                 AutoScrollToSelectedItem="False"
+                                                 SelectionChanged="OnNonSelectableListSelectionChanged"
                                                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
                                                  ScrollViewer.VerticalScrollBarVisibility="Auto">
                                             <ListBox.ItemTemplate>

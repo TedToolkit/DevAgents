@@ -188,18 +188,6 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanOpenWorktreeFolder))]
-    public partial string WorktreePath { get; set; } = "";
-
-    public bool CanOpenWorktreeFolder
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(WorktreePath) && Directory.Exists(WorktreePath);
-        }
-    }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTakeaway))]
     public partial string TakeawayText { get; set; } = "";
 
@@ -473,17 +461,6 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenWorktreeFolder()
-    {
-        if (!CanOpenWorktreeFolder)
-        {
-            return;
-        }
-
-        OpenWithShell(WorktreePath);
-    }
-
-    [RelayCommand]
     private static void OpenLocalDiffFile(TaskDeliveryDiffFileItem? item)
     {
         if (item?.CanOpenLocalFile != true || string.IsNullOrWhiteSpace(item.LocalFilePath))
@@ -688,7 +665,6 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         CommitShaShort = CommitShaFull.Length > 8 ? CommitShaFull[..8] : CommitShaFull;
         CommitUrl = WorkspaceNavigationBuilder.GetCommitUrl(entry, delivery.LastCommitSha);
         CompareUrl = WorkspaceNavigationBuilder.GetCompareUrl(entry, delivery.BaseCommitSha, delivery.LastCommitSha);
-        WorktreePath = delivery.WorktreePath;
     }
 
     private void ResetLinks()
@@ -704,7 +680,6 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         CommitShaShort = "";
         CommitUrl = null;
         CompareUrl = null;
-        WorktreePath = "";
     }
 
     private void BindArtifacts(TaskDeliveryArtifactSummary? artifacts)
