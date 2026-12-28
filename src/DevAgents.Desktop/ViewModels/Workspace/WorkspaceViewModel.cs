@@ -119,6 +119,14 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         Browser.TaskFieldSuggestionRequested += RequestTaskFieldSuggestionInChatAsync;
         Browser.PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName == nameof(Browser.Connections))
+            {
+                foreach (var planner in _chatStore.ProjectPlanners.Values)
+                {
+                    planner.UpdateAccounts(Browser.Connections);
+                }
+            }
+
             var projectPresenceChanged = _hasProjectBreadcrumb != Browser.HasProject;
             _hasProjectBreadcrumb = Browser.HasProject;
             if (projectPresenceChanged || args.PropertyName is nameof(Browser.SelectedGroup) or nameof(Browser.SelectedEntry)

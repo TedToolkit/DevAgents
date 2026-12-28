@@ -93,6 +93,50 @@ internal sealed class IssueSynchronizationTests
     }
 
     [Test]
+    public async Task WorkspaceDisposalStopsAnActiveRefreshMonitorAsync()
+    {
+        var fixture = new WorkspaceFixture();
+        Task monitor;
+        using (fixture)
+        {
+            monitor = fixture.Service.MonitorAsync(CancellationToken.None);
+        }
+
+        await monitor.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task DelayedWindowCloseAfterWorkspaceDisposalCompletesAsync()
+    {
+        var fixture = new WorkspaceFixture();
+        var service = fixture.Service;
+        using (fixture)
+        {
+            await fixture.RegisterAsync().ConfigureAwait(false);
+        }
+
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task QueuedSelectionRefreshAfterWorkspaceDisposalDoesNotAccessTheProviderAsync()
+    {
+        Func<Task> refresh;
+        int reads;
+        var fixture = new WorkspaceFixture();
+        using (fixture)
+        {
+            var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+            var service = fixture.Service;
+            reads = fixture.Reads;
+            refresh = () => service.RefreshIfDueAsync(identity, CancellationToken.None);
+        }
+
+        await refresh().ConfigureAwait(false);
+        await Assert.That(fixture.Reads).IsEqualTo(reads);
+    }
+
+    [Test]
     public async Task SelectionRefreshReusesFreshDataAndCoalescesDueReadsAsync()
     {
         using var fixture = new WorkspaceFixture();

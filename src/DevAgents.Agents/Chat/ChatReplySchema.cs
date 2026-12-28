@@ -6,11 +6,39 @@
 // -----------------------------------------------------------------------
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace DevAgents.Agents.Chat;
 
 public static class ChatReplySchema
 {
+    public static JsonElement CreateProjectSchema()
+    {
+        var schema = JsonNode.Parse(CreateSchema().GetRawText())!;
+        schema["required"]!.AsArray().Add("project");
+        schema["properties"]!["project"] = JsonNode.Parse("""
+            {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["brief", "files"],
+              "properties": {
+                "brief": { "type": "string" },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["path", "content"],
+                    "properties": { "path": { "type": "string" }, "content": { "type": "string" } }
+                  }
+                }
+              }
+            }
+            """);
+        using var document = JsonDocument.Parse(schema.ToJsonString());
+        return document.RootElement.Clone();
+    }
+
     public static JsonElement CreateSchema()
     {
         const string schema = """

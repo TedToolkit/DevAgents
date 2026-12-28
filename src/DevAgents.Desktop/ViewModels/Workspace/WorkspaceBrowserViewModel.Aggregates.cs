@@ -50,7 +50,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private long _catalogPreviewGeneration;
 
-    private CancellationTokenSource? _catalogCancellation;
+    private Action? _cancelCatalog;
 
     private Task _catalogRefreshTask = Task.CompletedTask;
 
@@ -329,7 +329,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void CancelCatalogRefresh()
     {
         _catalogRequestVersion++;
-        _catalogCancellation?.Cancel();
+        _cancelCatalog?.Invoke();
     }
 
     private void InvalidateChangedCatalogAuthority(IReadOnlyList<ConnectionObservation> previous,
@@ -396,7 +396,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private async Task RefreshCatalogAfterAsync(Task previous, long version)
     {
         await previous.ConfigureAwait(true);
-        if (version != _catalogRequestVersion || _windowCancellation.IsCancellationRequested)
+        if (_disposed || version != _catalogRequestVersion || _windowCancellation.IsCancellationRequested)
         {
             return;
         }
@@ -408,7 +408,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         var generation = ++_catalogPreviewGeneration;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_windowCancellation);
-        _catalogCancellation = cancellation;
+        var token = cancellation.Token;
+        _cancelCatalog = cancellation.Cancel;
         IsCatalogLoading = true;
         try
         {
@@ -416,20 +417,20 @@ internal sealed partial class WorkspaceBrowserViewModel
             using var localGate = new SemaphoreSlim(6, 6);
             await Task.WhenAll(nodes.Select(async node =>
             {
-                await localGate.WaitAsync(cancellation.Token).ConfigureAwait(true);
+                await localGate.WaitAsync(token).ConfigureAwait(true);
                 try
                 {
                     if (node.Preview is null)
                     {
-                        await UpdateCatalogNodeAsync(node, (path, _, _) => _workspace.ReadCatalogDirectoryAsync(path, cancellation.Token),
-                            false, generation, cancellation.Token).ConfigureAwait(true);
+                        await UpdateCatalogNodeAsync(node, (path, _, _) => _workspace.ReadCatalogDirectoryAsync(path, token),
+                            false, generation, token).ConfigureAwait(true);
                     }
 
-                    if (node.Preview is not null && generation == _catalogPreviewGeneration && !cancellation.IsCancellationRequested)
+                    if (node.Preview is not null && generation == _catalogPreviewGeneration && !token.IsCancellationRequested)
                     {
                         await UpdateCatalogNodeAsync(node,
-                            (path, preview, _) => _workspace.ReadCatalogContentAsync(path, preview!, cancellation.Token),
-                            false, generation, cancellation.Token).ConfigureAwait(true);
+                            (path, preview, _) => _workspace.ReadCatalogContentAsync(path, preview!, token),
+                            false, generation, token).ConfigureAwait(true);
                     }
                 }
                 finally
@@ -441,10 +442,10 @@ internal sealed partial class WorkspaceBrowserViewModel
             var staleNodes = nodes.Where(node => !SameWorkspacePath(node.Path, RootDirectory) && (node.NextSynchronizationAt is null
                 || node.NextSynchronizationAt <= DateTimeOffset.UtcNow)).ToArray();
             await ReadCatalogStageAsync(staleNodes,
-                (path, preview, progress) => _workspace.SynchronizeCatalogAsync(path, cancellation.Token, progress, preview),
-                true, generation, 4, cancellation.Token).ConfigureAwait(true);
+                (path, preview, progress) => _workspace.SynchronizeCatalogAsync(path, token, progress, preview),
+                true, generation, 4, token).ConfigureAwait(true);
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // Superseded catalog reads are canceled when the navigation scope changes.
         }
@@ -460,9 +461,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (generation == _catalogPreviewGeneration)
             {
-                _catalogCancellation = null;
+                _cancelCatalog = null;
                 IsCatalogLoading = false;
-                RefreshAggregateScope();
+                if (!_disposed)
+                {
+                    RefreshAggregateScope();
+                }
             }
         }
     }
