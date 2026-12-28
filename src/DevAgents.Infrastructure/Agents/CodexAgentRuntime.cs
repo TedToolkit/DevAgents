@@ -646,6 +646,18 @@ public sealed class CodexAgentRuntime(
                     await turn.InterruptAsync(cancellationToken).ConfigureAwait(false);
                 }
             }
+            else if (notification is ItemCompletedNotification completed
+                && string.Equals(completed.ThreadId, thread.Id, StringComparison.Ordinal)
+                && TryReadMcpToolCall(completed, out var callId, out var toolCall))
+            {
+                observedCalls.Enqueue((callId, toolCall));
+            }
+            else if (notification is ThreadTokenUsageUpdatedNotification tokenUsage
+                && string.Equals(tokenUsage.ThreadId, thread.Id, StringComparison.Ordinal)
+                && TryParseTokenUsage(tokenUsage.TokenUsage, out var parsedUsage))
+            {
+                tokenUsageBox.Update(parsedUsage);
+            }
         }
 
         var result = await turn.RunAsync(cancellationToken).ConfigureAwait(false);
@@ -659,6 +671,8 @@ public sealed class CodexAgentRuntime(
         {
             // Proceed with any tool calls already captured on the result or observer queue.
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         var calls = CollectToolCalls(observedCalls, result.Items);
 
