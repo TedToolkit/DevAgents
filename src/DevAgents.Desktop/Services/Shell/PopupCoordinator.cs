@@ -30,6 +30,7 @@ internal static class PopupCoordinator
             return;
         }
 
+        ToolTip.ToolTipOpeningEvent.AddClassHandler<Control>(OnTooltipOpening);
         Popup.IsOpenProperty.Changed.AddClassHandler<Popup>(OnPopupStateChanged);
         InputElement.PointerPressedEvent.AddClassHandler<TopLevel>(OnPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         _initialized = true;
@@ -58,9 +59,10 @@ internal static class PopupCoordinator
         popup.Closed += OnClosed;
     }
 
-    public static void RegisterInline(Control anchor, Control content)
+    public static void RegisterInline(Control anchor, Control content, Action? dismiss = null)
     {
         TopLevel? root = null;
+        dismiss ??= () => content.IsVisible = false;
         void DismissOutside(object? sender, PointerPressedEventArgs args)
         {
             if (!content.IsVisible || root is null)
@@ -74,7 +76,7 @@ internal static class PopupCoordinator
                 return;
             }
 
-            content.IsVisible = false;
+            dismiss();
         }
 
         anchor.AttachedToVisualTree += (_, _) =>
@@ -86,7 +88,7 @@ internal static class PopupCoordinator
         {
             root?.RemoveHandler(InputElement.PointerPressedEvent, DismissOutside);
             root = null;
-            content.IsVisible = false;
+            dismiss();
         };
     }
 
@@ -141,6 +143,18 @@ internal static class PopupCoordinator
         AddAncestors(popup, keep);
         ClosePopups(_openPopups.Where(other => !keep.Contains(other)).ToArray());
         _openPopups.Add(popup);
+    }
+
+    private static void OnTooltipOpening(Control target, CancelRoutedEventArgs args)
+    {
+        // The hover delay can outlive the control or its window.
+        if (target.IsEffectivelyVisible && TopLevel.GetTopLevel(target) is { IsVisible: true, }
+            && (!ToolTip.GetShouldUseOverlayLayer(target) || OverlayLayer.GetOverlayLayer(target) is not null))
+        {
+            return;
+        }
+
+        args.Cancel = true;
     }
 
     private static void OnPointerPressed(TopLevel sender, PointerPressedEventArgs args)

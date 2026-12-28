@@ -15,6 +15,8 @@ public interface IWorkspaceManifestStore
 
     Task<WorkspaceDocument?> PreviewAsync(string root, CancellationToken cancellationToken);
 
+    Task<bool> MatchesProjectBindingAsync(string checkout, ProjectRegistration project, CancellationToken cancellationToken);
+
     async Task<WorkspaceDocument?> PreviewAsync(string root, IProgress<GitCheckout> progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(progress);

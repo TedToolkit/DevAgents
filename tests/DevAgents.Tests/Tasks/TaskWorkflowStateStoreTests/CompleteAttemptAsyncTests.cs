@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
 using DevAgents.Infrastructure.Tasks;
@@ -20,11 +21,15 @@ internal sealed class CompleteAttemptAsyncTests
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var projectId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
-        var (task, workflow, stage) = await CreateVerificationAsync(fixture, project, projectId).ConfigureAwait(false);
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var (task, workflow, stage) = await CreateVerificationAsync(fixture, project, projectId, agents).ConfigureAwait(false);
         var notifications = 0;
         TaskWorkflowStateStore OpenStore()
         {
-            return new(new FileTaskRepository(), TimeProvider.System, (_, _, _, _, _) => Interlocked.Increment(ref notifications));
+            return new(new FileTaskRepository(), TimeProvider.System, agents,
+                (_, _, _, _, _) => Interlocked.Increment(ref notifications));
         }
 
         var first = OpenStore();
@@ -76,12 +81,13 @@ internal sealed class CompleteAttemptAsyncTests
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var projectId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
-        var (task, workflow, stage) = await CreateVerificationAsync(fixture, project, projectId).ConfigureAwait(false);
-        var repository = new FileTaskRepository();
         var runtimeFixture = new RuntimeFixture();
         using var runtime = runtimeFixture.CreateService();
-        var tasks = new TaskPreparationService(fixture.Service, repository, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
-        var state = new TaskWorkflowStateStore(repository, TimeProvider.System, (_, _, _, _, _) => { });
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var (task, workflow, stage) = await CreateVerificationAsync(fixture, project, projectId, agents).ConfigureAwait(false);
+        var repository = new FileTaskRepository();
+        var tasks = new TaskPreparationService(fixture.Service, repository, agents, TimeProvider.System);
+        var state = new TaskWorkflowStateStore(repository, TimeProvider.System, agents, (_, _, _, _, _) => { });
         var handle = await state.BeginAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow, stage,
             TaskWorkflowActor.Harness, "abc", "Verifying", null, CancellationToken.None).ConfigureAwait(false);
         await tasks.EditDefinitionAsync(fixture.Root, projectId, project, task.Id, task.Current.Revision,
@@ -100,7 +106,7 @@ internal sealed class CompleteAttemptAsyncTests
             TaskWorkflowProfile.Documentation, CancellationToken.None).ConfigureAwait(false);
         _ = await state.BeginAttemptAsync(projectId, project, fixture.Checkout, task.Id, next, next.Stages.Single(),
             TaskWorkflowActor.Agent, "def", "Planning", null, CancellationToken.None).ConfigureAwait(false);
-        var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, (_, _, _, _, _) => { });
+        var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, agents, (_, _, _, _, _) => { });
         await restarted.ReconcileOrphanedProjectRunsAsync(projectId, project, fixture.Checkout, _ => false, CancellationToken.None)
             .ConfigureAwait(false);
         var recovered = await restarted.ReloadTaskAsync(projectId, project, fixture.Checkout, task.Id, CancellationToken.None)
@@ -119,17 +125,20 @@ internal sealed class CompleteAttemptAsyncTests
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var projectId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
-        var (task, workflow, stage) = await CreateVerificationAsync(fixture, project, projectId).ConfigureAwait(false);
+        var runtimeFixture = new RuntimeFixture();
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var (task, workflow, stage) = await CreateVerificationAsync(fixture, project, projectId, agents).ConfigureAwait(false);
         var verifier = new DelayedVerifier();
         var notifications = 0;
-        var first = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System,
+        var first = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, agents,
             (_, _, _, _, _) => Interlocked.Increment(ref notifications));
         var executor = new TaskWorkflowVerificationExecutor(verifier, first, (_, _, _, _, _) => { });
         var pending = executor.ExecuteAsync(projectId, project, fixture.Checkout, task.Id, workflow,
             new TaskVerificationRequest(projectId, fixture.Checkout, "base", "first", TaskWorkflowProfile.Documentation,
                 [], null, null, false), CancellationToken.None);
         await verifier.Started.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-        var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, (_, _, _, _, _) => { });
+        var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, agents, (_, _, _, _, _) => { });
         await restarted.ReconcileOrphanedProjectRunsAsync(projectId, project, fixture.Checkout, _ => false, CancellationToken.None)
             .ConfigureAwait(false);
         var retry = await restarted.BeginAttemptAsync(projectId, project, fixture.Checkout, task.Id, workflow, stage,
@@ -153,12 +162,10 @@ internal sealed class CompleteAttemptAsyncTests
     }
 
     private static async Task<(PreparedTask Task, TaskWorkflowRevision Workflow, TaskWorkflowStage Stage)> CreateVerificationAsync(
-        WorkspaceFixture fixture, RepositoryIdentity project, Guid projectId)
+        WorkspaceFixture fixture, RepositoryIdentity project, Guid projectId, IAgentExecutionGateway agents)
     {
-        var runtimeFixture = new RuntimeFixture();
-        using var runtime = runtimeFixture.CreateService();
         var repository = new FileTaskRepository();
-        var tasks = new TaskPreparationService(fixture.Service, repository, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+        var tasks = new TaskPreparationService(fixture.Service, repository, agents, TimeProvider.System);
         var task = await tasks.CreateManualTaskAsync(fixture.Root, projectId, project,
             new TaskCreateRequest("Documentation", "Test", "Exercise verification", "Context", ["README.md",], [],
                 [new TaskCriterion("c1", "Docs", "Check", TaskCriterionKind.Outcome),], "main", "Guide"), CancellationToken.None)

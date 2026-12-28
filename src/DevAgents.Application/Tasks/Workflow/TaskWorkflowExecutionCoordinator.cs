@@ -125,7 +125,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             _runtime.Changed += OnRuntimeChanged;
         }
 
-        _stateStore = new(store, time, RaiseStateChanged, (handle, running) =>
+        _stateStore = new(store, time, agents, RaiseStateChanged, (handle, running) =>
         {
             if (!_active.TryGetValue((handle.ProjectStateId, handle.TaskId), out var execution))
             {

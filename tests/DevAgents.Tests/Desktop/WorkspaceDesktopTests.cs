@@ -5,15 +5,21 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
+using DevAgents.Desktop;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
+
+using Material.Icons.Avalonia;
 
 namespace DevAgents.Tests;
 
@@ -38,6 +44,198 @@ internal sealed class WorkspaceDesktopTests
             await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
             await Assert.That(chat.SentDiscussionScope).IsEqualTo(new AggregateChatScope());
             await Assert.That(model.ChatMessages.Single().Text).IsEqualTo("Discuss the entire workspace catalogue");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ProjectOwnerSelectionRespectsTheCurrentAccountAndGroupAsync()
+    {
+        var account = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitLab, new("https://gitlab.com/api/v4/"), 1, "alice");
+        var other = account with { Id = Guid.NewGuid(), AccountId = 2, LastKnownLogin = "bob", };
+        var choices = new ProjectLocations(["root",], [account, other,]);
+        var planner = new ProjectPlannerViewModel(new(), choices) { RepositoryName = "example", };
+        planner.SetNamespaces(["group/subgroup",], "group/subgroup");
+        await Assert.That(planner.Destination?.NamespacePath).IsEqualTo("group/subgroup");
+        planner.Account = other;
+        await Assert.That(planner.Namespaces.Single()).IsEqualTo("bob");
+        await Assert.That(planner.Destination?.NamespacePath).IsEqualTo("bob");
+
+        var approved = new ProjectLaunchPlan(account, "root", "team/cli", "example", true, "Brief",
+            new Dictionary<string, string>(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+        var resumed = new ProjectPlannerViewModel(new(), choices, approved.Destination);
+        resumed.SetNamespaces([], resumed.NamespacePath);
+        await Assert.That(resumed.Namespaces).Contains("team/cli");
+        await Assert.That(resumed.Destination).IsEqualTo(approved.Destination);
+
+        var group = new AggregateChatScope("root", account.Provider, "gitlab.com", "team/cli");
+        var fixedForm = new ProjectPlannerViewModel(group, choices);
+        await Assert.That(fixedForm.CanChooseNamespace).IsFalse();
+        await Assert.That(fixedForm.Namespaces.Single()).IsEqualTo("team/cli");
+        await Assert.That(fixedForm.NamespacePath).IsEqualTo("team/cli");
+    }
+
+    [Test]
+    public async Task ProjectComposerIconsAlignWithTextAndFollowThemeCategoriesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var chat = new DesktopChatFixture() { Locations = new([fixture.Root,], []), };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(chat, runtime,
+                fixture.Service, appearance,
+                chatModes: new ChatModeRegistry());
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.PlanProject).ConfigureAwait(true);
+            var bar = new ProjectDestinationBar() { DataContext = model.ProjectPlanner, };
+            var window = new Window() { Content = bar, Width = 340, Height = 320, };
+            try
+            {
+                window.Show();
+                string[] categories = ["IconCategoryCodeBrush", "IconCategoryGitBrush", "IconCategoryWorkspaceBrush",];
+                foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark, })
+                {
+                    window.RequestedThemeVariant = theme;
+                    Dispatcher.UIThread.RunJobs();
+                    var fields = bar.GetVisualDescendants().OfType<TextBox>().ToArray();
+                    await Assert.That(fields.Length).IsEqualTo(categories.Length);
+                    for (var index = 0; index < fields.Length; index++)
+                    {
+                        var field = fields[index];
+                        var icon = (MaterialIcon)field.InnerLeftContent!;
+                        var center = icon.TranslatePoint(new Point(0, icon.Bounds.Height / 2), field)!.Value;
+                        var text = field.GetVisualDescendants().OfType<Control>().Single(item => item.Name == "PART_TextPresenter");
+                        var start = text.TranslatePoint(new Point(0, 0), field)!.Value;
+                        await Assert.That(center.X).IsGreaterThanOrEqualTo(8);
+                        await Assert.That(Math.Abs(center.Y - (field.Bounds.Height / 2))).IsLessThanOrEqualTo(1);
+                        await Assert.That(start.X - (center.X + icon.Bounds.Width)).IsGreaterThanOrEqualTo(6);
+                        var found = Avalonia.Application.Current!.TryGetResource(categories[index], theme, out var resource);
+                        await Assert.That(found).IsTrue();
+                        await Assert.That(((ISolidColorBrush)icon.Foreground!).Color).IsEqualTo(((ISolidColorBrush)resource!).Color);
+                    }
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ProjectPlanningLauncherAcceptsABriefBeforeOpeningAWorkspaceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var account = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub, new("https://api.github.com/"), 1, "owner");
+        var chat = new DesktopChatFixture()
+        {
+            Locations = new([fixture.Root,], [account,]),
+            ProjectGroups = ["tools", "docs", "Tools",],
+        };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(chat, runtime,
+                fixture.Service, appearance,
+                chatModes: new ChatModeRegistry());
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.PlanProject).ConfigureAwait(true);
+            await Assert.That(model.SelectedChatMode?.Id).IsEqualTo(ChatModeId.PlanProject);
+            await Assert.That(model.ActiveChatPromptPlaceholder).IsEqualTo(Localization.Chat.ModePlanProjectPlaceholder);
+            await Assert.That(model.CanSendChat).IsFalse();
+            model.Prompt = "A Markdown link checker";
+            await Assert.That(model.CanSendChat).IsFalse();
+            var form = model.ProjectPlanner!;
+            await Assert.That(form.IsPrivate).IsTrue();
+            await Assert.That(form.Branch).IsEqualTo("main");
+            form.RepositoryName = "linkcheck";
+            await Assert.That(form.Destination?.RelativePath).IsEqualTo("linkcheck");
+            form.UpdateAccounts([]);
+            await Assert.That(model.CanSendChat).IsFalse();
+            form.UpdateAccounts([new(account, true, false),]);
+            await Assert.That(form.RepositoryName).IsEqualTo("linkcheck");
+            await Assert.That(form.Namespaces).IsEquivalentTo(["owner", "docs", "tools",]);
+            var bar = new ProjectDestinationBar() { DataContext = form, };
+            var settings = bar.FindControl<Button>("ProjectGitSettings")!;
+            var flyout = (Flyout)settings.Flyout!;
+            var window = new Window() { DataContext = form, Content = flyout.Content, Width = 320, Height = 300, };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var selectors = window.GetVisualDescendants().OfType<ComboBox>().ToArray();
+                await Assert.That(selectors.Length).IsEqualTo(2);
+                await Assert.That(selectors[0].Bounds.Height).IsEqualTo(32);
+                await Assert.That(selectors[0].Bounds.Height).IsEqualTo(selectors[1].Bounds.Height);
+                await Assert.That(selectors[1].ItemCount).IsEqualTo(3);
+                await Assert.That(selectors[1].SelectedItem).IsEqualTo("owner");
+                selectors[1].SelectedItem = "tools";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(form.NamespacePath).IsEqualTo("tools");
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            form.Branch = "development";
+            form.Folder = "tools/linkcheck";
+            await Assert.That(model.CanSendChat).IsTrue();
+            await Assert.That(form.CheckoutPreview).Contains("linkcheck");
+            await Assert.That(form.RemotePreview).Contains("tools/linkcheck");
+            await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.SentDiscussionScope).IsEqualTo(new AggregateChatScope());
+            await Assert.That(chat.SentAggregateMode).IsEqualTo(ChatModeId.PlanProject);
+            await Assert.That(chat.SentDestination?.NamespacePath).IsEqualTo("tools");
+            await Assert.That(chat.SentDestination?.DefaultBranch).IsEqualTo("development");
+            await Assert.That(chat.SentDestination?.RelativePath).IsEqualTo("tools/linkcheck");
+            await Assert.That(chat.SentText).IsEqualTo("A Markdown link checker");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task ConfirmingAProjectOpensItsProjectChatAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var account = fixture.Service.State.Connections.Single().Connection;
+        var chat = new DesktopChatFixture()
+        {
+            Locations = new([fixture.Root,], [account,]),
+            ProposedProject = new(account, fixture.Root, "owner", "repo", true, "CLI", new Dictionary<string, string>()),
+            ProjectResult = new(fixture.Service.State.Root!, identity),
+        };
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new WorkspaceViewModel(chat, runtime, fixture.Service, appearance, chatModes: new ChatModeRegistry());
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.PlanProject).ConfigureAwait(true);
+            model.ProjectPlanner!.RepositoryName = "repo";
+            model.Prompt = "Create a CLI";
+            await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(model.HasProjectPlan).IsTrue();
+            model.ProjectPlanner!.Branch = "development";
+            await Assert.That(model.HasProjectPlan).IsFalse();
+            await Assert.That(model.ProjectApprovalLabel).IsEqualTo(Localization.Chat.ReviewDestination);
+            model.Prompt = "I also need a config file";
+            await Assert.That(model.CanConfirmProject).IsFalse();
+            await model.ConfirmProjectCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.ReviewedDestination).IsNull();
+            model.Prompt = "";
+            await Assert.That(model.CanConfirmProject).IsTrue();
+            await model.ConfirmProjectCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(chat.ReviewedDestination?.DefaultBranch).IsEqualTo("development");
+            await Assert.That(model.ChatScope).IsNull();
+            await Assert.That(model.HasProjectPlan).IsTrue();
+            await model.ConfirmProjectCommand.ExecuteAsync(null).ConfigureAwait(true);
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ChatScope?.Project).IsEqualTo(identity);
+            await Assert.That(model.HasProjectPlan).IsFalse();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
@@ -283,7 +481,9 @@ internal sealed class WorkspaceDesktopTests
 
     /// <summary>Routes pending work to its Task and clarifies the selected preparation through production controls.</summary>
     [Test]
-    public async Task ChatRoutesTaskAndPreparationScopeAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ChatRoutesTaskAndPreparationScopeAsync(bool reviseProposal)
     {
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
@@ -323,17 +523,34 @@ internal sealed class WorkspaceDesktopTests
                 await Assert.That(model.ChatScope).IsEqualTo(taskContext);
                 await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(task.Id);
                 await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(1);
-                model.Prompt = "Refine the Task's acceptance criteria.";
-                await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.ReviseTask).ConfigureAwait(true);
-                Dispatcher.UIThread.RunJobs();
+
+                // Navigation queues a background read. Exercise the loaded decision before sending.
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.HasPendingChatDecisions).IsTrue();
                 var send = window.FindControl<Button>("SendChatButton")!;
+                model.Prompt = "Refine the Task's acceptance criteria.";
+                await Assert.That(send.IsEnabled).IsFalse();
+                if (reviseProposal)
+                {
+                    model.ReviseDecisionCommand.Execute(decision);
+                }
+                else
+                {
+                    await model.RejectDecisionCommand.ExecuteAsync(decision).ConfigureAwait(true);
+                    await Assert.That(model.HasPendingChatDecisions).IsFalse();
+                    await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.ReviseTask).ConfigureAwait(true);
+                }
+
                 await Assert.That(send.IsEnabled).IsTrue();
                 await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter)
                     .ConfigureAwait(true);
-                await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.ReviseTask);
+                await Assert.That(chat.SentIntent).IsEqualTo(reviseProposal ? ChatIntent.ReviseProposal : ChatIntent.ReviseTask);
+                await Assert.That(chat.SentProposal).IsEqualTo(reviseProposal ? decision.Id : (Guid?)null);
+                await Assert.That(chat.SentRevision).IsEqualTo(reviseProposal ? decision.Revision : (int?)null);
                 await Assert.That(chat.SentContext).IsEqualTo(taskContext);
 
                 model.Browser.SelectedPreparation = model.Browser.PreparationRequests.Single();
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Name == "PreparationQuestionText"
                     && text.IsEffectivelyVisible && text.Text == "Which outcome should be used?")).IsTrue();

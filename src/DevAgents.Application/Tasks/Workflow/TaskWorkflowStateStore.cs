@@ -6,14 +6,15 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Agents.Planning;
+using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.Workspaces;
 
 namespace DevAgents.Application.Tasks;
 
 internal sealed class TaskWorkflowStateStore(
     ITaskRepository store,
     TimeProvider time,
+    IAgentExecutionGateway agents,
     Action<Guid, RepositoryIdentity, int, string?, string?> raiseStateChanged,
     Action<WorkflowAttemptHandle, bool>? trackAttempt = null)
 {
@@ -448,7 +449,7 @@ internal sealed class TaskWorkflowStateStore(
             throw new WorkflowAttemptException($"Task {taskId} stage {stage.Id} changed before rework.");
         }
 
-        var (runtime, modelId, effort) = WorkspaceService.PreviewExecutor(roleAssignment);
+        var (runtime, modelId, effort) = agents.PreviewExecutor(roleAssignment);
         var now = time.GetUtcNow();
         var attempt = new TaskWorkflowAttempt(stage.Attempts.Count + 1, state, actor, now,
             state == TaskWorkflowAttemptState.Running ? null : now, candidateRevision, summary, [],

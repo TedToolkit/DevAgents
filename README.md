@@ -68,9 +68,19 @@ Each Project selects a compatible account from the project header or during regi
 
 Registered repositories store their identity, Connection binding and local Project state under the ignored `.devagents/` directory alongside `.git`. Connections and credential references remain local to the application, reusable across Workspaces. A copied repository with a missing Connection remains registered. When the Workspace opens or its Connections change, background initialization tries compatible accounts for every registered Project with an unavailable binding and selects the first account with verified repository access. The header allows the owner to select a different compatible account. Legacy Workspace manifests and task state migrate into their owning repositories with recoverable source data preserved. A legacy credential without trusted host-side endpoint provenance requires an explicit reconnect.
 
-The Project Issues tab displays all synchronized open Issues. The user filters and selects Issues for preparation. Settings inherit the Issue refresh interval from the nearest configured parent by default. Setup displays the provider's default branch and checks engineering paths at its exact native revision, fetching missing Git objects automatically when the verified repository allows it. Refresh or reconnect when the current authorization fails. Issue, Task and Review each have an independent, permanent Project-scoped sequence displayed as `#1`, `&1` and `!1`. Task preparation persists the exact Issue Definition revision and requirement coverage.
+The Project Issues tab displays all synchronized open Issues. On GitHub, matching sub-issues appear indented under their visible parent. Open an Issue to see its parent, sub-issues, what blocks it and what it blocks. The user filters and selects Issues for preparation. Settings inherit the Issue refresh interval from the nearest configured parent by default. Setup displays the provider's default branch and checks engineering paths at its exact native revision, fetching missing Git objects automatically when the verified repository allows it. Refresh or reconnect when the current authorization fails. Issue, Task and Review each have an independent, permanent Project-scoped sequence displayed as `#1`, `&1` and `!1`. Task preparation persists the exact Issue Definition revision and requirement coverage.
 
 ### Subscription runtime settings
+
+In **Settings → Agents**, click an icon to choose the account, model and reasoning effort for a quota pool. A dimmed icon skips that pool for this role. Choose at least one model per role.
+
+Each role tries its models from left to right. Drag a configured icon onto another, or focus it and use Ctrl+Left or Ctrl+Right to change this role’s default order. Hover over an icon to inspect the model, account and reasoning effort.
+
+When Gemini offers separate Gemini and Claude/GPT pools, each gets an icon. Both use the Gemini account. You can put Codex before, between or after them. If a five-hour or weekly limit is reached, the other pool can still run. Configure both to enable fallback between them.
+
+In the bottom-right usage panel, **Prefer** promotes all configured models from that provider together, preserving their relative order. A purple line marks the preferred group in the status bar. Select **Preferred** again to restore each role’s saved order. These changes apply to new assignments.
+
+The clock beside a quota window temporarily prioritizes that account and window until reset. Cancel it to resume the previous preference. Missing or stale quota data grants no temporary priority. Reaching a reset time never confirms recovery or enables paid overage.
 
 The Agents settings dialog uses the native Codex account and model catalog. Runtime default delegates the model and reasoning effort to the installed runtime. An explicit preference that disappears from the catalog remains visible and blocks new runs until changed. Preferences apply immediately and survive restart; authentication credentials are never stored in the DevAgents settings file.
 
@@ -89,6 +99,28 @@ dotnet run --project src/DevAgents -- --create-issue GitHub https://api.github.c
 ```
 
 Repository integrations use [Octokit](https://github.com/octokit/octokit.net) for GitHub and [NGitLab](https://github.com/ubisoft/NGitLab) for GitLab.
+
+### Start a project in Chat
+
+Choose **Plan a Project** at the application root, in a Workspace or in a Group. Select a Workspace
+and enter a repository name above the Chat prompt. The folder defaults to the repository name. Override it with a
+relative path such as `tools/linkcheck`. Workspace and Group conversations keep their current scope.
+Choose the initial branch (default `main`). Open the Git menu to select a connected account, owner or group and
+visibility (private by default). Check the local path and generated origin URL before sending the brief.
+Connect a GitHub or GitLab account with permission to create repositories and push the initial branch.
+Install Git and PowerShell 7 (`pwsh`). With no recent Workspace, the proposed checkout goes under `~/DevAgentsProjects`.
+
+Discuss the first working example in Chat. Changing the destination requires a new review without another agent call.
+Review the destination and file contents. Send revisions in Chat or
+close the session to discard the proposal. The create button approves the displayed plan and starts publication.
+The host records a creation marker in the repository description for recovery. It commits the starter, runs the built-in
+`build/verify.ps1` for Git integrity, whitespace and JSON syntax, pushes the selected branch, sets it as the default and checks the remote revision.
+DevAgents registers the checkout, configures Setup and opens Project Chat with the brief, files and verification results.
+Follow the README for application-specific tests.
+
+If setup stops, correct the reported problem and select **Resume setup** in the original conversation.
+A revised plan for the same interrupted upload reuses the recorded repository ID. DevAgents refuses to replace
+unrelated checkouts or overwrite conflicting branches.
 
 ### Chat decisions and Issue publication
 

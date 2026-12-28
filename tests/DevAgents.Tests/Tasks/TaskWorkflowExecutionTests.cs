@@ -231,7 +231,8 @@ internal sealed class TaskWorkflowExecutionTests
         };
         using var runtime = runtimeFixture.CreateService();
         var repository = new FileTaskRepository();
-        var tasks = new TaskPreparationService(fixture.Service, repository, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var tasks = new TaskPreparationService(fixture.Service, repository, agents, TimeProvider.System);
         var task = await tasks.CreateManualTaskAsync(fixture.Root, projectId, project,
             new TaskCreateRequest("Documentation", "Validate guide", "Exercise validation", "Context", ["README.md",], [],
                 [new TaskCriterion("c1", "Docs", "Check", TaskCriterionKind.Outcome),], "main", "Guide"), CancellationToken.None)
@@ -239,7 +240,7 @@ internal sealed class TaskWorkflowExecutionTests
         using var cancellation = new CancellationTokenSource();
         var pending = tasks.ValidateTaskAsync(fixture.Root, projectId, project, task.Id, cancellation.Token);
         await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-        var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, (_, _, _, _, _) => { });
+        var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, agents, (_, _, _, _, _) => { });
         var before = await restarted.ReloadTaskAsync(projectId, project, fixture.Checkout, task.Id, CancellationToken.None)
             .ConfigureAwait(false);
         var started = before.WorkflowRevisions!.Single().Stages.Single().Attempts.Single();
@@ -319,7 +320,7 @@ internal sealed class TaskWorkflowExecutionTests
 
         await tasks.ControlAsync(project, task.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
         await dispatched.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-        var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, (_, _, _, _, _) => { });
+        var restarted = new TaskWorkflowStateStore(new FileTaskRepository(), TimeProvider.System, agents, (_, _, _, _, _) => { });
         await restarted.ReconcileOrphanedProjectRunsAsync(projectId, project, fixture.Checkout, _ => false, CancellationToken.None)
             .ConfigureAwait(false);
         var recovered = await restarted.ReloadTaskAsync(projectId, project, fixture.Checkout, task.Id, CancellationToken.None)
@@ -2055,7 +2056,7 @@ internal sealed class TaskWorkflowExecutionTests
         var running = legacy.Tasks.Single().WorkflowRevisions!.Single().Stages.Single().Attempts.Single();
         await Assert.That(running.AttemptId).IsNull();
         var handle = new WorkflowAttemptHandle(projectStateId, project, created.Id, 1, 1, 1, running);
-        var state = new TaskWorkflowStateStore(store, TimeProvider.System, (_, _, _, _, _) => { });
+        var state = new TaskWorkflowStateStore(store, TimeProvider.System, agents, (_, _, _, _, _) => { });
         await Assert.That(() => state.CompleteAttemptAsync(handle, fixture.Checkout, TaskWorkflowAttemptState.Passed,
             "Stale success", [], null, null, CancellationToken.None)).Throws<WorkflowAttemptException>();
 

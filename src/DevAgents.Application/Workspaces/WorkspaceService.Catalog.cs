@@ -215,6 +215,7 @@ public sealed partial class WorkspaceService
         };
         var projectData = new (IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<PreparedTask> Tasks,
             IReadOnlyList<ManagedReview> Reviews, string? Diagnostic)[observations.Length];
+        var generations = new Guid?[observations.Length];
         if (!active)
         {
             var authority = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
@@ -251,17 +252,22 @@ public sealed partial class WorkspaceService
                     var registration = observations[index].Registration;
                     var connection = bindings[index];
                     var diagnostic = connection is null ? null : InvalidCredentialDiagnostic(connection);
-                    var hasCredential = connection is not null && diagnostic is null
-                        && credentialStates.GetValueOrDefault(connection.CredentialId);
-                    var cached = !hasCredential ? null
-                        : await ReadCacheSafeAsync(root, registration, connection!.CredentialId, token, true).ConfigureAwait(false);
-                    var issues = cached?.Issues ?? Empty(IssueSyncState.Disconnected, diagnostic);
+                    if (connection is null || diagnostic is not null || !credentialStates.GetValueOrDefault(connection.CredentialId))
+                    {
+                        observations[index] = DisconnectedPreview(registration, diagnostic);
+                        return;
+                    }
+
+                    generations[index] = connection.CredentialId;
+                    var cached = await ReadCacheSafeAsync(root, registration, connection.CredentialId, token, true).ConfigureAwait(false);
+                    var reviews = await ResolveCatalogReviewsAsync(root, directory.Projects[index], connection.CredentialId, cached, token)
+                        .ConfigureAwait(false);
+                    var issues = cached?.Issues ?? Empty(reviews is null ? IssueSyncState.Disconnected : IssueSyncState.Pending);
                     if (issues.State == IssueSyncState.Fresh)
                     {
                         issues = issues with { State = IssueSyncState.Stale, };
                     }
 
-                    var reviews = cached?.Reviews;
                     if (reviews is { State: IssueSyncState.Fresh, })
                     {
                         reviews = reviews with { State = IssueSyncState.Stale, };
@@ -279,16 +285,20 @@ public sealed partial class WorkspaceService
                 if (bindings[index] is { } binding && (!ConnectionService.Matches(currentAuthority, binding)
                         || InvalidCredentialDiagnostic(binding) is not null))
                 {
-                    observations[index] = new(observations[index].Registration, null, Empty(IssueSyncState.Disconnected), null)
-                    { IsStartupPreview = true, };
+                    generations[index] = null;
+                    observations[index] = DisconnectedPreview(observations[index].Registration);
                 }
             }
         }
         else
         {
+            var connected = current.Connections.Where(item => item.Connected).ToDictionary(item => item.Connection.Id);
             await Parallel.ForEachAsync(Enumerable.Range(0, observations.Length), options, async (index, token) =>
-                projectData[index] = await ReadCatalogProjectDataSafelyAsync(root, observations[index].Registration, token)
-                    .ConfigureAwait(false)).ConfigureAwait(false);
+            {
+                var registration = observations[index].Registration;
+                generations[index] = connected.GetValueOrDefault(registration.ConnectionId)?.CredentialGeneration;
+                projectData[index] = await ReadCatalogProjectDataSafelyAsync(root, registration, token).ConfigureAwait(false);
+            }).ConfigureAwait(false);
         }
 
         var projects = new WorkspaceProjectPreview[observations.Length];
@@ -298,10 +308,45 @@ public sealed partial class WorkspaceService
             var observation = data.Diagnostic is not null
                 ? observations[index] with { Diagnostic = data.Diagnostic, }
                 : observations[index];
-            projects[index] = new(observation, data.ManagedIssues, data.Tasks, data.Reviews);
+            projects[index] = new(observation, data.ManagedIssues, data.Tasks, data.Reviews)
+            { CredentialGeneration = generations[index], };
         }
 
         return new(checkouts, projects);
+    }
+
+    private static ProjectObservation DisconnectedPreview(ProjectRegistration registration, string? diagnostic = null)
+    {
+        return new(registration, null, Empty(IssueSyncState.Disconnected, diagnostic), null) { IsStartupPreview = true, };
+    }
+
+    private async Task<ReviewObservation?> ResolveCatalogReviewsAsync(string root, WorkspaceProjectPreview previous,
+        Guid credentialId, CachedProjectObservation? cached, CancellationToken cancellationToken)
+    {
+        var reviews = cached?.Reviews;
+        if (previous.CredentialGeneration != credentialId || cached?.Issues.State == IssueSyncState.Disconnected
+            || previous.Project.Reviews is not { FinishedAt: { } finished, State: IssueSyncState.Fresh or IssueSyncState.Stale, } prior)
+        {
+            return reviews;
+        }
+
+        if (cached is not null)
+        {
+            return reviews is null or { State: IssueSyncState.Pending, } || reviews.FinishedAt < finished ? prior : reviews;
+        }
+
+        // A missing cache can also mean the checkout was unlinked. Verify the binding before reuse.
+        var project = previous.Project.Registration;
+        try
+        {
+            return await manifests.MatchesProjectBindingAsync(WorkspacePaths.Resolve(root, project.CheckoutPath), project,
+                cancellationToken).ConfigureAwait(false) ? prior : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+            or InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     private async Task<(IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<PreparedTask> Tasks,

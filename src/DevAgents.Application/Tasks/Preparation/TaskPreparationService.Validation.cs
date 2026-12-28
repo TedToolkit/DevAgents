@@ -99,7 +99,7 @@ public sealed partial class TaskPreparationService
             await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
             var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
                 ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
-            var (expectedRuntime, expectedModel, expectedEffort) = WorkspaceService.PreviewExecutor(roleAssignment);
+            var (expectedRuntime, expectedModel, expectedEffort) = agents.PreviewExecutor(roleAssignment);
             attempt = await AppendRunningValidationAttemptAsync(
                 startClaim, task, started, expectedRuntime, expectedModel, expectedEffort, cancellationToken).ConfigureAwait(false);
             taskSnapshot = startClaim.Data.Tasks.Single(item => item.Id == id);
