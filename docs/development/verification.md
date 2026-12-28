@@ -4,7 +4,7 @@ Use acceptance tests to define the overall observable outcome of behavior change
 
 ## Verification entry point
 
-Install PowerShell 7 and the .NET SDK selected by `global.json`. Use the same entry point on Windows, macOS, and Linux:
+Install PowerShell 7 and the .NET SDK selected by `global.json`. Windows x64 and Linux x64 are the maintained targets. [Issue #154](https://github.com/TedToolkit/DevAgents/issues/154) tracks restoring macOS maintenance, native CI and release packages. The macOS code and local packaging helpers remain available for that work.
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File ./build/verify.ps1
@@ -57,7 +57,7 @@ An available native report has `kind: "test-results"`, `format: "trx"`, `path: "
 
 For a Red TDD step, assess the native nonzero result and the identity of the expected failed assertion in the TRX. The script preserves that failure so the later Harness can make this determination from evidence.
 
-GitHub Actions runs three complementary verification surfaces: the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`, configured via the `solution` and `test-projects` workflow inputs), a `format` job verifying `dotnet format whitespace` and `dotnet format style` against `TedToolkit.Build.Sdk` rules, and the native `verify` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`, and `macos-15-intel`) that executes Full and Targeted smoke checks via `./build/verify.ps1`. Each target uploads its available evidence even when verification fails; failed required invocations fail the job. After verification succeeds on a runner, that runner builds, extracts and verifies its release archive.
+GitHub Actions runs the shared `TedToolkit/TedToolkit` build and test workflow (`run-build-project`), a `format` job checking whitespace and style, and the native `verify` matrix on `ubuntu-latest` and `windows-latest`. Each native runner executes Full and Targeted checks via `./build/verify.ps1`, uploads available evidence even on failure, and builds and smoke-tests its package after successful verification.
 
 Feature branches run the complete workflow through their pull requests. Push-triggered runs are reserved for `development`, `main`, and tags; manual dispatch remains available. A newer pull-request revision replaces its superseded native verification jobs per platform, so obsolete changes do not occupy hosted runners. Main release runs continue to queue through version allocation and publication.
 
@@ -73,26 +73,25 @@ The workflow verifies the merged `main` revision again, then publishes and smoke
 
 ### Nightly pre-releases (`development`)
 
-`.github/workflows/nightly.yml` runs on a daily schedule at `20:00 UTC` (`04:00 UTC+8`, plus manual `workflow_dispatch`) against the `development` branch. It verifies the full test suite across all four platform runners, resolves a daily prerelease version `yyyy.M.d.N-nightly` via `./build/resolve-release-version.ps1 -Nightly` (incrementing `N` past any existing tags or releases on that UTC date), and publishes all verified platform packages as a GitHub **Pre-release** (`--prerelease`). These builds are offered only to installations configured on `UpdateChannel.Prerelease` and are ignored by `build/resolve-release-version.ps1` for `main` releases.
+`.github/workflows/nightly.yml` runs daily at `20:00 UTC` (`04:00 UTC+8`) or via `workflow_dispatch` against `development`. It resolves a daily prerelease version `yyyy.M.d.N-nightly` via `./build/resolve-release-version.ps1 -Nightly`, verifies the full suite on Windows x64 and Linux x64, and publishes both verified packages as a GitHub **Pre-release**. These builds are offered only to installations configured on `UpdateChannel.Prerelease` and are ignored by `build/resolve-release-version.ps1` for `main` releases.
 
-A GitHub Release is published only when all of these verified assets are present, together with `LICENSE`, and generated release notes:
+Both release workflows require these files and generate `SHA256SUMS` over them before publication.
 
-- `DevAgents-<version>-win-x64.exe` and `DevAgents-<version>-win-x64.zip`
-- `DevAgents-<version>-linux-x64.tar.gz`
-- `DevAgents-<version>-osx-arm64.tar.gz`
-- `DevAgents-<version>-osx-x64.tar.gz`
+- `DevAgents-windows-x64.exe`, `releases.win-x64.json` and the full Velopack package named in that feed
+- `DevAgents-linux-x64.tar.gz`
+- `LICENSE`
 
 A failed release upload can be retried using the same draft and version. If a workflow failed before creating its draft, re-run all jobs to resolve the current available version again, since another main workflow may have subsequently published the previously allocated number. Publication checks the candidate's existing release again and rejects a conflicting version or tag.
 
-Each archive contains the self-contained application and both repository license files. The Windows ZIP contains `DevAgents.exe`, the Linux archive contains the executable `DevAgents`, and the macOS archives contain an ad-hoc signed `DevAgents.app`. Executables bundle the .NET runtime, application assemblies, and native runtime libraries into one file. Keep Git, Codex and their existing authentication prerequisites installed separately. To inspect the embedded version, pass `--version` to the executable. macOS Developer ID signing and notarization require separate signing credentials.
+The Windows installer and Linux archive include the .NET runtime and application dependencies. Install Git, Codex and their authentication prerequisites separately. To inspect the embedded version, pass `--version` to the executable.
 
-To build and verify a local package from the same entry point, select the identifier matching your native system (`win-x64`, `linux-x64`, `osx-arm64`, or `osx-x64`) and a new or empty output directory:
+To build and verify a local package, select the identifier matching your native system (`win-x64` or `linux-x64`) and a new or empty output directory.
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win-x64 -Version 0.1.0.0 -OutputDirectory artifacts/release/local
 ```
 
-The script fails if publishing does not succeed, the output needs runtime sidecar files, the archive cannot be extracted, or the extracted executable cannot report the expected version. Windows also verifies the direct EXE, and macOS checks the extracted app bundle signature. The portable packages use self-contained managed publishing; Native AOT qualification is covered separately below.
+The script verifies the published application version and package contents. These packages use self-contained managed publishing. Native AOT qualification is covered separately below.
 
 For desktop interaction changes, verify the affected Avalonia views and commands using actual controls.
 
