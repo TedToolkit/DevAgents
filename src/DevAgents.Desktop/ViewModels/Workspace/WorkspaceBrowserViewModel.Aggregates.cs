@@ -50,7 +50,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private long _catalogPreviewGeneration;
 
-    private CancellationTokenSource? _catalogCancellation;
+    private Action? _cancelCatalogRead;
 
     private Task _catalogRefreshTask = Task.CompletedTask;
 
@@ -329,7 +329,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void CancelCatalogRefresh()
     {
         _catalogRequestVersion++;
-        _catalogCancellation?.Cancel();
+        _cancelCatalogRead?.Invoke();
     }
 
     private void InvalidateChangedCatalogAuthority(IReadOnlyList<ConnectionObservation> previous,
@@ -408,7 +408,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         var generation = ++_catalogPreviewGeneration;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_windowCancellation);
-        _catalogCancellation = cancellation;
+        _cancelCatalogRead = cancellation.Cancel;
         IsCatalogLoading = true;
         try
         {
@@ -460,7 +460,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (generation == _catalogPreviewGeneration)
             {
-                _catalogCancellation = null;
+                _cancelCatalogRead = null;
                 IsCatalogLoading = false;
                 RefreshAggregateScope();
             }

@@ -52,18 +52,8 @@ public sealed partial class WorkspaceService
 
     public async Task RefreshIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
     {
-        // Selection changes can queue a refresh just before the workspace shuts down.
-        try
-        {
-            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _serviceLifetime.Token);
-            await _gate.WaitAsync(lifetime.Token).ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException) when (_serviceLifetime.IsCancellationRequested)
-        {
-            throw new OperationCanceledException(new CancellationToken(canceled: true));
-        }
-
         Task refresh;
+        await WaitForRefreshGateAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (!_slots.TryGetValue(identity, out var slot) || !_connected.Contains(slot.Observation.Registration.ConnectionId)
@@ -80,6 +70,20 @@ public sealed partial class WorkspaceService
         }
 
         await refresh.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task WaitForRefreshGateAsync(CancellationToken cancellationToken)
+    {
+        // Selection changes can queue a refresh just before the workspace shuts down.
+        try
+        {
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _serviceLifetime.Token);
+            await _gate.WaitAsync(lifetime.Token).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException) when (_serviceLifetime.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(new CancellationToken(canceled: true));
+        }
     }
 
     public async Task RefreshDueAsync(CancellationToken cancellationToken)

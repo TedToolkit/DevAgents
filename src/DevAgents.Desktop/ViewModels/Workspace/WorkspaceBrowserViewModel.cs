@@ -1319,7 +1319,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         return _activeProjectPage?.RefreshWork ?? Task.CompletedTask;
     }
 
-    private Task RefreshSelectedIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
+    private Task RefreshSelectedIfDueAsync(RepositoryIdentity identity, in CancellationToken cancellationToken)
     {
         if (_activeProjectPage is not { } page)
         {
@@ -1339,9 +1339,12 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
     {
         var root = RootDirectory;
         var authorityVersion = page.AuthorityVersion;
-        bool IsCurrentPage() => !cancellationToken.IsCancellationRequested && ReferenceEquals(_activeProjectPage, page)
-            && page.AuthorityVersion == authorityVersion && SameWorkspacePath(RootDirectory, root)
-            && SelectedProject?.Registration.Identity == identity;
+        bool IsCurrentPage()
+        {
+            return !cancellationToken.IsCancellationRequested && ReferenceEquals(_activeProjectPage, page)
+                && page.AuthorityVersion == authorityVersion && SameWorkspacePath(RootDirectory, root)
+                && SelectedProject?.Registration.Identity == identity;
+        }
 
         try
         {
