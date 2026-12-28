@@ -146,6 +146,7 @@ internal sealed class TaskDeliveryArtifactTests
         var s13 = await StageOneAsync(13, 700_000).ConfigureAwait(false);
 
         // Lock Task 10's file to verify Windows-like locked file resilience
+        TaskDeliveryArtifactSummary task10AfterFirstSweep;
         var lockedPath = Path.Combine(s10.StorageDirectory, "pkg-10.zip");
         var lockStream = new FileStream(lockedPath, FileMode.Open, FileAccess.Read, FileShare.None);
         await using (lockStream.ConfigureAwait(false))
@@ -158,26 +159,40 @@ internal sealed class TaskDeliveryArtifactTests
                 quotaMegabytes: 1, // 1 MB quota -> 12 (700KB) + 13 (700KB) = 1.4MB > 1MB -> 12 evicted
                 CancellationToken.None).ConfigureAwait(false);
 
-            await Assert.That(firstSweep[10].IsCleaned).IsFalse();
-            await Assert.That(firstSweep[10].StagingWarning).IsNotNull();
+            task10AfterFirstSweep = firstSweep[10];
+            if (OperatingSystem.IsWindows())
+            {
+                await Assert.That(task10AfterFirstSweep.IsCleaned).IsFalse();
+                await Assert.That(task10AfterFirstSweep.StagingWarning).IsNotNull();
+            }
+            else
+            {
+                await Assert.That(task10AfterFirstSweep.IsCleaned).IsTrue();
+                await Assert.That(task10AfterFirstSweep.CleanupReason).IsEqualTo(TaskDeliveryArtifactCleanupReason.Reviewed);
+            }
+
             await Assert.That(firstSweep.ContainsKey(11)).IsFalse();
             await Assert.That(firstSweep[12].IsCleaned).IsTrue();
             await Assert.That(firstSweep[12].CleanupReason).IsEqualTo(TaskDeliveryArtifactCleanupReason.QuotaExceeded);
             await Assert.That(firstSweep.ContainsKey(13)).IsFalse();
         }
 
-        // Release lock and advance past 24h -> Task 10 and 13 clean, Task 11 remains pinned
+        // Release lock and advance past 24h -> Task 10 (on Windows) and 13 clean, Task 11 remains pinned
         clock.Advance(TimeSpan.FromHours(25));
         var secondSweep = await store.SweepAsync(
             fixture.Checkout,
-            [MakeTask(10, s10), MakeTask(11, s11), MakeTask(13, s13),],
+            [MakeTask(10, task10AfterFirstSweep), MakeTask(11, s11), MakeTask(13, s13),],
             retentionHours: 24,
             DeliveryReviewCleanupAction.CleanImmediately,
             quotaMegabytes: 1,
             CancellationToken.None).ConfigureAwait(false);
 
-        await Assert.That(secondSweep[10].IsCleaned).IsTrue();
-        await Assert.That(secondSweep[10].CleanupReason).IsEqualTo(TaskDeliveryArtifactCleanupReason.Reviewed);
+        if (OperatingSystem.IsWindows())
+        {
+            await Assert.That(secondSweep[10].IsCleaned).IsTrue();
+            await Assert.That(secondSweep[10].CleanupReason).IsEqualTo(TaskDeliveryArtifactCleanupReason.Reviewed);
+        }
+
         await Assert.That(secondSweep[13].IsCleaned).IsTrue();
         await Assert.That(secondSweep[13].CleanupReason).IsEqualTo(TaskDeliveryArtifactCleanupReason.Expired);
         await Assert.That(secondSweep.ContainsKey(11)).IsFalse();
