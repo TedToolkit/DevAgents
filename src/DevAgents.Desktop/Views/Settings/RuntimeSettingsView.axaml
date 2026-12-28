@@ -923,6 +923,14 @@
                                              AutomationProperties.Name="{DynamicResource Loc.Agents.MaxConcurrentTasks}" />
                                 </views:SettingRow.Editor>
                             </views:SettingRow>
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.MaxConcurrentReviews}"
+                                              Description="{DynamicResource Loc.Agents.MaxConcurrentReviewsDescription}">
+                                <views:SettingRow.Editor>
+                                    <TextBox x:Name="MaxConcurrentReviewsInput"
+                                             Text="{Binding MaxConcurrentReviewsText, UpdateSourceTrigger=LostFocus}"
+                                             AutomationProperties.Name="{DynamicResource Loc.Agents.MaxConcurrentReviews}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
                         </StackPanel>
 
                         <!-- Connections -->

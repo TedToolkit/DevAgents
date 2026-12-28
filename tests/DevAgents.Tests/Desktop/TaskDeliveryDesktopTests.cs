@@ -119,16 +119,13 @@ internal sealed class TaskDeliveryDesktopTests
 
             await Assert.That(vm.IsCodeDiffMode).IsTrue();
             await Assert.That(stubService.SummaryCalls).IsEqualTo(1);
-            await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
             await Assert.That(vm.DiffFiles.Count).IsEqualTo(1);
             await Assert.That(vm.FilteredDiffFiles.Count).IsEqualTo(1);
             await Assert.That(vm.HasMultipleDiffFiles).IsFalse();
             var file = vm.DiffFiles[0];
-            await Assert.That(file.IsExpanded).IsFalse();
-            await Assert.That(file.IsLoaded).IsFalse();
+            await Assert.That(vm.SelectedDiffFile).IsEqualTo(file);
             await Assert.That(file.DiffStatBlock0).IsNotNull();
 
-            file.IsExpanded = true;
             for (var i = 0; i < 40 && (file.IsLoading || !file.IsLoaded); i++)
             {
                 await Task.Delay(25).ConfigureAwait(false);
@@ -144,8 +141,10 @@ internal sealed class TaskDeliveryDesktopTests
             await Assert.That(file.RemoteFileUrl).IsNotNull();
 
             file.IsViewed = true;
-            await Assert.That(file.IsExpanded).IsFalse();
             await Assert.That(vm.ViewedProgressText).Contains("1 / 1");
+            var treeLeaf = DevAgents.Desktop.Services.CodeDiffFileTreeBuilder.FindFileNode(vm.FileTreeItems, file.Path);
+            await Assert.That(treeLeaf).IsNotNull();
+            await Assert.That(treeLeaf!.IsViewed).IsTrue();
 
             await vm.MarkReviewedCommand.ExecuteAsync(null).ConfigureAwait(false);
             await Assert.That(stubService.MarkReviewedCalls).IsEqualTo(1);
@@ -200,8 +199,18 @@ internal sealed class TaskDeliveryDesktopTests
 
             await Assert.That(vm.DiffFiles.Count).IsEqualTo(50);
             await Assert.That(vm.FilteredDiffFiles.Count).IsEqualTo(50);
-            await Assert.That(stubService.FileDiffCalls).IsEqualTo(0);
-            await Assert.That(vm.DiffFiles.All(f => !f.IsExpanded && !f.IsLoaded)).IsTrue();
+            await Assert.That(vm.SelectedDiffFile).IsEqualTo(vm.DiffFiles[0]);
+            for (var i = 0; i < 40 && (vm.DiffFiles[0].IsLoading || !vm.DiffFiles[0].IsLoaded); i++)
+            {
+                await Task.Delay(25).ConfigureAwait(false);
+            }
+
+            await Assert.That(stubService.FileDiffCalls).IsEqualTo(1);
+            await Assert.That(vm.DiffFiles.Skip(1).All(f => !f.IsExpanded && !f.IsLoaded)).IsTrue();
+            var leaf5 = DevAgents.Desktop.Services.CodeDiffFileTreeBuilder.FindFileNode(vm.FileTreeItems, "src/File5.cs");
+            await Assert.That(leaf5).IsNotNull();
+            await Assert.That(leaf5!.InsertionsText).IsEqualTo("+5");
+            await Assert.That(leaf5.DeletionsText).IsEqualTo("-1");
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

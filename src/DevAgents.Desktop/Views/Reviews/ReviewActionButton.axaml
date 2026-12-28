@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.ReviewActionButton" x:Name="Action">
+    <UserControl.Resources>
+        <MenuFlyout x:Key="ReviewActionsMenuFlyout" Placement="BottomEdgeAlignedRight">
+            <MenuItem Header="{DynamicResource Loc.Reviews.SyncSnapshot}"
+                      Command="{Binding #Action.Browser.SyncReviewSnapshotCommand}"
+                      CommandParameter="{Binding #Action.Review}">
+                <MenuItem.Icon>
+                    <icons:MaterialIcon Kind="Sync" Width="16" Height="16"
+                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
+                </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem x:Name="CancelReviewMenuItem" Classes="danger"
+                      Header="{DynamicResource Loc.Reviews.CancelReview}"
+                      Click="OnCancelReviewClick">
+                <MenuItem.Icon>
+                    <icons:MaterialIcon Kind="CloseCircleOutline" Width="16" Height="16"
+                                        Foreground="{DynamicResource IconCategoryDangerBrush}" />
+                </MenuItem.Icon>
+            </MenuItem>
+        </MenuFlyout>
+    </UserControl.Resources>
+    <controls:ExecutionActionButton x:Name="ActionControl"
+                                    PrimaryButtonName="PrimaryReviewActionButton"
+                                    MenuButtonName="ReviewActionsMenuButton"
+                                    PrimaryMinWidth="76"
+                                    PrimaryCommand="{Binding #Action.Browser.ApplyPrimaryReviewActionCommand}"
+                                    PrimaryCommandParameter="{Binding #Action.Review}"
+                                    PrimaryDisabledReason="{DynamicResource Loc.Disabled.ReviewPublishing}"
+                                    MenuDisabledReason="{DynamicResource Loc.Disabled.ReviewPublishing}"
+                                    MenuToolTip="{DynamicResource Loc.Reviews.CancelReview}"
+                                    MenuFlyout="{StaticResource ReviewActionsMenuFlyout}" />
+</UserControl>
