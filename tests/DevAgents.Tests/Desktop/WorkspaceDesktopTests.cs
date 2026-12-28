@@ -283,7 +283,9 @@ internal sealed class WorkspaceDesktopTests
 
     /// <summary>Routes pending work to its Task and clarifies the selected preparation through production controls.</summary>
     [Test]
-    public async Task ChatRoutesTaskAndPreparationScopeAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ChatRoutesTaskAndPreparationScopeAsync(bool reviseProposal)
     {
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
@@ -323,23 +325,34 @@ internal sealed class WorkspaceDesktopTests
                 await Assert.That(model.ChatScope).IsEqualTo(taskContext);
                 await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(task.Id);
                 await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(1);
+
+                // Navigation queues a background read. Exercise the loaded decision before sending.
                 await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.HasPendingChatDecisions).IsTrue();
-                await Assert.That(model.CanTypeChatInput).IsFalse();
-                await model.RejectDecisionCommand.ExecuteAsync(decision).ConfigureAwait(true);
-                await Assert.That(model.HasPendingChatDecisions).IsFalse();
-
-                model.Prompt = "Refine the Task's acceptance criteria.";
-                await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.ReviseTask).ConfigureAwait(true);
-                Dispatcher.UIThread.RunJobs();
                 var send = window.FindControl<Button>("SendChatButton")!;
+                model.Prompt = "Refine the Task's acceptance criteria.";
+                await Assert.That(send.IsEnabled).IsFalse();
+                if (reviseProposal)
+                {
+                    model.ReviseDecisionCommand.Execute(decision);
+                }
+                else
+                {
+                    await model.RejectDecisionCommand.ExecuteAsync(decision).ConfigureAwait(true);
+                    await Assert.That(model.HasPendingChatDecisions).IsFalse();
+                    await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.ReviseTask).ConfigureAwait(true);
+                }
+
                 await Assert.That(send.IsEnabled).IsTrue();
                 await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)send.Command!).ExecuteAsync(send.CommandParameter)
                     .ConfigureAwait(true);
-                await Assert.That(chat.SentIntent).IsEqualTo(ChatIntent.ReviseTask);
+                await Assert.That(chat.SentIntent).IsEqualTo(reviseProposal ? ChatIntent.ReviseProposal : ChatIntent.ReviseTask);
+                await Assert.That(chat.SentProposal).IsEqualTo(reviseProposal ? decision.Id : (Guid?)null);
+                await Assert.That(chat.SentRevision).IsEqualTo(reviseProposal ? decision.Revision : (int?)null);
                 await Assert.That(chat.SentContext).IsEqualTo(taskContext);
 
                 model.Browser.SelectedPreparation = model.Browser.PreparationRequests.Single();
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Name == "PreparationQuestionText"
                     && text.IsEffectivelyVisible && text.Text == "Which outcome should be used?")).IsTrue();
