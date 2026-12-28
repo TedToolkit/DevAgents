@@ -654,6 +654,18 @@ public sealed class CodexAgentRuntime(
         try
         {
             await turnObserved.Task.WaitAsync(drain.Token).ConfigureAwait(false);
+            if (result.TerminalTurn.ValueKind == JsonValueKind.Object && ReadJsonString(result.TerminalTurn, "itemsView") == "summary")
+            {
+                // The SDK can deliver turn/completed before the last item/completed notifications.
+                // Summary turns omit tool calls. Drain until quiet within the existing five-second budget.
+                int count;
+                do
+                {
+                    count = observedCalls.Count;
+                    await Task.Delay(TimeSpan.FromMilliseconds(50), drain.Token).ConfigureAwait(false);
+                }
+                while (count != observedCalls.Count);
+            }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

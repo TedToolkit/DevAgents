@@ -76,7 +76,7 @@ internal sealed class CodexProtocolFixture : IDisposable
                         $bucket.primary=@{usedPercent=100;windowDurationMins=300;resetsAt=1797778800}
                         $bucket.rateLimitReachedType='rate_limit_reached'
                     }
-                    if ($scenario -in @('safe','account-change','contradictory-cap','contradictory-map','usage-limit','billing-change','summary-and-routing-ready','account-auth-downgrade')) {
+                    if ($scenario -in @('safe','account-change','contradictory-cap','contradictory-map','usage-limit','billing-change','summary-and-routing-ready','late-summary-tool','account-auth-downgrade')) {
                         $bucket.individualLimit=@{unit='credit';limit='0';used='0';remainingPercent=0;resetsAt=1798383600}
                         $bucket.spendControlReached=$true
                         if ($scenario -ne 'contradictory-cap') { $bucket.credits=@{hasCredits=$false;unlimited=$false;balance='0'} }
@@ -133,10 +133,17 @@ internal sealed class CodexProtocolFixture : IDisposable
                     $tool=@{id='mcp-1';type='mcpToolCall';server='fixture';tool='workspace';status='completed';arguments=@{};
                         result=@{content=@()};error=$null;durationMs=1}
                     $agent=@{id='agent-1';type='agentMessage';text='Fixture response'}
-                    Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
+                    if ($scenario -ne 'late-summary-tool') {
+                        Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
+                    }
                     Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$agent}
-                    if ($scenario -eq 'summary-and-routing-ready') {
+                    if ($scenario -in @('summary-and-routing-ready', 'late-summary-tool')) {
                         Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($agent);itemsView='summary';error=$null}}
+                        if ($scenario -eq 'late-summary-tool') {
+                            Start-Sleep -Milliseconds 10
+                            Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
+                            Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
+                        }
                     } else {
                         Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($tool,$agent);error=$null}}
                     }
