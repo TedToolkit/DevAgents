@@ -55,7 +55,26 @@ When a target Milestone (for example `v0.1.0`) is ready, dispatch `.github/workf
 
 1. Validates the Milestone title as SemVer (`X.Y.Z`, with optional prerelease label such as `v0.2.0-rc.1`), checks that the Milestone exists and has no remaining open Issues (unless `allow_open_issues` is enabled), and checks for tag/release conflicts via `./build/resolve-release-version.ps1`.
 2. Runs `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full verification and packaging across the maintained runners (`ubuntu-latest` and `windows-latest`; macOS targets are temporarily paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)).
-3. Promotes the verified source commit into `main` via a merge commit (never squash), creates annotated tag `vX.Y.Z`, generates release notes grouped from the Milestone's closed Issues, publishes the GitHub Release (with `SHA256SUMS`), and closes the Milestone.
+3. Promotes the verified source commit into `main` via a merge commit (never squash), creates annotated tag `vX.Y.Z`, generates release notes grouped from the Milestone's closed Issues, publishes the GitHub Release (with `SHA256SUMS`), and closes the Milestone as the final step (so a failed build or upload never leaves a Milestone closed prematurely).
+
+### How to trigger a release
+
+- **Option 1 — GitHub Web UI**:
+  1. Confirm all Issues in the target SemVer Milestone (for example `v0.1.0`) are closed.
+  2. Open **Actions** → **Release from Milestone** → **Run workflow** (keep branch `development`).
+  3. Enter `milestone` (e.g. `v0.1.0`), adjust optional inputs only if needed, and click **Run workflow**.
+- **Option 2 — GitHub CLI**:
+
+  ```powershell
+  gh workflow run release.yml -R TedToolkit/DevAgents -f milestone=v0.1.0
+  ```
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `milestone` | *(required)* | SemVer Milestone title (e.g. `v0.1.0` or `v0.2.0-rc.1`). |
+| `source_ref` | `development` | Source branch to promote into `main` (`development` or `hotfix/vX.Y.Z`). |
+| `allow_open_issues` | `false` | Allow releasing even if the Milestone still has open Issues. |
+| `close_milestone` | `true` | Automatically close the Milestone after the GitHub Release is published. |
 
 A GitHub Release is published only when all maintained verified assets are present, together with `LICENSE`, `SHA256SUMS`, and generated release notes:
 
