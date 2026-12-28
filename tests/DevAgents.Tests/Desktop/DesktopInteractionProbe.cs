@@ -44,7 +44,8 @@ internal sealed class DesktopInteractionProbe
     [STAThreadExecutor]
     public async Task MeasureDesktopAsync()
     {
-        var previews = new TaskPreviewStore(new FileTaskRepository());
+        var repository = new FileTaskRepository();
+        var previews = new TaskPreviewStore(repository);
         using var fixture = new WorkspaceFixture(taskPreviews: previews);
         var issue = fixture.Issues.Single();
         fixture.Issues = Enumerable.Range(1, 80).Select(index => issue with
@@ -87,23 +88,23 @@ internal sealed class DesktopInteractionProbe
         var created = Stopwatch.GetTimestamp();
         var recorder = new NativeInteractionRecorder(window, window.FindControl<Grid>("ChatMotionRoot")!);
         recorder.RecordStartup(start, modelReady, appReady, created);
-        await RunWindowAsync(lifetime, window, model, fixture, tasks, chat, recorder, start).ConfigureAwait(false);
+        await RunWindowAsync(lifetime, window, model, fixture, repository, chat, recorder, start).ConfigureAwait(false);
     }
 
     private static Task RunWindowAsync(ClassicDesktopStyleApplicationLifetime lifetime, MainWindow window,
-        WorkspaceViewModel model, WorkspaceFixture fixture, SampleTaskService tasks, DesktopChatFixture chat,
+        WorkspaceViewModel model, WorkspaceFixture fixture, FileTaskRepository repository, DesktopChatFixture chat,
         NativeInteractionRecorder recorder, long start)
     {
         lifetime.MainWindow = window;
         Task? run = null;
-        window.Opened += (_, _) => run ??= RunAsync(window, model, fixture, tasks, chat, recorder, start);
+        window.Opened += (_, _) => run ??= RunAsync(window, model, fixture, repository, chat, recorder, start);
         window.Closed += (_, _) => lifetime.Shutdown();
         lifetime.Start([]);
         return run!;
     }
 
     private static async Task RunAsync(MainWindow window, WorkspaceViewModel model, WorkspaceFixture fixture,
-        SampleTaskService tasks, DesktopChatFixture chat, NativeInteractionRecorder recorder, long start)
+        FileTaskRepository repository, DesktopChatFixture chat, NativeInteractionRecorder recorder, long start)
     {
         try
         {
@@ -122,8 +123,9 @@ internal sealed class DesktopInteractionProbe
             recorder.Iteration = 1;
             var project = await fixture.RegisterAsync().ConfigureAwait(true);
             var entry = fixture.Service.State.Projects.Single();
-            await tasks.PrepareGroupedInWorkspaceAsync(fixture.Root, entry.Registration.ProjectStateId, project,
-                [entry.Issues.Issues[0].Reference,], false, CancellationToken.None).ConfigureAwait(true);
+            var rows = Enumerable.Range(1, 16).Select(id => WorkspaceFixture.CreatePreviewTask(id, $"Task {id:D2}")).ToArray();
+            await repository.UpdatePreviewAsync(entry.Registration.ProjectStateId, project, fixture.Checkout,
+                view => (view with { Tasks = rows, }, true), CancellationToken.None).ConfigureAwait(true);
             var browser = model.Browser;
             await browser.OpenFolderAsync(fixture.Root, selectSingleProject: false).ConfigureAwait(true);
             var treeSearch = window.FindControl<TextBox>("NavigationSearchBox")!;
@@ -448,7 +450,7 @@ internal sealed class DesktopInteractionProbe
         fixture.Failure = fail ? new("Offline", false, true, DateTimeOffset.UnixEpoch) : null;
         bool HasRows()
         {
-            return fail ? browser.VisibleObservedReviews.Count == 40 : browser.VisibleProjectTasks.Count > 0;
+            return fail ? browser.VisibleObservedReviews.Count == 40 : browser.VisibleProjectTasks.Count == 16;
         }
 
         try
@@ -472,12 +474,15 @@ internal sealed class DesktopInteractionProbe
         NativeInteractionRecorder recorder)
     {
         var input = view.FindControl<TextBox>("TaskSearchBox")!;
-        await NativeInteractionRecorder.UntilAsync(() => browser.VisibleProjectTasks.Count > 0, "task rows").ConfigureAwait(true);
+        await NativeInteractionRecorder.UntilAsync(() => browser.VisibleProjectTasks.Count == 16, "task rows").ConfigureAwait(true);
         if (recorder.Iteration == 1)
         {
             recorder.Capture("tasks", view);
         }
 
+        var scroll = view.FindControl<ScrollViewer>("ProjectTasksScrollViewer")!;
+        await recorder.MeasureAsync("task-scroll", scroll.ScrollToEnd, () => scroll.Offset.Y > 0, scroll).ConfigureAwait(true);
+        await recorder.MeasureAsync("task-top", scroll.ScrollToHome, () => scroll.Offset.Y == 0, scroll).ConfigureAwait(true);
         var count = browser.VisibleProjectTasks.Count;
         await recorder.MeasureAsync("task-search", () => input.Text = "no-such-task",
             () => browser.VisibleProjectTasks.Count == 0, input).ConfigureAwait(true);

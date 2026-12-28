@@ -35,7 +35,7 @@ internal sealed class CatalogRefreshTests
         fixture.PullRequests = Enumerable.Range(1, count).Select(CreateReview).ToArray();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
-        var tasks = Enumerable.Range(1, count).Select(id => CreateTask(id, $"Task {id}")).ToArray();
+        var tasks = Enumerable.Range(1, count).Select(id => WorkspaceFixture.CreatePreviewTask(id, $"Task {id}")).ToArray();
         await store.UpdatePreviewAsync(stateId, project, fixture.Checkout, view => (view with { Tasks = tasks, }, true),
             CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
@@ -173,7 +173,7 @@ internal sealed class CatalogRefreshTests
         var stateId = snapshot.Projects.Single().Project.Registration.ProjectStateId;
         await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         await service.LoadConnectionsAsync(CancellationToken.None).ConfigureAwait(false);
-        var task = CreateTask(1, "Local edit");
+        var task = WorkspaceFixture.CreatePreviewTask(1, "Local edit");
         await store.UpdatePreviewAsync(stateId, project, fixture.Checkout, view => (view with { Tasks = [task,], }, true),
             CancellationToken.None).ConfigureAwait(false);
 
@@ -233,12 +233,6 @@ internal sealed class CatalogRefreshTests
     {
         return new(id, id, $"Review {id}", "Body", new($"https://github.com/owner/repo/pull/{id}"), "open",
             "feature", "development", $"sha{id}", false, [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow);
-    }
-
-    private static TaskOverview CreateTask(int id, string title)
-    {
-        return new(new(-id, [new(1, "development", title, "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),]),
-            PreparedTaskStatus.Ready, null, IsSample: true);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
