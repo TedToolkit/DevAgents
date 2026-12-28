@@ -34,7 +34,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             ProjectSetupObservation? setup,
             string contextMap,
             ResolvedOutputLanguage outputLanguage,
-            string wipPatchPath,
             string? initialFailureDigest,
             AgentSessionArchiveScope sessionScope,
             CancellationToken cancellationToken)
@@ -51,8 +50,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var sliceProfile = slice.Profile ?? profile;
-                var wipSummary = await TaskWorkflowSliceExecutor.ReadWipSummaryIfExistsAsync(wipPatchPath, cancellationToken)
-                    .ConfigureAwait(false);
                 var targetFiles = _sliceTargetFiles.TryGetValue((projectStateId, task.Id, slice.Id), out var mappedFiles)
                     ? mappedFiles
                     : ExtractScopePaths(task.Current.Scope);
@@ -100,7 +97,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                     : await _sliceExecutor.ExecuteDocumentationSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, implStage, targetFiles, contextMap, outputLanguage,
-                        passedSummaries, pendingFailureDigest, wipSummary, wipPatchPath, sliceProfile,
+                        passedSummaries, pendingFailureDigest, sliceProfile,
                         resumeSliceSessionId, cancellationToken, sessionScope).ConfigureAwait(false);
                 workflow = updatedWorkflow;
                 pendingFailureDigest = null;
@@ -427,38 +424,61 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         return (workflow, new(action, findingsText), result.SessionId);
     }
 
-    private async Task SettleInterruptedAsync(
+    private async Task<string?> SettleInterruptedAsync(
         Guid projectStateId,
         RepositoryIdentity project,
         string? checkout,
         int taskId,
-        string? worktreePath,
-        string? wipPatchPath,
+        TaskWorktreeHandle? worktree,
         WorkflowAttemptHandle? attempt)
     {
-        if (!string.IsNullOrWhiteSpace(worktreePath) && !string.IsNullOrWhiteSpace(wipPatchPath))
+        var summary = "Paused by owner.";
+        if (worktree is not null)
         {
+            // Cancellation does not prove that every child writer has exited. Never reset or clean on pause.
+            summary += $" Worktree and index left in place at {worktree.WorktreePath}. Confirm writers have stopped before resuming.";
             try
             {
-                _ = await _worktrees.ExportWipPatchAndResetAsync(worktreePath, wipPatchPath, CancellationToken.None)
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var snapshot = await _worktrees.InspectWipAsync(worktree, timeout.Token)
                     .ConfigureAwait(false);
+                summary += snapshot.HasConflicts
+                    ? " Resolve unmerged entries before resuming."
+                    : $" Git status reported {snapshot.StatusEntryCount} entries.";
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
+                summary += " Git status failed. Inspect the original worktree and index manually before resuming.";
                 if (_logger is not null)
                 {
-                    LogWipExportFailed(_logger, ex, taskId);
+                    LogWipInspectionFailed(_logger, ex, taskId);
                 }
             }
         }
 
         if (attempt is null || ResolveCheckoutForSettle(projectStateId, project, checkout) is not { } resolvedCheckout)
         {
-            return;
+            return null;
         }
 
-        await SettleAttemptAsync(attempt, resolvedCheckout, TaskWorkflowAttemptState.Interrupted, "Paused by owner.")
-            .ConfigureAwait(false);
+        try
+        {
+            await SettleAttemptAsync(attempt, resolvedCheckout, TaskWorkflowAttemptState.Interrupted, summary)
+                .ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            var error = $"Could not save the interruption. Check task storage and reconcile the task. {summary}";
+            LastError = error;
+            if (_logger is not null)
+            {
+                LogWorkflowExecutionFailed(_logger, ex, taskId, error);
+            }
+
+            RaiseWorkflowChanged(projectStateId, project, taskId, "Pause", error);
+            return error;
+        }
     }
 
     private async Task SettleAttemptAsync(

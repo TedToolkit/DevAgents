@@ -334,8 +334,6 @@ internal sealed class TaskWorkflowSliceExecutor(
         ResolvedOutputLanguage outputLanguage,
         IReadOnlyList<string> passedSummaries,
         string? failureDigest,
-        string? wipPatchSummary,
-        string wipPatchPath,
         TaskWorkflowProfile profile,
         string? resumeSessionId,
         CancellationToken cancellationToken,
@@ -350,7 +348,7 @@ internal sealed class TaskWorkflowSliceExecutor(
         raiseStateChanged(projectStateId, project, task.Id, stage.Title, $"Working on {slice.Title}...");
 
         var prompt = DocumentationSlicePromptBuilder.Build(
-            task.Current, slice, targetFiles, contextMap, outputLanguage, passedSummaries, failureDigest, wipPatchSummary);
+            task.Current, slice, targetFiles, contextMap, outputLanguage, passedSummaries, failureDigest);
         var docEffects = profile == TaskWorkflowProfile.Documentation
             ? AgentEffect.ReadRepositoryRevision | AgentEffect.WriteWorktreeCode
             : AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode | AgentEffect.WriteWorktreeCode;
@@ -418,18 +416,6 @@ internal sealed class TaskWorkflowSliceExecutor(
             return (workflow, false, commit.FrameViolation);
         }
 
-        if (File.Exists(wipPatchPath))
-        {
-            try
-            {
-                File.Delete(wipPatchPath);
-            }
-            catch (IOException)
-            {
-                // Best-effort cleanup of consumed WIP patch.
-            }
-        }
-
         var summary = string.IsNullOrWhiteSpace(docCleanSummary)
             ? $"Updated {commit.ChangedFiles.Count} file(s)."
             : docCleanSummary;
@@ -442,23 +428,5 @@ internal sealed class TaskWorkflowSliceExecutor(
             [new(TaskWorkflowEvidenceKind.Verified, checkpointSummary, artifactRef, commit.CommitSha),],
             result, commit.CommitSha, cancellationToken).ConfigureAwait(false);
         return (workflow, true, summary);
-    }
-
-    public static async Task<string?> ReadWipSummaryIfExistsAsync(string wipPatchPath, CancellationToken cancellationToken)
-    {
-        if (!File.Exists(wipPatchPath))
-        {
-            return null;
-        }
-
-        var text = await File.ReadAllTextAsync(wipPatchPath, cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var preview = string.Join('\n', lines.Take(60));
-        return lines.Length > 60 ? $"{preview}\n... ({lines.Length - 60} more lines)" : preview;
     }
 }

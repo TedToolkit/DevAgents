@@ -45,10 +45,7 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
         try
         {
             await ProjectStoragePaths.InitializeAsync(fullCheckout, cancellationToken).ConfigureAwait(false);
-            var worktreesRoot = ProjectStoragePaths.SubdirectoryFor(fullCheckout, "worktrees");
-            Directory.CreateDirectory(worktreesRoot);
-
-            var worktreePath = Path.Combine(worktreesRoot, string.Create(CultureInfo.InvariantCulture, $"review-{pullRequestNumber}"));
+            var worktreePath = GetReviewWorktreePath(fullCheckout, pullRequestNumber);
             var privateRef = BuildPrivateRef(platform, pullRequestNumber);
 
             var resolvedHead = await ResolveOrFetchHeadCommitAsync(
@@ -128,8 +125,7 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
         await repoGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var worktreesRoot = ProjectStoragePaths.SubdirectoryFor(fullCheckout, "worktrees");
-            var worktreePath = Path.Combine(worktreesRoot, string.Create(CultureInfo.InvariantCulture, $"review-{pullRequestNumber}"));
+            var worktreePath = GetReviewWorktreePath(fullCheckout, pullRequestNumber);
             await GitWorktreeUtilities.CleanupWorktreeDirectoryAsync(fullCheckout, worktreePath, cancellationToken)
                 .ConfigureAwait(false);
 
@@ -146,6 +142,15 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
         {
             repoGate.Release();
         }
+    }
+
+    private static string GetReviewWorktreePath(string checkout, int pullRequestNumber)
+    {
+        // Legacy task branches such as review/42 can own worktrees/review-42, including its paused index.
+        var root = ProjectStoragePaths.SubdirectoryFor(checkout, "review-worktrees");
+        var path = Path.Combine(root, string.Create(CultureInfo.InvariantCulture, $"review-{pullRequestNumber}"));
+        ProjectStoragePaths.RequireOrdinaryDirectory(path);
+        return path;
     }
 
     private static async Task<string?> ResolveOrFetchHeadCommitAsync(
