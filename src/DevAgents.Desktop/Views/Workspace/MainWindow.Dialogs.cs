@@ -59,9 +59,7 @@ internal sealed partial class MainWindow
             ? () => viewModel.SubmitChatQuestionsCommand.ExecuteAsync(null)
             : null;
         var dialog = new ChatMessageReaderDialog(item, onSubmitQuestions);
-        dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
-        dialog.CloseRequested += (_, _) => _dialogs.DismissDialog();
-        ShowOverlay(dialog);
+        ShowChatReader(dialog, (Button)sender);
     }
 
     private void ExpandChatDecisionClicked(object? sender, RoutedEventArgs args)
@@ -79,9 +77,64 @@ internal sealed partial class MainWindow
             onReject: () => viewModel.RejectDecisionCommand.ExecuteAsync(decision),
             onRevise: () => viewModel.ReviseDecisionCommand.Execute(decision),
             isBusy: viewModel.IsChatBusy);
-        dialog.ConfigureForHostSize(Bounds.Width, Bounds.Height);
-        dialog.CloseRequested += (_, _) => _dialogs.DismissDialog();
-        ShowOverlay(dialog);
+        ShowChatReader(dialog, (Button)sender);
+    }
+
+    private Func<Control?>? _readerOrigin;
+
+    private Border? FindReaderCard(object? source)
+    {
+        return ChatPanelScroll.GetVisualDescendants().OfType<Border>()
+            .FirstOrDefault(card => card.Classes.Contains("chatAgentCard") && (source, card.DataContext) switch
+            {
+                (ChatMessageItem before, ChatMessageItem after) => before.Message.Id == after.Message.Id,
+                (ChatDecisionItem before, ChatDecisionItem after) => before.Decision.Id == after.Decision.Id,
+                _ => false,
+            });
+    }
+
+    internal void ShowChatReader(ChatMessageReaderDialog dialog, Button? trigger = null)
+    {
+        if (IsChatFocused || _activeOverlay is not null)
+        {
+            return;
+        }
+
+        if (DataContext is WorkspaceViewModel { IsDictating: true, } model)
+        {
+            model.StopDictationCommand.Execute(null);
+        }
+
+        var source = trigger?.DataContext;
+        _readerOrigin = () => FindReaderCard(source);
+        ChangeChatView(ChatReaderHost, _readerOrigin, true, () =>
+        {
+            _activeOverlay = dialog;
+            ChatReaderTitleHost.Child = dialog.TitleBar;
+            dialog.CloseRequested += CloseChatReader;
+            ChatReaderHost.Child = dialog;
+            ChatReaderHost.IsVisible = true;
+        });
+        dialog.FindControl<Button>("CopyButton")?.Focus();
+    }
+
+    private void CloseChatReader(object? sender, EventArgs args)
+    {
+        if (ChatReaderHost.Child is not ChatMessageReaderDialog dialog)
+        {
+            return;
+        }
+
+        ChangeChatView(ChatReaderHost, _readerOrigin!, false, () =>
+        {
+            dialog.CloseRequested -= CloseChatReader;
+            ChatReaderTitleHost.Child = null;
+            ChatReaderHost.Child = null;
+            ChatReaderHost.IsVisible = false;
+            _activeOverlay = null;
+            _readerOrigin = null;
+        });
+        ChatPromptBox.Focus();
     }
 
     private async void OpenFolderClicked(object? sender, RoutedEventArgs args)
@@ -193,7 +246,8 @@ internal sealed partial class MainWindow
 
     private bool ShowOverlay(Control content)
     {
-        if (!_dialogs.CreateDialog().WithContent(content).ShowCardBackground(false).Dismiss().ByClickingBackground().TryShow())
+        if (IsChatFocused
+            || !_dialogs.CreateDialog().WithContent(content).ShowCardBackground(false).Dismiss().ByClickingBackground().TryShow())
         {
             return false;
         }

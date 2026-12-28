@@ -296,8 +296,14 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
             && (request.ResumeSessionRuntime is null || request.ResumeSessionRuntime == prepared.Preference.Runtime)
             && (request.ResumeSessionProfileDirectory is null
                 || string.Equals(request.ResumeSessionProfileDirectory, prepared.ProfileDirectory, StringComparison.OrdinalIgnoreCase));
+        if (request.Images is { Count: > 0, } && prepared.Preference.Runtime != RuntimeKind.Codex)
+        {
+            throw new InvalidOperationException("This runtime cannot accept images. Choose a vision-capable Codex model.");
+        }
+
         return prepared with
         {
+            Images = request.Images,
             IsInteractive = request.IsInteractive,
             AllowedEffects = request.Permit?.GrantedEffects ?? prepared.AllowedEffects,
             ResumeSessionId = canResume ? request.ResumeSessionId : null,

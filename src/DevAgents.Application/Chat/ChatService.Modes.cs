@@ -22,12 +22,17 @@ namespace DevAgents.Application.Chat;
 internal sealed partial class ChatService
 {
     public async Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
-        int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null)
+        int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null, IReadOnlyList<ChatImage>? images = null)
     {
         context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         if (!Enum.IsDefined(mode) || !_modes.IsAllowed(context, mode))
         {
             throw new InvalidOperationException($"Chat mode {mode} is not available in this scope.");
+        }
+
+        if (images is { Count: > 0, } && mode is not (ChatModeId.Ask or ChatModeId.BacklogTriage or ChatModeId.SummarizeFindings))
+        {
+            throw new InvalidOperationException("Switch to Ask to send images with your message.");
         }
 
         var definition = _modes.Find(mode) ?? throw new InvalidOperationException($"Unknown Chat mode {mode}.");
@@ -59,7 +64,7 @@ internal sealed partial class ChatService
             await AppendAsync(claim, context, owner, cancellationToken).ConfigureAwait(false);
             try
             {
-                await ProcessModeAsync(claim, context, owner, mode, trimmed, prior, cancellationToken, targetBranch)
+                await ProcessModeAsync(claim, context, owner, mode, trimmed, prior, targetBranch, images, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -75,7 +80,9 @@ internal sealed partial class ChatService
                     Message("Harness", "The Chat operation could not complete. Check the current Project and runtime.",
                         actionEvent: new(ChatEventKind.Failure, "Chat operation failed"), modeId: mode),
                     CancellationToken.None).ConfigureAwait(false);
-                throw new InvalidOperationException("The Chat operation could not complete. Check the current Project and runtime.");
+                throw new InvalidOperationException(images is not { Count: > 0, }
+                    ? "The Chat operation could not complete. Check the current Project and runtime."
+                    : "Image request failed. Check the runtime connection and choose a model that supports images.");
             }
         }
 
@@ -84,7 +91,8 @@ internal sealed partial class ChatService
     }
 
     private async Task ProcessModeAsync(IChatProjectClaim claim, ChatContext context, ChatMessage owner, ChatModeId mode,
-        string? customText, ChatProposal? prior, CancellationToken cancellationToken, string? targetBranch = null)
+        string? customText, ChatProposal? prior, string? targetBranch, IReadOnlyList<ChatImage>? images,
+        CancellationToken cancellationToken)
     {
         if (prior?.Decision.Kind == ChatDecisionKind.PublishIssue)
         {
@@ -159,7 +167,7 @@ internal sealed partial class ChatService
                 break;
 
             default:
-                await DiscussWithModeAsync(claim, context, owner.Text, mode, extraDirective: null, cancellationToken)
+                await DiscussWithModeAsync(claim, context, owner.Text, mode, extraDirective: null, cancellationToken, images)
                     .ConfigureAwait(false);
                 break;
         }
@@ -193,7 +201,7 @@ internal sealed partial class ChatService
     }
 
     private async Task DiscussWithModeAsync(IChatProjectClaim claim, ChatContext context, string ownerText, ChatModeId mode,
-        string? extraDirective, CancellationToken cancellationToken)
+        string? extraDirective, CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
     {
         var scope = await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false);
         var evidence = scope.Sources.Count == 0 && scope.Discussion is null
@@ -235,7 +243,8 @@ internal sealed partial class ChatService
                 ObjectKind: objectKind,
                 ObjectId: context.TaskId ?? context.IssueId,
                 Stage: "Chat",
-                Role: nameof(AgentRole.Chat))).ConfigureAwait(false);
+                Role: nameof(AgentRole.Chat)),
+            images: images).ConfigureAwait(false);
         if (result.GetCompleteResponse() is not { } response)
         {
             if (logger?.IsEnabled(LogLevel.Warning) == true)
