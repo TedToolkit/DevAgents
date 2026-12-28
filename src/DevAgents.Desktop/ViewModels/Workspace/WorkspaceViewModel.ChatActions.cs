@@ -25,7 +25,7 @@ internal sealed partial class WorkspaceViewModel
 {
     private ChatConversationKey? _savingFeedback;
 
-    private (Guid Request, Guid Id, string Text, IReadOnlyList<ChatImage> Images)? _retryFeedback;
+    private (Guid Request, Guid Id, int Offset, string Text, IReadOnlyList<ChatImage> Images)? _retryFeedback;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsComposingFeedback))]
@@ -90,8 +90,25 @@ internal sealed partial class WorkspaceViewModel
         }
 
         var draft = Prompt;
-        var offset = Browser.SelectedTaskDelivery.FeedbackImages?.Count ?? 0;
+        var delivery = Browser.SelectedTaskDelivery;
+        var offset = delivery.FeedbackImages?.Count ?? 0;
+        var id = Guid.NewGuid();
         var packet = ChatImagePacket.Create(draft, ChatImages, offset);
+        if (_retryFeedback is { } retry && retry.Request == request && retry.Images.SequenceEqual(packet?.Originals ?? []))
+        {
+            // A refresh can include this note's images before the Chat journal has caught up.
+            var prior = retry.Offset == offset ? packet : ChatImagePacket.Create(draft, ChatImages, retry.Offset);
+            if (retry.Text == (prior?.Text ?? draft))
+            {
+                id = retry.Id;
+                if (delivery.FeedbackIds?.Contains(id) == true)
+                {
+                    offset = retry.Offset;
+                    packet = prior;
+                }
+            }
+        }
+
         var text = packet?.Text ?? draft;
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -99,11 +116,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         var key = ChatConversationKey.FromProject(scope);
-        var originals = packet?.Originals ?? [];
-        var id = _retryFeedback is { } retry && retry.Request == request && retry.Text == text && retry.Images.SequenceEqual(originals)
-            ? retry.Id
-            : Guid.NewGuid();
-        _retryFeedback = (request, id, text, originals);
+        _retryFeedback = (request, id, offset, text, packet?.Originals ?? []);
         _savingFeedback = key;
         SyncCurrentConversationBusyState();
         Browser.IsSubmittingWorkflowNeedsInput = true;

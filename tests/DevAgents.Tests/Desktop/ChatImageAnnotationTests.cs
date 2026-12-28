@@ -288,8 +288,16 @@ internal sealed class ChatImageAnnotationTests
                 await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ChatDiagnostic).IsEqualTo("Retry");
                 await Assert.That(model.ChatImages.Single().Annotations.Single().Text).IsEqualTo("Move left");
+                var saved = chat.FeedbackId!.Value;
+                var refreshed = delivery with
+                {
+                    FeedbackIds = [saved,],
+                    FeedbackImages = [.. delivery.FeedbackImages!, chat.SentImages!.Single(),],
+                };
+                model.Browser.SelectedTask = new(task with { Delivery = refreshed, }, PreparedTaskStatus.Delivering, null);
                 chat.DelayedResult = null;
                 await model.AddDeliveryFeedbackCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(chat.FeedbackId).IsEqualTo(saved);
                 await Assert.That(chat.SentContext?.TaskId).IsEqualTo(task.Id);
                 await Assert.That(chat.FeedbackRequest).IsEqualTo(request);
                 await Assert.That(chat.SentMode).IsNull();
