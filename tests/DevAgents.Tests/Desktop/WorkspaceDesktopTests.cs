@@ -47,6 +47,39 @@ internal sealed class WorkspaceDesktopTests
     }
 
     [Test]
+    public async Task DisposingBrowserCancelsPendingCatalogReadsAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var browser = new WorkspaceBrowserViewModel(fixture.Service);
+            await browser.OpenFolderAsync(fixture.Root, selectSingleProject: false).ConfigureAwait(true);
+            await browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
+            await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(true);
+            fixture.CredentialReadGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                browser.ManageWorkspaceCommand.Execute(null);
+                await fixture.CredentialReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await Assert.That(browser.IsCatalogLoading).IsTrue();
+                var status = browser.Status;
+                browser.Dispose();
+                await browser.WaitForPendingRefreshWorkAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await Assert.That(browser.IsCatalogLoading).IsFalse();
+                await Assert.That(browser.Status).IsEqualTo(status);
+                await Assert.That(fixture.CredentialReadGate.Task.IsCompleted).IsFalse();
+            }
+            finally
+            {
+                fixture.CredentialReadGate.TrySetResult();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task RegisteredProjectExposesRealIssueAndSetupTabsAsync()
     {
         using var fixture = new WorkspaceFixture();

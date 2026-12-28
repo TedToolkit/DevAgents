@@ -93,6 +93,26 @@ internal sealed class IssueSynchronizationTests
     }
 
     [Test]
+    public async Task QueuedSelectionDoesNotRefreshADisposedWorkspaceAsync()
+    {
+        var queued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task pending;
+        using (var fixture = new WorkspaceFixture())
+        {
+            var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+            var service = fixture.Service;
+            pending = Task.Run(async () =>
+            {
+                await queued.Task.ConfigureAwait(false);
+                await service.RefreshIfDueAsync(identity, CancellationToken.None).ConfigureAwait(false);
+            });
+        }
+
+        queued.SetResult();
+        await pending.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task SelectionRefreshReusesFreshDataAndCoalescesDueReadsAsync()
     {
         using var fixture = new WorkspaceFixture();

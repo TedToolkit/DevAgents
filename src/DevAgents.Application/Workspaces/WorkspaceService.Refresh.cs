@@ -52,11 +52,22 @@ public sealed partial class WorkspaceService
 
     public async Task RefreshIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_workspaceCancellation is not { IsCancellationRequested: false, } workspace)
+        {
+            return;
+        }
+
+        if (!await WaitForSelectionGateAsync(workspace, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         Task refresh;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_slots.TryGetValue(identity, out var slot) || !_connected.Contains(slot.Observation.Registration.ConnectionId)
+            if (workspace.IsCancellationRequested || !_slots.TryGetValue(identity, out var slot)
+                || !_connected.Contains(slot.Observation.Registration.ConnectionId)
                 || slot.Due > DateTimeOffset.UtcNow)
             {
                 return;
@@ -70,6 +81,27 @@ public sealed partial class WorkspaceService
         }
 
         await refresh.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> WaitForSelectionGateAsync(CancellationTokenSource workspace, CancellationToken cancellationToken)
+    {
+        // A queued selection belongs to the workspace in which it was made.
+        try
+        {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, workspace.Token);
+            await _gate.WaitAsync(wait.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && workspace.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (ObjectDisposedException) when (workspace.IsCancellationRequested)
+        {
+            // Reset canceled and disposed the workspace before the wait could register.
+            cancellationToken.ThrowIfCancellationRequested();
+            return false;
+        }
     }
 
     public async Task RefreshDueAsync(CancellationToken cancellationToken)
