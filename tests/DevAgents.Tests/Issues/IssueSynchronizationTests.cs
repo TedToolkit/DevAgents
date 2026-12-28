@@ -93,6 +93,19 @@ internal sealed class IssueSynchronizationTests
     }
 
     [Test]
+    public async Task DelayedWindowCloseAfterWorkspaceDisposalCompletesAsync()
+    {
+        var fixture = new WorkspaceFixture();
+        var service = fixture.Service;
+        using (fixture)
+        {
+            await fixture.RegisterAsync().ConfigureAwait(false);
+        }
+
+        await service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task QueuedSelectionRefreshAfterWorkspaceDisposalDoesNotAccessTheProviderAsync()
     {
         Func<Task> refresh;

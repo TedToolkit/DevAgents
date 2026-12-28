@@ -389,7 +389,11 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         }
 
         Task[] pending;
-        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        if (!await TryEnterWorkspaceAsync(CancellationToken.None).ConfigureAwait(false))
+        {
+            return;
+        }
+
         try
         {
             lock (_flights)
@@ -745,6 +749,20 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     private async Task SaveAsync(WorkspaceManifest manifest, CancellationToken cancellationToken)
     {
         _document = await manifests.WriteAsync(_root!, manifest, _document!.Revision, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> TryEnterWorkspaceAsync(CancellationToken cancellationToken)
+    {
+        // Window cleanup and queued selection changes can outlive the service.
+        try
+        {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (ObjectDisposedException) when (_catalogLifetime.IsCancellationRequested)
+        {
+            return false;
+        }
     }
 
     private void ReleaseGate()

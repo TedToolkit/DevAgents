@@ -52,17 +52,12 @@ public sealed partial class WorkspaceService
 
     public async Task RefreshIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
     {
-        Task refresh;
-        try
+        if (!await TryEnterWorkspaceAsync(cancellationToken).ConfigureAwait(false))
         {
-            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException) when (_catalogLifetime.IsCancellationRequested)
-        {
-            // A selection refresh can still be queued when the workspace service shuts down.
             return;
         }
 
+        Task refresh;
         try
         {
             if (!_slots.TryGetValue(identity, out var slot) || !_connected.Contains(slot.Observation.Registration.ConnectionId)
