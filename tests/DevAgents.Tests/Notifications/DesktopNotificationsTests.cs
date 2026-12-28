@@ -300,6 +300,56 @@ internal sealed class DesktopNotificationsTests
         }
     }
 
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task NotificationChangesPreserveDraftUntilCancelAndStopAfterDisposalAsync()
+    {
+        var root = Directory.CreateTempSubdirectory("devagents-notification-draft-");
+        try
+        {
+            await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+            {
+                var clock = new RuntimeTestClock(new DateTimeOffset(2026, 12, 28, 10, 0, 0, TimeSpan.Zero));
+                using var activity = new AgentActivityService(
+                    new AgentActivityStore(new AgentActivityStoreOptions(Path.Combine(root.FullName, "activity.json"))),
+                    clock);
+                var store = new NotificationSettingsStore(
+                    new NotificationSettingsStoreOptions(Path.Combine(root.FullName, "notifications.json")));
+                using var service = new NotificationCoordinator(
+                    store, new StubCredentialStore(), activity, [new StubEmailChannel(),], clock, TimeZoneInfo.Utc);
+                var model = new NotificationSettingsViewModel(service);
+                using (model)
+                {
+                    model.StartMonitoring();
+                    model.OpenEmailEditorCommand.Execute(null);
+                    model.Email.FromAddress = "draft@gmail.com";
+                    model.Email.SecretInput = "draft-secret";
+                    var current = service.State.Settings;
+                    var saved = current.EffectiveEmail with { FromAddress = "saved@gmail.com", };
+                    await service.UpdateSettingsAsync(current with { Email = saved, }).ConfigureAwait(true);
+                    Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.Email.SavedEmailAddressDisplay).IsEqualTo("saved@gmail.com");
+                    await Assert.That(model.Email.FromAddress).IsEqualTo("draft@gmail.com");
+                    await Assert.That(model.Email.SecretInput).IsEqualTo("draft-secret");
+
+                    model.CancelEditEmailAccountCommand.Execute(null);
+                    await Assert.That(model.Email.FromAddress).IsEqualTo("saved@gmail.com");
+                    await Assert.That(model.Email.SecretInput).IsNullOrEmpty();
+                }
+
+                var settings = service.State.Settings;
+                await service.UpdateSettingsAsync(settings with { Enabled = !settings.Enabled, }).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(model.NotificationsEnabled).IsEqualTo(settings.Enabled);
+                return true;
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     private sealed class StubCredentialStore : IHostCredentialStore
     {
         private readonly Dictionary<Guid, HostCredential> _items = [];
