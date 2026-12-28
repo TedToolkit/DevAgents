@@ -42,4 +42,5 @@ for ($pair = 1; $pair -le $Pairs; $pair++) {
             Export-Csv (Join-Path $root 'samples.csv') -Append -UseQuotes AsNeeded
     }
 }
-Write-Host "Saved samples, startup phases, row counts and captures under $root."
+& (Join-Path $PSScriptRoot 'summarize-desktop.ps1') -RunDirectory $root
+Write-Host "Saved samples, summaries, startup phases, row counts and captures under $root."
