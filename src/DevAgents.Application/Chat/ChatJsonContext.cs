@@ -18,6 +18,8 @@ namespace DevAgents.Application.Chat;
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(ChatMessage[]))]
+[JsonSerializable(typeof(ProjectDraft))]
+[JsonSerializable(typeof(AggregateChatScope))]
 [JsonSerializable(typeof(ChatQuestion[]))]
 [JsonSerializable(typeof(ChatQuestion))]
 [JsonSerializable(typeof(ChatQuestionOption))]

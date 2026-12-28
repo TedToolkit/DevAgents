@@ -199,7 +199,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                     ReviewIdentity(source) == ReviewIdentity(review));
                 if (currentReview is null)
                 {
-                    await RefreshSelectedIfDueAsync(expected.Identity).ConfigureAwait(true);
+                    await RefreshSelectedIfDueAsync(expected.Identity, _windowCancellation).ConfigureAwait(true);
                     if (!SameWorkspacePath(RootDirectory, owner.Path) || SelectedProject?.Registration.Identity != expected.Identity
                         || SelectedProject.Registration.ProjectStateId != expected.ProjectStateId)
                     {
@@ -225,7 +225,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             SelectedIssue = SelectedProject?.Issues.Issues.FirstOrDefault(source => IssueIdentity(source) == IssueIdentity(issue));
             if (SelectedIssue is null)
             {
-                await RefreshSelectedIfDueAsync(expected.Identity).ConfigureAwait(true);
+                await RefreshSelectedIfDueAsync(expected.Identity, _windowCancellation).ConfigureAwait(true);
                 if (!SameWorkspacePath(RootDirectory, owner.Path) || SelectedProject?.Registration.Identity != expected.Identity
                     || SelectedProject.Registration.ProjectStateId != expected.ProjectStateId)
                 {

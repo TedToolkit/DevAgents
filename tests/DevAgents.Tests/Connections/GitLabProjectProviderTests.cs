@@ -19,6 +19,22 @@ internal sealed class GitLabProjectProviderTests
 {
     [Test]
     [NotInParallel("LoopbackHttp")]
+    public async Task ProjectOwnersUseFullGitLabGroupPathsAsync()
+    {
+        using var server = new LoopbackServer();
+        var endpoint = new Uri(server.Address, "team/api/v4/");
+        var provider = new GitLabProjectProvider();
+        var operation = provider.ListProjectGroupsAsync(endpoint, "fixture", CancellationToken.None);
+        var request = await server.ReplyAsync("""
+            [{"id":12,"name":"CLI","path":"cli","full_path":"tools/cli"}]
+            """).ConfigureAwait(false);
+        await Assert.That(request.Path).IsEqualTo("/team/api/v4/groups");
+        var owners = await operation.ConfigureAwait(false);
+        await Assert.That(owners.Single()).IsEqualTo("tools/cli");
+    }
+
+    [Test]
+    [NotInParallel("LoopbackHttp")]
     public async Task ReadsNativeGitLabDiscussionByIssueIidAsync()
     {
         using var server = new LoopbackServer();
@@ -56,6 +72,7 @@ internal sealed class GitLabProjectProviderTests
             {
               "id": 77,
               "path_with_namespace": "group/sub1/sub2/repo",
+              "visibility": "private",
               "default_branch": "development",
               "issues_enabled": true,
               "issues_access_level": "enabled",
@@ -66,13 +83,15 @@ internal sealed class GitLabProjectProviderTests
             """).ConfigureAwait(false);
         var repo = await repoTask.ConfigureAwait(false);
         await Assert.That(repoReq.Path).IsEqualTo("/team/api/v4/projects/group%2Fsub1%2Fsub2%2Frepo");
-        await Assert.That(repo).IsEqualTo(new NativeRepository(77, 99, "group/sub1/sub2/repo", "development", true));
+        var expected = new NativeRepository(77, 99, "group/sub1/sub2/repo", "development", true) { IsPrivate = true, };
+        await Assert.That(repo).IsEqualTo(expected);
 
         var disabledTask = provider.GetRepositoryAsync(endpoint, 77, "glpat-secret", CancellationToken.None);
         var getReq = await server.ReplyAsync("""
             {
               "id": 77,
               "path_with_namespace": "group/sub1/sub2/repo",
+              "visibility": "private",
               "default_branch": "development",
               "issues_enabled": true,
               "issues_access_level": "disabled",
