@@ -212,7 +212,7 @@ internal sealed partial class MainWindow
 
     private void ChatRegionTapped(object? sender, TappedEventArgs args)
     {
-        if (sender is not Border { DataContext: ChatImageAnnotation note, } card || !AnnotationActions.IsCardTap(args.Source, card))
+        if (sender is not Border { DataContext: ChatImageAnnotation note, } card || !AnnotationEditor.IsCardTap(args.Source, card))
         {
             return;
         }
@@ -319,9 +319,9 @@ internal sealed partial class MainWindow
                 return;
             }
 
-            var editor = ChatNoteChoices.GetVisualDescendants().OfType<TextBox>()
+            var editor = ChatNoteChoices.GetVisualDescendants().OfType<AnnotationEditor>()
                 .FirstOrDefault(box => ReferenceEquals(box.DataContext, note));
-            editor?.Focus();
+            editor?.FocusEditor();
             editor?.GetVisualAncestors().OfType<Border>().FirstOrDefault(border => border.Classes.Contains("chatNote"))?.BringIntoView();
         }, DispatcherPriority.Loaded);
     }
@@ -347,7 +347,7 @@ internal sealed partial class MainWindow
 
     private void ChatNoteFocused(object? sender, RoutedEventArgs args)
     {
-        if (sender is not TextBox { DataContext: ChatImageAnnotation { IsSelected: false, } note, })
+        if (sender is not AnnotationEditor { DataContext: ChatImageAnnotation { IsSelected: false, } note, })
         {
             return;
         }
@@ -417,7 +417,7 @@ internal sealed partial class MainWindow
 
     private void ChatBackgroundTapped(object? sender, TappedEventArgs args)
     {
-        if (_selectedChatNote is null || !AnnotationActions.IsBackground(args.Source, ChatImageSurface))
+        if (_selectedChatNote is null || !AnnotationEditor.IsBackground(args.Source, ChatImageSurface))
         {
             return;
         }

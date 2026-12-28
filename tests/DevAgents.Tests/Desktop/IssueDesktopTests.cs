@@ -573,21 +573,22 @@ internal sealed class IssueDesktopTests
                 await Assert.That(commentItem.Quote).Contains("Requirement");
                 await Assert.That(commentItem.SourceRevision).IsEqualTo(model.Browser.IssueDetailSource.Revision);
                 await Assert.That(commentItem.TextOffset).IsEqualTo(0);
-                var commentEditor = annotationPane.GetVisualDescendants().OfType<TextBox>()
-                    .Single(item => item.Name == "IssueAnnotationCommentEditor");
+                var field = annotationPane.GetVisualDescendants().OfType<AnnotationEditor>()
+                    .Single(item => item.DataContext == commentItem);
+                var commentEditor = field.FindControl<TextBox>("EditorBox")!;
                 await Assert.That(commentEditor.Classes.Contains("annotationEditor")).IsTrue();
-                await Assert.That(commentEditor.MinHeight).IsEqualTo(62d);
+                await Assert.That(commentEditor.MinHeight).IsEqualTo(36d);
                 await Assert.That(commentEditor.AcceptsReturn).IsTrue();
+                await Assert.That(commentEditor.Bounds.Height).IsLessThan(50d);
                 var removeComment = annotationPane.GetVisualDescendants().OfType<Button>()
                     .Single(item => item.Name == "RemoveIssueAnnotationButton");
                 await Assert.That(removeComment.Classes.Contains("annotationRemove")).IsTrue();
-                var actions = annotationPane.GetVisualDescendants().OfType<AnnotationActions>()
-                    .Single(control => control.DataContext == commentItem);
-                await Assert.That(actions.IsEffectivelyVisible).IsTrue();
-                var card = actions.GetVisualAncestors().OfType<Border>().First(border => border.Classes.Contains("annotationCard"));
+                var card = field.GetVisualAncestors().OfType<Border>().First(border => border.Classes.Contains("annotationCard"));
                 await Assert.That(card.Classes.Contains("selected")).IsTrue();
                 await Assert.That(commentItem.Number).IsEqualTo(1);
-                var microphone = actions.FindControl<Button>("DictateNoteButton")!;
+                var microphone = field.FindControl<Button>("DictateNoteButton")!;
+                await Assert.That(field.FindControl<Button>("FinishNoteButton")).IsNull();
+                await Assert.That(microphone.FindAncestorOfType<TextBox>()).IsSameReferenceAs(commentEditor);
                 var micPoint = microphone.TranslatePoint(new Rect(microphone.Bounds.Size).Center, window)!.Value;
                 var prompt = model.Prompt;
                 window.MouseDown(micPoint, MouseButton.Left);
@@ -596,10 +597,14 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(commentItem.Markdown).IsEqualTo("this button");
                 await Assert.That(model.Prompt).IsEqualTo(prompt);
-                actions.FindControl<Button>("FinishNoteButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var selectedSize = card.Bounds.Size;
+                var blank = annotationPane.TranslatePoint(new Point(10, annotationPane.Bounds.Height - 8), window)!.Value;
+                window.MouseDown(blank, MouseButton.Left);
+                window.MouseUp(blank, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(commentItem.IsSelected).IsFalse();
-                await Assert.That(actions.IsVisible).IsFalse();
+                await Assert.That(microphone.IsEffectivelyVisible).IsTrue();
+                await Assert.That(card.Bounds.Size).IsEqualTo(selectedSize);
                 await Assert.That(removeComment.IsVisible).IsFalse();
                 model.Browser.RemoveIssueAnnotationCommentCommand.Execute(commentItem);
                 await Assert.That(model.Browser.IssueAnnotationComments.Single()).IsSameReferenceAs(commentItem);
@@ -621,7 +626,9 @@ internal sealed class IssueDesktopTests
                 await Assert.That(ReferenceEquals(firstFrame.BorderBrush, inactiveBrush)).IsFalse();
                 await Assert.That(ReferenceEquals(firstFrame.BorderBrush, card.BorderBrush)).IsTrue();
                 await Assert.That(removeComment.IsEffectivelyVisible).IsTrue();
-                actions.FindControl<Button>("FinishNoteButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(card.Bounds.Size).IsEqualTo(selectedSize);
+                window.MouseDown(blank, MouseButton.Left);
+                window.MouseUp(blank, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 commentEditor.Focus();
                 await Assert.That(commentItem.IsSelected).IsTrue();

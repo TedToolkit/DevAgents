@@ -957,7 +957,7 @@
                         <Border IsVisible="{Binding HasGeneralIssueAnnotation}" Tapped="AnnotationCardTapped"
                                 Classes="annotationCard" Classes.selected="{Binding IsGeneralAnnotationSelected}">
                             <StackPanel Spacing="6">
-                                <Grid ColumnDefinitions="*,28" ColumnSpacing="4">
+                                <Grid ColumnDefinitions="*,28" ColumnSpacing="4" MinHeight="26">
                                     <Button Classes="breadcrumb" Click="SelectGeneralAnnotation" HorizontalAlignment="Stretch"
                                             HorizontalContentAlignment="Left">
                                         <TextBlock Text="{DynamicResource Loc.Issues.GeneralAnnotation}" Classes="muted" TextWrapping="Wrap" />
@@ -968,11 +968,10 @@
                                         <icons:MaterialIcon />
                                     </Button>
                                 </Grid>
-                                <TextBox x:Name="IssueAnnotationEditor" Classes="annotationEditor" Text="{Binding IssueAnnotationDraft}" GotFocus="AnnotationEditorFocused"
-                                         IsEnabled="{Binding CanEditIssueAnnotations}"
-                                         PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}" />
-                                <views:AnnotationActions Done="FinishIssueAnnotation" IsVisible="{Binding IsGeneralAnnotationSelected}"
-                                                         IsEnabled="{Binding CanEditIssueAnnotations}" />
+                                <views:AnnotationEditor x:Name="IssueAnnotationEditor" GotFocus="AnnotationEditorFocused"
+                                                        Text="{Binding IssueAnnotationDraft}" IsSelected="{Binding IsGeneralAnnotationSelected}"
+                                                        IsEnabled="{Binding CanEditIssueAnnotations}"
+                                                        PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}" />
                             </StackPanel>
                         </Border>
                         <ItemsControl ItemsSource="{Binding IssueAnnotationComments}">
@@ -981,7 +980,7 @@
                                     <Border x:Name="IssueAnnotationCard" Tapped="AnnotationCardTapped" Classes="annotationCard"
                                             Classes.selected="{Binding IsSelected}" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
-                                            <Grid ColumnDefinitions="*,28" ColumnSpacing="4">
+                                            <Grid ColumnDefinitions="*,28" ColumnSpacing="4" MinHeight="26">
                                                 <Button x:Name="LocateIssueAnnotationButton" Classes="breadcrumb" Click="LocateIssueAnnotation"
                                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Top"
                                                         ToolTip.Tip="{DynamicResource Loc.Issues.LocateAnnotation}">
@@ -1006,11 +1005,10 @@
                                                        IsVisible="{Binding IsEarlierRevision}" />
                                             <TextBlock Text="{Binding LocationDiagnostic}" Classes="muted" TextWrapping="Wrap"
                                                        IsVisible="{Binding LocationDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                            <TextBox x:Name="IssueAnnotationCommentEditor" Classes="annotationEditor" Text="{Binding Markdown}" GotFocus="AnnotationEditorFocused"
-                                                     PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}"
-                                                     IsEnabled="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditIssueAnnotations}" />
-                                            <views:AnnotationActions Done="FinishIssueAnnotation" IsVisible="{Binding IsSelected}"
-                                                                     IsEnabled="{Binding #IssueAnnotationCommentEditor.IsEnabled}" />
+                                            <views:AnnotationEditor x:Name="IssueAnnotationCommentEditor" GotFocus="AnnotationEditorFocused"
+                                                                    Text="{Binding Markdown}" IsSelected="{Binding IsSelected}"
+                                                                    PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}"
+                                                                    IsEnabled="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditIssueAnnotations}" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

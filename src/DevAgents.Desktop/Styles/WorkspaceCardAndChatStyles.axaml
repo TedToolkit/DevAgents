@@ -275,12 +275,9 @@
         <Style Selector="Border.chatRegionIndex.selected TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextSelectionForegroundBrush}" />
         </Style>
-        <Style Selector="TextBox.annotationEditor">
-            <Setter Property="MaxHeight" Value="160" />
-            <Setter Property="AcceptsReturn" Value="True" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="MinHeight" Value="62" />
-            <Setter Property="VerticalContentAlignment" Value="Top" />
+        <Style Selector="TextBox.annotationEditor /template/ TextBlock#PART_Watermark">
+            <Setter Property="MaxLines" Value="1" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
         <Style Selector="Button.breadcrumb.annotationRemove">
             <Setter Property="Padding" Value="4" />

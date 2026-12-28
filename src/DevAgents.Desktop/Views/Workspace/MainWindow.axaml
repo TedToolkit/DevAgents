@@ -1065,10 +1065,7 @@
                         <Button x:Name="CollapseChatInputButton" Grid.Column="1" Classes="breadcrumb" Click="ToggleChatEditor"
                                 ToolTip.Tip="{DynamicResource Loc.Chat.CollapseInput}"
                                 AutomationProperties.Name="{DynamicResource Loc.Chat.CollapseInput}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="Esc" Foreground="{DynamicResource TextDangerBrush}" FontSize="12" VerticalAlignment="Center" />
-                                <icons:MaterialIcon Kind="FullscreenExit" Width="19" Height="19" />
-                            </StackPanel>
+                            <icons:MaterialIcon Kind="Close" Width="20" Height="20" Foreground="{DynamicResource TextDangerBrush}" />
                         </Button>
                     </Grid>
                     <TextBlock Grid.Row="1" Text="{Binding ChatDiagnostic}" TextWrapping="Wrap" IsVisible="{Binding HasChatDiagnostic}" />
@@ -1100,10 +1097,7 @@
                     <Button x:Name="CloseChatImageButton" Grid.Column="2" Classes="breadcrumb" HorizontalAlignment="Right"
                             Padding="8" Click="CloseChatImageClicked" ToolTip.Tip="{DynamicResource Loc.Common.Close}"
                             AutomationProperties.Name="{DynamicResource Loc.Common.Close}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="Esc" Foreground="{DynamicResource TextDangerBrush}" FontSize="12" VerticalAlignment="Center" />
-                            <icons:MaterialIcon Kind="Close" Width="19" Height="19" />
-                        </StackPanel>
+                        <icons:MaterialIcon Kind="Close" Width="20" Height="20" Foreground="{DynamicResource TextDangerBrush}" />
                     </Button>
                 </Grid>
                 <Canvas x:Name="ChatImageViewport" Grid.Row="1" Margin="48,16" SizeChanged="ChatViewportResized"
@@ -1212,7 +1206,7 @@
                                     <Border Classes="annotationCard chatNote" Classes.selected="{Binding IsSelected}"
                                             Tapped="ChatRegionTapped" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
-                                            <Grid ColumnDefinitions="*,28" ColumnSpacing="4">
+                                            <Grid ColumnDefinitions="*,28" ColumnSpacing="4" MinHeight="26">
                                                 <Button x:Name="LocateChatNoteButton" Classes="breadcrumb" Click="LocateChatNote"
                                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1228,10 +1222,9 @@
                                                     <icons:MaterialIcon />
                                                 </Button>
                                             </Grid>
-                                            <TextBox x:Name="ChatNoteText" Classes="annotationEditor" GotFocus="ChatNoteFocused"
-                                                     Text="{Binding Text, Mode=TwoWay}"
-                                                     PlaceholderText="{DynamicResource Loc.Chat.RegionPlaceholder}" />
-                                            <views:AnnotationActions IsVisible="{Binding IsSelected}" Done="FinishChatAnnotation" />
+                                            <views:AnnotationEditor x:Name="ChatNoteText" GotFocus="ChatNoteFocused"
+                                                                    Text="{Binding Text}" IsSelected="{Binding IsSelected}"
+                                                                    PlaceholderText="{DynamicResource Loc.Chat.RegionPlaceholder}" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

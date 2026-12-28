@@ -75,6 +75,23 @@ internal sealed class ChatImageAnnotationTests
                 Dispatcher.UIThread.RunJobs();
                 var strip = window.FindControl<ItemsControl>("ChatImageStrip")!;
                 var preview = strip.GetVisualDescendants().OfType<Button>().Last(button => button.Classes.Contains("breadcrumb"));
+                var reader = new ChatMessageReaderDialog();
+                window.ShowChatReader(reader);
+                Dispatcher.UIThread.RunJobs();
+                foreach (var close in new[]
+                {
+                    window.FindControl<Button>("CloseChatImageButton")!,
+                    window.FindControl<Button>("CollapseChatInputButton")!,
+                    reader.FindControl<Button>("CloseChatReaderButton")!,
+                })
+                {
+                    var cross = (MaterialIcon)close.Content!;
+                    await Assert.That(cross.Kind!.Value).IsEqualTo(MaterialIconKind.Close);
+                    var danger = ((ISolidColorBrush)cross.Foreground!).Color;
+                    await Assert.That(danger.R > danger.G && danger.R > danger.B).IsTrue();
+                }
+
+                Press(window, PhysicalKey.Escape);
                 Click(preview);
                 var viewer = window.FindControl<Grid>("ChatImageViewer")!;
                 await VerifyZoomAndPanAsync(window, model.ChatImages[1]).ConfigureAwait(true);
@@ -88,13 +105,14 @@ internal sealed class ChatImageAnnotationTests
                 await Assert.That(layer).IsNotNull();
                 await Assert.That(Frames(layer).Single().Classes.Contains("selected")).IsTrue();
                 var editor = choices.GetVisualDescendants().OfType<TextBox>().Single();
-                await Assert.That(editor.MinHeight).IsEqualTo(62d);
+                await Assert.That(editor.MinHeight).IsEqualTo(36d);
                 await Assert.That(editor.AcceptsReturn).IsTrue();
                 await Assert.That(editor.IsFocused).IsTrue();
                 var item = model.ChatImages[1];
                 var note = item.Annotations.Single();
                 await Assert.That(Math.Abs(note.Bounds.X - 480)).IsLessThan(4);
                 await Assert.That(Math.Abs(note.Bounds.Y - 270)).IsLessThan(4);
+                await VerifyEditorLayoutAsync(window, editor, note).ConfigureAwait(true);
                 editor.Text = "Move";
                 editor.CaretIndex = 4;
                 Press(window, PhysicalKey.ArrowLeft);
@@ -183,6 +201,43 @@ internal sealed class ChatImageAnnotationTests
 
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static async Task VerifyEditorLayoutAsync(MainWindow window, TextBox editor, ChatImageAnnotation note)
+    {
+        var field = editor.FindAncestorOfType<AnnotationEditor>()!;
+        var card = editor.GetVisualAncestors().OfType<Border>().First(border => border.Classes.Contains("annotationCard"));
+        var mic = field.FindControl<Button>("DictateNoteButton")!;
+        await Assert.That(field.FindControl<Button>("FinishNoteButton")).IsNull();
+        await Assert.That(mic.FindAncestorOfType<TextBox>()).IsSameReferenceAs(editor);
+        editor.Text = "Short";
+        Dispatcher.UIThread.RunJobs();
+        var oneLine = editor.Bounds.Height;
+        await Assert.That(oneLine).IsLessThan(50d);
+        editor.Text = "First\nSecond\nThird";
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(editor.Bounds.Height > oneLine).IsTrue();
+        var location = mic.TranslatePoint(default, editor)!.Value;
+        await Assert.That(editor.Bounds.Width - location.X - mic.Bounds.Width).IsLessThan(8d);
+        await Assert.That(editor.Bounds.Height - location.Y - mic.Bounds.Height).IsLessThan(8d);
+        var selected = card.Bounds.Size;
+        Press(window, PhysicalKey.Escape);
+        await Assert.That(note.IsSelected).IsFalse();
+        await Assert.That(mic.IsEffectivelyVisible).IsTrue();
+        await Assert.That(card.Bounds.Size).IsEqualTo(selected);
+        var center = mic.TranslatePoint(new Rect(mic.Bounds.Size).Center, window)!.Value;
+        window.MouseDown(center, MouseButton.Left);
+        window.MouseUp(center, MouseButton.Left);
+        window.MouseMove(new Point(1, 1));
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(note.IsSelected).IsTrue();
+        await Assert.That(note.Text).IsEqualTo("First\nSecond\nThird this button");
+        editor.Text = new('W', 1000);
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(editor.Bounds.Height).IsEqualTo(160d);
+        editor.Text = "Short";
+        Dispatcher.UIThread.RunJobs();
+        await Assert.That(editor.Bounds.Height).IsEqualTo(oneLine);
     }
 
     private static async Task VerifyZoomAndPanAsync(MainWindow window, ChatImageItem item)

@@ -289,7 +289,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private void AnnotationPaneTapped(object? sender, TappedEventArgs args)
     {
-        if (!AnnotationActions.IsBackground(args.Source))
+        if (!AnnotationEditor.IsBackground(args.Source))
         {
             return;
         }
@@ -299,7 +299,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private void AnnotationCardTapped(object? sender, TappedEventArgs args)
     {
-        if (sender is not Border card || !AnnotationActions.IsCardTap(args.Source, card))
+        if (sender is not Border card || !AnnotationEditor.IsCardTap(args.Source, card))
         {
             return;
         }
@@ -319,7 +319,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
 
     private void AnnotationEditorFocused(object? sender, RoutedEventArgs args)
     {
-        if (sender is TextBox { DataContext: IssueAnnotationCommentViewModel item, })
+        if (sender is AnnotationEditor { DataContext: IssueAnnotationCommentViewModel item, })
         {
             if (!item.IsSelected)
             {
@@ -336,7 +336,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
     private void SelectGeneralAnnotation(object? sender, RoutedEventArgs args)
     {
         SetAnnotationSelection(null, true);
-        IssueAnnotationEditor.Focus();
+        IssueAnnotationEditor.FocusEditor();
     }
 
     private void FinishIssueAnnotation(object? sender, RoutedEventArgs args)
@@ -382,9 +382,9 @@ internal sealed partial class WorkspaceBrowserView : UserControl
                 return;
             }
 
-            var editor = IssueAnnotationsPane.GetVisualDescendants().OfType<TextBox>()
-                .FirstOrDefault(control => control.Name == "IssueAnnotationCommentEditor" && control.DataContext == item);
-            editor?.Focus();
+            var editor = IssueAnnotationsPane.GetVisualDescendants().OfType<AnnotationEditor>()
+                .FirstOrDefault(control => control.DataContext == item);
+            editor?.FocusEditor();
             editor?.GetVisualAncestors().OfType<Border>()
                 .FirstOrDefault(border => border.Classes.Contains("annotationCard"))?.BringIntoView();
         }, DispatcherPriority.Loaded);
@@ -430,7 +430,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         {
             SetAnnotationSelection(null, true);
             IssueAnnotationEditor.BringIntoView();
-            IssueAnnotationEditor.Focus();
+            IssueAnnotationEditor.FocusEditor();
             return;
         }
 

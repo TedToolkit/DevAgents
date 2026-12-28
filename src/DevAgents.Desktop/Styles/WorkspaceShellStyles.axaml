@@ -144,7 +144,7 @@
                             </ScrollViewer>
                             <ContentPresenter Grid.Column="2"
                                               Content="{TemplateBinding InnerRightContent}"
-                                              VerticalAlignment="Center" />
+                                              VerticalContentAlignment="Stretch" />
                         </Grid>
                     </Border>
                 </ControlTemplate>
