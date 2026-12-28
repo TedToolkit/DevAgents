@@ -93,6 +93,19 @@ internal sealed class IssueSynchronizationTests
     }
 
     [Test]
+    public async Task WorkspaceDisposalStopsAnActiveRefreshMonitorAsync()
+    {
+        var fixture = new WorkspaceFixture();
+        Task monitor;
+        using (fixture)
+        {
+            monitor = fixture.Service.MonitorAsync(CancellationToken.None);
+        }
+
+        await monitor.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task DelayedWindowCloseAfterWorkspaceDisposalCompletesAsync()
     {
         var fixture = new WorkspaceFixture();

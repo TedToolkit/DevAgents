@@ -106,17 +106,22 @@ public sealed partial class WorkspaceService
 
     public async Task MonitorAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(_workspaceOptions.SchedulerTickInterval);
         try
         {
-            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _catalogLifetime.Token);
+            using var timer = new PeriodicTimer(_workspaceOptions.SchedulerTickInterval);
+            while (await timer.WaitForNextTickAsync(lifetime.Token).ConfigureAwait(false))
             {
-                await ScheduleDueAsync(cancellationToken).ConfigureAwait(false);
+                await ScheduleDueAsync(lifetime.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _catalogLifetime.IsCancellationRequested)
         {
-            // Window shutdown owns cancellation.
+            // The window or the workspace service closed.
+        }
+        catch (ObjectDisposedException) when (_catalogLifetime.IsCancellationRequested)
+        {
+            // The service can be disposed between a timer tick and gate acquisition.
         }
     }
 
