@@ -115,6 +115,87 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool IsDeliveryArtifactsInherited
+    {
+        get
+        {
+            return Setup.IsDeliveryArtifactsInherited;
+        }
+
+        set
+        {
+            Setup.IsDeliveryArtifactsInherited = value;
+        }
+    }
+
+    public bool CanEditDeliveryArtifacts
+    {
+        get
+        {
+            return Setup.CanEditDeliveryArtifacts;
+        }
+    }
+
+    public bool DeliveryArtifactsEnabled
+    {
+        get
+        {
+            return Setup.DeliveryArtifactsEnabled;
+        }
+
+        set
+        {
+            Setup.DeliveryArtifactsEnabled = value;
+        }
+    }
+
+    public string DeliveryArtifactIncludePatterns
+    {
+        get
+        {
+            return Setup.DeliveryArtifactIncludePatterns;
+        }
+
+        set
+        {
+            Setup.DeliveryArtifactIncludePatterns = value;
+        }
+    }
+
+    public string DeliveryArtifactPackagingCommand
+    {
+        get
+        {
+            return Setup.DeliveryArtifactPackagingCommand;
+        }
+
+        set
+        {
+            Setup.DeliveryArtifactPackagingCommand = value;
+        }
+    }
+
+    public string DeliveryArtifactMaxSizeMegabytes
+    {
+        get
+        {
+            return Setup.DeliveryArtifactMaxSizeMegabytes;
+        }
+
+        set
+        {
+            Setup.DeliveryArtifactMaxSizeMegabytes = value;
+        }
+    }
+
+    public IRelayCommand ToggleDeliveryArtifactsInheritanceCommand
+    {
+        get
+        {
+            return Setup.ToggleDeliveryArtifactsInheritanceCommand;
+        }
+    }
+
     public string SetupBranchInheritanceHint
     {
         get

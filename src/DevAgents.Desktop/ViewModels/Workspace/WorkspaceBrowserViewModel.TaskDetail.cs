@@ -1212,6 +1212,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             DefinitionEditMessage = "";
             IsTaskDetailOpen = false;
             ViewedTaskDefinition = null;
+            Delivery.Bind(null, ScopeSettings.DefaultDeliveryDetailLevel, resetDetailMode: false);
             return;
         }
 
@@ -1222,6 +1223,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 : newValue.Task.Revisions.FirstOrDefault(item => item.Revision == revision) ?? newValue.Task.Current;
             RefreshWorkflowPresentation();
             RefreshTaskControlAvailability();
+            Delivery.Bind(newValue, ScopeSettings.DefaultDeliveryDetailLevel, resetDetailMode: false);
             return;
         }
 
@@ -1286,6 +1288,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         IsTaskDetailOpen = true;
+        Delivery.Bind(task, ScopeSettings.DefaultDeliveryDetailLevel, resetDetailMode: true);
         RecordNavigation();
     }
 
@@ -1374,6 +1377,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         IsTaskDetailOpen = false;
         SelectedTask = null;
         ViewedTaskDefinition = null;
+        Delivery.Bind(null, ScopeSettings.DefaultDeliveryDetailLevel, resetDetailMode: false);
     }
 
     partial void OnTaskDetailTabChanged(int value)

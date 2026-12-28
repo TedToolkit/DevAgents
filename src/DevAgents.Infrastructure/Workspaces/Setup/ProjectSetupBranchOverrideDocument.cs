@@ -10,5 +10,9 @@ using System.Text.Json.Serialization;
 namespace DevAgents.Infrastructure.Workspaces;
 
 internal sealed record ProjectSetupBranchOverrideDocument(
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupVerificationOverrideDocument? Verification = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectSetupCategoriesDocument? Categories = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ProjectSetupVerificationOverrideDocument? Verification = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ProjectSetupCategoriesDocument? Categories = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ProjectSetupDeliveryArtifactsDocument? DeliveryArtifacts = null);

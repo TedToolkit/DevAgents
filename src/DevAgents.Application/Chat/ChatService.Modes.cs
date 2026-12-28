@@ -233,8 +233,7 @@ internal sealed partial class ChatService
                 Stage: "Chat",
                 Role: nameof(AgentRole.Chat)),
             images: images).ConfigureAwait(false);
-        var response = result.FinalResponse;
-        if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(response))
+        if (result.GetCompleteResponse() is not { } response)
         {
             if (logger?.IsEnabled(LogLevel.Warning) == true)
             {

@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record ProjectSetupConfiguration(
@@ -22,7 +24,8 @@ public sealed record ProjectSetupConfiguration(
     string? TestingPrompt = null,
     string? DeliveryPrompt = null,
     string? OtherPrompt = null,
-    IReadOnlyDictionary<string, ProjectSetupBranchOverride>? BranchOverrides = null)
+    IReadOnlyDictionary<string, ProjectSetupBranchOverride>? BranchOverrides = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProjectDeliveryArtifactOptions? DeliveryArtifacts = null)
 {
     public static ProjectSetupConfiguration Empty { get; } = new(null, [], [], [], [], [], []);
 
@@ -72,6 +75,7 @@ public sealed record ProjectSetupConfiguration(
         var testing = ResolveCategory(ProjectContextCategory.Testing, branchOverride);
         var delivery = ResolveCategory(ProjectContextCategory.Delivery, branchOverride);
         var other = ResolveCategory(ProjectContextCategory.Other, branchOverride);
+        var deliveryArtifacts = branchOverride.OverrideDeliveryArtifacts ? branchOverride.DeliveryArtifacts : DeliveryArtifacts;
         return new(
             script,
             product.Patterns,
@@ -86,7 +90,8 @@ public sealed record ProjectSetupConfiguration(
             architecture.Prompt,
             testing.Prompt,
             delivery.Prompt,
-            other.Prompt);
+            other.Prompt,
+            DeliveryArtifacts: deliveryArtifacts);
     }
 
     private (IReadOnlyList<string> Patterns, string? Prompt) ResolveCategory(ProjectContextCategory category,

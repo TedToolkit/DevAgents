@@ -71,6 +71,19 @@ internal sealed partial class MainWindow : SukiWindow
         DataContextChanged += (_, _) => AttachDeferredSurfaceHooks();
         Opened += OnOpened;
         Closing += OnClosing;
+        Activated += (_, _) => UpdateWindowFocusState();
+        Deactivated += (_, _) => UpdateWindowFocusState();
+        VisibilityStateChanged += (_, _) => UpdateWindowFocusState();
+    }
+
+    private void UpdateWindowFocusState()
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.SetWindowFocused(IsActive && IsShownAndUnminimized);
     }
 
     private WorkspaceViewModel? _surfaceHookedModel;

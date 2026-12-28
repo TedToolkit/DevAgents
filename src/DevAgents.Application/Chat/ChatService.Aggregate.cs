@@ -209,7 +209,7 @@ internal sealed partial class ChatService
             resumeSessionRuntime: resumeRuntime,
             resumeSessionProfileDirectory: resumeProfile,
             images: images).ConfigureAwait(false);
-        if (result.Status != AgentRunStatus.Completed || result.IsPartial || string.IsNullOrWhiteSpace(result.FinalResponse))
+        if (result.GetCompleteResponse() is not { } response)
         {
             await agents.ArchiveSessionAsync(result, workingDirectory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidOperationException(images is not { Count: > 0, }
@@ -217,7 +217,7 @@ internal sealed partial class ChatService
                 : "Image request failed. Check the runtime connection and choose a model that supports images.");
         }
 
-        var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(result.FinalResponse);
+        var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(response);
         var validSwitch = FilterModeSwitch(mode, suggestedSwitch,
             suggestedSwitch is not null && _modes.IsAllowed(scope, suggestedSwitch.TargetMode));
         await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);
