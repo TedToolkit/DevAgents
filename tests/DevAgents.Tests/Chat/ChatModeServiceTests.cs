@@ -183,8 +183,11 @@ internal sealed class ChatModeServiceTests
                 chat.SendModeAsync(context, ChatModeId.ReviseTask, "Try anyway", null, null, CancellationToken.None))
             .Throws<InvalidOperationException>();
 
-        var snapshot = await chat.SendModeAsync(context, ChatModeId.Ask, "How does inheritance work?", null, null, CancellationToken.None)
+        var image = new ChatImage("image/png", new byte[] { 1, 2, 3, });
+        var snapshot = await chat.SendModeAsync(context, ChatModeId.Ask, "How does inheritance work?", null, null,
+                CancellationToken.None, images: [image, image,])
             .ConfigureAwait(false);
+        await Assert.That(runtimeFixture.LastRequest?.Images?.Count).IsEqualTo(2);
         await Assert.That(snapshot.Messages[^1].SuggestedModeSwitch).IsNull();
 
         var parsed = ChatReplyParser.ParseDetailed("""
@@ -355,8 +358,14 @@ internal sealed class ChatModeServiceTests
             issuesService,
             new ProjectObjectResolver(workspace.Service, tasks, issuesService));
 
-        var snapshot = await chat.SendAggregateModeAsync(aggregateScope, ChatModeId.Ask, "Check aggregate", CancellationToken.None)
+        var image = new ChatImage("image/png", new byte[] { 3, 2, 1, });
+        await Assert.That(() => chat.SendAggregateModeAsync(aggregateScope, ChatModeId.PlanProject, "Plan",
+                CancellationToken.None, [image,]))
+            .Throws<InvalidOperationException>().WithMessageContaining("Switch to Ask", StringComparison.Ordinal);
+        var snapshot = await chat.SendAggregateModeAsync(aggregateScope, ChatModeId.Ask, "Check aggregate",
+                CancellationToken.None, [image, image,])
             .ConfigureAwait(false);
+        await Assert.That(runtimeFixture.LastRequest?.Images?.Count).IsEqualTo(2);
         await Assert.That(snapshot.Messages[^1].SessionId).IsEqualTo("agg-sess-1");
 
         await chat.ClearAggregateAsync(aggregateScope, CancellationToken.None).ConfigureAwait(false);
