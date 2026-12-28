@@ -79,14 +79,14 @@ public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePubl
     }
 
     public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-        CancellationToken cancellationToken, IReadOnlyList<string>? labels = null)
+        CancellationToken cancellationToken, IReadOnlyList<string>? labels = null, NativeMilestone? milestone = null)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         var project = receipt.Scope.Project;
         var endpoint = _endpoint ?? ProviderEndpoints.GitHubApiBaseUri;
         if (project.Provider != RepositoryPlatform.GitHub || project.ApiBaseUri != endpoint
             || project.RepositoryId <= 0 || receipt.Effect != AgentEffect.WriteRemoteIssueOrComment
-            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body, labels))
+            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body, labels, milestone?.Title))
         {
             throw new IssuePublicationRejectedException("Issue publication requires approval of this exact destination and payload.");
         }
@@ -106,6 +106,11 @@ public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePubl
                         newIssue.Labels.Add(label.Trim());
                     }
                 }
+            }
+
+            if (milestone is { Number: > 0, })
+            {
+                newIssue.Milestone = milestone.Number;
             }
 
             var issue = await client.Issue.Create(project.RepositoryId, newIssue)

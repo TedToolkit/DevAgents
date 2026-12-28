@@ -38,9 +38,12 @@ internal sealed partial class ChatService
         }
 
         var scope = await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(targetBranch) && string.IsNullOrWhiteSpace(scope.Branch))
+        var effectiveTargetBranch = !string.IsNullOrWhiteSpace(targetBranch)
+            ? targetBranch.Trim()
+            : prior?.TargetBranch;
+        if (!string.IsNullOrWhiteSpace(effectiveTargetBranch) && string.IsNullOrWhiteSpace(scope.Branch))
         {
-            scope = scope with { Branch = targetBranch.Trim(), };
+            scope = scope with { Branch = effectiveTargetBranch, };
         }
 
         var evidence = await CaptureAsync(context, scope, cancellationToken, ProjectContextRole.IssueAuthor)
@@ -84,6 +87,8 @@ internal sealed partial class ChatService
         var allowClarification = prior is null && owner.ModeId is ChatModeId.DraftIssue or ChatModeId.FollowUpIssue;
         var inlinedTemplates = await BuildInlinedIssueTemplatesAsync(evidence.Project, cancellationToken).ConfigureAwait(false);
         var availableLabels = ResolveAvailableLabelNames(context.Project);
+        var availableMilestones = ResolveAvailableMilestoneTitles(context.Project);
+        var sourceContextReference = ResolveSourceContextReference(context, owner.ModeId, evidence.Project.Issues);
 
         await workspace.CheckChatTextAsync(
                 context,
@@ -140,7 +145,9 @@ internal sealed partial class ChatService
                     diagnosticContext,
                     cancellationToken,
                     inlinedTemplates,
-                    availableLabels)
+                    availableLabels,
+                    availableMilestones,
+                    sourceContextReference)
                 .ConfigureAwait(false);
 
             var persisted = false;
@@ -246,6 +253,7 @@ internal sealed partial class ChatService
         }
 
         var availableLabelCatalog = ResolveAvailableLabels(context.Project);
+        var availableMilestoneCatalog = ResolveAvailableMilestones(context.Project);
         var createdCount = 0;
         var reusedCount = 0;
         foreach (var item in items)
@@ -292,6 +300,7 @@ internal sealed partial class ChatService
             var operation = IssuePublication.OperationMarker(id, revision);
             var body = $"{item.Draft.Body.Trim()}\n\n{goalMarker}\n{operation}";
             var verifiedLabels = ResolveVerifiedLabels(item.Draft.Labels, availableLabelCatalog);
+            var verifiedMilestone = ResolveVerifiedMilestone(item.Draft.Milestone, availableMilestoneCatalog);
             var decision = new ChatDecision(
                 id,
                 revision,
@@ -301,10 +310,11 @@ internal sealed partial class ChatService
                 title,
                 body,
                 Destination: current.Project.Destination,
-                Labels: verifiedLabels);
+                Labels: verifiedLabels,
+                Milestone: verifiedMilestone);
             var proposal = new ChatProposal(
                 decision,
-                IssuePublication.PayloadDigest(title, body, verifiedLabels),
+                IssuePublication.PayloadDigest(title, body, verifiedLabels, verifiedMilestone),
                 current.Digest,
                 owner.Id,
                 item.Objective,
@@ -313,7 +323,8 @@ internal sealed partial class ChatService
                 body,
                 RunId: run.RunId,
                 TargetBranch: item.TargetBranch,
-                IssueLabels: verifiedLabels);
+                IssueLabels: verifiedLabels,
+                IssueMilestone: verifiedMilestone);
             await AddProposalAsync(claim, proposal, item.Prior, cancellationToken).ConfigureAwait(false);
             await PublishPendingProposalAsync(context, decision, AgentActivityRole.Architect, cancellationToken)
                 .ConfigureAwait(false);
@@ -451,6 +462,68 @@ internal sealed partial class ChatService
         }
 
         return resolved.Count > 0 ? [.. resolved,] : null;
+    }
+
+    private NativeMilestone[] ResolveAvailableMilestones(RepositoryIdentity project)
+    {
+        return workspace.State.Projects
+            .FirstOrDefault(item => item.Registration.Identity == project)
+            ?.Issues.Choices.Milestones
+            .Where(item => string.Equals(item.State, "open", StringComparison.OrdinalIgnoreCase))
+            .ToArray() ?? Array.Empty<NativeMilestone>();
+    }
+
+    private string[] ResolveAvailableMilestoneTitles(RepositoryIdentity project)
+    {
+        return ResolveAvailableMilestones(project)
+            .Select(item => item.Title)
+            .Where(title => !string.IsNullOrWhiteSpace(title))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static string? ResolveVerifiedMilestone(
+        string? proposed,
+        NativeMilestone[] available)
+    {
+        if (string.IsNullOrWhiteSpace(proposed) || available.Length == 0)
+        {
+            return null;
+        }
+
+        var trimmed = proposed.Trim();
+        return available
+            .FirstOrDefault(item => string.Equals(item.Title.Trim(), trimmed, StringComparison.OrdinalIgnoreCase))
+            ?.Title.Trim();
+    }
+
+    private static string? ResolveSourceContextReference(
+        ChatContext context,
+        ChatModeId? modeId,
+        IReadOnlyList<NativeIssue> issues)
+    {
+        if (modeId != ChatModeId.FollowUpIssue
+            && context.IssueId is null
+            && context.TaskId is null
+            && context.ReviewId is null)
+        {
+            return null;
+        }
+
+        if (context.IssueId is { } issueId)
+        {
+            var nativeNumber = issues.FirstOrDefault(item => item.Id == issueId || item.Number == issueId)?.Number ?? issueId;
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Issue #{nativeNumber}");
+        }
+
+        if (context.TaskId is { } taskId)
+        {
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Task &{taskId}");
+        }
+
+        return context.ReviewId is { } reviewId
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Review !{reviewId}")
+            : null;
     }
 
     private AgentRoleAssignment? ResolveIssueAuthorAssignment(RepositoryIdentity project)

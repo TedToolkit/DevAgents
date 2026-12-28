@@ -428,6 +428,87 @@ internal sealed class IssueAuthoringTests
 
         await Assert.That(stage2.Decisions.Count).IsEqualTo(1);
         await Assert.That(runtimeFixture.LastRequest?.Prompt).Contains("- Compatibility approach?: Keep adapter");
+
+        runtimeFixture.Result = runtimeFixture.Result with
+        {
+            FinalResponse = """
+                {
+                  "action": "draft_issue",
+                  "reply": "Revised the Issue draft.",
+                  "questions": [],
+                  "draft": {
+                    "title": "Replace legacy publisher interface with adapter (v2)",
+                    "body": "## Objective\nRevised objective.",
+                    "existingIssueNumber": null,
+                    "labels": [],
+                    "milestone": null
+                  }
+                }
+                """,
+            RunId = "run-audit-revise",
+        };
+
+        var revised = await chat.SendModeAsync(
+            context,
+            ChatModeId.AuditBranch,
+            "Clarify the migration steps.",
+            stage2.Decisions[0].Id,
+            stage2.Decisions[0].Revision,
+            CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(revised.Decisions.Any(item =>
+            item.Id == stage2.Decisions[0].Id && item.Revision == 2 && item.State == ChatDecisionState.Pending)).IsTrue();
+        await Assert.That(revised.Decisions.Single(item => item.Id == stage2.Decisions[0].Id && item.Revision == 2).Title)
+            .IsEqualTo("Replace legacy publisher interface with adapter (v2)");
+    }
+
+    [Test]
+    public async Task FollowUpIssueIncludesSourceProvenanceAndRelatedIssuesGuidanceAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+
+        var runtimeFixture = new RuntimeFixture()
+        {
+            Result = new(
+                RuntimeKind.Codex,
+                "model-a",
+                "high",
+                "sess-followup-1",
+                "run-followup-1",
+                AgentRunStatus.Completed,
+                false,
+                """
+                {
+                  "action": "draft_issue",
+                  "reply": "Prepared follow-up Issue.",
+                  "questions": [],
+                  "draft": {
+                    "title": "Follow-up test coverage",
+                    "body": "## Objective\nAdd follow-up coverage.\n\n## Related Issues\n- Follow-up to Task &5",
+                    "existingIssueNumber": null,
+                    "labels": [],
+                    "milestone": null
+                  }
+                }
+                """,
+                [],
+                null),
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var publisher = new StubPlatformPublisher(RepositoryPlatform.GitHub);
+        var chat = CreateChat(workspace, runtimeFixture, runtime, publisher, out var managedIssues);
+        var issue = (await managedIssues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
+        var issueContext = new ChatContext(workspace.Service.State.Projects.Single().Registration.ProjectStateId, project,
+            IssueId: issue.Id);
+
+        await chat.SendModeAsync(issueContext, ChatModeId.FollowUpIssue, "Spin off test coverage", null, null, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await Assert.That(runtimeFixture.LastRequest?.Prompt).Contains($"Issue #{issue.Source.Issue.Number}");
+        await Assert.That(runtimeFixture.LastRequest?.Prompt).Contains("## Related Issues");
     }
 
     [Test]
@@ -545,12 +626,22 @@ internal sealed class IssueAuthoringTests
         DevAgents.Application.Runtimes.RuntimeService runtime,
         IIssuePublisher publisher)
     {
+        return CreateChat(workspace, runtimeFixture, runtime, publisher, out _);
+    }
+
+    private static ChatService CreateChat(
+        WorkspaceFixture workspace,
+        RuntimeFixture runtimeFixture,
+        DevAgents.Application.Runtimes.RuntimeService runtime,
+        IIssuePublisher publisher,
+        out ManagedIssueService issuesService)
+    {
         var agents = runtimeFixture.CreateWorkflow(runtime);
         var clock = new RuntimeTestClock(RuntimeFixture.ObservedAt);
         var taskStore = new FileTaskRepository(Path.Combine(workspace.Root, "taskstate"));
         var tasks = new TaskPreparationService(workspace.Service, taskStore, agents, clock);
         var managedIssues = new FileManagedIssueRepository();
-        var issuesService = new ManagedIssueService(workspace.Service, managedIssues, taskStore, agents, clock);
+        issuesService = new(workspace.Service, managedIssues, taskStore, agents, clock);
         var chatRoot = Path.Combine(workspace.Root, "chatstate");
         return new(
             workspace.Service,
@@ -581,17 +672,21 @@ internal sealed class IssueAuthoringTests
 
         internal IReadOnlyList<string>? LastLabels { get; private set; }
 
+        internal NativeMilestone? LastMilestone { get; private set; }
+
         public Task<NativeIssue> PublishAsync(
             OwnerApprovalReceipt receipt,
             string title,
             string body,
             string token,
             CancellationToken cancellationToken,
-            IReadOnlyList<string>? labels = null)
+            IReadOnlyList<string>? labels = null,
+            NativeMilestone? milestone = null)
         {
             var number = Interlocked.Increment(ref _nextNumber);
             Count++;
             LastLabels = labels;
+            LastMilestone = milestone;
             var baseUrl = platform == RepositoryPlatform.GitLab
                 ? $"https://gitlab.com/group/repo/-/issues/{number}"
                 : $"https://github.com/owner/repo/issues/{number}";

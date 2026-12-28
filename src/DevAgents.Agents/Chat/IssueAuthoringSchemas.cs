@@ -56,7 +56,7 @@ public static class IssueAuthoringSchemas
                 "draft": {
                   "type": ["object", "null"],
                   "additionalProperties": false,
-                  "required": ["title", "body", "existingIssueNumber", "labels"],
+                  "required": ["title", "body", "existingIssueNumber", "labels", "milestone"],
                   "properties": {
                     "title": { "type": "string" },
                     "body": { "type": "string" },
@@ -65,7 +65,8 @@ public static class IssueAuthoringSchemas
                       "type": "array",
                       "maxItems": 5,
                       "items": { "type": "string" }
-                    }
+                    },
+                    "milestone": { "type": ["string", "null"] }
                   }
                 }
               }
@@ -90,7 +91,7 @@ public static class IssueAuthoringSchemas
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["key", "title", "body", "existingIssueNumber", "labels"],
+                    "required": ["key", "title", "body", "existingIssueNumber", "labels", "milestone"],
                     "properties": {
                       "key": { "type": "string" },
                       "title": { "type": "string" },
@@ -100,7 +101,8 @@ public static class IssueAuthoringSchemas
                         "type": "array",
                         "maxItems": 5,
                         "items": { "type": "string" }
-                      }
+                      },
+                      "milestone": { "type": ["string", "null"] }
                     }
                   }
                 }

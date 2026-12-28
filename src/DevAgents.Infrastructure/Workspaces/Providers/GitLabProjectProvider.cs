@@ -42,13 +42,13 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
     }
 
     public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-        CancellationToken cancellationToken, IReadOnlyList<string>? labels = null)
+        CancellationToken cancellationToken, IReadOnlyList<string>? labels = null, NativeMilestone? milestone = null)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         var project = receipt.Scope.Project;
         if (project.Provider != RepositoryPlatform.GitLab || project.RepositoryId <= 0
             || receipt.Effect != AgentEffect.WriteRemoteIssueOrComment
-            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body, labels))
+            || receipt.PayloadDigest != IssuePublication.PayloadDigest(title, body, labels, milestone?.Title))
         {
             throw new IssuePublicationRejectedException("Issue publication requires approval of this exact destination and payload.");
         }
@@ -67,6 +67,11 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
                 {
                     request.Labels = joined;
                 }
+            }
+
+            if (milestone is { Id: > 0, })
+            {
+                request.MileStoneId = milestone.Id;
             }
 
             var issue = await client.Issues.CreateAsync(request, cancellationToken).ConfigureAwait(false);

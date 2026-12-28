@@ -568,6 +568,18 @@ internal sealed partial class WorkspaceViewModel
             : targetContext);
     }
 
+    [RelayCommand]
+    private async Task OpenPublishedIssueInAppAsync(ChatDecision? decision)
+    {
+        if (decision?.Issue is not { Number: > 0, } issue)
+        {
+            return;
+        }
+
+        ClearSecondaryViews();
+        await Browser.NavigateToNativeIssueNumberAsync(decision.Context.Project, issue.Number).ConfigureAwait(true);
+    }
+
     private static MaterialIconKind IconForContext(ChatContext context)
     {
         return context switch

@@ -265,4 +265,26 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return AllEntries.FirstOrDefault(entry => entry.Project?.Registration.Identity == project)?.Avatar;
     }
+
+    internal async Task<bool> NavigateToNativeIssueNumberAsync(RepositoryIdentity identity, int nativeIssueNumber)
+    {
+        var project = _workspace.State.Projects.FirstOrDefault(item => item.Registration.Identity == identity);
+        if (project is null)
+        {
+            return false;
+        }
+
+        SelectProject(project);
+        SelectedProjectTab = ProjectTabIndex.ISSUES;
+        await LoadManagedIssueDataAsync().ConfigureAwait(true);
+        var match = ManagedIssues.FirstOrDefault(item => item.Source.Issue.Number == nativeIssueNumber);
+        if (match is null)
+        {
+            await RefreshAsync(CancellationToken.None).ConfigureAwait(true);
+            await LoadManagedIssueDataAsync().ConfigureAwait(true);
+            match = ManagedIssues.FirstOrDefault(item => item.Source.Issue.Number == nativeIssueNumber);
+        }
+
+        return match is not null && await NavigateToManagedIssueAsync(match.Id).ConfigureAwait(true);
+    }
 }

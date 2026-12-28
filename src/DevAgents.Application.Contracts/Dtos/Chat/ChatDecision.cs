@@ -9,7 +9,7 @@ namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record ChatDecision(Guid Id, int Revision, ChatContext Context, ChatDecisionKind Kind, ChatDecisionState State,
     string Title, string Markdown, string? Diagnostic = null, NativeIssue? Issue = null, string? Destination = null,
-    IReadOnlyList<string>? Labels = null)
+    IReadOnlyList<string>? Labels = null, string? Milestone = null)
 {
     public bool RequiresAttention()
     {

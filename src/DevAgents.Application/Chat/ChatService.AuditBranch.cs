@@ -257,6 +257,7 @@ internal sealed partial class ChatService
         var inlinedTemplates = await BuildInlinedIssueTemplatesAsync(authorEvidence.Project, cancellationToken)
             .ConfigureAwait(false);
         var availableLabels = ResolveAvailableLabelNames(context.Project);
+        var availableMilestones = ResolveAvailableMilestoneTitles(context.Project);
         await workspace.CheckChatTextAsync(context, authorEvidence.Text + "\n" + inlinedTemplates, cancellationToken)
             .ConfigureAwait(false);
 
@@ -283,7 +284,8 @@ internal sealed partial class ChatService
                 cancellationToken,
                 inlinedTemplates,
                 availableLabels,
-                designGuidance)
+                designGuidance,
+                availableMilestones)
             .ConfigureAwait(false);
 
         var draftPersisted = false;

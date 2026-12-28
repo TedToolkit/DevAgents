@@ -643,9 +643,24 @@ internal sealed class DesktopChatExperienceTests
                     [],
                     null,
                     DateTimeOffset.UtcNow,
-                    new NativeAccount(1, "octocat")));
+                    new NativeAccount(1, "octocat")),
+                Labels: ["bug",],
+                Milestone: "v1.0");
             var item = new DevAgents.Desktop.Models.ChatDecisionItem(publishedDecision, "owner/repo");
             await Assert.That(item.HasIssue).IsTrue();
+            await Assert.That(item.OpenIssueLabel).IsEqualTo(DevAgents.Desktop.Localization.Issues.OpenOnGitHub);
+            await Assert.That(item.HasLabels).IsTrue();
+            await Assert.That(item.HasMilestone).IsTrue();
+            await Assert.That(item.Milestone).IsEqualTo("v1.0");
+
+            var gitlabContext = new ChatContext(
+                Guid.NewGuid(),
+                new(RepositoryPlatform.GitLab, new Uri("https://gitlab.com/api/v4"), 200),
+                Tab: ChatTabKind.Issues);
+            var gitlabDecisionItem = new DevAgents.Desktop.Models.ChatDecisionItem(
+                publishedDecision with { Context = gitlabContext, },
+                "group/repo");
+            await Assert.That(gitlabDecisionItem.OpenIssueLabel).IsEqualTo(DevAgents.Desktop.Localization.Issues.OpenOnGitLab);
 
             var pendingSession = new DevAgents.Desktop.Models.ActiveChatSessionItem(
                 context,

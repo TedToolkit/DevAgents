@@ -45,7 +45,8 @@ public static class IssueAuthoringParser
                     parsed.Draft.Title,
                     parsed.Draft.Body,
                     parsed.Draft.ExistingIssueNumber,
-                    parsed.Draft.Labels);
+                    parsed.Draft.Labels,
+                    parsed.Draft.Milestone);
                 var reply = string.IsNullOrWhiteSpace(parsed.Reply)
                     ? "The Issue draft is ready for owner review."
                     : parsed.Reply.Trim();
@@ -96,7 +97,8 @@ public static class IssueAuthoringParser
                 raw.Title,
                 raw.Body,
                 raw.ExistingIssueNumber,
-                raw.Labels);
+                raw.Labels,
+                raw.Milestone);
             drafts.Add(draft);
         }
 
@@ -108,7 +110,8 @@ public static class IssueAuthoringParser
         string? rawTitle,
         string? rawBody,
         int? existingIssueNumber,
-        IReadOnlyList<string>? rawLabels = null)
+        IReadOnlyList<string>? rawLabels = null,
+        string? rawMilestone = null)
     {
         var title = rawTitle?.Trim() ?? "";
         var body = rawBody?.Trim() ?? "";
@@ -122,8 +125,14 @@ public static class IssueAuthoringParser
             throw new InvalidDataException("The Issue author returned a reserved operation marker.");
         }
 
+        var milestone = string.IsNullOrWhiteSpace(rawMilestone) ? null : rawMilestone.Trim();
+        if (milestone is not null && ContainsReservedMarker(milestone))
+        {
+            throw new InvalidDataException("The Issue author returned a reserved operation marker.");
+        }
+
         var labels = NormalizeLabels(rawLabels);
-        return new(key, title, body, existingIssueNumber, labels);
+        return new(key, title, body, existingIssueNumber, labels, milestone);
     }
 
     private static string[]? NormalizeLabels(IReadOnlyList<string>? rawLabels)

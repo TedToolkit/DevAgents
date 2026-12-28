@@ -27,7 +27,9 @@ public static class IssueAuthoringPromptBuilder
         ResolvedOutputLanguage? outputLanguage,
         bool allowClarification,
         string? inlinedTemplatesText = null,
-        IReadOnlyList<string>? availableLabels = null)
+        IReadOnlyList<string>? availableLabels = null,
+        IReadOnlyList<string>? availableMilestones = null,
+        string? sourceContextReference = null)
     {
         var replyLanguage = outputLanguage is null
             ? "Write `reply` and any `questions` in concise English."
@@ -62,6 +64,11 @@ public static class IssueAuthoringPromptBuilder
         var resolvedReferences = string.IsNullOrWhiteSpace(referencesText) ? "None." : referencesText;
         var templateSection = FormatTemplatesSection(inlinedTemplatesText);
         var labelsSection = FormatLabelsSection(availableLabels);
+        var milestonesSection = FormatMilestonesSection(availableMilestones);
+        var provenanceSection = string.IsNullOrWhiteSpace(sourceContextReference)
+            ? ""
+            : $"- Provenance link: `{sourceContextReference}` — include a concise reference "
+                + "(e.g., `Follow-up to ...` / `Related to ...`) in `Background & Verified Evidence` or `## Related Issues`.\n";
 
         return $"""
             Prepare one actionable, ambiguity-free native {platform} Issue for the owner objective.
@@ -79,9 +86,11 @@ public static class IssueAuthoringPromptBuilder
               4. `## Non-Goals / Out of Scope` (explicit exclusions to prevent scope creep)
               5. `## Constraints` (architecture, compatibility, or security invariants)
               6. `## Acceptance Criteria & Verification` (verifiable outcomes paired with concrete test/proof checks)
-            - Write a clear, concise English `title`.
-            - Set `existingIssueNumber` ONLY when an existing open Issue already covers the exact objective.
+            {provenanceSection}- Write a clear, concise English `title`.
+            - Set `existingIssueNumber` ONLY when an existing open Issue already covers the exact objective. If an
+              existing open Issue is partially related or a dependency, cite it under `## Related Issues` instead.
             - {labelsSection}
+            - {milestonesSection}
 
             {clarificationPolicy}
 
@@ -122,7 +131,8 @@ public static class IssueAuthoringPromptBuilder
         ResolvedOutputLanguage? outputLanguage = null,
         string? inlinedTemplatesText = null,
         IReadOnlyList<string>? availableLabels = null,
-        string? designGuidance = null)
+        string? designGuidance = null,
+        IReadOnlyList<string>? availableMilestones = null)
     {
         ArgumentNullException.ThrowIfNull(selectedCandidates);
         _ = outputLanguage;
@@ -131,6 +141,7 @@ public static class IssueAuthoringPromptBuilder
             BranchAuditJsonContext.Default.BranchAuditCandidateArray);
         var templateSection = FormatTemplatesSection(inlinedTemplatesText);
         var labelsSection = FormatLabelsSection(availableLabels);
+        var milestonesSection = FormatMilestonesSection(availableMilestones);
         var designSection = string.IsNullOrWhiteSpace(designGuidance)
             ? ""
             : $"""
@@ -147,6 +158,7 @@ public static class IssueAuthoringPromptBuilder
             - When Inlined Issue Templates & Authoring Guidelines are provided below, follow their structure, required
               sections, and conventions FIRST.
             - {labelsSection}
+            - {milestonesSection}
 
             For each candidate:
             - Preserve its exact `key` (`A1`, `A2`, ...).
@@ -158,7 +170,8 @@ public static class IssueAuthoringPromptBuilder
               4. `## Non-Goals / Out of Scope`
               5. `## Constraints`
               6. `## Acceptance Criteria & Verification` (verifiable outcomes paired with concrete test/proof checks)
-            - Only set `existingIssueNumber` if an existing open Issue already covers this exact candidate.
+            - Only set `existingIssueNumber` if an existing open Issue already covers this exact candidate. If an
+              existing open Issue is partially related or a dependency, cite it under `## Related Issues` instead.
 
             {designSection}
 
@@ -198,5 +211,16 @@ public static class IssueAuthoringPromptBuilder
 
         var joined = string.Join(", ", availableLabels);
         return $"Available repository labels (select 0–5 exact names into `labels` when applicable, or `[]`): {joined}";
+    }
+
+    private static string FormatMilestonesSection(IReadOnlyList<string>? availableMilestones)
+    {
+        if (availableMilestones is not { Count: > 0, })
+        {
+            return "Milestone: return `null` (no open milestone catalog available).";
+        }
+
+        var joined = string.Join(", ", availableMilestones);
+        return $"Available open milestones (select 1 exact title into `milestone` when clearly applicable, or `null`): {joined}";
     }
 }

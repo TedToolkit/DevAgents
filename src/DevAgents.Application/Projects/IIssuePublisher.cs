@@ -13,5 +13,5 @@ namespace DevAgents.Application.Projects;
 public interface IIssuePublisher
 {
     Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
-        CancellationToken cancellationToken, IReadOnlyList<string>? labels = null);
+        CancellationToken cancellationToken, IReadOnlyList<string>? labels = null, NativeMilestone? milestone = null);
 }

@@ -12,4 +12,5 @@ public sealed record ParsedIssueDraft(
     string Title,
     string Body,
     int? ExistingIssueNumber,
-    IReadOnlyList<string>? Labels = null);
+    IReadOnlyList<string>? Labels = null,
+    string? Milestone = null);

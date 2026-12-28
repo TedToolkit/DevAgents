@@ -11,26 +11,31 @@ namespace DevAgents.Application.Chat;
 
 public static class IssuePublication
 {
-    public static string PayloadDigest(string title, string body, IReadOnlyList<string>? labels = null)
+    public static string PayloadDigest(string title, string body, IReadOnlyList<string>? labels = null,
+        string? milestone = null)
     {
-        if (labels is not { Count: > 0, })
+        var normalized = labels is { Count: > 0, }
+            ? labels
+                .Where(item => !string.IsNullOrWhiteSpace(item))
+                .Select(item => item.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
+                .ToArray()
+            : [];
+        var normalizedMilestone = string.IsNullOrWhiteSpace(milestone) ? null : milestone.Trim();
+        if (normalized.Length == 0 && normalizedMilestone is null)
         {
             return ChatProjectData.Digest(JsonSerializer.Serialize(new[] { title, body, }, ChatJsonContext.Default.StringArray));
         }
 
-        var normalized = labels
-            .Where(item => !string.IsNullOrWhiteSpace(item))
-            .Select(item => item.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        if (normalized.Length == 0)
+        var entries = new List<string>(2 + normalized.Length + 1) { title, body, };
+        entries.AddRange(normalized);
+        if (normalizedMilestone is not null)
         {
-            return ChatProjectData.Digest(JsonSerializer.Serialize(new[] { title, body, }, ChatJsonContext.Default.StringArray));
+            entries.Add($"milestone:{normalizedMilestone}");
         }
 
-        return ChatProjectData.Digest(
-            JsonSerializer.Serialize(new[] { title, body, }.Concat(normalized).ToArray(), ChatJsonContext.Default.StringArray));
+        return ChatProjectData.Digest(JsonSerializer.Serialize(entries.ToArray(), ChatJsonContext.Default.StringArray));
     }
 
     public static string GoalMarker(string objective)

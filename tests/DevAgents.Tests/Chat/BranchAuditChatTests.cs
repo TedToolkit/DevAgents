@@ -797,7 +797,8 @@ internal sealed class BranchAuditChatTests
             string body,
             string token,
             CancellationToken cancellationToken,
-            IReadOnlyList<string>? labels = null)
+            IReadOnlyList<string>? labels = null,
+            NativeMilestone? milestone = null)
         {
             var number = Interlocked.Increment(ref _nextNumber);
             Count++;

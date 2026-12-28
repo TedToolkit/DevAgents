@@ -35,7 +35,9 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
         AgentDiagnosticContext? diagnosticContext,
         CancellationToken cancellationToken,
         string? inlinedTemplatesText = null,
-        IReadOnlyList<string>? availableLabels = null)
+        IReadOnlyList<string>? availableLabels = null,
+        IReadOnlyList<string>? availableMilestones = null,
+        string? sourceContextReference = null)
     {
         var shortSha = !string.IsNullOrWhiteSpace(project.TargetRevision) && project.TargetRevision.Length > 7
             ? project.TargetRevision[..7]
@@ -55,7 +57,9 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
             outputLanguage,
             allowClarification,
             inlinedTemplatesText,
-            availableLabels);
+            availableLabels,
+            availableMilestones,
+            sourceContextReference);
 
         var effectiveDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? project.Directory : workingDirectory;
         var run = await agents.AnalyzeAsync(
@@ -108,7 +112,8 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
         CancellationToken cancellationToken,
         string? inlinedTemplatesText = null,
         IReadOnlyList<string>? availableLabels = null,
-        string? designGuidance = null)
+        string? designGuidance = null,
+        IReadOnlyList<string>? availableMilestones = null)
     {
         var prompt = IssueAuthoringPromptBuilder.BuildBatchDraftsPrompt(
             platform,
@@ -122,7 +127,8 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
             outputLanguage,
             inlinedTemplatesText,
             availableLabels,
-            designGuidance);
+            designGuidance,
+            availableMilestones);
 
         var effectiveDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? project.Directory : workingDirectory;
         var run = await agents.AnalyzeAsync(

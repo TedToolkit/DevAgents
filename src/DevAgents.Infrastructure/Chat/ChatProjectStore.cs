@@ -349,6 +349,11 @@ public sealed partial class ChatProjectStore : IChatProjectStore
                     .ToArray();
             }
 
+            var issueMilestone = proposal.TryGetProperty("issueMilestone", out var milestoneProp)
+                && milestoneProp.ValueKind == JsonValueKind.String
+                ? milestoneProp.GetString()
+                : null;
+
             var payloadDigest = proposal.GetProperty("payloadDigest").GetString();
             var contextDigest = proposal.GetProperty("contextDigest").GetString();
             var approvedAt = proposal.TryGetProperty("approvedAt", out var approval) && approval.ValueKind == JsonValueKind.String
@@ -357,7 +362,7 @@ public sealed partial class ChatProjectStore : IChatProjectStore
                 || string.IsNullOrWhiteSpace(issueTitle)
                 || string.IsNullOrWhiteSpace(body) || !body.Contains(operation, StringComparison.Ordinal)
                 || string.IsNullOrWhiteSpace(payloadDigest) || string.IsNullOrWhiteSpace(contextDigest) || approvedAt == default
-                || IssuePublication.PayloadDigest(issueTitle, body, issueLabels) != payloadDigest)
+                || IssuePublication.PayloadDigest(issueTitle, body, issueLabels, issueMilestone) != payloadDigest)
             {
                 throw new InvalidDataException("Legacy publication history contains an invalid unresolved operation.");
             }
