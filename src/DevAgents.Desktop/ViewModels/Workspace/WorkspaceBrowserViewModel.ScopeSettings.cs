@@ -409,6 +409,57 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool ShowProjectNotificationOverride
+    {
+        get
+        {
+            return ScopeSettings.ShowProjectNotificationOverride;
+        }
+    }
+
+    public bool InheritProjectNotificationOverride
+    {
+        get
+        {
+            return ScopeSettings.InheritProjectNotificationOverride;
+        }
+
+        set
+        {
+            ScopeSettings.InheritProjectNotificationOverride = value;
+        }
+    }
+
+    public bool CanEditProjectNotificationOverride
+    {
+        get
+        {
+            return ScopeSettings.CanEditProjectNotificationOverride;
+        }
+    }
+
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Bound by Avalonia XAML.")]
+    public IReadOnlyList<string> ProjectNotificationOverrideOptions
+    {
+        get
+        {
+            return ScopeSettingsViewModel.ProjectNotificationOverrideOptions;
+        }
+    }
+
+    public int ProjectNotificationOverrideIndex
+    {
+        get
+        {
+            return ScopeSettings.ProjectNotificationOverrideIndex;
+        }
+
+        set
+        {
+            ScopeSettings.ProjectNotificationOverrideIndex = value;
+        }
+    }
+
     public bool InheritDefaultDeliveryDetailLevel
     {
         get
