@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
@@ -229,7 +228,7 @@ internal sealed class ProviderTaskDeliveryPublisherTests
 
     private sealed class ProviderServer : IAsyncDisposable
     {
-        private readonly HttpListener _listener = new();
+        private readonly HttpListener _listener;
 
         private readonly Lock _acceptLock = new();
 
@@ -241,13 +240,7 @@ internal sealed class ProviderTaskDeliveryPublisherTests
 
         public ProviderServer(RepositoryPlatform provider)
         {
-            using var socket = new TcpListener(IPAddress.Loopback, 0);
-            socket.Start();
-            var port = ((IPEndPoint)socket.LocalEndpoint).Port;
-            socket.Stop();
-            _address = new($"http://127.0.0.1:{port}/");
-            _listener.Prefixes.Add(_address.AbsoluteUri);
-            _listener.Start();
+            _listener = LoopbackHttpListener.Start(out _address);
             Project = new(provider, provider == RepositoryPlatform.GitLab ? new Uri(_address, "team/api/v4/") : _address, 15);
             _loop = ServeAsync();
         }
