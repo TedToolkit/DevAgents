@@ -43,13 +43,13 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
         var schema = StrictJsonSchemaBuilder.Build(ChatJsonContext.Default.IssueAuthorProposal);
         var run = await agents.AnalyzeAsync(project.Directory, prompt, null, schema, null, cancellationToken)
             .ConfigureAwait(false);
-        if (run.Status != AgentRunStatus.Completed || run.IsPartial || string.IsNullOrWhiteSpace(run.FinalResponse))
+        if (run.GetCompleteResponse() is not { } response)
         {
             await agents.ArchiveSessionAsync(run, project.Directory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidDataException("Issue authoring requires a complete structured result.");
         }
 
-        var proposal = JsonSerializer.Deserialize(run.FinalResponse, ChatJsonContext.Default.IssueAuthorProposal);
+        var proposal = JsonSerializer.Deserialize(response, ChatJsonContext.Default.IssueAuthorProposal);
         if (proposal is null)
         {
             await agents.ArchiveSessionAsync(run, project.Directory, CancellationToken.None).ConfigureAwait(false);

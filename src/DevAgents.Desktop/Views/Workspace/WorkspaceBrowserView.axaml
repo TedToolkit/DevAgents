@@ -803,6 +803,64 @@
                                               AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMerge}" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DefaultDeliveryDetailLevelInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeliveryDetailLevel}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeliveryDetailLevelDescription}"
+                                                       EditorWidth="230"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDefaultDeliveryDetailLevel, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="DefaultDeliveryDetailLevelSelector"
+                                              ItemsSource="{Binding DefaultDeliveryDetailLevelOptions}"
+                                              SelectedIndex="{Binding DefaultDeliveryDetailLevelIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDefaultDeliveryDetailLevel}"
+                                              HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeliveryArtifactRetentionHoursInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeliveryRetentionHours}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeliveryRetentionHoursDescription}"
+                                                       EditorWidth="120"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDeliveryArtifactRetentionHours, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <TextBox x:Name="DeliveryArtifactRetentionHoursInput"
+                                             Text="{Binding DeliveryArtifactRetentionHours, UpdateSourceTrigger=LostFocus}"
+                                             IsEnabled="{Binding CanEditDeliveryArtifactRetentionHours}"
+                                             HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeliveryReviewCleanupActionInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeliveryReviewCleanupAction}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeliveryReviewCleanupActionDescription}"
+                                                       EditorWidth="230"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDeliveryReviewCleanupAction, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="DeliveryReviewCleanupActionSelector"
+                                              ItemsSource="{Binding DeliveryReviewCleanupActionOptions}"
+                                              SelectedIndex="{Binding DeliveryReviewCleanupActionIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDeliveryReviewCleanupAction}"
+                                              HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeliveryArtifactQuotaMegabytesInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeliveryQuotaMegabytes}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeliveryQuotaMegabytesDescription}"
+                                                       EditorWidth="120"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDeliveryArtifactQuotaMegabytes, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <TextBox x:Name="DeliveryArtifactQuotaMegabytesInput"
+                                             Text="{Binding DeliveryArtifactQuotaMegabytes, UpdateSourceTrigger=LostFocus}"
+                                             IsEnabled="{Binding CanEditDeliveryArtifactQuotaMegabytes}"
+                                             HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
                             <views:InheritedSettingRow x:Name="OutputLanguageInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.OutputLanguage}"
                                                        Description="{DynamicResource Loc.ProjectSettings.OutputLanguageDescription}"
                                                        EditorWidth="230"
@@ -812,6 +870,22 @@
                                     <ComboBox x:Name="OutputLanguageSelector" ItemsSource="{Binding OutputLanguageOptions}"
                                               SelectedIndex="{Binding OutputLanguageIndex, Mode=TwoWay}"
                                               IsEnabled="{Binding CanEditOutputLanguage}" HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="ProjectNotificationInheritanceMode"
+                                                       Label="{DynamicResource Loc.Notifications.ProjectOverride}"
+                                                       Description="{DynamicResource Loc.Notifications.ProjectOverrideDescription}"
+                                                       EditorWidth="230"
+                                                       IsVisible="{Binding ShowProjectNotificationOverride}"
+                                                       CanInherit="True"
+                                                       IsInherited="{Binding InheritProjectNotificationOverride, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="ProjectNotificationOverrideSelector"
+                                              ItemsSource="{Binding ProjectNotificationOverrideOptions}"
+                                              SelectedIndex="{Binding ProjectNotificationOverrideIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditProjectNotificationOverride}"
+                                              HorizontalAlignment="Stretch" />
                                 </views:InheritedSettingRow.Editor>
                             </views:InheritedSettingRow>
                             <StackPanel Spacing="4" Margin="0,8,0,0">

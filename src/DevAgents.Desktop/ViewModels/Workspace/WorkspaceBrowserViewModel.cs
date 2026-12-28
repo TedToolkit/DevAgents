@@ -78,7 +78,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     public WorkspaceBrowserViewModel(IWorkspaceService workspace, ITaskService? tasks = null,
         IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null,
-        WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null)
+        WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null,
+        INotificationService? notifications = null)
     {
         _workspace = workspace;
         _runtime = runtime;
@@ -119,10 +120,19 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 OnPropertyChanged(nameof(ProjectConnections));
                 OnPropertyChanged(nameof(FilteredProjectConnections));
             },
-            () => _windowCancellation);
+            () => _windowCancellation,
+            notifications);
         ScopeSettings.PropertyChanged += OnScopeSettingsPropertyChanged;
         Workflow = new(() => SelectedTask, () => ViewedTaskDefinition, () => IsTaskDetailOpen);
         Workflow.PropertyChanged += OnForwardedChildPropertyChanged;
+        Delivery = new(
+            _taskService,
+            TimeProvider.System,
+            () => RootDirectory,
+            () => SelectedProject,
+            () => SelectedEntry,
+            () => SelectedTask,
+            () => LoadTaskDataAsync());
         ReviewsModel = new(() => SelectedProject, () => _activeProjectPage, RefreshAggregateReviewFilter);
         ReviewsModel.PropertyChanged += OnReviewsChildPropertyChanged;
         IssueAnnotations = new(
@@ -173,6 +183,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
     public ScopeSettingsViewModel ScopeSettings { get; }
 
     public TaskWorkflowViewModel Workflow { get; }
+
+    public TaskDeliveryViewModel Delivery { get; }
 
     public ProjectReviewsViewModel ReviewsModel { get; }
 

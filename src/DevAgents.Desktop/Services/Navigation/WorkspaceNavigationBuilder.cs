@@ -66,6 +66,63 @@ internal static partial class WorkspaceNavigationBuilder
         return new UriBuilder(repository) { Path = path, }.Uri;
     }
 
+    public static Uri? GetCommitUrl(WorkspaceProjectEntry? entry, string? sha)
+    {
+        if (string.IsNullOrWhiteSpace(sha) || GetRepositoryUrl(entry) is not { } repository)
+        {
+            return null;
+        }
+
+        var escaped = Uri.EscapeDataString(sha.Trim());
+        var prefix = repository.AbsolutePath.TrimEnd('/');
+        var path = entry?.Provider == RepositoryPlatform.GitLab
+            ? $"{prefix}/-/commit/{escaped}"
+            : $"{prefix}/commit/{escaped}";
+        return new UriBuilder(repository) { Path = path, }.Uri;
+    }
+
+    public static Uri? GetCompareUrl(WorkspaceProjectEntry? entry, string? baseSha, string? headSha)
+    {
+        if (string.IsNullOrWhiteSpace(baseSha)
+            || string.IsNullOrWhiteSpace(headSha)
+            || string.Equals(baseSha.Trim(), headSha.Trim(), StringComparison.OrdinalIgnoreCase)
+            || GetRepositoryUrl(entry) is not { } repository)
+        {
+            return null;
+        }
+
+        var escapedBase = Uri.EscapeDataString(baseSha.Trim());
+        var escapedHead = Uri.EscapeDataString(headSha.Trim());
+        var prefix = repository.AbsolutePath.TrimEnd('/');
+        var path = entry?.Provider == RepositoryPlatform.GitLab
+            ? $"{prefix}/-/compare/{escapedBase}...{escapedHead}"
+            : $"{prefix}/compare/{escapedBase}...{escapedHead}";
+        return new UriBuilder(repository) { Path = path, }.Uri;
+    }
+
+    public static Uri? GetBlobUrl(WorkspaceProjectEntry? entry, string? revision, string? relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(revision)
+            || string.IsNullOrWhiteSpace(relativePath)
+            || GetRepositoryUrl(entry) is not { } repository)
+        {
+            return null;
+        }
+
+        var escapedRevision = string.Join('/', SplitSegments(revision).Select(Uri.EscapeDataString));
+        var escapedPath = string.Join('/', SplitSegments(relativePath).Select(Uri.EscapeDataString));
+        if (string.IsNullOrEmpty(escapedRevision) || string.IsNullOrEmpty(escapedPath))
+        {
+            return null;
+        }
+
+        var prefix = repository.AbsolutePath.TrimEnd('/');
+        var path = entry?.Provider == RepositoryPlatform.GitLab
+            ? $"{prefix}/-/blob/{escapedRevision}/{escapedPath}"
+            : $"{prefix}/blob/{escapedRevision}/{escapedPath}";
+        return new UriBuilder(repository) { Path = path, }.Uri;
+    }
+
     public static Uri? GetGroupUrl(WorkspaceProjectGroup? group)
     {
         return group is { IsLocal: false, } ? group.AllProjects.Select(entry => GetRepositoryUrl(entry, group.NamespacePath))
