@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Collections;
+using System.Collections.Specialized;
 using System.Windows.Input;
 
 using Avalonia;
@@ -13,14 +14,20 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Interactivity;
 
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Controls;
 
 internal sealed partial class CodeDiffViewer : UserControl
 {
-    public static readonly StyledProperty<IEnumerable?> FilesProperty =
-        AvaloniaProperty.Register<CodeDiffViewer, IEnumerable?>(nameof(Files));
+    public static readonly StyledProperty<TaskDeliveryDiffFileItem?> SelectedFileProperty =
+        AvaloniaProperty.Register<CodeDiffViewer, TaskDeliveryDiffFileItem?>(nameof(SelectedFile));
+
+    public static readonly DirectProperty<CodeDiffViewer, bool> HasSelectedFileProperty =
+        AvaloniaProperty.RegisterDirect<CodeDiffViewer, bool>(
+            nameof(HasSelectedFile),
+            o => o.HasSelectedFile);
 
     public static readonly StyledProperty<IEnumerable?> FileTreeItemsProperty =
         AvaloniaProperty.Register<CodeDiffViewer, IEnumerable?>(nameof(FileTreeItems));
@@ -83,11 +90,11 @@ internal sealed partial class CodeDiffViewer : UserControl
     public static readonly StyledProperty<ICommand?> FallbackLinkCommandProperty =
         AvaloniaProperty.Register<CodeDiffViewer, ICommand?>(nameof(FallbackLinkCommand));
 
-    public static readonly StyledProperty<ICommand?> ExpandAllCommandProperty =
-        AvaloniaProperty.Register<CodeDiffViewer, ICommand?>(nameof(ExpandAllCommand));
+    public static readonly StyledProperty<ICommand?> PreviousFileCommandProperty =
+        AvaloniaProperty.Register<CodeDiffViewer, ICommand?>(nameof(PreviousFileCommand));
 
-    public static readonly StyledProperty<ICommand?> CollapseAllCommandProperty =
-        AvaloniaProperty.Register<CodeDiffViewer, ICommand?>(nameof(CollapseAllCommand));
+    public static readonly StyledProperty<ICommand?> NextFileCommandProperty =
+        AvaloniaProperty.Register<CodeDiffViewer, ICommand?>(nameof(NextFileCommand));
 
     public static readonly StyledProperty<ICommand?> ToggleFileTreeCommandProperty =
         AvaloniaProperty.Register<CodeDiffViewer, ICommand?>(nameof(ToggleFileTreeCommand));
@@ -104,24 +111,33 @@ internal sealed partial class CodeDiffViewer : UserControl
     public static readonly StyledProperty<ICommand?> OpenRemoteFileCommandProperty =
         AvaloniaProperty.Register<CodeDiffViewer, ICommand?>(nameof(OpenRemoteFileCommand));
 
-    public static readonly StyledProperty<TaskDeliveryDiffFileItem?> ScrollTargetFileProperty =
-        AvaloniaProperty.Register<CodeDiffViewer, TaskDeliveryDiffFileItem?>(nameof(ScrollTargetFile));
+    private bool _syncingTreeSelection;
+
+    private INotifyCollectionChanged? _treeItemsNotifier;
 
     public CodeDiffViewer()
     {
         InitializeComponent();
     }
 
-    public IEnumerable? Files
+    public TaskDeliveryDiffFileItem? SelectedFile
     {
         get
         {
-            return GetValue(FilesProperty);
+            return GetValue(SelectedFileProperty);
         }
 
         set
         {
-            SetValue(FilesProperty, value);
+            SetValue(SelectedFileProperty, value);
+        }
+    }
+
+    public bool HasSelectedFile
+    {
+        get
+        {
+            return SelectedFile is not null;
         }
     }
 
@@ -349,29 +365,29 @@ internal sealed partial class CodeDiffViewer : UserControl
         }
     }
 
-    public ICommand? ExpandAllCommand
+    public ICommand? PreviousFileCommand
     {
         get
         {
-            return GetValue(ExpandAllCommandProperty);
+            return GetValue(PreviousFileCommandProperty);
         }
 
         set
         {
-            SetValue(ExpandAllCommandProperty, value);
+            SetValue(PreviousFileCommandProperty, value);
         }
     }
 
-    public ICommand? CollapseAllCommand
+    public ICommand? NextFileCommand
     {
         get
         {
-            return GetValue(CollapseAllCommandProperty);
+            return GetValue(NextFileCommandProperty);
         }
 
         set
         {
-            SetValue(CollapseAllCommandProperty, value);
+            SetValue(NextFileCommandProperty, value);
         }
     }
 
@@ -440,19 +456,6 @@ internal sealed partial class CodeDiffViewer : UserControl
         }
     }
 
-    public TaskDeliveryDiffFileItem? ScrollTargetFile
-    {
-        get
-        {
-            return GetValue(ScrollTargetFileProperty);
-        }
-
-        set
-        {
-            SetValue(ScrollTargetFileProperty, value);
-        }
-    }
-
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -466,10 +469,66 @@ internal sealed partial class CodeDiffViewer : UserControl
         {
             RaisePropertyChanged(HasViewedProgressProperty, !HasViewedProgress, HasViewedProgress);
         }
-        else if (change.Property == ScrollTargetFileProperty && change.NewValue is TaskDeliveryDiffFileItem target)
+        else if (change.Property == SelectedFileProperty)
         {
-            DiffFileList.ScrollIntoView(target);
+            RaisePropertyChanged(HasSelectedFileProperty, !HasSelectedFile, HasSelectedFile);
+            SyncTreeSelection();
         }
+        else if (change.Property == FileTreeItemsProperty)
+        {
+            if (_treeItemsNotifier is not null)
+            {
+                _treeItemsNotifier.CollectionChanged -= OnTreeItemsCollectionChanged;
+            }
+
+            _treeItemsNotifier = change.NewValue as INotifyCollectionChanged;
+            if (_treeItemsNotifier is not null)
+            {
+                _treeItemsNotifier.CollectionChanged += OnTreeItemsCollectionChanged;
+            }
+
+            SyncTreeSelection();
+        }
+    }
+
+    private void OnTreeItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        SyncTreeSelection();
+    }
+
+    private void SyncTreeSelection()
+    {
+        if (FileTreeItems is not IEnumerable<CodeDiffFileTreeItem> roots)
+        {
+            return;
+        }
+
+        _syncingTreeSelection = true;
+        try
+        {
+            DiffFileTree.SelectedItem = CodeDiffFileTreeBuilder.FindFileNode(roots, SelectedFile?.Path);
+        }
+        finally
+        {
+            _syncingTreeSelection = false;
+        }
+    }
+
+    private void OnDiffFileTreeSelectionChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        if (_syncingTreeSelection)
+        {
+            return;
+        }
+
+        if (DiffFileTree.SelectedItem is not CodeDiffFileTreeItem { IsFile: true, } fileNode
+            || SelectTreeFileCommand is not { } command
+            || !command.CanExecute(fileNode))
+        {
+            return;
+        }
+
+        command.Execute(fileNode);
     }
 
     private void OnNonSelectableListSelectionChanged(object? sender, SelectionChangedEventArgs args)

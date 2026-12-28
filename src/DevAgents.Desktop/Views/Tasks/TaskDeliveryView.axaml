@@ -414,13 +414,13 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- 3. Code Diff View (Shared GitHub-Style CodeDiffViewer) -->
+            <!-- 3. Code Diff View (Shared Master-Detail CodeDiffViewer) -->
             <controls:CodeDiffViewer x:Name="DeliveryDiffViewer"
                                      IsVisible="{Binding Delivery.IsCodeDiffMode}"
                                      ShowFileTree="True"
                                      IsFileTreeExpanded="{Binding Delivery.IsFileTreeExpanded}"
                                      FileTreeItems="{Binding Delivery.FileTreeItems}"
-                                     Files="{Binding Delivery.FilteredDiffFiles}"
+                                     SelectedFile="{Binding Delivery.SelectedDiffFile}"
                                      HasFiles="{Binding Delivery.HasDiffFiles}"
                                      HasMultipleFiles="{Binding Delivery.HasMultipleDiffFiles}"
                                      ViewedProgressText="{Binding Delivery.ViewedProgressText}"
@@ -434,14 +434,13 @@
                                      FallbackLinkUrl="{Binding Delivery.PullRequestUrl}"
                                      FallbackLinkLabel="{Binding Delivery.PullRequestLabel}"
                                      FallbackLinkCommand="{Binding Delivery.OpenUrlCommand}"
-                                     ExpandAllCommand="{Binding Delivery.ExpandAllDiffFilesCommand}"
-                                     CollapseAllCommand="{Binding Delivery.CollapseAllDiffFilesCommand}"
+                                     PreviousFileCommand="{Binding Delivery.SelectPreviousDiffFileCommand}"
+                                     NextFileCommand="{Binding Delivery.SelectNextDiffFileCommand}"
                                      ToggleFileTreeCommand="{Binding Delivery.ToggleFileTreeCommand}"
                                      SelectTreeFileCommand="{Binding Delivery.SelectTreeFileCommand}"
                                      LoadFullFileDiffCommand="{Binding Delivery.LoadFullFileDiffCommand}"
                                      OpenLocalFileCommand="{Binding Delivery.OpenLocalDiffFileCommand}"
-                                     OpenRemoteFileCommand="{Binding Delivery.OpenUrlCommand}"
-                                     ScrollTargetFile="{Binding Delivery.ScrollTargetFile}" />
+                                     OpenRemoteFileCommand="{Binding Delivery.OpenUrlCommand}" />
         </Panel>
     </Grid>
 </UserControl>

@@ -11,9 +11,7 @@ namespace DevAgents.Desktop.Services;
 
 internal static class CodeDiffFileTreeBuilder
 {
-    public static List<CodeDiffFileTreeItem> Build(
-        IEnumerable<TaskDeliveryDiffFileItem> files,
-        string? selectedPath = null)
+    public static List<CodeDiffFileTreeItem> Build(IEnumerable<TaskDeliveryDiffFileItem> files)
     {
         ArgumentNullException.ThrowIfNull(files);
 
@@ -43,17 +41,46 @@ internal static class CodeDiffFileTreeBuilder
             current.Files.Add((segments[^1], file));
         }
 
-        var items = new List<CodeDiffFileTreeItem>();
-        EmitNode(root, depth: 0, selectedPath, items);
-        return items;
+        return BuildChildren(root);
     }
 
-    private static void EmitNode(
-        TreeNode node,
-        int depth,
-        string? selectedPath,
-        List<CodeDiffFileTreeItem> items)
+    public static CodeDiffFileTreeItem? FindFileNode(IEnumerable<CodeDiffFileTreeItem> nodes, string? filePath)
     {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return null;
+        }
+
+        foreach (var node in nodes)
+        {
+            if (node.IsFile && string.Equals(node.FullPath, filePath, StringComparison.Ordinal))
+            {
+                return node;
+            }
+
+            if (node.Children.Count > 0 && FindFileNode(node.Children, filePath) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    public static void SyncFileNode(IEnumerable<CodeDiffFileTreeItem> nodes, TaskDeliveryDiffFileItem file)
+    {
+        if (FindFileNode(nodes, file.Path) is not { } node)
+        {
+            return;
+        }
+
+        node.SyncFromFile();
+    }
+
+    private static List<CodeDiffFileTreeItem> BuildChildren(TreeNode node)
+    {
+        var result = new List<CodeDiffFileTreeItem>();
+
         foreach (var (_, dir) in node.Directories.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
             var compressedName = dir.Name;
@@ -65,31 +92,32 @@ internal static class CodeDiffFileTreeBuilder
                 current = onlyChild;
             }
 
-            items.Add(new CodeDiffFileTreeItem(
+            var children = BuildChildren(current);
+            result.Add(new CodeDiffFileTreeItem(
                 compressedName,
                 current.FullPath,
                 isDirectory: true,
-                depth: depth));
-
-            EmitNode(current, depth + 1, selectedPath, items);
+                children: children));
         }
 
         foreach (var (fileName, file) in node.Files.OrderBy(pair => pair.Name, StringComparer.OrdinalIgnoreCase))
         {
-            items.Add(new CodeDiffFileTreeItem(
+            result.Add(new CodeDiffFileTreeItem(
                 fileName,
                 file.Path,
                 isDirectory: false,
-                depth: depth,
+                file: file,
                 statusBadge: file.StatusBadge,
                 statusBrush: file.StatusBrush,
                 insertionsText: file.InsertionsText,
                 deletionsText: file.DeletionsText,
                 findingCount: file.FindingCount,
                 openThreadCount: file.OpenThreadCount,
-                isViewed: file.IsViewed)
-            { IsSelected = string.Equals(file.Path, selectedPath, StringComparison.Ordinal), });
+                isViewed: file.IsViewed,
+                isBinary: file.IsBinary));
         }
+
+        return result;
     }
 
     private sealed class TreeNode(string name, string fullPath)

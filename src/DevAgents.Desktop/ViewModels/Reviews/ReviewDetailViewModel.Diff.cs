@@ -100,7 +100,7 @@ internal sealed partial class ReviewDetailViewModel
     }
 
     [ObservableProperty]
-    public partial TaskDeliveryDiffFileItem? ScrollTargetFile { get; set; }
+    public partial TaskDeliveryDiffFileItem? SelectedDiffFile { get; set; }
 
     [ObservableProperty]
     public partial string? SelectedTreeFilePath { get; set; }
@@ -134,21 +134,15 @@ internal sealed partial class ReviewDetailViewModel
     }
 
     [RelayCommand]
-    private void ExpandAllDiffFiles()
+    private void SelectPreviousDiffFile()
     {
-        foreach (var file in FilteredDiffFiles)
-        {
-            file.IsExpanded = true;
-        }
+        StepSelectedDiffFile(-1);
     }
 
     [RelayCommand]
-    private void CollapseAllDiffFiles()
+    private void SelectNextDiffFile()
     {
-        foreach (var file in FilteredDiffFiles)
-        {
-            file.IsExpanded = false;
-        }
+        StepSelectedDiffFile(1);
     }
 
     [RelayCommand]
@@ -201,10 +195,8 @@ internal sealed partial class ReviewDetailViewModel
             return;
         }
 
-        target.IsExpanded = true;
-        ScrollTargetFile = null;
-        ScrollTargetFile = target;
-        RebuildFileTree();
+        SelectedDiffFile = target;
+        SelectedTreeFilePath = target.Path;
     }
 
     private async Task LoadDiffSnapshotAsync()
@@ -280,21 +272,22 @@ internal sealed partial class ReviewDetailViewModel
                 ? Path.Combine(checkoutRoot, file.Path.Replace('/', Path.DirectorySeparatorChar))
                 : null;
             var canOpenLocal = !string.IsNullOrWhiteSpace(localPath) && File.Exists(localPath);
-            var fileItem = new TaskDeliveryDiffFileItem(
+            TaskDeliveryDiffFileItem fileItem = null!;
+            fileItem = new(
                 entry,
                 remoteFileUrl: file.BlobUrl,
                 localFilePath: localPath,
                 onViewedChanged: () =>
                 {
                     OnPropertyChanged(nameof(ViewedProgressText));
-                    RebuildFileTree();
+                    CodeDiffFileTreeBuilder.SyncFileNode(FileTreeItems, fileItem);
                 },
                 canOpenLocalFile: canOpenLocal)
             {
                 IsTruncated = file.IsTruncated,
                 Notice = file.Notice ?? "",
                 IsLoaded = true,
-                IsExpanded = snapshot.Files.Count <= 8,
+                IsExpanded = true,
             };
 
             if (!file.IsBinary && !string.IsNullOrEmpty(file.UnifiedDiff))
@@ -414,12 +407,47 @@ internal sealed partial class ReviewDetailViewModel
 
         WorkspaceNavigationBuilder.Reconcile(FilteredDiffFiles, matching);
         RebuildFileTree();
+        EnsureSelectedDiffFile(matching);
     }
 
     private void RebuildFileTree()
     {
-        var tree = CodeDiffFileTreeBuilder.Build(FilteredDiffFiles, SelectedTreeFilePath);
+        var tree = CodeDiffFileTreeBuilder.Build(FilteredDiffFiles);
         WorkspaceNavigationBuilder.Reconcile(FileTreeItems, tree);
+    }
+
+    private void EnsureSelectedDiffFile(IReadOnlyList<TaskDeliveryDiffFileItem> matching)
+    {
+        if (matching.Count == 0)
+        {
+            SelectedDiffFile = null;
+            SelectedTreeFilePath = null;
+            return;
+        }
+
+        if (SelectedDiffFile is not null && matching.Contains(SelectedDiffFile))
+        {
+            return;
+        }
+
+        SelectedDiffFile = matching[0];
+        SelectedTreeFilePath = matching[0].Path;
+    }
+
+    private void StepSelectedDiffFile(int delta)
+    {
+        if (FilteredDiffFiles.Count == 0)
+        {
+            return;
+        }
+
+        var index = SelectedDiffFile is null ? -1 : FilteredDiffFiles.IndexOf(SelectedDiffFile);
+        var nextIndex = index < 0
+            ? 0
+            : Math.Clamp(index + delta, 0, FilteredDiffFiles.Count - 1);
+        var target = FilteredDiffFiles[nextIndex];
+        SelectedDiffFile = target;
+        SelectedTreeFilePath = target.Path;
     }
 
     private void ResetDiff()
@@ -434,7 +462,7 @@ internal sealed partial class ReviewDetailViewModel
         IsLoadingDiff = false;
         DiffUnavailableReason = "";
         SelectedTreeFilePath = null;
-        ScrollTargetFile = null;
+        SelectedDiffFile = null;
     }
 
     private static int FindTargetLineIndex(

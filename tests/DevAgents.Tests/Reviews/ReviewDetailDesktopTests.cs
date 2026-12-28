@@ -70,9 +70,16 @@ internal sealed class ReviewDetailDesktopTests
                 var diffViewer = detailView.FindControl<CodeDiffViewer>("ReviewDiffViewer")!;
                 await Assert.That(diffViewer.ShowFileTree).IsTrue();
                 await Assert.That(browser.ReviewDetail.DiffFiles.Count).IsEqualTo(1);
+                await Assert.That(browser.ReviewDetail.SelectedDiffFile).IsEqualTo(browser.ReviewDetail.DiffFiles[0]);
                 await Assert.That(browser.ReviewDetail.DiffFiles[0].FindingCount).IsEqualTo(1);
                 await Assert.That(browser.ReviewDetail.DiffFiles[0].OpenThreadCount).IsEqualTo(1);
-                await Assert.That(browser.ReviewDetail.FileTreeItems.Any(i => i.IsFile && i.Name == "Sample.cs")).IsTrue();
+                var sampleLeaf = DevAgents.Desktop.Services.CodeDiffFileTreeBuilder.FindFileNode(
+                    browser.ReviewDetail.FileTreeItems, "src/Sample.cs");
+                await Assert.That(sampleLeaf).IsNotNull();
+                await Assert.That(sampleLeaf!.InsertionsText).IsEqualTo("+1");
+                sampleLeaf.ToggleViewedCommand.Execute(null);
+                await Assert.That(browser.ReviewDetail.DiffFiles[0].IsViewed).IsTrue();
+                await Assert.That(browser.ReviewDetail.ViewedProgressText).Contains("1 / 1");
 
                 // Switch to Review tab and test Jump-to-Diff
                 browser.ReviewDetail.SelectedTabIndex = 2;
@@ -99,16 +106,19 @@ internal sealed class ReviewDetailDesktopTests
                 await Assert.That(browser.ReviewDetail.Rounds.Count).IsEqualTo(2);
                 await Assert.That(browser.ReviewDetail.SelectedRound?.RoundNumber).IsEqualTo(2);
 
-                // Shared CodeDiffFileTreeBuilder compresses single-child folders and tracks IsViewed
+                // Shared CodeDiffFileTreeBuilder compresses single-child folders and tracks IsViewed & line stats
                 var treeItems = DevAgents.Desktop.Services.CodeDiffFileTreeBuilder.Build(
                 [
                     new(new("src/App/Controls/Diff.cs", TaskDeliveryDiffFileStatus.Modified, 2, 1)) { IsViewed = true, },
                 ]);
-                await Assert.That(treeItems.Count).IsEqualTo(2);
+                await Assert.That(treeItems.Count).IsEqualTo(1);
                 await Assert.That(treeItems[0].IsDirectory).IsTrue();
                 await Assert.That(treeItems[0].Name).IsEqualTo("src/App/Controls");
-                await Assert.That(treeItems[1].IsFile).IsTrue();
-                await Assert.That(treeItems[1].IsViewed).IsTrue();
+                await Assert.That(treeItems[0].Children.Count).IsEqualTo(1);
+                await Assert.That(treeItems[0].Children[0].IsFile).IsTrue();
+                await Assert.That(treeItems[0].Children[0].IsViewed).IsTrue();
+                await Assert.That(treeItems[0].Children[0].InsertionsText).IsEqualTo("+2");
+                await Assert.That(treeItems[0].Children[0].DeletionsText).IsEqualTo("-1");
             }
             finally
             {

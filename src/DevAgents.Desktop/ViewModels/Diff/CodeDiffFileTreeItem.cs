@@ -5,10 +5,10 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using Avalonia;
 using Avalonia.Media;
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Desktop.Services;
 
@@ -20,20 +20,22 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
         string name,
         string fullPath,
         bool isDirectory,
-        int depth,
+        IReadOnlyList<CodeDiffFileTreeItem>? children = null,
+        TaskDeliveryDiffFileItem? file = null,
         string statusBadge = "",
         IBrush? statusBrush = null,
         string insertionsText = "",
         string deletionsText = "",
         int findingCount = 0,
         int openThreadCount = 0,
-        bool isViewed = false)
+        bool isViewed = false,
+        bool isBinary = false)
     {
         Name = name;
         FullPath = fullPath;
         IsDirectory = isDirectory;
-        Depth = depth;
-        IndentMargin = new(depth * 14, 0, 0, 0);
+        Children = children ?? [];
+        File = file;
         StatusBadge = statusBadge;
         StatusBrush = statusBrush ?? ThemeBrushes.StatusNeutral;
         InsertionsText = insertionsText;
@@ -41,6 +43,7 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
         FindingCount = findingCount;
         OpenThreadCount = openThreadCount;
         IsViewed = isViewed;
+        IsBinary = isBinary;
     }
 
     public string Name { get; }
@@ -57,9 +60,9 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
         }
     }
 
-    public int Depth { get; }
+    public IReadOnlyList<CodeDiffFileTreeItem> Children { get; }
 
-    public Thickness IndentMargin { get; }
+    public TaskDeliveryDiffFileItem? File { get; }
 
     public string StatusBadge { get; }
 
@@ -68,6 +71,32 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
     public string InsertionsText { get; }
 
     public string DeletionsText { get; }
+
+    public bool IsBinary { get; }
+
+    public bool HasInsertions
+    {
+        get
+        {
+            return !string.IsNullOrEmpty(InsertionsText);
+        }
+    }
+
+    public bool HasDeletions
+    {
+        get
+        {
+            return !string.IsNullOrEmpty(DeletionsText);
+        }
+    }
+
+    public string StatsText
+    {
+        get
+        {
+            return IsBinary ? "bin" : $"{InsertionsText} {DeletionsText}".Trim();
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFindingCount))]
@@ -78,13 +107,27 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
     public partial int OpenThreadCount { get; set; }
 
     [ObservableProperty]
-    public partial bool IsSelected { get; set; }
-
-    [ObservableProperty]
     public partial bool IsExpanded { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NameOpacity), nameof(ViewedTooltip))]
     public partial bool IsViewed { get; set; }
+
+    public double NameOpacity
+    {
+        get
+        {
+            return IsViewed ? 0.58 : 1.0;
+        }
+    }
+
+    public string ViewedTooltip
+    {
+        get
+        {
+            return IsViewed ? Localization.Tasks.DeliveryViewed : "Mark as viewed";
+        }
+    }
 
     public bool HasFindingCount
     {
@@ -100,5 +143,29 @@ internal sealed partial class CodeDiffFileTreeItem : ObservableObject
         {
             return OpenThreadCount > 0;
         }
+    }
+
+    public void SyncFromFile()
+    {
+        if (File is null)
+        {
+            return;
+        }
+
+        IsViewed = File.IsViewed;
+        FindingCount = File.FindingCount;
+        OpenThreadCount = File.OpenThreadCount;
+    }
+
+    [RelayCommand]
+    private void ToggleViewed()
+    {
+        if (File is null)
+        {
+            return;
+        }
+
+        File.IsViewed = !File.IsViewed;
+        SyncFromFile();
     }
 }

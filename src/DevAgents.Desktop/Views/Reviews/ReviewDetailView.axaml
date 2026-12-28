@@ -209,7 +209,7 @@
                                          ShowFileTree="True"
                                          IsFileTreeExpanded="{Binding ReviewDetail.IsFileTreeExpanded}"
                                          FileTreeItems="{Binding ReviewDetail.FileTreeItems}"
-                                         Files="{Binding ReviewDetail.FilteredDiffFiles}"
+                                         SelectedFile="{Binding ReviewDetail.SelectedDiffFile}"
                                          HasFiles="{Binding ReviewDetail.HasDiffFiles}"
                                          HasMultipleFiles="{Binding ReviewDetail.HasMultipleDiffFiles}"
                                          ViewedProgressText="{Binding ReviewDetail.ViewedProgressText}"
@@ -220,12 +220,11 @@
                                          IsLoading="{Binding ReviewDetail.IsLoadingDiff}"
                                          UnavailableReason="{Binding ReviewDetail.DiffUnavailableReason}"
                                          HasUnavailableReason="{Binding ReviewDetail.HasDiffUnavailableReason}"
-                                         ExpandAllCommand="{Binding ReviewDetail.ExpandAllDiffFilesCommand}"
-                                         CollapseAllCommand="{Binding ReviewDetail.CollapseAllDiffFilesCommand}"
+                                         PreviousFileCommand="{Binding ReviewDetail.SelectPreviousDiffFileCommand}"
+                                         NextFileCommand="{Binding ReviewDetail.SelectNextDiffFileCommand}"
                                          ToggleFileTreeCommand="{Binding ReviewDetail.ToggleFileTreeCommand}"
                                          SelectTreeFileCommand="{Binding ReviewDetail.SelectTreeFileCommand}"
-                                         OpenLocalFileCommand="{Binding ReviewDetail.OpenLocalDiffFileCommand}"
-                                         ScrollTargetFile="{Binding ReviewDetail.ScrollTargetFile}" />
+                                         OpenLocalFileCommand="{Binding ReviewDetail.OpenLocalDiffFileCommand}" />
             </TabItem>
 
             <!-- 3. REVIEW WORKFLOW -->
