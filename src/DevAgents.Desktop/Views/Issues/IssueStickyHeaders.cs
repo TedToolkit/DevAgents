@@ -20,6 +20,8 @@ namespace DevAgents.Desktop.Views;
 /// <summary>Keep full Issue rows pinned while their visible descendants scroll underneath.</summary>
 internal sealed class IssueStickyHeaders
 {
+    private const int MAX_HEADERS = 3;
+
     private readonly ScrollViewer _scroll;
 
     private readonly ItemsControl _list;
@@ -86,35 +88,11 @@ internal sealed class IssueStickyHeaders
             return;
         }
 
-        var visible = new List<(IssueBranch Branch, double Top)>();
-        foreach (var row in _list.GetRealizedContainers())
-        {
-            if (row.DataContext is not ObservedIssue item || !branches.TryGetValue(item.Issue.Url, out var branch)
-                || row.TranslatePoint(default, _scroll) is not { } origin || row.Bounds.Height <= 0)
-            {
-                continue;
-            }
-
-            _heights[item.Issue.Url] = row.Bounds.Height;
-            if (origin.Y + row.Bounds.Height > 0 && origin.Y < _scroll.Bounds.Height)
-            {
-                visible.Add((branch, origin.Y));
-            }
-        }
-
+        var visible = MeasureVisibleRows(branches);
         if (visible.Count == 0)
         {
             Clear();
             return;
-        }
-
-        visible.Sort(static (left, right) => left.Top.CompareTo(right.Top));
-        foreach (var row in _overlay.GetRealizedContainers())
-        {
-            if (row.DataContext is ObservedIssue item && row.Bounds.Height > 0)
-            {
-                _heights[item.Issue.Url] = row.Bounds.Height;
-            }
         }
 
         // A direct jump can leave the ancestors unrealized. Refine their estimated heights after the overlay lays out.
@@ -125,27 +103,24 @@ internal sealed class IssueStickyHeaders
             return _heights.GetValueOrDefault(branch.Item.Issue.Url, estimate);
         }
 
-        var pinned = new List<IssueBranch>();
-        for (var parent = first.Parent; parent is not null; parent = parent.Parent)
+        // Walk from the closest parent up, reserving room for a child on small screens.
+        var pinned = new List<IssueBranch>(MAX_HEADERS);
+        var covered = 0d;
+        var parent = first.HasChildren && visible[0].Top < 0 ? first : first.Parent;
+        while (parent is not null && pinned.Count < MAX_HEADERS)
         {
+            var height = Height(parent);
+            if (pinned.Count > 0 && covered + height + estimate > _scroll.Bounds.Height)
+            {
+                break;
+            }
+
             pinned.Add(parent);
+            covered += height;
+            parent = parent.Parent;
         }
 
         pinned.Reverse();
-        if (first.HasChildren && visible[0].Top < 0)
-        {
-            pinned.Add(first);
-        }
-
-        var covered = pinned.Sum(Height);
-
-        // Leave room to read at least one child, keeping the closest ancestors on small screens.
-        while (pinned.Count > 1 && (pinned.Count > 3 || covered + estimate > _scroll.Bounds.Height))
-        {
-            covered -= Height(pinned[0]);
-            pinned.RemoveAt(0);
-        }
-
         if (covered >= _scroll.Bounds.Height)
         {
             pinned.Clear();
@@ -155,7 +130,7 @@ internal sealed class IssueStickyHeaders
         // Pin a nested parent as it reaches the bottom of the pinned area, provided it fits there.
         foreach (var (branch, top) in visible)
         {
-            if (top >= covered || pinned.Count >= 3)
+            if (top >= covered || pinned.Count >= MAX_HEADERS)
             {
                 break;
             }
@@ -210,6 +185,36 @@ internal sealed class IssueStickyHeaders
                 container.RenderTransform = new TranslateTransform(0, shift);
             }
         }
+    }
+
+    private List<(IssueBranch Branch, double Top)> MeasureVisibleRows(IReadOnlyDictionary<Uri, IssueBranch> branches)
+    {
+        var visible = new List<(IssueBranch Branch, double Top)>();
+        foreach (var row in _list.GetRealizedContainers())
+        {
+            if (row.DataContext is not ObservedIssue item || !branches.TryGetValue(item.Issue.Url, out var branch)
+                || row.TranslatePoint(default, _scroll) is not { } origin || row.Bounds.Height <= 0)
+            {
+                continue;
+            }
+
+            _heights[item.Issue.Url] = row.Bounds.Height;
+            if (origin.Y + row.Bounds.Height > 0 && origin.Y < _scroll.Bounds.Height)
+            {
+                visible.Add((branch, origin.Y));
+            }
+        }
+
+        visible.Sort(static (left, right) => left.Top.CompareTo(right.Top));
+        foreach (var row in _overlay.GetRealizedContainers())
+        {
+            if (row.DataContext is ObservedIssue item && row.Bounds.Height > 0)
+            {
+                _heights[item.Issue.Url] = row.Bounds.Height;
+            }
+        }
+
+        return visible;
     }
 
     private void Clear()

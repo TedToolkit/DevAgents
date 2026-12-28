@@ -193,16 +193,16 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         return ReadAsync<IReadOnlyList<NativeIssue>>(apiBaseUri, token, "list Issues", async client =>
         {
             var request = new RepositoryIssueRequest() { State = state, };
-            var issues = await new ApiConnection(client.Connection)
-                .GetAll<GitHubIssue>(ApiUrls.Issues(id), request.ToParametersDictionary(), new ApiOptions() { PageSize = 100, })
+            var api = new ApiConnection(client.Connection);
+            var issues = await api.GetAll<GitHubIssue>(ApiUrls.Issues(id), request.ToParametersDictionary(),
+                new ApiOptions() { PageSize = 100, })
                 .ConfigureAwait(false);
             var sources = issues.Where(item => item.PullRequest is null && (state != ItemStateFilter.Open || item.State == "open"))
                 .ToArray();
-            var result = sources.Select(Map).ToArray();
-            var relationships = new GitHubIssueRelationships(new ApiConnection(client.Connection));
-            await relationships.PopulateAsync(sources, result, cancellation)
+            var relationships = await new GitHubIssueRelationships(api).LoadAsync(sources.Select(item => item.NodeId), cancellation)
                 .ConfigureAwait(false);
-            return result;
+            var unavailable = new NativeIssueRelationships(null, [], [], [], false);
+            return sources.Select(item => Map(item, relationships.GetValueOrDefault(item.NodeId ?? "", unavailable))).ToArray();
         }, cancellationToken);
     }
 
@@ -426,7 +426,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
         };
     }
 
-    private static NativeIssue Map(GitHubIssue issue)
+    private static NativeIssue Map(GitHubIssue issue, NativeIssueRelationships relationships)
     {
         return new(issue.Id, issue.Number, issue.Title, issue.Body, new Uri(issue.HtmlUrl),
             issue.State == "open" ? "open" : "closed", issue.StateReason,
@@ -437,6 +437,7 @@ public sealed class GitHubProjectProvider : IProjectProvider, IGitHubIssuePublis
             IssueType = issue.Type?.Name,
             IssueTypeColor = issue.Type?.Color,
             Fields = MapFields(issue.IssueFieldValues),
+            Relationships = relationships,
             CreatedAt = issue.CreatedAt != default ? issue.CreatedAt : null,
         };
     }

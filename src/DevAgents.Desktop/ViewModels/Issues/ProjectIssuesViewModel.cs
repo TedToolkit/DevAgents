@@ -86,21 +86,19 @@ internal sealed partial class ProjectIssuesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IssueRelationshipsIncomplete))]
     public partial ObservedIssue? IssueDetailSource { get; set; }
 
-    public IReadOnlyList<IssueRelationshipRow> IssueRelationships
-    {
-        get
-        {
-            return IssueRelationshipRow.Create(IssueDetailSource?.Issue);
-        }
-    }
+    public IReadOnlyList<IssueRelationshipRow> IssueRelationships { get; private set; } = [];
 
     public bool HasIssueRelationships
     {
         get
         {
-            return IssueDetailSource?.Issue.Relationships is { } links && (links.Parent is not null
-                || links.SubIssues.Count > 0 || links.BlockedBy.Count > 0 || links.Blocking.Count > 0);
+            return IssueRelationships.Count > 0;
         }
+    }
+
+    partial void OnIssueDetailSourceChanged(ObservedIssue? value)
+    {
+        IssueRelationships = IssueRelationshipRow.Create(value?.Issue);
     }
 
     public bool IssueRelationshipsIncomplete

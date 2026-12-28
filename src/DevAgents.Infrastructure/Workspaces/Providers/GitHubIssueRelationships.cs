@@ -40,24 +40,17 @@ internal sealed class GitHubIssueRelationships(IApiConnection api)
 
     private bool _unavailable;
 
-    internal async Task PopulateAsync(GitHubProjectProvider.GitHubIssue[] sources,
-        NativeIssue[] issues, CancellationToken cancellationToken)
+    internal async Task<IReadOnlyDictionary<string, NativeIssueRelationships>> LoadAsync(
+        IEnumerable<string?> nodeIds, CancellationToken cancellationToken)
     {
-        var unavailable = new NativeIssueRelationships(null, [], [], [], false);
-        for (var i = 0; i < issues.Length; i++)
+        var result = new Dictionary<string, NativeIssueRelationships>(StringComparer.Ordinal);
+        foreach (var ids in nodeIds.Where(id => !string.IsNullOrEmpty(id)).Chunk(50))
         {
-            issues[i] = issues[i] with { Relationships = unavailable, };
-        }
-
-        foreach (var batch in Enumerable.Range(0, sources.Length).Where(i => !string.IsNullOrEmpty(sources[i].NodeId)).Chunk(50))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var ids = batch.Select(i => sources[i].NodeId!).ToArray();
             var response = await PostAsync(new { query = QUERY, variables = new { ids, }, }, cancellationToken)
                 .ConfigureAwait(false);
             if (response?.Data?.Nodes is not { } nodes || nodes.Length != ids.Length)
             {
-                return;
+                break;
             }
 
             // GitHub returns one slot per requested node, including null for inaccessible Issues.
@@ -68,12 +61,13 @@ internal sealed class GitHubIssueRelationships(IApiConnection api)
                     continue;
                 }
 
-                var target = batch[index];
-                var links = await ReadAsync(ids[index], node, response.Errors is not { Length: > 0, }, cancellationToken)
+                var id = ids[index]!;
+                result[id] = await ReadAsync(id, node, response.Errors is not { Length: > 0, }, cancellationToken)
                     .ConfigureAwait(false);
-                issues[target] = issues[target] with { Relationships = links, };
             }
         }
+
+        return result;
     }
 
     private async Task<Response?> PostAsync(object payload, CancellationToken cancellationToken)
