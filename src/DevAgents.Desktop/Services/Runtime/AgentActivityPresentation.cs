@@ -121,57 +121,7 @@ internal static class AgentActivityPresentation
 
     public static void Reconcile(AvaloniaList<AgentActivityItem> target, IReadOnlyList<AgentActivityItem> desired)
     {
-        var desiredIds = desired.Select(item => item.Message.Id).ToHashSet();
-        for (var index = target.Count - 1; index >= 0; index--)
-        {
-            if (!desiredIds.Contains(target[index].Message.Id))
-            {
-                target.RemoveAt(index);
-            }
-        }
-
-        var indexById = new Dictionary<Guid, int>(target.Count);
-        for (var index = 0; index < target.Count; index++)
-        {
-            indexById[target[index].Message.Id] = index;
-        }
-
-        for (var index = 0; index < desired.Count; index++)
-        {
-            var item = desired[index];
-            var id = item.Message.Id;
-            if (index < target.Count && target[index].Message.Id == id)
-            {
-                if (!Equals(target[index], item))
-                {
-                    target[index] = item;
-                }
-
-                continue;
-            }
-
-            if (indexById.TryGetValue(id, out var existingIndex) && existingIndex > index)
-            {
-                target.Move(existingIndex, index);
-                if (!Equals(target[index], item))
-                {
-                    target[index] = item;
-                }
-
-                for (var update = index; update <= existingIndex; update++)
-                {
-                    indexById[target[update].Message.Id] = update;
-                }
-
-                continue;
-            }
-
-            target.Insert(index, item);
-            for (var update = index; update < target.Count; update++)
-            {
-                indexById[target[update].Message.Id] = update;
-            }
-        }
+        ObservableRows.Reconcile(target, desired, item => item.Message.Id, static (left, right) => Equals(left, right));
     }
 
     private static string BuildTickerText(string actionLabel, string primaryText, string summary)

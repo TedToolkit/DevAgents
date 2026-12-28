@@ -8,6 +8,7 @@
 using System.Globalization;
 using System.Text.Json;
 
+using Avalonia.Collections;
 using Avalonia.Threading;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -24,6 +25,8 @@ namespace DevAgents.Desktop.ViewModels;
 internal sealed partial class WorkspaceViewModel
 {
     private readonly ChatConversationStore _chatStore = new();
+
+    private readonly AvaloniaList<ChatMessageItem> _visibleChatMessages = [];
 
     private long _chatGeneration;
 
@@ -85,9 +88,13 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(ProjectApprovalLabel))]
     public partial IReadOnlyList<ChatMessage> ChatMessages { get; set; } = [];
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasChatContent))]
-    public partial IReadOnlyList<ChatMessageItem> VisibleChatMessages { get; set; } = [];
+    public IReadOnlyList<ChatMessageItem> VisibleChatMessages
+    {
+        get
+        {
+            return _visibleChatMessages;
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPendingChatInteraction))]
@@ -873,7 +880,12 @@ internal sealed partial class WorkspaceViewModel
             }
         }
 
-        VisibleChatMessages = items;
+        if (ObservableRows.Reconcile(_visibleChatMessages, items, item => item.Message.Id, static (left, right) => left == right))
+        {
+            OnPropertyChanged(nameof(VisibleChatMessages));
+            OnPropertyChanged(nameof(HasChatContent));
+        }
+
         IsCurrentConversationWaiting = waiting;
         ApplyWaitingChatAvatar(waiting ? inFlight : null);
         HasStoppedChatTurn = !waiting && key.IsValid && _chatStore.Stopped.ContainsKey(key);

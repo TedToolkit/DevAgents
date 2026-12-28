@@ -96,7 +96,7 @@ internal sealed class ProjectPageViewModel
 
     internal static bool ReconcileReviewRows(AvaloniaList<ObservedReview> rows, IReadOnlyList<ObservedReview> reviews)
     {
-        return ReconcileRows(rows, reviews, ProjectRows.ReviewIdentity, static (previous, review) =>
+        return ObservableRows.Reconcile(rows, reviews, ProjectRows.ReviewIdentity, static (previous, review) =>
             previous.Revision == review.Revision
             && previous.PullRequest.Author == review.PullRequest.Author
             && previous.PullRequest.CreatedAt == review.PullRequest.CreatedAt
@@ -107,7 +107,7 @@ internal sealed class ProjectPageViewModel
 
     internal static bool ReconcileIssueRows(AvaloniaList<ObservedIssue> rows, IReadOnlyList<ObservedIssue> issues)
     {
-        return ReconcileRows(rows, issues, ProjectRows.IssueIdentity, static (previous, issue) =>
+        return ObservableRows.Reconcile(rows, issues, ProjectRows.IssueIdentity, static (previous, issue) =>
             previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
             && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
             && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
@@ -115,101 +115,6 @@ internal sealed class ProjectPageViewModel
             && (previous.Issue.Relationships?.Matches(issue.Issue.Relationships) ?? issue.Issue.Relationships is null)
             && previous.Issue.CreatedAt == issue.Issue.CreatedAt
             && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees));
-    }
-
-    private static bool ReconcileRows<T, TKey>(
-        AvaloniaList<T> rows,
-        IReadOnlyList<T> items,
-        Func<T, TKey> keySelector,
-        Func<T, T, bool> isUnchanged)
-        where TKey : notnull
-    {
-        if (items.Count == 0)
-        {
-            if (rows.Count == 0)
-            {
-                return false;
-            }
-
-            rows.Clear();
-            return true;
-        }
-
-        var wanted = items.Select(keySelector).ToHashSet();
-        var changed = false;
-        var removedCount = 0;
-        for (var index = rows.Count - 1; index >= 0; index--)
-        {
-            if (!wanted.Contains(keySelector(rows[index])))
-            {
-                removedCount++;
-            }
-        }
-
-        if (rows.Count == 0 || removedCount > rows.Count / 2)
-        {
-            rows.Clear();
-            rows.AddRange(items);
-            return true;
-        }
-
-        for (var index = rows.Count - 1; index >= 0; index--)
-        {
-            if (!wanted.Contains(keySelector(rows[index])))
-            {
-                rows.RemoveAt(index);
-                changed = true;
-            }
-        }
-
-        var indexByIdentity = new Dictionary<TKey, int>(rows.Count);
-        for (var i = 0; i < rows.Count; i++)
-        {
-            indexByIdentity[keySelector(rows[i])] = i;
-        }
-
-        for (var index = 0; index < items.Count; index++)
-        {
-            if (index >= rows.Count)
-            {
-                rows.AddRange(items.Skip(index));
-                return true;
-            }
-
-            var item = items[index];
-            var targetId = keySelector(item);
-            if (!EqualityComparer<TKey>.Default.Equals(keySelector(rows[index]), targetId))
-            {
-                if (indexByIdentity.TryGetValue(targetId, out var existingIndex) && existingIndex > index)
-                {
-                    rows.Move(existingIndex, index);
-                    for (var k = index; k <= existingIndex; k++)
-                    {
-                        indexByIdentity[keySelector(rows[k])] = k;
-                    }
-                }
-                else
-                {
-                    rows.Insert(index, item);
-                    for (var k = index; k < rows.Count; k++)
-                    {
-                        indexByIdentity[keySelector(rows[k])] = k;
-                    }
-                }
-
-                changed = true;
-            }
-
-            if (isUnchanged(rows[index], item))
-            {
-                continue;
-            }
-
-            rows[index] = item;
-            changed = true;
-        }
-
-        return changed;
     }
 
     public void InvalidateAuthority()
