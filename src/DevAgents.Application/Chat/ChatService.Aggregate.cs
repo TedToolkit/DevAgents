@@ -230,7 +230,10 @@ internal sealed partial class ChatService
             if (previous?.ApprovedRevision is not null || previous?.Published is true)
             {
                 var notice = Message("Harness", "Resume the approved upload first. Continue revisions in Project Chat.",
-                    modeId: ChatModeId.PlanProject) with { LaunchPlan = previous, };
+                    modeId: ChatModeId.PlanProject) with
+                {
+                    LaunchPlan = previous,
+                };
                 await AppendAggregateAsync(claim, notice, cancellationToken).ConfigureAwait(false);
                 return;
             }

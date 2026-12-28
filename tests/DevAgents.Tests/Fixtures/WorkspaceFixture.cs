@@ -273,10 +273,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         Directory.CreateDirectory(plan.Checkout);
         EnsureCheckoutMarker(plan.Checkout);
         await saveRevision("approved-revision").ConfigureAwait(false);
-        if (InterruptAfterCommit)
+        if (!InterruptAfterCommit)
         {
-            throw new IOException("Simulated lost publication acknowledgement.");
+            return;
         }
+
+        throw new IOException("Simulated lost publication acknowledgement.");
     }
 
     public async Task<RepositoryIdentity> RegisterAsync()
