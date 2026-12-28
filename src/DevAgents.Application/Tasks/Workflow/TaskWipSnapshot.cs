@@ -7,7 +7,4 @@
 
 namespace DevAgents.Application.Tasks;
 
-public sealed record TaskWipSnapshot(
-    bool HasPatch,
-    string? PatchPath,
-    string? DiffSummary);
+public sealed record TaskWipSnapshot(string WorktreePath, int StatusEntryCount, bool HasConflicts);

@@ -261,6 +261,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
         await entry.Cancellation.CancelAsync().ConfigureAwait(false);
         await entry.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (entry.InterruptionError is { } error)
+        {
+            throw new InvalidOperationException(error);
+        }
     }
 
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
@@ -452,8 +456,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         ActiveExecution entry,
         TaskCompletionSource completion)
     {
-        string? worktreePath = null;
-        string? wipPatchPath = null;
+        TaskWorktreeHandle? activeWorktree = null;
         string? checkout = null;
         var cts = entry.Cancellation;
         try
@@ -466,7 +469,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             }
 
             checkout = location.Value.Checkout;
-            wipPatchPath = Path.Combine(checkout, ".devagents", "tasks", "runs", $"task-{taskId}-wip.patch");
 
             var initialData = await _store.ReadAsync(projectStateId, project, checkout, token).ConfigureAwait(false);
             var task = initialData.Tasks.SingleOrDefault(item => item.Id == taskId);
@@ -563,11 +565,26 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     var branchName = TaskWorkflowDeliveryExecutor.EnsureExclusiveBranchName(
                         rawBranchName, taskId, projectSnapshot.Tasks);
 
+                    // Inspect interrupted work before allocation can try to replace a damaged worktree.
+                    var sliceContext = contextMap;
+                    if (workflow.Slices.SelectMany(slice => slice.Stages)
+                        .Any(stage => stage.Attempts.LastOrDefault()?.State == TaskWorkflowAttemptState.Interrupted))
+                    {
+                        var snapshot = await _worktrees.InspectWipAsync(checkout, branchName, token).ConfigureAwait(false);
+                        if (snapshot.HasConflicts)
+                        {
+                            throw new InvalidOperationException($"Resolve unmerged entries in {snapshot.WorktreePath} before resuming.");
+                        }
+
+                        sliceContext += $"\n\n## Resumed Interrupted Work Summary\nGit status reported {snapshot.StatusEntryCount} entries. "
+                            + "Inspect staged and unstaged changes and untracked files before editing. Preserve existing work.";
+                    }
+
                     // 4. Post-Plan Worktree Allocation using the resolved exclusive branch name.
                     var worktree = await _worktrees.EnsureWorktreeAsync(
                         checkout, taskId, branchName, task.Current.TargetBranch, targetRevision,
                         readOnly: profile == TaskWorkflowProfile.Investigation, token).ConfigureAwait(false);
-                    worktreePath = worktree.WorktreePath;
+                    activeWorktree = worktree;
 
                     // 5. Open Draft PR and self-assign immediately after Plan when PR delivery & remote token are available.
                     task = await _deliveryExecutor.EnsureInitialDraftPullRequestAsync(
@@ -578,7 +595,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     var (afterVerifyTask, afterVerifyWorkflow, verifiedOk, verificationSummary) =
                         await ExecuteSlicesAndVerificationAsync(
                             location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
-                            task, workflow, profile, setup, contextMap, outputLanguage, wipPatchPath,
+                            task, workflow, profile, setup, sliceContext, outputLanguage,
                             pendingReviewFindings, sessionScope, token)
                             .ConfigureAwait(false);
                     pendingReviewFindings = null;
@@ -726,7 +743,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            await SettleInterruptedAsync(projectStateId, project, checkout, taskId, worktreePath, wipPatchPath).ConfigureAwait(false);
+            entry.InterruptionError = await SettleInterruptedAsync(projectStateId, project, checkout, taskId, activeWorktree)
+                .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -921,6 +939,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
         public Task Completion { get; } = completion;
 
+        public string? InterruptionError { get; set; }
+
         public void Dispose()
         {
             Cancellation.Dispose();
@@ -942,6 +962,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
     [LoggerMessage(Level = LogLevel.Warning, Message = "Task &{TaskId} workflow execution failed: {Message}")]
     private static partial void LogWorkflowExecutionFailed(ILogger logger, Exception exception, int taskId, string message);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to export WIP patch for interrupted Task &{TaskId}.")]
-    private static partial void LogWipExportFailed(ILogger logger, Exception exception, int taskId);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to inspect worktree for interrupted Task &{TaskId}.")]
+    private static partial void LogWipInspectionFailed(ILogger logger, Exception exception, int taskId);
 }

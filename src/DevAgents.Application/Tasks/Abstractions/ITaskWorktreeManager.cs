@@ -49,8 +49,7 @@ public interface ITaskWorktreeManager
         string checkout, string branchName, string? protectedBranch, string? token, RepositoryPlatform platform,
         CancellationToken cancellationToken);
 
-    Task<TaskWipSnapshot> ExportWipPatchAndResetAsync(
-        string worktreePath, string patchPath, CancellationToken cancellationToken);
+    Task<TaskWipSnapshot> InspectWipAsync(string checkout, string branchName, CancellationToken cancellationToken);
 
     Task<TaskCheckpointCommitResult> CommitCheckpointAsync(
         string worktreePath, string message, IReadOnlyList<string>? allowedPaths, bool documentationOnly,

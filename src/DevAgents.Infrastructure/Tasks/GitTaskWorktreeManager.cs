@@ -168,46 +168,32 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         throw new InvalidOperationException($"Git push failed for `{branchName}`: {push.Stderr.Trim()}");
     }
 
-    public async Task<TaskWipSnapshot> ExportWipPatchAndResetAsync(
-        string worktreePath, string patchPath, CancellationToken cancellationToken)
+    public async Task<TaskWipSnapshot> InspectWipAsync(string checkout, string branchName, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(patchPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkout);
+        ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
 
+        var root = ProjectStoragePaths.SubdirectoryFor(Path.GetFullPath(checkout), "worktrees");
+        var worktreePath = Path.Combine(root, TaskBranchNamer.ToWorktreeFolderName(branchName));
         if (!Directory.Exists(worktreePath))
         {
-            return new(false, null, null);
+            throw new InvalidOperationException($"Locate the interrupted worktree at {worktreePath} before resuming.");
         }
 
-        var status = await RunGitAsync(worktreePath, ["status", "--porcelain=v1", "-uall",], cancellationToken)
-            .ConfigureAwait(false);
-        if (status.ExitCode != 0 || string.IsNullOrWhiteSpace(status.Stdout))
+        // Even status can refresh the real index. The original index and files are the recovery data.
+        var status = await RunGitAsync(worktreePath,
+            [
+                "--no-optional-locks", "--git-dir=.git", "--work-tree=.",
+                "status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=normal",
+            ],
+            cancellationToken).ConfigureAwait(false);
+        if (status.ExitCode != 0)
         {
-            return new(false, null, null);
+            throw new InvalidOperationException($"Git status failed in {worktreePath}. Check the worktree before resuming.");
         }
 
-        _ = await RunGitAsync(worktreePath, ["add", "-N", "--", ".",], cancellationToken).ConfigureAwait(false);
-        var diff = await RunGitAsync(worktreePath, ["diff", "HEAD",], cancellationToken).ConfigureAwait(false);
-        var stat = await RunGitAsync(worktreePath, ["diff", "--stat", "HEAD",], cancellationToken).ConfigureAwait(false);
-
-        string? savedPatchPath = null;
-        if (diff.ExitCode == 0 && !string.IsNullOrWhiteSpace(diff.Stdout))
-        {
-            var dir = Path.GetDirectoryName(patchPath);
-            if (!string.IsNullOrWhiteSpace(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            await File.WriteAllTextAsync(patchPath, diff.Stdout, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
-            savedPatchPath = patchPath;
-        }
-
-        _ = await RunGitAsync(worktreePath, ["reset", "--hard", "HEAD",], cancellationToken).ConfigureAwait(false);
-        _ = await RunGitAsync(worktreePath, ["clean", "-fd",], cancellationToken).ConfigureAwait(false);
-
-        var summary = string.IsNullOrWhiteSpace(stat.Stdout) ? null : stat.Stdout.Trim();
-        return new(savedPatchPath is not null, savedPatchPath, summary);
+        var entries = status.Stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return new(worktreePath, entries.Length, entries.Any(entry => entry.StartsWith("u ", StringComparison.Ordinal)));
     }
 
     public async Task<TaskCheckpointCommitResult> CommitCheckpointAsync(

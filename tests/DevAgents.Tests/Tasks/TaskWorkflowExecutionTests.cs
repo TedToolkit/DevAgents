@@ -17,7 +17,7 @@ using DevAgents.Infrastructure.Tasks;
 
 namespace DevAgents.Tests;
 
-internal sealed class TaskWorkflowExecutionTests
+internal sealed partial class TaskWorkflowExecutionTests
 {
     private static readonly Lazy<Task<string>> _templateRepo = new(CreateTemplateRepoAsync);
 
@@ -210,7 +210,12 @@ internal sealed class TaskWorkflowExecutionTests
     }
 
     [Test]
-    public async Task MidStagePauseExportsWipPatchAndResumeSkipsPassedStagesAsync()
+    [Arguments("resume")]
+    [Arguments("mixed")]
+    [Arguments("git-failure")]
+    [Arguments("unwritable-patch")]
+    [Arguments("storage-failure")]
+    public async Task MidStagePausePreservesOriginalWorkAsync(string scenario)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
@@ -221,7 +226,12 @@ internal sealed class TaskWorkflowExecutionTests
         var planCalls = 0;
         var enteredWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var allowWriteFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var writeAttempt = 0;
+        string? resumedPrompt = null;
+        string? resumedDraft = null;
+        string? worktree = null;
+        var draft = "# Draft WIP\n" + new string('x', 20000) + "\nlast line\n";
 
         runtimeFixture.RunHook = (req, _) =>
         {
@@ -251,11 +261,22 @@ internal sealed class TaskWorkflowExecutionTests
             Directory.CreateDirectory(Path.GetDirectoryName(docPath)!);
             if (writeAttempt == 1)
             {
-                await File.WriteAllTextAsync(docPath, "# Draft WIP\n", ct).ConfigureAwait(false);
+                worktree = request.WorkingDirectory;
+                await File.WriteAllTextAsync(docPath, draft, ct).ConfigureAwait(false);
                 enteredWrite.TrySetResult();
-                await allowWriteFinish.Task.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    stopping.TrySetResult();
+                    await allowWriteFinish.Task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None).ConfigureAwait(false);
+                }
             }
 
+            resumedPrompt = request.Prompt;
+            resumedDraft = await File.ReadAllTextAsync(docPath, ct).ConfigureAwait(false);
             await File.WriteAllTextAsync(docPath, "# Final Guide\n\nSee [README](../README.md).\n", ct).ConfigureAwait(false);
             return CompletedResult("Completed final guide.");
         };
@@ -271,30 +292,113 @@ internal sealed class TaskWorkflowExecutionTests
 
         var created = await CreateAndValidateManualDocTaskAsync(tasks, fixture.Root, projectStateId, project).ConfigureAwait(false);
         await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
-        await enteredWrite.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await enteredWrite.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        var tree = worktree!;
+        var patch = Path.Combine(fixture.Checkout, ".devagents", "tasks", "runs", $"task-{created.Id}-wip.patch");
+        Directory.CreateDirectory(Path.GetDirectoryName(patch)!);
+        if (scenario == "unwritable-patch")
+        {
+            Directory.CreateDirectory(patch);
+        }
+        else if (scenario == "resume")
+        {
+            await File.WriteAllTextAsync(patch, "legacy-only-copy").ConfigureAwait(false);
+        }
 
-        await tasks.ControlAsync(project, created.Id, TaskControlAction.Pause, CancellationToken.None).ConfigureAwait(false);
+        if (scenario != "resume")
+        {
+            await PrepareMixedChangesAsync(tree).ConfigureAwait(false);
+        }
+
+        var gitFile = Path.Combine(tree, ".git");
+        var pointer = await File.ReadAllTextAsync(gitFile).ConfigureAwait(false);
+        var index = Path.Combine(pointer["gitdir: ".Length..].Trim(), "index");
+        var originalIndex = await File.ReadAllBytesAsync(index).ConfigureAwait(false);
+        if (scenario == "git-failure")
+        {
+            File.SetAttributes(gitFile, FileAttributes.Normal);
+            await File.WriteAllTextAsync(gitFile, "invalid gitfile").ConfigureAwait(false);
+        }
+
+        var pause = tasks.ControlAsync(project, created.Id, TaskControlAction.Pause, CancellationToken.None);
+        await stopping.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        try
+        {
+            if (scenario == "storage-failure")
+            {
+                // The pause request is durable, but settlement cannot open the task store.
+                Directory.CreateDirectory(Path.Combine(fixture.Checkout, ".devagents", "tasks", "state.json"));
+            }
+
+            await Assert.That(pause.IsCompleted).IsFalse();
+            await Assert.That(coordinator.IsRunning(projectStateId, created.Id)).IsTrue();
+        }
+        finally
+        {
+            allowWriteFinish.TrySetResult();
+        }
+
+        if (scenario == "storage-failure")
+        {
+            await Assert.That(() => pause).Throws<InvalidOperationException>();
+        }
+        else
+        {
+            await pause.ConfigureAwait(false);
+        }
+
+        await coordinator.PauseAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.IsRunning(projectStateId, created.Id)).IsFalse();
+        await Assert.That(writeAttempt).IsEqualTo(1);
+        await Assert.That(File.Exists(Path.Combine(tree, "docs", "guide.md"))).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(tree, "docs", "guide.md")).ConfigureAwait(false)).IsEqualTo(draft);
+        var pausedIndex = await File.ReadAllBytesAsync(index).ConfigureAwait(false);
+        await Assert.That(pausedIndex.SequenceEqual(originalIndex)).IsTrue();
+
+        if (scenario == "storage-failure")
+        {
+            await Assert.That(coordinator.LastError!).Contains("Check task storage");
+            await Assert.That(coordinator.LastError!).Contains(tree);
+            await AssertMixedChangesAsync(tree).ConfigureAwait(false);
+            return;
+        }
 
         var pausedData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var pausedTask = pausedData.Tasks.Single(t => t.Id == created.Id);
         var pausedSliceStage = pausedTask.WorkflowRevisions![^1].Slices[0].Stages[0];
         await Assert.That(pausedSliceStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
-        var wipPatchPath = Path.Combine(fixture.Checkout, ".devagents", "tasks", "runs", $"task-{created.Id}-wip.patch");
-        await Assert.That(File.Exists(wipPatchPath)).IsTrue();
-        var worktreeGuidePath = Path.Combine(
-            fixture.Checkout,
-            ".devagents",
-            "worktrees",
-            TaskBranchNamer.ToWorktreeFolderName($"docs/task-{created.Id}-documentation"),
-            "docs",
-            "guide.md");
-        await Assert.That(File.Exists(worktreeGuidePath)).IsFalse();
+        var status = pausedSliceStage.Attempts[^1].Summary!;
+        await Assert.That(status).Contains(tree);
+        if (scenario != "resume")
+        {
+            if (scenario == "git-failure")
+            {
+                await Assert.That(status).Contains("Git status failed");
+                await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+                await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+                await Assert.That(coordinator.LastError!).Contains("Git status failed");
+                await Assert.That(writeAttempt).IsEqualTo(1);
+                await Assert.That((await File.ReadAllBytesAsync(index).ConfigureAwait(false)).SequenceEqual(originalIndex)).IsTrue();
+                await File.WriteAllTextAsync(gitFile, pointer).ConfigureAwait(false);
+            }
+
+            await Assert.That(File.Exists(patch)).IsFalse();
+            await AssertMixedChangesAsync(tree).ConfigureAwait(false);
+            return;
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(patch).ConfigureAwait(false)).IsEqualTo("legacy-only-copy");
 
         // Resume and verify Planning is NOT re-run, and slice finishes cleanly.
         await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
 
+        await Assert.That(resumedDraft).IsEqualTo(draft);
+        await Assert.That(resumedPrompt!).Contains("Resumed Interrupted Work Summary");
+        await Assert.That(resumedPrompt!).DoesNotContain("legacy-only-copy");
+        await Assert.That(resumedPrompt!).DoesNotContain("last line");
+        await Assert.That(await File.ReadAllTextAsync(patch).ConfigureAwait(false)).IsEqualTo("legacy-only-copy");
         var resumedData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var resumedTask = resumedData.Tasks.Single(t => t.Id == created.Id);
         await Assert.That(planCalls).IsEqualTo(1);
@@ -1575,7 +1679,7 @@ internal sealed class TaskWorkflowExecutionTests
         }
     }
 
-    private static async Task RunGitAsync(string workingDirectory, IReadOnlyList<string> args)
+    private static async Task<string> RunGitAsync(string workingDirectory, IReadOnlyList<string> args)
     {
         var startInfo = new ProcessStartInfo("git")
         {
@@ -1596,10 +1700,11 @@ internal sealed class TaskWorkflowExecutionTests
         startInfo.Environment["GIT_COMMITTER_EMAIL"] = "devagents@local";
 
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start git.");
+        var stdout = process.StandardOutput.ReadToEndAsync();
         await process.WaitForExitAsync().ConfigureAwait(false);
         if (process.ExitCode == 0)
         {
-            return;
+            return await stdout.ConfigureAwait(false);
         }
 
         var err = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);

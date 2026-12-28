@@ -1559,9 +1559,9 @@ internal sealed class TaskDeliveryManagementTests
             return inner.CommitCheckpointAsync(worktreePath, message, allowedPaths, documentationOnly, cancellationToken, identity);
         }
 
-        public Task<TaskWipSnapshot> ExportWipPatchAndResetAsync(string worktreePath, string patchPath, CancellationToken cancellationToken)
+        public Task<TaskWipSnapshot> InspectWipAsync(string checkout, string branchName, CancellationToken cancellationToken)
         {
-            return inner.ExportWipPatchAndResetAsync(worktreePath, patchPath, cancellationToken);
+            return inner.InspectWipAsync(checkout, branchName, cancellationToken);
         }
 
         public Task RemoveWorktreeAsync(string checkout, int taskId, string? branchName, CancellationToken cancellationToken)
