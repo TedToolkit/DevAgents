@@ -106,6 +106,23 @@
                         <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryLoadingDiff}" FontSize="12" Classes="muted"
                                    VerticalAlignment="Center" />
                     </StackPanel>
+
+                    <StackPanel x:Name="UnavailableReasonIndicator" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                IsVisible="{Binding #RootControl.HasUnavailableReason}">
+                        <icons:MaterialIcon Kind="AlertCircleOutline" Width="14" Height="14"
+                                            Foreground="{DynamicResource StatusWarningBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding #RootControl.UnavailableReason}" Classes="muted" FontSize="12"
+                                   TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Classes="breadcrumb issueMetadata link" Padding="6,2" VerticalAlignment="Center"
+                                IsVisible="{Binding #RootControl.FallbackLinkUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                Command="{Binding #RootControl.FallbackLinkCommand}"
+                                CommandParameter="{Binding #RootControl.FallbackLinkUrl}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <icons:MaterialIcon Kind="OpenInNew" Width="13" Height="13" />
+                                <TextBlock Text="{Binding #RootControl.FallbackLinkLabel}" FontWeight="SemiBold" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </WrapPanel>
 
                 <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center"
@@ -125,19 +142,6 @@
                              PlaceholderText="{DynamicResource Loc.Tasks.DeliveryDiffFilterPlaceholder}" />
                 </WrapPanel>
             </Grid>
-
-            <StackPanel Spacing="6" IsVisible="{Binding #RootControl.HasUnavailableReason}">
-                <TextBlock Text="{Binding #RootControl.UnavailableReason}" Classes="muted" TextWrapping="Wrap" />
-                <Button Classes="breadcrumb issueMetadata link" Padding="6,2" HorizontalAlignment="Left"
-                        IsVisible="{Binding #RootControl.FallbackLinkUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
-                        Command="{Binding #RootControl.FallbackLinkCommand}"
-                        CommandParameter="{Binding #RootControl.FallbackLinkUrl}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <icons:MaterialIcon Kind="OpenInNew" Width="13" Height="13" />
-                        <TextBlock Text="{Binding #RootControl.FallbackLinkLabel}" FontWeight="SemiBold" FontSize="12" />
-                    </StackPanel>
-                </Button>
-            </StackPanel>
         </StackPanel>
 
         <!-- Master-Detail Split: Workspace-Style navigationTree Left + Single Selected File Right -->

@@ -95,6 +95,7 @@ internal sealed class ReviewDetailDesktopTests
                 var diffViewer = detailView.FindControl<CodeDiffViewer>("ReviewDiffViewer")!;
                 await Assert.That(diffViewer.ShowFileTree).IsTrue();
                 await Assert.That(diffViewer.FindControl<StackPanel>("LoadingDiffIndicator")).IsNotNull();
+                await Assert.That(diffViewer.FindControl<StackPanel>("UnavailableReasonIndicator")).IsNotNull();
                 await Assert.That(diffViewer.IsWordWrapEnabled).IsFalse();
                 await Assert.That(diffViewer.CodeLineTextWrapping).IsEqualTo(Avalonia.Media.TextWrapping.NoWrap);
                 await Assert.That(diffViewer.DiffHorizontalScrollBarVisibility)
