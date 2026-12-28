@@ -76,11 +76,16 @@ internal sealed class DesktopNotificationsTests
                     await Assert.That(model.EmailSecretPlaceholder).DoesNotContain("keep saved");
                     await Assert.That(model.ShowEmailEditorForm).IsTrue();
                     await Assert.That(model.ShowSavedEmailRow).IsFalse();
+                    await Assert.That(model.ShowEmailNextStep).IsFalse();
+                    await Assert.That(model.ShowEmailHelpLink).IsFalse();
 
-                    // Typing a QQ address auto-detects QQMail preset, keeps advanced collapsed, and provides help URL.
+                    // Typing a QQ address auto-detects QQMail preset, reveals next step + QQ guide link, and keeps advanced collapsed.
                     model.EmailFromAddress = "me@qq.com";
                     Dispatcher.UIThread.RunJobs();
 
+                    await Assert.That(model.ShowEmailNextStep).IsTrue();
+                    await Assert.That(model.ShowEmailHelpLink).IsTrue();
+                    await Assert.That(model.EmailProviderHelpLinkText).Contains("QQ");
                     await Assert.That(model.EmailProviderPresetIndex).IsEqualTo((int)EmailProviderPreset.QQMail);
                     await Assert.That(model.EmailSmtpHost).IsEqualTo("smtp.qq.com");
                     await Assert.That(model.EmailSmtpPort).IsEqualTo(465);
@@ -92,6 +97,8 @@ internal sealed class DesktopNotificationsTests
                     // Unknown domain automatically switches to CustomSmtp and expands Advanced settings.
                     model.EmailFromAddress = "me@mycompany.org";
                     Dispatcher.UIThread.RunJobs();
+                    await Assert.That(model.ShowEmailNextStep).IsTrue();
+                    await Assert.That(model.ShowEmailHelpLink).IsFalse();
                     await Assert.That(model.EmailProviderPresetIndex).IsEqualTo((int)EmailProviderPreset.CustomSmtp);
                     await Assert.That(model.IsEmailAdvancedExpanded).IsTrue();
                     await Assert.That(model.HasEmailProviderHelpUrl).IsFalse();

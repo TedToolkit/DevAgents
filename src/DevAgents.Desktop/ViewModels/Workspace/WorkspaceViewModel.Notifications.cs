@@ -36,15 +36,17 @@ internal sealed partial class WorkspaceViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSmtpPresetSelected))]
     [NotifyPropertyChangedFor(nameof(IsResendPresetSelected))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailNextStep))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailHelpLink))]
     [NotifyPropertyChangedFor(nameof(EmailPresetServerSummary))]
     [NotifyPropertyChangedFor(nameof(ShowEmailPresetServerSummary))]
     [NotifyPropertyChangedFor(nameof(EmailDetectionSummary))]
-    [NotifyPropertyChangedFor(nameof(ShowEmailDetectionSummary))]
     [NotifyPropertyChangedFor(nameof(ShowRecipientOnMainCard))]
     [NotifyPropertyChangedFor(nameof(ShowRecipientInAdvanced))]
     [NotifyPropertyChangedFor(nameof(EmailSecretLabel))]
     [NotifyPropertyChangedFor(nameof(EmailSecretPlaceholder))]
     [NotifyPropertyChangedFor(nameof(EmailProviderHelpHint))]
+    [NotifyPropertyChangedFor(nameof(EmailProviderHelpLinkText))]
     [NotifyPropertyChangedFor(nameof(EmailProviderHelpUrl))]
     [NotifyPropertyChangedFor(nameof(HasEmailProviderHelpUrl))]
     public partial int EmailProviderPresetIndex { get; set; }
@@ -69,8 +71,10 @@ internal sealed partial class WorkspaceViewModel
     public partial string EmailUsername { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasValidEmailAddress))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailNextStep))]
+    [NotifyPropertyChangedFor(nameof(ShowEmailHelpLink))]
     [NotifyPropertyChangedFor(nameof(EmailDetectionSummary))]
-    [NotifyPropertyChangedFor(nameof(ShowEmailDetectionSummary))]
     public partial string EmailFromAddress { get; set; } = "";
 
     [ObservableProperty]
@@ -291,12 +295,63 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
-    public bool ShowEmailDetectionSummary
+    public bool HasValidEmailAddress
     {
         get
         {
-            return !string.IsNullOrWhiteSpace(EmailFromAddress)
-                || EmailProviderPresetIndex is (int)EmailProviderPreset.CustomSmtp or (int)EmailProviderPreset.ResendApi;
+            var trimmed = EmailFromAddress.Trim();
+            if (string.IsNullOrEmpty(trimmed) || trimmed.Any(char.IsWhiteSpace))
+            {
+                return false;
+            }
+
+            var atIndex = trimmed.IndexOf('@', StringComparison.Ordinal);
+            if (atIndex <= 0 || atIndex == trimmed.Length - 1)
+            {
+                return false;
+            }
+
+            var domain = trimmed[(atIndex + 1)..];
+            if (domain.Contains('@', StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var dotIndex = domain.AsSpan().LastIndexOf('.');
+            return dotIndex > 0 && domain.Length - dotIndex - 1 >= 2;
+        }
+    }
+
+    public bool ShowEmailNextStep
+    {
+        get
+        {
+            return HasValidEmailAddress || IsResendPresetSelected;
+        }
+    }
+
+    public bool ShowEmailHelpLink
+    {
+        get
+        {
+            return ShowEmailNextStep && HasEmailProviderHelpUrl;
+        }
+    }
+
+    public string EmailProviderHelpLinkText
+    {
+        get
+        {
+            return (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi) switch
+            {
+                EmailProviderPreset.Gmail => Localization.Notifications.HelpLinkGmail,
+                EmailProviderPreset.Outlook => Localization.Notifications.HelpLinkOutlook,
+                EmailProviderPreset.QQMail => Localization.Notifications.HelpLinkQQ,
+                EmailProviderPreset.NetEase163 => Localization.Notifications.HelpLink163,
+                EmailProviderPreset.ICloud => Localization.Notifications.HelpLinkICloud,
+                EmailProviderPreset.ResendApi => Localization.Notifications.HelpLinkResend,
+                _ => Localization.Notifications.HelpLink,
+            };
         }
     }
 
@@ -318,6 +373,11 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
+            if (!ShowEmailNextStep)
+            {
+                return Localization.Notifications.DetectEmptyHint;
+            }
+
             var preset = (EmailProviderPreset)Math.Clamp(EmailProviderPresetIndex, 0, (int)EmailProviderPreset.ResendApi);
             if (preset == EmailProviderPreset.ResendApi)
             {
@@ -327,11 +387,6 @@ internal sealed partial class WorkspaceViewModel
             if (preset == EmailProviderPreset.CustomSmtp)
             {
                 return Localization.Notifications.DetectCustomHint;
-            }
-
-            if (string.IsNullOrWhiteSpace(EmailFromAddress))
-            {
-                return Localization.Notifications.DetectEmptyHint;
             }
 
             var presetOptions = EmailProviderPresetOptions;
@@ -360,7 +415,7 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
-            if (HasStoredEmailSecret && HasConfiguredEmailAccount)
+            if (HasStoredEmailSecret)
             {
                 return Localization.Notifications.PlaceholderStored;
             }
@@ -1082,11 +1137,14 @@ internal sealed partial class WorkspaceViewModel
             DigestLastSentSummary = FormatLastDigestSent(null);
         }
 
+        OnPropertyChanged(nameof(ShowEmailNextStep));
+        OnPropertyChanged(nameof(ShowEmailHelpLink));
         OnPropertyChanged(nameof(EmailPresetServerSummary));
         OnPropertyChanged(nameof(EmailDetectionSummary));
         OnPropertyChanged(nameof(EmailSecretLabel));
         OnPropertyChanged(nameof(EmailSecretPlaceholder));
         OnPropertyChanged(nameof(EmailProviderHelpHint));
+        OnPropertyChanged(nameof(EmailProviderHelpLinkText));
     }
 
     private static string FormatLastDigestSent(DateTimeOffset? lastSentAtUtc)
