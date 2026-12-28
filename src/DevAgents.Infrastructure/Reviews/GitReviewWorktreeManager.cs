@@ -6,9 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Reviews;
@@ -36,15 +34,8 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(checkout);
         var fullCheckout = Path.GetFullPath(checkout);
-        if (!Directory.Exists(fullCheckout))
-        {
-            return FallbackHandle(fullCheckout, headSha, baseSha);
-        }
-
-        var insideRepo = await RunGitAsync(fullCheckout, ["rev-parse", "--is-inside-work-tree",], cancellationToken)
-            .ConfigureAwait(false);
-        if (insideRepo.ExitCode != 0
-            || !insideRepo.Stdout.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
+        if (!Directory.Exists(fullCheckout)
+            || !await GitWorktreeUtilities.IsInsideWorkTreeAsync(fullCheckout, cancellationToken).ConfigureAwait(false))
         {
             return FallbackHandle(fullCheckout, headSha, baseSha);
         }
@@ -70,32 +61,31 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
 
             if (Directory.Exists(worktreePath))
             {
-                var probe = await RunGitAsync(worktreePath, ["rev-parse", "--is-inside-work-tree",], cancellationToken)
-                    .ConfigureAwait(false);
-                if (probe.ExitCode == 0 && probe.Stdout.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
+                if (await GitWorktreeUtilities.IsInsideWorkTreeAsync(worktreePath, cancellationToken).ConfigureAwait(false))
                 {
-                    var checkoutResult = await RunGitAsync(
+                    var checkoutResult = await GitWorktreeUtilities.RunGitAsync(
                         worktreePath, ["checkout", "--force", "--detach", resolvedHead,], cancellationToken)
                         .ConfigureAwait(false);
                     if (checkoutResult.ExitCode == 0)
                     {
-                        _ = await RunGitAsync(worktreePath, ["reset", "--hard", "--quiet", resolvedHead,], cancellationToken)
+                        _ = await GitWorktreeUtilities.RunGitAsync(
+                            worktreePath, ["reset", "--hard", "--quiet", resolvedHead,], cancellationToken).ConfigureAwait(false);
+                        _ = await GitWorktreeUtilities.RunGitAsync(worktreePath, ["clean", "-fd",], cancellationToken)
                             .ConfigureAwait(false);
-                        _ = await RunGitAsync(worktreePath, ["clean", "-fd",], cancellationToken).ConfigureAwait(false);
                         return new(fullCheckout, worktreePath, resolvedHead, baseSha, IsIsolatedWorktree: true, Reused: true);
                     }
                 }
 
-                await CleanupWorktreeDirectoryAsync(fullCheckout, worktreePath, cancellationToken).ConfigureAwait(false);
+                await GitWorktreeUtilities.CleanupWorktreeDirectoryAsync(fullCheckout, worktreePath, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
-            var hooks = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
             string[] addArgs =
             [
                 "--no-replace-objects",
                 "--no-lazy-fetch",
                 "-c",
-                $"core.hooksPath={hooks}",
+                $"core.hooksPath={GitWorktreeUtilities.GetNullHooksPath()}",
                 "worktree",
                 "add",
                 "--detach",
@@ -103,11 +93,12 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
                 worktreePath,
                 resolvedHead,
             ];
-            var addResult = await RunGitAsync(fullCheckout, addArgs, cancellationToken).ConfigureAwait(false);
+            var addResult = await GitWorktreeUtilities.RunGitAsync(fullCheckout, addArgs, cancellationToken).ConfigureAwait(false);
             if (addResult.ExitCode != 0)
             {
-                _ = await RunGitAsync(fullCheckout, ["worktree", "prune",], cancellationToken).ConfigureAwait(false);
-                addResult = await RunGitAsync(fullCheckout, addArgs, cancellationToken).ConfigureAwait(false);
+                _ = await GitWorktreeUtilities.RunGitAsync(fullCheckout, ["worktree", "prune",], cancellationToken)
+                    .ConfigureAwait(false);
+                addResult = await GitWorktreeUtilities.RunGitAsync(fullCheckout, addArgs, cancellationToken).ConfigureAwait(false);
             }
 
             return addResult.ExitCode == 0
@@ -139,13 +130,14 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
         {
             var worktreesRoot = ProjectStoragePaths.SubdirectoryFor(fullCheckout, "worktrees");
             var worktreePath = Path.Combine(worktreesRoot, string.Create(CultureInfo.InvariantCulture, $"review-{pullRequestNumber}"));
-            await CleanupWorktreeDirectoryAsync(fullCheckout, worktreePath, cancellationToken).ConfigureAwait(false);
+            await GitWorktreeUtilities.CleanupWorktreeDirectoryAsync(fullCheckout, worktreePath, cancellationToken)
+                .ConfigureAwait(false);
 
-            _ = await RunGitAsync(
+            _ = await GitWorktreeUtilities.RunGitAsync(
                 fullCheckout,
                 ["update-ref", "-d", BuildPrivateRef(RepositoryPlatform.GitHub, pullRequestNumber),],
                 cancellationToken).ConfigureAwait(false);
-            _ = await RunGitAsync(
+            _ = await GitWorktreeUtilities.RunGitAsync(
                 fullCheckout,
                 ["update-ref", "-d", BuildPrivateRef(RepositoryPlatform.GitLab, pullRequestNumber),],
                 cancellationToken).ConfigureAwait(false);
@@ -169,14 +161,15 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
     {
         if (!string.IsNullOrWhiteSpace(headSha))
         {
-            var existing = await TryVerifyCommitAsync(fullCheckout, headSha, cancellationToken).ConfigureAwait(false);
+            var existing = await GitWorktreeUtilities.TryVerifyCommitAsync(fullCheckout, headSha, cancellationToken)
+                .ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(existing))
             {
                 return existing;
             }
         }
 
-        if (!await HasOriginRemoteAsync(fullCheckout, cancellationToken).ConfigureAwait(false))
+        if (!await GitWorktreeUtilities.HasOriginRemoteAsync(fullCheckout, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -195,39 +188,23 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
         }
 
         if (!string.IsNullOrWhiteSpace(baseSha)
-            && string.IsNullOrWhiteSpace(await TryVerifyCommitAsync(fullCheckout, baseSha, cancellationToken).ConfigureAwait(false)))
+            && string.IsNullOrWhiteSpace(
+                await GitWorktreeUtilities.TryVerifyCommitAsync(fullCheckout, baseSha, cancellationToken).ConfigureAwait(false)))
         {
             _ = await TryFetchRefAsync(fullCheckout, platform, token, baseSha, cancellationToken).ConfigureAwait(false);
         }
 
         if (!string.IsNullOrWhiteSpace(headSha))
         {
-            var verifiedHead = await TryVerifyCommitAsync(fullCheckout, headSha, cancellationToken).ConfigureAwait(false);
+            var verifiedHead = await GitWorktreeUtilities.TryVerifyCommitAsync(fullCheckout, headSha, cancellationToken)
+                .ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(verifiedHead))
             {
                 return verifiedHead;
             }
         }
 
-        return await TryVerifyCommitAsync(fullCheckout, privateRef, cancellationToken).ConfigureAwait(false);
-    }
-
-    private static async Task<string?> TryVerifyCommitAsync(
-        string checkout,
-        string revision,
-        CancellationToken cancellationToken)
-    {
-        var result = await RunGitAsync(checkout, ["rev-parse", "--verify", $"{revision}^{{commit}}",], cancellationToken)
-            .ConfigureAwait(false);
-        return result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.Stdout)
-            ? result.Stdout.Trim()
-            : null;
-    }
-
-    private static async Task<bool> HasOriginRemoteAsync(string checkout, CancellationToken cancellationToken)
-    {
-        var remote = await RunGitAsync(checkout, ["remote", "get-url", "origin",], cancellationToken).ConfigureAwait(false);
-        return remote.ExitCode == 0 && !string.IsNullOrWhiteSpace(remote.Stdout);
+        return await GitWorktreeUtilities.TryVerifyCommitAsync(fullCheckout, privateRef, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<bool> TryFetchRefAsync(
@@ -238,49 +215,10 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
         CancellationToken cancellationToken)
     {
         var args = new List<string>();
-        AddAuthExtraHeader(args, token, platform);
+        GitWorktreeUtilities.AddAuthExtraHeader(args, token, platform);
         args.AddRange(["fetch", "--no-tags", "origin", refSpec,]);
-        var fetch = await RunGitAsync(checkout, args, cancellationToken).ConfigureAwait(false);
+        var fetch = await GitWorktreeUtilities.RunGitAsync(checkout, args, cancellationToken).ConfigureAwait(false);
         return fetch.ExitCode == 0;
-    }
-
-    private static void AddAuthExtraHeader(List<string> args, string? token, RepositoryPlatform platform)
-    {
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            return;
-        }
-
-        var headerValue = platform == RepositoryPlatform.GitLab
-            ? "Bearer " + token
-            : "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"x-access-token:{token}"));
-        args.Add("-c");
-        args.Add($"http.extraheader=Authorization: {headerValue}");
-    }
-
-    private static async Task CleanupWorktreeDirectoryAsync(
-        string fullCheckout,
-        string worktreePath,
-        CancellationToken cancellationToken)
-    {
-        if (Directory.Exists(worktreePath))
-        {
-            _ = await RunGitAsync(fullCheckout, ["worktree", "remove", "--force", "--", worktreePath,], cancellationToken)
-                .ConfigureAwait(false);
-            if (Directory.Exists(worktreePath))
-            {
-                try
-                {
-                    Directory.Delete(worktreePath, recursive: true);
-                }
-                catch (IOException)
-                {
-                    // Best-effort cleanup if OS holds a transient directory handle.
-                }
-            }
-        }
-
-        _ = await RunGitAsync(fullCheckout, ["worktree", "prune",], cancellationToken).ConfigureAwait(false);
     }
 
     private static string BuildPrivateRef(RepositoryPlatform platform, int pullRequestNumber)
@@ -292,54 +230,5 @@ public sealed class GitReviewWorktreeManager : IReviewWorktreeManager
     private static ReviewWorktreeHandle FallbackHandle(string fullCheckout, string? headSha, string? baseSha)
     {
         return new(fullCheckout, fullCheckout, headSha ?? "", baseSha, IsIsolatedWorktree: false, Reused: false);
-    }
-
-    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunGitAsync(
-        string workingDirectory,
-        IReadOnlyList<string> args,
-        CancellationToken cancellationToken)
-    {
-        var startInfo = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in args)
-        {
-            startInfo.ArgumentList.Add(arg);
-        }
-
-        startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Could not start git process.");
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        try
-        {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            try
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-            }
-            catch (InvalidOperationException)
-            {
-                // Already exited.
-            }
-
-            throw;
-        }
-
-        return (process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));
     }
 }
