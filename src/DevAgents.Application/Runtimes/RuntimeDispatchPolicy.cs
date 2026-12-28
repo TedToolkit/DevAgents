@@ -56,7 +56,8 @@ public static class RuntimeDispatchPolicy
 
         var canUseCredits = preference.AllowCreditsOverage && snapshot.Usage.Credits is { CanUseForOverage: true, };
         var current = snapshot.Usage.State == ObservationState.Current;
-        if (snapshot.Usage.OrdinaryUsageAllowed is false)
+        var allowed = AllowsModel(snapshot, preference);
+        if (allowed is false)
         {
             if (canUseCredits)
             {
@@ -72,12 +73,12 @@ public static class RuntimeDispatchPolicy
                     + "Switch runtime in Settings -> AI or wait for confirmed recovery.";
         }
 
-        if (!isInteractive && !(current && snapshot.Usage.OrdinaryUsageAllowed is true))
+        if (!isInteractive && !(current && allowed is true))
         {
             return "Current subscription usage is required for automatic execution.";
         }
 
-        if (snapshot.Usage.OrdinaryUsageAllowed is true && current)
+        if (allowed is true && current)
         {
             return null;
         }
@@ -85,6 +86,12 @@ public static class RuntimeDispatchPolicy
         return snapshot.Usage.PaidFallbackExcluded || canUseCredits
             ? null
             : $"Included-only execution cannot be established. Check the {snapshot.Runtime} account's paid-credit settings.";
+    }
+
+    internal static bool? AllowsModel(RuntimeSnapshot snapshot, RuntimePreference preference)
+    {
+        var model = preference.ModelId ?? snapshot.Models.FirstOrDefault(item => item.IsDefault)?.Id;
+        return snapshot.Usage.AllowsPool(RuntimeUsage.PoolForModel(snapshot.Runtime, model));
     }
 
     private static string FormatMissingConnectionDiagnostic(RuntimeKind runtime, RuntimeBillingMode billingMode)

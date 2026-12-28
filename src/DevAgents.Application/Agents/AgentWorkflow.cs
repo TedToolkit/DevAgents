@@ -66,6 +66,14 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
         }
     }
 
+    public (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(AgentRoleAssignment? assignment)
+    {
+        var choice = assignment is null ? null : _settings.PreviewAssignment(assignment)?.Selection;
+        return choice is null
+            ? (assignment?.Runtime, assignment?.ModelId, assignment?.ReasoningEffort)
+            : (choice.Runtime, choice.ModelId, choice.ReasoningEffort);
+    }
+
     public Task ArchiveSessionAsync(
         RuntimeKind runtime, string sessionId, string workingDirectory, string? profileDirectory,
         CancellationToken cancellationToken)
@@ -203,7 +211,8 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
                 if (result.Status == AgentRunStatus.UsageLimited)
                 {
                     await _settings.RecordUsageLimitAsync(
-                        runRequest.Preference.Runtime, runRequest.AccountKey, runRequest.Preference.SelectedProfileId)
+                        runRequest.Preference.Runtime, runRequest.AccountKey, runRequest.Preference.SelectedProfileId,
+                        runRequest.Preference.ModelId)
                         .ConfigureAwait(false);
                     if (attempted is not null)
                     {
@@ -229,7 +238,8 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
                                 await _settings.RecordUsageLimitAsync(
                                     fallbackRequest.Preference.Runtime,
                                     fallbackRequest.AccountKey,
-                                    fallbackRequest.Preference.SelectedProfileId).ConfigureAwait(false);
+                                    fallbackRequest.Preference.SelectedProfileId,
+                                    fallbackRequest.Preference.ModelId).ConfigureAwait(false);
                             }
                         }
                     }

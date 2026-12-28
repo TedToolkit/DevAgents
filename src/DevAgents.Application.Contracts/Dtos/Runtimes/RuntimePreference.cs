@@ -16,7 +16,8 @@ public sealed record RuntimePreference(
     int? UsageRefreshIntervalSeconds = null,
     int? MaxConcurrentTasks = null,
     bool AllowCreditsOverage = false,
-    int? MaxConcurrentReviews = null)
+    int? MaxConcurrentReviews = null,
+    ProviderPriority? Priority = null)
 {
     public const int DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS = 60;
 

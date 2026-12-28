@@ -53,6 +53,10 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
     private readonly HashSet<(Guid ProfileId, string AccountKey)> _exhaustedAccounts = [];
 
+    private readonly Dictionary<(Guid ProfileId, string AccountKey, RuntimeQuotaPool Pool), DateTimeOffset> _limitedPools = [];
+
+    private readonly ITimer _priorityTimer;
+
     private RuntimeSettingsState _state;
 
     private int _disposed;
@@ -98,6 +102,8 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
 
         InitializeProfiles(preference);
         _state = CreateState(preference, error);
+        _priorityTimer = time.CreateTimer(_ => NotifyPriorityExpiry(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        SchedulePriorityExpiry(_state.Preference);
         foreach (var runtime in _runtimes.Values)
         {
             runtime.CapabilitiesChanged += RuntimeCapabilitiesChanged;
@@ -306,6 +312,9 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             var nextRuntime = _profiles.FirstOrDefault(item => item.Id == nextSelectedId)?.Runtime ?? _state.Preference.Runtime;
             var preference = _state.Preference with
             {
+                Priority = _state.Preference.Priority is { Temporary: { } pin, } priority && pin.ProfileId == profileId
+                    ? priority with { Temporary = null, }
+                    : _state.Preference.Priority,
                 Runtime = nextRuntime,
                 SelectedProfileId = nextSelectedId,
                 Profiles = _profiles.ToArray(),
@@ -458,6 +467,10 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
                 published = CreateState(_state.Preference,
                     "Usage refresh interval must be 0 or a positive number of seconds.");
             }
+            else if (preference.Priority?.PreferredProvider is { } preferred && !Enum.IsDefined(preferred))
+            {
+                published = CreateState(_state.Preference, "The preferred provider is not valid.");
+            }
             else if (preference.MaxConcurrentTasks is < 1)
             {
                 published = CreateState(_state.Preference,
@@ -499,6 +512,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
         }
 
         var result = Publish(published);
+        SchedulePriorityExpiry(result.Preference);
         if (triggerRefresh)
         {
             _refreshRequests.Writer.TryWrite(true);
@@ -804,6 +818,7 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             runtime.CapabilitiesChanged -= RuntimeCapabilitiesChanged;
         }
 
+        _priorityTimer.Dispose();
         foreach (var gate in _profileInspectGates.Values)
         {
             gate.Dispose();
