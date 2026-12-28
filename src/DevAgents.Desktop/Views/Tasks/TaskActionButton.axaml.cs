@@ -27,7 +27,6 @@ internal sealed partial class TaskActionButton : UserControl
     public TaskActionButton()
     {
         InitializeComponent();
-        PopupCoordinator.Register(TaskActionsMenuButton.Flyout);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -86,8 +85,8 @@ internal sealed partial class TaskActionButton : UserControl
 
     private void UpdatePrimaryDisabledReason()
     {
-        DisabledTooltip.SetReason(PrimaryTaskActionButton, Browser?.PrimaryTaskActionDisabledReason(Row));
-        TaskActionsMenuButton.IsEnabled = Browser?.CanOpenTaskActionsMenu(Row) ?? false;
+        ActionControl.PrimaryDisabledReason = Browser?.PrimaryTaskActionDisabledReason(Row);
+        ActionControl.IsMenuEnabled = Browser?.CanOpenTaskActionsMenu(Row) ?? false;
     }
 
     public WorkspaceBrowserViewModel? Browser

@@ -14,9 +14,17 @@ using Material.Icons;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed class ReviewStatusChoice(ReviewExecutionStatus status, int count)
+internal sealed class ReviewStatusChoice(ReviewExecutionStatus status, int count) : IStatusSummaryChoice
 {
     public ReviewExecutionStatus Status { get; } = status;
+
+    public object StatusKey
+    {
+        get
+        {
+            return Status;
+        }
+    }
 
     public int Count { get; } = count;
 
@@ -33,6 +41,14 @@ internal sealed class ReviewStatusChoice(ReviewExecutionStatus status, int count
         get
         {
             return ReviewStatusPresentation.Description(Status);
+        }
+    }
+
+    public bool HasDescription
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(Description);
         }
     }
 
