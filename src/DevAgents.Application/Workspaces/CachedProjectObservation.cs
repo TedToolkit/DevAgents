@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Workspaces;
@@ -15,4 +17,7 @@ public sealed record CachedProjectObservation(RepositoryIdentity Identity, Guida
     public ProjectPresentation? Presentation { get; init; }
 
     public ProjectSetupObservation? Setup { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ReviewObservation? Reviews { get; init; }
 }

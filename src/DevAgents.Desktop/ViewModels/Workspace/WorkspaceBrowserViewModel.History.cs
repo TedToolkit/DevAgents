@@ -91,7 +91,9 @@ internal sealed partial class WorkspaceBrowserViewModel
             IsAtRoot ? null : SelectedEntry?.RelativePath, SelectedProjectTab, IsIssueDetailOpen ? IssueDetailSource?.Issue.Url : null,
             IsIssueDetailOpen ? IssueDetailSource?.Issue.Id : null,
             detailTab,
-            IsTaskDetailOpen ? SelectedTask?.Task.Id : null);
+            IsTaskDetailOpen ? SelectedTask?.Task.Id : null,
+            IsReviewDetailOpen ? ReviewDetailSource?.PullRequest.Url : null,
+            IsReviewDetailOpen ? ReviewDetailSource?.PullRequest.Id : null);
     }
 
     private void NotifyNavigationHistory()
@@ -243,6 +245,35 @@ internal sealed partial class WorkspaceBrowserViewModel
             ResetTaskDetail();
         }
 
+        if (location.ReviewUrl is { } reviewUrl)
+        {
+            if (IsIssueDetailOpen)
+            {
+                ResetIssueDetail();
+            }
+
+            if (!HasConnectedProject || SelectedProject?.Reviews?.Reviews.FirstOrDefault(review =>
+                review.PullRequest.Url == reviewUrl && review.PullRequest.Id == location.ReviewNativeId) is not { } reviewSource)
+            {
+                return false;
+            }
+
+            if (IsReviewDetailOpen && ReviewDetailSource?.PullRequest.Url == reviewUrl
+                && ReviewDetailSource?.PullRequest.Id == location.ReviewNativeId)
+            {
+                return true;
+            }
+
+            SelectedObservedReview = reviewSource;
+            ReviewsModel.OpenDetail(reviewSource);
+            return true;
+        }
+
+        if (IsReviewDetailOpen)
+        {
+            ResetReviewDetail();
+        }
+
         if (location.IssueUrl is not { } url)
         {
             if (IsIssueDetailOpen)
@@ -269,5 +300,5 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private sealed record NavigationLocation(string? Root, string? GroupKey, string? EntryPath, int Tab, Uri? IssueUrl,
-        long? IssueId, int DetailTab, int? TaskId);
+        long? IssueId, int DetailTab, int? TaskId, Uri? ReviewUrl = null, long? ReviewNativeId = null);
 }
