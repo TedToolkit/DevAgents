@@ -176,7 +176,7 @@ internal sealed class DesktopChatFixture : IChatService
 
     public Task<ChatSnapshot> AddDeliveryFeedbackAsync(
         ChatContext context, Guid requestId, string text, CancellationToken cancellationToken,
-        IReadOnlyList<ChatImage>? images = null, int imageOffset = 0)
+        IReadOnlyList<ChatImage>? images = null, int imageOffset = 0, Guid? feedbackId = null)
     {
         SentContext = context;
         FeedbackRequest = requestId;

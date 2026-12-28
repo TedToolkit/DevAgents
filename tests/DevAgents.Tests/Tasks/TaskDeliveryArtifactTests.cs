@@ -16,12 +16,63 @@ namespace DevAgents.Tests;
 internal sealed class TaskDeliveryArtifactTests
 {
     [Test]
+    public async Task LaunchUsesTheSelectedTargetAndTaskBundleAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var store = new FileTaskDeliveryArtifactStore();
+        var bundles = new List<TaskDeliveryArtifactSummary>();
+        var app = OperatingSystem.IsWindows() ? "app.exe" : "app";
+        for (var id = 1; id <= 2; id++)
+        {
+            var output = store.PrepareVerificationDirectory(fixture.Checkout, id);
+            foreach (var target in new[] { "first", "second", })
+            {
+                var file = Path.Combine(Directory.CreateDirectory(Path.Combine(output, target)).FullName, app);
+                byte[] header = OperatingSystem.IsMacOS() ? [0xcf, 0xfa, 0xed, 0xfe,] : [0x7f, 69, 76, 70,];
+                if (OperatingSystem.IsWindows())
+                {
+                    header = new byte[] { 77, 90, 0, 0, };
+                }
+
+                await File.WriteAllBytesAsync(file, header).ConfigureAwait(false);
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                }
+            }
+
+            var bundle = await store.StageAsync(fixture.Checkout, id, null, fixture.Checkout, output, null, $"v{id}", 24,
+                CancellationToken.None).ConfigureAwait(false);
+            bundles.Add(bundle!);
+        }
+
+        foreach (var id in new[] { 2, 1, })
+        {
+            var bundle = bundles[id - 1];
+            var previews = await store.ReadPreviewsAsync(fixture.Checkout, id, bundle, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(previews.Count(item => item.CanRun)).IsEqualTo(2);
+            var selected = id == 1 ? "first" : "second";
+            var start = await FileTaskDeliveryArtifactStore.PrepareLaunchAsync(fixture.Checkout, id, bundle, $"{selected}/{app}",
+                CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(start.FileName).IsEqualTo(Path.Combine(bundle.StorageDirectory, selected, app));
+            await Assert.That(start.WorkingDirectory).IsEqualTo(Path.GetDirectoryName(start.FileName));
+            await Assert.That(start.UseShellExecute).IsFalse();
+            await Assert.That(() => FileTaskDeliveryArtifactStore.PrepareLaunchAsync(fixture.Checkout, 3 - id, bundle,
+                $"{selected}/{app}", CancellationToken.None)).Throws<InvalidOperationException>();
+        }
+    }
+
+    [Test]
     public async Task PreviewRejectsStaleOrModifiedArtifactsAsync()
     {
         using var fixture = new WorkspaceFixture();
         var store = new FileTaskDeliveryArtifactStore();
-        var output = Path.Combine(fixture.Checkout, "output");
+        var stale = store.PrepareVerificationDirectory(fixture.Checkout, 1);
+        Directory.CreateDirectory(stale);
+        await File.WriteAllTextAsync(Path.Combine(stale, "failed.exe"), "old").ConfigureAwait(false);
+        var output = store.PrepareVerificationDirectory(fixture.Checkout, 1);
         Directory.CreateDirectory(output);
+        await Assert.That(File.Exists(Path.Combine(output, "failed.exe"))).IsFalse();
         var sample = Path.Combine(output, "example.http");
         await File.WriteAllTextAsync(sample, "GET /v1").ConfigureAwait(false);
         await File.WriteAllBytesAsync(Path.Combine(output, "after.png"), new byte[] { 1, 2, 3, }).ConfigureAwait(false);

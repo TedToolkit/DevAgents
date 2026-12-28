@@ -146,9 +146,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 return (task, workflow, true, verificationStage.Attempts[^1].Summary ?? "Verification passed.");
             }
 
-            var tempArtifactsDir = _artifactStore is not null
-                ? Path.Combine(checkout, ".devagents", "deliveries", $"tmp-task-{task.Id}")
-                : null;
+            var tempArtifactsDir = _artifactStore?.PrepareVerificationDirectory(checkout, task.Id);
             var verifyRequest = new TaskVerificationRequest(
                 projectStateId,
                 worktree.WorktreePath,
@@ -710,9 +708,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 [new(TaskWorkflowEvidenceKind.Assessed, devPayload.Summary, resolvedSha, resolvedSha),],
                 devResult, resolvedSha, cancellationToken).ConfigureAwait(false);
 
-            var tempArtifactsDir = _artifactStore is not null
-                ? Path.Combine(checkout, ".devagents", "deliveries", $"tmp-task-{task.Id}")
-                : null;
+            var tempArtifactsDir = _artifactStore?.PrepareVerificationDirectory(checkout, task.Id);
             var verifyRequest = new TaskVerificationRequest(
                 projectStateId,
                 worktree.WorktreePath,

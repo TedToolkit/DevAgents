@@ -16,6 +16,19 @@ namespace DevAgents.Infrastructure.Tasks;
 
 public sealed partial class FileTaskDeliveryArtifactStore
 {
+    public string PrepareVerificationDirectory(string checkout, int taskId)
+    {
+        var path = ProjectStoragePaths.TaskDeliveryTempDirectory(checkout, taskId);
+        ProjectStoragePaths.RequireOrdinaryDirectory(path);
+        if (Directory.Exists(path))
+        {
+            // Never carry a failed or superseded attempt's outputs into this verification.
+            Directory.Delete(path, recursive: true);
+        }
+
+        return path;
+    }
+
     public async Task<IReadOnlyList<TaskDeliveryPreview>> ReadPreviewsAsync(
         string checkout, int taskId, TaskDeliveryArtifactSummary summary, CancellationToken cancellationToken)
     {
@@ -64,6 +77,14 @@ public sealed partial class FileTaskDeliveryArtifactStore
         string checkout, int taskId, TaskDeliveryArtifactSummary summary, string relativePath, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(summary);
+        var start = await PrepareLaunchAsync(checkout, taskId, summary, relativePath, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to launch this build.");
+    }
+
+    internal static async Task<ProcessStartInfo> PrepareLaunchAsync(
+        string checkout, int taskId, TaskDeliveryArtifactSummary summary, string relativePath, CancellationToken cancellationToken)
+    {
         var root = await VerifyBundleAsync(checkout, taskId, summary, cancellationToken).ConfigureAwait(false);
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         var target = summary.Entries?.SingleOrDefault(item => item.RelativePath == relativePath);
@@ -95,7 +116,7 @@ public sealed partial class FileTaskDeliveryArtifactStore
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to launch this build.");
+        return start;
     }
 
     private static bool IsLaunchName(string name)

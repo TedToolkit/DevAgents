@@ -946,6 +946,7 @@ public sealed partial class TaskPreparationService
                 DeliveryPhase = requestedChanges is null ? TaskDeliveryPhases.APPROVED : TaskDeliveryPhases.IN_PROGRESS,
                 ApprovalRequestId = requestedChanges is null ? requestId : null,
                 PendingFeedback = null,
+                FeedbackIds = null,
                 FeedbackImages = requestedChanges is null ? null : delivery.FeedbackImages,
                 ApprovedCommitSha = requestedChanges is null ? delivery.LastCommitSha : null,
                 Artifacts = requestedChanges is null ? delivery.Artifacts : null,

@@ -86,7 +86,7 @@ Freeze the inherited choice on first start. Preserve pending decisions across re
 ## Start conditions
 
 <!-- change-prerequisite: none -->
-Development baseline c91d239f includes #139. The owner requested this draft and implementation on #152 in chat and confirmed reuse of the merged Task Chat controls.
+Development baseline 96999ff5 includes #139 and #133. The owner requested this draft and implementation on #152 in chat and confirmed reuse of the merged Task Chat controls.
 
 <!-- section: delivery-brief -->
 ## Delivery brief
@@ -106,7 +106,7 @@ Keep policy and state transitions in Application, local artifact handling in Inf
 | AC-01 | Primary | Direct and PR delivery produce no final commit, target update or remote delivery writes while waiting and reject stale approval | Run `pwsh -NoProfile -NonInteractive -File ./build/verify.ps1` |
 | AC-02 | Primary | only unstarted inheriting Tasks follow the change and both views identify the effective source | Check both defaults, overrides, reset and old running records without a setting (off) |
 | AC-03 | Primary | only one delivery proceeds and any rebase requires another decision | Check direct and PR/MR paths, restart, changed target, push retry and no early draft, merge or Issue closure |
-| AC-04 | Primary | one round preserves history, repeats verification and review, and returns a fresh preview and summary | Check dispatch count, retained messages, ordered images and fresh decision after rework |
+| AC-04 | Primary | one round preserves history, repeats verification and review, and returns a fresh preview and summary | Check dispatch count, retry after an interrupted Chat write, retained messages, ordered images and fresh decision after rework |
 | AC-05 | Primary | only the selected local version starts and approval stays pending | With approval on and off, check missing and incompatible build instructions, enlarge and compare screenshots and run a copyable API sample distinguishing expected from observed output |
 | AC-01 | Conditional | Only the selected candidate launches | Try two Task builds, then remove one and check the fallback. Inspect a UI screenshot and copy an API example. |
 

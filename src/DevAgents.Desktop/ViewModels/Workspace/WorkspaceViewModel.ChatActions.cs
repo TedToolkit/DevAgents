@@ -25,6 +25,8 @@ internal sealed partial class WorkspaceViewModel
 {
     private ChatConversationKey? _savingFeedback;
 
+    private (Guid Request, Guid Id, string Text, IReadOnlyList<ChatImage> Images)? _retryFeedback;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsComposingFeedback))]
     private partial Guid? FeedbackRequest { get; set; }
@@ -97,13 +99,19 @@ internal sealed partial class WorkspaceViewModel
         }
 
         var key = ChatConversationKey.FromProject(scope);
+        var originals = packet?.Originals ?? [];
+        var id = _retryFeedback is { } retry && retry.Request == request && retry.Text == text && retry.Images.SequenceEqual(originals)
+            ? retry.Id
+            : Guid.NewGuid();
+        _retryFeedback = (request, id, text, originals);
         _savingFeedback = key;
         SyncCurrentConversationBusyState();
         Browser.IsSubmittingWorkflowNeedsInput = true;
         try
         {
-            var snapshot = await _chat.AddDeliveryFeedbackAsync(scope, request, text, cancellationToken, packet?.Originals, offset)
+            var snapshot = await _chat.AddDeliveryFeedbackAsync(scope, request, text, cancellationToken, packet?.Originals, offset, id)
                 .ConfigureAwait(true);
+            _retryFeedback = null;
             if (packet is not null)
             {
                 ClearChatImages(key);

@@ -40,7 +40,7 @@ internal sealed class TaskDeliveryManagementTests
             new WorkspaceScopeOverrides(DefaultDeliveryMode: mode, RequireDeliveryApproval: true),
             CancellationToken.None).ConfigureAwait(false);
 
-        var output = Path.Combine(fixture.Checkout, ".devagents", "deliveries", "tmp-task-1");
+        var reviews = 0;
         var writes = 0;
         var image = new ChatImage("image/png", new byte[] { 10, 12, 14, });
         var runtimeFixture = new RuntimeFixture();
@@ -58,6 +58,7 @@ internal sealed class TaskDeliveryManagementTests
 
             if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
             {
+                reviews++;
                 return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
             }
 
@@ -75,8 +76,6 @@ internal sealed class TaskDeliveryManagementTests
         runtimeFixture.WriteRunHook = async (req, ct) =>
         {
             writes++;
-            Directory.CreateDirectory(output);
-            await File.WriteAllTextAsync(Path.Combine(output, "example.http"), $"GET /v{writes}", ct).ConfigureAwait(false);
             if (writes == 2)
             {
                 await Assert.That(req.Prompt).Contains("Fix focus.");
@@ -104,7 +103,7 @@ internal sealed class TaskDeliveryManagementTests
         var agents = runtimeFixture.CreateWorkflow(runtime);
         var store = new FileTaskRepository();
         var worktrees = new GitTaskWorktreeManager();
-        var verifier = new DeterministicTaskVerificationRunner();
+        var verifier = new PreviewVerifier();
         var artifacts = new FileTaskDeliveryArtifactStore();
         using var coordinator = new TaskWorkflowExecutionCoordinator(
             fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
@@ -141,11 +140,30 @@ internal sealed class TaskDeliveryManagementTests
             .ConfigureAwait(false);
         var request = pending.Delivery.ApprovalRequestId!.Value;
         var issues = new ManagedIssueService(fixture.Service, new FileManagedIssueRepository(), store, agents, TimeProvider.System);
-        var chat = new ChatService(fixture.Service, new ChatProjectStore(Path.Combine(fixture.Root, "chatstate")), store,
+        var chatStore = new ChatProjectStore(Path.Combine(fixture.Root, "chatstate"));
+        var chat = new ChatService(fixture.Service, chatStore, store,
             tasks, agents, new IssueWorkflow(agents), new FailingPublisher(), TimeProvider.System, issues,
             new ProjectObjectResolver(fixture.Service, tasks, issues));
         var context = new ChatContext(projectStateId, project, TaskId: t1.Id);
-        await chat.AddDeliveryFeedbackAsync(context, request, "Fix focus.", CancellationToken.None, [image,]).ConfigureAwait(false);
+        var noteId = Guid.NewGuid();
+
+        // Simulate interruption after persisting the Task but before appending to the immutable Chat journal.
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var queued = pending.Delivery with { PendingFeedback = "Fix focus.", FeedbackIds = [noteId,], FeedbackImages = [image,], };
+            await TaskWorkflowStateStore.CommitTaskAsync(claim, pending with { Delivery = queued, }, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var repaired = await chat.AddDeliveryFeedbackAsync(context, request, "Fix focus.", CancellationToken.None, [image,],
+                feedbackId: noteId).ConfigureAwait(false);
+            await Assert.That(repaired.Messages.Count(item => item.Id == noteId)).IsEqualTo(1);
+        }
+
         await chat.AddDeliveryFeedbackAsync(context, request, "Adjust spacing.", CancellationToken.None).ConfigureAwait(false);
         var second = new ChatImage("image/jpeg", new byte[] { 20, 22, 24, });
         await Assert.That(() => chat.AddDeliveryFeedbackAsync(context, request, "Stale.", CancellationToken.None, [second,]))
@@ -158,6 +176,7 @@ internal sealed class TaskDeliveryManagementTests
         var reloaded = await restartedStore.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(reloaded.Tasks.Single().Delivery!.PendingFeedback).Contains("Adjust spacing.");
+        await Assert.That(reloaded.Tasks.Single().Delivery!.FeedbackIds?.Count).IsEqualTo(3);
         await Assert.That(reloaded.Tasks.Single().Delivery!.FeedbackImages?.Count).IsEqualTo(2);
         await Assert.That(reloaded.Tasks.Single().FrozenDeliveryApproval).IsTrue();
         await Assert.That(writes).IsEqualTo(1);
@@ -181,6 +200,22 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(revision.LastCommitSha).IsNotEqualTo(pending.Delivery.LastCommitSha);
         await chat.AddDeliveryFeedbackAsync(context, revision.ApprovalRequestId!.Value, "Accepted as is.", CancellationToken.None,
             [image,]).ConfigureAwait(false);
+        var beforeReview = reviews;
+        var beforeVerification = verifier.Runs;
+        await File.AppendAllTextAsync(Path.Combine(revision.WorktreePath, "docs", "alpha.md"), "Local edit").ConfigureAwait(false);
+        _ = await RunGitAsync(revision.WorktreePath, ["commit", "-am", "docs: local changes",]).ConfigureAwait(false);
+        await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id, revision.ApprovalRequestId.Value, null,
+            CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        var changed = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(changed.Tasks.Single().Delivery!.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(changed.Tasks.Single().Delivery!.ApprovalRequestId).IsNotEqualTo(revision.ApprovalRequestId);
+        await Assert.That(verifier.Runs).IsGreaterThan(beforeVerification);
+        await Assert.That(reviews).IsGreaterThan(beforeReview);
+        revision = changed.Tasks.Single().Delivery!;
+        heads = await RunGitAsync(repo.BarePath, ["branch", "--list",]).ConfigureAwait(false);
+        await Assert.That(heads.Contains(revision.BranchName, StringComparison.Ordinal)).IsFalse();
         await CommitAndPushAsync(fixture.Checkout, "development", "upstream.md", "Upstream change", "docs: concurrent change")
             .ConfigureAwait(false);
         await Assert.That(() => tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
@@ -1463,6 +1498,26 @@ internal sealed class TaskDeliveryManagementTests
         }
 
         return stdout;
+    }
+
+    private sealed class PreviewVerifier : ITaskVerificationRunner
+    {
+        private readonly DeterministicTaskVerificationRunner _inner = new();
+
+        internal int Runs { get; private set; }
+
+        public async Task<TaskVerificationOutcome> VerifyAsync(TaskVerificationRequest request, CancellationToken cancellationToken)
+        {
+            var result = await _inner.VerifyAsync(request, cancellationToken).ConfigureAwait(false);
+            if (request.DeliveryArtifactsDirectory is { } output)
+            {
+                Directory.CreateDirectory(output);
+                await File.WriteAllTextAsync(Path.Combine(output, "example.http"), $"GET /v{++Runs}", cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            return result;
+        }
     }
 
     private sealed class FailingPublisher : IIssuePublisher

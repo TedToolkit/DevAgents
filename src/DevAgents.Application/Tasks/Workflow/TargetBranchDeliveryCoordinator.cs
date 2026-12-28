@@ -786,9 +786,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                     || (profile == TaskWorkflowProfile.Documentation
                         && setup?.VerificationScriptPresent == true
                         && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)),
-                DeliveryArtifactsDirectory: artifactStore is null
-                    ? null
-                    : Path.Combine(checkout, ".devagents", "deliveries", $"tmp-task-{task.Id}")),
+                DeliveryArtifactsDirectory: artifactStore?.PrepareVerificationDirectory(checkout, task.Id)),
             cancellationToken).ConfigureAwait(false);
 
         if (!reverify.Passed)
@@ -1098,6 +1096,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             ApprovedCommitSha = null,
             ApprovalRequestId = Guid.NewGuid(),
             PendingFeedback = null,
+            FeedbackIds = null,
             FeedbackImages = null,
             ApprovalDefinitionRevision = task.Current.Revision,
             BaseCommitSha = baseSha,

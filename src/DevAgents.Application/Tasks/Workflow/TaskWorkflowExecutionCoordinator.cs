@@ -606,7 +606,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
                     // 7. Independent Review Stage (optional/off by default for Investigation).
                     var reviewStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Review);
-                    if (reviewStage is not null && !TaskWorkflowStateStore.IsStagePassed(reviewStage))
+                    var candidateSha = await _worktrees.ResolveHeadShaAsync(
+                        worktree.WorktreePath, worktree.BaseCommitSha, token).ConfigureAwait(false);
+                    if (reviewStage is not null && (!TaskWorkflowStateStore.IsStagePassed(reviewStage)
+                        || (task.DeliveryApprovalRequired == true && reviewStage.Attempts[^1].CandidateRevision != candidateSha)))
                     {
                         reviewRound++;
                         if (reviewRound > MAX_REVIEW_ROUNDS)
@@ -617,8 +620,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             return;
                         }
 
-                        var candidateSha = await _worktrees.ResolveHeadShaAsync(
-                            worktree.WorktreePath, worktree.BaseCommitSha, token).ConfigureAwait(false);
                         var diffStat = await _worktrees.GetDiffStatAsync(worktree.WorktreePath, worktree.BaseCommitSha, token)
                             .ConfigureAwait(false);
                         var diffContent = await _worktrees.GetDiffAsync(

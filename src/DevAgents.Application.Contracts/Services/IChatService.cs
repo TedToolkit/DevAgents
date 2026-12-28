@@ -59,7 +59,7 @@ public interface IChatService
 #pragma warning disable RCS1231 // Async methods cannot take in parameters.
     Task<ChatSnapshot> AddDeliveryFeedbackAsync(
         ChatContext context, Guid requestId, string text, CancellationToken cancellationToken,
-        IReadOnlyList<ChatImage>? images = null, int imageOffset = 0)
+        IReadOnlyList<ChatImage>? images = null, int imageOffset = 0, Guid? feedbackId = null)
 #pragma warning restore RCS1231
     {
         return Task.FromException<ChatSnapshot>(new NotSupportedException("Delivery feedback is unavailable."));
