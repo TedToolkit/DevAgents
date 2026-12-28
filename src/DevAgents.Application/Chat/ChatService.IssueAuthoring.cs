@@ -230,7 +230,7 @@ internal sealed partial class ChatService
         IReadOnlyList<IssueMaterializationItem> items,
         AgentRunResult run,
         ChatModeId? modeId,
-        string? summaryMessage,
+        Func<int, int, string>? summaryMessage,
         bool verifyStrictExistingIssue,
         CancellationToken cancellationToken)
     {
@@ -331,7 +331,7 @@ internal sealed partial class ChatService
             createdCount++;
         }
 
-        var messageText = summaryMessage;
+        var messageText = summaryMessage?.Invoke(createdCount, reusedCount);
         if (string.IsNullOrWhiteSpace(messageText))
         {
             messageText = createdCount == 0 && reusedCount > 0

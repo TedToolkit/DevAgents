@@ -331,6 +331,15 @@ internal sealed partial class ChatService
                 return false;
             }
 
+            NativeMilestone? resolvedMilestone = null;
+            if (!string.IsNullOrWhiteSpace(proposal.IssueMilestone))
+            {
+                resolvedMilestone = ResolveAvailableMilestones(decision.Context.Project).FirstOrDefault(item =>
+                    string.Equals(item.Title.Trim(), proposal.IssueMilestone.Trim(), StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException(
+                        $"The approved milestone '{proposal.IssueMilestone}' is no longer open or available.");
+            }
+
             await UpdateAsync(claim, proposal, ChatDecisionState.Reconcile, "Publication intent recorded.", cancellation)
                 .ConfigureAwait(false);
             await store.RecordPublicationAsync(decision.Context.Project,
@@ -338,10 +347,6 @@ internal sealed partial class ChatService
                     decision.Context.WorkspaceId, project.Directory, proposal.PayloadDigest, proposal.ContextDigest, proposal.ApprovedAt),
                 cancellation)
                 .ConfigureAwait(false);
-            var resolvedMilestone = string.IsNullOrWhiteSpace(proposal.IssueMilestone)
-                ? null
-                : ResolveAvailableMilestones(decision.Context.Project).FirstOrDefault(item =>
-                    string.Equals(item.Title.Trim(), proposal.IssueMilestone.Trim(), StringComparison.OrdinalIgnoreCase));
             var published = await publisher.PublishAsync(
                     receipt, proposal.IssueTitle!, proposal.IssueBody!, token, cancellation, proposal.IssueLabels, resolvedMilestone)
                 .ConfigureAwait(false);

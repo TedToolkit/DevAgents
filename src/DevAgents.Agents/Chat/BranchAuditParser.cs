@@ -112,42 +112,6 @@ public static class BranchAuditParser
             clarifying.Count > 0 ? clarifying : null);
     }
 
-    public static IReadOnlyList<ParsedBranchAuditDraft> ParseDrafts(string rawResponse)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(rawResponse);
-        var candidateJson = UnwrapJsonFence(rawResponse.Trim());
-        var parsed = JsonSerializer.Deserialize(candidateJson, BranchAuditJsonContext.Default.BranchAuditDraftsResponse)
-            ?? throw new InvalidDataException("Issue batch drafting returned no payload.");
-
-        if (parsed.Drafts is not { Count: > 0, })
-        {
-            throw new InvalidDataException("Issue batch drafting returned zero drafts.");
-        }
-
-        var drafts = new List<ParsedBranchAuditDraft>(parsed.Drafts.Count);
-        foreach (var raw in parsed.Drafts)
-        {
-            if (raw is null || string.IsNullOrWhiteSpace(raw.Key)
-                || string.IsNullOrWhiteSpace(raw.Title) || string.IsNullOrWhiteSpace(raw.Body))
-            {
-                throw new InvalidDataException("An Issue draft returned an empty key, title, or body.");
-            }
-
-            if (ContainsReservedMarker(raw.Title) || ContainsReservedMarker(raw.Body))
-            {
-                throw new InvalidDataException("An Issue draft returned a reserved operation marker.");
-            }
-
-            drafts.Add(new(
-                raw.Key.Trim().ToUpperInvariant(),
-                raw.Title.Trim(),
-                raw.Body.Trim(),
-                raw.ExistingIssueNumber));
-        }
-
-        return drafts;
-    }
-
     public static string FormatPlanMarkdown(BranchAuditPlan plan, ResolvedOutputLanguage? outputLanguage = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -257,12 +221,6 @@ public static class BranchAuditParser
         }
 
         return result;
-    }
-
-    private static bool ContainsReservedMarker(string text)
-    {
-        return text.Contains("devagents:goal:", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("devagents:operation:", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string UnwrapJsonFence(string text)

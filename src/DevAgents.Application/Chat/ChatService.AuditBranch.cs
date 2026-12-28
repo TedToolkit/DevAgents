@@ -299,20 +299,7 @@ internal sealed partial class ChatService
                 return new IssueMaterializationItem(objective, draft, Prior: null, TargetBranch: branch);
             }).ToArray();
 
-            var goalMarkers = items.Select(item => IssuePublication.GoalMarker(item.Objective)).ToArray();
-            var reusedEstimate = items.Where((item, index) =>
-                    authorEvidence.Project.Issues.Any(issue => issue.Body?.Contains(goalMarkers[index], StringComparison.Ordinal) == true)
-                    || (item.Draft.ExistingIssueNumber is { } existingNum
-                        && authorEvidence.Project.Issues.Any(issue => issue.Number == existingNum)))
-                .Count();
-            var createdEstimate = items.Length - reusedEstimate;
-
             var isChinese = outputLanguage.CultureTag.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-            var summary = isChinese
-                ? string.Create(CultureInfo.InvariantCulture,
-                    $"已基于 `{branch}` 生成 **{createdEstimate}** 条待确认 Issue 提案（另有 {reusedEstimate} 条复用已有 Issue）。请逐条点击 **Approve** 确认发布，或单独 **Reject / Revise**。")
-                : string.Create(CultureInfo.InvariantCulture,
-                    $"Prepared **{createdEstimate}** pending Issue proposal(s) from `{branch}` ({reusedEstimate} reused existing Issue). Review and click **Approve** individually for each Issue you want to publish.");
 
             await MaterializeIssueProposalsAsync(
                     claim,
@@ -323,7 +310,11 @@ internal sealed partial class ChatService
                     items,
                     run,
                     ChatModeId.AuditBranch,
-                    summary,
+                    (createdCount, reusedCount) => isChinese
+                        ? string.Create(CultureInfo.InvariantCulture,
+                            $"已基于 `{branch}` 生成 **{createdCount}** 条待确认 Issue 提案（另有 {reusedCount} 条复用已有 Issue）。请逐条点击 **Approve** 确认发布，或单独 **Reject / Revise**。")
+                        : string.Create(CultureInfo.InvariantCulture,
+                            $"Prepared **{createdCount}** pending Issue proposal(s) from `{branch}` ({reusedCount} reused existing Issue). Review and click **Approve** individually for each Issue you want to publish."),
                     verifyStrictExistingIssue: false,
                     cancellationToken)
                 .ConfigureAwait(false);

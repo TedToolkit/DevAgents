@@ -96,9 +96,4 @@ public static class BranchAuditSchemas
         using var document = JsonDocument.Parse(schema);
         return document.RootElement.Clone();
     }
-
-    public static JsonElement CreateDraftsSchema()
-    {
-        return IssueAuthoringSchemas.CreateBatchDraftsSchema();
-    }
 }

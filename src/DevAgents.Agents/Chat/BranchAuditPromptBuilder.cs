@@ -82,24 +82,4 @@ public static class BranchAuditPromptBuilder
             {historyJson}
             """;
     }
-
-    public static string BuildIssueDraftsPrompt(
-        string destination,
-        string branch,
-        string shortSha,
-        string evidenceText,
-        string openIssuesText,
-        IReadOnlyList<BranchAuditCandidate> selectedCandidates,
-        string historyJson)
-    {
-        return IssueAuthoringPromptBuilder.BuildBatchDraftsPrompt(
-            RepositoryPlatform.GitHub,
-            destination,
-            branch,
-            shortSha,
-            evidenceText,
-            openIssuesText,
-            selectedCandidates,
-            historyJson);
-    }
 }
