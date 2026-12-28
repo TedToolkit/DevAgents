@@ -500,7 +500,8 @@ public sealed class VerifiedTaskAdmission
                 continue;
             }
 
-            if (prev.Number != curr.Number || prev.Actor != curr.Actor || prev.StartedAt != curr.StartedAt)
+            if (prev.Number != curr.Number || prev.Actor != curr.Actor || prev.StartedAt != curr.StartedAt
+                || prev.AttemptId != curr.AttemptId)
             {
                 return false;
             }
