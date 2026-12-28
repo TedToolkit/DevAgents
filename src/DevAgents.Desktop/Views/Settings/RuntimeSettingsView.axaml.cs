@@ -19,6 +19,8 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class RuntimeSettingsView : UserControl
 {
+    private readonly List<(Control Panel, Button Navigation)> _sections;
+
     private CustomThemeColorItem? _activeColorPickerItem;
 
     public event EventHandler? CloseRequested;
@@ -26,12 +28,25 @@ internal sealed partial class RuntimeSettingsView : UserControl
     public RuntimeSettingsView()
     {
         InitializeComponent();
+        _sections =
+        [
+            (GeneralPanel, GeneralNavButton),
+            (AppearancePanel, AppearanceNavButton),
+            (ShortcutsPanel, ShortcutsNavButton),
+            (AiPanel, AiNavButton),
+            (AgentsPanel, AgentsNavButton),
+            (ConnectionsPanel, ConnectionsNavButton),
+            (NotificationsPanel, NotificationsNavButton),
+        ];
+
         if (!OperatingSystem.IsWindows())
         {
             GeminiQuickInstallBlock.Label = "macOS / Linux";
             GeminiQuickInstallBlock.Command = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
         }
 
+        DetachedFromVisualTree += (_, _) => (DataContext as WorkspaceViewModel)?.CancelShortcutRecording();
+        SectionHost.Children.Clear();
         AddHandler(KeyDownEvent, OnSettingsKeyDown, RoutingStrategies.Tunnel);
         SelectGeneral();
     }
@@ -78,17 +93,17 @@ internal sealed partial class RuntimeSettingsView : UserControl
             viewModel.CancelShortcutRecording();
         }
 
-        var (panel, activeNav) = section switch
+        foreach (var (panel, navigation) in _sections)
         {
-            RuntimeSettingsSection.Appearance => ((Control)AppearancePanel, AppearanceNavButton),
-            RuntimeSettingsSection.Shortcuts => (ShortcutsPanel, ShortcutsNavButton),
-            RuntimeSettingsSection.Ai => (AiPanel, AiNavButton),
-            RuntimeSettingsSection.Agents => (AgentsPanel, AgentsNavButton),
-            RuntimeSettingsSection.Connections => (ConnectionsPanel, ConnectionsNavButton),
-            RuntimeSettingsSection.Notifications => (NotificationsPanel, NotificationsNavButton),
-            _ => (GeneralPanel, GeneralNavButton),
-        };
-        ShowSection(panel, activeNav);
+            var active = Equals(navigation.Tag, section);
+            if (active && panel.Parent is null)
+            {
+                SectionHost.Children.Add(panel);
+            }
+
+            panel.IsVisible = active;
+            navigation.Classes.Set("active", active);
+        }
     }
 
     internal static async Task HandleShortcutRecordingKeyDownAsync(KeyEventArgs args, WorkspaceViewModel viewModel)
@@ -133,58 +148,14 @@ internal sealed partial class RuntimeSettingsView : UserControl
         viewModel.CancelShortcutRecording();
     }
 
-    private void ShowSection(Control panel, Button activeNav)
+    private void SectionClicked(object? sender, RoutedEventArgs args)
     {
-        GeneralPanel.IsVisible = ReferenceEquals(panel, GeneralPanel);
-        AppearancePanel.IsVisible = ReferenceEquals(panel, AppearancePanel);
-        ShortcutsPanel.IsVisible = ReferenceEquals(panel, ShortcutsPanel);
-        AiPanel.IsVisible = ReferenceEquals(panel, AiPanel);
-        AgentsPanel.IsVisible = ReferenceEquals(panel, AgentsPanel);
-        ConnectionsPanel.IsVisible = ReferenceEquals(panel, ConnectionsPanel);
-        NotificationsPanel.IsVisible = ReferenceEquals(panel, NotificationsPanel);
+        if (sender is not Button { Tag: RuntimeSettingsSection section, })
+        {
+            return;
+        }
 
-        GeneralNavButton.Classes.Set("active", ReferenceEquals(activeNav, GeneralNavButton));
-        AppearanceNavButton.Classes.Set("active", ReferenceEquals(activeNav, AppearanceNavButton));
-        ShortcutsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ShortcutsNavButton));
-        AiNavButton.Classes.Set("active", ReferenceEquals(activeNav, AiNavButton));
-        AgentsNavButton.Classes.Set("active", ReferenceEquals(activeNav, AgentsNavButton));
-        ConnectionsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ConnectionsNavButton));
-        NotificationsNavButton.Classes.Set("active", ReferenceEquals(activeNav, NotificationsNavButton));
-    }
-
-    private void GeneralNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectGeneral();
-    }
-
-    private void AppearanceNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectAppearance();
-    }
-
-    private void ShortcutsNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectShortcuts();
-    }
-
-    private void AiNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectAi();
-    }
-
-    private void AgentsNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectAgents();
-    }
-
-    private void ConnectionsNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectConnections();
-    }
-
-    private void NotificationsNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectNotifications();
+        SelectSection(section);
     }
 
     private async void OpenUpdateReleasePageClicked(object? sender, RoutedEventArgs args)

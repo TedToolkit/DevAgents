@@ -16,9 +16,8 @@
                  BackgroundStyle="Flat" WindowStartupLocation="CenterScreen"
                  Width="1460" Height="880" MinWidth="1060" MinHeight="680">
     <suki:SukiWindow.Hosts>
-        <suki:SukiDialogHost x:Name="DialogHost" />
-        <Grid x:Name="ConfirmationOverlayHost" IsVisible="False" Background="#78000000"
-              PointerPressed="ConfirmationBackdropPressed" />
+        <controls:WorkspaceDialogHost x:Name="DialogHost" ContentInset="0,54,0,0" Background="#78000000" />
+        <controls:WorkspaceDialogHost x:Name="ConfirmationOverlayHost" Background="#78000000" />
     </suki:SukiWindow.Hosts>
     <suki:SukiWindow.LogoContent>
         <Panel>

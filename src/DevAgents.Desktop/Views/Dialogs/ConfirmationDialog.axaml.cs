@@ -7,11 +7,10 @@
 
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Media;
 
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 
 namespace DevAgents.Desktop.Views;
@@ -21,6 +20,7 @@ internal sealed partial class ConfirmationDialog : UserControl
     public ConfirmationDialog()
     {
         InitializeComponent();
+        Loaded += (_, _) => CancelConfirmationButton.Focus();
     }
 
     internal event EventHandler<bool>? Completed;
@@ -37,56 +37,64 @@ internal sealed partial class ConfirmationDialog : UserControl
         return ShowInFallbackHostAsync(owner, request);
     }
 
-    private static Task<bool> ShowInFallbackHostAsync(Window owner, ConfirmationRequest request)
+    internal static Task<bool> ShowAsync(WorkspaceDialogHost host, ConfirmationRequest request)
     {
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var dialog = new ConfirmationDialog()
+        host.Dismiss();
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialog = new ConfirmationDialog() { DataContext = request, };
+        var confirmed = false;
+        void Dismissed(object? sender, EventArgs args)
         {
-            DataContext = request,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Panel? host = OverlayLayer.GetOverlayLayer(owner);
-        var usesOverlay = host is not null;
-        host ??= owner.Content as Panel;
-        if (host is not null)
-        {
-            var backdrop = new Grid()
-            {
-                Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Children = { dialog, },
-            };
-            if (usesOverlay && owner.ClientSize.Width > 0 && owner.ClientSize.Height > 0)
-            {
-                backdrop.Width = owner.ClientSize.Width;
-                backdrop.Height = owner.ClientSize.Height;
-            }
-
-            void Finish(bool result)
-            {
-                host.Children.Remove(backdrop);
-                tcs.TrySetResult(result);
-            }
-
-            backdrop.PointerPressed += (_, args) =>
-            {
-                if (!ReferenceEquals(args.Source, backdrop))
-                {
-                    return;
-                }
-
-                Finish(false);
-                args.Handled = true;
-            };
-            dialog.Completed += (_, result) => Finish(result);
-            host.Children.Add(backdrop);
-            return tcs.Task;
+            host.Dismissed -= Dismissed;
+            completion.TrySetResult(confirmed);
         }
 
-        tcs.TrySetResult(false);
-        return tcs.Task;
+        dialog.Completed += (_, result) =>
+        {
+            if (!ReferenceEquals(host.Active, dialog))
+            {
+                return;
+            }
+
+            confirmed = result;
+            host.Dismiss();
+        };
+        host.Dismissed += Dismissed;
+        host.Show(dialog);
+        return completion.Task;
+    }
+
+    private static async Task<bool> ShowInFallbackHostAsync(Window owner, ConfirmationRequest request)
+    {
+        var overlay = OverlayLayer.GetOverlayLayer(owner);
+        if ((overlay ?? owner.Content as Panel) is not { } parent)
+        {
+            return false;
+        }
+
+        var host = new WorkspaceDialogHost() { Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), };
+        if (overlay is not null && owner.ClientSize.Width > 0 && owner.ClientSize.Height > 0)
+        {
+            host.Width = owner.ClientSize.Width;
+            host.Height = owner.ClientSize.Height;
+        }
+
+        void OnClosed(object? sender, EventArgs args)
+        {
+            host.Dismiss();
+        }
+
+        parent.Children.Add(host);
+        owner.Closed += OnClosed;
+        try
+        {
+            return await ShowAsync(host, request).ConfigureAwait(true);
+        }
+        finally
+        {
+            owner.Closed -= OnClosed;
+            parent.Children.Remove(host);
+        }
     }
 
     private void CancelClicked(object? sender, RoutedEventArgs args)

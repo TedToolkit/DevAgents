@@ -22,15 +22,12 @@ using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 using SukiUI.Controls;
-using SukiUI.Dialogs;
 
 namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow : SukiWindow
 {
     private readonly CancellationTokenSource _monitorCancellation = new();
-
-    private readonly SukiDialogManager _dialogs = new();
 
     private readonly NavigationStickyHeaders _stickyHeaders;
 
@@ -43,12 +40,6 @@ internal sealed partial class MainWindow : SukiWindow
     private bool _closing;
 
     private bool _readyToClose;
-
-    private Control? _activeOverlay;
-
-    private ConfirmationDialog? _activeConfirmation;
-
-    private TaskCompletionSource<bool>? _activeConfirmationTcs;
 
     private (Guid Id, int Revision)? _lastPendingDecision;
 
@@ -75,8 +66,6 @@ internal sealed partial class MainWindow : SukiWindow
         StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
         NavigationTreeInput.Attach(NavigationTree, ShowNavigationActions);
-        DialogHost.Manager = _dialogs;
-        _dialogs.OnDialogDismissed += OnDialogDismissed;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) => AttachDeferredSurfaceHooks();
@@ -308,6 +297,8 @@ internal sealed partial class MainWindow : SukiWindow
         _closing = true;
         try
         {
+            ConfirmationOverlayHost.Dismiss();
+            DialogHost.Dismiss();
             CloseChatImage();
             Hide();
             await _monitorCancellation.CancelAsync().ConfigureAwait(true);

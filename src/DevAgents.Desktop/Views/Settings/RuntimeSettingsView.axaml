@@ -119,7 +119,7 @@
                         BorderThickness="0,0,1,0"
                         Padding="10,12">
                     <StackPanel Spacing="4">
-                        <Button x:Name="GeneralNavButton" Classes="settingsNav active" Click="GeneralNavClicked">
+                        <Button x:Name="GeneralNavButton" Classes="settingsNav active" Tag="{x:Static models:RuntimeSettingsSection.General}" Click="SectionClicked">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="TuneVariant" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryCodeBrush}" />
@@ -127,7 +127,7 @@
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button x:Name="AppearanceNavButton" Classes="settingsNav" Click="AppearanceNavClicked">
+                        <Button x:Name="AppearanceNavButton" Classes="settingsNav" Tag="{x:Static models:RuntimeSettingsSection.Appearance}" Click="SectionClicked">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="PaletteOutline" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
@@ -135,7 +135,7 @@
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button x:Name="ShortcutsNavButton" Classes="settingsNav" Click="ShortcutsNavClicked">
+                        <Button x:Name="ShortcutsNavButton" Classes="settingsNav" Tag="{x:Static models:RuntimeSettingsSection.Shortcuts}" Click="SectionClicked">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="KeyboardOutline" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryExecutionBrush}" />
@@ -143,7 +143,7 @@
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button x:Name="AiNavButton" Classes="settingsNav" Click="AiNavClicked">
+                        <Button x:Name="AiNavButton" Classes="settingsNav" Tag="{x:Static models:RuntimeSettingsSection.Ai}" Click="SectionClicked">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="Creation" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryAiBrush}" />
@@ -151,7 +151,7 @@
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button x:Name="AgentsNavButton" Classes="settingsNav" Click="AgentsNavClicked">
+                        <Button x:Name="AgentsNavButton" Classes="settingsNav" Tag="{x:Static models:RuntimeSettingsSection.Agents}" Click="SectionClicked">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="RobotOutline" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryAiBrush}" />
@@ -159,7 +159,7 @@
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button x:Name="ConnectionsNavButton" Classes="settingsNav" Click="ConnectionsNavClicked">
+                        <Button x:Name="ConnectionsNavButton" Classes="settingsNav" Tag="{x:Static models:RuntimeSettingsSection.Connections}" Click="SectionClicked">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="LinkVariant" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryGitBrush}" />
@@ -167,7 +167,7 @@
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button x:Name="NotificationsNavButton" Classes="settingsNav" Click="NotificationsNavClicked">
+                        <Button x:Name="NotificationsNavButton" Classes="settingsNav" Tag="{x:Static models:RuntimeSettingsSection.Notifications}" Click="SectionClicked">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
                                 <icons:MaterialIcon Kind="BellOutline" Width="17" Height="17" VerticalAlignment="Center"
                                                     Foreground="{DynamicResource IconCategoryExecutionBrush}" />
@@ -178,7 +178,7 @@
                     </StackPanel>
                 </Border>
                 <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
-                    <Grid Margin="20,16,20,22">
+                    <Grid x:Name="SectionHost" Margin="20,16,20,22">
                         <!-- General -->
                         <StackPanel x:Name="GeneralPanel" Spacing="18">
                             <StackPanel x:Name="SystemTraySection" Spacing="8">

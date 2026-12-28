@@ -22,7 +22,6 @@ using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 using SukiUI.Controls;
-using SukiUI.Dialogs;
 
 namespace DevAgents.Desktop.Views;
 
@@ -35,10 +34,10 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (_activeOverlay is RuntimeSettingsView)
+        if (ActiveOverlay is RuntimeSettingsView)
         {
             viewModel.CancelShortcutRecording();
-            _dialogs.DismissDialog();
+            DialogHost.Dismiss();
             return;
         }
 
@@ -141,7 +140,7 @@ internal sealed partial class MainWindow
         }
 
         if (ChatImageViewer.IsVisible && !DesktopShortcuts.IsTextInput(args.Source)
-            && _activeConfirmation is null && PopupCoordinator.Active is null
+            && ConfirmationOverlayHost.Active is null && PopupCoordinator.Active is null
             && args.KeyModifiers == KeyModifiers.None && args.Key is Key.Left or Key.Right)
         {
             MoveChatImage(args.Key == Key.Left ? -1 : 1);
@@ -149,7 +148,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (IsChatFocused && _activeConfirmation is null && args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+        if (IsChatFocused && ConfirmationOverlayHost.Active is null && args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
         {
             if (PopupCoordinator.Active is not null)
             {
@@ -235,15 +234,15 @@ internal sealed partial class MainWindow
             ExitApplication: RequestExplicitExit,
             DismissOverlayOrDetail: () =>
             {
-                if (_activeConfirmation is not null)
+                if (ConfirmationOverlayHost.Active is not null)
                 {
-                    DismissConfirmation(false);
+                    ConfirmationOverlayHost.Dismiss();
                     return true;
                 }
 
-                if (_activeOverlay is not null)
+                if (ActiveOverlay is not null)
                 {
-                    _dialogs.DismissDialog();
+                    DialogHost.Dismiss();
                     return true;
                 }
 
@@ -259,7 +258,7 @@ internal sealed partial class MainWindow
             CaptureDiagnosticSnapshot: OpenDiagnosticsFlyout);
 
         if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None
-            && _activeConfirmation is null && isTextInput)
+            && ConfirmationOverlayHost.Active is null && isTextInput)
         {
             if (args.Source is Control textSource
                 && textSource.FindAncestorOfType<MarkdownEditableField>() is { } markdownField)

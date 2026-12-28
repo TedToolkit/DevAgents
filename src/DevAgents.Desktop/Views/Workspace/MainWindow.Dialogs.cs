@@ -22,7 +22,6 @@ using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 using SukiUI.Controls;
-using SukiUI.Dialogs;
 
 namespace DevAgents.Desktop.Views;
 
@@ -32,7 +31,7 @@ internal sealed partial class MainWindow
     {
         get
         {
-            return _activeOverlay;
+            return DialogHost.Active ?? ChatReaderHost.Child;
         }
     }
 
@@ -95,7 +94,7 @@ internal sealed partial class MainWindow
 
     internal void ShowChatReader(ChatMessageReaderDialog dialog, Button? trigger = null)
     {
-        if (IsChatFocused || _activeOverlay is not null)
+        if (IsChatFocused || ActiveOverlay is not null)
         {
             return;
         }
@@ -109,7 +108,6 @@ internal sealed partial class MainWindow
         _readerOrigin = () => FindReaderCard(source);
         ChangeChatView(ChatReaderHost, _readerOrigin, true, () =>
         {
-            _activeOverlay = dialog;
             ChatReaderTitleHost.Child = dialog.TitleBar;
             dialog.CloseRequested += CloseChatReader;
             ChatReaderHost.Child = dialog;
@@ -131,7 +129,6 @@ internal sealed partial class MainWindow
             ChatReaderTitleHost.Child = null;
             ChatReaderHost.Child = null;
             ChatReaderHost.IsVisible = false;
-            _activeOverlay = null;
             _readerOrigin = null;
         });
         ChatPromptBox.Focus();
@@ -175,116 +172,42 @@ internal sealed partial class MainWindow
 
     private void ShowSettings(WorkspaceViewModel viewModel, RuntimeSettingsSection section)
     {
-        if (_activeOverlay is RuntimeSettingsView existingSettings)
+        if (ActiveOverlay is RuntimeSettingsView existingSettings)
         {
             existingSettings.SelectSection(section);
             return;
         }
 
+        if (IsChatFocused || ActiveOverlay is not null)
+        {
+            return;
+        }
+
         var settings = new RuntimeSettingsView() { DataContext = viewModel, };
         settings.SelectSection(section);
-        settings.CloseRequested += (_, _) => _dialogs.DismissDialog();
-        ShowOverlay(settings);
+        settings.CloseRequested += (_, _) => DialogHost.Dismiss();
+        DialogHost.Show(settings);
     }
 
     internal void ShowWorkspaceRename(WorkspaceBrowserViewModel model, RecentWorkspace workspace)
     {
         var rename = new WorkspaceRenameDialog(workspace.Name);
-        rename.CloseRequested += (_, _) => _dialogs.DismissDialog();
+        rename.CloseRequested += (_, _) => DialogHost.Dismiss();
         rename.RenameRequested += async (_, name) =>
         {
-            _dialogs.DismissDialog();
+            DialogHost.Dismiss();
             await model.RenameWorkspaceAsync(workspace, name).ConfigureAwait(true);
         };
-        ShowOverlay(rename);
+        if (IsChatFocused || ActiveOverlay is not null)
+        {
+            return;
+        }
+
+        DialogHost.Show(rename);
     }
 
     internal Task<bool> ShowConfirmationAsync(ConfirmationRequest request)
     {
-        if (_activeConfirmationTcs is not null)
-        {
-            DismissConfirmation(false);
-        }
-
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var dialog = new ConfirmationDialog()
-        {
-            DataContext = request,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        _activeConfirmation = dialog;
-        _activeConfirmationTcs = tcs;
-        dialog.Completed += (_, result) => DismissConfirmation(result);
-
-        ConfirmationOverlayHost.Children.Clear();
-        ConfirmationOverlayHost.Children.Add(dialog);
-        ConfirmationOverlayHost.IsVisible = true;
-        return tcs.Task;
-    }
-
-    private void DismissConfirmation(bool result)
-    {
-        ConfirmationOverlayHost.Children.Clear();
-        ConfirmationOverlayHost.IsVisible = false;
-        _activeConfirmation = null;
-        var tcs = _activeConfirmationTcs;
-        _activeConfirmationTcs = null;
-        tcs?.TrySetResult(result);
-    }
-
-    private void ConfirmationBackdropPressed(object? sender, PointerPressedEventArgs args)
-    {
-        if (!ReferenceEquals(args.Source, ConfirmationOverlayHost))
-        {
-            return;
-        }
-
-        DismissConfirmation(false);
-        args.Handled = true;
-    }
-
-    private bool ShowOverlay(Control content)
-    {
-        if (IsChatFocused
-            || !_dialogs.CreateDialog().WithContent(content).ShowCardBackground(false).Dismiss().ByClickingBackground().TryShow())
-        {
-            return false;
-        }
-
-        _activeOverlay = content;
-        content.DetachedFromVisualTree += OnOverlayDetached;
-        return true;
-    }
-
-    private void OnDialogDismissed(object? sender, SukiDialogManagerEventArgs args)
-    {
-        ClearActiveOverlay(args.Dialog.Content as Control ?? _activeOverlay);
-    }
-
-    private void OnOverlayDetached(object? sender, VisualTreeAttachmentEventArgs args)
-    {
-        ClearActiveOverlay(sender as Control);
-    }
-
-    private void ClearActiveOverlay(Control? control)
-    {
-        if (control is null)
-        {
-            return;
-        }
-
-        control.DetachedFromVisualTree -= OnOverlayDetached;
-        if (control is RuntimeSettingsView && DataContext is WorkspaceViewModel viewModel)
-        {
-            viewModel.CancelShortcutRecording();
-        }
-
-        if (!ReferenceEquals(_activeOverlay, control))
-        {
-            return;
-        }
-
-        _activeOverlay = null;
+        return ConfirmationDialog.ShowAsync(ConfirmationOverlayHost, request);
     }
 }
