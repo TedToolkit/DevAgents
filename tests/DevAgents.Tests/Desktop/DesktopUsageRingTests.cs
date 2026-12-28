@@ -100,7 +100,7 @@ internal sealed class DesktopUsageRingTests
                 await Assert.That(model.RuntimeUsageIndicators.Count).IsEqualTo(1);
                 await Assert.That(model.RuntimeUsageIndicators[0].Runtime).IsEqualTo(RuntimeKind.Codex);
                 await Assert.That(model.RuntimeUsageIndicatorGroups.Count).IsEqualTo(1);
-                await Assert.That(model.RuntimeUsageIndicatorGroups[0].IsSingleRing).IsTrue();
+                await Assert.That(model.RuntimeUsageIndicatorGroups[0].Rings.Count).IsEqualTo(1);
 
                 var logos = usageBar.GetVisualDescendants().OfType<RuntimeBrandLogo>().ToArray();
                 var rings = usageBar.GetVisualDescendants().OfType<UsageRing>().ToArray();
@@ -443,8 +443,8 @@ internal sealed class DesktopUsageRingTests
         await Assert.That(geminiCreditsPopup[0].Groups[0].BrandRuntime).IsEqualTo(RuntimeKind.Gemini);
         await Assert.That(geminiCreditsPopup[0].Groups[0].State).IsEqualTo(UsageIndicatorState.UsingCredits);
         await Assert.That(geminiCreditsPopup[0].Groups[0].HasStatusBadge).IsTrue();
-        await Assert.That(geminiCreditsPopup[0].Groups[1].BrandRuntime).IsEqualTo(RuntimeKind.Gemini);
-        await Assert.That(geminiCreditsPopup[0].Groups[1].Pool).IsEqualTo(RuntimeQuotaPool.ClaudeAndGpt);
+        await Assert.That(geminiCreditsPopup[0].Runtime).IsEqualTo(RuntimeKind.Gemini);
+        await Assert.That(geminiCreditsPopup[0].Groups[1].BrandRuntime).IsEqualTo(RuntimeKind.ClaudeCode);
         await Assert.That(geminiCreditsPopup[0].Groups[1].State).IsEqualTo(UsageIndicatorState.Normal);
         await Assert.That(geminiCreditsPopup[0].Groups[1].HasStatusBadge).IsTrue();
         await Assert.That(geminiCreditsPopup[0].Credits).IsNotNull();

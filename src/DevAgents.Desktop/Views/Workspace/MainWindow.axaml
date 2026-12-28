@@ -1573,8 +1573,7 @@
                                                             <suki:CircleProgressBar StrokeWidth="1.9"
                                                                                     IsIndeterminate="True"
                                                                                     IsVisible="{Binding IsLoading}" />
-                                                            <controls:RuntimeBrandLogo Runtime="{Binding Runtime}"
-                                                                                       Pool="{Binding Pool}"
+                                                            <controls:RuntimeBrandLogo Runtime="{Binding IconRuntime}"
                                                                                        Opacity="{Binding LogoOpacity}"
                                                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                         </Grid>
@@ -1677,7 +1676,6 @@
                                                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,2,0,2"
                                                                           IsVisible="{Binding HasHeader}">
                                                                         <controls:RuntimeBrandLogo Runtime="{Binding DisplayBrandRuntime}"
-                                                                                                   Pool="{Binding Pool}"
                                                                                                    IsVisible="{Binding HasBrandRuntime}"
                                                                                                    Width="15" Height="15"
                                                                                                    VerticalAlignment="Center" />

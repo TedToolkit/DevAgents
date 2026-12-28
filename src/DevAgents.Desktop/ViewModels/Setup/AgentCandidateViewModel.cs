@@ -34,6 +34,7 @@ internal sealed partial class AgentCandidateViewModel : ObservableObject
     {
         Runtime = runtime;
         Pool = pool;
+        IconRuntime = RuntimeUsagePresenter.PoolIcon(runtime, pool);
         _onChanged = onChanged;
         ProviderName = RuntimeUsagePresenter.FormatPoolName(runtime, pool);
 
@@ -87,11 +88,13 @@ internal sealed partial class AgentCandidateViewModel : ObservableObject
 
     public RuntimeQuotaPool Pool { get; }
 
+    public RuntimeKind IconRuntime { get; }
+
     public bool ShowProviderBadge
     {
         get
         {
-            return Pool == RuntimeQuotaPool.ClaudeAndGpt;
+            return IconRuntime != Runtime;
         }
     }
 

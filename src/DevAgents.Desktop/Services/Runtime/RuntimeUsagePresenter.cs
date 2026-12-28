@@ -27,6 +27,11 @@ internal static class RuntimeUsagePresenter
         };
     }
 
+    public static RuntimeKind PoolIcon(RuntimeKind runtime, RuntimeQuotaPool pool)
+    {
+        return pool == RuntimeQuotaPool.ClaudeAndGpt ? RuntimeKind.ClaudeCode : runtime;
+    }
+
     public static string FormatPoolName(RuntimeKind runtime, RuntimeQuotaPool pool)
     {
         var name = FormatRuntimeName(runtime);
@@ -118,31 +123,22 @@ internal static class RuntimeUsagePresenter
         {
             var effectiveOverage = ResolveAllowCreditsOverage(snapshot, preference, allowCreditsOverage);
             var preferred = IsPriorityTarget(snapshot, preference);
-            if (snapshot.Connection == RuntimeConnection.Unknown)
-            {
-                items.Add(CreateInactiveStatusItem(snapshot, isLoading: true) with { IsPreferred = preferred, });
-                continue;
-            }
-
             if (snapshot.Connection != RuntimeConnection.Connected)
             {
-                items.Add(CreateInactiveStatusItem(snapshot, isLoading: false) with { IsPreferred = preferred, });
+                items.Add(CreateInactiveStatusItem(snapshot, preferred));
                 continue;
             }
 
             var buckets = OrderBuckets(snapshot.Usage.Windows);
             if (buckets.Length <= 1)
             {
-                items.Add(CreateStatusItem(snapshot, snapshot.Usage.Windows, isMultiBucket: false, effectiveOverage)
-                    with { IsPreferred = preferred, });
+                items.Add(CreateStatusItem(snapshot, snapshot.Usage.Windows, isMultiBucket: false, effectiveOverage, preferred));
                 continue;
             }
 
             foreach (var bucket in buckets)
             {
-                var bucketWindows = bucket.ToArray();
-                items.Add(CreateStatusItem(snapshot, bucketWindows, isMultiBucket: true, effectiveOverage)
-                    with { IsPreferred = preferred, });
+                items.Add(CreateStatusItem(snapshot, bucket.ToArray(), isMultiBucket: true, effectiveOverage, preferred));
             }
         }
 
@@ -286,8 +282,9 @@ internal static class RuntimeUsagePresenter
         return profile?.AllowCreditsOverage ?? preference.AllowCreditsOverage;
     }
 
-    private static RuntimeStatusItem CreateInactiveStatusItem(RuntimeSnapshot snapshot, bool isLoading)
+    private static RuntimeStatusItem CreateInactiveStatusItem(RuntimeSnapshot snapshot, bool preferred)
     {
+        var isLoading = snapshot.Connection == RuntimeConnection.Unknown;
         var state = isLoading ? UsageIndicatorState.Normal : UsageIndicatorState.Unavailable;
         var tooltip = isLoading
             ? null
@@ -302,7 +299,8 @@ internal static class RuntimeUsagePresenter
             ProfileId: snapshot.ProfileId,
             IsLoading: isLoading,
             State: state,
-            Tooltip: tooltip);
+            Tooltip: tooltip,
+            IsPreferred: preferred);
     }
 
     private static string? BuildAccountSubtitle(RuntimeSnapshot snapshot, string title)
@@ -347,7 +345,7 @@ internal static class RuntimeUsagePresenter
             var bucketState = bucketStates[i];
             var pool = ResolvePool(snapshot.Runtime, firstWindow);
             var groupBadge = showGroupBadges ? FormatStatusBadge(bucketState, includeNormal: true) : null;
-            groups.Add(new(groupTitle, rows, isMultiBucket ? snapshot.Runtime : null, bucketState, groupBadge, pool));
+            groups.Add(new(groupTitle, rows, isMultiBucket ? PoolIcon(snapshot.Runtime, pool) : null, bucketState, groupBadge));
         }
 
         return groups;
@@ -366,7 +364,8 @@ internal static class RuntimeUsagePresenter
         RuntimeSnapshot snapshot,
         IReadOnlyList<UsageWindow> windows,
         bool isMultiBucket,
-        bool allowCreditsOverage)
+        bool allowCreditsOverage,
+        bool preferred)
     {
         if (!snapshot.EffectiveCapabilities.SupportsQuotaTelemetry)
         {
@@ -383,7 +382,8 @@ internal static class RuntimeUsagePresenter
                 ProfileId: snapshot.ProfileId,
                 IsLoading: false,
                 State: UsageIndicatorState.Normal,
-                Tooltip: $"{name} · {Localization.Agents.UserManagedBadge}");
+                Tooltip: $"{name} · {Localization.Agents.UserManagedBadge}",
+                IsPreferred: preferred);
         }
 
         var layout = UsageRingLayout.FromBucketWindows(windows);
@@ -401,6 +401,7 @@ internal static class RuntimeUsagePresenter
             IsLoading: false,
             State: state,
             Tooltip: FormatStatusTooltip(FormatPoolName(snapshot.Runtime, pool), state, layout, snapshot.Usage.Credits),
+            IsPreferred: preferred,
             Pool: pool);
     }
 

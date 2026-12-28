@@ -453,8 +453,8 @@ internal sealed class DesktopRuntimeSettingsTests
                 var logos = buttons[2].GetVisualDescendants().OfType<DevAgents.Desktop.Controls.RuntimeBrandLogo>()
                     .Where(item => item.IsEffectivelyVisible).ToArray();
                 await Assert.That(logos.Length).IsEqualTo(2);
-                var hosted = logos.Single(item => item.Pool == RuntimeQuotaPool.ClaudeAndGpt);
-                var badge = logos.Single(item => item.Pool == RuntimeQuotaPool.Default);
+                var hosted = logos.Single(item => item.Runtime == RuntimeKind.ClaudeCode);
+                var badge = logos.Single(item => item.Runtime == RuntimeKind.Gemini);
                 await Assert.That(hosted.FindControl<Control>("ClaudeMark")!.IsEffectivelyVisible).IsTrue();
                 await Assert.That(badge.FindControl<Control>("GeminiMark")!.IsEffectivelyVisible).IsTrue();
                 await Assert.That(badge.Bounds.Width).IsLessThan(hosted.Bounds.Width);

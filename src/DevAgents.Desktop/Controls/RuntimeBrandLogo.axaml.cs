@@ -19,16 +19,12 @@ internal sealed partial class RuntimeBrandLogo : UserControl
     public static readonly StyledProperty<RuntimeKind> RuntimeProperty =
         AvaloniaProperty.Register<RuntimeBrandLogo, RuntimeKind>(nameof(Runtime), RuntimeKind.Codex);
 
-    public static readonly StyledProperty<RuntimeQuotaPool> PoolProperty =
-        AvaloniaProperty.Register<RuntimeBrandLogo, RuntimeQuotaPool>(nameof(Pool));
-
     public static readonly StyledProperty<IBrush?> IconBrushProperty =
         AvaloniaProperty.Register<RuntimeBrandLogo, IBrush?>(nameof(IconBrush));
 
     static RuntimeBrandLogo()
     {
         RuntimeProperty.Changed.AddClassHandler<RuntimeBrandLogo>((control, _) => control.UpdateMark());
-        PoolProperty.Changed.AddClassHandler<RuntimeBrandLogo>((control, _) => control.UpdateMark());
         IconBrushProperty.Changed.AddClassHandler<RuntimeBrandLogo>((control, _) => control.UpdateMark());
     }
 
@@ -51,19 +47,6 @@ internal sealed partial class RuntimeBrandLogo : UserControl
         }
     }
 
-    public RuntimeQuotaPool Pool
-    {
-        get
-        {
-            return GetValue(PoolProperty);
-        }
-
-        set
-        {
-            SetValue(PoolProperty, value);
-        }
-    }
-
     public IBrush? IconBrush
     {
         get
@@ -81,17 +64,7 @@ internal sealed partial class RuntimeBrandLogo : UserControl
     {
         get
         {
-            return IconBrush ?? BrandBrushFor(DisplayRuntime);
-        }
-    }
-
-    private RuntimeKind DisplayRuntime
-    {
-        get
-        {
-            return Runtime is RuntimeKind.Gemini or RuntimeKind.Antigravity && Pool == RuntimeQuotaPool.ClaudeAndGpt
-                ? RuntimeKind.ClaudeCode
-                : Runtime;
+            return IconBrush ?? BrandBrushFor(Runtime);
         }
     }
 
@@ -114,10 +87,9 @@ internal sealed partial class RuntimeBrandLogo : UserControl
         ClaudeMark.Fill = brush;
         GeminiMark.Fill = brush;
         AcpMark.Fill = brush;
-        var runtime = DisplayRuntime;
-        CodexMark.IsVisible = runtime == RuntimeKind.Codex;
-        ClaudeMark.IsVisible = runtime == RuntimeKind.ClaudeCode;
-        GeminiMark.IsVisible = runtime is RuntimeKind.Gemini or RuntimeKind.Antigravity;
-        AcpMark.IsVisible = runtime == RuntimeKind.Acp;
+        CodexMark.IsVisible = Runtime == RuntimeKind.Codex;
+        ClaudeMark.IsVisible = Runtime == RuntimeKind.ClaudeCode;
+        GeminiMark.IsVisible = Runtime is RuntimeKind.Gemini or RuntimeKind.Antigravity;
+        AcpMark.IsVisible = Runtime == RuntimeKind.Acp;
     }
 }
