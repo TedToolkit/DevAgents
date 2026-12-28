@@ -11,6 +11,14 @@ namespace DevAgents.Application.Projects;
 
 public interface IGitCheckoutInspector
 {
+#pragma warning disable RCS1231 // Asynchronous implementations cannot use in parameters.
+    Task InitializeProjectAsync(ProjectLaunchPlan plan, Uri remote, string token, Func<string, Task> saveRevision,
+        CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Git initialization is unavailable.");
+    }
+#pragma warning restore RCS1231
+
     Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<GitCheckout>> DiscoverAsync(string root, CancellationToken cancellationToken);

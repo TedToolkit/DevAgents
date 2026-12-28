@@ -37,6 +37,21 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         }
     }
 
+    public Task<IReadOnlyList<string>> ListProjectGroupsAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync<IReadOnlyList<string>>(apiBaseUri, token, "list groups", async client =>
+        {
+            var query = new GroupQuery() { MinAccessLevel = AccessLevel.Developer, };
+            var paths = new List<string>();
+            await foreach (var group in client.Groups.GetAsync(query).WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                paths.Add(group.FullPath);
+            }
+
+            return paths;
+        }, cancellationToken);
+    }
+
     public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
     {
         return ReadAsync(apiBaseUri, token, "read the signed-in account", async client =>
@@ -55,6 +70,50 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         ArgumentNullException.ThrowIfNull(apiBaseUri);
         ArgumentNullException.ThrowIfNull(account);
         return ProjectAvatarReader.ReadGitLabAccountAsync(apiBaseUri, account.AvatarUrl, token, cancellationToken);
+    }
+
+    public Task EnsureDefaultBranchAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
+    {
+        return ReadAsync(apiBaseUri, token, "set the default branch", async client =>
+        {
+            var current = await client.Projects.GetByIdAsync(id, new SingleProjectQuery(), cancellationToken).ConfigureAwait(false);
+            if (current.DefaultBranch == branch)
+            {
+                return current.Id;
+            }
+
+            var update = new ProjectUpdate() { DefaultBranch = branch, };
+            var updated = await client.Projects.UpdateAsync(id, update, cancellationToken).ConfigureAwait(false);
+            return updated.DefaultBranch == branch ? updated.Id : throw new InvalidOperationException("Check the GitLab default branch.");
+        }, cancellationToken);
+    }
+
+    public Task<NativeRepository> CreateRepositoryAsync(Uri apiBaseUri, ProjectLaunchPlan plan, string token,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return ReadAsync(apiBaseUri, token, "create a project", async client =>
+        {
+            var request = new ProjectCreate()
+            {
+                Name = plan.Name,
+                Description = plan.CreationMarker,
+                Path = plan.Name,
+                VisibilityLevel = plan.IsPrivate ? VisibilityLevel.Private : VisibilityLevel.Public,
+            };
+            if (!string.Equals(plan.NamespacePath, plan.Account.LastKnownLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                var group = await client.Groups.GetGroupAsync(plan.NamespacePath, cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(group.FullPath, plan.NamespacePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException("The GitLab namespace changed.");
+                }
+
+                request.NamespaceId = group.Id;
+            }
+
+            return Map(await client.Projects.CreateAsync(request, cancellationToken).ConfigureAwait(false));
+        }, cancellationToken, plan.FullName);
     }
 
     public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
@@ -460,7 +519,8 @@ public sealed class GitLabProjectProvider(IOptions<ProviderClientOptions>? provi
         var ownerId = project.Owner?.Id ?? project.Namespace?.Id ?? 0;
         var hasIssues = !string.Equals(project.IssuesAccessLevel, "disabled", StringComparison.OrdinalIgnoreCase);
         return new(project.Id, ownerId, project.PathWithNamespace, project.DefaultBranch ?? "", hasIssues,
-            project.Description, Uri.TryCreate(project.AvatarUrl, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null);
+            project.Description, Uri.TryCreate(project.AvatarUrl, UriKind.RelativeOrAbsolute, out var avatar) ? avatar : null)
+        { IsPrivate = project.VisibilityLevel == VisibilityLevel.Private, };
     }
 
     private static NativeLabel Map(Label label)

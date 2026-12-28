@@ -11,6 +11,35 @@ namespace DevAgents.Application.Contracts.Services;
 
 public interface IChatService
 {
+#pragma warning disable RCS1231 // Asynchronous implementations cannot use in parameters.
+    Task<IReadOnlyList<string>> ListProjectGroupsAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<string>>([]);
+    }
+
+    Task<ProjectLocations> GetProjectLocationsAsync(AggregateChatScope scope, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new ProjectLocations([], []));
+    }
+
+    Task<AggregateChatSnapshot> ReviewProjectDestinationAsync(AggregateChatScope scope, Guid messageId,
+        ProjectDestination destination, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Project review is unavailable.");
+    }
+
+    Task<AggregateChatSnapshot> PlanProjectAsync(AggregateChatScope scope, ProjectDestination destination, string text,
+        CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Project planning is unavailable.");
+    }
+
+    Task<ProjectLaunchResult> ConfirmProjectAsync(AggregateChatScope scope, Guid messageId, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException("Project creation is unavailable.");
+    }
+#pragma warning restore RCS1231
+
     Task<AggregateChatSnapshot> ReadAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken);
 
     Task<AggregateChatSnapshot> SendAggregateAsync(AggregateChatScope scope, string text, CancellationToken cancellationToken);
