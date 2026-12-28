@@ -1,0 +1,300 @@
+name: Release from Milestone
+
+on:
+  workflow_dispatch:
+    inputs:
+      milestone:
+        description: 'GitHub Milestone title in SemVer format (e.g. v0.1.0)'
+        required: true
+        type: string
+      source_ref:
+        description: 'Source branch to promote into main (normally development or hotfix/vX.Y.Z)'
+        required: false
+        default: 'development'
+        type: string
+      allow_open_issues:
+        description: 'Allow releasing even if the Milestone still has open issues'
+        required: false
+        default: false
+        type: boolean
+      close_milestone:
+        description: 'Close the Milestone after publishing the GitHub Release'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devagents-milestone-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      milestone_number: ${{ steps.resolve.outputs.milestone_number }}
+      milestone_title: ${{ steps.resolve.outputs.milestone_title }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      source_sha: ${{ steps.resolve.outputs.source_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve Milestone and SemVer release version
+        id: resolve
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_MILESTONE: ${{ inputs.milestone }}
+          ALLOW_OPEN: ${{ inputs.allow_open_issues }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $sourceSha = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($sourceSha)) {
+            throw 'Could not resolve source revision.'
+          }
+
+          $argsList = @(
+            '-Repository', $env:GITHUB_REPOSITORY,
+            '-Milestone', $env:INPUT_MILESTONE,
+            '-Revision', $sourceSha,
+            '-AsJson'
+          )
+          if ($env:ALLOW_OPEN -eq 'true') {
+            $argsList += '-AllowOpenIssues'
+          }
+
+          $resolved = & ./build/resolve-release-version.ps1 @argsList | ConvertFrom-Json
+          "version=$($resolved.version)" >> $env:GITHUB_OUTPUT
+          "tag=$($resolved.tag)" >> $env:GITHUB_OUTPUT
+          "milestone_number=$($resolved.milestoneNumber)" >> $env:GITHUB_OUTPUT
+          "milestone_title=$($resolved.milestoneTitle)" >> $env:GITHUB_OUTPUT
+          "prerelease=$($resolved.prerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "source_sha=$sourceSha" >> $env:GITHUB_OUTPUT
+
+  format:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+          persist-credentials: false
+      - name: Test release version resolution
+        shell: pwsh
+        run: ./build/test-release-version.ps1
+      - name: Test macOS hdiutil retry helper
+        shell: pwsh
+        run: ./build/test-hdiutil-retry.ps1
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/global.json', '**/NuGet.Config', '**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+      - name: Restore solution
+        run: dotnet restore DevAgents.slnx -m:1
+      - name: Verify whitespace formatting
+        run: dotnet format whitespace DevAgents.slnx --verify-no-changes --no-restore
+      - name: Verify code style formatting
+        run: dotnet format style DevAgents.slnx --verify-no-changes --no-restore
+
+  verify:
+    name: verify (${{ matrix.os }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS verification and release packaging are paused while runner capacity is limited (#154).
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        if: runner.os == 'Windows'
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/global.json', '**/NuGet.Config', '**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+      - name: Full verification
+        shell: pwsh
+        run: pwsh -NoProfile -NonInteractive -File ./build/verify.ps1 -OutputDirectory artifacts/verification/full
+      - name: Targeted smoke verification
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -NonInteractive -File ./build/verify.ps1
+          -Mode Targeted -Filter '/*/*/AgentWorkflowTests/InvalidWorkspaceDoesNotDispatchCodexAsync'
+          -OutputDirectory artifacts/verification/targeted
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-${{ matrix.os }}
+          path: artifacts/verification/
+          if-no-files-found: warn
+      - name: Publish and smoke-test native release archive
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RUNTIME_IDENTIFIER: ${{ matrix.rid }}
+        run: >
+          pwsh -NoProfile -NonInteractive -File ./build/publish.ps1
+          -RuntimeIdentifier $env:RUNTIME_IDENTIFIER -Version $env:RELEASE_VERSION
+          -OutputDirectory artifacts/release/package
+      - name: Upload verified release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.rid }}-${{ needs.prepare.outputs.version }}
+          path: artifacts/release/package/
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [prepare, format, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Promote source revision to main and create release tag
+        id: tag
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+          git fetch origin "$SOURCE_SHA"
+          if ! git merge-base --is-ancestor "$SOURCE_SHA" HEAD; then
+            git merge --no-ff -m "chore(release): publish $TAG" "$SOURCE_SHA"
+            git push origin main
+          fi
+
+          release_sha="$(git rev-parse HEAD)"
+          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
+
+          existing_tag_sha="$(git rev-list -n 1 "refs/tags/$TAG" 2>/dev/null || true)"
+          if [[ -n "$existing_tag_sha" ]]; then
+            if [[ "$existing_tag_sha" != "$release_sha" ]]; then
+              echo "Tag $TAG already exists on $existing_tag_sha instead of $release_sha." >&2
+              exit 1
+            fi
+          else
+            git tag -a "$TAG" -m "Release $TAG" "$release_sha"
+            git push origin "refs/tags/$TAG"
+          fi
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: release-*-${{ needs.prepare.outputs.version }}
+          path: release
+          merge-multiple: true
+      - name: Publish verified release assets and close Milestone
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ steps.tag.outputs.release_sha }}
+          MILESTONE_NUMBER: ${{ needs.prepare.outputs.milestone_number }}
+          MILESTONE_TITLE: ${{ needs.prepare.outputs.milestone_title }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          CLOSE_MILESTONE: ${{ inputs.close_milestone }}
+        run: |
+          set -euo pipefail
+          win_feed="release/releases.win-x64.json"
+          test -s "$win_feed"
+          win_nupkg=$(jq -er '.Assets | select(length == 1 and .[0].Type == "Full" and (.[0].SHA256 | test("^[0-9A-Fa-f]{64}$"))) | .[0].FileName' "$win_feed")
+          required=("DevAgents-windows-x64.exe"
+                    "releases.win-x64.json" "$win_nupkg"
+                    "DevAgents-linux-x64.tar.gz"
+                    LICENSE)
+          for asset in "${required[@]}"; do
+            test -s "release/$asset"
+          done
+          (cd release && sha256sum -- "${required[@]}" > SHA256SUMS)
+          assets=()
+          for asset in "${required[@]}" SHA256SUMS; do
+            assets+=("release/$asset")
+          done
+
+          issues_json="$(gh api --paginate --slurp "repos/$GH_REPO/issues?milestone=$MILESTONE_NUMBER&state=closed&per_page=100")"
+          jq -r --arg title "$MILESTONE_TITLE" '
+            [.[][] | select(.pull_request == null)] as $items |
+            "## Milestone " + $title + "\n\n" +
+            if ($items | length) == 0 then
+              "_No closed issues recorded in this milestone._\n"
+            else
+              (["Features", "Bug Fixes", "Tasks", "Other"] as $groups |
+                ($items | group_by(
+                  if (.type.name // "") == "Feature" then "Features"
+                  elif (.type.name // "") == "Bug" then "Bug Fixes"
+                  elif (.type.name // "") == "Task" then "Tasks"
+                  else "Other" end
+                )) as $grouped |
+                [ $groups[] as $g |
+                  ($grouped[] | select((.[0] | (if (.type.name // "") == "Feature" then "Features" elif (.type.name // "") == "Bug" then "Bug Fixes" elif (.type.name // "") == "Task" then "Tasks" else "Other" end)) == $g)) as $bucket |
+                  "### " + $g + "\n\n" + ([$bucket[] | "- #" + (.number | tostring) + " " + .title] | join("\n")) + "\n"
+                ] | join("\n"))
+            end
+          ' <<< "$issues_json" > milestone-notes.md
+
+          releases="$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)]')"
+          matches="$(jq 'length' <<< "$releases")"
+          if (( matches > 1 )); then
+            echo 'Multiple releases use the same tag.' >&2
+            exit 1
+          elif (( matches == 1 )); then
+            existing="$(jq '.[0]' <<< "$releases")"
+            if [[ "$(jq -r '.draft' <<< "$existing")" == 'false' ]]; then
+              jq -e --args '[.assets[] | select(.state == "uploaded" and .size > 0) | .name] | contains($ARGS.positional)' "${required[@]}" <<< "$existing" > /dev/null
+              exit 0
+            fi
+          else
+            gh release create "$TAG" --target "$RELEASE_SHA" --title "DevAgents $TAG" --notes-file milestone-notes.md --generate-notes --draft
+          fi
+
+          gh release upload "$TAG" "${assets[@]}" --clobber
+          if [[ "$PRERELEASE" == 'true' ]]; then
+            gh release edit "$TAG" --draft=false --prerelease
+          else
+            gh release edit "$TAG" --draft=false
+          fi
+
+          if [[ "$CLOSE_MILESTONE" == 'true' ]]; then
+            gh api --method PATCH "repos/$GH_REPO/milestones/$MILESTONE_NUMBER" -f state=closed >/dev/null
+          fi
