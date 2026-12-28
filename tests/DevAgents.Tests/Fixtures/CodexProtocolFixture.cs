@@ -16,6 +16,7 @@ internal sealed class CodexProtocolFixture : IDisposable
     private const string SERVER = """
         $ErrorActionPreference = 'Stop'
         $scenario = $args[0]
+        $summary = $scenario -like 'summary-*'
         $log = $args[1]
         $secretName = $args[2]
         $signedIn = $scenario -notin @('login-success', 'login-cancel', 'login-failure', 'logged-out')
@@ -76,7 +77,7 @@ internal sealed class CodexProtocolFixture : IDisposable
                         $bucket.primary=@{usedPercent=100;windowDurationMins=300;resetsAt=1797778800}
                         $bucket.rateLimitReachedType='rate_limit_reached'
                     }
-                    if ($scenario -in @('safe','account-change','contradictory-cap','contradictory-map','usage-limit','billing-change','summary-and-routing-ready','account-auth-downgrade')) {
+                    if ($summary -or $scenario -in @('safe','account-change','contradictory-cap','contradictory-map','usage-limit','billing-change','account-auth-downgrade')) {
                         $bucket.individualLimit=@{unit='credit';limit='0';used='0';remainingPercent=0;resetsAt=1798383600}
                         $bucket.spendControlReached=$true
                         if ($scenario -ne 'contradictory-cap') { $bucket.credits=@{hasCredits=$false;unlimited=$false;balance='0'} }
@@ -106,6 +107,14 @@ internal sealed class CodexProtocolFixture : IDisposable
                         model='model-a';modelProvider='openai';cwd=$message.params.cwd;approvalPolicy='never';sandbox=@{type='readOnly'};
                         reasoningEffort='high'}
                 }
+                'thread/turns/list' {
+                    $turnId = if ($scenario -eq 'summary-other-turn') {'previous-turn'} else {'turn-fixture'}
+                    $pending = $tool.Clone()
+                    $pending.id = 'mcp-pending'
+                    $pending.status = 'inProgress'
+                    $pending.result = $null
+                    Reply $id @{data=@(@{id=$turnId;status='completed';items=@($pending,$tool,$agent);itemsView='full';error=$null})}
+                }
                 'turn/start' {
                     $turn=@{id='turn-fixture';items=@();status='inProgress';error=$null}
                     Reply $id @{turn=$turn}
@@ -133,9 +142,11 @@ internal sealed class CodexProtocolFixture : IDisposable
                     $tool=@{id='mcp-1';type='mcpToolCall';server='fixture';tool='workspace';status='completed';arguments=@{};
                         result=@{content=@()};error=$null;durationMs=1}
                     $agent=@{id='agent-1';type='agentMessage';text='Fixture response'}
-                    Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
+                    if ($scenario -notin @('summary-missing-item','summary-other-turn')) {
+                        Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$tool}
+                    }
                     Notify 'item/completed' @{threadId='thread-fixture';turnId='turn-fixture';item=$agent}
-                    if ($scenario -eq 'summary-and-routing-ready') {
+                    if ($summary) {
                         Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($agent);itemsView='summary';error=$null}}
                     } else {
                         Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='completed';items=@($tool,$agent);error=$null}}
