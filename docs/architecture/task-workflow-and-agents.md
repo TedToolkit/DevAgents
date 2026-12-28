@@ -36,6 +36,8 @@ The coordinator keeps the branch assigned at delivery initialization, including 
 
 The linked Git administration directory stores the Task ID, branch, mode, initial base and a unique identifier. The worktree carries the matching identifier in its ignored `.devagents/worktree-id`. A legacy path can be adopted once when the Task delivery record supplies the matching path, branch and base and Git confirms the checkout. The adoption receipt survives removal of the linked registration. Missing or inconsistent evidence stops resume so the owner can inspect the checkout. Cleanup only authorizes local branch deletion after successfully removing its verified writer.
 
+Delivery stages artifacts before cleanup. If a packaging command removes the local identifier, cleanup leaves the worktree and branch in place for inspection and the completed delivery is still recorded.
+
 ### Profile A: Documentation / Spec (`TaskWorkflowProfile.Documentation`)
 
 | Stage | Actor | AI Turns | Work & Deterministic Boundaries | Pause / Resume Boundary |
