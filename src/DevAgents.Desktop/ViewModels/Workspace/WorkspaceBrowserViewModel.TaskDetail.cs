@@ -41,7 +41,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetailSources))]
     [NotifyPropertyChangedFor(nameof(TaskDetailDependencies), nameof(HasTaskDetailDependencies), nameof(TaskDetailAcceptance),
-        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
+        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition), nameof(CanEditApproval), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinition? ViewedTaskDefinition { get; set; }
 
     [ObservableProperty]
@@ -194,7 +194,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial IReadOnlyList<string> AvailableTargetBranches { get; set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
+    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition),
+        nameof(CanEditApproval), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinitionEditor? DefinitionEditor { get; set; }
 
     public Uri? TaskTargetBranchUrl
@@ -412,7 +413,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         DefinitionEditor = _definitionDrafts.GetValueOrDefault(key) ?? new(key, definition, TaskDetailAcceptance, DefaultDeliveryMode,
-            selected.Task.DeliveryApprovalRequired ?? RequireDeliveryApproval);
+            selected.Task.FrozenDeliveryApproval ?? RequireDeliveryApproval);
     }
 
     public bool IsEditingTaskDefinition
@@ -420,6 +421,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return DefinitionEditor?.IsDirty == true;
+        }
+    }
+
+    public bool CanEditApproval
+    {
+        get
+        {
+            return CanEditTaskDefinition && SelectedTask?.Task.FrozenDeliveryApproval is null;
         }
     }
 
@@ -885,7 +894,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             var task = SelectedTask?.Task;
-            var required = task?.DeliveryApprovalRequired ?? task?.Current.RequireDeliveryApproval ?? RequireDeliveryApproval;
+            var required = task?.FrozenDeliveryApproval ?? task?.Current.RequireDeliveryApproval ?? RequireDeliveryApproval;
             var source = task?.Current.RequireDeliveryApproval is null
                 ? Localization.ProjectSettings.ApprovalProject
                 : Localization.ProjectSettings.ApprovalTask;
@@ -1271,6 +1280,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         OnPropertyChanged(nameof(AwaitingDeliveryApproval));
+        OnPropertyChanged(nameof(CanEditApproval));
         OnPropertyChanged(nameof(DeliveryApprovalSummary));
         if (oldValue?.Task.Delivery?.ApprovalRequestId != newValue?.Task.Delivery?.ApprovalRequestId)
         {

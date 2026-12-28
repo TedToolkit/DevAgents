@@ -475,7 +475,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 return;
             }
 
-            if (task.Delivery?.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL)
+            if (task.Delivery?.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL
+                && task.Delivery.ApprovalDefinitionRevision == task.Current.Revision)
             {
                 return;
             }

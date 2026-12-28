@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:icons="using:Material.Icons.Avalonia"
@@ -160,8 +161,10 @@
                                      PlaceholderText="{DynamicResource Loc.ProjectSettings.DeliveryFeedback}" />
                             <WrapPanel ItemSpacing="8" LineSpacing="6">
                                 <Button Command="{Binding DecideDeliveryCommand}" CommandParameter="changes"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
                                         Content="{DynamicResource Loc.ProjectSettings.RequestChanges}" />
                                 <Button Command="{Binding DecideDeliveryCommand}" CommandParameter="approve"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
                                         Content="{DynamicResource Loc.ProjectSettings.ApproveAndDeliver}" />
                             </WrapPanel>
                             <TextBlock Text="{Binding DecisionError}" IsVisible="{Binding DecisionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />

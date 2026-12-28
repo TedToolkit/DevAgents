@@ -103,6 +103,9 @@ internal sealed class TaskDeliveryManagementTests
         var pending = data.Tasks.Single();
         await Assert.That(pending.Delivery?.DeliveryPhase).IsEqualTo("AwaitingApproval");
         await Assert.That(pending.IsDone).IsFalse();
+        await Assert.That(pending.FrozenDeliveryApproval).IsTrue();
+        var legacy = pending with { DeliveryApprovalRequired = null, };
+        await Assert.That(legacy.FrozenDeliveryApproval).IsFalse();
         await Assert.That(pending.Delivery!.PullRequestNumber).IsNull();
         var heads = await RunGitAsync(repo.BarePath, ["branch", "--list",]).ConfigureAwait(false);
         await Assert.That(heads.Contains(pending.Delivery.BranchName, StringComparison.Ordinal)).IsFalse();
@@ -123,6 +126,11 @@ internal sealed class TaskDeliveryManagementTests
             await chat.AddDeliveryFeedbackAsync(context, request, comment, CancellationToken.None).ConfigureAwait(false);
         }
 
+        var restartedStore = new FileTaskRepository();
+        var reloaded = await restartedStore.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(reloaded.Tasks.Single().Delivery!.PendingFeedback).Contains("Adjust spacing.");
+        await Assert.That(reloaded.Tasks.Single().FrozenDeliveryApproval).IsTrue();
         await Assert.That(writes).IsEqualTo(1);
         await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id, request, "",
             CancellationToken.None).ConfigureAwait(false);
@@ -152,6 +160,8 @@ internal sealed class TaskDeliveryManagementTests
         await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
         data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
+            rebased.ApprovalRequestId.Value, null, CancellationToken.None)).Throws<InvalidOperationException>();
         await Assert.That(data.Tasks.Single().Delivery!.DeliveryPhase).IsEqualTo(
             mode == TaskDeliveryMode.DirectCommit ? "DeliveredDirect" : "ReadyForReview");
     }
@@ -1733,10 +1743,10 @@ internal sealed class TaskDeliveryManagementTests
         }
 
         public Task PushBranchAsync(
-            string worktreePath, string branchName, string? token, RepositoryPlatform platform,
+            string worktreePath, string branchName, string candidateSha, string? token, RepositoryPlatform platform,
             CancellationToken cancellationToken, bool forceWithLease = false)
         {
-            return inner.PushBranchAsync(worktreePath, branchName, token, platform, cancellationToken, forceWithLease);
+            return inner.PushBranchAsync(worktreePath, branchName, candidateSha, token, platform, cancellationToken, forceWithLease);
         }
 
         public Task<TaskCandidateFinalizeResult> FinalizeCandidateAsync(
@@ -1761,7 +1771,7 @@ internal sealed class TaskDeliveryManagementTests
         }
 
         public async Task<string> PushDirectToTargetBranchAsync(
-            string worktreePath, string checkout, string targetBranch, string? token, RepositoryPlatform platform,
+            string worktreePath, string checkout, string targetBranch, string candidateSha, string? token, RepositoryPlatform platform,
             CancellationToken cancellationToken)
         {
             if (Interlocked.Increment(ref _directPushCalls) == 1)
@@ -1770,7 +1780,7 @@ internal sealed class TaskDeliveryManagementTests
             }
 
             return await inner.PushDirectToTargetBranchAsync(
-                worktreePath, checkout, targetBranch, token, platform, cancellationToken).ConfigureAwait(false);
+                worktreePath, checkout, targetBranch, candidateSha, token, platform, cancellationToken).ConfigureAwait(false);
         }
 
         public Task DeleteLocalBranchAsync(

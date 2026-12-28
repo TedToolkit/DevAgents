@@ -86,7 +86,7 @@ internal sealed partial class TaskDeliveryViewModel
             }
 
             Previews = items;
-            if (items.Count > 0)
+            if (items.Any(item => item.CanRun))
             {
                 PreviewMessage = "";
             }

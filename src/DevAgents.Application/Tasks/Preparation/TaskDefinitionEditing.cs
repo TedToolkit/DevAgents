@@ -73,7 +73,9 @@ internal static class TaskDefinitionEditing
             Prerequisites = prerequisites,
             Deliverable = edit.Deliverable,
             DeliveryMode = edit.DeliveryMode,
-            RequireDeliveryApproval = edit.UpdateDeliveryApproval ? edit.RequireDeliveryApproval : current.RequireDeliveryApproval,
+            RequireDeliveryApproval = edit.UpdateDeliveryApproval && task.FrozenDeliveryApproval is null
+                ? edit.RequireDeliveryApproval
+                : current.RequireDeliveryApproval,
             ConfirmationItems = null,
             WorktreeBranch = worktreeBranch,
         };

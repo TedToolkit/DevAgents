@@ -144,7 +144,7 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
     }
 
     public async Task PushBranchAsync(
-        string worktreePath, string branchName, string? token, RepositoryPlatform platform,
+        string worktreePath, string branchName, string candidateSha, string? token, RepositoryPlatform platform,
         CancellationToken cancellationToken, bool forceWithLease = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
@@ -158,7 +158,8 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
             args.Add("--force-with-lease");
         }
 
-        args.AddRange(["-u", "origin", $"HEAD:refs/heads/{branchName}",]);
+        ArgumentException.ThrowIfNullOrWhiteSpace(candidateSha);
+        args.AddRange(["-u", "origin", $"{candidateSha}:refs/heads/{branchName}",]);
         var push = await RunGitAsync(worktreePath, args, cancellationToken).ConfigureAwait(false);
         if (push.ExitCode == 0)
         {

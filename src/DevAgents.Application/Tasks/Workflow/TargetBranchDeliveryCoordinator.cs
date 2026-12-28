@@ -194,7 +194,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         }
 
         await worktrees.PushBranchAsync(
-            worktree.WorktreePath, branchName, token, project.Provider, cancellationToken, forceWithLease: true)
+            worktree.WorktreePath, branchName, candidateSha, token, project.Provider, cancellationToken, forceWithLease: true)
             .ConfigureAwait(false);
 
         var prNumber = task.Delivery?.PullRequestNumber;
@@ -220,7 +220,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         if (effectiveMode == TaskDeliveryMode.PullRequest)
         {
             var readyMsg = $"PR #{prNumber} · Ready for Review on `{task.Current.TargetBranch}`.";
-            var artifacts = await StageArtifactsBestEffortAsync(
+            var artifacts = task.Delivery?.Artifacts ?? await StageArtifactsBestEffortAsync(
                 project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, candidateSha, cancellationToken)
                 .ConfigureAwait(false);
             var takeaway = BuildDeliveryTakeaway(task, readyMsg, diffFiles, diffIns, diffDel);
@@ -285,7 +285,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         try
         {
             landedSha = await worktrees.PushDirectToTargetBranchAsync(
-                worktree.WorktreePath, checkout, task.Current.TargetBranch, token, project.Provider, cancellationToken)
+                worktree.WorktreePath, checkout, task.Current.TargetBranch, candidateSha, token, project.Provider, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (InvalidOperationException)
@@ -308,13 +308,13 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             }
 
             baseSha = newBaseSha;
-            _ = newCandidateSha;
+            candidateSha = newCandidateSha;
             landedSha = await worktrees.PushDirectToTargetBranchAsync(
-                worktree.WorktreePath, checkout, task.Current.TargetBranch, token, project.Provider, cancellationToken)
+                worktree.WorktreePath, checkout, task.Current.TargetBranch, candidateSha, token, project.Provider, cancellationToken)
                 .ConfigureAwait(false);
         }
 
-        var artifacts = await StageArtifactsBestEffortAsync(
+        var artifacts = task.Delivery?.Artifacts ?? await StageArtifactsBestEffortAsync(
             project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, landedSha, cancellationToken)
             .ConfigureAwait(false);
 
@@ -484,7 +484,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                     baseSha = newBaseSha;
                     candidateSha = newCandidateSha;
                     await worktrees.PushBranchAsync(
-                        worktree.WorktreePath, branchName, token, project.Provider, cancellationToken, forceWithLease: true)
+                        worktree.WorktreePath, branchName, candidateSha, token, project.Provider, cancellationToken, forceWithLease: true)
                         .ConfigureAwait(false);
                     continue;
                 }
@@ -530,7 +530,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                     baseSha = newBaseSha;
                     candidateSha = newCandidateSha;
                     await worktrees.PushBranchAsync(
-                        worktree.WorktreePath, branchName, token, project.Provider, cancellationToken, forceWithLease: true)
+                        worktree.WorktreePath, branchName, candidateSha, token, project.Provider, cancellationToken, forceWithLease: true)
                         .ConfigureAwait(false);
                     continue;
                 }
@@ -774,7 +774,10 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                 RunScript: profile == TaskWorkflowProfile.CodeTdd
                     || (profile == TaskWorkflowProfile.Documentation
                         && setup?.VerificationScriptPresent == true
-                        && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript))),
+                        && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)),
+                DeliveryArtifactsDirectory: artifactStore is null
+                    ? null
+                    : Path.Combine(checkout, ".devagents", "deliveries", $"tmp-task-{task.Id}")),
             cancellationToken).ConfigureAwait(false);
 
         if (!reverify.Passed)
@@ -855,7 +858,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         }
 
         var artifacts = task.Delivery?.Artifacts;
-        if (Directory.Exists(worktree.WorktreePath))
+        if (artifacts is null && Directory.Exists(worktree.WorktreePath))
         {
             artifacts = await StageArtifactsBestEffortAsync(
                 project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, finalSha, cancellationToken)
@@ -959,7 +962,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         CancellationToken cancellationToken)
     {
         var summary = $"Delivered candidate `{ShortSha(candidateSha)}` on local branch `{branchName}` ({totalSeconds:0.##}s).";
-        var artifacts = await StageArtifactsBestEffortAsync(
+        var artifacts = task.Delivery?.Artifacts ?? await StageArtifactsBestEffortAsync(
             project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, candidateSha, cancellationToken)
             .ConfigureAwait(false);
         var takeaway = BuildDeliveryTakeaway(task, summary, diffFiles, diffIns, diffDel);
@@ -1031,7 +1034,8 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             AssignedSourceIssueIds: existing?.AssignedSourceIssueIds,
             IntegrationReworkCount: existing?.IntegrationReworkCount,
             RemoteBranchDeleted: existing?.RemoteBranchDeleted,
-            StatusMessage: statusMessage);
+            StatusMessage: statusMessage,
+            Artifacts: task.DeliveryApprovalRequired == true ? existing?.Artifacts : null);
         return stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, updated, cancellationToken);
     }

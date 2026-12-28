@@ -18,6 +18,17 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DeliveryApprovalRequired = null)
 {
     [JsonIgnore]
+    public bool? FrozenDeliveryApproval
+    {
+        get
+        {
+            return DeliveryApprovalRequired ?? (ControlHistory?.Any(item => item.Action == TaskControlAction.Start) == true
+                ? false
+                : null);
+        }
+    }
+
+    [JsonIgnore]
     public TaskControlAction? LastControlAction
     {
         get

@@ -188,7 +188,7 @@ public sealed partial class GitTaskWorktreeManager
     }
 
     public async Task<string> PushDirectToTargetBranchAsync(
-        string worktreePath, string checkout, string targetBranch, string? token, RepositoryPlatform platform,
+        string worktreePath, string checkout, string targetBranch, string candidateSha, string? token, RepositoryPlatform platform,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
@@ -196,17 +196,14 @@ public sealed partial class GitTaskWorktreeManager
         ArgumentException.ThrowIfNullOrWhiteSpace(targetBranch);
 
         var fullCheckout = Path.GetFullPath(checkout);
-        var headSha = await ResolveHeadShaAsync(worktreePath, "", cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(headSha))
-        {
-            throw new InvalidOperationException("Cannot push empty HEAD commit to target branch.");
-        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(candidateSha);
+        var headSha = candidateSha;
 
         if (await HasOriginRemoteAsync(fullCheckout, cancellationToken).ConfigureAwait(false))
         {
             var args = new List<string>();
             AddAuthExtraHeader(args, token, platform);
-            args.AddRange(["push", "origin", $"HEAD:refs/heads/{targetBranch}",]);
+            args.AddRange(["push", "origin", $"{headSha}:refs/heads/{targetBranch}",]);
             var push = await RunGitAsync(worktreePath, args, cancellationToken).ConfigureAwait(false);
             if (push.ExitCode != 0)
             {
@@ -218,7 +215,7 @@ public sealed partial class GitTaskWorktreeManager
         }
 
         var ancestorCheck = await RunGitAsync(
-            worktreePath, ["merge-base", "--is-ancestor", $"refs/heads/{targetBranch}", "HEAD",], cancellationToken)
+            worktreePath, ["merge-base", "--is-ancestor", $"refs/heads/{targetBranch}", headSha,], cancellationToken)
             .ConfigureAwait(false);
         if (ancestorCheck.ExitCode != 0)
         {

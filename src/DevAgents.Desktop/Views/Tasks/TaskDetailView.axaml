@@ -142,7 +142,7 @@
                                                    EditorWidth="230"
                                                    CanInherit="True"
                                                    IsInherited="{Binding InheritApproval, Mode=TwoWay}"
-                                                   IsEnabled="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}">
+                                                   IsEnabled="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditApproval}">
                             <views:InheritedSettingRow.Editor>
                                 <CheckBox IsChecked="{Binding EffectiveApproval, Mode=TwoWay}"
                                           IsEnabled="{Binding !InheritApproval}"

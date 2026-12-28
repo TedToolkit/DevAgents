@@ -38,7 +38,7 @@ public sealed partial class TaskPreparationService
         if (deliveryArtifacts is null || task?.LastControlAction == TaskControlAction.Cancel
             || task?.Delivery is not { Artifacts: { IsCleaned: false, } summary, } delivery
             || summary.BundleId != bundleId || string.IsNullOrWhiteSpace(summary.CandidateSha)
-            || summary.CandidateSha != delivery.LastCommitSha)
+            || (summary.CandidateSha != delivery.LastCommitSha && task.DeliveryApprovalRequired != true))
         {
             throw new InvalidOperationException("This build is no longer available. Refresh Delivery.");
         }

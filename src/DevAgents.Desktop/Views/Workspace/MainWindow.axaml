@@ -947,6 +947,7 @@
                         <WrapPanel ItemSpacing="4" LineSpacing="4" VerticalAlignment="Center">
                             <Button Classes="breadcrumb" Command="{Binding AddDeliveryFeedbackCommand}"
                                     Content="{DynamicResource Loc.ProjectSettings.AddFeedback}"
+                                    services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
                                     IsVisible="{Binding CanAddDeliveryFeedback}" IsEnabled="{Binding CanSendChat}" />
                             <Button x:Name="RetryPreparationButton" Classes="breadcrumb" Command="{Binding Browser.RetryPreparationCommand}"
                                     Content="{DynamicResource Loc.Tasks.Retry}"

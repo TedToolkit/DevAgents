@@ -691,9 +691,7 @@ public sealed partial class TaskPreparationService
 
     private PreparedTask StartTask(PreparedTask task, RepositoryIdentity project)
     {
-        var required = task.DeliveryApprovalRequired ?? task.Current.RequireDeliveryApproval
-            ?? (task.ControlHistory?.Any(item => item.Action == TaskControlAction.Start) != true
-                && workspace.RequiresDeliveryApproval(project));
+        var required = task.FrozenDeliveryApproval ?? task.Current.RequireDeliveryApproval ?? workspace.RequiresDeliveryApproval(project);
         return AddControlEvent(task, TaskControlAction.Start) with { DeliveryApprovalRequired = required, };
     }
 
@@ -962,6 +960,7 @@ public sealed partial class TaskPreparationService
             return;
         }
 
+        await workflowCoordinator.WaitForIdleAsync(location.ProjectStateId, id, cancellationToken).ConfigureAwait(false);
         workflowCoordinator.NotifyWorkflowChanged(location.ProjectStateId, project, id, message: "Delivery decision recorded.");
         await workflowCoordinator.StartOrResumeAsync(root, location.ProjectStateId, project, id, ValidateTaskAsync, cancellationToken)
             .ConfigureAwait(false);
