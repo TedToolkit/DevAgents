@@ -11,6 +11,8 @@ namespace DevAgents.Application.Contracts.Services;
 
 public interface IReviewWorkflowService
 {
+    event EventHandler<ReviewWorkflowChangedEventArgs>? WorkflowChanged;
+
     Task<ReviewWorkspaceState> ReadStateAsync(
         RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken);
 
@@ -18,6 +20,15 @@ public interface IReviewWorkflowService
         RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken);
 
     Task<(ReviewWorkspaceState State, ReviewSnapshot Snapshot, ReviewRound Round)> SyncSnapshotRoundAsync(
+        RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken);
+
+    Task<ReviewWorkspaceState> StartReviewAsync(
+        RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken);
+
+    Task<ReviewWorkspaceState> PauseReviewAsync(
+        RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken);
+
+    Task<ReviewWorkspaceState> CancelReviewAsync(
         RepositoryIdentity project, NativePullRequest pullRequest, CancellationToken cancellationToken);
 
     Task<ReviewWorkspaceState> RunAiReviewAsync(
@@ -28,4 +39,9 @@ public interface IReviewWorkflowService
 
     Task<ReviewPublishResult> PublishAndResolveAsync(
         RepositoryIdentity project, NativePullRequest pullRequest, ReviewPublishRequest request, CancellationToken cancellationToken);
+
+    IReadOnlyList<ReviewExecutionSummary> GetExecutionSummaries(Guid? projectStateId = null);
+
+    Task<IReadOnlyList<ReviewExecutionSummary>> LoadProjectSummariesAsync(
+        RepositoryIdentity project, CancellationToken cancellationToken);
 }

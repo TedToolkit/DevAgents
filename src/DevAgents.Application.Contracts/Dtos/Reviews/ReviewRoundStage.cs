@@ -20,4 +20,10 @@ public enum ReviewRoundStage
     Published = 4,
 
     Failed = 5,
+
+    Queued = 6,
+
+    Paused = 7,
+
+    Cancelled = 8,
 }

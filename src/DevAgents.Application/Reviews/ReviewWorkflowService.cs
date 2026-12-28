@@ -13,13 +13,11 @@ using System.Text.Json;
 
 using DevAgents.Agents;
 using DevAgents.Agents.Review;
-using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
-using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Application.Diagnostics;
 using DevAgents.Application.Projects;
+using DevAgents.Application.Runtimes;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 
@@ -30,16 +28,65 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Application.Reviews;
 
 [Singleton]
-public sealed partial class ReviewWorkflowService(
-    WorkspaceService workspace,
-    IReviewRoundRepository repository,
-    IEnumerable<IReviewProviderClient> providerClients,
-    IAgentExecutionGateway agents,
-    IManagedIssueService managedIssues,
-    TimeProvider time,
-    ILogger<ReviewWorkflowService>? logger = null) : IReviewWorkflowService
+public sealed partial class ReviewWorkflowService : IReviewWorkflowService
 {
+    private readonly WorkspaceService _workspace;
+
+    private readonly IReviewRoundRepository _repository;
+
+    private readonly IEnumerable<IReviewProviderClient> _providerClients;
+
+    private readonly IAgentExecutionGateway _agents;
+
+    private readonly IManagedIssueService _managedIssues;
+
+    private readonly TimeProvider _time;
+
+    private readonly ILogger<ReviewWorkflowService>? _logger;
+
+    private readonly RuntimeService? _runtime;
+
+    private readonly IReviewWorktreeManager? _worktrees;
+
+    private readonly DynamicConcurrencyGate _reviewGate;
+
     private readonly ConcurrentDictionary<(Guid ProjectStateId, int PrNumber, string HeadSha), ReviewSnapshot> _snapshotCache = [];
+
+    public ReviewWorkflowService(
+        WorkspaceService workspace,
+        IReviewRoundRepository repository,
+        IEnumerable<IReviewProviderClient> providerClients,
+        IAgentExecutionGateway agents,
+        IManagedIssueService managedIssues,
+        TimeProvider time,
+        ILogger<ReviewWorkflowService>? logger = null,
+        RuntimeService? runtime = null,
+        IReviewWorktreeManager? worktrees = null)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentNullException.ThrowIfNull(providerClients);
+        ArgumentNullException.ThrowIfNull(agents);
+        ArgumentNullException.ThrowIfNull(managedIssues);
+        ArgumentNullException.ThrowIfNull(time);
+
+        _workspace = workspace;
+        _repository = repository;
+        _providerClients = providerClients;
+        _agents = agents;
+        _managedIssues = managedIssues;
+        _time = time;
+        _logger = logger;
+        _runtime = runtime;
+        _worktrees = worktrees;
+        _reviewGate = new(GetMaxConcurrentReviews);
+        if (_runtime is null)
+        {
+            return;
+        }
+
+        _runtime.Changed += OnRuntimeChanged;
+    }
 
     [Singleton<IReviewWorkflowService>]
     internal static IReviewWorkflowService AsContract(ReviewWorkflowService service)
@@ -55,10 +102,10 @@ public sealed partial class ReviewWorkflowService(
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
-        var existing = await repository.ReadAsync(
+        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var existing = await _repository.ReadAsync(
             location.ProjectStateId, project, location.Checkout, pullRequest.Number, cancellationToken).ConfigureAwait(false);
-        var managedReviews = await managedIssues.ReadReviewsAsync(project, cancellationToken).ConfigureAwait(false);
+        var managedReviews = await _managedIssues.ReadReviewsAsync(project, cancellationToken).ConfigureAwait(false);
         var managed = managedReviews.FirstOrDefault(r =>
             r.NativeId == pullRequest.Id || r.NativeNumber == pullRequest.Number);
 
@@ -93,7 +140,7 @@ public sealed partial class ReviewWorkflowService(
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
         var headKey = pullRequest.HeadSha ?? "";
         if (!string.IsNullOrEmpty(headKey)
             && _snapshotCache.TryGetValue((location.ProjectStateId, pullRequest.Number, headKey), out var cached))
@@ -101,14 +148,14 @@ public sealed partial class ReviewWorkflowService(
             return cached;
         }
 
-        var token = await workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
+        var token = await _workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
             return new ReviewSnapshot(
                 pullRequest.Number,
                 "",
                 pullRequest.HeadSha ?? "",
-                time.GetUtcNow(),
+                _time.GetUtcNow(),
                 [],
                 [],
                 "Unavailable",
@@ -137,7 +184,7 @@ public sealed partial class ReviewWorkflowService(
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
         var token = await RequireProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
         var client = ResolveClient(project.Provider);
         var currentUser = ResolveCurrentAccount(project);
@@ -151,12 +198,12 @@ public sealed partial class ReviewWorkflowService(
 
         _snapshotCache[(location.ProjectStateId, pullRequest.Number, snapshot.HeadSha)] = snapshot;
 
-        var managed = await managedIssues.ObserveReviewAsync(
+        var managed = await _managedIssues.ObserveReviewAsync(
             project, pullRequest.Id, pullRequest.Number, pullRequest.Url, snapshot.HeadSha, cancellationToken)
             .ConfigureAwait(false);
 
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
-        var now = time.GetUtcNow();
+        var now = _time.GetUtcNow();
         var roundNumber = state.Rounds.Count + 1;
         var round = new ReviewRound(
             roundNumber,
@@ -180,7 +227,7 @@ public sealed partial class ReviewWorkflowService(
             LatestObservedHeadSha = snapshot.HeadSha,
             Rounds = [.. state.Rounds, round,],
         };
-        await repository.SaveAsync(location.ProjectStateId, project, location.Checkout, updated, cancellationToken)
+        await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, updated, cancellationToken)
             .ConfigureAwait(false);
 
         return (updated, snapshot, round);
@@ -195,7 +242,7 @@ public sealed partial class ReviewWorkflowService(
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
         var round = RequireRound(state, roundNumber);
         if (round.Stage == ReviewRoundStage.Published)
@@ -209,99 +256,60 @@ public sealed partial class ReviewWorkflowService(
         var runningRound = round with
         {
             Stage = ReviewRoundStage.RunningAiReview,
-            UpdatedAt = time.GetUtcNow(),
+            UpdatedAt = _time.GetUtcNow(),
             Diagnostic = null,
         };
         state = ReplaceRound(state, runningRound);
-        await repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
+        await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
             .ConfigureAwait(false);
+
+        PublishSummary(
+            location.ProjectStateId,
+            project,
+            pullRequest.Number,
+            ReviewExecutionStatus.Running,
+            roundNumber,
+            string.Create(CultureInfo.InvariantCulture, $"Running AI Reviewer for r{roundNumber}..."),
+            !string.IsNullOrWhiteSpace(runningRound.WorktreePath));
 
         try
         {
-            var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Reviewer);
-            var outputLanguage = workspace.ResolveEffectiveOutputLanguage(project, null);
-            var contextMap = BuildContextMap(project, pullRequest.TargetBranch, round.HeadSha);
-            var priorRounds = state.Rounds.Where(r => r.RoundNumber < roundNumber).ToArray();
-            var prompt = PullRequestReviewPromptBuilder.Build(
-                pullRequest, snapshot, contextMap, outputLanguage, priorRounds);
-            var schema = StrictJsonSchemaBuilder.Build(AgentReviewJsonContext.Default.TaskReviewPayload);
+            var providerToken = await _workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
+            var worktree = await EnsureReviewWorktreeAsync(
+                location.Checkout, project.Provider, pullRequest, snapshot, providerToken, cancellationToken).ConfigureAwait(false);
+            if (worktree is not null)
+            {
+                runningRound = runningRound with
+                {
+                    WorktreePath = worktree.IsIsolatedWorktree ? worktree.WorktreePath : null,
+                    CheckedOutSha = worktree.HeadSha,
+                };
+                state = ReplaceRound(state, runningRound);
+                await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
+                    .ConfigureAwait(false);
+            }
 
-            var permit = new DispatchPermit(
+            state = await ExecuteAiReviewStageAsync(
                 location.WorkspaceId,
+                location.ProjectStateId,
+                location.Checkout,
+                project,
+                pullRequest,
+                state,
+                runningRound,
+                snapshot,
+                worktree,
+                cancellationToken).ConfigureAwait(false);
+
+            var finalRound = state.Rounds.FirstOrDefault(r => r.RoundNumber == roundNumber);
+            PublishSummary(
                 location.ProjectStateId,
                 project,
                 pullRequest.Number,
+                state.ExecutionStatus,
                 roundNumber,
-                pullRequest.TargetBranch,
-                location.Checkout,
-                AgentEffect.ReadRepositoryRevision,
-                readOnlyFrame: true,
-                time.GetUtcNow());
-
-            var result = await agents.ExecuteStageAsync(
-                permit,
-                prompt,
-                progress: null,
-                outputSchema: schema,
-                credentialVariable: null,
-                roleAssignment: roleAssignment,
-                cancellationToken: cancellationToken,
-                archiveSessionAfterCompletion: true,
-                diagnosticContext: new AgentDiagnosticContext(
-                    Source: "ReviewWorkflow",
-                    ProjectStateId: location.ProjectStateId,
-                    ObjectKind: "Review",
-                    ObjectId: state.ManagedReviewId ?? pullRequest.Number,
-                    Stage: $"r{roundNumber}-AIReview",
-                    Role: nameof(AgentRole.Reviewer))).ConfigureAwait(false);
-
-            if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
-            {
-                throw new OperationCanceledException(cancellationToken);
-            }
-
-            if (result.Status != AgentRunStatus.Completed || string.IsNullOrWhiteSpace(result.FinalResponse))
-            {
-                var reason = result.Diagnostic ?? $"AI Review ended with status {result.Status}.";
-                var failedRound = runningRound with
-                {
-                    Stage = ReviewRoundStage.Failed,
-                    UpdatedAt = time.GetUtcNow(),
-                    Diagnostic = reason,
-                    AgentRunId = result.RunId,
-                    AgentSessionId = result.SessionId,
-                };
-                state = ReplaceRound(state, failedRound);
-                await repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
-                    .ConfigureAwait(false);
-                return state;
-            }
-
-            var payload = JsonSerializer.Deserialize(result.FinalResponse, AgentReviewJsonContext.Default.TaskReviewPayload)
-                ?? throw new InvalidDataException("AI Reviewer returned an empty review payload.");
-
-            var findings = MapFindings(payload.Findings);
-            var threadEvaluations = MapThreadEvaluations(snapshot.Threads, payload.ThreadEvaluations);
-            var verdict = MapVerdict(payload.Verdict, findings);
-            var summary = payload.Summary?.Trim() ?? "";
-
-            var triageRound = runningRound with
-            {
-                Stage = ReviewRoundStage.Triage,
-                UpdatedAt = time.GetUtcNow(),
-                AiSummary = summary,
-                TriageSummary = summary,
-                SelectedVerdict = verdict,
-                Findings = findings,
-                ThreadEvaluations = threadEvaluations,
-                Diagnostic = null,
-                AgentRunId = result.RunId,
-                AgentSessionId = result.SessionId,
-            };
-            state = ReplaceRound(state, triageRound);
-            await repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
-                .ConfigureAwait(false);
-
+                finalRound?.Diagnostic,
+                !string.IsNullOrWhiteSpace(finalRound?.WorktreePath));
             return state;
         }
         catch (OperationCanceledException)
@@ -311,20 +319,28 @@ public sealed partial class ReviewWorkflowService(
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or JsonException
             or IOException or HttpRequestException or NotSupportedException)
         {
-            if (logger is not null)
+            if (_logger is not null)
             {
-                LogAiReviewFailed(logger, ex, pullRequest.Number, roundNumber);
+                LogAiReviewFailed(_logger, ex, pullRequest.Number, roundNumber);
             }
 
             var failedRound = runningRound with
             {
                 Stage = ReviewRoundStage.Failed,
-                UpdatedAt = time.GetUtcNow(),
+                UpdatedAt = _time.GetUtcNow(),
                 Diagnostic = ex.Message,
             };
             state = ReplaceRound(state, failedRound);
-            await repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
+            await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
                 .ConfigureAwait(false);
+            PublishSummary(
+                location.ProjectStateId,
+                project,
+                pullRequest.Number,
+                ReviewExecutionStatus.Failed,
+                roundNumber,
+                ex.Message,
+                hasIsolatedWorktree: false);
             return state;
         }
     }
@@ -339,7 +355,7 @@ public sealed partial class ReviewWorkflowService(
         ArgumentNullException.ThrowIfNull(pullRequest);
         ArgumentNullException.ThrowIfNull(update);
 
-        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
         var round = RequireRound(state, update.RoundNumber);
         if (round.Stage == ReviewRoundStage.Published)
@@ -348,9 +364,9 @@ public sealed partial class ReviewWorkflowService(
         }
 
         var updatedRound = ApplyTriageToRound(round, update.Summary, update.Verdict, update.Findings, update.ThreadSelections);
-        updatedRound = updatedRound with { UpdatedAt = time.GetUtcNow(), };
+        updatedRound = updatedRound with { UpdatedAt = _time.GetUtcNow(), };
         state = ReplaceRound(state, updatedRound);
-        await repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
+        await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
             .ConfigureAwait(false);
         return state;
     }
@@ -365,7 +381,7 @@ public sealed partial class ReviewWorkflowService(
         ArgumentNullException.ThrowIfNull(pullRequest);
         ArgumentNullException.ThrowIfNull(request);
 
-        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
         var round = RequireRound(state, request.RoundNumber);
         if (round.Stage == ReviewRoundStage.Published)
@@ -384,7 +400,7 @@ public sealed partial class ReviewWorkflowService(
             && !request.AllowForceWhenHeadChanged)
         {
             var staleState = state with { LatestObservedHeadSha = currentHead, };
-            await repository.SaveAsync(location.ProjectStateId, project, location.Checkout, staleState, cancellationToken)
+            await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, staleState, cancellationToken)
                 .ConfigureAwait(false);
             return new ReviewPublishResult(
                 Succeeded: false,
@@ -393,6 +409,15 @@ public sealed partial class ReviewWorkflowService(
                 Round: round,
                 Message: $"Remote head changed from {ShortSha(request.ExpectedHeadSha)} to {ShortSha(currentHead)}. Re-review before publishing or confirm force publish.");
         }
+
+        PublishSummary(
+            location.ProjectStateId,
+            project,
+            pullRequest.Number,
+            ReviewExecutionStatus.Publishing,
+            round.RoundNumber,
+            "Publishing review to remote...",
+            !string.IsNullOrWhiteSpace(round.WorktreePath));
 
         var threadSelectionMap = request.ThreadIdsToResolve
             .Distinct(StringComparer.Ordinal)
@@ -489,7 +514,7 @@ public sealed partial class ReviewWorkflowService(
 
         var publishedCount = updatedFindings.Count(f => !f.IsDismissed && f.IsSelected);
         var receipt = new ReviewPublicationReceipt(
-            time.GetUtcNow(),
+            _time.GetUtcNow(),
             currentHead ?? round.HeadSha,
             round.SelectedVerdict,
             fullSummaryBody,
@@ -502,18 +527,34 @@ public sealed partial class ReviewWorkflowService(
         var publishedRound = round with
         {
             Stage = ReviewRoundStage.Published,
-            UpdatedAt = time.GetUtcNow(),
+            UpdatedAt = _time.GetUtcNow(),
             Findings = updatedFindings,
             ThreadEvaluations = updatedEvaluations,
             Receipt = receipt,
+            WorktreePath = null,
             Diagnostic = failedResolutions.Count > 0
                 ? $"Published review, but {failedResolutions.Count} thread resolution(s) failed."
                 : null,
         };
 
         state = ReplaceRound(state, publishedRound);
-        await repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
+        await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
             .ConfigureAwait(false);
+
+        if (_worktrees is not null)
+        {
+            await _worktrees.RemoveWorktreeAsync(location.Checkout, pullRequest.Number, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        PublishSummary(
+            location.ProjectStateId,
+            project,
+            pullRequest.Number,
+            ReviewExecutionStatus.Published,
+            publishedRound.RoundNumber,
+            $"Published r{publishedRound.RoundNumber}.",
+            hasIsolatedWorktree: false);
 
         return new ReviewPublishResult(
             Succeeded: true,
@@ -525,27 +566,27 @@ public sealed partial class ReviewWorkflowService(
 
     private IReviewProviderClient ResolveClient(RepositoryPlatform platform)
     {
-        return providerClients.FirstOrDefault(client => client.Platform == platform)
+        return _providerClients.FirstOrDefault(client => client.Platform == platform)
             ?? throw new NotSupportedException($"Review workflow is not supported for platform {platform}.");
     }
 
     private NativeAccount? ResolveCurrentAccount(RepositoryIdentity project)
     {
-        var registration = workspace.State.Projects
+        var registration = _workspace.State.Projects
             .FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
         if (registration?.ConnectionId is not { } connectionId)
         {
             return null;
         }
 
-        var connection = workspace.State.Connections
+        var connection = _workspace.State.Connections
             .FirstOrDefault(c => c.Connection.Id == connectionId)?.Connection;
         return connection is null ? null : new NativeAccount(connection.AccountId, connection.LastKnownLogin);
     }
 
     private async Task<string> RequireProjectTokenAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
-        var token = await workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
+        var token = await _workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
         return !string.IsNullOrWhiteSpace(token)
             ? token
             : throw new InvalidOperationException("Connect a GitHub or GitLab account before running Review operations.");
@@ -578,7 +619,7 @@ public sealed partial class ReviewWorkflowService(
 
     private string BuildContextMap(RepositoryIdentity project, string branch, string revision)
     {
-        var setup = workspace.State.Projects
+        var setup = _workspace.State.Projects
             .FirstOrDefault(item => item.Registration.Identity == project)?.Setup;
         if (setup is not null)
         {

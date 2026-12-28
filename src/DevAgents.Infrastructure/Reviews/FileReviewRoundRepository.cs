@@ -69,4 +69,47 @@ public sealed class FileReviewRoundRepository : IReviewRoundRepository
             overwrite: true,
             cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task<IReadOnlyList<ReviewWorkspaceState>> ListProjectStatesAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkout);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var directory = ProjectStoragePaths.ReviewRoundsDirectory(checkout);
+        if (!Directory.Exists(directory))
+        {
+            return [];
+        }
+
+        ProjectStoragePaths.RequireOrdinaryDirectory(directory);
+        var files = Directory.EnumerateFiles(directory, "pr-*.json", SearchOption.TopDirectoryOnly).ToArray();
+        if (files.Length == 0)
+        {
+            return [];
+        }
+
+        var states = new List<ReviewWorkspaceState>(files.Length);
+        foreach (var file in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ProjectStoragePaths.RequireOrdinaryFile(file);
+            var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
+            await using (stream.ConfigureAwait(false))
+            {
+                var state = await JsonSerializer.DeserializeAsync(
+                    stream, ReviewStorageJsonContext.Default.ReviewWorkspaceState, cancellationToken).ConfigureAwait(false);
+                if (state is not null)
+                {
+                    states.Add(state);
+                }
+            }
+        }
+
+        return states;
+    }
 }

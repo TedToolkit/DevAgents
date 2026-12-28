@@ -37,4 +37,25 @@ public sealed record ReviewWorkspaceState(
                 && !string.Equals(latest.HeadSha, LatestObservedHeadSha, StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    [JsonIgnore]
+    public ReviewExecutionStatus ExecutionStatus
+    {
+        get
+        {
+            return LatestRound?.Stage switch
+            {
+                null => ReviewExecutionStatus.Idle,
+                ReviewRoundStage.Queued => ReviewExecutionStatus.Queued,
+                ReviewRoundStage.Synced or ReviewRoundStage.RunningAiReview => ReviewExecutionStatus.Running,
+                ReviewRoundStage.Paused => ReviewExecutionStatus.Paused,
+                ReviewRoundStage.Triage => ReviewExecutionStatus.ReadyForTriage,
+                ReviewRoundStage.Publishing => ReviewExecutionStatus.Publishing,
+                ReviewRoundStage.Published => ReviewExecutionStatus.Published,
+                ReviewRoundStage.Failed => ReviewExecutionStatus.Failed,
+                ReviewRoundStage.Cancelled => ReviewExecutionStatus.Cancelled,
+                _ => ReviewExecutionStatus.Idle,
+            };
+        }
+    }
 }

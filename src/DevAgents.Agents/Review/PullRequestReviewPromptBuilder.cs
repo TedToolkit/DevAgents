@@ -22,7 +22,8 @@ public static class PullRequestReviewPromptBuilder
         string contextMap,
         ResolvedOutputLanguage outputLanguage,
         IReadOnlyList<ReviewRound>? priorRounds = null,
-        int maxDiffChars = DEFAULT_MAX_DIFF_CHARS)
+        int maxDiffChars = DEFAULT_MAX_DIFF_CHARS,
+        bool hasIsolatedWorktree = false)
     {
         ArgumentNullException.ThrowIfNull(pullRequest);
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -38,6 +39,31 @@ public static class PullRequestReviewPromptBuilder
             .AppendLine(CultureInfo.InvariantCulture,
                 $"Write `summary`, finding `title`/`summary`/`suggestedFix`, and thread `evidenceSummary` in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
             .AppendLine()
+            .AppendLine("## Review Checklist & Principles")
+            .AppendLine(
+                "1. **Correctness & Edge Cases**: Check null/empty handling, boundary conditions, async cancellation, "
+                + "disposal, and error paths.")
+            .AppendLine(
+                "2. **Architecture & Contract Integrity**: Verify layer boundaries, DTO/API compatibility, and "
+                + "unintended behavioral regressions.")
+            .AppendLine(
+                "3. **Security & Data Safety**: Watch for credential leakage, injection, path traversal, permission gaps, "
+                + "and destructive writes.")
+            .AppendLine(
+                "4. **Test Coverage & Verification**: Flag missing tests for critical behavior or misleading assertions; "
+                + "avoid style trivia.")
+            .AppendLine(
+                "5. **Open Thread Verification**: Verify each open native thread against actual code before classifying "
+                + "`Addressed`, `StillOpen`, or `Uncertain`.");
+
+        if (hasIsolatedWorktree)
+        {
+            sb.AppendLine(
+                "- **Isolated Worktree**: The PR/MR head revision is checked out read-only in the current working directory. "
+                + "Inspect callers, interfaces, and tests beyond diff hunks as needed without modifying any file.");
+        }
+
+        sb.AppendLine()
             .AppendLine("## Output Rules")
             .AppendLine("- `verdict`: one of `Approve`, `Comment`, or `RequestChanges`.")
             .AppendLine("- `findings`: list concrete issues found in this diff. For each finding:")

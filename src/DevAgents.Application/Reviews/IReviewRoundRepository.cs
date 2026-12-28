@@ -24,4 +24,10 @@ public interface IReviewRoundRepository
         string checkout,
         ReviewWorkspaceState state,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ReviewWorkspaceState>> ListProjectStatesAsync(
+        Guid projectStateId,
+        RepositoryIdentity project,
+        string checkout,
+        CancellationToken cancellationToken);
 }
