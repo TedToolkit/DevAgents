@@ -253,7 +253,7 @@ public sealed class CodexAgentRuntime(
             await using var lifetime = codex.ConfigureAwait(false);
             await TryArchiveThreadAsync(codex, sessionId, _runtimeOptions.CleanupTimeout).ConfigureAwait(false);
         }
-        catch (Exception exception) when (IsMissingExecutable(exception) || IsArchiveCleanupFailure(exception))
+        catch (Exception exception) when (IsMissingExecutable(exception) || IsOptionalRequestFailure(exception))
         {
             // Best-effort archive cleanup.
         }
@@ -649,18 +649,30 @@ public sealed class CodexAgentRuntime(
         }
 
         var result = await turn.RunAsync(cancellationToken).ConfigureAwait(false);
+        IEnumerable<CodexThreadItem> items = result.Items;
         using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         drain.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
             await turnObserved.Task.WaitAsync(drain.Token).ConfigureAwait(false);
+
+            // The SDK can dispatch turn/completed before item/completed. A summary omits tool calls.
+            if (result.TerminalTurn.ValueKind == JsonValueKind.Object && ReadJsonString(result.TerminalTurn, "itemsView") == "summary")
+            {
+                var read = await codex.ReadThreadAsync(result.ThreadId, new ThreadReadOptions() { IncludeTurns = true, }, drain.Token)
+                    .ConfigureAwait(false);
+                if (read.Thread.ThreadId == result.ThreadId && read.Turns?.FirstOrDefault(item => item.Id == result.TurnId) is { } current)
+                {
+                    items = items.Concat(current.Items);
+                }
+            }
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && IsOptionalRequestFailure(exception))
         {
             // Proceed with any tool calls already captured on the result or observer queue.
         }
 
-        var calls = CollectToolCalls(observedCalls, result.Items);
+        var calls = CollectToolCalls(observedCalls, items);
 
         usageLimited |= result.Error is { } error && IsUsageLimit(error);
         var status = usageLimited ? AgentRunStatus.UsageLimited : MapStatus(result.Status);
@@ -686,7 +698,7 @@ public sealed class CodexAgentRuntime(
 
     private static AgentToolCall[] CollectToolCalls(
         ConcurrentQueue<(string? Id, AgentToolCall Call)> observedCalls,
-        IReadOnlyList<CodexThreadItem> items)
+        IEnumerable<CodexThreadItem> items)
     {
         var observedIds = new HashSet<string>(StringComparer.Ordinal);
         var calls = new List<AgentToolCall>();
@@ -832,7 +844,7 @@ public sealed class CodexAgentRuntime(
                 await codex.ArchiveThreadAsync(threadId, cleanup.Token).ConfigureAwait(false);
             }
         }
-        catch (Exception exception) when (IsArchiveCleanupFailure(exception))
+        catch (Exception exception) when (IsOptionalRequestFailure(exception))
         {
             // Best-effort archival should never fail a completed stage or crash UI cleanup.
         }
@@ -844,10 +856,9 @@ public sealed class CodexAgentRuntime(
             && exception.Message.Contains("active writer", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsArchiveCleanupFailure(Exception exception)
+    private static bool IsOptionalRequestFailure(Exception exception)
     {
-        return IsConnectionFailure(exception)
-            || exception is OperationCanceledException or InvalidOperationException
+        return IsConnectionFailure(exception) || exception is OperationCanceledException
             || string.Equals(exception.GetType().Name, "JsonRpcRemoteException", StringComparison.Ordinal);
     }
 
