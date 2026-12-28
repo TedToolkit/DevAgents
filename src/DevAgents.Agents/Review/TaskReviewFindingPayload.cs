@@ -16,4 +16,5 @@ public sealed record TaskReviewFindingPayload(
     int? StartLine = null,
     int? EndLine = null,
     string? DiffSide = null,
-    string? Fingerprint = null);
+    string? Fingerprint = null,
+    string? Category = null);

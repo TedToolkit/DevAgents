@@ -457,7 +457,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
             }
         }
 
-        var fullSummaryBody = BuildPublicationSummaryBody(round.TriageSummary, generalFallbackFindings);
+        var fullSummaryBody = BuildPublicationSummaryBody(round.TriageSummary, generalFallbackFindings, round.MissingItems);
         var payload = new ReviewProviderPublishPayload(
             round.HeadSha,
             round.BaseSha,
@@ -720,6 +720,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
             }
 
             var defaultSelected = severity is ReviewFindingSeverity.Blocking or ReviewFindingSeverity.Warning;
+            var category = ParseCategory(raw.Category);
             result.Add(new ReviewFinding(
                 Id: $"f-{result.Count + 1}-{fingerprint[..Math.Min(8, fingerprint.Length)]}",
                 Severity: severity,
@@ -731,7 +732,8 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
                 Body: body,
                 SuggestedFix: string.IsNullOrWhiteSpace(raw.SuggestedFix) ? null : raw.SuggestedFix.Trim(),
                 Fingerprint: fingerprint,
-                IsSelected: defaultSelected));
+                IsSelected: defaultSelected,
+                Category: category));
         }
 
         return result;
@@ -775,6 +777,36 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         }
 
         return result;
+    }
+
+    private static ReviewFindingCategory ParseCategory(string? value)
+    {
+        return value?.Trim().ToUpperInvariant() switch
+        {
+            "ARCHITECTURE" or "DESIGN" => ReviewFindingCategory.Architecture,
+            "MISSINGREQUIREMENT" or "MISSING_REQUIREMENT" or "REQUIREMENT" or "UNMET" or "INCOMPLETE" =>
+                ReviewFindingCategory.MissingRequirement,
+            "MISSINGVERIFICATION" or "MISSING_VERIFICATION" or "TEST" or "VERIFICATION" =>
+                ReviewFindingCategory.MissingVerification,
+            "THREADFOLLOWUP" or "THREAD_FOLLOWUP" or "THREAD" =>
+                ReviewFindingCategory.ThreadFollowUp,
+            _ => ReviewFindingCategory.CodeDefect,
+        };
+    }
+
+    private static string[]? NormalizeMissingItems(IReadOnlyList<string>? rawItems)
+    {
+        if (rawItems is null || rawItems.Count == 0)
+        {
+            return null;
+        }
+
+        var items = rawItems
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(item => item.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return items.Length == 0 ? null : items;
     }
 
     private static ReviewFindingSeverity ParseSeverity(string? value)
@@ -844,7 +876,10 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
     private static string FormatFindingBody(ReviewFinding finding)
     {
         var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $"**[{finding.Severity}] {finding.Title}**");
+        var tag = finding.Category == ReviewFindingCategory.CodeDefect
+            ? finding.Severity.ToString()
+            : $"{finding.Severity} · {finding.Category}";
+        sb.Append(CultureInfo.InvariantCulture, $"**[{tag}] {finding.Title}**");
         if (!string.IsNullOrWhiteSpace(finding.EffectiveBody))
         {
             sb.AppendLine()
@@ -865,12 +900,29 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         return sb.ToString();
     }
 
-    private static string BuildPublicationSummaryBody(string summary, List<ReviewFinding> generalFindings)
+    private static string BuildPublicationSummaryBody(
+        string summary,
+        List<ReviewFinding> generalFindings,
+        IReadOnlyList<string>? missingItems)
     {
         var sb = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(summary))
         {
             sb.Append(summary.Trim());
+        }
+
+        if (missingItems is { Count: > 0, })
+        {
+            if (sb.Length > 0)
+            {
+                sb.AppendLine().AppendLine();
+            }
+
+            sb.AppendLine("### Missing / Incomplete Items");
+            foreach (var item in missingItems)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"- {item}");
+            }
         }
 
         if (generalFindings.Count > 0)

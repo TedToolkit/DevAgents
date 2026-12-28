@@ -43,8 +43,13 @@ public static class TaskReviewPromptBuilder
             .AppendLine("- `Escalate`: out-of-scope requirement changes or owner policy decisions needed.")
             .AppendLine()
             .AppendLine(CultureInfo.InvariantCulture,
-                $"Write `summary` and finding descriptions in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
-            .AppendLine()
+                $"Write `summary`, `missingItems`, and finding descriptions in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
+            .AppendLine();
+        ReviewPromptSharedRules.AppendCorePrinciples(sb);
+        sb.AppendLine()
+            .AppendLine("## Output Rules");
+        ReviewPromptSharedRules.AppendFindingAndMissingItemSchemaRules(sb);
+        sb.AppendLine()
             .AppendLine(contextMap.Trim())
             .AppendLine()
             .AppendLine("## Task Contract")
@@ -110,8 +115,13 @@ public static class TaskReviewPromptBuilder
             .AppendLine("Return ONLY valid JSON matching the requested schema.")
             .AppendLine()
             .AppendLine(CultureInfo.InvariantCulture,
-                $"Write `summary` and finding descriptions in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
-            .AppendLine()
+                $"Write `summary`, `missingItems`, and finding descriptions in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
+            .AppendLine();
+        ReviewPromptSharedRules.AppendCorePrinciples(sb);
+        sb.AppendLine()
+            .AppendLine("## Output Rules");
+        ReviewPromptSharedRules.AppendFindingAndMissingItemSchemaRules(sb);
+        sb.AppendLine()
             .AppendLine(contextMap.Trim())
             .AppendLine()
             .AppendLine("## Task Contract")

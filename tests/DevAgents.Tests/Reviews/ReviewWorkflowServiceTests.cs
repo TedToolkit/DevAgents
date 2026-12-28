@@ -51,25 +51,31 @@ internal sealed class ReviewWorkflowServiceTests
         await Assert.That(state1.ManagedReviewId).IsNotNull();
         await Assert.That(snapshot1.HeadSha).IsEqualTo("head-1");
 
-        // 2. Run AI Review -> read-only permit, default selections, deduplication
+        // 2. Run AI Review -> read-only permit, default selections, deduplication, categories & missing items
         agentGateway.NextPayload = new(
             "RequestChanges",
             "Found one blocking bug and one nit.",
             [
                 new("Blocking", "src/App.cs", "Null reference when token is missing.", "if (token is null) return;",
-                    "Guard missing token", 11, 11, "Right", "fp-null"),
+                    "Guard missing token", 11, 11, "Right", "fp-null", "CodeDefect"),
                 new("Blocking", "src/App.cs", "Duplicate finding.", null,
-                    "Guard missing token", 11, 11, "Right", "fp-null"),
+                    "Guard missing token", 11, 11, "Right", "fp-null", "CodeDefect"),
                 new("Nit", "src/App.cs", "Rename local variable.", null,
-                    "Minor naming nit", 999, 999, "Right", "fp-nit"),
+                    "Minor naming nit", 999, 999, "Right", "fp-nit", "Architecture"),
                 new("Warning", "src/App.cs", "Out of hunk warning.", null,
-                    "Out of hunk note", 500, 500, "Right", "fp-ooh"),
+                    "Out of hunk note", 500, 500, "Right", "fp-ooh", "MissingVerification"),
             ],
             [
                 new("thread-own", "Addressed", "Fixed in line 11."),
                 new("thread-other", "Addressed", "Looks fixed."),
                 new("thread-open", "StillOpen", "Not fixed yet."),
-            ]);
+            ],
+            ["Add unit test for empty token handling",]);
+
+        var formatted = ReviewPayloadFormatter.FormatFindingsMarkdown(agentGateway.NextPayload);
+        await Assert.That(formatted).Contains("Missing / Incomplete Items");
+        await Assert.That(formatted).Contains("Add unit test for empty token handling");
+        await Assert.That(formatted).Contains("MissingVerification");
 
         var state2 = await service.RunAiReviewAsync(project, pr, 1, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(agentGateway.LastPermit).IsNotNull();
@@ -82,8 +88,13 @@ internal sealed class ReviewWorkflowServiceTests
         await Assert.That(triageRound.Stage).IsEqualTo(ReviewRoundStage.Triage);
         await Assert.That(triageRound.Findings.Count).IsEqualTo(3);
         await Assert.That(triageRound.Findings[0].IsSelected).IsTrue();
+        await Assert.That(triageRound.Findings[0].Category).IsEqualTo(ReviewFindingCategory.CodeDefect);
         await Assert.That(triageRound.Findings[1].IsSelected).IsFalse(); // Nit opt-in
+        await Assert.That(triageRound.Findings[1].Category).IsEqualTo(ReviewFindingCategory.Architecture);
         await Assert.That(triageRound.Findings[2].IsSelected).IsTrue(); // Warning selected
+        await Assert.That(triageRound.Findings[2].Category).IsEqualTo(ReviewFindingCategory.MissingVerification);
+        await Assert.That(triageRound.MissingItems).IsNotNull();
+        await Assert.That(triageRound.MissingItems!.Count).IsEqualTo(1);
 
         var ownEval = triageRound.ThreadEvaluations.Single(e => e.ThreadId == "thread-own");
         var otherEval = triageRound.ThreadEvaluations.Single(e => e.ThreadId == "thread-other");

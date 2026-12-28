@@ -130,6 +130,10 @@ internal sealed class ReviewDetailDesktopTests
 
                 await Assert.That(browser.ReviewDetail.TriageFindings.Count).IsEqualTo(1);
                 await Assert.That(browser.ReviewDetail.TriageThreads.Count).IsEqualTo(1);
+                await Assert.That(browser.ReviewDetail.HasAiSummary).IsTrue();
+                await Assert.That(browser.ReviewDetail.HasMissingItems).IsTrue();
+                await Assert.That(browser.ReviewDetail.MissingItems.Count).IsEqualTo(1);
+                await Assert.That(browser.ReviewDetail.TriageFindings[0].CategoryLabel.Length).IsGreaterThan(0);
 
                 browser.ReviewDetail.JumpToFindingInDiffCommand.Execute(browser.ReviewDetail.TriageFindings[0]);
                 Dispatcher.UIThread.RunJobs();
@@ -213,12 +217,14 @@ internal sealed class ReviewDetailDesktopTests
 
             var finding = new ReviewFinding(
                 "f-1", ReviewFindingSeverity.Warning, "src/Sample.cs", ReviewDiffSide.Right, 2, 2,
-                "Check line 2", "Body text", null, "fp-1", IsSelected: true);
+                "Check line 2", "Body text", null, "fp-1", IsSelected: true,
+                Category: ReviewFindingCategory.MissingRequirement);
             var eval = new ReviewThreadEvaluation("th-1", ReviewThreadEvaluationStatus.Addressed, "Addressed in line 2", true);
             var r1 = new ReviewRound(
                 1, "base-0", "sha-old", ReviewRoundStage.Triage, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
                 "AI summary", "AI summary", ReviewVerdict.Comment, [finding,], [eval,], [thread,],
-                [files[0].ToEntry(),]);
+                [files[0].ToEntry(),],
+                MissingItems: ["Add regression test for edge case",]);
 
             _state = new(project, pr.Id, pr.Number, pr.Url, 1, "sha-new", [r1,]);
         }

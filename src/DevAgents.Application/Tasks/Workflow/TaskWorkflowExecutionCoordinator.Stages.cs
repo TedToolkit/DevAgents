@@ -436,9 +436,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         var payload = JsonSerializer.Deserialize(result.FinalResponse, AgentReviewJsonContext.Default.TaskReviewPayload)
             ?? throw new InvalidDataException("Reviewer returned an empty review payload.");
 
-        var findingsText = payload.Findings is { Count: > 0, }
-            ? string.Join('\n', payload.Findings.Select(f => $"- [{f.Severity}] `{f.FilePath}`: {f.Summary}"))
-            : payload.Summary;
+        var findingsText = ReviewPayloadFormatter.FormatFindingsMarkdown(payload);
 
         var action = payload.Verdict.Trim().ToUpperInvariant() switch
         {
@@ -838,9 +836,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 return true;
             }
 
-            var findingsText = reviewPayload.Findings is { Count: > 0, }
-                ? string.Join('\n', reviewPayload.Findings.Select(f => $"- [{f.Severity}] `{f.FilePath}`: {f.Summary}"))
-                : reviewPayload.Summary;
+            var findingsText = ReviewPayloadFormatter.FormatFindingsMarkdown(reviewPayload);
 
             if (verdict == "SLICEREWORK")
             {

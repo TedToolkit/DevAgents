@@ -601,6 +601,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
         var findings = MapFindings(payload.Findings);
         var threadEvaluations = MapThreadEvaluations(snapshot.Threads, payload.ThreadEvaluations);
+        var missingItems = NormalizeMissingItems(payload.MissingItems);
         var verdict = MapVerdict(payload.Verdict, findings);
         var summary = payload.Summary?.Trim() ?? "";
 
@@ -616,6 +617,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
             Diagnostic = null,
             AgentRunId = result.RunId,
             AgentSessionId = result.SessionId,
+            MissingItems = missingItems,
         };
         state = ReplaceRound(state, triageRound);
         await _repository.SaveAsync(projectStateId, project, checkout, state, cancellationToken)

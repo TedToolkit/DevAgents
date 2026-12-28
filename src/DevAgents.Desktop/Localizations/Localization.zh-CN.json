@@ -150,7 +150,15 @@
     "StatusFailed": "失败",
     "StatusFailedDescription": "本轮 Review 因错误中断，请查看诊断信息并重试。",
     "StatusCancelled": "已取消",
-    "StatusCancelledDescription": "Review 已取消，隔离工作区已清理。"
+    "StatusCancelledDescription": "Review 已取消，隔离工作区已清理。",
+    "AssessmentOverview": "审查概览",
+    "MissingItems": "遗漏与未完成项",
+    "CodeFindings": "代码问题与建议",
+    "CategoryCodeDefect": "代码缺陷",
+    "CategoryArchitecture": "架构设计",
+    "CategoryMissingRequirement": "需求遗漏",
+    "CategoryMissingVerification": "测试遗漏",
+    "CategoryThreadFollowUp": "讨论跟进"
   },
   "Chat": {
     "ApplicationChatTitle": "DevAgents 对话",

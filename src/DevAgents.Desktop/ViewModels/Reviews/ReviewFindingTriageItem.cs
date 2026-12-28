@@ -47,6 +47,42 @@ internal sealed partial class ReviewFindingTriageItem : ObservableObject
         }
     }
 
+    public ReviewFindingCategory Category
+    {
+        get
+        {
+            return Finding.Category;
+        }
+    }
+
+    public string CategoryLabel
+    {
+        get
+        {
+            return Finding.Category switch
+            {
+                ReviewFindingCategory.Architecture => Localization.Reviews.CategoryArchitecture,
+                ReviewFindingCategory.MissingRequirement => Localization.Reviews.CategoryMissingRequirement,
+                ReviewFindingCategory.MissingVerification => Localization.Reviews.CategoryMissingVerification,
+                ReviewFindingCategory.ThreadFollowUp => Localization.Reviews.CategoryThreadFollowUp,
+                _ => Localization.Reviews.CategoryCodeDefect,
+            };
+        }
+    }
+
+    public IBrush CategoryBrush
+    {
+        get
+        {
+            return Finding.Category switch
+            {
+                ReviewFindingCategory.MissingRequirement or ReviewFindingCategory.MissingVerification => ThemeBrushes.StatusWarning,
+                ReviewFindingCategory.Architecture or ReviewFindingCategory.ThreadFollowUp => ThemeBrushes.StatusInfo,
+                _ => ThemeBrushes.StatusNeutral,
+            };
+        }
+    }
+
     public string SeverityLabel
     {
         get

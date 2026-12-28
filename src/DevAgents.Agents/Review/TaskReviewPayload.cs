@@ -11,4 +11,5 @@ public sealed record TaskReviewPayload(
     string Verdict,
     string Summary,
     IReadOnlyList<TaskReviewFindingPayload>? Findings = null,
-    IReadOnlyList<ReviewThreadEvaluationPayload>? ThreadEvaluations = null);
+    IReadOnlyList<ReviewThreadEvaluationPayload>? ThreadEvaluations = null,
+    IReadOnlyList<string>? MissingItems = null);

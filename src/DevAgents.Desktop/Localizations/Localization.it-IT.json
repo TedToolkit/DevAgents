@@ -150,7 +150,15 @@
     "StatusFailed": "Failed",
     "StatusFailedDescription": "An error interrupted this review round. Inspect diagnostics and retry.",
     "StatusCancelled": "Cancelled",
-    "StatusCancelledDescription": "Review was cancelled and its isolated worktree was cleaned up."
+    "StatusCancelledDescription": "Review was cancelled and its isolated worktree was cleaned up.",
+    "AssessmentOverview": "Review Summary",
+    "MissingItems": "Missing & Incomplete Items",
+    "CodeFindings": "Code Issues & Findings",
+    "CategoryCodeDefect": "Code Defect",
+    "CategoryArchitecture": "Architecture",
+    "CategoryMissingRequirement": "Unmet Goal",
+    "CategoryMissingVerification": "Missing Test",
+    "CategoryThreadFollowUp": "Thread Follow-up"
   },
   "Chat": {
     "ApplicationChatTitle": "Chat DevAgents",

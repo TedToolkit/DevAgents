@@ -28,6 +28,8 @@ internal sealed partial class ReviewDetailViewModel
 
     public ObservableCollection<ReviewThreadTriageItem> TriageThreads { get; } = [];
 
+    public ObservableCollection<string> MissingItems { get; } = [];
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(
         nameof(HasSelectedRound),
@@ -388,6 +390,40 @@ internal sealed partial class ReviewDetailViewModel
         get
         {
             return TriageThreads.Count > 0;
+        }
+    }
+
+    public bool HasMissingItems
+    {
+        get
+        {
+            return MissingItems.Count > 0;
+        }
+    }
+
+    public string AiSummaryText
+    {
+        get
+        {
+            return SelectedRound?.AiSummary?.Trim() ?? "";
+        }
+    }
+
+    public bool HasAiSummary
+    {
+        get
+        {
+            return !string.IsNullOrWhiteSpace(SelectedRound?.AiSummary);
+        }
+    }
+
+    public string AssessmentCountsText
+    {
+        get
+        {
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"{TriageFindings.Count} finding(s) · {MissingItems.Count} missing · {TriageThreads.Count} thread(s)");
         }
     }
 
@@ -785,14 +821,13 @@ internal sealed partial class ReviewDetailViewModel
     {
         TriageFindings.Clear();
         TriageThreads.Clear();
+        MissingItems.Clear();
 
         if (SelectedRound is not { } round)
         {
             TriageSummary = "";
             SelectedVerdict = ReviewVerdict.Comment;
-            OnPropertyChanged(nameof(HasTriageFindings));
-            OnPropertyChanged(nameof(HasTriageThreads));
-            OnPropertyChanged(nameof(PublishSelectionSummary));
+            NotifyAssessmentProperties();
             return;
         }
 
@@ -804,6 +839,14 @@ internal sealed partial class ReviewDetailViewModel
             TriageFindings.Add(new ReviewFindingTriageItem(finding, NotifyPublishSelectionChanged));
         }
 
+        if (round.MissingItems is { Count: > 0, })
+        {
+            foreach (var item in round.MissingItems)
+            {
+                MissingItems.Add(item);
+            }
+        }
+
         var evalById = round.ThreadEvaluations.ToDictionary(e => e.ThreadId, StringComparer.Ordinal);
         foreach (var thread in round.ThreadsSnapshot.Where(t => t.State == ReviewThreadState.Open))
         {
@@ -811,8 +854,17 @@ internal sealed partial class ReviewDetailViewModel
             TriageThreads.Add(new ReviewThreadTriageItem(thread, eval, NotifyPublishSelectionChanged));
         }
 
+        NotifyAssessmentProperties();
+    }
+
+    private void NotifyAssessmentProperties()
+    {
         OnPropertyChanged(nameof(HasTriageFindings));
         OnPropertyChanged(nameof(HasTriageThreads));
+        OnPropertyChanged(nameof(HasMissingItems));
+        OnPropertyChanged(nameof(HasAiSummary));
+        OnPropertyChanged(nameof(AiSummaryText));
+        OnPropertyChanged(nameof(AssessmentCountsText));
         OnPropertyChanged(nameof(PublishSelectionSummary));
     }
 
@@ -833,6 +885,7 @@ internal sealed partial class ReviewDetailViewModel
         Rounds.Clear();
         TriageFindings.Clear();
         TriageThreads.Clear();
+        MissingItems.Clear();
         SelectedRound = null;
         LiveExecutionStatus = null;
         LiveStageMessage = "";
@@ -843,8 +896,6 @@ internal sealed partial class ReviewDetailViewModel
         IsStaleHeadWarningVisible = false;
         StaleHeadMessage = "";
         WorkflowError = "";
-        OnPropertyChanged(nameof(HasTriageFindings));
-        OnPropertyChanged(nameof(HasTriageThreads));
-        OnPropertyChanged(nameof(PublishSelectionSummary));
+        NotifyAssessmentProperties();
     }
 }

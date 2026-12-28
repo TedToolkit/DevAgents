@@ -24,7 +24,8 @@ public sealed record ReviewFinding(
     bool IsDismissed = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EditedBody = null,
     bool PublishedAsGeneralFallback = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PublishedCommentId = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PublishedCommentId = null,
+    ReviewFindingCategory Category = ReviewFindingCategory.CodeDefect)
 {
     [JsonIgnore]
     public string EffectiveBody

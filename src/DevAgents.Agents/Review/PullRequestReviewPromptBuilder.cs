@@ -36,25 +36,18 @@ public static class PullRequestReviewPromptBuilder
             .AppendLine("Evaluate correctness, regressions, edge cases, security/safety, architecture boundaries, and tests.")
             .AppendLine("Return ONLY valid JSON matching the requested TaskReviewPayload schema.")
             .AppendLine()
+            .Append("Write `summary`, `missingItems`, finding `title`/`summary`/`suggestedFix`, and thread `evidenceSummary` ")
             .AppendLine(CultureInfo.InvariantCulture,
-                $"Write `summary`, finding `title`/`summary`/`suggestedFix`, and thread `evidenceSummary` in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
-            .AppendLine()
-            .AppendLine("## Review Checklist & Principles")
+                $"in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).")
+            .AppendLine();
+        ReviewPromptSharedRules.AppendCorePrinciples(sb);
+        sb.AppendLine(
+            "6. **Open Thread Verification** (`ThreadFollowUp` + `threadEvaluations`): Verify each open native thread "
+            + "against actual code before classifying `Addressed`, `StillOpen`, or `Uncertain`, and surface "
+            + "unresolved actionable gaps as `ThreadFollowUp` findings.")
             .AppendLine(
-                "1. **Correctness & Edge Cases**: Check null/empty handling, boundary conditions, async cancellation, "
-                + "disposal, and error paths.")
-            .AppendLine(
-                "2. **Architecture & Contract Integrity**: Verify layer boundaries, DTO/API compatibility, and "
-                + "unintended behavioral regressions.")
-            .AppendLine(
-                "3. **Security & Data Safety**: Watch for credential leakage, injection, path traversal, permission gaps, "
-                + "and destructive writes.")
-            .AppendLine(
-                "4. **Test Coverage & Verification**: Flag missing tests for critical behavior or misleading assertions; "
-                + "avoid style trivia.")
-            .AppendLine(
-                "5. **Open Thread Verification**: Verify each open native thread against actual code before classifying "
-                + "`Addressed`, `StillOpen`, or `Uncertain`.");
+                "7. **PR/MR Goal & Checklist Cross-Check**: Compare the diff against the PR/MR title, description, and "
+                + "any `- [ ]` task checklists; list unfulfilled items in `missingItems`.");
 
         if (hasIsolatedWorktree)
         {
@@ -65,17 +58,9 @@ public static class PullRequestReviewPromptBuilder
 
         sb.AppendLine()
             .AppendLine("## Output Rules")
-            .AppendLine("- `verdict`: one of `Approve`, `Comment`, or `RequestChanges`.")
-            .AppendLine("- `findings`: list concrete issues found in this diff. For each finding:")
-            .AppendLine("  - `severity`: `Blocking`, `Warning`, `Suggestion`, or `Nit`.")
-            .AppendLine("  - `filePath`: repository-relative path matching the diff.")
-            .AppendLine("  - `diffSide`: `Right` (new/added/context line), `Left` (removed line), or `General` (file/PR-level).")
-            .AppendLine("  - `startLine` / `endLine`: 1-based line numbers on the chosen `diffSide` (or null for `General`).")
-            .AppendLine("  - `title`: concise 5-12 word issue headline.")
-            .AppendLine("  - `summary`: clear explanation of the problem and impact.")
-            .AppendLine("  - `suggestedFix`: optional concrete fix snippet or recommendation.")
-            .AppendLine("  - `fingerprint`: stable short identifier combining file, side, and topic for deduplication.")
-            .AppendLine("- `threadEvaluations`: evaluate EVERY open native review thread listed below:")
+            .AppendLine("- `verdict`: one of `Approve`, `Comment`, or `RequestChanges`.");
+        ReviewPromptSharedRules.AppendFindingAndMissingItemSchemaRules(sb);
+        sb.AppendLine("- `threadEvaluations`: evaluate EVERY open native review thread listed below:")
             .AppendLine("  - `threadId`: exact ThreadId from the Open Native Review Threads section.")
             .AppendLine("  - `status`: `Addressed` (with concrete code evidence in the diff), `StillOpen`, or `Uncertain`.")
             .AppendLine("  - `evidenceSummary`: concise justification referencing file/line or remaining gap.")

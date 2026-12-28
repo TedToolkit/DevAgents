@@ -335,10 +335,46 @@
                                 <TextBlock Text="{DynamicResource Loc.Reviews.NoRoundsYet}" Classes="muted" TextWrapping="Wrap" />
                             </Border>
 
-                            <!-- New AI Findings -->
+                            <!-- Review Summary -->
+                            <Border Classes="panel" Padding="12" IsVisible="{Binding ReviewDetail.HasAiSummary}">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.AssessmentOverview}" Classes="section" />
+                                        <Border Grid.Column="1" Classes="metaBadge" Padding="7,2">
+                                            <TextBlock Text="{Binding ReviewDetail.AssessmentCountsText}" FontSize="11" Classes="muted" />
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock Text="{Binding ReviewDetail.AiSummaryText}" FontSize="12.5" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Missing & Incomplete Items -->
+                            <Border Classes="panel" Padding="12"
+                                    BorderBrush="{DynamicResource StatusWarningBrush}" BorderThickness="1"
+                                    IsVisible="{Binding ReviewDetail.HasMissingItems}">
+                                <StackPanel Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <icons:MaterialIcon Kind="AlertOutline" Width="16" Height="16"
+                                                            Foreground="{DynamicResource StatusWarningBrush}" />
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.MissingItems}" Classes="section" />
+                                    </StackPanel>
+                                    <ItemsControl ItemsSource="{Binding ReviewDetail.MissingItems}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                                                    <TextBlock Text="•" FontWeight="Bold" Foreground="{DynamicResource StatusWarningBrush}" />
+                                                    <TextBlock Text="{Binding .}" FontSize="12.5" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Code Issues & Findings -->
                             <Border Classes="panel" Padding="12" IsVisible="{Binding ReviewDetail.HasTriageFindings}">
                                 <StackPanel Spacing="8">
-                                    <TextBlock Text="{DynamicResource Loc.Reviews.NewFindings}" Classes="section" />
+                                    <TextBlock Text="{DynamicResource Loc.Reviews.CodeFindings}" Classes="section" />
                                     <ItemsControl ItemsSource="{Binding ReviewDetail.TriageFindings}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:ReviewFindingTriageItem">
@@ -353,6 +389,11 @@
                                                                           Content="{DynamicResource Loc.Reviews.IncludeInPublish}" FontSize="11.5" />
                                                                 <Border Background="{Binding SeverityBrush}" CornerRadius="5" Padding="6,1" VerticalAlignment="Center">
                                                                     <TextBlock Text="{Binding SeverityLabel}" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+                                                                </Border>
+                                                                <Border Classes="metaBadge" Padding="6,1" BorderBrush="{Binding CategoryBrush}"
+                                                                        BorderThickness="1" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding CategoryLabel}" FontSize="10.5" FontWeight="SemiBold"
+                                                                               Foreground="{Binding CategoryBrush}" />
                                                                 </Border>
                                                                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" />
                                                                 <TextBlock Text="{Binding LocationText}" Classes="muted"
