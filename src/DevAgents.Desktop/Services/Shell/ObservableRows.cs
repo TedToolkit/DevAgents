@@ -137,6 +137,13 @@ internal static class ObservableRows
             changed = true;
         }
 
+        // A repeated key may have matched more old rows than the new snapshot contains.
+        if (rows.Count > items.Count)
+        {
+            rows.RemoveRange(items.Count, rows.Count - items.Count);
+            return true;
+        }
+
         return changed;
     }
 }

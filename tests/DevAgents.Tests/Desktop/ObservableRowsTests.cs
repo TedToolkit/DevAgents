@@ -51,5 +51,20 @@ internal sealed class ObservableRowsTests
         await Assert.That(Apply()).IsFalse();
     }
 
+    [Test]
+    public async Task ReorderingAndRemovingOneOfTwoMatchingKeysDoesNotLeaveAnExtraRowAsync()
+    {
+        var first = new Row(1, "first");
+        var second = new Row(2, "second");
+        var rows = new AvaloniaList<Row>() { first, first with { Text = "duplicate", }, second, };
+
+        var changed = ObservableRows.Reconcile(rows, [second, first,], item => item.Id, static (left, right) => left == right);
+
+        await Assert.That(changed).IsTrue();
+        await Assert.That(rows.Count).IsEqualTo(2);
+        await Assert.That(rows[0]).IsSameReferenceAs(second);
+        await Assert.That(rows[1]).IsSameReferenceAs(first);
+    }
+
     private sealed record Row(int Id, string Text);
 }
