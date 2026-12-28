@@ -29,7 +29,7 @@ Download the package for your platform from [GitHub Releases](https://github.com
 | macOS Apple silicon | `DevAgents-macos-arm64.dmg` | Open the disk image, drag `DevAgents.app` to Applications, and launch it. |
 | macOS Intel | `DevAgents-macos-x64.dmg` | Open the disk image, drag `DevAgents.app` to Applications, and launch it. |
 
-Releases also include `SHA256SUMS` for checksum verification. Earlier releases (such as `2026.12.21.40`) used versioned portable archives (`DevAgents-<version>-*`).
+Releases also include `SHA256SUMS` for checksum verification.
 
 macOS bundles are ad-hoc signed for integrity. Distribution with Apple Developer ID signing and notarization requires the maintainer's signing credentials. See [Apple's guidance on opening downloaded apps](https://support.apple.com/en-us/102445) and the [release verification guide](docs/development/verification.md#github-releases).
 

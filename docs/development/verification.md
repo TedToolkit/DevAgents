@@ -49,31 +49,29 @@ The **Retry unscheduled native verification** workflow runs after a completed PR
 
 ## GitHub Releases
 
-`development` is the integration branch and `main` is the release branch. After successful build, format, cross-platform verification and packaging on the current `development` revision, CI uses TedToolkit's shared `maintain-release-pr` action to open a draft **Release** pull request from `development` to `main` if one is needed. Review and merge that pull request to publish a release. Use a merge commit for promotion so `main` retains the promoted development history.
+`development` is the default integration branch and `main` is the official release branch. Official releases are driven by SemVer (`X.Y.Z`) GitHub Milestones through `.github/workflows/release.yml` (`Release from Milestone`), without scheduled Nightly builds or shared `TedToolkit/TedToolkit` release-PR automation.
 
-An administrator must establish `main` from the chosen initial integration baseline before enabling release CI and allow GitHub Actions to create pull requests in the repository's workflow permissions. Subsequent promotions reuse the same branch and shared action.
+When a target Milestone (for example `v0.1.0`) is ready, dispatch `.github/workflows/release.yml` with the Milestone title and source branch (`development` by default, or `hotfix/vX.Y.Z` for an out-of-band patch). The workflow:
 
-The workflow verifies the merged `main` revision again, then publishes and smoke-tests the application on each matching native runner. Official `main` releases follow TedToolkit's `yyyy.M.d.N` zero-based UTC daily version convention via `./build/resolve-release-version.ps1`: it reuses an existing non-prerelease release or draft for the current commit, and otherwise allocates the next daily version from existing non-prerelease tags and releases (published or draft) on the current UTC date. Pre-releases (such as `yyyy.M.d.N-nightly` from `development`) are ignored so they never collide with or displace official daily versions. The first official release of a UTC date uses `.0`, then increments the highest suffix, preserving historical gaps such as the legacy `2026.12.21.40` tag without rewriting public release history. All main packages use the same resolved version, and a retry reuses an existing release or draft for that commit (`-ExistingOnly` rechecks before publication). Main workflows queue from allocation through publication. Other CI jobs derive a provisional `.0` version from the checked-out commit's UTC date.
+1. Validates the Milestone title as SemVer (`X.Y.Z`, with optional prerelease label such as `v0.2.0-rc.1`), checks that the Milestone exists and has no remaining open Issues (unless `allow_open_issues` is enabled), and checks for tag/release conflicts via `./build/resolve-release-version.ps1`.
+2. Runs `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full cross-platform verification and packaging across all four runners (`ubuntu-latest`, `windows-latest`, `macos-latest`, `macos-15-intel`).
+3. Promotes the verified source commit into `main` via a merge commit (never squash), creates annotated tag `vX.Y.Z`, generates release notes grouped from the Milestone's closed Issues, publishes the GitHub Release (with `SHA256SUMS`), and closes the Milestone.
 
-### Nightly pre-releases (`development`)
+A GitHub Release is published only when all of these verified assets are present, together with `LICENSE`, `SHA256SUMS`, and generated release notes:
 
-`.github/workflows/nightly.yml` runs on a daily schedule at `20:00 UTC` (`04:00 UTC+8`, plus manual `workflow_dispatch`) against the `development` branch. It verifies the full test suite across all four platform runners, resolves a daily prerelease version `yyyy.M.d.N-nightly` via `./build/resolve-release-version.ps1 -Nightly` (incrementing `N` past any existing tags or releases on that UTC date), and publishes all verified platform packages as a GitHub **Pre-release** (`--prerelease`). These builds are offered only to installations configured on `UpdateChannel.Prerelease` and are ignored by `build/resolve-release-version.ps1` for `main` releases.
+- `DevAgents-windows-x64.exe`, `releases.win-x64.json`, and the Velopack `.nupkg`
+- `DevAgents-linux-x64.tar.gz`
+- `DevAgents-macos-arm64.dmg`
+- `DevAgents-macos-x64.dmg`
 
-A GitHub Release is published only when all of these verified assets are present, together with `LICENSE`, and generated release notes:
-
-- `DevAgents-<version>-win-x64.exe` and `DevAgents-<version>-win-x64.zip`
-- `DevAgents-<version>-linux-x64.tar.gz`
-- `DevAgents-<version>-osx-arm64.tar.gz`
-- `DevAgents-<version>-osx-x64.tar.gz`
-
-A failed release upload can be retried using the same draft and version. If a workflow failed before creating its draft, re-run all jobs to resolve the current available version again, since another main workflow may have subsequently published the previously allocated number. Publication checks the candidate's existing release again and rejects a conflicting version or tag.
+A failed release upload can be retried on the same revision using the same draft and tag. Publication checks the candidate's existing tag and release again and rejects conflicting revisions.
 
 Each archive contains the self-contained application and both repository license files. The Windows ZIP contains `DevAgents.exe`, the Linux archive contains the executable `DevAgents`, and the macOS archives contain an ad-hoc signed `DevAgents.app`. Executables bundle the .NET runtime, application assemblies, and native runtime libraries into one file. Keep Git, Codex and their existing authentication prerequisites installed separately. To inspect the embedded version, pass `--version` to the executable. macOS Developer ID signing and notarization require separate signing credentials.
 
 To build and verify a local package from the same entry point, select the identifier matching your native system (`win-x64`, `linux-x64`, `osx-arm64`, or `osx-x64`) and a new or empty output directory:
 
 ```powershell
-pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win-x64 -Version 0.1.0.0 -OutputDirectory artifacts/release/local
+pwsh -NoProfile -NonInteractive -File ./build/publish.ps1 -RuntimeIdentifier win-x64 -Version 0.1.0 -OutputDirectory artifacts/release/local
 ```
 
 The script fails if publishing does not succeed, the output needs runtime sidecar files, the archive cannot be extracted, or the extracted executable cannot report the expected version. Windows also verifies the direct EXE, and macOS checks the extracted app bundle signature. The portable packages use self-contained managed publishing; Native AOT qualification is covered separately below.
