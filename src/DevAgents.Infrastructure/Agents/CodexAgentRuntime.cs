@@ -573,10 +573,9 @@ public sealed class CodexAgentRuntime(
                 }
                 else if (notification is ItemCompletedNotification completed
                     && string.Equals(completed.ThreadId, threadId, StringComparison.Ordinal)
-                    && TryReadMcpToolCall(completed.Item, out var toolCall))
+                    && TryReadMcpToolCall(completed, out var callId, out var toolCall))
                 {
-                    var id = string.IsNullOrWhiteSpace(completed.ItemId) ? ReadJsonString(completed.Item, "id") : completed.ItemId;
-                    observedCalls.Enqueue((id, toolCall));
+                    observedCalls.Enqueue((callId, toolCall));
                 }
                 else if (notification is ThreadTokenUsageUpdatedNotification tokenUsage
                     && string.Equals(tokenUsage.ThreadId, threadId, StringComparison.Ordinal)
@@ -758,6 +757,19 @@ public sealed class CodexAgentRuntime(
         }
 
         return calls.ToArray();
+    }
+
+    private static bool TryReadMcpToolCall(
+        ItemCompletedNotification completed, out string? callId, out AgentToolCall toolCall)
+    {
+        callId = string.IsNullOrWhiteSpace(completed.ItemId) ? null : completed.ItemId;
+        if (!TryReadMcpToolCall(completed.Item, out toolCall))
+        {
+            return false;
+        }
+
+        callId ??= ReadJsonString(completed.Item, "id");
+        return true;
     }
 
     private static bool TryReadMcpToolCall(in JsonElement item, out AgentToolCall toolCall)
