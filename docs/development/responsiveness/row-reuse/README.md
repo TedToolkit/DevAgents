@@ -1,6 +1,6 @@
 # Repeated launch and metadata reuse
 
-[Issue #142](https://github.com/TedToolkit/DevAgents/issues/142) tracks the [desktop audit](../README.md). This follow-up compares the previous [balanced configuration](../startup-scroll/README.md) at 75d9619a with 1b32dc4d on Windows x64.
+[Issue #142](https://github.com/TedToolkit/DevAgents/issues/142) tracks the [desktop audit](../README.md). This follow-up compares the previous [balanced configuration](../startup-scroll/README.md) at 75d9619a with 1b32dc4d on Windows x64. **The final version retains the desktop changes and rolls back the larger image.** See the [packaging decision](#decision-on-additional-compilation) and [final startup recheck](#final-package-and-startup-recheck).
 
 ## Application changes
 
@@ -8,7 +8,7 @@ The sticky overlay previously prepared the empty outer template. Binding a real 
 
 The launcher now skips binding the same update options a second time when a caller already supplied feed settings. The Windows composite image adds the XML readers used by the installed lifecycle hooks, DataGrid and several small dependencies. The installation hooks still run before provider creation. No trimming or change to the updater policy is involved.
 
-## Package tradeoff
+## Experimental package tradeoff
 
 The [paired test packages](packages.csv) use identical instrumentation. Both have the same 273 application file paths. The unsigned installer grows from 92.53 to 95.70 MB and the full update from 84.98 to 88.15 MB. The installer is still 21.1% smaller than the earlier 121.28 MB full composite build. As in the previous experiment, a separate diagnostic process sampled the JIT summary around the marked draw. The number of recorded compilations fell from 618 to 417. This count depends on scheduling and output buffering.
 
@@ -49,3 +49,43 @@ The following table shows median milliseconds for the first marked inter-draw ga
 | Review | Candidate | 76.5 | 26.6 | 1,851.0 | 1,133.6 | 446.4 | 225 / 583 |
 
 The first Issue gap improved in three of four pairs. The median repeat jump to the end fell from 242.7 to 174.5 ms and the return home from 249.4 to 162.2 ms. Task burst medians and the first Review burst got slower. Individual pauses still exceeded 318 ms. Do not compare the maximum directly with earlier experiments under different load. All 28 endpoint capture pairs matched byte for byte. All 268 paired action outcomes and target rectangles matched. The probe does not capture every intermediate frame.
+
+## Lighter scroll comparisons
+
+We ran the same desktop binaries in two additional pairs with initially idle processors and two pairs with normal scheduling. The first two used four processors starting at 0–0.3% utilization. The latter two used all 28, with 15.9–33.7% measured host utilization. All 28 additional capture pairs and 268 action and bounds pairs matched. In these four pairs the largest Issue gap was below 100 ms on the candidate. This is an observation on the test host, not a guarantee.
+
+| Scheduling | Build | First Issue gap | Repeat gap | Longest gap | Over 50 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Four processors | Previous | 88.5 | 67.6 | 107.8 | 23 / 286 |
+| Four processors | Candidate | 52.6 | 35.6 | 98.3 | 12 / 330 |
+| Normal | Previous | 130.2 | 67.1 | 150.9 | 28 / 279 |
+| Normal | Candidate | 51.5 | 34.0 | 85.2 | 11 / 338 |
+
+See the [lighter processor group](lighter/) and [normal scheduling](normal/) for load, action and draw records. In normal scheduling the processor counter summarizes CPUs 0 through 15 and the host counter covers the entire machine.
+
+## Decision on additional compilation
+
+Runtime tests in this section use the experimental larger image, labeled resume. The primary [fixed-directory recheck](reopen.csv) disabled affinity restrictions. Further comparisons used four initially lightly loaded processors or normal scheduling. All timings are medians in milliseconds.
+
+| Series | Pairs | Fresh previous | Fresh experiment | Reopen previous | Reopen experiment |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed directories | 10 | — | — | 2,199.9 | 1,955.6 |
+| [Fixed directories on initially lighter processors](lightopen.csv) | 6 | — | — | 551.2 | 555.2 |
+| [New directories on initially lighter processors](lightnew.csv) | 4 | 1,218.0 | 2,346.3 | 603.8 | 686.2 |
+| [New directories under normal scheduling](free.csv) | 6 | 1,166.5 | 1,227.6 | 569.4 | 601.7 |
+
+Host load varied during the runs. The larger image won only five of ten unrestricted fixed-directory pairs, lost all four lighter first launches and lost five of six normal-scheduling reopens with new directories. The JIT reduction did not justify another 3.17 MB or establish a repeatable latency improvement. Revision 12751b44 therefore restores the 75d9619a compilation list. The single configuration binding and row recycling changes remain.
+
+## Final package and startup recheck
+
+The [final timing builds](shipping-packages.csv) are balanced (75d9619a) and lean (12751b44). Both include the same 273 application paths. The final installer is 92.54 MB versus 92.53 MB and the update is 84.99 MB versus 84.98 MB, a difference of 9,119 bytes in each format. The installed build uses the same compilation list as the baseline. These measurements exclude signing and running the setup UI.
+
+We alternated order with unrestricted Windows scheduling in [eight fresh directory pairs](shipping-launch.csv), then reused the first pair of installed directories for [ten more reopen pairs](shipping-reopen.csv). All 52 processes exited successfully and the Velopack log entries confirmed the installed version. Times are median milliseconds with ranges.
+
+| Scenario | Previous | Final | Faster final pairs |
+| --- | ---: | ---: | ---: |
+| First launch with new files and profile | 1,219.9 (894.3–1,428.2) | 1,093.5 (1,004.4–2,183.1) | 4 / 8 |
+| Immediate reopen | 662.1 (478.4–1,905.2) | 625.9 (537.9–1,256.4) | 4 / 8 |
+| Repeated reopen from fixed directories | 662.9 (526.7–972.5) | 639.2 (481.1–1,074.7) | 5 / 10 |
+
+The medians were lower but each version won half the pairs. Load varied, including within pairs. The longest fresh launch and longest fixed-directory reopen increased. These results support retaining the smaller package. They do not establish a reliable speedup or resolve the startup tail. Measurements of the discarded larger image above should not be attributed to the final binary.
