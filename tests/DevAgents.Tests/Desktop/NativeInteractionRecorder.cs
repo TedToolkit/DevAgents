@@ -125,8 +125,9 @@ internal sealed class NativeInteractionRecorder
     {
         const int steps = 30;
         const int distance = 36;
-        var frames = Enumerable.Range(0, steps).Select(_ =>
-            new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var timings = Enumerable.Range(0, steps).Select(static _ => new FrameTiming()).ToArray();
+        var frames = timings.Select(static timing =>
+            new TaskCompletionSource<long>(timing, TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
         var removed = 0;
         var children = ((ILogical)list).LogicalChildren;
         children.CollectionChanged += CountRemoved;
@@ -157,6 +158,7 @@ internal sealed class NativeInteractionRecorder
                         dispatched[index] = Stopwatch.GetTimestamp();
                         receivedGC[index] = CollectionSample.Read();
                         scroll.Offset = new(0, (index + 1) * distance);
+                        timings[index].OffsetSet = Stopwatch.GetTimestamp();
                         _marker.Frame = frames[index];
                         _marker.InvalidateVisual();
                     }, DispatcherPriority.Input);
@@ -205,6 +207,18 @@ internal sealed class NativeInteractionRecorder
                     $"{name},{Iteration},{i},{delta.Pause.TotalMilliseconds:F3},{delta.Gen0},{delta.Gen1},{delta.Gen2}");
             });
             await File.AppendAllLinesAsync(Path.Combine(_directory, "collections.csv"), collections).ConfigureAwait(true);
+
+            var stages = Enumerable.Range(0, steps).Where(i => frames[i].Task.IsCompletedSuccessfully).Select(i =>
+            {
+                var timing = timings[i];
+                var offset = Stopwatch.GetElapsedTime(dispatched[i], timing.OffsetSet).TotalMilliseconds;
+                var prepare = Stopwatch.GetElapsedTime(timing.OffsetSet, timing.Recorded).TotalMilliseconds;
+                var render = Stopwatch.GetElapsedTime(timing.Recorded, timing.Drawn).TotalMilliseconds;
+                var gc = (timing.Paused - receivedGC[i].Pause).TotalMilliseconds;
+                return FormattableString.Invariant(
+                    $"{name},{Iteration},{i},{offset:F3},{prepare:F3},{render:F3},{gc:F3},{timing.Priority}");
+            });
+            await File.AppendAllLinesAsync(Path.Combine(_directory, "stages.csv"), stages).ConfigureAwait(true);
             var pressure = FormattableString.Invariant($"{name},{Iteration},{bytes},{pause.TotalMilliseconds:F3},{removed}");
             await File.AppendAllLinesAsync(Path.Combine(_directory, "pressure.csv"), [pressure,]).ConfigureAwait(true);
         }
@@ -293,8 +307,23 @@ internal sealed class NativeInteractionRecorder
         }
     }
 
+    private sealed class FrameTiming
+    {
+        public long OffsetSet { get; set; }
+
+        public long Recorded { get; set; }
+
+        public long Drawn { get; set; }
+
+        public TimeSpan Paused { get; set; }
+
+        public ThreadPriority Priority { get; set; }
+    }
+
     private sealed class FrameDraw(TaskCompletionSource<long> frame) : ICustomDrawOperation
     {
+        private readonly long _recorded = Stopwatch.GetTimestamp();
+
         public Rect Bounds { get; } = new(0, 0, 1, 1);
 
         public bool HitTest(Point p)
@@ -309,7 +338,16 @@ internal sealed class NativeInteractionRecorder
 
         public void Render(ImmediateDrawingContext context)
         {
-            frame.TrySetResult(Stopwatch.GetTimestamp());
+            var now = Stopwatch.GetTimestamp();
+            if (frame.Task.AsyncState is FrameTiming { Drawn: 0, } timing)
+            {
+                timing.Recorded = _recorded;
+                timing.Drawn = now;
+                timing.Paused = GC.GetTotalPauseDuration();
+                timing.Priority = Thread.CurrentThread.Priority;
+            }
+
+            frame.TrySetResult(now);
         }
 
         public void Dispose()
