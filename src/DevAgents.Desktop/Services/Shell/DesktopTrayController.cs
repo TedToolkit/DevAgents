@@ -293,6 +293,9 @@ internal sealed class DesktopTrayController : IDisposable
         _exitItem.Header = Localization.Tray.Exit;
 
         TooltipText = BuildTooltip(pendingCount, runStatus);
+#if DEBUG
+        TooltipText = $"Debug — {TooltipText}";
+#endif
         if (_trayIcon is null)
         {
             return;

@@ -1,0 +1,38 @@
+{
+  "id": 3,
+  "name": "Studio/Maps",
+  "area": "Route planner",
+  "examples": [
+    {
+      "title": "Download routes for offline use",
+      "outcome": "Open a saved route without a network connection.",
+      "state": "Running"
+    },
+    {
+      "title": "Resume interrupted map downloads",
+      "outcome": "Continue from the last completed tile.",
+      "state": "Blocked"
+    },
+    {
+      "title": "Improve contrast on night routes",
+      "outcome": "Keep turn markers visible against dark roads.",
+      "state": "Queued"
+    },
+    {
+      "title": "Display elevation profiles",
+      "outcome": "Plot altitude along a selected trail.",
+      "state": "Backlog"
+    },
+    {
+      "title": "Set a map cache limit",
+      "outcome": "Evict old tiles when the cache reaches its limit.",
+      "state": "Confirm",
+      "note": "Should pinned routes count toward the storage limit?"
+    },
+    {
+      "title": "Label trail distances",
+      "outcome": "Use the distance unit selected in preferences.",
+      "state": "Done"
+    }
+  ]
+}

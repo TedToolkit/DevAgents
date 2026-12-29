@@ -1,0 +1,282 @@
+// -----------------------------------------------------------------------
+// <copyright file="DesktopBuildTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+#if DEBUG
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Threading;
+
+using DevAgents.Application.Agents;
+using DevAgents.Application.Chat;
+using DevAgents.Application.Contracts.Dtos;
+#endif
+
+using DevAgents.Application.Contracts.Services;
+#if DEBUG
+using DevAgents.Application.Runtimes;
+using DevAgents.Application.Tasks;
+using DevAgents.Application.Workspaces;
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
+using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Views;
+using DevAgents.Infrastructure.Agents;
+using DevAgents.Samples;
+#else
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Views;
+using DevAgents.Infrastructure.Tasks;
+using DevAgents.Infrastructure.Workspaces;
+#endif
+
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DevAgents.Tests;
+
+internal sealed class DesktopBuildTests
+{
+#if !DEBUG
+    [Test]
+    public async Task ReleaseAssembliesExcludeDebugDesktopAsync()
+    {
+        const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        const System.Reflection.BindingFlags shared = System.Reflection.BindingFlags.Static
+            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var executable = typeof(DevAgentsComposition);
+        var infrastructure = typeof(GitTaskWorktreeManager);
+        var application = typeof(Application.Tasks.TaskPreparationService).Assembly;
+        await Assert.That(executable.Assembly.GetTypes().Any(type => type.Namespace == "DevAgents.Samples")).IsFalse();
+        await Assert.That(executable.GetMethods(shared).SelectMany(method => method.GetParameters())
+            .Any(parameter => parameter.ParameterType == typeof(Action<IServiceCollection>))).IsFalse();
+        await Assert.That(application.GetType("DevAgents.Application.Tasks.DebugTaskSeed")).IsNull();
+        await Assert.That(infrastructure.Assembly.GetType("DevAgents.Infrastructure.Workspaces.DebugDesktopStorage")).IsNull();
+        await Assert.That(infrastructure.GetProperty("LocalOnly", instance)).IsNull();
+        await Assert.That(typeof(WorkspaceHistoryStore).GetConstructors(instance).Any(ctor => ctor.GetParameters().Length > 0))
+            .IsFalse();
+        await Assert.That(typeof(MainWindow).GetMethod("AddDebugBadge", instance)).IsNull();
+        await Assert.That(typeof(DevAgentsLogo).GetField("_debugIcon", shared)).IsNull();
+    }
+#endif
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task DesktopConfigurationSelectsInstanceAndDataPolicyAsync()
+    {
+        var first = DevAgentsComposition.CreateDesktop();
+        await using var lifetime = first.ConfigureAwait(false);
+#if DEBUG
+        var second = DevAgentsComposition.CreateDesktop();
+        await using var otherLifetime = second.ConfigureAwait(false);
+        await Assert.That(first.GetService<ISingleInstanceCoordinator>()).IsNull();
+        await Assert.That(first.GetService<IApplicationUpdateService>()).IsNull();
+        await Assert.That(first.GetService<INotificationService>()).IsNotNull();
+        await Assert.That(first.GetService<IDiagnosticsService>()).IsNotNull();
+        await Assert.That(first.GetService<IDesktopPreferenceService>()).IsNotNull();
+        await Assert.That(first.GetService<IChatModeRegistry>()).IsNotNull();
+        await Assert.That(first.GetService<IReviewWorkflowService>()).IsNotNull();
+        await Assert.That(first.GetService<IAgentActivityService>()).IsNotNull();
+        await Assert.That(first.GetRequiredService<IRuntimeService>()).IsTypeOf<RuntimeService>();
+        await Assert.That(first.GetServices<IAgentRuntime>().OfType<CodexAgentRuntime>().Any()).IsTrue();
+        var runtimePath = first.GetRequiredService<RuntimePreferenceStoreOptions>().Path;
+        await Assert.That(runtimePath).EndsWith(Path.Combine("Debug", "runtime.json"));
+        var workspace = first.GetRequiredService<IWorkspaceService>();
+        var project = workspace.State.Projects[0].Registration;
+        var tasks = first.GetRequiredService<ITaskService>();
+        await Assert.That(workspace).IsTypeOf<WorkspaceService>();
+        await Assert.That(tasks).IsTypeOf<TaskPreparationService>();
+        var sample = await tasks.ReadAsync(project.Identity, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(sample.Tasks.Count).IsGreaterThan(0);
+        await Assert.That(first.GetRequiredService<IAgentExecutionGateway>()).IsTypeOf<AgentWorkflow>();
+        await Assert.That(first.GetRequiredService<IChatService>()).IsTypeOf<ChatService>();
+        await Assert.That(first.GetRequiredService<RuntimeService>() == first.GetRequiredService<IRuntimeService>()).IsTrue();
+        var other = second.GetRequiredService<IWorkspaceService>();
+        await Assert.That(workspace.State.Root).IsNotEqualTo(other.State.Root);
+        await workspace.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(workspace.State.Root).IsNull();
+        await Assert.That(other.State.Projects[0].Registration.Identity).IsEqualTo(project.Identity);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = second.GetRequiredService<WorkspaceViewModel>();
+            var window = new MainWindow() { DataContext = model, };
+            using var tray = new DesktopTrayController(null, null, window, model, allowPlatformTray: false);
+            await Assert.That(window.Title).IsEqualTo("");
+            var badge = (Border)((DockPanel)window.Content!).Children[0];
+            var content = (DockPanel)badge.Child!;
+            await Assert.That(content.Children.Count).IsEqualTo(2);
+            await Assert.That(content.Children[0]).IsTypeOf<Material.Icons.Avalonia.MaterialIcon>();
+            var label = (TextBlock)content.Children[1];
+            await Assert.That(label.TextAlignment).IsEqualTo(Avalonia.Media.TextAlignment.Left);
+            await Assert.That(label.Text).Contains("Debug");
+            await Assert.That(MainWindow.DebugLabel("  Issue list  ")).EndsWith("Issue list");
+            await Assert.That(window.Icon).IsNotNull();
+            var logo = window.FindControl<DevAgentsLogo>("TitleBarLogo");
+            await Assert.That(logo?.Content).IsTypeOf<Image>();
+            await Assert.That(((Image)logo!.Content!).Source).IsNotNull();
+            await Assert.That(tray.TooltipText).Contains("Debug");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+#else
+        await Assert.That(first.GetRequiredService<ISingleInstanceCoordinator>()).IsNotNull();
+        await Assert.That(first.GetRequiredService<ITaskService>().IsPreview).IsFalse();
+        await Assert.That(first.GetRequiredService<IApplicationUpdateService>()).IsNotNull();
+#endif
+    }
+
+#if DEBUG
+    [Test]
+    public async Task SampleChatUsesInteractiveRuntimeAndScopesHistoryAsync()
+    {
+        var runtime = new RuntimeFixture();
+        runtime.Result = runtime.Result with { FinalResponse = """{"reply":"From the selected runtime"}""", };
+        using var settings = runtime.CreateService();
+        var services = SampleDesktop.Create(items => items.AddSingleton<IAgentExecutionGateway>(runtime.CreateWorkflow(settings)));
+        await using var lifetime = services.ConfigureAwait(false);
+        var workspace = services.GetRequiredService<IWorkspaceService>();
+        var chat = services.GetRequiredService<IChatService>();
+        var token = CancellationToken.None;
+        var root = await chat.SendAggregateAsync(new(), "Compare projects", token).ConfigureAwait(false);
+        await Assert.That(root.Messages.Count).IsEqualTo(2);
+        await Assert.That(root.Messages[0].Author).IsEqualTo("Owner");
+        await Assert.That(root.Messages[1].Author).IsEqualTo("Agent");
+        await Assert.That(root.Messages[1].Text).IsEqualTo("From the selected runtime");
+        await Assert.That(root.Messages[1].ModelId).IsEqualTo(runtime.Result.ModelId);
+        var request = runtime.LastRequest!;
+        await Assert.That(request.IsInteractive).IsTrue();
+        await Assert.That(request.OutputSchema.HasValue).IsTrue();
+        await Assert.That(request.Prompt).Contains("Compare projects");
+        await Assert.That(request.Prompt).Contains("Studio/Photos");
+        await Assert.That(Directory.Exists(request.WorkingDirectory)).IsTrue();
+        await Assert.That(request.WorkingDirectory).StartsWith(Path.GetTempPath());
+        var other = DevAgentsComposition.CreateDesktop();
+        await using var otherLifetime = other.ConfigureAwait(false);
+        var isolated = await other.GetRequiredService<IChatService>().ReadAggregateAsync(new(), token).ConfigureAwait(false);
+        await Assert.That(isolated.Messages.Count).IsEqualTo(0);
+
+        var project = workspace.State.Projects.Single(item => item.Registration.LastKnownFullName == "Sample/Notebook").Registration;
+        var context = new ChatContext(project.ProjectStateId, project.Identity, IssueId: 1);
+        var image = new ChatImage("image/png", new byte[] { 1, });
+        await chat.SendModeAsync(context, ChatModeId.Ask, "Explain this", null, null, token, images: [image,]).ConfigureAwait(false);
+        await Assert.That(runtime.LastRequest!.Prompt).Contains("Keep the selected note visible");
+        await Assert.That(runtime.LastRequest.Prompt).DoesNotContain("Studio/Photos");
+        await Assert.That(runtime.LastRequest.Prompt).DoesNotContain("Compare projects");
+        await Assert.That(runtime.LastRequest.Images!.Single()).IsEqualTo(image);
+        await Assert.That(runtime.LastRequest.ResumeSessionId).IsNull();
+        await chat.SendAsync(context, "What next?", ChatIntent.Discuss, null, null, token).ConfigureAwait(false);
+        await Assert.That(runtime.LastRequest.Prompt).Contains("Explain this");
+        await Assert.That(runtime.LastRequest.ResumeSessionId).IsEqualTo(runtime.Result.SessionId);
+        await Assert.That(runtime.RunCalls).IsEqualTo(3);
+        await Assert.That(runtime.WriteRunCalls).IsEqualTo(0);
+        var sessions = await chat.ListActiveSessionsAsync(token).ConfigureAwait(false);
+        await Assert.That(sessions.Single().Context).IsEqualTo(context);
+        var cleared = await chat.ClearAsync(context, token).ConfigureAwait(false);
+        await Assert.That(cleared.Messages.Count).IsEqualTo(0);
+        await Assert.That(runtime.ArchivedSessions.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task SampleCatalogPopulatesDefaultFiltersAndLinkedTaskDetailsAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var runtime = fixture.CreateService();
+        var services = SampleDesktop.Create(items => items.AddSingleton<IAgentExecutionGateway>(fixture.CreateWorkflow(runtime)));
+        await using var lifetime = services.ConfigureAwait(false);
+        var workspace = services.GetRequiredService<IWorkspaceService>();
+        var tasks = services.GetRequiredService<ITaskService>();
+        var statuses = new HashSet<TaskDisplayStatus>();
+        await Assert.That(workspace.State.Projects.Count).IsGreaterThanOrEqualTo(3);
+        foreach (var project in workspace.State.Projects)
+        {
+            var view = await tasks.ReadAsync(project.Registration.Identity, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(view.Tasks.Count).IsGreaterThanOrEqualTo(4);
+            foreach (var row in view.Tasks)
+            {
+                statuses.Add(TaskStatusPresentation.Resolve(row));
+                var source = row.Task.Current.Sources.Single().Source;
+                await Assert.That(project.Issues.Issues.Any(issue => issue.Reference == source)).IsTrue();
+                await Assert.That(tasks.IsTaskRunning(project.Registration.ProjectStateId, row.Task.Id)).IsEqualTo(row.IsRunning);
+            }
+        }
+
+        await Assert.That(statuses.Count).IsGreaterThanOrEqualTo(8);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var model = new WorkspaceViewModel(services.GetRequiredService<IChatService>(), runtime, workspace,
+                services.GetRequiredService<IAppearanceService>(), tasks, services.GetRequiredService<IManagedIssueService>());
+            var browser = model.Browser;
+            var window = new MainWindow()
+            {
+                DataContext = model,
+                Width = 1060,
+            };
+            var actions = window.FindControl<StackPanel>("TitleBarActions")!;
+            var badge = (Border)((DockPanel)window.Content!).Children[0];
+            var description = (TextBlock)((DockPanel)badge.Child!).Children[1];
+            description.Text = MainWindow.DebugLabel("#161 · Projects & Tasks with a long description");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            window.Show();
+            try
+            {
+                while (browser.IsCatalogLoading || browser.VisibleIssues.Count < 6 || browser.VisibleObservedReviews.Count < 3
+                    || browser.VisibleAggregateTasks.Count < 8)
+                {
+                    await Task.Delay(20, timeout.Token).ConfigureAwait(true);
+                }
+
+                await Assert.That(browser.VisibleAggregateTasks.Any(item => item.IsRunning)).IsFalse();
+                var target = browser.VisibleAggregateTasks[0];
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)target.Open).ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.ChatScope?.TaskId).IsEqualTo(target.Task.Id);
+                await browser.NavigateBackCommand.ExecuteAsync(null).ConfigureAwait(true);
+                var issue = browser.VisibleIssues[0];
+                await browser.OpenScopeIssueAsync(issue).ConfigureAwait(true);
+                while (model.ChatScope?.IssueId is null)
+                {
+                    await Task.Delay(20, timeout.Token).ConfigureAwait(true);
+                }
+
+                await Assert.That(browser.IsIssueDetailOpen).IsTrue();
+                await Assert.That(browser.SelectedIssue?.Issue.Id).IsEqualTo(issue.Issue.Id);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var crumbs = window.FindControl<ItemsControl>("HeaderBreadcrumbs")!;
+                await Assert.That(badge.IsEffectivelyVisible).IsTrue();
+                await Assert.That(badge.Bounds.Width).IsGreaterThan(0);
+                var top = badge.TranslatePoint(default, window)!.Value.Y;
+                await Assert.That(top).IsGreaterThanOrEqualTo(crumbs.TranslatePoint(new(0, crumbs.Bounds.Height), window)!.Value.Y);
+                await Assert.That(crumbs.IsEffectivelyVisible).IsTrue();
+                await Assert.That(crumbs.ItemCount).IsGreaterThanOrEqualTo(3);
+                await Assert.That(crumbs.Bounds.Width).IsGreaterThan(0);
+                var end = crumbs.TranslatePoint(new Point(crumbs.Bounds.Width, 0), window)!.Value;
+                await Assert.That(end.X).IsLessThan(actions.TranslatePoint(default, window)!.Value.X);
+                await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.Ask).ConfigureAwait(true);
+                model.Prompt = "Explain the current issue";
+                await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.ChatScope?.IssueId).IsNotNull();
+                await Assert.That(fixture.LastRequest?.Prompt).Contains($"Issue #{model.ChatScope!.IssueId} detail");
+                await Assert.That(fixture.LastRequest?.Prompt).Contains(issue.Issue.Title);
+                await Assert.That(model.ChatMessages[^1].Author).IsEqualTo("Agent");
+                window.Width = 1460;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                await Assert.That(description.Text).Contains("Debug");
+                model.HeaderBreadcrumbs[^2].Navigate!.Execute(null);
+                await Assert.That(browser.IsIssueDetailOpen).IsFalse();
+                await Assert.That(browser.IsViewingWorkspace).IsTrue();
+            }
+            finally
+            {
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+#endif
+}

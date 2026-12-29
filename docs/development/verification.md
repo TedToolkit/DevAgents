@@ -1,5 +1,7 @@
 # Development verification
 
+For multi-instance testing, live AI use, sample Task execution and Release isolation checks, follow the [Debug desktop guide](debug-desktop.md).
+
 Use acceptance tests to define the overall observable outcome of behavior changes and bug fixes. For each planned vertical slice, establish relevant failing unit or integration tests, implement the correction, and retain the passing evidence. Keep earlier slice tests green and run the overall acceptance checks on the integrated candidate. Behavior-preserving maintenance uses relevant characterization and regression checks. Review applies to the exact final candidate and its governing requirements.
 
 ## Verification entry point
