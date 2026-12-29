@@ -303,7 +303,6 @@ internal sealed partial class ChatService
             mode, availableModes);
         await workspace.CheckChatTextAsync(context, prompt, cancellationToken).ConfigureAwait(false);
         var visibleMessages = claim.Data.Conversation(context);
-        var (resumeSessionId, resumeRuntime, resumeProfile) = ResolveResumeSession(visibleMessages);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Chat);
         var objectKind = "Project";
         if (context.TaskId is not null)
@@ -315,12 +314,8 @@ internal sealed partial class ChatService
             objectKind = "Issue";
         }
 
-        var result = await agents.AnalyzeAsync(evidence.Project.Directory, prompt, null,
-            ChatReplySchema.CreateSchema(), null, cancellationToken,
-            usesInteractiveSlot: true, roleAssignment: roleAssignment,
-            resumeSessionId: resumeSessionId,
-            resumeSessionRuntime: resumeRuntime,
-            resumeSessionProfileDirectory: resumeProfile,
+        var result = await agents.AnalyzeChatAsync(evidence.Project.Directory, prompt, ChatReplySchema.CreateSchema(),
+            roleAssignment, ResolveResumeSession(visibleMessages), cancellationToken,
             diagnosticContext: new Diagnostics.AgentDiagnosticContext(
                 Source: "Chat",
                 ProjectName: context.Project.ToString(),
@@ -328,8 +323,7 @@ internal sealed partial class ChatService
                 ObjectId: context.TaskId ?? context.IssueId,
                 Stage: "Chat",
                 Role: nameof(AgentRole.Chat)),
-            images: images,
-            keepSessionForChat: true).ConfigureAwait(false);
+            images: images).ConfigureAwait(false);
         try
         {
             if (result.GetCompleteResponse() is not { } response)

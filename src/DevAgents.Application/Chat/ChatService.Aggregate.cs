@@ -246,15 +246,10 @@ internal sealed partial class ChatService
         await workspace.CheckAggregateChatTextAsync(prompt, cancellationToken).ConfigureAwait(false);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(settingsScope, AgentRole.Chat);
         var workingDirectory = store.GetAggregateWorkingDirectory();
-        var (resumeSessionId, resumeRuntime, resumeProfile) = ResolveResumeSession(claim.Data.VisibleMessages);
-        var result = await agents.AnalyzeAsync(workingDirectory, prompt, null,
-            destination is null ? ChatReplySchema.CreateSchema() : ChatReplySchema.CreateProjectSchema(), null,
-            cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment,
-            resumeSessionId: resumeSessionId,
-            resumeSessionRuntime: resumeRuntime,
-            resumeSessionProfileDirectory: resumeProfile,
-            images: images,
-            keepSessionForChat: true).ConfigureAwait(false);
+        var result = await agents.AnalyzeChatAsync(workingDirectory, prompt,
+            destination is null ? ChatReplySchema.CreateSchema() : ChatReplySchema.CreateProjectSchema(),
+            roleAssignment, ResolveResumeSession(claim.Data.VisibleMessages), cancellationToken, images: images)
+            .ConfigureAwait(false);
         try
         {
             if (result.GetCompleteResponse() is not { } response)

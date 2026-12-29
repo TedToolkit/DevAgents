@@ -57,6 +57,23 @@ public static class AgentExecutionGatewayExtensions
             cancellationToken);
     }
 
+    internal static Task<AgentRunResult> AnalyzeChatAsync(
+        this IAgentExecutionGateway gateway,
+        string workingDirectory,
+        string prompt,
+        JsonElement outputSchema,
+        AgentRoleAssignment? roleAssignment,
+        (string? SessionId, RuntimeKind? Runtime, string? ProfileDirectory) session,
+        CancellationToken cancellationToken,
+        AgentDiagnosticContext? diagnosticContext = null,
+        IReadOnlyList<ChatImage>? images = null)
+    {
+        return gateway.AnalyzeAsync(workingDirectory, prompt, null, outputSchema, null, cancellationToken,
+            roleAssignment: roleAssignment, resumeSessionId: session.SessionId, resumeSessionRuntime: session.Runtime,
+            resumeSessionProfileDirectory: session.ProfileDirectory, diagnosticContext: diagnosticContext,
+            images: images, keepSessionForChat: true);
+    }
+
     public static Task<AgentRunResult> ExecuteStageAsync(
         this IAgentExecutionGateway gateway,
         DispatchPermit permit,

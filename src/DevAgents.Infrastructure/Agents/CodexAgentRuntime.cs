@@ -273,28 +273,14 @@ public sealed class CodexAgentRuntime(
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    var result = await ExecuteAsync(
-                        request,
-                        activeThreadId,
-                        progress,
-                        writable,
-                        threadId =>
-                        {
-                            if (request.ArchiveSessionAfterCompletion || threadId != request.ResumeSessionId)
-                            {
-                                unclaimed.Add(threadId);
-                            }
-
-                            activeThreadId = threadId;
-                        },
-                        cancellationToken).ConfigureAwait(false);
+                    var result = await ExecuteAsync(request, activeThreadId, progress, writable, TrackThread, cancellationToken)
+                        .ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(result.SessionId))
                     {
                         activeThreadId = result.SessionId;
                     }
 
-                    if (result.Status != AgentRunStatus.Failed
-                        || !IsTransientDisconnectDiagnostic(result.Diagnostic))
+                    if (!ShouldReconnect(result))
                     {
                         if (result.SessionId is { } settled)
                         {
@@ -335,6 +321,21 @@ public sealed class CodexAgentRuntime(
 
             CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
         }
+
+        void TrackThread(string threadId)
+        {
+            if (request.ArchiveSessionAfterCompletion || threadId != request.ResumeSessionId)
+            {
+                unclaimed.Add(threadId);
+            }
+
+            activeThreadId = threadId;
+        }
+    }
+
+    private static bool ShouldReconnect(AgentRunResult result)
+    {
+        return result.Status == AgentRunStatus.Failed && IsTransientDisconnectDiagnostic(result.Diagnostic);
     }
 
     internal static bool IsTransientDisconnect(Exception exception)
@@ -519,11 +520,10 @@ public sealed class CodexAgentRuntime(
         }
 
         var result = await RunThreadAsync(codex, thread, request, progress, cancellationToken).ConfigureAwait(false);
-        var reconnecting = result.Status == AgentRunStatus.Failed && IsTransientDisconnectDiagnostic(result.Diagnostic);
 
         // A quota fallback can discard this result. Protect only sessions owned before the first attempt.
         var abandoned = result.Status == AgentRunStatus.UsageLimited && thread.Id != request.ResumeSessionId;
-        if (!reconnecting && !string.IsNullOrWhiteSpace(thread.Id) && (request.ArchiveSessionAfterCompletion || abandoned))
+        if (!ShouldReconnect(result) && !string.IsNullOrWhiteSpace(thread.Id) && (request.ArchiveSessionAfterCompletion || abandoned))
         {
             await TryArchiveThreadAsync(codex, thread.Id, _runtimeOptions.CleanupTimeout).ConfigureAwait(false);
         }
