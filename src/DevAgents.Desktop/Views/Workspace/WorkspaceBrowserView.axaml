@@ -513,7 +513,7 @@
                             </ItemsControl.ItemTemplate>
                         </controls:ProjectRowList>
                         </ScrollViewer>
-                        <ItemsControl x:Name="StickyIssueRows" VerticalAlignment="Top" HorizontalAlignment="Left"
+                        <controls:ProjectRowList x:Name="StickyIssueRows" VerticalAlignment="Top" HorizontalAlignment="Left"
                                       Width="{Binding #IssueList.Bounds.Width}" ClipToBounds="True"
                                       ItemTemplate="{Binding #IssueList.ItemTemplate}" />
                         </Grid>
