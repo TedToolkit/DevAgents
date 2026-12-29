@@ -44,6 +44,11 @@ public static partial class DesktopLauncher
         {
             provider.GetRequiredService<IChatService>();
             provider.GetRequiredService<IRuntimeService>();
+
+            // Read the same optional file-backed state the workspace consumes on first use.
+            provider.GetService<IDesktopPreferenceService>();
+            provider.GetService<IAgentActivityService>();
+            provider.GetService<IApplicationUpdateService>();
         });
         try
         {
