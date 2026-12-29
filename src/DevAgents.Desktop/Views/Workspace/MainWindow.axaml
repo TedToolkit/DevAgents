@@ -386,7 +386,7 @@
             <Border x:Name="ChatPanel" Background="{DynamicResource SurfacePanelBrush}"
                     BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1,0,0,0"
                     Padding="17,20,17,15">
-                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+                <Grid x:Name="ChatLayout" RowDefinitions="Auto,*,Auto" RowSpacing="16">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
                         <StackPanel Spacing="4" VerticalAlignment="Center">
                             <TextBlock x:Name="ChatScopeTitleText" Text="{Binding ChatScopeTitle}" FontSize="19" FontWeight="SemiBold"
@@ -430,7 +430,7 @@
                     <Grid Grid.Row="1">
                     <ScrollViewer x:Name="ChatPanelScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                   ScrollChanged="ChatScrollChanged">
-                        <StackPanel Spacing="12">
+                        <StackPanel x:Name="ChatHistory" Spacing="12">
                             <Expander Header="{DynamicResource Loc.Chat.PendingDecisions}" IsExpanded="{Binding ShowPendingDecisions}"
                                       IsVisible="{Binding ShowPendingDecisions}">
                                 <ItemsControl ItemsSource="{Binding PendingDecisions}">
@@ -502,7 +502,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsChatSessionActive}" Spacing="12">
+                            <StackPanel x:Name="SessionContent" IsVisible="{Binding IsChatSessionActive}" Spacing="12">
                                 <Border IsVisible="{Binding HasPreparationQuestions}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                                         BorderThickness="1" CornerRadius="7" Padding="10">
                                     <StackPanel Spacing="8">
@@ -989,7 +989,7 @@
                         </StackPanel>
                     </Button>
                     </Grid>
-                    <StackPanel Grid.Row="2" Spacing="8" IsVisible="{Binding IsChatSessionActive}">
+                    <StackPanel x:Name="SessionComposer" Grid.Row="2" Spacing="8" IsVisible="{Binding IsChatSessionActive}">
                         <StackPanel IsVisible="{Binding IsRevisingProposal}" Spacing="4">
                             <TextBlock Text="{DynamicResource Loc.Chat.Revising}" Classes="muted" />
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">

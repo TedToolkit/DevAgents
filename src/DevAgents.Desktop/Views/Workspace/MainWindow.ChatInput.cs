@@ -340,6 +340,11 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (ChatImageViewer.Parent is null)
+        {
+            OpenWorkspaceSurface.Children.Add(ChatImageViewer);
+        }
+
         // The draft owns the thumbnail. Only the decoded detail belongs to this viewer.
         ChatImageDetail.Source = item.Preview;
         _decodedChatImage?.Dispose();

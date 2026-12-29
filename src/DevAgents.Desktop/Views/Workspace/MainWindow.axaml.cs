@@ -48,6 +48,12 @@ internal sealed partial class MainWindow : SukiWindow
     public MainWindow()
     {
         InitializeComponent();
+
+        // Keep the XAML names and event handlers, but attach hidden editors only on first use.
+        ChatHistory.Children.Remove(SessionContent);
+        ChatLayout.Children.Remove(SessionComposer);
+        OpenWorkspaceSurface.Children.Remove(ChatImageViewer);
+
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
         ChatComposer.AddHandler(DragDrop.DropEvent, DropChatImages, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -126,7 +132,8 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void OnDeferredSurfaceModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (sender is not WorkspaceViewModel viewModel || args.PropertyName != nameof(WorkspaceViewModel.ShowReviews))
+        if (sender is not WorkspaceViewModel viewModel
+            || args.PropertyName is not (nameof(WorkspaceViewModel.ShowReviews) or nameof(WorkspaceViewModel.IsChatSessionActive)))
         {
             return;
         }
@@ -146,6 +153,12 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void EnsureDeferredSurfaces(WorkspaceViewModel viewModel)
     {
+        if (viewModel.IsChatSessionActive && SessionContent.Parent is null)
+        {
+            ChatHistory.Children.Add(SessionContent);
+            ChatLayout.Children.Add(SessionComposer);
+        }
+
         if (!viewModel.Browser.ShowWelcome && BrowserSurfaceHost.Content is null)
         {
             BrowserSurfaceHost.Content = new WorkspaceBrowserView() { DataContext = viewModel.Browser, };
