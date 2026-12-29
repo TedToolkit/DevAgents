@@ -8,6 +8,8 @@ The [continuous scrolling and packaged startup measurements](continuous/README.m
 
 The [pinned row and package size follow-up](startup-scroll/README.md) compares repeated scroll bursts and breaks down installed launch time by phase.
 
+[Repeated launch and metadata reuse](row-reuse/README.md) examines spare controls, installed startup dependencies and processor load.
+
 ## What the measurements mean
 
 - The explicit [desktop probe](../../../tests/DevAgents.Tests/Desktop/DesktopInteractionProbe.cs) builds the production App, MainWindow, views, bindings, routing and renderer with disposable workspace, chat, appearance and runtime fixtures. No sign-in, remote mutation or real Agent execution is required. Automation peers invoke buttons, routed events exercise shortcuts and selection, and bound properties drive editors and scroll viewers.
