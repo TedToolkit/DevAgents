@@ -5,319 +5,181 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Projects;
+using DevAgents.Application.Workspaces;
+
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DevAgents.Samples;
 
-internal sealed class SampleWorkspace : IWorkspaceService, ITaskService, IManagedIssueService
+internal sealed partial class SampleWorkspace : IProjectProvider, IGitCheckoutInspector, IHostCredentialStore, IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"DevAgents-Sample-{Guid.NewGuid():N}");
+    private readonly ProviderConnection _account = new(Guid.NewGuid(), RepositoryPlatform.GitHub,
+        ProviderEndpoints.GitHubApiBaseUri, 1, "alex");
 
-    private readonly WorkspaceState _sample;
+    private readonly Guid _credentialId = Guid.NewGuid();
 
-    private readonly WorkspaceCatalogPreview _catalog;
+    private readonly IReadOnlyList<SampleProject> _projects;
 
-    private readonly Dictionary<RepositoryIdentity, SampleProject> _projects;
+    private readonly IReadOnlyList<GitCheckout> _checkouts;
 
-    private readonly HashSet<(Guid Project, int Task)> _running;
+    private readonly string _root;
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<WorkspaceSettingsScope, WorkspaceScopeOverrides> _settings = [];
-
-    public SampleWorkspace()
+    public SampleWorkspace(string directory)
     {
-        var connection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub,
-            new Uri("https://example.invalid/"), 1, "alex");
-        var projects = SampleProject.CreateCatalog(connection, DateTimeOffset.UtcNow);
-        _projects = projects.ToDictionary(item => item.Preview.Project.Registration.Identity);
-        _running = projects.SelectMany(item => item.Tasks.Tasks.Where(row => row.IsRunning)
-            .Select(row => (item.Preview.Project.Registration.ProjectStateId, row.Task.Id))).ToHashSet();
-        _catalog = new([], projects.Select(item => item.Preview).ToArray());
-        var observations = _catalog.Projects.Select(item => item.Project).ToArray();
-        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), observations.Select(item => item.Registration).ToArray(),
-            [connection,]);
-        _sample = new(_root, manifest, [new(connection, Connected: true, SessionOnly: true, Name: "Sample account"),],
-            observations, []);
-        State = _sample;
+        _projects = SampleProject.Load(_account, directory);
+        _checkouts = _projects.Select(item =>
+        {
+            var registration = item.Preview.Project.Registration;
+            return new GitCheckout(registration.CheckoutPath, [new("origin", registration.LastKnownFullName),]);
+        }).ToArray();
+        Session = Directory.CreateTempSubdirectory("DevAgents-Debug-");
+        _root = Path.Combine(Session.FullName, "Sample workspace");
     }
 
-    public event EventHandler? StateChanged;
+    public DirectoryInfo Session { get; }
 
-    public WorkspaceState State { get; private set; }
-
-    internal (string Summary, AgentRoleAssignment? Assignment) ChatContextFor(object scope)
-    {
-        WorkspaceSettingsScope settings;
-        IEnumerable<SampleProject> projects = _projects.Values;
-        if (scope is ChatContext context)
-        {
-            if (State.Manifest is null || !_projects.TryGetValue(context.Project, out var project)
-                || context.WorkspaceId != project.Preview.Project.Registration.ProjectStateId)
-            {
-                throw new InvalidOperationException("The sample Project is unavailable.");
-            }
-
-            projects = [project,];
-            var registration = project.Preview.Project.Registration;
-            settings = new(State.Root, context.Project.Provider,
-                RepositoryIdentity.ServerLabel(context.Project.Provider, context.Project.ApiBaseUri),
-                registration.LastKnownFullName.Split('/')[0], registration.ProjectStateId, context.Project);
-        }
-        else
-        {
-            var aggregate = (AggregateChatScope)scope;
-            settings = new(aggregate.WorkspacePath, aggregate.Provider, aggregate.Server, aggregate.GroupPath);
-            if (!string.IsNullOrWhiteSpace(aggregate.GroupPath))
-            {
-                projects = projects.Where(item => item.Preview.Project.Registration.LastKnownFullName
-                    .StartsWith(aggregate.GroupPath + "/", StringComparison.OrdinalIgnoreCase));
-            }
-        }
-
-        var roles = _settings.GetValueOrDefault(settings)?.AgentAssignments
-            ?? _settings.GetValueOrDefault(new(null))?.AgentAssignments;
-        var assignment = roles?.FirstOrDefault(item => item.Role == AgentRole.Chat)
-            ?? roles?.FirstOrDefault(item => item.Role == AgentRole.Default);
-        return ("Sample data only.\n" + string.Join("\n\n", projects.Select(item => item.DescribeForChat())), assignment);
-    }
-
-    public bool IsPreview
+    public RepositoryPlatform Platform
     {
         get
         {
-            return true;
+            return _account.Provider;
         }
     }
 
-    public Task OpenAsync(string root, CancellationToken cancellationToken)
+    public async Task OpenAsync(IServiceProvider services)
     {
-        if (!string.Equals(root, _root, StringComparison.Ordinal))
+        // Give the regular repository-local stores a private Git layout with no configured network remotes.
+        foreach (var checkout in _checkouts)
         {
-            throw new InvalidOperationException("Debug sessions only open the sample workspace.");
+            var git = Path.Combine(_root, checkout.RelativePath, ".git");
+            Directory.CreateDirectory(Path.Combine(git, "objects"));
+            Directory.CreateDirectory(Path.Combine(git, "refs", "heads"));
+            Directory.CreateDirectory(Path.Combine(git, "refs", "tags"));
+            await File.WriteAllTextAsync(Path.Combine(git, "HEAD"), "ref: refs/heads/main\n").ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(git, "config"), "[core]\n repositoryformatversion = 0\n bare = false\n")
+                .ConfigureAwait(false);
         }
 
-        State = _sample;
-        StateChanged?.Invoke(this, EventArgs.Empty);
-        return Task.CompletedTask;
+        var token = CancellationToken.None;
+        var catalog = services.GetRequiredService<IConnectionCatalogStore>();
+        var claim = await catalog.ClaimAsync(token).ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var connection = new CatalogConnection(_account.Id, Platform, _account.ApiBaseUri, _account.AccountId,
+                _account.LastKnownLogin, "Sample account", _credentialId);
+            await claim.WriteAsync(claim.Catalog with { Connections = [connection,], }, token).ConfigureAwait(false);
+        }
+
+        var manifests = services.GetRequiredService<IWorkspaceManifestStore>();
+        var document = await manifests.OpenAsync(_root, token).ConfigureAwait(false);
+        var projects = _projects.Select(item => item.Preview.Project.Registration).ToArray();
+        await manifests.WriteAsync(_root, document.Manifest with { Projects = projects, }, document.Revision, token)
+            .ConfigureAwait(false);
+        var workspace = services.GetRequiredService<IWorkspaceService>();
+        await workspace.OpenAsync(_root, token).ConfigureAwait(false);
+        await workspace.LoadConnectionsAsync(token).ConfigureAwait(false);
+        await Task.WhenAll(projects.Select(item => workspace.RefreshAsync(item.Identity, token))).ConfigureAwait(false);
     }
 
-    public Task<IReadOnlyList<RecentWorkspace>> ReadRecentWorkspacesAsync(CancellationToken cancellationToken)
+    private SampleProject Project(long id)
     {
-        return Task.FromResult<IReadOnlyList<RecentWorkspace>>([new("Sample workspace", _root, true),]);
+        return _projects.Single(item => item.Preview.Project.Registration.Identity.RepositoryId == id);
     }
 
-    public Task<WorkspaceCatalogPreview> ReadCatalogDirectoryAsync(string root, CancellationToken cancellationToken)
+    public Task<NativeAccount> VerifyAccountAsync(Uri apiBaseUri, string token, CancellationToken cancellationToken)
     {
-        return Task.FromResult(_catalog);
+        return Task.FromResult(new NativeAccount(_account.AccountId, _account.LastKnownLogin));
     }
 
-    public Task<WorkspaceCatalogPreview> ReadCatalogContentAsync(string root, WorkspaceCatalogPreview directory,
-        CancellationToken cancellationToken)
+    public Task<NativeRepository> FindRepositoryAsync(Uri apiBaseUri, string fullName, string token, CancellationToken cancellationToken)
     {
-        return Task.FromResult(_catalog);
+        var registration = _projects.Single(item => item.Preview.Project.Registration.LastKnownFullName == fullName)
+            .Preview.Project.Registration;
+        return GetRepositoryAsync(apiBaseUri, registration.Identity.RepositoryId, token, cancellationToken);
     }
 
-    public Task<WorkspaceCatalogPreview> ReadCatalogPreviewAsync(string root, CancellationToken cancellationToken)
+    public Task<NativeRepository> GetRepositoryAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
-        return Task.FromResult(_catalog);
+        var registration = Project(id).Preview.Project.Registration;
+        return Task.FromResult(new NativeRepository(id, registration.LastKnownOwnerId, registration.LastKnownFullName, "main", true));
     }
 
-    public Task<WorkspaceCatalogPreview> SynchronizeCatalogAsync(string root, CancellationToken cancellationToken,
-        IProgress<ProjectObservation>? progress = null, WorkspaceCatalogPreview? directory = null)
+    public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
     {
-        return Task.FromResult(_catalog);
+        return Task.FromResult(SampleProject.REVISION);
     }
 
-    public Task<WorkspaceScopeSettings> ReadScopeSettingsAsync(WorkspaceSettingsScope scope, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
-        var settings = _settings.GetOrAdd(scope, _ => new());
-        return Task.FromResult(new WorkspaceScopeSettings(settings, settings, new()));
+        return Task.FromResult<IReadOnlyList<NativeIssue>>(Project(id).Preview.Project.Issues.Issues.Select(item => item.Issue).ToArray());
     }
 
-    public Task UpdateScopeSettingsAsync(WorkspaceSettingsScope scope, WorkspaceScopeOverrides overrides,
-        CancellationToken cancellationToken)
+    public Task<IReadOnlyList<NativeIssueComment>> ListIssueCommentsAsync(Uri apiBaseUri, long id, int issueNumber, string token,
+        in CancellationToken cancellationToken)
     {
-        _settings[scope] = overrides;
-        return Task.CompletedTask;
+        var issue = Project(id).Preview.ManagedIssues.Single(item => item.Observations[0].Issue.Number == issueNumber);
+        return Task.FromResult(issue.Discussion!.Comments);
     }
 
-    public Task RenameRecentWorkspaceAsync(string path, string name, CancellationToken cancellationToken)
+    public Task<IssueChoices> ListChoicesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)
     {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
+        return Task.FromResult(Project(id).Preview.Project.Issues.Choices);
     }
 
-    public Task ForgetRecentWorkspaceAsync(string path, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<NativePullRequest>> ListPullRequestsAsync(Uri apiBaseUri, long id, string token,
+        in CancellationToken cancellationToken)
     {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
+        return Task.FromResult<IReadOnlyList<NativePullRequest>>([Project(id).Preview.Project.Reviews!.Reviews[0].PullRequest,]);
     }
 
-    public Task DiscoverAsync(CancellationToken cancellationToken)
+    public Task<IAsyncDisposable> ClaimAsync(Guid id, CancellationToken cancellationToken)
     {
-        return Task.CompletedTask;
+        return Task.FromResult<IAsyncDisposable>(new MemoryStream());
     }
 
-    public string ResolveExecutionDirectory(string? relativePath)
+    public Task<HostCredential?> ReadAsync(Guid id, CancellationToken cancellationToken)
     {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
+        return Task.FromResult(id == _credentialId ? new HostCredential(_credentialId.ToString("N"), true) : null);
     }
 
-    public Task CloseAsync(CancellationToken cancellationToken)
+    public Task<HostCredential?> ReadLegacyGitHubAsync(Guid id, CancellationToken cancellationToken)
     {
-        State = new(null, null, [], [], []);
-        StateChanged?.Invoke(this, EventArgs.Empty);
-        return Task.CompletedTask;
+        return Task.FromResult<HostCredential?>(null);
     }
 
-    public Task LoadConnectionsAsync(CancellationToken cancellationToken)
+    public Task<bool> SaveAsync(Guid id, string token, bool allowSessionOnly, CancellationToken cancellationToken)
     {
-        return Task.CompletedTask;
+        throw ReadOnly();
     }
 
-    public Task RenameConnectionAsync(Guid id, string displayName, CancellationToken cancellationToken)
+    public Task<bool> SaveAsync(Guid id, HostCredential credential, bool allowSessionOnly, CancellationToken cancellationToken)
     {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
+        throw ReadOnly();
     }
 
-    public Task RemoveConnectionAsync(Guid id, CancellationToken cancellationToken)
+    public Task DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
+        throw ReadOnly();
     }
 
-    public bool IsCompatibleConnection(GitRemote remote, ProviderConnection connection)
+    private static InvalidOperationException ReadOnly()
     {
-        return false;
+        return new("This sample data source is read-only.");
     }
 
-    public Task ConnectAsync(string token, bool allowSessionOnly, Guid? reconnect, CancellationToken cancellationToken,
-        WorkspaceRemoteSelection? selection = null,
-        RepositoryPlatform provider = RepositoryPlatform.GitHub,
-        string? serverAddress = null, string? displayName = null, bool deferSynchronization = false)
+    public void Dispose()
     {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task SignInWithGitHubAsync(IProgress<GitHubDeviceSignInChallenge> challenge, bool allowSessionOnly, Guid? reconnect,
-        string? displayName, CancellationToken cancellationToken, bool deferSynchronization = false)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task ConfigureRemoteAsync(string root, string relativePath, RepositoryPlatform provider, string address,
-        CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task<GitCheckout> InspectCheckoutAsync(string checkout, CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task<RepositoryIdentity> RegisterAsync(string checkout, string remoteName, Guid connectionId, bool relink,
-        CancellationToken cancellationToken, WorkspaceRemoteSelection? selection = null)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task RemoveAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task UpdateSettingsAsync(ProjectRegistration registration, CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task<ProjectSetupObservation> SaveProjectSetupAsync(RepositoryIdentity identity, ProjectSetupConfiguration configuration,
-        CancellationToken cancellationToken, string? branch = null)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task<ProjectSetupObservation> InspectProjectSetupBranchAsync(RepositoryIdentity identity, string branch,
-        CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task RefreshAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
-    {
-        return Task.CompletedTask;
-    }
-
-    public Task RefreshIfDueAsync(RepositoryIdentity identity, CancellationToken cancellationToken)
-    {
-        return Task.CompletedTask;
-    }
-
-    public Task MonitorAsync(CancellationToken cancellationToken)
-    {
-        return Task.Delay(Timeout.Infinite, cancellationToken);
-    }
-
-    public bool IsTaskRunning(in Guid projectStateId, int taskId)
-    {
-        return _running.Contains((projectStateId, taskId));
-    }
-
-    public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
-    {
-        return Task.FromResult(_projects[project].Tasks);
-    }
-
-    Task<IReadOnlyList<ManagedIssue>> IManagedIssueService.ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
-    {
-        return Task.FromResult(_projects[project].Preview.ManagedIssues);
-    }
-
-    public Task<IReadOnlyList<ManagedReview>> ReadReviewsAsync(RepositoryIdentity project, CancellationToken cancellationToken)
-    {
-        return Task.FromResult(_projects[project].Preview.Reviews);
-    }
-
-    public Task<ManagedReview> ObserveReviewAsync(RepositoryIdentity project, long nativeId, int nativeNumber, Uri nativeUrl,
-        string candidateRevision, CancellationToken cancellationToken)
-    {
-        return Task.FromResult(_projects[project].Preview.Reviews.Single(item => item.NativeId == nativeId));
-    }
-
-    public Task<ManagedIssue> AnalyzeAsync(RepositoryIdentity project, int issueId, string? guidance, CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("Analysis is unavailable with sample data.");
-    }
-
-    public Task<ManagedIssue> SaveAnnotationAsync(RepositoryIdentity project, int issueId, int expectedRevision, string markdown,
-        CancellationToken cancellationToken, IReadOnlyList<IssueAnnotationComment>? comments = null)
-    {
-        throw new InvalidOperationException("Sample Issues are read-only.");
-    }
-
-    public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
-        bool queue, CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task<TaskPreparation> PrepareInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project,
-        IReadOnlyList<TaskIssueSelection> selection, bool queue, CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task ControlAsync(RepositoryIdentity project, int id, TaskControlAction action, CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
-    }
-
-    public Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
-        TaskControlAction action, CancellationToken cancellationToken)
-    {
-        throw new InvalidOperationException("This operation is unavailable with sample data.");
+        try
+        {
+            Session.Delete(recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A runtime can still hold files open during shutdown.
+        }
     }
 }

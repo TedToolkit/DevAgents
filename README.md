@@ -20,9 +20,11 @@ dotnet build -c Release
 dotnet run --project src/DevAgents -c Release
 ```
 
-Release Desktop uses the real workspace and activates the existing window on a second launch. Run `dotnet run --project src/DevAgents -c Debug` once per preview window. The orange **D** and **Debug · Sample data** identify the preview. Set `DEVAGENTS_DEBUG_TITLE` in the launch environment to describe what to test. The description appears in a separate, right-aligned row below the header. Release ignores it.
+Release Desktop uses the real workspace and activates the existing window on a second launch. Run `dotnet run --project src/DevAgents -c Debug` once per preview window. Look for the orange **D** and a persistent warning below the header. Set `DEVAGENTS_DEBUG_TITLE` in the launch environment to describe what to test without changing tracked files. Release ignores it.
 
-Debug Desktop uses independent in-memory projects, Issues, Tasks and associated Reviews. **Chat uses real AI.** Sending a message sends the prompt, recent conversation, sample context and any attached images to the selected runtime. Runtime usage and retention policies apply. Each window keeps its own conversation history and uses an isolated temporary working directory. Debug keeps AI preferences under `DevAgents/Debug` in local application data. Project automation and application updates are disabled. CLI commands in either configuration still use real services.
+Debug Desktop and the test suite share the [sample projects](samples/desktop/README.md). Each window opens a private temporary workspace. The desktop, Chat, workspace, Issue and Task services use the same implementations as Release. The sample source supplies simulated repositories, accounts, Issues, Tasks and Reviews. Sample Tasks cannot run real jobs, and remote publication and application updates are unavailable in the preview. Debug stores preferences and logs under `DevAgents/Debug` in local application data. CLI commands in either configuration still use real services.
+
+**Chat uses real AI.** The selected runtime receives your message, conversation context, relevant sample data and any attached images. Normal usage charges and provider retention policies apply.
 
 Download the package for your platform from [GitHub Releases](https://github.com/TedToolkit/DevAgents/releases). Each package includes the .NET runtime and application dependencies. Git, the Codex CLI and subscription authentication remain separate prerequisites.
 

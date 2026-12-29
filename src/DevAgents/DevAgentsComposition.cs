@@ -33,9 +33,7 @@ internal static class DevAgentsComposition
     public static ServiceProvider CreateDesktop()
     {
 #if DEBUG
-        var configuration = LoadConfiguration();
-        using var lifetime = configuration as IDisposable;
-        return Samples.SampleDesktop.Create(configuration);
+        return Samples.SampleDesktop.Create();
 #else
         return CreateDefault();
 #endif
@@ -43,11 +41,15 @@ internal static class DevAgentsComposition
 
     public static ServiceProvider CreateDefault()
     {
+        return CreateDefault(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents"));
+    }
+
+    internal static ServiceProvider CreateDefault(string root, Action<IServiceCollection>? configure = null)
+    {
         var configuration = LoadConfiguration();
         var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE");
         var geminiExecutable = Environment.GetEnvironmentVariable("DEVAGENTS_GEMINI_EXECUTABLE");
         var clientId = Environment.GetEnvironmentVariable("DEVAGENTS_GITHUB_OAUTH_CLIENT_ID");
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents");
         var feedOverride = Environment.GetEnvironmentVariable("DEVAGENTS_UPDATE_RELEASES_URL");
         var feedUri = Uri.TryCreate(feedOverride, UriKind.Absolute, out var customFeed)
             && (string.Equals(customFeed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
@@ -68,7 +70,7 @@ internal static class DevAgentsComposition
             gemini: new GeminiRuntimeOptions(geminiExecutable),
             updates: UpdateFeedOptions.FromSettings(feedUri, UpdateFeedOptions.DefaultReleasesPageUri, ReadApplicationVersion(),
                 root, updateSettings),
-            configuration: configuration, previewTasks: false, enableFileLogging: true, validateOnBuild: validate);
+            configuration: configuration, previewTasks: false, enableFileLogging: true, validateOnBuild: validate, configure: configure);
     }
 
     public static ServiceProvider Create(
@@ -77,7 +79,8 @@ internal static class DevAgentsComposition
         TimeProvider? time = null,
         AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null,
         GeminiRuntimeOptions? gemini = null, UpdateFeedOptions? updates = null, IConfiguration? configuration = null,
-        bool previewTasks = false, bool enableFileLogging = false, bool validateOnBuild = true)
+        bool previewTasks = false, bool enableFileLogging = false, bool validateOnBuild = true,
+        Action<IServiceCollection>? configure = null)
     {
         var stateRoot = Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!;
         var config = configuration ?? new ConfigurationBuilder().Build();
@@ -123,6 +126,7 @@ internal static class DevAgentsComposition
             logging.AddProvider(new FileLoggerProvider(Path.Combine(stateRoot, "logs")));
         });
         services.AddDevAgentsModule();
+        configure?.Invoke(services);
 
         if (previewTasks)
         {

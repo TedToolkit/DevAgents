@@ -5,75 +5,53 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Globalization;
-
-using DevAgents.Application.Agents;
-using DevAgents.Application.Appearance;
-using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.Contracts.Options;
+using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Services;
-using DevAgents.Application.Runtimes;
-using DevAgents.Infrastructure.Agents;
-using DevAgents.Infrastructure.Desktop;
+using DevAgents.Application.Projects;
+using DevAgents.Application.Reviews;
+using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DevAgents.Samples;
 
-internal sealed class SampleDesktop : IAppearancePreferenceStore, ISystemCultureProvider
+internal static class SampleDesktop
 {
-    private AppearancePreference _preference = new();
-
-    public CultureInfo CurrentUICulture
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The desktop service provider owns the sample session and disposes it at shutdown.")]
+    public static ServiceProvider Create(Action<IServiceCollection>? configure = null, string? directory = null)
     {
-        get
+        var samples = new SampleWorkspace(directory ?? Path.Combine(AppContext.BaseDirectory, "samples", "desktop"));
+        var settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "Debug");
+        var provider = DevAgentsComposition.CreateDefault(settings, services =>
         {
-            return CultureInfo.CurrentUICulture;
-        }
-    }
-
-    public static ServiceProvider Create(IConfiguration configuration)
-    {
-        // Share the real runtime selection between the status bar and interactive Chat.
-        var services = new ServiceCollection();
-        services.AddLogging(DevAgentsComposition.ConfigureLogging);
-        services.AddDevAgentsDesktopModule();
-        services.AddSingleton<IAppearanceService>(_ =>
-        {
-            var settings = new SampleDesktop();
-            return new AppearanceService(settings, settings);
+            // Use the normal desktop graph. Only local project inputs and remote side effects need stand-ins.
+            services.RemoveAll<ISingleInstanceCoordinator>();
+            services.RemoveAll<IApplicationUpdateService>();
+            services.RemoveAll<IGitHubDeviceAuthClient>();
+            services.RemoveAll<IProjectProvider>();
+            services.RemoveAll<IPlatformIssuePublisher>();
+            services.RemoveAll<IReviewProviderClient>();
+            services.AddDebugDesktopStorage(samples.Session.FullName);
+            services.AddSingleton(_ => samples);
+            services.AddSingleton<IHostCredentialStore>(samples);
+            services.AddSingleton<IProjectProvider>(samples);
+            services.AddSingleton<IGitCheckoutInspector>(samples);
+            services.AddSingleton<ITaskRepository>(samples);
+            services.AddSingleton<ITaskWorkflowExecutor>(samples);
+            configure?.Invoke(services);
         });
-        var settings = configuration.GetSection(AgentRuntimeOptions.SECTION_NAME).Get<AgentRuntimeOptions>() ?? new();
-        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(settings));
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(new CodexRuntimeOptions(Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE")));
-        services.AddSingleton(new GeminiRuntimeOptions(Environment.GetEnvironmentVariable("DEVAGENTS_GEMINI_EXECUTABLE")));
-        services.AddSingleton<IAgentRuntime, CodexAgentRuntime>();
-        services.AddSingleton<IAgentRuntime, GeminiAgentRuntime>();
-        services.AddSingleton<IAgentRuntime, AcpAgentRuntime>();
-        services.AddSingleton(new RuntimePreferenceStoreOptions(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "Debug", "runtime.json")));
-        services.AddSingleton<IRuntimePreferenceStore, RuntimePreferenceStore>();
-        services.AddSingleton<RuntimeService>();
-        services.AddSingleton<IRuntimeService>(provider => provider.GetRequiredService<RuntimeService>());
-        services.AddSingleton<IAgentExecutionGateway, AgentWorkflow>();
-        services.AddSingleton<IChatDictationService, ChatDictationService>();
-        services.AddSingleton<IChatService, SampleChat>();
-        services.AddSingleton<SampleWorkspace>();
-        services.AddSingleton<IWorkspaceService>(provider => provider.GetRequiredService<SampleWorkspace>());
-        services.AddSingleton<ITaskService>(provider => provider.GetRequiredService<SampleWorkspace>());
-        services.AddSingleton<IManagedIssueService>(provider => provider.GetRequiredService<SampleWorkspace>());
-        return services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, ValidateScopes = true, });
-    }
-
-    public AppearancePreference Read()
-    {
-        return _preference;
-    }
-
-    public void Write(AppearancePreference preference)
-    {
-        _preference = preference;
+        try
+        {
+            provider.GetRequiredService<SampleWorkspace>().OpenAsync(provider).GetAwaiter().GetResult();
+            return provider;
+        }
+        catch
+        {
+            provider.Dispose();
+            throw;
+        }
     }
 }

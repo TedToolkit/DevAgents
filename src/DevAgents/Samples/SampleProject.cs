@@ -5,38 +5,19 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Issues;
 
 namespace DevAgents.Samples;
 
-internal sealed record SampleProject(WorkspaceProjectPreview Preview, TaskProjectView Tasks)
+internal sealed partial record SampleProject(WorkspaceProjectPreview Preview, TaskProjectView Tasks)
 {
-    public string DescribeForChat()
-    {
-        var lines = new List<string>() { $"Project {Preview.Project.Registration.LastKnownFullName}", };
-        foreach (var managed in Preview.ManagedIssues)
-        {
-            var issue = managed.Observations[^1].Issue;
-            lines.Add($"Issue #{managed.Id} (native #{issue.Number}) {issue.Title} — {issue.Body}");
-        }
+    internal const string REVISION = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
-        foreach (var row in Tasks.Tasks)
-        {
-            var status = row.Status == PreparedTaskStatus.Ready && row.Task.WorkflowRevisions is { Count: > 0, } workflows
-                ? workflows[^1].Stages[^1].Attempts[^1].State.ToString()
-                : row.Status.ToString();
-            lines.Add($"Task &{row.Task.Id} {row.Task.Current.Title} — {status} {row.Blocker}");
-        }
-
-        foreach (var review in Preview.Project.Reviews?.Reviews ?? [])
-        {
-            var id = Preview.Reviews.Single(item => item.NativeId == review.PullRequest.Id).Id;
-            lines.Add($"Review !{id} (native #{review.PullRequest.Number}) {review.PullRequest.Title}");
-        }
-
-        return string.Join("\n", lines);
-    }
-
+    [JsonConverter(typeof(JsonStringEnumConverter<Scenario>))]
     private enum Scenario
     {
         Backlog = 0,
@@ -62,52 +43,49 @@ internal sealed record SampleProject(WorkspaceProjectPreview Preview, TaskProjec
 
     private sealed record Example(string Title, string Outcome, Scenario State, string? Note = null);
 
-    public static IReadOnlyList<SampleProject> CreateCatalog(ProviderConnection account, in DateTimeOffset now)
+    private sealed record ProjectFile(int Id, string Name, string Area, Example[] Examples);
+
+    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+    [JsonSerializable(typeof(ProjectFile))]
+    private sealed partial class SampleJsonContext : JsonSerializerContext;
+
+    public static IReadOnlyList<SampleProject> Load(ProviderConnection account, string directory, DateTimeOffset? observedAt = null)
     {
-        return
-        [
-            Create(account, now, 1, "Sample/Notebook", "Editor",
-                new("Keep the selected note visible", "Restore focus to the edited note after saving.", Scenario.Running),
-                new("Navigate notes with the keyboard", "Move between notes without losing the current selection.", Scenario.Blocked),
-                new("Recover a draft after a crash", "Restore unsaved text when the notebook reopens.", Scenario.Failed,
-                    "The recovery test restored the title but lost the last paragraph."),
-                new("Choose a default export format", "Remember the last format used for export.", Scenario.Confirm,
-                    "Should the first export use Markdown or plain text?"),
-                new("Preview Markdown tables", "Align columns and preserve inline links in preview.", Scenario.Backlog),
-                new("Count words in the selection", "Update the count when the selection changes.", Scenario.Done)),
-            Create(account, now, 2, "Sample/Calendar", "Scheduling",
-                new("Show meetings in the local time zone", "Keep the meeting instant fixed when changing zones.", Scenario.Queued),
-                new("Move recurring events across time zones", "Preserve local start times across daylight saving.", Scenario.Blocked),
-                new("Hide declined invitations", "Remove declined meetings from the agenda by default.", Scenario.Paused),
-                new("Resolve calendar conflicts", "Explain overlapping events before importing a calendar.", Scenario.NeedsInput,
-                    "Two events have the same identifier. Which calendar should take priority?"),
-                new("Add a compact week view", "Fit all seven days on a narrow display.", Scenario.Running),
-                new("Replace the month grid with a timeline", "Show a chronological list of upcoming events.", Scenario.Cancelled)),
-            Create(account, now, 3, "Studio/Maps", "Route planner",
-                new("Download routes for offline use", "Open a saved route without a network connection.", Scenario.Running),
-                new("Resume interrupted map downloads", "Continue from the last completed tile.", Scenario.Blocked),
-                new("Improve contrast on night routes", "Keep turn markers visible against dark roads.", Scenario.Queued),
-                new("Display elevation profiles", "Plot altitude along a selected trail.", Scenario.Backlog),
-                new("Set a map cache limit", "Evict old tiles when the cache reaches its limit.", Scenario.Confirm,
-                    "Should pinned routes count toward the storage limit?"),
-                new("Label trail distances", "Use the distance unit selected in preferences.", Scenario.Done)),
-            Create(account, now, 4, "Studio/Photos", "Photo library",
-                new("Group duplicate photos", "Show identical files together during import.", Scenario.Paused),
-                new("Select the sharpest image in each group", "Keep the best original in a duplicate group.", Scenario.Blocked),
-                new("Preserve capture dates on export", "Keep the original timestamp in exported photos.", Scenario.Failed,
-                    "The JPEG round trip converted local time to UTC twice."),
-                new("Filter the gallery by camera", "Show pictures from a selected camera model.", Scenario.Queued),
-                new("Restore removed albums", "Recover an album without copying its photos.", Scenario.NeedsInput,
-                    "An album with this name already exists. Merge the albums or keep both?"),
-                new("Add a square crop preset", "Center the initial crop on the subject.", Scenario.Backlog)),
-        ];
+        var now = observedAt ?? DateTimeOffset.UtcNow;
+        var projects = new List<SampleProject>();
+        var ids = new HashSet<int>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+        {
+            var data = JsonSerializer.Deserialize(File.ReadAllText(file), SampleJsonContext.Default.ProjectFile);
+            if (data is null || data.Id <= 0 || !ids.Add(data.Id) || string.IsNullOrWhiteSpace(data.Area)
+                || data.Name?.Split('/') is not [var group, var name,] || !ValidName(group) || !ValidName(name) || !names.Add(name)
+                || data.Examples is not { Length: > 0, } || data.Examples.Any(item => item is null || !Enum.IsDefined(item.State)
+                    || string.IsNullOrWhiteSpace(item.Title) || string.IsNullOrWhiteSpace(item.Outcome)
+                    || (item.State == Scenario.Confirm && string.IsNullOrWhiteSpace(item.Note)))
+                || data.Examples[0].State == Scenario.Blocked)
+            {
+                throw new InvalidDataException($"Invalid sample project in {file}.");
+            }
+
+            projects.Add(Create(account, now, data.Id, data.Name, data.Area, data.Examples));
+        }
+
+        return projects.Count > 0
+            ? projects.OrderBy(item => item.Preview.Project.Registration.Identity.RepositoryId).ToArray()
+            : throw new InvalidDataException($"No sample projects in {directory}.");
+    }
+
+    private static bool ValidName(string name)
+    {
+        return name.Length > 0 && name.All(value => char.IsAsciiLetterOrDigit(value) || value is '-' or '_');
     }
 
     private static SampleProject Create(ProviderConnection account, in DateTimeOffset now, int id, string name, string area,
         params Example[] examples)
     {
         var identity = new RepositoryIdentity(account.Provider, account.ApiBaseUri, id);
-        var repo = new Uri(account.ApiBaseUri, $"{name}/");
+        var repo = new Uri($"https://example.invalid/{name}/");
         var me = new NativeAccount(account.AccountId, account.LastKnownLogin);
         var teammate = new NativeAccount(2, "sam");
         var registration = new ProjectRegistration(identity, account.Id, id, name, "main", name.Split('/')[1], "origin",
@@ -141,7 +119,7 @@ internal sealed record SampleProject(WorkspaceProjectPreview Preview, TaskProjec
                 IssueType = label == bug ? "Bug" : "Feature",
                 CreatedAt = updated.AddDays(-index - 1),
             };
-            var issue = new ObservedIssue(native, $"sample-{number}", true);
+            var issue = new ObservedIssue(native, IssueIntake.Revision(native, id), true);
             issues.Add(issue);
             var comment = new NativeIssueComment(number, teammate, example.Note ?? $"Please verify this in {area} before release.",
                 updated, updated);
@@ -167,7 +145,7 @@ internal sealed record SampleProject(WorkspaceProjectPreview Preview, TaskProjec
         var state = example.State;
         var definition = new TaskDefinition(1, "development", example.Title, example.Outcome, $"Update {area} for the 1.0 milestone.",
             [area,], ["Preserve existing keyboard shortcuts.",],
-            [new("AC-1", example.Outcome, "Repeat the interaction after reopening the project."),], "main", "sample",
+            [new("AC-1", example.Outcome, "Repeat the interaction after reopening the project."),], "main", REVISION,
             [new(source.Reference, [new("R-1", ["AC-1",]),]),],
             state == Scenario.Blocked ? [new(1, null, "Finish the prerequisite implementation."),] : [],
             $"An updated {area} with regression coverage.",

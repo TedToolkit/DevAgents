@@ -24,6 +24,15 @@ public sealed class WorkspaceHistoryStore : IWorkspaceHistoryStore, IDisposable
 
     private int _disposed;
 
+    public WorkspaceHistoryStore()
+    {
+    }
+
+    internal WorkspaceHistoryStore(string path)
+    {
+        _path = path;
+    }
+
     private string ScopeSettingsPath
     {
         get

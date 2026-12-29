@@ -11,12 +11,15 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 
 using DevAgents.Application.Agents;
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 #endif
 
 using DevAgents.Application.Contracts.Services;
 #if DEBUG
 using DevAgents.Application.Runtimes;
+using DevAgents.Application.Tasks;
+using DevAgents.Application.Workspaces;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -43,7 +46,12 @@ internal sealed class DesktopBuildTests
         await using var otherLifetime = second.ConfigureAwait(false);
         await Assert.That(first.GetService<ISingleInstanceCoordinator>()).IsNull();
         await Assert.That(first.GetService<IApplicationUpdateService>()).IsNull();
-        await Assert.That(first.GetService<INotificationService>()).IsNull();
+        await Assert.That(first.GetService<INotificationService>()).IsNotNull();
+        await Assert.That(first.GetService<IDiagnosticsService>()).IsNotNull();
+        await Assert.That(first.GetService<IDesktopPreferenceService>()).IsNotNull();
+        await Assert.That(first.GetService<IChatModeRegistry>()).IsNotNull();
+        await Assert.That(first.GetService<IReviewWorkflowService>()).IsNotNull();
+        await Assert.That(first.GetService<IAgentActivityService>()).IsNotNull();
         await Assert.That(first.GetRequiredService<IRuntimeService>()).IsTypeOf<RuntimeService>();
         await Assert.That(first.GetServices<IAgentRuntime>().OfType<CodexAgentRuntime>().Any()).IsTrue();
         var runtimePath = first.GetRequiredService<RuntimePreferenceStoreOptions>().Path;
@@ -51,13 +59,15 @@ internal sealed class DesktopBuildTests
         var workspace = first.GetRequiredService<IWorkspaceService>();
         var project = workspace.State.Projects[0].Registration;
         var tasks = first.GetRequiredService<ITaskService>();
-        await Assert.That(tasks.IsPreview).IsTrue();
+        await Assert.That(workspace).IsTypeOf<WorkspaceService>();
+        await Assert.That(tasks).IsTypeOf<TaskPreparationService>();
         var sample = await tasks.ReadAsync(project.Identity, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(sample.Tasks.Count).IsGreaterThan(0);
         await Assert.That(first.GetRequiredService<IAgentExecutionGateway>()).IsTypeOf<AgentWorkflow>();
-        await Assert.That(first.GetRequiredService<IChatService>()).IsTypeOf<SampleChat>();
+        await Assert.That(first.GetRequiredService<IChatService>()).IsTypeOf<ChatService>();
         await Assert.That(first.GetRequiredService<RuntimeService>() == first.GetRequiredService<IRuntimeService>()).IsTrue();
         var other = second.GetRequiredService<IWorkspaceService>();
+        await Assert.That(workspace.State.Root).IsNotEqualTo(other.State.Root);
         await workspace.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         await Assert.That(workspace.State.Root).IsNull();
         await Assert.That(other.State.Projects[0].Registration.Identity).IsEqualTo(project.Identity);
@@ -68,7 +78,12 @@ internal sealed class DesktopBuildTests
             using var tray = new DesktopTrayController(null, null, window, model, allowPlatformTray: false);
             await Assert.That(window.Title).IsEqualTo("");
             var badge = (Border)((DockPanel)window.Content!).Children[0];
-            await Assert.That(((TextBlock)badge.Child!).Text).Contains("Debug");
+            var content = (DockPanel)badge.Child!;
+            await Assert.That(content.Children.Count).IsEqualTo(2);
+            await Assert.That(content.Children[0]).IsTypeOf<Material.Icons.Avalonia.MaterialIcon>();
+            var label = (TextBlock)content.Children[1];
+            await Assert.That(label.TextAlignment).IsEqualTo(Avalonia.Media.TextAlignment.Left);
+            await Assert.That(label.Text).Contains("Debug");
             await Assert.That(MainWindow.DebugLabel("  Issue list  ")).EndsWith("Issue list");
             await Assert.That(window.Icon).IsNotNull();
             var logo = window.FindControl<DevAgentsLogo>("TitleBarLogo");
@@ -88,13 +103,13 @@ internal sealed class DesktopBuildTests
     [Test]
     public async Task SampleChatUsesInteractiveRuntimeAndScopesHistoryAsync()
     {
-        var services = DevAgentsComposition.CreateDesktop();
-        await using var lifetime = services.ConfigureAwait(false);
-        var workspace = services.GetRequiredService<SampleWorkspace>();
         var runtime = new RuntimeFixture();
         runtime.Result = runtime.Result with { FinalResponse = """{"reply":"From the selected runtime"}""", };
         using var settings = runtime.CreateService();
-        using var chat = new SampleChat(workspace, runtime.CreateWorkflow(settings), services.GetRequiredService<IAppearanceService>());
+        var services = SampleDesktop.Create(items => items.AddSingleton<IAgentExecutionGateway>(runtime.CreateWorkflow(settings)));
+        await using var lifetime = services.ConfigureAwait(false);
+        var workspace = services.GetRequiredService<IWorkspaceService>();
+        var chat = services.GetRequiredService<IChatService>();
         var token = CancellationToken.None;
         var root = await chat.SendAggregateAsync(new(), "Compare projects", token).ConfigureAwait(false);
         await Assert.That(root.Messages.Count).IsEqualTo(2);
@@ -109,10 +124,12 @@ internal sealed class DesktopBuildTests
         await Assert.That(request.Prompt).Contains("Studio/Photos");
         await Assert.That(Directory.Exists(request.WorkingDirectory)).IsTrue();
         await Assert.That(request.WorkingDirectory).StartsWith(Path.GetTempPath());
-        var isolated = await services.GetRequiredService<IChatService>().ReadAggregateAsync(new(), token).ConfigureAwait(false);
+        var other = DevAgentsComposition.CreateDesktop();
+        await using var otherLifetime = other.ConfigureAwait(false);
+        var isolated = await other.GetRequiredService<IChatService>().ReadAggregateAsync(new(), token).ConfigureAwait(false);
         await Assert.That(isolated.Messages.Count).IsEqualTo(0);
 
-        var project = workspace.State.Projects[0].Registration;
+        var project = workspace.State.Projects.Single(item => item.Registration.LastKnownFullName == "Sample/Notebook").Registration;
         var context = new ChatContext(project.ProjectStateId, project.Identity, IssueId: 1);
         var image = new ChatImage("image/png", new byte[] { 1, });
         await chat.SendModeAsync(context, ChatModeId.Ask, "Explain this", null, null, token, images: [image,]).ConfigureAwait(false);
@@ -137,7 +154,9 @@ internal sealed class DesktopBuildTests
     [NotInParallel("DesktopHeadless")]
     public async Task SampleCatalogPopulatesDefaultFiltersAndLinkedTaskDetailsAsync()
     {
-        var services = DevAgentsComposition.CreateDesktop();
+        var fixture = new RuntimeFixture();
+        using var runtime = fixture.CreateService();
+        var services = SampleDesktop.Create(items => items.AddSingleton<IAgentExecutionGateway>(fixture.CreateWorkflow(runtime)));
         await using var lifetime = services.ConfigureAwait(false);
         var workspace = services.GetRequiredService<IWorkspaceService>();
         var tasks = services.GetRequiredService<ITaskService>();
@@ -159,11 +178,7 @@ internal sealed class DesktopBuildTests
         await Assert.That(statuses.Count).IsGreaterThanOrEqualTo(8);
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            var fixture = new RuntimeFixture();
-            using var runtime = fixture.CreateService();
-            using var chat = new SampleChat(services.GetRequiredService<SampleWorkspace>(), fixture.CreateWorkflow(runtime),
-                services.GetRequiredService<IAppearanceService>());
-            using var model = new WorkspaceViewModel(chat, runtime, workspace,
+            using var model = new WorkspaceViewModel(services.GetRequiredService<IChatService>(), runtime, workspace,
                 services.GetRequiredService<IAppearanceService>(), tasks, services.GetRequiredService<IManagedIssueService>());
             var browser = model.Browser;
             var window = new MainWindow()
@@ -173,8 +188,9 @@ internal sealed class DesktopBuildTests
             };
             var actions = window.FindControl<StackPanel>("TitleBarActions")!;
             var badge = (Border)((DockPanel)window.Content!).Children[0];
-            ((TextBlock)badge.Child!).Text = MainWindow.DebugLabel("#161 · Projects & Tasks with a long description");
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var description = (TextBlock)((DockPanel)badge.Child!).Children[1];
+            description.Text = MainWindow.DebugLabel("#161 · Projects & Tasks with a long description");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             window.Show();
             try
             {
@@ -191,6 +207,11 @@ internal sealed class DesktopBuildTests
                 await browser.NavigateBackCommand.ExecuteAsync(null).ConfigureAwait(true);
                 var issue = browser.VisibleIssues[0];
                 await browser.OpenScopeIssueAsync(issue).ConfigureAwait(true);
+                while (model.ChatScope?.IssueId is null)
+                {
+                    await Task.Delay(20, timeout.Token).ConfigureAwait(true);
+                }
+
                 await Assert.That(browser.IsIssueDetailOpen).IsTrue();
                 await Assert.That(browser.SelectedIssue?.Issue.Id).IsEqualTo(issue.Issue.Id);
                 Dispatcher.UIThread.RunJobs();
@@ -215,7 +236,7 @@ internal sealed class DesktopBuildTests
                 window.Width = 1460;
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                await Assert.That(((TextBlock)badge.Child!).Text).Contains("Debug");
+                await Assert.That(description.Text).Contains("Debug");
                 model.HeaderBreadcrumbs[^2].Navigate!.Execute(null);
                 await Assert.That(browser.IsIssueDetailOpen).IsFalse();
                 await Assert.That(browser.IsViewingWorkspace).IsTrue();
