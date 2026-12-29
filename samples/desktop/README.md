@@ -7,7 +7,7 @@ Edit a project JSON file here, then rebuild Debug to try the same scenario in th
 - Available states are `Backlog`, `Queued`, `Running`, `Blocked`, `Paused`, `Confirm`, `NeedsInput`, `Failed`, `Done`, `Cancelled` and `Trial`. A blocked Task depends on Task 1. A confirmation needs a question in `note`.
 - Keep the examples fictional. Chat and Tasks use the selected AI runtime. Each Debug instance works on temporary copies. Exiting discards local changes.
 
-The single `Trial` example in Notebook starts with a local candidate awaiting approval. Start Debug and use **Give feedback** on the warning or open **Try Notebook delivery feedback → Delivery → Summary → Run this build** to test two windows.
+The single `Trial` example in Notebook starts with a local candidate awaiting approval. Open **Try Notebook delivery feedback → Delivery** and choose **Give feedback** in that window. Use **Run this build** to test the **← Delivery** shortcut back from a second window.
 
 For an executable example, start **Export note titles as a Markdown list** in Sample/Notebook. Each project starts from the same small [PowerShell project](../workspace/README.md). Other entries illustrate UI states and may describe features outside this project. A seeded Running attempt has no live agent and can be reconciled as interrupted.
 

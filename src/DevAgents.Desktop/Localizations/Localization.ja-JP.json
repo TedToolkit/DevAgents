@@ -788,7 +788,7 @@
     "SaveFeedbackFirst": "編集内容を保存または削除してください。",
     "OutdatedFeedback": "以前のバージョンへのフィードバックです。引き継ぐにはもう一度「フィードバックを入力」を選択するか、キャンセルしてください。",
     "ComposeFeedback": "フィードバックを入力",
-    "AnnotateScreenshot": "Annotate in Task Chat",
+    "AnnotateScreenshot": "スクリーンショットに注釈を追加",
     "FeedbackHint": "Feedback and original images are held locally until you request changes. Images require a vision-capable Codex Developer.",
     "AddFeedback": "Add to delivery feedback",
     "NoBuild": "No runnable build is available. Open the worktree below and follow the project’s build and run instructions.",

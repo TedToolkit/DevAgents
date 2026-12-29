@@ -9,6 +9,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Agents;
 using DevAgents.Application.Chat;
@@ -144,33 +145,44 @@ internal sealed class DesktopBuildTests
         {
             var model = services.GetRequiredService<WorkspaceViewModel>();
             var window = new MainWindow() { DataContext = model, };
-            window.BindLocalTrial(target);
             window.Show();
             try
             {
                 var badge = (Border)((DockPanel)window.Content!).Children[0];
-                var feedback = ((DockPanel)badge.Child!).Children.OfType<Button>().Single();
+                await Assert.That(((DockPanel)badge.Child!).Children.OfType<Button>().Any()).IsFalse();
                 while (model.Browser.IsCatalogLoading || model.Browser.VisibleAggregateTasks.Count == 0)
                 {
                     await Task.Delay(20, timeout.Token).ConfigureAwait(true);
                 }
 
+                await Assert.That(await model.Browser.NavigateToActivityTargetAsync(target).ConfigureAwait(true)).IsTrue();
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(5);
+                var panel = window.GetVisualDescendants().OfType<TaskDeliveryView>().Single(item => item.IsEffectivelyVisible);
+                var overview = panel.FindControl<Border>("DeliveryOverview")!;
+                var guide = panel.FindControl<StackPanel>("TrialGuide")!;
+                await Assert.That(overview.Bounds.Bottom <= guide.Bounds.Top).IsTrue();
+                var feedback = panel.FindControl<Button>("GiveFeedback")!;
+                await Assert.That(feedback.IsEffectivelyVisible).IsTrue();
                 feedback.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                while (!feedback.IsEnabled)
-                {
-                    await Task.Delay(20, timeout.Token).ConfigureAwait(true);
-                }
 
                 await Assert.That(model.Browser.SelectedProject?.Registration.LastKnownFullName).IsEqualTo("Sample/Notebook");
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(target.ObjectId);
                 await Assert.That(model.CanAddDeliveryFeedback).IsTrue();
-                await Assert.That(window.FindControl<Border>("FullChatEditor")!.IsVisible).IsTrue();
+                await Assert.That(window.FindControl<Border>("FullChatEditor")!.IsVisible).IsFalse();
+                await Assert.That(panel.FindControl<Border>("FeedbackHost")!.Child == window.FindControl<Border>("ChatComposer")).IsTrue();
                 var delivery = model.Browser.SelectedTaskDelivery!;
                 var previews = await tasks.ReadDeliveryPreviewsAsync(target.WorkspaceRoot, target.ProjectStateId,
                     target.Project, target.ObjectId!.Value, delivery.Artifacts!.BundleId!.Value, timeout.Token).ConfigureAwait(true);
                 await Assert.That(previews.Single().CanRun).IsTrue();
                 model.Prompt = "Change the Notebook prefix to Notes.";
-                await model.AddDeliveryFeedbackCommand.ExecuteAsync(null).ConfigureAwait(true);
+                panel.FindControl<Button>("RequestChanges")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(model.Browser.DecisionError).IsNotEmpty();
+                await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.Browser.FeedbackEditors.Single().DisplayText).Contains("Notes");
+                await Assert.That(model.Browser.DecisionError).IsEmpty();
+                model.ExitFeedbackCommand.Execute(null);
+                await Assert.That(feedback.IsVisible).IsTrue();
                 var view = await tasks.ReadAsync(target.Project, timeout.Token).ConfigureAwait(true);
                 var current = view.Tasks.Single(row => row.Task.Id == target.ObjectId).Task.Delivery!;
                 await Assert.That(current.PendingFeedback).Contains("Notes");

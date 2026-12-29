@@ -15,7 +15,6 @@ using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
-using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -62,7 +61,7 @@ internal sealed partial class MainWindow : SukiWindow
         var focus = Environment.GetEnvironmentVariable("DEVAGENTS_TRIAL_LABEL");
         Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL", null);
         Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL_LABEL", null);
-        AddDebugBadge(focus ?? Environment.GetEnvironmentVariable("DEVAGENTS_DEBUG_TITLE"), trial, focus is null && trial is null);
+        AddDebugBadge(focus ?? Environment.GetEnvironmentVariable("DEVAGENTS_DEBUG_TITLE"), trial);
 #endif
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -91,29 +90,17 @@ internal sealed partial class MainWindow : SukiWindow
     }
 
 #if DEBUG
-    private DockPanel? _debugBadge;
-
-    internal void BindLocalTrial(AgentActivityTarget? target)
+    private static void AddReturnButton(DockPanel content, Guid handle)
     {
-        if (_debugBadge is null || target is null)
-        {
-            return;
-        }
-
-        AddFeedbackButton(_debugBadge, () => OpenPreviewFeedbackAsync(target, null, null));
-        _debugBadge = null;
-    }
-
-    private static void AddFeedbackButton(DockPanel content, Func<Task<bool>> open)
-    {
-        var feedback = new Button() { Content = Localization.ProjectSettings.ComposeFeedback, Margin = new(12, 0, 0, 0), };
+        var label = $"← {Localization.Tasks.Delivery}";
+        var feedback = new Button() { Content = label, Margin = new(12, 0, 0, 0), };
         feedback.Click += async (_, _) =>
         {
             feedback.IsEnabled = false;
             try
             {
-                feedback.Content = await open().ConfigureAwait(true)
-                    ? Localization.ProjectSettings.ComposeFeedback
+                feedback.Content = await ReturnToOwnerAsync(handle).ConfigureAwait(true)
+                    ? label
                     : Localization.Setup.RevisionUnavailable;
             }
             finally
@@ -125,7 +112,7 @@ internal sealed partial class MainWindow : SukiWindow
         content.Children.Insert(1, feedback);
     }
 
-    private void AddDebugBadge(string? description, string? trial, bool standalone)
+    private void AddDebugBadge(string? description, string? trial)
     {
         var label = DebugLabel(description);
         var content = new DockPanel() { LastChildFill = true, };
@@ -140,11 +127,7 @@ internal sealed partial class MainWindow : SukiWindow
         });
         if (Guid.TryParseExact(trial, "N", out var handle) && handle != Guid.Empty)
         {
-            AddFeedbackButton(content, () => ReturnToOwnerAsync(handle));
-        }
-        else if (standalone)
-        {
-            _debugBadge = content;
+            AddReturnButton(content, handle);
         }
 
         content.Children.Add(new TextBlock()
@@ -241,8 +224,7 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        _surfaceHookedModel.Browser.Delivery.OpenPreviewFeedback =
-            (target, bundle, request) => OpenPreviewFeedbackAsync(target, bundle, request);
+        _surfaceHookedModel.Browser.Delivery.OpenPreviewFeedback = OpenPreviewFeedbackAsync;
         _surfaceHookedModel.PropertyChanged += OnDeferredSurfaceModelChanged;
         _surfaceHookedModel.Browser.PropertyChanged += OnDeferredSurfaceBrowserChanged;
         EnsureDeferredSurfaces(_surfaceHookedModel);
@@ -250,6 +232,14 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void OnDeferredSurfaceModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if ((args.PropertyName == nameof(WorkspaceViewModel.IsComposingFeedback)
+                && sender is WorkspaceViewModel { IsComposingFeedback: false, })
+            || (args.PropertyName == nameof(WorkspaceViewModel.ChatDiagnostic)
+                && sender is WorkspaceViewModel model && model.ChatDiagnostic == Localization.ProjectSettings.OutdatedFeedback))
+        {
+            RestoreChatComposer();
+        }
+
         if (sender is not WorkspaceViewModel viewModel || args.PropertyName != nameof(WorkspaceViewModel.ShowReviews))
         {
             return;

@@ -16,6 +16,8 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed class ChatImagePacket
 {
+    private const string ANNOTATION_HEADER = "Image annotations (original pixels from top left, x right, y down, end coordinates excluded)";
+
     private ChatImagePacket(string draft, IReadOnlyList<ChatImageItem> items, int imageOffset)
     {
         Draft = draft;
@@ -32,7 +34,7 @@ internal sealed class ChatImagePacket
             text.AppendLine().AppendLine();
         }
 
-        text.AppendLine("Image annotations (original pixels from top left, x right, y down, end coordinates excluded)");
+        text.AppendLine(ANNOTATION_HEADER);
         for (var imageIndex = 0; imageIndex < items.Count; imageIndex++)
         {
             var item = items[imageIndex];
@@ -61,6 +63,43 @@ internal sealed class ChatImagePacket
     public string Draft { get; }
 
     public string Text { get; }
+
+    internal static string DisplayText(string text)
+    {
+        // Keep the original pixel coordinates in the outgoing packet.
+        var start = text.IndexOf(ANNOTATION_HEADER, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return text;
+        }
+
+        var display = new StringBuilder(text[..start].TrimEnd());
+        foreach (var line in text.AsSpan(start + ANNOTATION_HEADER.Length).EnumerateLines())
+        {
+            if (line.IsEmpty)
+            {
+                continue;
+            }
+
+            if (display.Length > 0)
+            {
+                display.AppendLine();
+            }
+
+            var coordinates = line.IndexOf(" [x=", StringComparison.Ordinal);
+            var end = line.IndexOf("] ", StringComparison.Ordinal);
+            if (line.StartsWith("  #", StringComparison.Ordinal) && coordinates > 0 && end > coordinates)
+            {
+                display.Append(line[2..coordinates]).Append(" · ").Append(line[(end + 2)..]);
+            }
+            else
+            {
+                display.Append(line);
+            }
+        }
+
+        return display.ToString();
+    }
 
     public static ChatImagePacket? Create(string draft, IReadOnlyList<ChatImageItem> items, int imageOffset = 0)
     {

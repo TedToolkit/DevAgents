@@ -42,7 +42,7 @@
     },
     {
       "title": "Try Notebook delivery feedback",
-      "outcome": "Preview a note title with a Notebook prefix. Run this build, then use Give feedback to return here. Request changes to try a different prefix in src/Items.ps1.",
+      "outcome": "Check the Notebook title prefix in src/Items.ps1. Use Give feedback here to suggest a new prefix.",
       "state": "Trial"
     }
   ]

@@ -164,7 +164,9 @@ internal sealed partial class WorkspaceViewModel
                 return Localization.Chat.PendingInteractionPlaceholder;
             }
 
-            return SelectedChatMode?.Placeholder ?? Localization.Chat.PromptPlaceholder;
+            return IsComposingFeedback
+                ? Localization.ProjectSettings.DeliveryFeedback
+                : SelectedChatMode?.Placeholder ?? Localization.Chat.PromptPlaceholder;
         }
     }
 

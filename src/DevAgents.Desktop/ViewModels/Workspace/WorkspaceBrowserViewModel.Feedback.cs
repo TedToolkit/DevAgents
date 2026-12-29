@@ -16,7 +16,16 @@ namespace DevAgents.Desktop.ViewModels;
 internal sealed partial class WorkspaceBrowserViewModel
 {
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasQueuedFeedback))]
     public partial IReadOnlyList<DeliveryFeedbackEditor> FeedbackEditors { get; set; } = [];
+
+    public bool HasQueuedFeedback
+    {
+        get
+        {
+            return FeedbackEditors.Count > 0;
+        }
+    }
 
     [ObservableProperty]
     public partial string TrialInstructions { get; set; } = "";
@@ -40,14 +49,21 @@ internal sealed partial class WorkspaceBrowserViewModel
             ? item.Outcome
             : $"{item.Outcome} — {item.Proof}");
         TrialInstructions = string.Join("\n", criteria.DefaultIfEmpty(task.Current.Objective).Select(text => $"• {text}"));
-        PreviousFeedback = task.WorkflowRevisions?.LastOrDefault(item => item.DefinitionRevision == task.Current.Revision)
+        PreviousFeedback = ChatImagePacket.DisplayText(task.WorkflowRevisions
+            ?.LastOrDefault(item => item.DefinitionRevision == task.Current.Revision)
             ?.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Review)
             ?.Attempts.LastOrDefault(attempt => attempt.Actor == TaskWorkflowActor.Human
-                && attempt.State == TaskWorkflowAttemptState.ChangesRequested)?.Summary ?? "";
+                && attempt.State == TaskWorkflowAttemptState.ChangesRequested)?.Summary ?? "");
 
         // Preserve unsaved edits while unrelated Task updates or new feedback arrive.
-        FeedbackEditors = delivery.QueuedNotes.Select(note => FeedbackEditors.FirstOrDefault(
+        var editors = delivery.QueuedNotes.Select(note => FeedbackEditors.FirstOrDefault(
             item => item.Request == request && item.Original == note) ?? new(request, note)).ToArray();
+        if (FeedbackEditors.SequenceEqual(editors))
+        {
+            return;
+        }
+
+        FeedbackEditors = editors;
     }
 
     [RelayCommand]

@@ -46,6 +46,7 @@ internal static class TaskStatusPresentation
     {
         return Resolve(overview) switch
         {
+            TaskDisplayStatus.NeedsInput when overview.Task.Delivery?.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL => 5,
             TaskDisplayStatus.Queued
                 or TaskDisplayStatus.Running
                 or TaskDisplayStatus.Paused

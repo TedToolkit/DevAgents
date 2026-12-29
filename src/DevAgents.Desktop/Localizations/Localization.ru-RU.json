@@ -788,7 +788,7 @@
     "SaveFeedbackFirst": "Сохраните или удалите изменения перед продолжением.",
     "OutdatedFeedback": "Отзыв для другой версии. Снова нажмите «Оставить отзыв», чтобы перенести его, или отмените.",
     "ComposeFeedback": "Оставить отзыв",
-    "AnnotateScreenshot": "Annotate in Task Chat",
+    "AnnotateScreenshot": "Добавить пометки",
     "FeedbackHint": "Feedback and original images are held locally until you request changes. Images require a vision-capable Codex Developer.",
     "AddFeedback": "Add to delivery feedback",
     "NoBuild": "No runnable build is available. Open the worktree below and follow the project’s build and run instructions.",

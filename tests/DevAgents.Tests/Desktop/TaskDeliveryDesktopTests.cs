@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
@@ -76,12 +77,16 @@ internal sealed class TaskDeliveryDesktopTests
 #else
                     await Assert.That(await navigate(target, bundle, request).ConfigureAwait(true)).IsTrue();
 #endif
-                    await Assert.That(window.FindControl<Border>("FullChatEditor")!.IsVisible).IsTrue();
+                    await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(5);
+                    var panel = window.GetVisualDescendants().OfType<TaskDeliveryView>().Single(item => item.IsEffectivelyVisible);
+                    var composer = window.FindControl<Border>("ChatComposer");
+                    await Assert.That(panel.FindControl<Border>("FeedbackHost")!.Child == composer).IsTrue();
                     await Assert.That(model.Browser.SelectedProject!.Registration.Identity).IsEqualTo(identity);
                     await Assert.That(model.Browser.SelectedTask!.Task.Id).IsEqualTo(7);
                     await Assert.That(model.ShowChat).IsTrue();
                     await Assert.That(model.CanAddDeliveryFeedback).IsTrue();
-                    window.SetChatEditorExpanded(false);
+                    model.ExitFeedbackCommand.Execute(null);
+                    await Assert.That(window.FindControl<Border>("InlineChatHost")!.Child == composer).IsTrue();
                     await Assert.That(await navigate(target, Guid.NewGuid(), request).ConfigureAwait(true)).IsFalse();
                     await Assert.That(await navigate(target, bundle, Guid.NewGuid()).ConfigureAwait(true)).IsFalse();
                     await Assert.That(chat.Started.Task.IsCompleted).IsFalse();
@@ -113,6 +118,7 @@ internal sealed class TaskDeliveryDesktopTests
             await Assert.That(Environment.GetEnvironmentVariable("DEVAGENTS_TRIAL")).IsNull();
             var button = controls.OfType<Button>().Single();
             var action = button.Content;
+            await Assert.That(action?.ToString()).StartsWith("← ");
             button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
             while (!button.IsEnabled)

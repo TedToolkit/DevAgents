@@ -788,7 +788,7 @@
     "SaveFeedbackFirst": "Sla wijzigingen eerst op of verwijder ze.",
     "OutdatedFeedback": "Feedback voor een andere versie. Kies opnieuw Feedback geven om deze mee te nemen of annuleer.",
     "ComposeFeedback": "Feedback geven",
-    "AnnotateScreenshot": "Annotate in Task Chat",
+    "AnnotateScreenshot": "Schermafbeelding annoteren",
     "FeedbackHint": "Feedback and original images are held locally until you request changes. Images require a vision-capable Codex Developer.",
     "AddFeedback": "Add to delivery feedback",
     "NoBuild": "No runnable build is available. Open the worktree below and follow the project’s build and run instructions.",

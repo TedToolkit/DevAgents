@@ -922,8 +922,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var approve = decision == "approve";
-        if (!approve && string.IsNullOrWhiteSpace(WorkflowNeedsInputText)
-            && string.IsNullOrWhiteSpace(selected.Task.Delivery.PendingFeedback))
+        if (!approve && string.IsNullOrWhiteSpace(selected.Task.Delivery.PendingFeedback))
         {
             DecisionError = Localization.ProjectSettings.DeliveryFeedback;
             return;
@@ -934,11 +933,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         try
         {
             await _taskService.DecideDeliveryAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId,
-                request, approve ? null : WorkflowNeedsInputText.Trim(), CancellationToken.None).ConfigureAwait(true);
-            if (SelectedTask?.Task.Delivery?.ApprovalRequestId == request)
-            {
-                WorkflowNeedsInputText = "";
-            }
+                request, approve ? null : "", CancellationToken.None).ConfigureAwait(true);
 
             if (IsAggregateScope)
             {

@@ -29,6 +29,7 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsComposingFeedback))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     private partial Guid? FeedbackRequest { get; set; }
 
     public bool IsComposingFeedback
@@ -72,7 +73,6 @@ internal sealed partial class WorkspaceViewModel
             return false;
         }
 
-        ShowChat = true;
         OpenTaskChat();
         if (!CanAddDeliveryFeedback || !CanTypeChatInput || IsAddingChatImages || IsDictating)
         {
@@ -137,6 +137,12 @@ internal sealed partial class WorkspaceViewModel
             var snapshot = await _chat.AddDeliveryFeedbackAsync(scope, request, text, cancellationToken, packet?.Originals, offset, id)
                 .ConfigureAwait(true);
             _retryFeedback = null;
+            if (Browser.SelectedTaskDelivery?.ApprovalRequestId == request)
+            {
+                Browser.DecisionError = "";
+                Browser.Delivery.SelectSummaryModeCommand.Execute(null);
+            }
+
             if (packet is not null)
             {
                 ClearChatImages(key);

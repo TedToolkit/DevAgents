@@ -48,9 +48,6 @@ public static partial class DesktopLauncher
         DesktopAppearanceApplier.Apply(Avalonia.Application.Current, appearance.State, viewModel.ShortcutOverrides);
 
         var mainWindow = new MainWindow() { DataContext = viewModel, };
-#if DEBUG
-        mainWindow.BindLocalTrial(provider.GetService<DevAgents.Application.Contracts.Dtos.AgentActivityTarget>());
-#endif
         using var tray = new DesktopTrayController(
             Avalonia.Application.Current,
             lifetime,

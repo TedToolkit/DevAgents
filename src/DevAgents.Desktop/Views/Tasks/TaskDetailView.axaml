@@ -465,12 +465,14 @@
             <TabItem Header="{DynamicResource Loc.Tasks.Workflow}">
                 <views:TaskWorkflowView />
             </TabItem>
-            <TabItem Header="{DynamicResource Loc.Tasks.Delivery}" IsVisible="{Binding HasDeliveryEvidence}">
+            <TabItem x:Name="DeliveryTab" Header="{DynamicResource Loc.Tasks.Delivery}" IsVisible="{Binding HasDeliveryEvidence}">
                 <views:TaskDeliveryView />
             </TabItem>
         </TabControl>
-        <TextBlock Grid.Row="2" Text="{Binding DefinitionEditMessage}" Foreground="{DynamicResource StatusWarningBrush}"
-                   TextWrapping="Wrap" VerticalAlignment="Center"
-                   IsVisible="{Binding DefinitionEditMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <Panel Grid.Row="2" IsVisible="{Binding !#DeliveryTab.IsSelected}">
+            <TextBlock Text="{Binding DefinitionEditMessage}" Foreground="{DynamicResource StatusWarningBrush}"
+                       TextWrapping="Wrap" VerticalAlignment="Center"
+                       IsVisible="{Binding DefinitionEditMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </Panel>
     </Grid>
 </UserControl>

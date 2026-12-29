@@ -788,7 +788,7 @@
     "SaveFeedbackFirst": "请先保存或移除修改过的反馈。",
     "OutdatedFeedback": "这条反馈来自旧版本。要带到新版本，请重新点击“提供反馈”，也可以取消。",
     "ComposeFeedback": "提供反馈",
-    "AnnotateScreenshot": "在任务聊天中标注截图",
+    "AnnotateScreenshot": "标注截图",
     "FeedbackHint": "反馈和原图暂存于本地。点击「要求修改」后会一并发送给开发 AI。图片需要支持视觉的 Codex 模型。",
     "AddFeedback": "加入验收反馈",
     "NoBuild": "没有可运行的构建。打开下方工作区，按项目说明编译运行。",
