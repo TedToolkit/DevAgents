@@ -72,7 +72,7 @@ internal sealed partial class TaskDeliveryView : UserControl
         }
 
         if (TopLevel.GetTopLevel(this)?.DataContext is WorkspaceViewModel { IsComposingFeedback: true, } model
-            && (model.HasChatImage || !string.IsNullOrWhiteSpace(model.Prompt) || model.IsAddingChatImages || model.IsDictating))
+            && (model.HasFeedbackDraft || model.IsAddingChatImages || model.IsDictating))
         {
             browser.DecisionError = Localization.ProjectSettings.SaveFeedbackFirst;
             return;

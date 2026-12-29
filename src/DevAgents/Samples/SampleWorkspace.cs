@@ -78,13 +78,14 @@ internal sealed partial class SampleWorkspace : IProjectProvider, IGitCheckoutIn
         await workspace.LoadConnectionsAsync(token).ConfigureAwait(false);
         await Task.WhenAll(projects.Select(item => workspace.RefreshAsync(item.Identity, token))).ConfigureAwait(false);
         var repository = services.GetRequiredService<ITaskRepository>();
+        var artifacts = services.GetRequiredService<ITaskDeliveryArtifactStore>();
+        var worktrees = services.GetRequiredService<ITaskWorktreeManager>();
         var issues = services.GetRequiredService<IManagedIssueRepository>();
 
         // Capturing Task context takes an exclusive claim on the shared connection catalog.
         foreach (var item in _projects)
         {
             var registration = item.Preview.Project.Registration;
-            var artifacts = services.GetRequiredService<ITaskDeliveryArtifactStore>();
             if (item.Preview.Tasks.FirstOrDefault(task => task.DeliveryApprovalRequired == true) is { } trial)
             {
                 TrialTarget = new(_root, registration.ProjectStateId, registration.Identity, registration.LastKnownFullName,
@@ -92,8 +93,8 @@ internal sealed partial class SampleWorkspace : IProjectProvider, IGitCheckoutIn
                 DebugDesktopStorage.SetTrial(artifacts, Path.Combine(_root, registration.CheckoutPath), trial.Id);
             }
 
-            await DebugTaskSeed.InitializeAsync(workspace, repository, issues, item.Preview,
-                services.GetRequiredService<ITaskWorktreeManager>(), artifacts, token).ConfigureAwait(false);
+            await DebugTaskSeed.InitializeAsync(workspace, repository, issues, item.Preview, worktrees, artifacts, token)
+                .ConfigureAwait(false);
         }
     }
 

@@ -53,10 +53,11 @@ internal sealed class DesktopSampleWorkflowTests
     public async Task TrialFeedbackStartsOneLocalReworkAndReturnsForApprovalAsync()
     {
         var fixture = new RuntimeFixture();
-        fixture.RunHook = (_, _) => Task.FromResult(fixture.Result with
+        fixture.RunHook = async (request, _) =>
         {
-            FinalResponse = """{"verdict":"Approved","summary":"LGTM","findings":[]}""",
-        });
+            await Assert.That(request.Prompt).Contains("Change the prefix to Notes.");
+            return fixture.Result with { FinalResponse = """{"verdict":"Approved","summary":"LGTM","findings":[]}""", };
+        };
         fixture.WriteRunHook = async (request, token) =>
         {
             await Assert.That(request.Prompt).Contains("Change the prefix to Notes.");
@@ -106,6 +107,9 @@ internal sealed class DesktopSampleWorkflowTests
                 await model.RequestDeliveryChangesCommand.ExecutionTask!.WaitAsync(token).ConfigureAwait(true);
                 await Assert.That(model.Browser.DecisionError).IsEmpty();
                 await Assert.That(model.Prompt).IsEmpty();
+                await Assert.That(model.IsComposingFeedback).IsFalse();
+                var chatHost = window.FindControl<Border>("InlineChatHost")!;
+                await Assert.That(chatHost.Child == window.FindControl<Border>("ChatComposer")).IsTrue();
                 await coordinator.WaitForIdleAsync(target.ProjectStateId, id, token).ConfigureAwait(true);
                 var updated = await tasks.ReadAsync(target.Project, token).ConfigureAwait(true);
                 return updated.Tasks.Single(row => row.Task.Id == id).Task;

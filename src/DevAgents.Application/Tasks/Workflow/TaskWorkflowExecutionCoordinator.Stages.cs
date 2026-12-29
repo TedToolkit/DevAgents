@@ -403,7 +403,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
 
         var contextMap = BuildContextMap(project, task.Current.TargetBranch, candidateSha, ProjectContextRole.Reviewer);
         var prompt = TaskReviewPromptBuilder.Build(
-            task.Current, candidateSha, verificationSummary, diffStat, diffContent, contextMap, outputLanguage);
+            task.Current, candidateSha, verificationSummary, diffStat, diffContent, contextMap, outputLanguage,
+            workflow.LatestOwnerFeedback);
         var schema = StrictJsonSchemaBuilder.Build(AgentReviewJsonContext.Default.TaskReviewPayload);
 
         var effects = profile == TaskWorkflowProfile.Documentation

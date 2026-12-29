@@ -106,7 +106,7 @@ internal sealed partial class MainWindow
     private void FeedbackHostDetached(object? sender, VisualTreeAttachmentEventArgs args)
     {
         RestoreChatComposer();
-        if (DataContext is not WorkspaceViewModel model || model.HasChatImage || !string.IsNullOrWhiteSpace(model.Prompt))
+        if (DataContext is not WorkspaceViewModel model || model.HasFeedbackDraft)
         {
             return;
         }

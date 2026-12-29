@@ -50,10 +50,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             : $"{item.Outcome} — {item.Proof}");
         TrialInstructions = string.Join("\n", criteria.DefaultIfEmpty(task.Current.Objective).Select(text => $"• {text}"));
         PreviousFeedback = ChatImagePacket.DisplayText(task.WorkflowRevisions
-            ?.LastOrDefault(item => item.DefinitionRevision == task.Current.Revision)
-            ?.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Review)
-            ?.Attempts.LastOrDefault(attempt => attempt.Actor == TaskWorkflowActor.Human
-                && attempt.State == TaskWorkflowAttemptState.ChangesRequested)?.Summary ?? "");
+            ?.LastOrDefault(item => item.DefinitionRevision == task.Current.Revision)?.LatestOwnerFeedback ?? "");
 
         // Preserve unsaved edits while unrelated Task updates or new feedback arrive.
         var editors = delivery.QueuedNotes.Select(note => FeedbackEditors.FirstOrDefault(

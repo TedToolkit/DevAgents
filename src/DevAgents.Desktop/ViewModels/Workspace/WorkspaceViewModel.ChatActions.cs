@@ -66,6 +66,20 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
+    internal bool HasFeedbackDraft
+    {
+        get
+        {
+            return HasChatImage || !string.IsNullOrWhiteSpace(Prompt);
+        }
+    }
+
+    private bool CanSubmitFeedback(in Guid request)
+    {
+        return FeedbackRequest == request && Browser.SelectedTaskDelivery?.ApprovalRequestId == request
+            && CanAddDeliveryFeedback && !Browser.IsSubmittingWorkflowNeedsInput && !IsAddingChatImages && !IsDictating;
+    }
+
     internal bool OpenDeliveryFeedback()
     {
         if (!Browser.AwaitingDeliveryApproval || Browser.IsSubmittingWorkflowNeedsInput)
@@ -94,8 +108,7 @@ internal sealed partial class WorkspaceViewModel
     [RelayCommand]
     private async Task RequestDeliveryChangesAsync(CancellationToken cancellationToken)
     {
-        if (FeedbackRequest is not { } request || !CanAddDeliveryFeedback || Browser.IsSubmittingWorkflowNeedsInput
-            || Browser.SelectedTaskDelivery?.ApprovalRequestId != request || IsAddingChatImages || IsDictating)
+        if (FeedbackRequest is not { } request || !CanSubmitFeedback(request))
         {
             return;
         }
@@ -106,14 +119,12 @@ internal sealed partial class WorkspaceViewModel
             return;
         }
 
-        if ((HasChatImage || !string.IsNullOrWhiteSpace(Prompt))
-            && !await AddDeliveryFeedbackAsync(cancellationToken).ConfigureAwait(true))
+        if (HasFeedbackDraft && !await AddDeliveryFeedbackAsync(cancellationToken).ConfigureAwait(true))
         {
             return;
         }
 
-        if (FeedbackRequest != request || Browser.SelectedTaskDelivery?.ApprovalRequestId != request || !CanAddDeliveryFeedback
-            || HasChatImage || !string.IsNullOrWhiteSpace(Prompt) || IsAddingChatImages || IsDictating)
+        if (!CanSubmitFeedback(request) || HasFeedbackDraft)
         {
             return;
         }

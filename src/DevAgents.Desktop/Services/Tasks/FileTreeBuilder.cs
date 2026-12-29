@@ -28,14 +28,14 @@ internal static class FileTreeBuilder
             }
 
             var current = root;
-            var pathSoFar = "";
             for (var i = 0; i < segments.Length - 1; i++)
             {
-                pathSoFar = string.IsNullOrEmpty(pathSoFar) ? segments[i] : $"{pathSoFar}/{segments[i]}";
-                if (!current.Directories.TryGetValue(segments[i], out var child))
+                var name = segments[i];
+                if (!current.Directories.TryGetValue(name, out var child))
                 {
-                    child = new(segments[i], pathSoFar, comparer);
-                    current.Directories[segments[i]] = child;
+                    var fullPath = current == root ? name : $"{current.FullPath}/{name}";
+                    child = new(name, fullPath, comparer);
+                    current.Directories.Add(name, child);
                 }
 
                 current = child;
