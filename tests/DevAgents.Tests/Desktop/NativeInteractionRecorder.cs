@@ -205,9 +205,9 @@ internal sealed class NativeInteractionRecorder
                 var offset = Stopwatch.GetElapsedTime(dispatched[i], timing.OffsetSet).TotalMilliseconds;
                 var prepare = Stopwatch.GetElapsedTime(timing.OffsetSet, timing.Recorded).TotalMilliseconds;
                 var render = Stopwatch.GetElapsedTime(timing.Recorded, timing.Drawn).TotalMilliseconds;
-                var gc = (timing.Paused - receivedGC[i].Pause).TotalMilliseconds;
+                var gc = timing.Collections.Since(receivedGC[i]);
                 return FormattableString.Invariant(
-                    $"{name},{Iteration},{i},{offset:F3},{prepare:F3},{render:F3},{gc:F3},{timing.Priority}");
+                    $"{name},{Iteration},{i},{offset:F3},{prepare:F3},{render:F3},{gc.Pause.TotalMilliseconds:F3},{timing.Priority},{gc.Gen0},{gc.Gen1},{gc.Gen2}");
             });
             await File.AppendAllLinesAsync(Path.Combine(_directory, "stages.csv"), stages).ConfigureAwait(true);
 
@@ -375,7 +375,7 @@ internal sealed class NativeInteractionRecorder
 
         public long Drawn { get; set; }
 
-        public TimeSpan Paused { get; set; }
+        public CollectionSample Collections { get; set; }
 
         public ThreadPriority Priority { get; set; }
     }
@@ -403,7 +403,7 @@ internal sealed class NativeInteractionRecorder
             {
                 timing.Recorded = _recorded;
                 timing.Drawn = now;
-                timing.Paused = GC.GetTotalPauseDuration();
+                timing.Collections = CollectionSample.Read();
                 timing.Priority = Thread.CurrentThread.Priority;
             }
 
