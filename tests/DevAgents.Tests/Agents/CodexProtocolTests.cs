@@ -19,6 +19,62 @@ namespace DevAgents.Tests;
 internal sealed class CodexProtocolTests
 {
     [Test]
+    [Arguments("safe", true)]
+    [Arguments("summary-and-routing-ready", false)]
+    public async Task NamesAndArchivesEvenWhenTurnValidationFailsAsync(string scenario, bool canStart)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Private prompt", new RuntimePreference(),
+            state.AccountKey!, true, ArchiveSessionAfterCompletion: true, Images: [new ChatImage("image/png", new byte[] { 1, }),]);
+        await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        var requests = fixture.ReadRequests();
+        var methods = requests.Select(item => item.GetProperty("method").GetString()).ToList();
+        await Assert.That(methods.Contains("turn/start")).IsEqualTo(canStart);
+        await Assert.That(methods.Count(method => method == "thread/archive")).IsEqualTo(1);
+        var name = requests.Single(item => item.GetProperty("method").GetString() == "thread/name/set").GetProperty("params");
+        await Assert.That(name.GetProperty("name").GetString()).IsEqualTo("[DevAgents] Analysis");
+        await Assert.That(name.GetProperty("threadId").GetString()).IsEqualTo("thread-fixture");
+        await Assert.That(methods.IndexOf("thread/name/set")).IsLessThan(methods.IndexOf("thread/archive"));
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task QuotaFallbackReleasesOnlyNewChatThreadsAsync(bool persisted)
+    {
+        using var fixture = new CodexProtocolFixture("reconnect-quota");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Ask", new RuntimePreference(), state.AccountKey!, true,
+            ResumeSessionId: persisted ? "thread-fixture" : null, ArchiveSessionAfterCompletion: false);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.UsageLimited);
+        var requests = fixture.ReadRequests();
+        await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "thread/resume")).IsEqualTo(1);
+        await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "thread/archive"))
+            .IsEqualTo(persisted ? 0 : 1);
+    }
+
+    [Test]
+    public async Task ReplacingDisconnectedThreadSettlesBothSessionsAsync()
+    {
+        using var fixture = new CodexProtocolFixture("replace-disconnected");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Implement", new RuntimePreference(),
+            state.AccountKey!, false, AllowedEffects: AgentEffect.WriteWorktreeCode);
+        var result = await fixture.Runtime.RunWritableAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        var requests = fixture.ReadRequests();
+        var archived = requests.Where(item => item.GetProperty("method").GetString() == "thread/archive")
+            .Select(item => item.GetProperty("params").GetProperty("threadId").GetString() ?? "").ToArray();
+        await Assert.That(archived).IsEquivalentTo(["thread-fixture", "resume-error-archived",]);
+        await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "thread/name/set")).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task ArchivedTaskThreadStartsFreshInTheSameWorktreeAsync()
     {
         using var fixture = new CodexProtocolFixture("safe");
@@ -244,7 +300,8 @@ internal sealed class CodexProtocolTests
         var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(state.Usage.PaidFallbackExcluded).IsTrue();
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(RuntimeKind.Codex, "model-a", "high"),
-            state.AccountKey!, true, CredentialVariable: fixture.SecretName, ResumeSessionId: resume ? "thread-fixture" : null);
+            state.AccountKey!, true, CredentialVariable: fixture.SecretName, ResumeSessionId: resume ? "thread-fixture" : null,
+            ArchiveSessionAfterCompletion: false);
         Environment.SetEnvironmentVariable(fixture.SecretName, "controlled-test-secret");
         try
         {
@@ -256,6 +313,9 @@ internal sealed class CodexProtocolTests
             var requests = fixture.ReadRequests();
             var threadRequest = requests.Single(item => item.GetProperty("method").GetString() is "thread/start" or "thread/resume");
             await Assert.That(threadRequest.GetProperty("method").GetString()).IsEqualTo(resume ? "thread/resume" : "thread/start");
+            var naming = requests.Single(item => item.GetProperty("method").GetString() == "thread/name/set");
+            await Assert.That(naming.GetProperty("params").GetProperty("name").GetString()).IsEqualTo("[DevAgents] Analysis");
+            await Assert.That(requests.Any(item => item.GetProperty("method").GetString() == "thread/archive")).IsFalse();
             var thread = threadRequest.GetProperty("params");
             await Assert.That(thread.GetProperty("sandbox").GetString()).IsEqualTo("read-only");
             await Assert.That(thread.GetRawText()).DoesNotContain("mcp_servers");
@@ -281,6 +341,8 @@ internal sealed class CodexProtocolTests
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.UsageLimited);
+        await Assert.That(fixture.ReadRequests().Count(item => item.GetProperty("method").GetString() == "thread/archive"))
+            .IsEqualTo(1);
     }
 
     /// <summary>A native update invalidating the paid-credit guard interrupts the controlled execution, while healthy included-quota updates do not.</summary>
@@ -293,6 +355,9 @@ internal sealed class CodexProtocolTests
         var request = new AgentRunRequest(fixture.Workspace, "Read", new RuntimePreference(), snapshot.AccountKey!, true);
         var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Interrupted);
+
+        var archive = fixture.ReadRequests().Single(item => item.GetProperty("method").GetString() == "thread/archive");
+        await Assert.That(archive.GetProperty("params").GetProperty("threadId").GetString()).IsEqualTo("thread-fixture");
 
         using var healthyFixture = new CodexProtocolFixture("billing-change-healthy");
         var healthySnapshot = await healthyFixture.Runtime.InspectAsync(

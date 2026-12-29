@@ -193,32 +193,6 @@ public sealed partial class GeminiAgentRuntime(
         return RunCoreAsync(request, progress, writable: true, cancellationToken);
     }
 
-    public async Task ArchiveSessionAsync(
-        string sessionId, string workingDirectory, string? profileDirectory, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(sessionId))
-        {
-            return;
-        }
-
-        try
-        {
-            var resolved = GeminiInstallation.ResolveExecutable(options.Executable);
-            if (!resolved.IsAntigravityCli)
-            {
-                return;
-            }
-
-            await TryCleanAgyConversationAsync(resolved.Path, sessionId, workingDirectory, null, profileDirectory)
-                .ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception)
-            || exception is OperationCanceledException)
-        {
-            // Best-effort archive cleanup.
-        }
-    }
-
     private async Task<AgentRunResult> RunCoreAsync(
         AgentRunRequest request, IProgress<AgentRunEvent>? progress, bool writable, CancellationToken cancellationToken)
     {
@@ -276,14 +250,6 @@ public sealed partial class GeminiAgentRuntime(
                     if (!string.IsNullOrWhiteSpace(runResult.FinalResponse))
                     {
                         progress?.Report(new AgentRunEvent(runResult.FinalResponse));
-                    }
-
-                    if (currentRequest.ArchiveSessionAfterCompletion && resolved.IsAntigravityCli
-                        && !string.IsNullOrWhiteSpace(runResult.SessionId))
-                    {
-                        await TryCleanAgyConversationAsync(
-                            resolved.Path, runResult.SessionId, currentRequest.WorkingDirectory,
-                            currentRequest.CredentialVariable, currentRequest.ProfileDirectory).ConfigureAwait(false);
                     }
 
                     return runResult;
@@ -536,24 +502,6 @@ public sealed partial class GeminiAgentRuntime(
         return null;
     }
 
-    private async Task TryCleanAgyConversationAsync(
-        string executable, string sessionId, string workingDirectory, string? credentialVariable,
-        string? profileDirectory)
-    {
-        try
-        {
-            using var cleanup = new CancellationTokenSource(_runtimeOptions.CleanupTimeout);
-            _ = await RunProcessAsync(
-                executable, [.. options.PrefixArguments, "conversations", "clean", "--yes", sessionId,],
-                workingDirectory, credentialVariable, profileDirectory, cleanup.Token).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsMissingExecutable(exception) || IsExecutionFailure(exception)
-            || exception is OperationCanceledException)
-        {
-            // Best-effort conversation archive/cleanup should never fail a completed stage.
-        }
-    }
-
     private static ProcessStartInfo CreateStartInfo(
         string executable, IReadOnlyList<string> args, string workingDirectory, string? credentialVariable,
         string? profileDirectory = null)
@@ -595,6 +543,8 @@ public sealed partial class GeminiAgentRuntime(
     internal List<string> BuildRunArguments(
         bool isAntigravityCli, AgentRunRequest request, bool writable, ref string? tempSchemaPath)
     {
+        // Print mode exits after the turn. agy conversations clean would delete the saved history.
+        var prompt = $"{request.SessionTitle}\n\n{request.Prompt}";
         var args = new List<string>(options.PrefixArguments);
         if (isAntigravityCli)
         {
@@ -603,7 +553,7 @@ public sealed partial class GeminiAgentRuntime(
             var settingsJson = allowCommand
                 ? "{\"useG1Credits\":false,\"modelProvider\":\"\",\"permissions\":{\"allow\":[\"command(*)\"]}}"
                 : "{\"useG1Credits\":false,\"modelProvider\":\"\",\"permissions\":{\"deny\":[\"command(*)\"]}}";
-            args.AddRange(["-p", request.Prompt, "--output-format", "json", "--mode", mode, "--settings", settingsJson,]);
+            args.AddRange(["-p", prompt, "--output-format", "json", "--mode", mode, "--settings", settingsJson,]);
             if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
             {
                 args.AddRange(["--model", request.Preference.ModelId,]);
@@ -629,7 +579,7 @@ public sealed partial class GeminiAgentRuntime(
         }
 
         var approvalMode = writable ? "auto_edit" : "plan";
-        args.AddRange(["--output-format", "json", "--approval-mode", approvalMode, "-p", request.Prompt,]);
+        args.AddRange(["--output-format", "json", "--approval-mode", approvalMode, "-p", prompt,]);
         if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))
         {
             args.AddRange(["--model", request.Preference.ModelId,]);
