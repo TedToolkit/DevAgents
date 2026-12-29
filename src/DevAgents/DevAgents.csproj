@@ -24,6 +24,12 @@
     <PublishReadyToRunCompositeRoots Include="Avalonia.Base.dll;Avalonia.Controls.dll;Avalonia.Markup.Xaml.dll;Avalonia.Win32.dll;Avalonia.Skia.dll;SukiUI.dll" />
     <PublishReadyToRunCompositeRoots Include="System.Private.CoreLib.dll;System.Text.Json.dll;Velopack.dll" />
     <PublishReadyToRunCompositeRoots Include="Microsoft.Extensions.DependencyInjection.dll;Microsoft.Extensions.Logging.dll;Microsoft.Extensions.Logging.Console.dll;Microsoft.Extensions.Configuration.dll" />
+    <!-- These libraries account for most of the extra JIT work around the first draw. -->
+    <PublishReadyToRunCompositeRoots Include="SkiaSharp.dll;Avalonia.Desktop.dll;Avalonia.OpenGL.dll;Avalonia.Themes.Simple.dll;Material.Icons.Avalonia.dll" />
+    <PublishReadyToRunCompositeRoots Include="System.Linq.dll;System.Collections.dll;System.Collections.Concurrent.dll;System.ComponentModel.TypeConverter.dll;System.ObjectModel.dll;System.Private.Uri.dll" />
+    <PublishReadyToRunCompositeRoots Include="System.Net.Http.dll;System.Net.Sockets.dll;System.Net.Primitives.dll;System.Net.Security.dll;System.Diagnostics.DiagnosticSource.dll" />
+    <PublishReadyToRunCompositeRoots Include="System.IO.Pipes.dll;System.Security.AccessControl.dll;System.Security.Principal.Windows.dll;System.Diagnostics.Process.dll" />
+    <PublishReadyToRunCompositeRoots Include="Microsoft.Extensions.Primitives.dll;Microsoft.Extensions.Options.dll;Microsoft.Extensions.Configuration.Json.dll;Microsoft.Extensions.Configuration.Abstractions.dll;Microsoft.Extensions.FileProviders.Physical.dll" />
   </ItemGroup>
   <!-- SDK 11 replaces the rooted inputs in CreateReadyToRunImages but leaves duplicate
        entries for unrooted inputs. Use the compiler's component files for both sets. -->
