@@ -68,11 +68,15 @@ internal sealed class UiWorkScopeTests
             var thread = Thread.CurrentThread;
             var original = thread.Priority;
             var batch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var work = InteractiveFrame.FinishAsync(batch.Task);
+            var queue = new InteractiveFrame.RenderWork();
+            var work = queue.RunAsync(batch.Task, thread);
             var during = thread.Priority;
             if (complete)
             {
+                var latest = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                queue.RunAsync(latest.Task, thread).GetAwaiter().GetResult();
                 batch.SetResult();
+                latest.SetResult();
             }
 
             // Keep this dedicated test thread alive while the continuation restores its priority.

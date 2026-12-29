@@ -13,14 +13,34 @@ internal sealed class UiWorkScope : IDisposable
     private Thread? _thread;
 
     public UiWorkScope()
+        : this(Thread.CurrentThread)
     {
-        if (!OperatingSystem.IsWindows() || Thread.CurrentThread.Priority != ThreadPriority.Normal)
-        {
-            return;
-        }
+    }
 
-        _thread = Thread.CurrentThread;
-        _thread.Priority = ThreadPriority.AboveNormal;
+    internal UiWorkScope(Thread thread)
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows() || thread.Priority != ThreadPriority.Normal)
+            {
+                return;
+            }
+
+            thread.Priority = ThreadPriority.AboveNormal;
+            _thread = thread;
+        }
+        catch (ThreadStateException)
+        {
+            // A compositor thread can exit between discovery and scheduling.
+        }
+    }
+
+    internal bool IsActive
+    {
+        get
+        {
+            return _thread is not null;
+        }
     }
 
     public void Dispose()
