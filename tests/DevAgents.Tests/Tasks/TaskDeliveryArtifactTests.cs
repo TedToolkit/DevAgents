@@ -41,6 +41,7 @@ internal sealed class TaskDeliveryArtifactTests
                 }
             }
 
+            await File.WriteAllTextAsync(Path.Combine(output, "runtime.txt"), $"build-{id}").ConfigureAwait(false);
             var bundle = await store.StageAsync(fixture.Checkout, id, null, fixture.Checkout, output, null, $"v{id}", 24,
                 CancellationToken.None).ConfigureAwait(false);
             bundles.Add(bundle!);
@@ -59,6 +60,25 @@ internal sealed class TaskDeliveryArtifactTests
             await Assert.That(start.UseShellExecute).IsFalse();
             await Assert.That(() => FileTaskDeliveryArtifactStore.PrepareLaunchAsync(fixture.Checkout, 3 - id, bundle,
                 $"{selected}/{app}", CancellationToken.None)).Throws<InvalidOperationException>();
+
+            var (launch, copy) = await FileTaskDeliveryArtifactStore.PrepareIsolatedLaunchAsync(
+                fixture.Checkout, id, bundle, $"{selected}/{app}", CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                var next = Directory.CreateDirectory(store.PrepareVerificationDirectory(fixture.Checkout, id));
+                await File.WriteAllTextAsync(Path.Combine(next.FullName, "runtime.txt"), "replacement").ConfigureAwait(false);
+                _ = await store.StageAsync(fixture.Checkout, id, null, fixture.Checkout, next.FullName, null, "replacement", 24,
+                    CancellationToken.None).ConfigureAwait(false);
+                await Assert.That(File.Exists(launch.FileName)).IsTrue();
+                var content = await File.ReadAllTextAsync(Path.Combine(copy.FullName, "runtime.txt")).ConfigureAwait(false);
+                await Assert.That(content).IsEqualTo($"build-{id}");
+                await Assert.That(() => FileTaskDeliveryArtifactStore.PrepareIsolatedLaunchAsync(
+                    fixture.Checkout, id, bundle, $"{selected}/{app}", CancellationToken.None)).Throws<InvalidOperationException>();
+            }
+            finally
+            {
+                copy.Delete(recursive: true);
+            }
         }
     }
 

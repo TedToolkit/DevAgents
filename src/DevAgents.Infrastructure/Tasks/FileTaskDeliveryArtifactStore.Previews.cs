@@ -77,9 +77,83 @@ public sealed partial class FileTaskDeliveryArtifactStore
         string checkout, int taskId, TaskDeliveryArtifactSummary summary, string relativePath, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(summary);
+        var (start, folder) = await PrepareIsolatedLaunchAsync(checkout, taskId, summary, relativePath, cancellationToken)
+            .ConfigureAwait(false);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to launch this build.");
+            _ = CleanupAfterExitAsync(process, folder);
+        }
+        catch
+        {
+            CleanupPreview(folder);
+            throw;
+        }
+    }
+
+    internal static async Task<(ProcessStartInfo Start, DirectoryInfo Folder)> PrepareIsolatedLaunchAsync(
+        string checkout, int taskId, TaskDeliveryArtifactSummary summary, string relativePath, CancellationToken cancellationToken)
+    {
         var start = await PrepareLaunchAsync(checkout, taskId, summary, relativePath, cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to launch this build.");
+        var folder = Directory.CreateTempSubdirectory($"DevAgents-Preview-{taskId}-{summary.BundleId:N}-");
+        try
+        {
+            // Restaging and acknowledgement may remove the entire source bundle while an older preview is open.
+            foreach (var entry in summary.Entries!)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var source = VerifyFile(summary.StorageDirectory, entry);
+                var destination = Path.GetFullPath(entry.RelativePath, folder.FullName);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(source, destination);
+                _ = VerifyFile(folder.FullName, entry);
+            }
+
+            _ = await VerifyBundleAsync(checkout, taskId, summary, cancellationToken).ConfigureAwait(false);
+            start.FileName = Path.GetFullPath(relativePath, folder.FullName);
+            start.WorkingDirectory = Path.GetDirectoryName(start.FileName)!;
+            return (start, folder);
+        }
+        catch
+        {
+            CleanupPreview(folder);
+            throw;
+        }
+    }
+
+    private static async Task CleanupAfterExitAsync(Process process, DirectoryInfo folder)
+    {
+        using (process)
+        {
+            try
+            {
+                await process.WaitForExitAsync().ConfigureAwait(false);
+            }
+            catch (InvalidOperationException)
+            {
+                // Leave a potentially running preview alone if its exit cannot be observed.
+                return;
+            }
+        }
+
+        CleanupPreview(folder);
+    }
+
+    private static void CleanupPreview(DirectoryInfo folder)
+    {
+        try
+        {
+            folder.Refresh();
+            if (folder.Exists && folder.LinkTarget is null)
+            {
+                folder.Delete(recursive: true);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Another process may still hold a file in this temporary copy.
+        }
     }
 
     internal static async Task<ProcessStartInfo> PrepareLaunchAsync(
