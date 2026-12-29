@@ -1855,7 +1855,7 @@
                     </ItemsControl>
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedRight" Opened="UsageFlyoutOpened">
-                            <StackPanel Width="396" Spacing="10">
+                            <StackPanel Width="328" Spacing="10">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                     <TextBlock Text="{DynamicResource Loc.StatusBar.UsageTitle}"
                                                FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextHeadingBrush}"
