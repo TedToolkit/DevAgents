@@ -192,8 +192,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
                 + definition.Objective + "\n" + string.Join('\n', definition.OpenQuestions);
         await workspace.CheckChatTextAsync(context, summary, cancellationToken).ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Issue Analyst", summary, definition?.Provenance.RunId, modeId: owner.ModeId,
-                runtime: definition?.Provenance.Runtime, modelId: definition?.Provenance.ModelId,
-                sessionId: definition?.Provenance.SessionId),
+                runtime: definition?.Provenance.Runtime, modelId: definition?.Provenance.ModelId),
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -219,7 +218,7 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             .ConfigureAwait(false);
         await AppendAsync(claim, context, Message("Planner", "The revised Task definition is ready for owner review.", draft.Attempt.RunId,
             modeId: owner.ModeId, runtime: draft.Attempt.Runtime, modelId: draft.Attempt.ModelId,
-            reasoningEffort: draft.Attempt.ReasoningEffort, sessionId: draft.Attempt.SessionId), cancellationToken).ConfigureAwait(false);
+            reasoningEffort: draft.Attempt.ReasoningEffort), cancellationToken).ConfigureAwait(false);
     }
 
     private DevAgents.Agents.ResolvedOutputLanguage ResolveChatLanguage()

@@ -264,6 +264,7 @@ public sealed class CodexAgentRuntime(
     {
         ArgumentNullException.ThrowIfNull(request);
         var activeThreadId = request.ResumeSessionId;
+        string? pendingReconnect = null;
         var attempt = 0;
         try
         {
@@ -279,7 +280,11 @@ public sealed class CodexAgentRuntime(
                         currentRequest,
                         progress,
                         writable,
-                        threadId => activeThreadId = threadId,
+                        threadId =>
+                        {
+                            activeThreadId = threadId;
+                            pendingReconnect = threadId;
+                        },
                         cancellationToken).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(result.SessionId))
                     {
@@ -289,6 +294,11 @@ public sealed class CodexAgentRuntime(
                     if (result.Status != AgentRunStatus.Failed
                         || !IsTransientDisconnectDiagnostic(result.Diagnostic))
                     {
+                        if (result.SessionId == pendingReconnect)
+                        {
+                            pendingReconnect = null;
+                        }
+
                         return result;
                     }
                 }
@@ -314,6 +324,13 @@ public sealed class CodexAgentRuntime(
         }
         finally
         {
+            // A disconnected server cannot clean up if cancellation interrupts reconnect backoff.
+            if (pendingReconnect is not null)
+            {
+                await ArchiveSessionAsync(pendingReconnect, request.WorkingDirectory, request.ProfileDirectory,
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+
             CapabilitiesChanged?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -486,8 +503,33 @@ public sealed class CodexAgentRuntime(
         if (!string.IsNullOrWhiteSpace(thread.Id))
         {
             onThreadStarted(thread.Id);
+            try
+            {
+                using var naming = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                naming.CancelAfter(_runtimeOptions.CleanupTimeout);
+                await codex.SetThreadNameAsync(thread.Id, request.SessionTitle, naming.Token).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsOptionalRequestFailure(exception))
+            {
+                // Older servers may not implement thread/name/set.
+            }
         }
 
+        var result = await RunThreadAsync(codex, thread, request, progress, cancellationToken).ConfigureAwait(false);
+        var reconnecting = result.Status == AgentRunStatus.Failed && IsTransientDisconnectDiagnostic(result.Diagnostic);
+        if (!reconnecting && !string.IsNullOrWhiteSpace(thread.Id)
+            && (request.ArchiveSessionAfterCompletion || result.Status == AgentRunStatus.UsageLimited))
+        {
+            await TryArchiveThreadAsync(codex, thread.Id, _runtimeOptions.CleanupTimeout).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    private async Task<AgentRunResult> RunThreadAsync(
+        CodexAppServerClient codex, CodexThread thread, AgentRunRequest request,
+        IProgress<AgentRunEvent>? progress, CancellationToken cancellationToken)
+    {
         if (thread.Thread.ModelProvider is { } actualProvider && actualProvider != PROVIDER)
         {
             return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, thread.Id, null,
@@ -502,7 +544,7 @@ public sealed class CodexAgentRuntime(
 
         // Revalidate the same native process immediately before the turn; thread setup can change effective configuration.
         var final = await ReadSnapshotAsync(codex, request.WorkingDirectory, cancellationToken).ConfigureAwait(false);
-        error = RuntimeDispatchPolicy.Evaluate(final, request.Preference, request.IsInteractive);
+        var error = RuntimeDispatchPolicy.Evaluate(final, request.Preference, request.IsInteractive);
         if (final.AccountKey != request.AccountKey || error is not null)
         {
             return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort, thread.Id, null,
@@ -536,10 +578,6 @@ public sealed class CodexAgentRuntime(
         {
             await execution.CancelAsync().ConfigureAwait(false);
             await observer.ConfigureAwait(false);
-            if (request.ArchiveSessionAfterCompletion && !string.IsNullOrWhiteSpace(thread.Id))
-            {
-                await TryArchiveThreadAsync(codex, thread.Id, _runtimeOptions.CleanupTimeout).ConfigureAwait(false);
-            }
         }
     }
 

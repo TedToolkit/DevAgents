@@ -51,7 +51,10 @@ internal sealed class TaskWorkflowSliceExecutor(
     {
         var redStage = slice.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Test);
         var greenStage = slice.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Implementation);
-        string? redSessionId = null;
+        var keepDeveloper = task.DeliveryApprovalRequired == true && slice.Id == workflow.Slices[^1].Id;
+        var sliceScope = new AgentSessionArchiveScope(agents);
+        await using var lifetime = sliceScope.ConfigureAwait(false);
+        AgentSessionRef? redSession = null;
         string? redSummary = null;
 
         if (redStage is not null && !TaskWorkflowStateStore.IsStagePassed(redStage))
@@ -78,6 +81,7 @@ internal sealed class TaskWorkflowSliceExecutor(
                 redPermit, redPrompt, null, null, null,
                 redRole,
                 cancellationToken,
+                archiveSessionAfterCompletion: false,
                 diagnosticContext: new AgentDiagnosticContext(
                     Source: "TaskWorkflow",
                     ProjectStateId: projectStateId,
@@ -85,6 +89,7 @@ internal sealed class TaskWorkflowSliceExecutor(
                     ObjectId: task.Id,
                     Stage: redStage.Title,
                     Role: nameof(AgentRole.TestEngineer))).ConfigureAwait(false);
+            sliceScope.Track(redResult, worktreePath);
             if (redResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
             {
                 throw new OperationCanceledException(cancellationToken);
@@ -141,7 +146,7 @@ internal sealed class TaskWorkflowSliceExecutor(
                 return (workflow, false, redCommit.FrameViolation);
             }
 
-            redSessionId = redResult.SessionId;
+            redSession = AgentSessionRef.TryCreate(redResult, worktreePath);
             redSummary = string.IsNullOrWhiteSpace(redCleanSummary) ? redVerify.Summary : redCleanSummary;
             workflow = await stateStore.CompleteAndAdvanceAsync(
                 redStageAttempt, checkout,
@@ -151,7 +156,8 @@ internal sealed class TaskWorkflowSliceExecutor(
         }
         else if (redStage is { Attempts.Count: > 0, })
         {
-            redSessionId = redStage.Attempts[^1].SessionId;
+            var prior = redStage.Attempts[^1];
+            redSession = AgentSessionRef.TryCreate(prior.Runtime, prior.SessionId, worktreePath, prior.SessionProfileDirectory);
             redSummary = redStage.Attempts[^1].Summary;
         }
 
@@ -179,12 +185,11 @@ internal sealed class TaskWorkflowSliceExecutor(
             .ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, greenStage.Title, "Implementing code...");
 
-        var keepDeveloper = task.DeliveryApprovalRequired == true && slice.Id == workflow.Slices[^1].Id;
         var greenResult = await agents.ExecuteStageAsync(
             greenPermit, greenPrompt, null, null, null,
             greenRole,
-            cancellationToken, resumeSessionId: ownerRework ? null : redSessionId,
-            archiveSessionAfterCompletion: !keepDeveloper,
+            cancellationToken,
+            archiveSessionAfterCompletion: false,
             diagnosticContext: new AgentDiagnosticContext(
                 Source: "TaskWorkflow",
                 ProjectStateId: projectStateId,
@@ -192,11 +197,16 @@ internal sealed class TaskWorkflowSliceExecutor(
                 ObjectId: task.Id,
                 Stage: greenStage.Title,
                 Role: nameof(AgentRole.Developer)),
-            images: images, developerSession: developer)
+            images: images, developerSession: developer ?? (ownerRework ? null : redSession))
             .ConfigureAwait(false);
-        if (keepDeveloper)
+        if (keepDeveloper && AgentSessionRef.TryCreate(greenResult, worktreePath) is { } retained)
         {
+            sliceScope.KeepForResume(retained);
             sessionScope.Track(greenResult, worktreePath);
+        }
+        else
+        {
+            sliceScope.Track(greenResult, worktreePath);
         }
 
         if (greenResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)

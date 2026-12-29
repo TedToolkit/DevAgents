@@ -117,7 +117,8 @@ internal sealed partial class ChatService
                     roleAssignment: roleAssignment,
                     resumeSessionId: resumeSessionId,
                     resumeSessionRuntime: resumeRuntime,
-                    resumeSessionProfileDirectory: resumeProfile)
+                    resumeSessionProfileDirectory: resumeProfile,
+                    keepSessionForChat: true)
                 .ConfigureAwait(false);
 
             var resultPersisted = false;

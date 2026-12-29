@@ -74,7 +74,8 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
                 resumeSessionId: resumeSession.SessionId,
                 resumeSessionRuntime: resumeSession.Runtime,
                 resumeSessionProfileDirectory: resumeSession.ProfileDirectory,
-                diagnosticContext: diagnosticContext)
+                diagnosticContext: diagnosticContext,
+                keepSessionForChat: true)
             .ConfigureAwait(false);
         if (run.GetCompleteResponse() is not { } response)
         {
@@ -142,7 +143,8 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
                 resumeSessionId: resumeSession.SessionId,
                 resumeSessionRuntime: resumeSession.Runtime,
                 resumeSessionProfileDirectory: resumeSession.ProfileDirectory,
-                diagnosticContext: diagnosticContext)
+                diagnosticContext: diagnosticContext,
+                keepSessionForChat: true)
             .ConfigureAwait(false);
 
         if (run.GetCompleteResponse() is not { } response)

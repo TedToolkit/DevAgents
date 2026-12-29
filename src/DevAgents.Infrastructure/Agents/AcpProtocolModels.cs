@@ -67,6 +67,10 @@ internal static class AcpProtocolModels
         public IReadOnlyList<JsonElement> McpServers { get; } = [];
     }
 
+    internal sealed record SessionTitleParams(
+        [property: JsonPropertyName("sessionId")] string SessionId,
+        [property: JsonPropertyName("title")] string Title);
+
     internal sealed record SessionSetModelParams(
         [property: JsonPropertyName("sessionId")] string SessionId,
         [property: JsonPropertyName("modelId")] string ModelId);
@@ -79,7 +83,7 @@ internal static class AcpProtocolModels
         [property: JsonPropertyName("type")] string Type,
         [property: JsonPropertyName("text")] string Text);
 
-    internal sealed record SessionCancelParams(
+    internal sealed record SessionIdParams(
         [property: JsonPropertyName("sessionId")] string SessionId);
 
     internal sealed record PermissionResponse(

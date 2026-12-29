@@ -115,6 +115,8 @@ internal sealed class CodexProtocolFixture : IDisposable
                         model='model-a';modelProvider='openai';cwd=$message.params.cwd;approvalPolicy='never';sandbox=@{type='readOnly'};
                         reasoningEffort='high'}
                 }
+                'thread/name/set' { Reply $id @{} }
+                'thread/archive' { Reply $id @{} }
                 'thread/turns/list' {
                     if ($scenario -eq 'summary-account-downgrade') {
                         Notify 'account/updated' @{authMode='apiKey';planType=$null}

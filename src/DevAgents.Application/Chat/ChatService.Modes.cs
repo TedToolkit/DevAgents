@@ -328,7 +328,11 @@ internal sealed partial class ChatService
                 ObjectId: context.TaskId ?? context.IssueId,
                 Stage: "Chat",
                 Role: nameof(AgentRole.Chat)),
-            images: images).ConfigureAwait(false);
+            images: images,
+            keepSessionForChat: true).ConfigureAwait(false);
+        var pending = new AgentSessionArchiveScope(agents);
+        await using var cleanup = pending.ConfigureAwait(false);
+        pending.Track(result, evidence.Project.Directory);
         if (result.GetCompleteResponse() is not { } response)
         {
             if (logger?.IsEnabled(LogLevel.Warning) == true)
@@ -337,7 +341,6 @@ internal sealed partial class ChatService
                 LogChatReplyIncomplete(logger, objectKind, context.TaskId ?? context.IssueId ?? 0, statusText);
             }
 
-            await agents.ArchiveSessionAsync(result, evidence.Project.Directory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidOperationException("The interactive runtime did not return a complete response.");
         }
 
@@ -355,6 +358,11 @@ internal sealed partial class ChatService
             reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
             profileDirectory: result.ProfileDirectory),
             cancellationToken).ConfigureAwait(false);
+        if (AgentSessionRef.TryCreate(result, evidence.Project.Directory) is { } persisted)
+        {
+            pending.KeepForResume(persisted);
+        }
+
         await AgentActivityPublisher.TryPublishAsync(
             activity,
             AgentActivityRole.Architect,

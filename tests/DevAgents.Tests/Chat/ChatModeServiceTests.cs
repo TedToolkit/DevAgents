@@ -299,6 +299,8 @@ internal sealed class ChatModeServiceTests
         var snapB = await chat.SendModeAsync(scopeB, ChatModeId.Ask, "Other tab turn", null, null, CancellationToken.None)
             .ConfigureAwait(false);
 
+        await Assert.That(runtimeFixture.LastRequest!.ArchiveSessionAfterCompletion).IsFalse();
+        await Assert.That(runtimeFixture.LastRequest.SessionTitle).StartsWith("[DevAgents] Chat");
         await Assert.That(snapA.Messages.Count(m => m.SessionId is not null)).IsEqualTo(3);
         await Assert.That(snapB.Messages[^1].SessionId).IsEqualTo("chat-sess-other");
 

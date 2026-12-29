@@ -253,10 +253,13 @@ internal sealed partial class ChatService
             resumeSessionId: resumeSessionId,
             resumeSessionRuntime: resumeRuntime,
             resumeSessionProfileDirectory: resumeProfile,
-            images: images).ConfigureAwait(false);
+            images: images,
+            keepSessionForChat: true).ConfigureAwait(false);
+        var pending = new AgentSessionArchiveScope(agents);
+        await using var cleanup = pending.ConfigureAwait(false);
+        pending.Track(result, workingDirectory);
         if (result.GetCompleteResponse() is not { } response)
         {
-            await agents.ArchiveSessionAsync(result, workingDirectory, CancellationToken.None).ConfigureAwait(false);
             throw new InvalidOperationException(images is not { Count: > 0, }
                 ? "The interactive runtime did not return a complete response."
                 : "Image request failed. Check the runtime connection and choose a model that supports images.");
@@ -282,6 +285,12 @@ internal sealed partial class ChatService
         }
 
         await AppendAggregateAsync(claim, message, cancellationToken).ConfigureAwait(false);
+        if (AgentSessionRef.TryCreate(result, workingDirectory) is not { } persisted)
+        {
+            return;
+        }
+
+        pending.KeepForResume(persisted);
     }
 
     private static WorkspaceSettingsScope ResolveAggregateSettingsScope(AggregateChatScope scope)

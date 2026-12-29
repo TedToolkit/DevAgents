@@ -31,7 +31,8 @@ public static class AgentExecutionGatewayExtensions
         RuntimeKind? resumeSessionRuntime = null,
         string? resumeSessionProfileDirectory = null,
         AgentDiagnosticContext? diagnosticContext = null,
-        IReadOnlyList<ChatImage>? images = null)
+        IReadOnlyList<ChatImage>? images = null,
+        bool keepSessionForChat = false)
     {
         ArgumentNullException.ThrowIfNull(gateway);
         var effectivePriority = priority ?? (usesInteractiveSlot
@@ -48,6 +49,7 @@ public static class AgentExecutionGatewayExtensions
                 roleAssignment,
                 ResumeSessionId: resumeSessionId,
                 IsInteractive: usesInteractiveSlot,
+                ArchiveSessionAfterCompletion: !keepSessionForChat,
                 ResumeSessionRuntime: resumeSessionRuntime,
                 ResumeSessionProfileDirectory: resumeSessionProfileDirectory,
                 DiagnosticContext: diagnosticContext,
