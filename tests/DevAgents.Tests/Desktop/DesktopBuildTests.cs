@@ -168,11 +168,42 @@ internal sealed class DesktopBuildTests
                 await Assert.That(ToolTip.GetIsOpen(guide)).IsTrue();
                 var tip = (StackPanel)ToolTip.GetTip(guide)!;
                 await Assert.That(((TextBlock)tip.Children[1]).Text).IsEqualTo(model.Browser.TrialInstructions);
-                var feedback = panel.FindControl<Button>("GiveFeedback")!;
+                var tree = panel.FindControl<TreeView>("AttachmentTree")!;
+                var summary = panel.FindControl<ScrollViewer>("SummaryScroll")!;
+                await Assert.That(summary.GetVisualDescendants().OfType<TaskDeliveryAttachmentsHeader>().Any()).IsFalse();
+                model.Browser.Delivery.SelectDetailsModeCommand.Execute(null);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(tree.IsEffectivelyVisible).IsTrue();
+                var header = panel.GetVisualDescendants().OfType<TaskDeliveryAttachmentsHeader>().Single();
+                var moreAttachments = header.FindControl<Button>("MoreAttachments")!;
+                var management = (MenuFlyout)moreAttachments.Flyout!;
+                management.ShowAt(moreAttachments);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(management.Items.OfType<MenuItem>().Count(item => item.Command is not null)).IsEqualTo(3);
+                management.Hide();
+                var root = model.Browser.Delivery.ArtifactTree.OfType<TaskDeliveryArtifactGroupItem>().Single();
+                await Assert.That(root.Title).IsEqualTo("DevAgents-Debug");
+                await Assert.That(root.FileCount).IsEqualTo(model.Browser.SelectedTaskDelivery!.Artifacts!.FileCount);
+                await Assert.That(root.Children.OfType<TaskDeliveryArtifactItem>().Any(item => item.Name == "DevAgents.exe")).IsTrue();
+                var folder = tree.GetVisualDescendants().OfType<TreeViewItem>().First();
+                await Assert.That(folder.IsExpanded).IsFalse();
+                folder.IsExpanded = true;
+                window.UpdateLayout();
+                await Assert.That(folder.Items.Count).IsGreaterThan(0);
+                var worktree = panel.FindControl<Button>("WorktreeButton")!;
+                await Assert.That(worktree.Bounds.Width).IsLessThan(panel.Bounds.Width / 2);
+                model.Browser.Delivery.SelectSummaryModeCommand.Execute(null);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                var feedback = panel.FindControl<SplitButton>("DeliveryAction")!;
                 await Assert.That(feedback.IsEffectivelyVisible).IsTrue();
                 feedback.Focus();
+                var decisions = (MenuFlyout)feedback.Flyout!;
+                decisions.ShowAt(feedback);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(decisions.Items.OfType<MenuItem>().Count(item => item.IsVisible)).IsEqualTo(2);
+                decisions.Hide();
                 await Assert.That(ToolTip.GetIsOpen(guide)).IsFalse();
-                feedback.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                feedback.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(SplitButton.ClickEvent));
 
                 await Assert.That(model.Browser.SelectedProject?.Registration.LastKnownFullName).IsEqualTo("Sample/Notebook");
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(target.ObjectId);
@@ -184,7 +215,7 @@ internal sealed class DesktopBuildTests
                     target.Project, target.ObjectId!.Value, delivery.Artifacts!.BundleId!.Value, timeout.Token).ConfigureAwait(true);
                 await Assert.That(previews.Single().CanRun).IsTrue();
                 model.Prompt = "Change the Notebook prefix to Notes.";
-                panel.FindControl<Button>("RequestChanges")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                feedback.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(SplitButton.ClickEvent));
                 await Assert.That(model.Browser.DecisionError).IsNotEmpty();
                 await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.Browser.FeedbackEditors.Single().DisplayText).Contains("Notes");
@@ -195,6 +226,21 @@ internal sealed class DesktopBuildTests
                 var current = view.Tasks.Single(row => row.Task.Id == target.ObjectId).Task.Delivery!;
                 await Assert.That(current.PendingFeedback).Contains("Notes");
                 await Assert.That(current.ApprovalRequestId).IsEqualTo(delivery.ApprovalRequestId);
+                var calendar = services.GetRequiredService<IWorkspaceService>().State.Projects
+                    .Single(item => item.Registration.LastKnownFullName == "Sample/Calendar").Registration;
+                var waiting = new AgentActivityTarget(target.WorkspaceRoot, calendar.ProjectStateId, calendar.Identity,
+                    calendar.LastKnownFullName, ProjectObjectKind.Task, 4);
+                await Assert.That(await model.Browser.NavigateToActivityTargetAsync(waiting).ConfigureAwait(true)).IsTrue();
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                var workflow = window.GetVisualDescendants().OfType<TaskWorkflowView>().Single(item => item.IsEffectivelyVisible);
+                var composer = workflow.FindControl<Border>("WorkflowNeedsInputComposer")!;
+                await Assert.That(composer.IsEffectivelyVisible).IsTrue();
+                await Assert.That(model.Browser.WorkflowNeedsInputReason).IsEmpty();
+                var more = workflow.FindControl<Button>("QuickReplies")!;
+                more.Flyout!.ShowAt(more);
+                var replies = (MenuFlyout)more.Flyout;
+                await Assert.That(replies.Items.Count).IsEqualTo(2);
+                replies.Hide();
                 await Assert.That(fixture.WriteRunCalls).IsEqualTo(0);
             }
             finally

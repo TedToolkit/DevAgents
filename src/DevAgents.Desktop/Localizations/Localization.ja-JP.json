@@ -921,7 +921,7 @@
     "StageActorHuman": "Owner",
     "NeedsInputPromptTitle": "Input needed to resume this task",
     "NeedsInputDefaultHint": "Provide guidance below to resume the workflow.",
-    "NeedsInputPlaceholder": "Describe how to resolve or proceed (Enter to send)...",
+    "NeedsInputPlaceholder": "返信…",
     "NeedsInputOptionKeepBoth": "Keep both behaviors and resolve cleanly",
     "NeedsInputOptionPreferTask": "Prefer this task's behavior",
     "NeedsInputOptionPreferTarget": "Prefer the target branch behavior",

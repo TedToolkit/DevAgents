@@ -976,14 +976,14 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            if (SelectedTask?.Task is not { } task)
+            if (!CanRespondToWorkflowNeedsInput || SelectedTask?.Task is not { } task)
             {
                 return "";
             }
 
             if (task.NeedsDeliveryInput && !string.IsNullOrWhiteSpace(task.Delivery?.StatusMessage))
             {
-                return task.Delivery.StatusMessage;
+                return MissingQuestion(task.Delivery.StatusMessage);
             }
 
             var latestRev = task.WorkflowRevisions is { Count: > 0, } revs
@@ -995,7 +995,13 @@ internal sealed partial class WorkspaceBrowserViewModel
                 .OrderByDescending(s => s.Attempts[^1].FinishedAt ?? s.Attempts[^1].StartedAt)
                 .Select(s => s.Attempts[^1].Summary)
                 .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
-            return string.IsNullOrWhiteSpace(reason) ? Localization.Tasks.NeedsInputDefaultHint : reason.Trim();
+            return string.IsNullOrWhiteSpace(reason) ? Localization.Tasks.NeedsInputDefaultHint : MissingQuestion(reason);
+
+            string MissingQuestion(string question)
+            {
+                var text = question.Trim();
+                return SelectedWorkflowStage?.Latest?.Summary?.Trim() == text ? "" : text;
+            }
         }
     }
 

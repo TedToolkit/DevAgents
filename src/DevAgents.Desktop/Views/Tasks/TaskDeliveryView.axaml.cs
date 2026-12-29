@@ -18,6 +18,7 @@ internal sealed partial class TaskDeliveryView : UserControl
     public TaskDeliveryView()
     {
         InitializeComponent();
+        Services.PopupCoordinator.Register(DeliveryAction.Flyout);
         TrialGuide.GotFocus += (_, _) => ToolTip.SetIsOpen(TrialGuide, true);
         TrialGuide.Click += (_, _) => ToolTip.SetIsOpen(TrialGuide, true);
         TrialGuide.LostFocus += (_, _) => ToolTip.SetIsOpen(TrialGuide, false);
@@ -47,9 +48,30 @@ internal sealed partial class TaskDeliveryView : UserControl
             : Localization.Disabled.WorkspaceBusy;
     }
 
-    private void Decide(object? sender, RoutedEventArgs args)
+    private void PrimaryDeliveryAction(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not WorkspaceBrowserViewModel browser || sender is not Button button)
+        if (FeedbackHost.IsVisible)
+        {
+            Decide("changes");
+            return;
+        }
+
+        ComposeFeedback(sender, args);
+    }
+
+    private void RequestChangesClick(object? sender, RoutedEventArgs args)
+    {
+        Decide("changes");
+    }
+
+    private void ApproveDelivery(object? sender, RoutedEventArgs args)
+    {
+        Decide("approve");
+    }
+
+    private void Decide(string decision)
+    {
+        if (DataContext is not WorkspaceBrowserViewModel browser)
         {
             return;
         }
@@ -61,12 +83,13 @@ internal sealed partial class TaskDeliveryView : UserControl
             return;
         }
 
-        if (button.CommandParameter is "changes" && browser.FeedbackEditors.Count == 0)
+        if (decision == "changes" && !browser.HasQueuedFeedback && !FeedbackHost.IsVisible
+            && TopLevel.GetTopLevel(this) is MainWindow window)
         {
-            ComposeFeedback(sender, args);
+            window.ComposeDeliveryFeedback(FeedbackHost, null);
             return;
         }
 
-        browser.DecideDeliveryCommand.Execute(button.CommandParameter);
+        browser.DecideDeliveryCommand.Execute(decision);
     }
 }

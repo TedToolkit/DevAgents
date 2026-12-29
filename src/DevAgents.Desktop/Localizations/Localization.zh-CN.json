@@ -1024,7 +1024,7 @@
     "StageActorHuman": "负责人",
     "NeedsInputPromptTitle": "需要你输入决策以继续此任务",
     "NeedsInputDefaultHint": "请在下方输入指示以继续工作流。",
-    "NeedsInputPlaceholder": "输入解决方式或指示（Enter 发送）...",
+    "NeedsInputPlaceholder": "输入回复…",
     "NeedsInputOptionKeepBoth": "保留双方功能并合并解决",
     "NeedsInputOptionPreferTask": "优先保留当前任务的行为",
     "NeedsInputOptionPreferTarget": "优先保留目标分支的行为",

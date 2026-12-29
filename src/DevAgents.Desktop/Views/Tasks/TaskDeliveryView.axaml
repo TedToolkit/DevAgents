@@ -330,10 +330,6 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <!-- Attachments Lifecycle Bar -->
-                    <Border Classes="panel" Padding="14" IsVisible="{Binding Delivery.HasArtifacts}">
-                        <views:TaskDeliveryAttachmentsHeader DataContext="{Binding Delivery}" />
-                    </Border>
                     <StackPanel Spacing="6" IsVisible="{Binding HasQueuedFeedback}"
                                 IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -387,14 +383,17 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           IsVisible="{Binding Delivery.IsDetailsMode}">
                 <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding DeliveryApprovalSummary}" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <Button Classes="breadcrumb" Command="{Binding Delivery.OpenWorktreeCommand}" ToolTip.Tip="{Binding Delivery.LocalWorktree}"
-                            IsVisible="{Binding Delivery.LocalWorktree, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <icons:MaterialIcon Kind="FolderOpenOutline" Width="16" Height="16" />
-                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOpenWorktree}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Text="{Binding DeliveryApprovalSummary}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button x:Name="WorktreeButton" Grid.Column="1" Classes="breadcrumb" HorizontalAlignment="Right" Padding="6,3"
+                                Command="{Binding Delivery.OpenWorktreeCommand}" ToolTip.Tip="{Binding Delivery.LocalWorktree}"
+                                IsVisible="{Binding Delivery.LocalWorktree, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <icons:MaterialIcon Kind="FolderOpenOutline" Width="14" Height="14" />
+                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOpenWorktree}" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                 <!-- Workflow Breakdown Card -->
                 <Border Classes="panel" Padding="14" IsVisible="{Binding Delivery.HasWorkflowStages}">
                     <StackPanel Spacing="10">
@@ -473,57 +472,49 @@
 
                         <Border BorderBrush="{DynamicResource BorderDividerBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
                             <StackPanel Spacing="8">
-                                <ItemsControl ItemsSource="{Binding Delivery.ArtifactGroups}"
-                                              IsVisible="{Binding !Delivery.IsArtifactsCleaned}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:TaskDeliveryArtifactGroupItem">
-                                            <StackPanel Spacing="6" Margin="0,0,0,8">
-                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" />
-                                                <ItemsControl ItemsSource="{Binding Items}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate x:DataType="models:TaskDeliveryArtifactItem">
-                                                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,2">
-                                                                <TextBlock Grid.Column="0" Text="{Binding RelativePath}"
-                                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
-                                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                                <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="muted" FontSize="11.5"
-                                                                           VerticalAlignment="Center" />
-                                                                <Button Grid.Column="2" Classes="breadcrumb" Padding="6,2"
-                                                                        IsVisible="{Binding IsAvailable}"
-                                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.OpenArtifactFileCommand}"
-                                                                        CommandParameter="{Binding .}">
-                                                                    <TextBlock Text="{DynamicResource Loc.References.Open}" FontSize="11.5" />
-                                                                </Button>
-                                                                <Button Grid.Column="3" Classes="breadcrumb" Padding="6,2"
-                                                                        IsVisible="{Binding IsAvailable}"
-                                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.RevealArtifactFileCommand}"
-                                                                        CommandParameter="{Binding .}">
-                                                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryReveal}" FontSize="11.5" />
-                                                                </Button>
-                                                            </Grid>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </StackPanel>
+                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCleanedManifestHint}" Classes="muted" FontSize="12"
+                                           IsVisible="{Binding Delivery.IsArtifactsCleaned}" />
+                                <TreeView x:Name="AttachmentTree" Classes="navigationTree" ItemsSource="{Binding Delivery.ArtifactTree}"
+                                          Background="Transparent" BorderThickness="0" MaxHeight="340"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                    <TreeView.Styles>
+                                        <Style Selector="TreeViewItem">
+                                            <Setter Property="IsExpanded" Value="False" />
+                                        </Style>
+                                    </TreeView.Styles>
+                                    <TreeView.DataTemplates>
+                                        <TreeDataTemplate DataType="{x:Type models:TaskDeliveryArtifactGroupItem}"
+                                                          x:DataType="models:TaskDeliveryArtifactGroupItem" ItemsSource="{Binding Children}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" ToolTip.Tip="{Binding RelativePath}">
+                                                <icons:MaterialIcon Kind="FolderOutline" Width="16" Height="16"
+                                                                    Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding FileCount}" Classes="muted" />
+                                            </Grid>
+                                        </TreeDataTemplate>
+                                        <DataTemplate DataType="{x:Type models:TaskDeliveryArtifactItem}" x:DataType="models:TaskDeliveryArtifactItem">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                                                <icons:MaterialIcon Kind="FileOutline" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip.Tip="{Binding RelativePath}"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12.5" />
+                                                <TextBlock Grid.Column="2" Text="{Binding SizeText}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
+                                                <Button Grid.Column="3" Classes="breadcrumb" Padding="4,2" IsVisible="{Binding IsAvailable}"
+                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.OpenArtifactFileCommand}"
+                                                        CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource Loc.References.Open}"
+                                                        AutomationProperties.Name="{DynamicResource Loc.References.Open}">
+                                                    <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                                </Button>
+                                                <Button Grid.Column="4" Classes="breadcrumb" Padding="4,2" IsVisible="{Binding IsAvailable}"
+                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.RevealArtifactFileCommand}"
+                                                        CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryReveal}"
+                                                        AutomationProperties.Name="{DynamicResource Loc.Tasks.DeliveryReveal}">
+                                                    <icons:MaterialIcon Kind="FolderOpenOutline" Width="14" Height="14" />
+                                                </Button>
+                                            </Grid>
                                         </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <StackPanel Spacing="4" IsVisible="{Binding Delivery.HasCleanedManifest}">
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCleanedManifestHint}" Classes="muted" FontSize="12" />
-                                    <ItemsControl ItemsSource="{Binding Delivery.CleanedManifestEntries}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="models:TaskDeliveryArtifactItem">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
-                                                    <TextBlock Grid.Column="0" Text="{Binding RelativePath}" Classes="muted"
-                                                               FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="muted" FontSize="11.5" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
+                                    </TreeView.DataTemplates>
+                                </TreeView>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -581,21 +572,28 @@
                 <TextBlock Text="{Binding DecisionError}" Foreground="{DynamicResource TextDangerBrush}" TextWrapping="Wrap"
                            IsVisible="{Binding DecisionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <Border x:Name="FeedbackHost" IsVisible="False" />
-                <WrapPanel ItemSpacing="8" LineSpacing="6" IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}">
-                    <Button x:Name="GiveFeedback" Classes="primary" Click="ComposeFeedback" IsVisible="{Binding !#FeedbackHost.IsVisible}"
-                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
+                <SplitButton x:Name="DeliveryAction" Classes="primary" HorizontalAlignment="Right" Height="32" MinHeight="32"
+                             IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}" Click="PrimaryDeliveryAction"
+                             services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                    <Panel>
+                        <StackPanel x:Name="GiveFeedback" Orientation="Horizontal" Spacing="6" IsVisible="{Binding !#FeedbackHost.IsVisible}">
                             <icons:MaterialIcon Kind="MessageTextOutline" Width="16" Height="16" />
                             <TextBlock Text="{DynamicResource Loc.ProjectSettings.ComposeFeedback}" VerticalAlignment="Center" />
                         </StackPanel>
-                    </Button>
-                    <Button x:Name="RequestChanges" Click="Decide" CommandParameter="changes"
-                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
-                            Content="{DynamicResource Loc.ProjectSettings.RequestChanges}" />
-                    <Button Click="Decide" CommandParameter="approve"
-                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
-                            Content="{DynamicResource Loc.ProjectSettings.ApproveAndDeliver}" />
-                </WrapPanel>
+                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.RequestChanges}" IsVisible="{Binding #FeedbackHost.IsVisible}" />
+                    </Panel>
+                    <SplitButton.Flyout>
+                        <MenuFlyout Placement="TopEdgeAlignedRight">
+                            <MenuItem x:Name="RequestChanges" Header="{DynamicResource Loc.ProjectSettings.RequestChanges}"
+                                      Click="RequestChangesClick" IsVisible="{Binding !#FeedbackHost.IsVisible}">
+                                <MenuItem.Icon><icons:MaterialIcon Kind="PencilOutline" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="{DynamicResource Loc.ProjectSettings.ApproveAndDeliver}" Click="ApproveDelivery">
+                                <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                        </MenuFlyout>
+                    </SplitButton.Flyout>
+                </SplitButton>
             </StackPanel>
         </Border>
     </Grid>

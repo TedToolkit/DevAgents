@@ -164,7 +164,8 @@
                 </Expander>
             </StackPanel>
         </ScrollViewer>
-        <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="8">
+        <Border x:Name="WorkflowConversation" Grid.Row="1" Grid.Column="1" Classes="panel" Padding="12">
+        <Grid RowDefinitions="*,Auto" RowSpacing="10">
         <ScrollViewer x:Name="WorkflowStageDetailScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="10">
                 <StackPanel IsVisible="{Binding SelectedWorkflowGroup, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="8">
@@ -374,49 +375,37 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
+                <Border Classes="chatAgentCard" Padding="11,8"
+                        IsVisible="{Binding WorkflowNeedsInputReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <SelectableTextBlock Text="{Binding WorkflowNeedsInputReason}" TextWrapping="Wrap" />
+                </Border>
             </StackPanel>
         </ScrollViewer>
-        <Border x:Name="WorkflowNeedsInputComposer" Grid.Row="1" Classes="panel"
-                BorderBrush="{DynamicResource StatusWarningBrush}" Padding="10"
-                IsVisible="{Binding CanRespondToWorkflowNeedsInput}">
-            <StackPanel Spacing="7">
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <icons:MaterialIcon Kind="MessageReplyTextOutline" Width="15" Height="15"
-                                        Foreground="{DynamicResource StatusWarningBrush}" />
-                    <TextBlock Text="{DynamicResource Loc.Tasks.NeedsInputPromptTitle}" FontWeight="SemiBold" />
-                </StackPanel>
-                <TextBlock Text="{Binding WorkflowNeedsInputReason}" Classes="muted" FontSize="12"
-                           TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
-                <ItemsControl ItemsSource="{Binding WorkflowNeedsInputQuickOptions}"
-                              IsVisible="{Binding HasWorkflowNeedsInputQuickOptions}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel ItemSpacing="5" LineSpacing="5" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Classes="breadcrumb" Padding="7,3" Content="{Binding .}"
-                                    Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).ApplyWorkflowNeedsInputOptionCommand}"
-                                    CommandParameter="{Binding .}" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <controls:MarkdownEditableField x:Name="WorkflowNeedsInputBox" UsePreview="False"
+        <Border x:Name="WorkflowNeedsInputComposer" Grid.Row="1" IsVisible="{Binding CanRespondToWorkflowNeedsInput}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                    <Button x:Name="QuickReplies" Classes="breadcrumb" Padding="4" VerticalAlignment="Center"
+                            IsVisible="{Binding HasWorkflowNeedsInputQuickOptions}" IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}"
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
+                            ToolTip.Tip="{DynamicResource Loc.Issues.FilterMore}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterMore}">
+                        <icons:MaterialIcon Kind="DotsHorizontal" Width="16" Height="16" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="TopEdgeAlignedLeft" Opening="OpenQuickReplies" />
+                        </Button.Flyout>
+                    </Button>
+                    <controls:MarkdownEditableField Grid.Column="1" x:Name="WorkflowNeedsInputBox" UsePreview="False"
                              Text="{Binding WorkflowNeedsInputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              EditorMaxHeight="96" IsReadOnly="{Binding IsSubmittingWorkflowNeedsInput}"
                              PlaceholderText="{DynamicResource Loc.Tasks.NeedsInputPlaceholder}" />
-                    <Button x:Name="WorkflowNeedsInputSendButton" Grid.Column="1" Classes="primary"
-                            VerticalAlignment="Bottom" Padding="10,7"
+                    <Button x:Name="WorkflowNeedsInputSendButton" Grid.Column="2" Classes="primary"
+                            VerticalAlignment="Bottom" Padding="10,7" CornerRadius="16"
                             Command="{Binding SubmitWorkflowNeedsInputCommand}"
                             ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}"
                             AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
                         <icons:MaterialIcon Kind="Send" Width="15" Height="15" />
                     </Button>
                 </Grid>
-            </StackPanel>
         </Border>
         </Grid>
+        </Border>
     </Grid>
 </UserControl>

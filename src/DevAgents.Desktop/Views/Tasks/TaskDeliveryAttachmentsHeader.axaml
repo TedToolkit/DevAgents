@@ -14,10 +14,13 @@
                     <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryAttachments}" Classes="section"
                                VerticalAlignment="Center" />
                 </StackPanel>
-                <Border Classes="metaBadge" Padding="7,2">
+                <Border Classes="metaBadge" Padding="7,2" ToolTip.Tip="{Binding ArtifactLifecycleText}">
                     <TextBlock Text="{Binding ArtifactBadgeText}" FontSize="11.5" FontWeight="SemiBold" />
                 </Border>
-                <TextBlock Text="{Binding ArtifactLifecycleText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ArtifactLifecycleText}" Classes="muted" FontSize="12" VerticalAlignment="Center"
+                           IsVisible="{Binding IsArtifactsCleaned}" />
+                <icons:MaterialIcon Kind="PinOutline" Width="14" Height="14" IsVisible="{Binding IsPinned}"
+                                    ToolTip.Tip="{Binding ArtifactLifecycleText}" Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
             </WrapPanel>
             <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
                 <Button Classes="breadcrumb" Padding="8,4"
@@ -28,38 +31,27 @@
                         <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOpenFolder}" FontSize="12" />
                     </StackPanel>
                 </Button>
-                <Button Classes="breadcrumb" Padding="8,4"
-                        Command="{Binding MarkReviewedCommand}"
-                        IsVisible="{Binding CanMarkReviewed}"
-                        IsEnabled="{Binding !IsActionBusy}"
+                <Button x:Name="MoreAttachments" Classes="breadcrumb" Padding="6,4"
+                        IsVisible="{Binding !IsArtifactsCleaned}" IsEnabled="{Binding !IsActionBusy}"
+                        ToolTip.Tip="{DynamicResource Loc.Issues.FilterMore}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterMore}"
                         services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <icons:MaterialIcon Kind="CheckCircleOutline" Width="14" Height="14"
-                                            Foreground="{DynamicResource StatusSuccessBrush}" />
-                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryMarkReviewed}" FontSize="12" />
-                    </StackPanel>
-                </Button>
-                <Button Classes="breadcrumb" Padding="8,4"
-                        Command="{Binding TogglePinCommand}"
-                        IsVisible="{Binding !IsArtifactsCleaned}"
-                        IsEnabled="{Binding !IsActionBusy}"
-                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <icons:MaterialIcon Kind="PinOutline" Width="14" Height="14"
-                                            Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
-                        <TextBlock Text="{Binding PinButtonText}" FontSize="12" />
-                    </StackPanel>
-                </Button>
-                <Button Classes="breadcrumb" Padding="8,4"
-                        Command="{Binding CleanArtifactsCommand}"
-                        IsVisible="{Binding CanCleanArtifacts}"
-                        IsEnabled="{Binding !IsActionBusy}"
-                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <icons:MaterialIcon Kind="DeleteSweepOutline" Width="14" Height="14"
-                                            Foreground="{DynamicResource IconCategoryDangerBrush}" />
-                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCleanNow}" FontSize="12" />
-                    </StackPanel>
+                    <icons:MaterialIcon Kind="DotsHorizontal" Width="17" Height="17" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Header="{DynamicResource Loc.Tasks.DeliveryMarkReviewed}" Command="{Binding MarkReviewedCommand}"
+                                      IsVisible="{Binding CanMarkReviewed}">
+                                <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="{Binding PinButtonText}" Command="{Binding TogglePinCommand}">
+                                <MenuItem.Icon><icons:MaterialIcon Kind="PinOutline" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator IsVisible="{Binding CanCleanArtifacts}" />
+                            <MenuItem Header="{DynamicResource Loc.Tasks.DeliveryCleanNow}" Command="{Binding CleanArtifactsCommand}"
+                                      Classes="danger" IsVisible="{Binding CanCleanArtifacts}">
+                                <MenuItem.Icon><icons:MaterialIcon Kind="DeleteSweepOutline" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
                 </Button>
             </WrapPanel>
         </Grid>

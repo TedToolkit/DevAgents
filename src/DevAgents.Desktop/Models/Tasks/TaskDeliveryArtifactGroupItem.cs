@@ -5,11 +5,12 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using DevAgents.Application.Contracts.Dtos;
-
 namespace DevAgents.Desktop.Models;
 
 internal sealed record TaskDeliveryArtifactGroupItem(
-    TaskDeliveryArtifactCategory Category,
     string Title,
-    IReadOnlyList<TaskDeliveryArtifactItem> Items);
+    string RelativePath,
+    IReadOnlyList<object> Children)
+{
+    public int FileCount { get; } = Children.Sum(item => item is TaskDeliveryArtifactGroupItem folder ? folder.FileCount : 1);
+}
