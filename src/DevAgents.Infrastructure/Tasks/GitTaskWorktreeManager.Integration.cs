@@ -307,10 +307,17 @@ public sealed partial class GitTaskWorktreeManager
         GitWorktreeUtilities.AddAuthExtraHeader(args, token, platform);
     }
 
+#if DEBUG
     private Task<bool> HasOriginRemoteAsync(string checkout, in CancellationToken cancellationToken)
     {
         return LocalOnly ? Task.FromResult(false) : GitWorktreeUtilities.HasOriginRemoteAsync(checkout, cancellationToken);
     }
+#else
+    private static Task<bool> HasOriginRemoteAsync(string checkout, in CancellationToken cancellationToken)
+    {
+        return GitWorktreeUtilities.HasOriginRemoteAsync(checkout, cancellationToken);
+    }
+#endif
 
     private static async Task<string?> GetCheckedOutBranchAsync(string checkout, CancellationToken cancellationToken)
     {

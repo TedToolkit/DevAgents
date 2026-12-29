@@ -32,7 +32,7 @@
     },
     {
       "title": "Export note titles as a Markdown list",
-      "outcome": "Add ConvertTo-NoteList in src/Items.ps1. Accept an Items array, return one '- Title' string per entry in order and return no output for an empty list. Add assertions in build/verify.ps1.",
+      "outcome": "Add ConvertTo-NoteList in src/Items.ps1. Accept an Items array, return one '- Title' string per entry in order and return no output for an empty list. Add assertions in tests/Items.Tests.ps1. Run build/verify.ps1 to check them.",
       "state": "Backlog"
     },
     {

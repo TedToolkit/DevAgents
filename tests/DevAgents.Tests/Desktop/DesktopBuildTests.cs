@@ -27,6 +27,11 @@ using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Agents;
 using DevAgents.Samples;
+#else
+using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Views;
+using DevAgents.Infrastructure.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 #endif
 
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +40,30 @@ namespace DevAgents.Tests;
 
 internal sealed class DesktopBuildTests
 {
+#if !DEBUG
+    [Test]
+    public async Task ReleaseAssembliesExcludeDebugDesktopAsync()
+    {
+        const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        const System.Reflection.BindingFlags shared = System.Reflection.BindingFlags.Static
+            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var executable = typeof(DevAgentsComposition);
+        var infrastructure = typeof(GitTaskWorktreeManager);
+        var application = typeof(Application.Tasks.TaskPreparationService).Assembly;
+        await Assert.That(executable.Assembly.GetTypes().Any(type => type.Namespace == "DevAgents.Samples")).IsFalse();
+        await Assert.That(executable.GetMethods(shared).SelectMany(method => method.GetParameters())
+            .Any(parameter => parameter.ParameterType == typeof(Action<IServiceCollection>))).IsFalse();
+        await Assert.That(application.GetType("DevAgents.Application.Tasks.DebugTaskSeed")).IsNull();
+        await Assert.That(infrastructure.Assembly.GetType("DevAgents.Infrastructure.Workspaces.DebugDesktopStorage")).IsNull();
+        await Assert.That(infrastructure.GetProperty("LocalOnly", instance)).IsNull();
+        await Assert.That(typeof(WorkspaceHistoryStore).GetConstructors(instance).Any(ctor => ctor.GetParameters().Length > 0))
+            .IsFalse();
+        await Assert.That(typeof(MainWindow).GetMethod("AddDebugBadge", instance)).IsNull();
+        await Assert.That(typeof(DevAgentsLogo).GetField("_debugIcon", shared)).IsNull();
+    }
+#endif
+
     [Test]
     [NotInParallel("DesktopHeadless")]
     public async Task DesktopConfigurationSelectsInstanceAndDataPolicyAsync()

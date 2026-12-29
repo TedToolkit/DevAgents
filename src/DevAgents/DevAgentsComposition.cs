@@ -44,7 +44,11 @@ internal static class DevAgentsComposition
         return CreateDefault(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents"));
     }
 
+#if DEBUG
     internal static ServiceProvider CreateDefault(string root, Action<IServiceCollection>? configure = null)
+#else
+    private static ServiceProvider CreateDefault(string root)
+#endif
     {
         var configuration = LoadConfiguration();
         var executable = Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE");
@@ -70,7 +74,11 @@ internal static class DevAgentsComposition
             gemini: new GeminiRuntimeOptions(geminiExecutable),
             updates: UpdateFeedOptions.FromSettings(feedUri, UpdateFeedOptions.DefaultReleasesPageUri, ReadApplicationVersion(),
                 root, updateSettings),
-            configuration: configuration, previewTasks: false, enableFileLogging: true, validateOnBuild: validate, configure: configure);
+            configuration: configuration,
+#if DEBUG
+            configure: configure,
+#endif
+            previewTasks: false, enableFileLogging: true, validateOnBuild: validate);
     }
 
     public static ServiceProvider Create(
@@ -79,8 +87,10 @@ internal static class DevAgentsComposition
         TimeProvider? time = null,
         AppearancePreferenceStoreOptions? appearance = null, GitHubDeviceAuthOptions? githubAuth = null,
         GeminiRuntimeOptions? gemini = null, UpdateFeedOptions? updates = null, IConfiguration? configuration = null,
-        bool previewTasks = false, bool enableFileLogging = false, bool validateOnBuild = true,
-        Action<IServiceCollection>? configure = null)
+#if DEBUG
+        Action<IServiceCollection>? configure = null,
+#endif
+        bool previewTasks = false, bool enableFileLogging = false, bool validateOnBuild = true)
     {
         var stateRoot = Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!;
         var config = configuration ?? new ConfigurationBuilder().Build();
@@ -126,7 +136,9 @@ internal static class DevAgentsComposition
             logging.AddProvider(new FileLoggerProvider(Path.Combine(stateRoot, "logs")));
         });
         services.AddDevAgentsModule();
+#if DEBUG
         configure?.Invoke(services);
+#endif
 
         if (previewTasks)
         {

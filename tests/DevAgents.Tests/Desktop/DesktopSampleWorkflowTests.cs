@@ -28,8 +28,9 @@ internal sealed class DesktopSampleWorkflowTests
     public async Task NotebookTaskExecutesAndDeliversLocallyAsync()
     {
         var runtime = new RuntimeFixture();
-        var plan = new TaskWorkflowPlanPayload("CodeTdd", "Markdown export", ["src/Items.ps1", "build/verify.ps1",],
-            [new TaskWorkflowSlicePlanPayload("Export", "Render titles", ["AC-1",], ["src/Items.ps1", "build/verify.ps1",]),]);
+        string[] files = ["src/Items.ps1", "tests/Items.Tests.ps1",];
+        var plan = new TaskWorkflowPlanPayload("CodeTdd", "Markdown export", files,
+            [new TaskWorkflowSlicePlanPayload("Export", "Render titles", ["AC-1",], files),]);
         runtime.RunHook = (request, _) =>
         {
             var reply = request.Prompt switch
@@ -45,7 +46,7 @@ internal sealed class DesktopSampleWorkflowTests
         runtime.WriteRunHook = async (request, ct) =>
         {
             var red = runtime.WriteRunCalls == 1;
-            var file = red ? "build/verify.ps1" : "src/Items.ps1";
+            var file = red ? "tests/Items.Tests.ps1" : "src/Items.ps1";
             var change = red
                 ? """
                   if ((@(ConvertTo-NoteList -Items $items) -join ',') -cne '- First note,- Another note') { throw 'List' }
