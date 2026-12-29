@@ -103,6 +103,10 @@ internal sealed class CodexProtocolFixture : IDisposable
                 }
                 'account/login/cancel' { Reply $id @{status='canceled'} }
                 { $_ -in @('thread/start', 'thread/resume') } {
+                    if ($method -eq 'thread/resume' -and $message.params.threadId -eq 'thread-archived') {
+                        Write-Message @{id=$id;error=@{code=-32600;message='session thread-archived is archived. Run codex unarchive.'}}
+                        continue
+                    }
                     Reply $id @{thread=@{id='thread-fixture';preview='';ephemeral=$false;modelProvider='openai';createdAt=1797770000;
                         updatedAt=1797770000;cwd=$message.params.cwd;cliVersion='0.160.0';source='cli';status=@{type='idle'};turns=@()};
                         model='model-a';modelProvider='openai';cwd=$message.params.cwd;approvalPolicy='never';sandbox=@{type='readOnly'};

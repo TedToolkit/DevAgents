@@ -465,8 +465,12 @@ public sealed class CodexAgentRuntime(
                     DeveloperInstructions = developerInstructions,
                 }, cancellationToken).ConfigureAwait(false);
             }
-            catch (CodexAppServerRequestFailedException)
+            catch (Exception exception) when (exception is CodexAppServerRequestFailedException
+                || (writable && !request.IsInteractive
+                    && string.Equals(exception.GetType().Name, "JsonRpcRemoteException", StringComparison.Ordinal)
+                    && exception.Message.Contains($"session {request.ResumeSessionId} is archived", StringComparison.OrdinalIgnoreCase)))
             {
+                // A preceding Task stage may have archived its thread. Keep the worktree and start a fresh turn.
                 resumedThread = null;
             }
         }
