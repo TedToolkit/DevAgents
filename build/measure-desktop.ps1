@@ -3,11 +3,13 @@
 param(
     [Parameter(Mandatory)] [string] $BaselineDesktop,
     [Parameter(Mandatory)] [string] $OutputDirectory,
-    [ValidateRange(1, 20)] [int] $Pairs = 3
+    [ValidateRange(1, 20)] [int] $Pairs = 3,
+    [switch] $LargeLists
 )
 
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Run in an interactive Windows desktop session.' }
+$method = if ($LargeLists) { 'MeasureLargeListsAsync' } else { 'MeasureDesktopAsync' }
 $source = Join-Path $PSScriptRoot '../tests/DevAgents.Tests/bin/Release/net11.0'
 $baseline = Get-Item -LiteralPath $BaselineDesktop
 if ($baseline.Name -ne 'DevAgents.Desktop.dll') { throw 'Supply a compatible baseline DevAgents.Desktop.dll.' }
@@ -30,7 +32,7 @@ for ($pair = 1; $pair -le $Pairs; $pair++) {
         $log = Join-Path $root "$pair-$build.log"
         $test = Join-Path $directory 'DevAgents.Tests.dll'
         Write-Host "Running pair $pair ($build)"
-        dotnet $test --treenode-filter '/*/*/DesktopInteractionProbe/MeasureDesktopAsync' --minimum-expected-tests 1 *> $log
+        dotnet $test --treenode-filter "/*/*/DesktopInteractionProbe/$method" --minimum-expected-tests 1 *> $log
         if ($LASTEXITCODE) { throw "Probe failed. See $log and partial samples under $directory/TestResults." }
         $run = Get-ChildItem (Join-Path $directory 'TestResults') -Directory -Filter 'desktop-*' |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1

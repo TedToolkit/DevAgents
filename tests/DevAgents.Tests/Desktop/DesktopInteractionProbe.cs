@@ -42,13 +42,27 @@ internal sealed class DesktopInteractionProbe
     [Explicit]
     [SupportedOSPlatform("windows")]
     [STAThreadExecutor]
-    public async Task MeasureDesktopAsync()
+    public Task MeasureDesktopAsync()
+    {
+        return MeasureAsync(largeLists: false);
+    }
+
+    [Test]
+    [Explicit]
+    [SupportedOSPlatform("windows")]
+    [STAThreadExecutor]
+    public Task MeasureLargeListsAsync()
+    {
+        return MeasureAsync(largeLists: true);
+    }
+
+    private static async Task MeasureAsync(bool largeLists)
     {
         var repository = new FileTaskRepository();
         var previews = new TaskPreviewStore(repository);
         using var fixture = new WorkspaceFixture(taskPreviews: previews);
         var issue = fixture.Issues.Single();
-        fixture.Issues = Enumerable.Range(1, 80).Select(index => issue with
+        fixture.Issues = Enumerable.Range(1, largeLists ? 1000 : 80).Select(index => issue with
         {
             Id = 1000 + index,
             Number = index,
@@ -57,7 +71,7 @@ internal sealed class DesktopInteractionProbe
             Url = new($"https://github.com/owner/repo/issues/{index}"),
             Body = "## Checklist\n\n- Review **changes**\n- Run tests\n\n`dotnet build`",
         }).ToArray();
-        fixture.PullRequests = Enumerable.Range(1, 40).Select(index => new NativePullRequest(
+        fixture.PullRequests = Enumerable.Range(1, largeLists ? 1000 : 40).Select(index => new NativePullRequest(
             2000 + index, index, $"Review {index:D3}", "## Review\n\nMarkdown **body**", new($"https://github.com/owner/repo/pull/{index}"),
             "open", "feature", "main", "sha", false, [new(7, "owner"),], [], [], null, DateTimeOffset.UnixEpoch, new(8, "author")))
             .ToArray();
@@ -88,23 +102,23 @@ internal sealed class DesktopInteractionProbe
         var created = Stopwatch.GetTimestamp();
         var recorder = new NativeInteractionRecorder(window, window.FindControl<Grid>("ChatMotionRoot")!);
         recorder.RecordStartup(start, modelReady, appReady, created);
-        await RunWindowAsync(lifetime, window, model, fixture, repository, chat, recorder, start).ConfigureAwait(false);
+        await RunWindowAsync(lifetime, window, model, fixture, repository, chat, recorder, start, largeLists).ConfigureAwait(false);
     }
 
     private static Task RunWindowAsync(ClassicDesktopStyleApplicationLifetime lifetime, MainWindow window,
         WorkspaceViewModel model, WorkspaceFixture fixture, FileTaskRepository repository, DesktopChatFixture chat,
-        NativeInteractionRecorder recorder, long start)
+        NativeInteractionRecorder recorder, long start, bool largeLists)
     {
         lifetime.MainWindow = window;
         Task? run = null;
-        window.Opened += (_, _) => run ??= RunAsync(window, model, fixture, repository, chat, recorder, start);
+        window.Opened += (_, _) => run ??= RunAsync(window, model, fixture, repository, chat, recorder, start, largeLists);
         window.Closed += (_, _) => lifetime.Shutdown();
         lifetime.Start([]);
         return run!;
     }
 
     private static async Task RunAsync(MainWindow window, WorkspaceViewModel model, WorkspaceFixture fixture,
-        FileTaskRepository repository, DesktopChatFixture chat, NativeInteractionRecorder recorder, long start)
+        FileTaskRepository repository, DesktopChatFixture chat, NativeInteractionRecorder recorder, long start, bool largeLists)
     {
         try
         {
@@ -113,7 +127,7 @@ internal sealed class DesktopInteractionProbe
                 .ConfigureAwait(true);
             await Task.Delay(450).ConfigureAwait(true);
             recorder.Capture("welcome", window);
-            for (recorder.Iteration = 1; recorder.Iteration <= RUNS; recorder.Iteration++)
+            for (recorder.Iteration = 1; !largeLists && recorder.Iteration <= RUNS; recorder.Iteration++)
             {
                 await ShellAsync(window, model, recorder).ConfigureAwait(true);
                 await SettingsAsync(window, model, recorder).ConfigureAwait(true);
@@ -123,7 +137,8 @@ internal sealed class DesktopInteractionProbe
             recorder.Iteration = 1;
             var project = await fixture.RegisterAsync().ConfigureAwait(true);
             var entry = fixture.Service.State.Projects.Single();
-            var rows = Enumerable.Range(1, 16).Select(id => WorkspaceFixture.CreatePreviewTask(id, $"Task {id:D2}")).ToArray();
+            var rows = Enumerable.Range(1, largeLists ? 500 : 16)
+                .Select(id => WorkspaceFixture.CreatePreviewTask(id, $"Task {id:D2}")).ToArray();
             await repository.UpdatePreviewAsync(entry.Registration.ProjectStateId, project, fixture.Checkout,
                 view => (view with { Tasks = rows, }, true), CancellationToken.None).ConfigureAwait(true);
             var browser = model.Browser;
@@ -136,9 +151,15 @@ internal sealed class DesktopInteractionProbe
             var tree = window.FindControl<TreeView>("NavigationTree")!;
             var projectNode = browser.Groups.SelectMany(group => group.AllProjects).Single(item => item.Project is not null);
             await recorder.MeasureAsync("project", () => tree.SelectedItem = projectNode,
-                () => browser.SelectedProject is not null && browser.VisibleIssues.Count == 80).ConfigureAwait(true);
+                () => browser.SelectedProject is not null && browser.VisibleIssues.Count == fixture.Issues.Count).ConfigureAwait(true);
             var view = window.GetVisualDescendants().OfType<WorkspaceBrowserView>().Single();
             await Task.Delay(300).ConfigureAwait(true);
+            if (largeLists)
+            {
+                await LargeListsAsync(view, recorder).ConfigureAwait(true);
+                return;
+            }
+
             recorder.Capture("issues", view);
             var issuePanel = view.FindControl<ItemsControl>("IssueList")!;
             recorder.RecordList("issues", issuePanel);
@@ -171,6 +192,58 @@ internal sealed class DesktopInteractionProbe
         {
             recorder.Save();
             window.RequestExplicitExit();
+        }
+    }
+
+    private static async Task LargeListsAsync(WorkspaceBrowserView view, NativeInteractionRecorder recorder)
+    {
+        var tabs = view.FindControl<TabControl>("ProjectTabs")!;
+        await ScrollListAsync(view, recorder, "IssueList", 1000).ConfigureAwait(true);
+        tabs.SelectedIndex = ProjectTabIndex.TASKS;
+        await ScrollListAsync(view, recorder, "TaskList", 500).ConfigureAwait(true);
+        tabs.SelectedIndex = ProjectTabIndex.REVIEWS;
+        await ScrollListAsync(view, recorder, "ReviewList", 1000).ConfigureAwait(true);
+    }
+
+    private static async Task ScrollListAsync(WorkspaceBrowserView view, NativeInteractionRecorder recorder, string name, int count)
+    {
+        ItemsControl? list = null;
+        await NativeInteractionRecorder.UntilAsync(() =>
+        {
+            list = view.GetVisualDescendants().OfType<ItemsControl>().FirstOrDefault(item => item.Name == name);
+            return list is { IsEffectivelyVisible: true, ItemsPanelRoot: VirtualizingStackPanel { FirstRealizedIndex: 0, }, }
+                && list.ItemCount == count;
+        }, name).ConfigureAwait(true);
+
+        var target = list!;
+        var scroll = target.FindAncestorOfType<ScrollViewer>()!;
+        var panel = (VirtualizingStackPanel)target.ItemsPanelRoot!;
+        await Task.Delay(200).ConfigureAwait(true);
+        recorder.RecordList(name, target);
+        for (recorder.Iteration = 1; recorder.Iteration <= RUNS; recorder.Iteration++)
+        {
+            for (var i = 0; i < 8; i++)
+            {
+                var next = scroll.Offset.Y + 96;
+                await recorder.MeasureAsync(name + "-step", () => scroll.Offset = new(0, next),
+                    () => scroll.Offset.Y >= next, scroll).ConfigureAwait(true);
+            }
+
+            await recorder.MeasureAsync(name + "-end", scroll.ScrollToEnd,
+                () => panel.LastRealizedIndex == count - 1 && scroll.Offset.Y > 0, scroll).ConfigureAwait(true);
+            if (recorder.Iteration == 1)
+            {
+                recorder.Capture(name + "-end", scroll);
+            }
+
+            await recorder.MeasureAsync(name + "-home", scroll.ScrollToHome,
+                () => panel.FirstRealizedIndex == 0 && scroll.Offset.Y == 0, scroll).ConfigureAwait(true);
+            if (recorder.Iteration == 1)
+            {
+                recorder.Capture(name + "-home", scroll);
+            }
+
+            recorder.Save();
         }
     }
 
