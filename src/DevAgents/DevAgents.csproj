@@ -30,9 +30,6 @@
     <PublishReadyToRunCompositeRoots Include="System.Net.Http.dll;System.Net.Sockets.dll;System.Net.Primitives.dll;System.Net.Security.dll;System.Diagnostics.DiagnosticSource.dll" />
     <PublishReadyToRunCompositeRoots Include="System.IO.Pipes.dll;System.Security.AccessControl.dll;System.Security.Principal.Windows.dll;System.Diagnostics.Process.dll" />
     <PublishReadyToRunCompositeRoots Include="Microsoft.Extensions.Primitives.dll;Microsoft.Extensions.Options.dll;Microsoft.Extensions.Configuration.Json.dll;Microsoft.Extensions.Configuration.Abstractions.dll;Microsoft.Extensions.FileProviders.Physical.dll" />
-    <!-- The installed launcher reads the Velopack XML manifest even on a warm reopen. -->
-    <PublishReadyToRunCompositeRoots Include="System.Private.Xml.dll;System.Private.Xml.Linq.dll;Avalonia.Controls.DataGrid.dll;MicroCom.Runtime.dll" />
-    <PublishReadyToRunCompositeRoots Include="Microsoft.Extensions.Configuration.EnvironmentVariables.dll;Microsoft.Extensions.Configuration.Binder.dll;Microsoft.Extensions.Options.ConfigurationExtensions.dll;Microsoft.Extensions.Logging.Abstractions.dll" />
   </ItemGroup>
   <!-- SDK 11 replaces the rooted inputs in CreateReadyToRunImages but leaves duplicate
        entries for unrooted inputs. Use the compiler's component files for both sets. -->
