@@ -382,21 +382,12 @@
             </StackPanel>
         </ScrollViewer>
         <Border x:Name="WorkflowNeedsInputComposer" Grid.Row="1" IsVisible="{Binding CanRespondToWorkflowNeedsInput}">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                    <Button x:Name="QuickReplies" Classes="breadcrumb" Padding="4" VerticalAlignment="Center"
-                            IsVisible="{Binding HasWorkflowNeedsInputQuickOptions}" IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}"
-                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
-                            ToolTip.Tip="{DynamicResource Loc.Issues.FilterMore}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterMore}">
-                        <icons:MaterialIcon Kind="DotsHorizontal" Width="16" Height="16" />
-                        <Button.Flyout>
-                            <MenuFlyout Placement="TopEdgeAlignedLeft" Opening="OpenQuickReplies" />
-                        </Button.Flyout>
-                    </Button>
-                    <controls:MarkdownEditableField Grid.Column="1" x:Name="WorkflowNeedsInputBox" UsePreview="False"
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <controls:MarkdownEditableField x:Name="WorkflowNeedsInputBox" UsePreview="False"
                              Text="{Binding WorkflowNeedsInputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              EditorMaxHeight="96" IsReadOnly="{Binding IsSubmittingWorkflowNeedsInput}"
                              PlaceholderText="{DynamicResource Loc.Tasks.NeedsInputPlaceholder}" />
-                    <Button x:Name="WorkflowNeedsInputSendButton" Grid.Column="2" Classes="primary"
+                    <Button x:Name="WorkflowNeedsInputSendButton" Grid.Column="1" Classes="primary"
                             VerticalAlignment="Bottom" Padding="10,7" CornerRadius="16"
                             Command="{Binding SubmitWorkflowNeedsInputCommand}"
                             ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}"

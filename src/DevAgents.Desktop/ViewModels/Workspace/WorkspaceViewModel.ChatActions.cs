@@ -92,13 +92,43 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
-    private async Task AddDeliveryFeedbackAsync(CancellationToken cancellationToken)
+    private async Task RequestDeliveryChangesAsync(CancellationToken cancellationToken)
+    {
+        if (FeedbackRequest is not { } request || !CanAddDeliveryFeedback || Browser.IsSubmittingWorkflowNeedsInput
+            || Browser.SelectedTaskDelivery?.ApprovalRequestId != request || IsAddingChatImages || IsDictating)
+        {
+            return;
+        }
+
+        if (Browser.FeedbackEditors.Any(item => item.IsDirty))
+        {
+            Browser.DecisionError = Localization.ProjectSettings.SaveFeedbackFirst;
+            return;
+        }
+
+        if ((HasChatImage || !string.IsNullOrWhiteSpace(Prompt))
+            && !await AddDeliveryFeedbackAsync(cancellationToken).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        if (FeedbackRequest != request || Browser.SelectedTaskDelivery?.ApprovalRequestId != request || !CanAddDeliveryFeedback
+            || HasChatImage || !string.IsNullOrWhiteSpace(Prompt) || IsAddingChatImages || IsDictating)
+        {
+            return;
+        }
+
+        await Browser.DecideDeliveryCommand.ExecuteAsync("changes").ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task<bool> AddDeliveryFeedbackAsync(CancellationToken cancellationToken)
     {
         if (!CanAddDeliveryFeedback || !CanSendChat || ChatScope is not { } scope || Browser.IsSubmittingWorkflowNeedsInput
             || Browser.SelectedTaskDelivery?.ApprovalRequestId is not { } request
             || (FeedbackRequest.HasValue && FeedbackRequest != request))
         {
-            return;
+            return false;
         }
 
         var draft = Prompt;
@@ -124,7 +154,7 @@ internal sealed partial class WorkspaceViewModel
         var text = packet?.Text ?? draft;
         if (string.IsNullOrWhiteSpace(text))
         {
-            return;
+            return false;
         }
 
         var key = ChatConversationKey.FromProject(scope);
@@ -165,6 +195,7 @@ internal sealed partial class WorkspaceViewModel
             }
 
             await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            return Browser.FeedbackEditors.Any(item => item.Request == request && item.Original.Id == id);
         }
         catch (Exception exception) when (IsChatFailure(exception))
         {
@@ -172,6 +203,8 @@ internal sealed partial class WorkspaceViewModel
             {
                 ChatDiagnostic = exception.Message;
             }
+
+            return false;
         }
         finally
         {

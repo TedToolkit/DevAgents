@@ -1005,45 +1005,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    public IReadOnlyList<string> WorkflowNeedsInputQuickOptions
-    {
-        get
-        {
-            if (!CanRespondToWorkflowNeedsInput)
-            {
-                return [];
-            }
-
-            return SelectedTask?.Task.Delivery?.DeliveryPhase switch
-            {
-                TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED =>
-                [
-                    Localization.Tasks.NeedsInputOptionKeepBoth,
-                    Localization.Tasks.NeedsInputOptionPreferTask,
-                    Localization.Tasks.NeedsInputOptionPreferTarget,
-                ],
-                TaskDeliveryPhases.MERGE_BLOCKED or TaskDeliveryPhases.CLOSED_UNMERGED =>
-                [
-                    Localization.Tasks.NeedsInputOptionRetryDelivery,
-                    Localization.Tasks.NeedsInputOptionRebaseAndRetry,
-                ],
-                _ =>
-                [
-                    Localization.Tasks.NeedsInputOptionContinueAsPlanned,
-                    Localization.Tasks.NeedsInputOptionReplanWithFix,
-                ],
-            };
-        }
-    }
-
-    public bool HasWorkflowNeedsInputQuickOptions
-    {
-        get
-        {
-            return WorkflowNeedsInputQuickOptions.Count > 0;
-        }
-    }
-
     public bool CanSubmitWorkflowNeedsInput
     {
         get
@@ -1053,17 +1014,6 @@ internal sealed partial class WorkspaceBrowserViewModel
                 && !IsDictatingWorkflowInput
                 && !string.IsNullOrWhiteSpace(WorkflowNeedsInputText);
         }
-    }
-
-    [RelayCommand]
-    private void ApplyWorkflowNeedsInputOption(string option)
-    {
-        if (string.IsNullOrWhiteSpace(option))
-        {
-            return;
-        }
-
-        WorkflowNeedsInputText = option;
     }
 
     [RelayCommand(CanExecute = nameof(CanSubmitWorkflowNeedsInput))]
@@ -1380,8 +1330,16 @@ internal sealed partial class WorkspaceBrowserViewModel
         WorkflowGroups = [];
         ViewedWorkflow = null;
         ResetIssueDetail();
+        if (Equals(ViewedTaskDefinition, task.Task.Current))
+        {
+            RefreshWorkflowPresentation();
+        }
+        else
+        {
+            ViewedTaskDefinition = task.Task.Current;
+        }
+
         TaskDetailTab = TaskStatusPresentation.DefaultDetailTab(task);
-        ViewedTaskDefinition = task.Task.Current;
         LoadAvailableTargetBranches(SelectedProject, task.Task.Current.TargetBranch);
         if (DefinitionEditor is null)
         {

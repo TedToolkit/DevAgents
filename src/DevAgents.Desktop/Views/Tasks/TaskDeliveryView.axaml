@@ -575,19 +575,12 @@
                 <SplitButton x:Name="DeliveryAction" Classes="primary" HorizontalAlignment="Right" Height="32" MinHeight="32"
                              IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}" Click="PrimaryDeliveryAction"
                              services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
-                    <Panel>
-                        <StackPanel x:Name="GiveFeedback" Orientation="Horizontal" Spacing="6" IsVisible="{Binding !#FeedbackHost.IsVisible}">
-                            <icons:MaterialIcon Kind="MessageTextOutline" Width="16" Height="16" />
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.ComposeFeedback}" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.RequestChanges}" IsVisible="{Binding #FeedbackHost.IsVisible}" />
-                    </Panel>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <icons:MaterialIcon Kind="MessageTextOutline" Width="16" Height="16" />
+                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.RequestChanges}" VerticalAlignment="Center" />
+                    </StackPanel>
                     <SplitButton.Flyout>
                         <MenuFlyout Placement="TopEdgeAlignedRight">
-                            <MenuItem x:Name="RequestChanges" Header="{DynamicResource Loc.ProjectSettings.RequestChanges}"
-                                      Click="RequestChangesClick" IsVisible="{Binding !#FeedbackHost.IsVisible}">
-                                <MenuItem.Icon><icons:MaterialIcon Kind="PencilOutline" Width="16" Height="16" /></MenuItem.Icon>
-                            </MenuItem>
                             <MenuItem Header="{DynamicResource Loc.ProjectSettings.ApproveAndDeliver}" Click="ApproveDelivery">
                                 <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
                             </MenuItem>

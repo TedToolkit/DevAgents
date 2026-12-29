@@ -200,7 +200,10 @@ internal sealed class DesktopBuildTests
                 var decisions = (MenuFlyout)feedback.Flyout!;
                 decisions.ShowAt(feedback);
                 await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
-                await Assert.That(decisions.Items.OfType<MenuItem>().Count(item => item.IsVisible)).IsEqualTo(2);
+                var approval = decisions.Items.OfType<MenuItem>().Single();
+                await Assert.That(approval.Header).IsEqualTo(DevAgents.Desktop.Localization.ProjectSettings.ApproveAndDeliver);
+                await Assert.That(feedback.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(item => item.Text == DevAgents.Desktop.Localization.ProjectSettings.RequestChanges)).IsTrue();
                 decisions.Hide();
                 await Assert.That(ToolTip.GetIsOpen(guide)).IsFalse();
                 feedback.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(SplitButton.ClickEvent));
@@ -215,7 +218,7 @@ internal sealed class DesktopBuildTests
                     target.Project, target.ObjectId!.Value, delivery.Artifacts!.BundleId!.Value, timeout.Token).ConfigureAwait(true);
                 await Assert.That(previews.Single().CanRun).IsTrue();
                 model.Prompt = "Change the Notebook prefix to Notes.";
-                feedback.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(SplitButton.ClickEvent));
+                approval.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
                 await Assert.That(model.Browser.DecisionError).IsNotEmpty();
                 await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.Browser.FeedbackEditors.Single().DisplayText).Contains("Notes");
@@ -232,15 +235,18 @@ internal sealed class DesktopBuildTests
                     calendar.LastKnownFullName, ProjectObjectKind.Task, 4);
                 await Assert.That(await model.Browser.NavigateToActivityTargetAsync(waiting).ConfigureAwait(true)).IsTrue();
                 await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(TaskDetailTabIndex.WORKFLOW);
+                model.Browser.TaskDetailTab = TaskDetailTabIndex.OVERVIEW;
+                model.Browser.OpenTaskDetailCommand.Execute(model.Browser.SelectedTask);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(TaskDetailTabIndex.WORKFLOW);
+                await Assert.That(model.Browser.SelectedWorkflowStage?.Latest?.State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
                 var workflow = window.GetVisualDescendants().OfType<TaskWorkflowView>().Single(item => item.IsEffectivelyVisible);
                 var composer = workflow.FindControl<Border>("WorkflowNeedsInputComposer")!;
                 await Assert.That(composer.IsEffectivelyVisible).IsTrue();
                 await Assert.That(model.Browser.WorkflowNeedsInputReason).IsEmpty();
-                var more = workflow.FindControl<Button>("QuickReplies")!;
-                more.Flyout!.ShowAt(more);
-                var replies = (MenuFlyout)more.Flyout;
-                await Assert.That(replies.Items.Count).IsEqualTo(2);
-                replies.Hide();
+                await Assert.That(((Grid)composer.Child!).Children.Count).IsEqualTo(2);
+                await Assert.That(workflow.FindControl<Button>("WorkflowNeedsInputSendButton")!.IsEffectivelyVisible).IsTrue();
                 await Assert.That(fixture.WriteRunCalls).IsEqualTo(0);
             }
             finally

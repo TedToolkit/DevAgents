@@ -50,26 +50,21 @@ internal sealed partial class TaskDeliveryView : UserControl
 
     private void PrimaryDeliveryAction(object? sender, RoutedEventArgs args)
     {
-        if (FeedbackHost.IsVisible)
+        if (!FeedbackHost.IsVisible)
         {
-            Decide("changes");
+            ComposeFeedback(sender, args);
             return;
         }
 
-        ComposeFeedback(sender, args);
-    }
+        if (TopLevel.GetTopLevel(this)?.DataContext is not WorkspaceViewModel model || model.Browser != DataContext)
+        {
+            return;
+        }
 
-    private void RequestChangesClick(object? sender, RoutedEventArgs args)
-    {
-        Decide("changes");
+        model.RequestDeliveryChangesCommand.Execute(null);
     }
 
     private void ApproveDelivery(object? sender, RoutedEventArgs args)
-    {
-        Decide("approve");
-    }
-
-    private void Decide(string decision)
     {
         if (DataContext is not WorkspaceBrowserViewModel browser)
         {
@@ -83,13 +78,6 @@ internal sealed partial class TaskDeliveryView : UserControl
             return;
         }
 
-        if (decision == "changes" && !browser.HasQueuedFeedback && !FeedbackHost.IsVisible
-            && TopLevel.GetTopLevel(this) is MainWindow window)
-        {
-            window.ComposeDeliveryFeedback(FeedbackHost, null);
-            return;
-        }
-
-        browser.DecideDeliveryCommand.Execute(decision);
+        browser.DecideDeliveryCommand.Execute("approve");
     }
 }

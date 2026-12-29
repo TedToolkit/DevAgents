@@ -37,9 +37,9 @@ These rules apply to the desktop entry point. **CLI commands use real services i
 
 ## Test feedback with Debug alone
 
-1. Start Debug directly. Open **Sample/Notebook → Tasks → Try Notebook delivery feedback → Delivery**. Choose **Give feedback** in the bottom action bar. The warning in a standalone Debug window has no feedback shortcut.
+1. Start Debug directly. Open **Sample/Notebook → Tasks → Try Notebook delivery feedback → Delivery**. Select **Request changes** to open the inline editor. The menu offers **Approve and deliver**. The warning in a standalone Debug window has no feedback shortcut.
 2. To test the return trip, choose **Run this build** in the overview. Keep the first window open. In the second Debug window, choose **← Delivery**. It should restore the first window and focus the original Task’s inline Delivery composer. A stale link must never fall back to a different Task.
-3. Type a change such as “Change the prefix to Notes.” and press Enter or click the send arrow to queue it. Saving a note uses no AI. **Request changes** runs a real local rework with the configured AI and may consume quota. The seeded first round has no live AI conversation to resume. Subsequent rounds use normal session handling.
+3. Type a change such as “Change the prefix to Notes.” and select **Request changes** to submit it. To collect several notes first, press Enter or use the send arrow for each note. Saving a note uses no AI. Submitting changes runs a real local rework with the configured AI and may consume quota. The seeded first round has no live AI conversation to resume. Subsequent rounds use normal session handling.
 
 The sample Task has a genuine local Git worktree and a pending approval. Its runnable example is a snapshot of the current Debug desktop. The revision in this example identifies the local Notebook commit. Changes made by its agent affect the sample PowerShell project, not the DevAgents application binaries. Use a real DevAgents Task to test a newly compiled application change.
 
@@ -48,7 +48,7 @@ The sample Task has a genuine local Git worktree and a pending approval. Its run
 For a DevAgents Task, enable manual approval and use the repository's full `build/verify.ps1` verifier. After the Release checks pass, a Task-provided `DEVAGENTS_DELIVERY_ARTIFACTS_DIR` triggers a framework-dependent Debug publish for the current platform. Ordinary verification and distribution builds do not request a trial. The clean checkout must still match the verified commit. The staged inventory covers the app host, runtime dependencies and shared samples. A failed publish leaves the verification result intact.
 
 1. In the originating window, open **Delivery** and choose **Run this build**. Each click creates a separate verified copy. Check the warning for the platform, revision and Task title. Neither staging nor launching updates the installed app.
-2. Use **← Delivery** in the trial warning to return, or choose **Give feedback** in the originating window’s Delivery tab. Enter and save notes there. The Debug Chat stays in the sample workspace. Only **Request changes** starts rework. The return action never sends a message or approves a build.
+2. Use **← Delivery** in the trial warning to return, or choose **Request changes** in the originating window’s Delivery tab. Enter and save notes there. The Debug Chat stays in the sample workspace. Only **Request changes** starts rework. The return action never sends a message or approves a build.
 3. Leave A running and start B after rework. A remains usable. An old approval, replaced bundle or restarted owner invalidates its return link. Open the latest candidate explicitly to provide feedback there. Direct Debug launches use the local Notebook scenario above.
 
 The originating process retains the workspace, project, Task and approval mapping in memory. A same-user local pipe accepts only proof of the per-launch handle and returns a success flag. The child receives a display label and the handle, with no project paths, chat messages or approval commands. Run only trusted code. A separate process under the same OS account is not a security sandbox.

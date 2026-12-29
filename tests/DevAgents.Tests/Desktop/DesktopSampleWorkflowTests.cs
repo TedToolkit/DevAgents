@@ -8,6 +8,11 @@
 #if DEBUG
 using System.Text.Json;
 
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
 using DevAgents.Agents.Planning;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Connections;
@@ -16,6 +21,8 @@ using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Reviews;
 using DevAgents.Application.Tasks;
+using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Views;
 using DevAgents.Infrastructure.Workspaces;
 using DevAgents.Samples;
 
@@ -42,6 +49,7 @@ internal sealed class DesktopSampleWorkflowTests
     }
 
     [Test]
+    [NotInParallel("DesktopHeadless")]
     public async Task TrialFeedbackStartsOneLocalReworkAndReturnsForApprovalAsync()
     {
         var fixture = new RuntimeFixture();
@@ -68,20 +76,45 @@ internal sealed class DesktopSampleWorkflowTests
         await using var lifetime = services.ConfigureAwait(false);
         var target = services.GetRequiredService<AgentActivityTarget>();
         var tasks = services.GetRequiredService<ITaskService>();
-        var chat = services.GetRequiredService<IChatService>();
         var coordinator = (TaskWorkflowExecutionCoordinator)services.GetRequiredService<ITaskWorkflowExecutor>();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var token = timeout.Token;
         var id = target.ObjectId!.Value;
         var before = (await tasks.ReadAsync(target.Project, token).ConfigureAwait(false)).Tasks.Single(row => row.Task.Id == id).Task;
         var request = before.Delivery!.ApprovalRequestId!.Value;
-        var context = new ChatContext(target.ProjectStateId, target.Project, TaskId: id);
-        await chat.AddDeliveryFeedbackAsync(context, request, "Change the prefix to Notes.", token).ConfigureAwait(false);
-        await Assert.That(fixture.WriteRunCalls).IsEqualTo(0);
-        await tasks.DecideDeliveryAsync(target.WorkspaceRoot, target.ProjectStateId, target.Project, id, request, "", token)
-            .ConfigureAwait(false);
-        await coordinator.WaitForIdleAsync(target.ProjectStateId, id, token).ConfigureAwait(false);
-        var after = (await tasks.ReadAsync(target.Project, token).ConfigureAwait(false)).Tasks.Single(row => row.Task.Id == id).Task;
+        var after = await DesktopHeadlessAppBuilder.DispatchAsync<PreparedTask>(async () =>
+        {
+            var model = services.GetRequiredService<WorkspaceViewModel>();
+            var window = new MainWindow() { DataContext = model, };
+            window.Show();
+            try
+            {
+                while (model.Browser.IsCatalogLoading || model.Browser.VisibleAggregateTasks.Count == 0)
+                {
+                    await Task.Delay(20, token).ConfigureAwait(true);
+                }
+
+                await Assert.That(await model.Browser.NavigateToActivityTargetAsync(target).ConfigureAwait(true)).IsTrue();
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                var panel = window.GetVisualDescendants().OfType<TaskDeliveryView>().Single(item => item.IsEffectivelyVisible);
+                var action = panel.FindControl<SplitButton>("DeliveryAction")!;
+                action.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+                await Assert.That(model.IsComposingFeedback).IsTrue();
+                model.Prompt = "Change the prefix to Notes.";
+                await Assert.That(fixture.WriteRunCalls).IsEqualTo(0);
+                action.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+                await model.RequestDeliveryChangesCommand.ExecutionTask!.WaitAsync(token).ConfigureAwait(true);
+                await Assert.That(model.Browser.DecisionError).IsEmpty();
+                await Assert.That(model.Prompt).IsEmpty();
+                await coordinator.WaitForIdleAsync(target.ProjectStateId, id, token).ConfigureAwait(true);
+                var updated = await tasks.ReadAsync(target.Project, token).ConfigureAwait(true);
+                return updated.Tasks.Single(row => row.Task.Id == id).Task;
+            }
+            finally
+            {
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
+            }
+        }, token).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
         await Assert.That(fixture.WriteRunCalls).IsEqualTo(1);
         await Assert.That(after.Delivery?.DeliveryPhase).IsEqualTo(TaskDeliveryPhases.AWAITING_APPROVAL)

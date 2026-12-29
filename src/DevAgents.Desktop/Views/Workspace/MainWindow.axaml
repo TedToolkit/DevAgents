@@ -988,7 +988,7 @@
                         <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
                         <StackPanel Spacing="5">
                         <Grid IsVisible="{Binding IsComposingFeedback}" ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.ComposeFeedback}" VerticalAlignment="Center" FontWeight="SemiBold"
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.DeliveryFeedback}" VerticalAlignment="Center" FontWeight="SemiBold"
                                        ToolTip.Tip="{DynamicResource Loc.ProjectSettings.FeedbackHint}" />
                             <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding ExitFeedbackCommand}" Content="{DynamicResource Loc.Chat.Cancel}" />
                         </Grid>

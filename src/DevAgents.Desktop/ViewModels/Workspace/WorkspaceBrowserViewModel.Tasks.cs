@@ -879,7 +879,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(HasDeliveryEvidence), nameof(SelectedTaskDelivery), nameof(DeliveryTotalDurationText),
         nameof(DeliveryPhaseText), nameof(CanRefreshDeliveryStatus),
         nameof(CanRespondToWorkflowNeedsInput), nameof(WorkflowNeedsInputReason),
-        nameof(WorkflowNeedsInputQuickOptions), nameof(HasWorkflowNeedsInputQuickOptions),
         nameof(CanSubmitWorkflowNeedsInput))]
     public partial TaskOverview? SelectedTask { get; set; }
 
