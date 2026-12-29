@@ -117,7 +117,7 @@ internal sealed class CatalogRefreshTests
             using var fixture = new WorkspaceFixture();
             using var browser = new WorkspaceBrowserViewModel(fixture.Service);
             var view = new ProjectReviewsView() { DataContext = browser, };
-            var list = view.FindControl<ItemsControl>("ReviewList")!;
+            var list = view.FindControl<ProjectRowList>("ReviewList")!;
             var reviews = Enumerable.Range(1, 100).Select(id => new ObservedReview(CreateReview(id), $"sha{id}")).ToArray();
             list.ItemsSource = reviews;
             var window = new Window() { Content = view, Width = 840, Height = 520, };
@@ -126,6 +126,7 @@ internal sealed class CatalogRefreshTests
             {
                 var scroll = view.FindControl<ScrollViewer>("ReviewsScrollViewer")!;
                 Dispatcher.UIThread.RunJobs();
+                await Assert.That(list.ReservedCount).IsEqualTo(1);
                 var initial = list.GetVisualDescendants().OfType<MarkdownTitle>().ToArray();
                 var detached = new HashSet<MarkdownTitle>();
                 foreach (var label in initial)

@@ -53,6 +53,11 @@ internal sealed class ProjectRowList : ItemsControl
             return prepared;
         }
 
+        if (index == 0 && ReserveLimit == 0)
+        {
+            Dispatcher.UIThread.Post(PrepareEdgeRow, DispatcherPriority.ApplicationIdle);
+        }
+
         return BuildHost(item);
     }
 
@@ -87,6 +92,24 @@ internal sealed class ProjectRowList : ItemsControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        ClearReservations();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != ItemTemplateProperty
+            && (change.Property != ItemCountProperty || ItemCount != 0 || ReserveLimit != 0))
+        {
+            return;
+        }
+
+        ClearReservations();
+    }
+
+    private void ClearReservations()
+    {
         foreach (var host in _reserved)
         {
             LogicalChildren.Remove(host.Row);
@@ -94,12 +117,29 @@ internal sealed class ProjectRowList : ItemsControl
 
         _prepared.Clear();
         _reserved.Clear();
-        base.OnDetachedFromVisualTree(e);
     }
 
     internal bool TryReserveRow(object item, double width)
     {
-        if (VisualRoot is null || ItemTemplate is null || _reserved.Count >= ReserveLimit)
+        return TryReserveRow(item, width, ReserveLimit);
+    }
+
+    private void PrepareEdgeRow()
+    {
+        // A partial scroll can expose a new row before the first row leaves the viewport.
+        if (!IsEffectivelyVisible || Bounds.Width <= 0
+            || ItemsPanelRoot is not VirtualizingStackPanel { FirstRealizedIndex: 0, LastRealizedIndex: var last, }
+            || last < 0 || last + 1 >= ItemCount || ItemsView[last + 1] is not { } item)
+        {
+            return;
+        }
+
+        TryReserveRow(item, Bounds.Width, 1);
+    }
+
+    private bool TryReserveRow(object item, double width, int limit)
+    {
+        if (VisualRoot is null || ItemTemplate is null || _reserved.Count >= limit)
         {
             return false;
         }
