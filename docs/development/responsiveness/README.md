@@ -32,6 +32,8 @@ dotnet build tests/DevAgents.Tests/DevAgents.Tests.csproj -c Release
 ./build/measure-desktop.ps1 -BaselineDesktop ../baseline/src/DevAgents.Desktop/bin/Release/net11.0/DevAgents.Desktop.dll -OutputDirectory artifacts/desktop-comparison
 ```
 
+For continuous scrolling add `-ComplexLists` and use a new output directory. Match rows in `input.csv` and `collections.csv` by list, iteration and zero-based input index. The latter records the changes in process-wide GC pause milliseconds and generation 0, 1 and 2 collection counts from just before posting through dispatch. A higher-generation collection may also increment lower-generation counts. These counters bracket the queue interval approximately. A collection that completes during the interval may have started earlier. Several inputs can observe the same pause, so use `pressure.csv` for the total per burst. Check sender lateness and marked draws separately. See the [load and fixture instructions](handoff/README.md).
+
 For a single candidate run use the following command.
 
 ```powershell

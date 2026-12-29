@@ -132,6 +132,8 @@ internal sealed class NativeInteractionRecorder
         children.CollectionChanged += CountRemoved;
         var posted = new long[steps];
         var dispatched = new long[steps];
+        var sentGC = new CollectionSample[steps];
+        var receivedGC = new CollectionSample[steps];
         var paused = GC.GetTotalPauseDuration();
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var start = Stopwatch.GetTimestamp();
@@ -148,10 +150,12 @@ internal sealed class NativeInteractionRecorder
                         await Task.Delay(remaining).ConfigureAwait(false);
                     }
 
+                    sentGC[index] = CollectionSample.Read();
                     posted[index] = Stopwatch.GetTimestamp();
                     Dispatcher.UIThread.Post(() =>
                     {
                         dispatched[index] = Stopwatch.GetTimestamp();
+                        receivedGC[index] = CollectionSample.Read();
                         scroll.Offset = new(0, (index + 1) * distance);
                         _marker.Frame = frames[index];
                         _marker.InvalidateVisual();
@@ -192,6 +196,14 @@ internal sealed class NativeInteractionRecorder
                 return FormattableString.Invariant($"{name},{Iteration},{i},{sent:F3},{queued:F3}");
             });
             await File.AppendAllLinesAsync(Path.Combine(_directory, "input.csv"), inputs).ConfigureAwait(true);
+            // One pause may overlap many queued inputs. Do not sum these intervals across inputs.
+            var collections = Enumerable.Range(0, steps).Select(i =>
+            {
+                var delta = receivedGC[i].Since(sentGC[i]);
+                return FormattableString.Invariant(
+                    $"{name},{Iteration},{i},{delta.Pause.TotalMilliseconds:F3},{delta.Gen0},{delta.Gen1},{delta.Gen2}");
+            });
+            await File.AppendAllLinesAsync(Path.Combine(_directory, "collections.csv"), collections).ConfigureAwait(true);
             var pressure = FormattableString.Invariant($"{name},{Iteration},{bytes},{pause.TotalMilliseconds:F3},{removed}");
             await File.AppendAllLinesAsync(Path.Combine(_directory, "pressure.csv"), [pressure,]).ConfigureAwait(true);
         }
@@ -236,6 +248,19 @@ internal sealed class NativeInteractionRecorder
     private static FrameMarker NewMarker()
     {
         return new() { Width = 1, Height = 1, IsHitTestVisible = false, };
+    }
+
+    private readonly record struct CollectionSample(TimeSpan Pause, int Gen0, int Gen1, int Gen2)
+    {
+        public static CollectionSample Read()
+        {
+            return new(GC.GetTotalPauseDuration(), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
+        }
+
+        public CollectionSample Since(in CollectionSample earlier)
+        {
+            return new(Pause - earlier.Pause, Gen0 - earlier.Gen0, Gen1 - earlier.Gen1, Gen2 - earlier.Gen2);
+        }
     }
 
     internal sealed class FrameMarker : Control
