@@ -35,6 +35,12 @@ public sealed partial class FileTaskDeliveryArtifactStore
         ArgumentNullException.ThrowIfNull(summary);
         var root = await VerifyBundleAsync(checkout, taskId, summary, cancellationToken).ConfigureAwait(false);
         var previews = new List<TaskDeliveryPreview>();
+        if (summary.Entries?.Any(e => e.RelativePath.StartsWith(DeliveryTrial.PREFIX, StringComparison.Ordinal)) == true)
+        {
+            var label = ReadTrial(root, summary);
+            previews.Add(new(DeliveryTrial.Executable, CanRun: true, Caption: $"Debug · {label}"));
+        }
+
         var captions = (summary.Entries ?? [])
             .Where(item => item.SizeBytes <= 4096 && item.RelativePath.EndsWith(".txt", StringComparison.Ordinal))
             .ToDictionary(item => item.RelativePath, StringComparer.Ordinal);
@@ -43,6 +49,11 @@ public sealed partial class FileTaskDeliveryArtifactStore
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = entry.RelativePath;
+            if (name.StartsWith(DeliveryTrial.PREFIX, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var extension = Path.GetExtension(name).ToUpperInvariant();
             var image = extension is ".PNG" or ".JPG" or ".JPEG";
             var example = extension == ".HTTP" || Path.GetFileName(name).StartsWith("example.", StringComparison.OrdinalIgnoreCase)
@@ -74,7 +85,8 @@ public sealed partial class FileTaskDeliveryArtifactStore
     }
 
     public async Task RunBuildAsync(
-        string checkout, int taskId, TaskDeliveryArtifactSummary summary, string relativePath, CancellationToken cancellationToken)
+        string checkout, int taskId, TaskDeliveryArtifactSummary summary, string relativePath,
+        string focus, Func<Task<bool>>? openFeedback, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(summary);
         var (start, folder) = await PrepareIsolatedLaunchAsync(checkout, taskId, summary, relativePath, cancellationToken)
@@ -82,8 +94,19 @@ public sealed partial class FileTaskDeliveryArtifactStore
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var handle = Guid.NewGuid();
+            var trial = relativePath == DeliveryTrial.Executable;
+            if (trial)
+            {
+                start.Environment["DEVAGENTS_TRIAL_LABEL"] += $" · {focus}";
+                if (openFeedback is not null)
+                {
+                    start.Environment["DEVAGENTS_TRIAL"] = handle.ToString("N");
+                }
+            }
+
             var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to launch this build.");
-            _ = CleanupAfterExitAsync(process, folder);
+            _ = CleanupAfterExitAsync(process, folder, handle, trial ? openFeedback : null);
         }
         catch
         {
@@ -95,7 +118,8 @@ public sealed partial class FileTaskDeliveryArtifactStore
     internal static async Task<(ProcessStartInfo Start, DirectoryInfo Folder)> PrepareIsolatedLaunchAsync(
         string checkout, int taskId, TaskDeliveryArtifactSummary summary, string relativePath, CancellationToken cancellationToken)
     {
-        var start = await PrepareLaunchAsync(checkout, taskId, summary, relativePath, cancellationToken).ConfigureAwait(false);
+        var root = await VerifyBundleAsync(checkout, taskId, summary, cancellationToken).ConfigureAwait(false);
+        var start = CreateStartInfo(root, summary, relativePath);
         var folder = Directory.CreateTempSubdirectory($"DevAgents-Preview-{taskId}-{summary.BundleId:N}-");
         try
         {
@@ -103,7 +127,9 @@ public sealed partial class FileTaskDeliveryArtifactStore
             foreach (var entry in summary.Entries!)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var source = VerifyFile(summary.StorageDirectory, entry);
+
+                // Validate paths before copying and hash the bytes actually launched.
+                var source = ResolveFile(root, entry);
                 var destination = Path.GetFullPath(entry.RelativePath, folder.FullName);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 File.Copy(source, destination);
@@ -122,8 +148,10 @@ public sealed partial class FileTaskDeliveryArtifactStore
         }
     }
 
-    private static async Task CleanupAfterExitAsync(Process process, DirectoryInfo folder)
+    private static async Task CleanupAfterExitAsync(Process process, DirectoryInfo folder, Guid handle, Func<Task<bool>>? open)
     {
+        using var lifetime = new CancellationTokenSource();
+        var listener = open is null ? Task.CompletedTask : DeliveryTrial.ListenAsync(handle, open, lifetime.Token);
         using (process)
         {
             try
@@ -134,6 +162,11 @@ public sealed partial class FileTaskDeliveryArtifactStore
             {
                 // Leave a potentially running preview alone if its exit cannot be observed.
                 return;
+            }
+            finally
+            {
+                await lifetime.CancelAsync().ConfigureAwait(false);
+                await listener.ConfigureAwait(false);
             }
         }
 
@@ -156,21 +189,14 @@ public sealed partial class FileTaskDeliveryArtifactStore
         }
     }
 
-    internal static async Task<ProcessStartInfo> PrepareLaunchAsync(
-        string checkout, int taskId, TaskDeliveryArtifactSummary summary, string relativePath, CancellationToken cancellationToken)
+    private static ProcessStartInfo CreateStartInfo(string root, TaskDeliveryArtifactSummary summary, string relativePath)
     {
-        var root = await VerifyBundleAsync(checkout, taskId, summary, cancellationToken).ConfigureAwait(false);
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         var target = summary.Entries?.SingleOrDefault(item => item.RelativePath == relativePath);
-        if (target is null || !IsLaunchName(relativePath) || !string.IsNullOrEmpty(summary.StagingWarning))
+        if (target is null || !IsLaunchName(relativePath) || !string.IsNullOrEmpty(summary.StagingWarning)
+            || (relativePath.StartsWith(DeliveryTrial.PREFIX, StringComparison.Ordinal) && relativePath != DeliveryTrial.Executable))
         {
             throw new InvalidOperationException("Choose a complete, staged build for this Task.");
-        }
-
-        foreach (var entry in summary.Entries!)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            _ = VerifyFile(root, entry);
         }
 
         var file = VerifyFile(root, target);
@@ -179,18 +205,29 @@ public sealed partial class FileTaskDeliveryArtifactStore
             throw new InvalidOperationException("This build cannot run on the current platform.");
         }
 
-        var start = new ProcessStartInfo(file)
-        {
-            UseShellExecute = false,
-            WorkingDirectory = Path.GetDirectoryName(file)!,
-        };
+        var start = new ProcessStartInfo(file) { UseShellExecute = false, };
         foreach (var variable in _clearedEnvironmentVariables)
         {
             start.Environment.Remove(variable);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        if (relativePath == DeliveryTrial.Executable)
+        {
+            start.Environment["DEVAGENTS_TRIAL_LABEL"] = ReadTrial(root, summary);
+        }
+
         return start;
+    }
+
+    private static string ReadTrial(string root, TaskDeliveryArtifactSummary summary)
+    {
+        var inventory = summary.Entries?.SingleOrDefault(e => e.RelativePath == DeliveryTrial.INVENTORY);
+        if (inventory is null || inventory.SizeBytes > 1024 * 1024)
+        {
+            throw new InvalidOperationException("The Debug build inventory is missing or invalid. Rebuild this Task.");
+        }
+
+        return DeliveryTrial.Validate(summary, File.ReadAllLines(VerifyFile(root, inventory)));
     }
 
     private static bool IsLaunchName(string name)
@@ -248,7 +285,7 @@ public sealed partial class FileTaskDeliveryArtifactStore
         return root;
     }
 
-    private static string VerifyFile(string root, TaskDeliveryArtifactEntry entry)
+    private static string ResolveFile(string root, TaskDeliveryArtifactEntry entry)
     {
         if (!IsSafeRelativePath(entry.RelativePath) || entry.RelativePath.Contains('\\', StringComparison.Ordinal)
             || entry.RelativePath.Contains(':', StringComparison.Ordinal))
@@ -258,6 +295,12 @@ public sealed partial class FileTaskDeliveryArtifactStore
 
         var path = Path.GetFullPath(entry.RelativePath, root);
         EnsureLocalPath(root, path);
+        return path;
+    }
+
+    private static string VerifyFile(string root, TaskDeliveryArtifactEntry entry)
+    {
+        var path = ResolveFile(root, entry);
         if (!File.Exists(path) || new FileInfo(path).Length != entry.SizeBytes || FileDigest(path) != entry.Sha256)
         {
             throw new InvalidOperationException("The staged file is missing or changed. Rebuild this Task.");

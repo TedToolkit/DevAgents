@@ -25,6 +25,10 @@ public sealed partial class FileTaskDeliveryArtifactStore(TimeProvider? time = n
 
     private static readonly string[] _clearedEnvironmentVariables =
     [
+        "DEVAGENTS_TRIAL",
+        "DEVAGENTS_TRIAL_LABEL",
+        "DEVAGENTS_DELIVERY_ARTIFACTS_DIR",
+        "GLAB_TOKEN",
         "GITHUB_TOKEN",
         "GH_TOKEN",
         "GITLAB_TOKEN",

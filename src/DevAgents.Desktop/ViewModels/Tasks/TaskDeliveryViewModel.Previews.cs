@@ -19,6 +19,8 @@ internal sealed partial class TaskDeliveryViewModel
 {
     private Guid? _previewBundle;
 
+    internal Func<AgentActivityTarget, Guid, Guid, Task<bool>>? OpenPreviewFeedback { get; set; }
+
     [ObservableProperty]
     public partial IReadOnlyList<DeliveryPreviewItem> Previews { get; set; } = [];
 
@@ -111,8 +113,14 @@ internal sealed partial class TaskDeliveryViewModel
 
         try
         {
+            var target = new AgentActivityTarget(root, registration.ProjectStateId, registration.Identity, "",
+                ProjectObjectKind.Task, task.Id);
+            var bundle = item.Bundle;
+            Func<Task<bool>>? open = task.Delivery?.ApprovalRequestId is { } request && OpenPreviewFeedback is { } navigate
+                ? () => navigate(target, bundle, request)
+                : null;
             await Task.Run(() => service.RunDeliveryBuildAsync(root, registration.ProjectStateId, registration.Identity,
-                task.Id, item.Bundle, item.Path, CancellationToken.None)).ConfigureAwait(true);
+                task.Id, bundle, item.Path, open, CancellationToken.None)).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -15,6 +17,81 @@ namespace DevAgents.Tests;
 
 internal sealed class TaskDeliveryArtifactTests
 {
+#if DEBUG
+    [Test]
+    public async Task TrialLinksAreIndependentAndExpireWithTheirOwnerAsync()
+    {
+        using var lifetime = new CancellationTokenSource();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var visits = new List<int>();
+        var active = true;
+        var a = DeliveryTrial.ListenAsync(first, () =>
+        {
+            visits.Add(1);
+            return Task.FromResult(active);
+        }, lifetime.Token);
+        var b = DeliveryTrial.ListenAsync(second, () =>
+        {
+            visits.Add(2);
+            return Task.FromResult(true);
+        }, lifetime.Token);
+        try
+        {
+            var wrong = Guid.ParseExact(first.ToString("N")[..12] + new string('0', 20), "N");
+            await Assert.That(await Desktop.Views.MainWindow.ReturnToOwnerAsync(wrong).ConfigureAwait(false)).IsFalse();
+            await Assert.That(await Desktop.Views.MainWindow.ReturnToOwnerAsync(second).ConfigureAwait(false)).IsTrue();
+            await Assert.That(await Desktop.Views.MainWindow.ReturnToOwnerAsync(first).ConfigureAwait(false)).IsTrue();
+            active = false;
+            await Assert.That(await Desktop.Views.MainWindow.ReturnToOwnerAsync(first).ConfigureAwait(false)).IsFalse();
+            await Assert.That(await Desktop.Views.MainWindow.ReturnToOwnerAsync(second).ConfigureAwait(false)).IsTrue();
+            await Assert.That(string.Join(",", visits)).IsEqualTo("2,1,1,2");
+        }
+        finally
+        {
+            await lifetime.CancelAsync().ConfigureAwait(false);
+            await Task.WhenAll(a, b).ConfigureAwait(false);
+        }
+
+        await Assert.That(await Desktop.Views.MainWindow.ReturnToOwnerAsync(second).ConfigureAwait(false)).IsFalse();
+    }
+#endif
+
+    [Test]
+    public async Task TrialRequiresMatchingRevisionPlatformAndCompletePublishAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var store = new FileTaskDeliveryArtifactStore();
+        var output = store.PrepareVerificationDirectory(fixture.Checkout, 7);
+        var paths = new string[]
+        {
+            Path.GetFileName(DeliveryTrial.Executable), "DevAgents.dll", "DevAgents.runtimeconfig.json", "DevAgents.deps.json",
+            "samples/desktop/notebook.json", "samples/workspace/Notebook/example.txt", "helper.exe",
+        };
+        var inventory = new List<string>() { "revision", RuntimeInformation.RuntimeIdentifier, };
+        foreach (var name in paths)
+        {
+            var file = Path.Combine(output, DeliveryTrial.PREFIX, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            var bytes = "MZ00"u8.ToArray();
+            await File.WriteAllBytesAsync(file, bytes).ConfigureAwait(false);
+            inventory.Add($"{Convert.ToHexString(SHA256.HashData(bytes))} {name}");
+        }
+
+        var marker = Path.Combine(output, DeliveryTrial.INVENTORY);
+        await File.WriteAllLinesAsync(marker, inventory).ConfigureAwait(false);
+        var bundle = (await store.StageAsync(fixture.Checkout, 7, null, fixture.Checkout, output, null, "revision", 24,
+            CancellationToken.None).ConfigureAwait(false))!;
+        var previews = await store.ReadPreviewsAsync(fixture.Checkout, 7, bundle, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(previews.Single().RelativePath).IsEqualTo(DeliveryTrial.Executable);
+        await Assert.That(previews.Single().Caption!).Contains("revision");
+        await Assert.That(() => DeliveryTrial.Validate(bundle, [.. inventory.Skip(1),])).Throws<InvalidOperationException>();
+        await Assert.That(() => DeliveryTrial.Validate(bundle, ["revision", "unsupported", "test",])).Throws<InvalidOperationException>();
+        await Assert.That(() => DeliveryTrial.Validate(bundle, [.. inventory.SkipLast(1),])).Throws<InvalidOperationException>();
+        await Assert.That(() => FileTaskDeliveryArtifactStore.PrepareIsolatedLaunchAsync(
+            fixture.Checkout, 7, bundle, DeliveryTrial.PREFIX + "helper.exe", CancellationToken.None)).Throws<InvalidOperationException>();
+    }
+
     [Test]
     public async Task LaunchUsesTheSelectedTargetAndTaskBundleAsync()
     {
@@ -53,18 +130,16 @@ internal sealed class TaskDeliveryArtifactTests
             var previews = await store.ReadPreviewsAsync(fixture.Checkout, id, bundle, CancellationToken.None).ConfigureAwait(false);
             await Assert.That(previews.Count(item => item.CanRun)).IsEqualTo(2);
             var selected = id == 1 ? "first" : "second";
-            var start = await FileTaskDeliveryArtifactStore.PrepareLaunchAsync(fixture.Checkout, id, bundle, $"{selected}/{app}",
-                CancellationToken.None).ConfigureAwait(false);
-            await Assert.That(start.FileName).IsEqualTo(Path.Combine(bundle.StorageDirectory, selected, app));
-            await Assert.That(start.WorkingDirectory).IsEqualTo(Path.GetDirectoryName(start.FileName));
-            await Assert.That(start.UseShellExecute).IsFalse();
-            await Assert.That(() => FileTaskDeliveryArtifactStore.PrepareLaunchAsync(fixture.Checkout, 3 - id, bundle,
+            await Assert.That(() => FileTaskDeliveryArtifactStore.PrepareIsolatedLaunchAsync(fixture.Checkout, 3 - id, bundle,
                 $"{selected}/{app}", CancellationToken.None)).Throws<InvalidOperationException>();
 
             var (launch, copy) = await FileTaskDeliveryArtifactStore.PrepareIsolatedLaunchAsync(
                 fixture.Checkout, id, bundle, $"{selected}/{app}", CancellationToken.None).ConfigureAwait(false);
             try
             {
+                await Assert.That(launch.FileName).IsEqualTo(Path.Combine(copy.FullName, selected, app));
+                await Assert.That(launch.WorkingDirectory).IsEqualTo(Path.GetDirectoryName(launch.FileName));
+                await Assert.That(launch.UseShellExecute).IsFalse();
                 var next = Directory.CreateDirectory(store.PrepareVerificationDirectory(fixture.Checkout, id));
                 await File.WriteAllTextAsync(Path.Combine(next.FullName, "runtime.txt"), "replacement").ConfigureAwait(false);
                 _ = await store.StageAsync(fixture.Checkout, id, null, fixture.Checkout, next.FullName, null, "replacement", 24,
@@ -111,7 +186,7 @@ internal sealed class TaskDeliveryArtifactTests
         await File.WriteAllTextAsync(Path.Combine(second!.StorageDirectory, "example.http"), "GET /v3").ConfigureAwait(false);
         await Assert.That(() => store.ReadPreviewsAsync(fixture.Checkout, 1, second, CancellationToken.None))
             .Throws<InvalidOperationException>();
-        await Assert.That(() => store.RunBuildAsync(fixture.Checkout, 1, second, "../app.exe", CancellationToken.None))
+        await Assert.That(() => store.RunBuildAsync(fixture.Checkout, 1, second, "../app.exe", "", null, CancellationToken.None))
             .Throws<InvalidOperationException>();
     }
 

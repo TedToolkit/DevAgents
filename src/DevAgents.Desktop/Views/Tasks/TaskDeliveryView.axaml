@@ -90,9 +90,9 @@
                                             </Image.Styles>
                                         </Image>
                                     </ToggleButton>
+                                    <SelectableTextBlock Text="{Binding Caption}" TextWrapping="Wrap"
+                                                         IsVisible="{Binding Caption, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                     <StackPanel IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                        <SelectableTextBlock Text="{Binding Caption}" TextWrapping="Wrap"
-                                                             IsVisible="{Binding Caption, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                         <Button Content="{DynamicResource Loc.ProjectSettings.AnnotateScreenshot}" Click="ComposeFeedback"
                                                 IsVisible="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).AwaitingDeliveryApproval}" />
                                     </StackPanel>

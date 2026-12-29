@@ -35,6 +35,16 @@ These rules apply to the desktop entry point. **CLI commands use real services i
 - AI calls can send prompts, attachments and relevant context to the runtime. Use fictional inputs and a workspace sandbox. Keep external tools with provider write access disconnected. DevAgents controls its own integrations and cannot enforce a network policy on arbitrary external tools. A sandbox startup failure must stop the check until the sandbox works.
 - Repository maintenance has a separate authorization path. A maintainer can update a real DevAgents Issue or PR outside the sample workflow. A sample Task never inherits that authority.
 
+## Try a Delivery candidate
+
+For a DevAgents Task, enable manual approval and use the repository's full `build/verify.ps1` verifier. After the Release checks pass, a Task-provided `DEVAGENTS_DELIVERY_ARTIFACTS_DIR` triggers a framework-dependent Debug publish for the current platform. Ordinary verification and distribution builds do not request a trial. The clean checkout must still match the verified commit. The staged inventory covers the app host, runtime dependencies and shared samples. A failed publish leaves the verification result intact.
+
+1. In Release, open **Delivery** and choose **Run this build**. Each click creates a separate verified copy. Check the warning for the platform, revision and Task title. Neither staging nor launching updates the installed app.
+2. Choose **Give feedback** in the warning to reopen the original Task Chat in Release. Enter and save notes there. The Debug Chat stays in the sample workspace. Only **Request changes** starts rework. The return action never sends a message or approves a build.
+3. Leave A running and start B after rework. A remains usable. An old approval, replaced bundle or restarted owner invalidates its return link. Open the latest candidate explicitly to provide feedback there. Starting the executable directly or from the IDE has no return action.
+
+Release retains the workspace, project, Task and approval mapping in memory. A same-user local pipe accepts only proof of the per-launch handle and returns a success flag. The child receives a display label and the handle, with no project paths, chat messages or approval commands. Run only trusted code. A separate process under the same OS account is not a security sandbox.
+
 ## Verify a change
 
 1. Launch two Debug instances. Confirm that navigation, Task changes and Chat history are independent. Check the warning with and without a test title. Ensure the Release instance remains active.

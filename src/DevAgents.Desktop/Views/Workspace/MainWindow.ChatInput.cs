@@ -13,6 +13,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -29,6 +30,28 @@ internal sealed partial class MainWindow
     private Bitmap? _decodedChatImage;
 
     internal Task ChatImageLoad { get; private set; } = Task.CompletedTask;
+
+    internal Task<bool> OpenPreviewFeedbackAsync(AgentActivityTarget target, Guid bundle, Guid request)
+    {
+        return Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            if (_closing || DataContext is not WorkspaceViewModel model
+                || !await model.Browser.NavigateToActivityTargetAsync(target).ConfigureAwait(true)
+                || _closing || DataContext != model
+                || model.Browser.SelectedProject?.Registration.ProjectStateId != target.ProjectStateId
+                || model.Browser.SelectedTask?.Task.Id != target.ObjectId
+                || model.Browser.SelectedTaskDelivery is not { } delivery
+                || delivery.Artifacts?.BundleId != bundle || delivery.ApprovalRequestId != request
+                || !model.OpenDeliveryFeedback())
+            {
+                return false;
+            }
+
+            RestoreFromTray();
+            SetChatEditorExpanded(true);
+            return true;
+        });
+    }
 
     internal void ComposeDeliveryFeedback(DeliveryPreviewItem? screenshot)
     {
