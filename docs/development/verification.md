@@ -73,11 +73,11 @@ The **Retry unscheduled native verification** workflow runs after a completed PR
 
 1. Confirm the target SemVer Milestone (for example `0.1.0`) exists and its scoped Issues are merged into `development` (or `hotfix/X.Y.Z` for an out-of-band patch).
 2. After `development` CI passes, `.github/workflows/build.yml` (`release-pr` job) automatically creates and keeps a **Draft Release PR** (`development -> main`), seeding the lowest open SemVer Milestone and a starter changelog without overwriting human or AI edits.
-3. Edit the Release PR's description to curate the final changelog, confirm or adjust its **Milestone** in the sidebar, and mark the PR **Ready for review** so all required CI checks run (the `format` job validates that a SemVer Milestone is assigned and warns if open Issues remain).
+3. Edit the Release PR's description to curate the final changelog, confirm or adjust its **Milestone** in the sidebar, and mark the PR **Ready for review** so all required CI checks run (the `format` job runs `./build/validate-pr-milestone.ps1` across all PRs, enforcing Issue/Milestone alignment on `development` PRs and requiring a SemVer Milestone with zero remaining open Issues on Ready Release PRs targeting `main`).
 4. Merge into `main` using **Merge Commit** (never Squash Merge).
 5. `.github/workflows/release.yml` automatically triggers on `push` to `main` and:
    - Resolves the SemVer Milestone and merged PR via `./build/resolve-release-version.ps1`.
-   - Runs `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full verification and packaging across the maintained runners (`ubuntu-latest` and `windows-latest`; macOS targets are temporarily paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)).
+   - Runs `./build/test-pr-milestone.ps1`, `./build/test-release-version.ps1`, `./build/test-hdiutil-retry.ps1`, `dotnet format` checks, and full verification and packaging across the maintained runners (`ubuntu-latest` and `windows-latest`; macOS targets are temporarily paused under [issue #154](https://github.com/TedToolkit/DevAgents/issues/154)).
    - Creates annotated tag `vX.Y.Z` on `main`, publishes the **merged PR's description directly as the GitHub Release notes** (falling back to closed Milestone Issues only if the PR description is empty) along with `SHA256SUMS`, and closes the Milestone as the final step.
 
 ### Bounded Nightly pre-releases
