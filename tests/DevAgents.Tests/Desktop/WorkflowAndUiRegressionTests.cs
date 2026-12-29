@@ -644,22 +644,12 @@ internal sealed class WorkflowAndUiRegressionTests
         await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None).ConfigureAwait(false);
         await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
 
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
-        PreparedTask? finalTask = null;
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var snap = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
-            finalTask = snap.Tasks.Single(t => t.Id == created.Id);
-            if (finalTask.IsDone)
-            {
-                break;
-            }
+        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
 
-            await Task.Delay(100).ConfigureAwait(false);
-        }
-
-        await Assert.That(finalTask).IsNotNull();
-        await Assert.That(finalTask!.IsDone).IsTrue();
+        var snapshot = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var finalTask = snapshot.Tasks.Single(t => t.Id == created.Id);
+        await Assert.That(finalTask.IsDone).IsTrue();
         await Assert.That(finalTask.Delivery).IsNotNull();
         await Assert.That(finalTask.WorkflowRevisions?[^1].Stages
             .Any(s => s.Kind == TaskWorkflowStageKind.Delivery)).IsFalse();
