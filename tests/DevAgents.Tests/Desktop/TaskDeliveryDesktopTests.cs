@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -70,7 +71,12 @@ internal sealed class TaskDeliveryDesktopTests
                     var request = delivery.ApprovalRequestId!.Value;
                     var bundle = delivery.Artifacts!.BundleId!.Value;
                     var navigate = model.Browser.Delivery.OpenPreviewFeedback!;
+#if DEBUG
+                    await ClickTrialFeedbackAsync(() => navigate(target, bundle, request)).ConfigureAwait(true);
+#else
                     await Assert.That(await navigate(target, bundle, request).ConfigureAwait(true)).IsTrue();
+#endif
+                    await Assert.That(window.FindControl<Border>("FullChatEditor")!.IsVisible).IsTrue();
                     await Assert.That(model.Browser.SelectedProject!.Registration.Identity).IsEqualTo(identity);
                     await Assert.That(model.Browser.SelectedTask!.Task.Id).IsEqualTo(7);
                     await Assert.That(model.ShowChat).IsTrue();
@@ -89,6 +95,42 @@ internal sealed class TaskDeliveryDesktopTests
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
+
+#if DEBUG
+    private static async Task ClickTrialFeedbackAsync(Func<Task<bool>> navigate)
+    {
+        using var lifetime = new CancellationTokenSource();
+        var handle = Guid.NewGuid();
+        var listener = Infrastructure.Tasks.DeliveryTrial.ListenAsync(handle, navigate, lifetime.Token);
+        try
+        {
+            Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL", handle.ToString("N"));
+            Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL_LABEL", "abc · Notebook");
+            using var trial = new MainWindow();
+            var badge = (Border)((DockPanel)trial.Content!).Children[0];
+            var controls = ((DockPanel)badge.Child!).Children;
+            await Assert.That(controls.OfType<TextBlock>().Single().Text!).Contains("abc · Notebook");
+            await Assert.That(Environment.GetEnvironmentVariable("DEVAGENTS_TRIAL")).IsNull();
+            var button = controls.OfType<Button>().Single();
+            var action = button.Content;
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            while (!button.IsEnabled)
+            {
+                await Task.Delay(20, timeout.Token).ConfigureAwait(true);
+            }
+
+            await Assert.That(button.Content).IsEqualTo(action);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL", null);
+            Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL_LABEL", null);
+            await lifetime.CancelAsync().ConfigureAwait(true);
+            await listener.ConfigureAwait(true);
+        }
+    }
+#endif
 
     [Test]
     [NotInParallel("DesktopHeadless")]
