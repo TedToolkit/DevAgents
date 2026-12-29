@@ -4,6 +4,8 @@ Status: Core product design with maintainer-confirmed direction and decisions fr
 
 ## Product experience
 
+The desktop lifecycle below describes Release. The [Debug desktop](../development/debug-desktop.md) supports concurrent previews with private sample workspaces, live AI and local-only Task delivery. It preserves the normal navigation and adds a persistent warning and marked icons.
+
 DevAgents is a repository-centric workspace for organizing and delegating software engineering work. A maintainer can organize independent projects into groups, guide their direction through conversation, manage issue backlogs and dependencies, and inspect or intervene in active work. The desired result is a predictable engineering process that increasingly handles routine maintenance and implementation autonomously.
 
 The initial target audience is developers and maintainers using GitHub or GitLab, including self-managed instances. The complete desktop product targets Windows, macOS and Linux. Available agent runtimes and engineering integrations are detected on each installation and exposed with their actual capabilities. Projects use the maintainer's own supported agent subscription. All requirements below describe the intended complete product; release sequencing is a separate decision.

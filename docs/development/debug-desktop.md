@@ -1,0 +1,50 @@
+# Debug desktop
+
+Use Debug to develop DevAgents while the installed Release instance continues managing real projects. Debug runs the normal desktop and Task workflow against a disposable local workspace. **Chat and Task execution use the selected live AI runtime and consume real quota.** Only the automated checks below substitute agent replies.
+
+## Start a preview
+
+From the repository root, use the .NET SDK selected by `global.json`, Git and PowerShell 7. Launch each preview in its own terminal or start another Debug process from the IDE.
+
+```powershell
+$env:DEVAGENTS_DEBUG_TITLE = 'Notebook | Check Markdown export and local delivery'
+dotnet run --project src/DevAgents -c Debug
+```
+
+The optional title belongs to the launch environment. Use a dedicated terminal or clear it with `Remove-Item Env:DEVAGENTS_DEBUG_TITLE` after exit. Keep personal test descriptions out of source files, launch profiles and localization resources. With no description the warning reads **Debug**.
+
+## What must stay the same
+
+Keep the Release title, breadcrumbs, back and forward navigation, commands, filters, AI connection and usage indicators. Reuse the same application services for Chat, Issue preparation, Task execution, review and verification. Check UI changes against the shared views. Do not add a separate mock Chat or a second Task executor.
+
+| Behavior | Debug desktop | Release desktop |
+| --- | --- | --- |
+| Launch | Multiple independent processes | One instance per user. A second launch activates the existing window. |
+| Identification | Orange **D** on the app, window, header and tray icons. A left-aligned, non-dismissible warning with an alert icon sits below the header. | Production icons and the normal header. Ignores the test title. |
+| Workspace | Fictional account, projects, Issues, Tasks and Reviews. Private Git repositories per process. | Registered workspaces and normal provider connections. |
+| Task changes | Real local worktrees, edits, verification and commits. Delivery stays local. | Existing project policies, approvals and delivery settings. |
+| Side effects | No provider publication, remote branch operations, outbound email or application updates. | Existing behavior. |
+
+These rules apply to the desktop entry point. **CLI commands use real services in both configurations.** Keep the Delivery UI, packaging, approval and feedback flows independent of the Debug launcher.
+
+## Data and write boundaries
+
+- Edit [shared scenario files](../../samples/desktop/README.md) and the [starter checkout](../../samples/workspace/README.md) in the repository. Rebuild to pick up changes. Each process copies the template to new local repositories and seeds linked records through the normal validation and storage paths. Never write session changes back to the fixtures or use a real project as a fallback.
+- Keep the sample workspace, worktrees, conversation history and Task state private to the process. Use **Exit** to end it. Closing the window can leave the process running in the tray. Debug preferences and logs persist under `DevAgents/Debug` in local application data. Files still held open or left by a crash can survive in the temporary directory.
+- **A sample Task must never change GitHub or GitLab.** Do not push, create or delete remote branches, publish a PR or MR, post comments, assign Issues, submit reviews, merge or change provider records. The sample account has no real project credentials. The repositories start without a remote, Git transport is disabled and the desktop omits provider publishers. Adding an origin must not enable publication.
+- AI calls can send prompts, attachments and relevant context to the runtime. Use fictional inputs and a workspace sandbox. Keep external tools with provider write access disconnected. DevAgents controls its own integrations and cannot enforce a network policy on arbitrary external tools. A sandbox startup failure must stop the check until the sandbox works.
+- Repository maintenance has a separate authorization path. A maintainer can update a real DevAgents Issue or PR outside the sample workflow. A sample Task never inherits that authority.
+
+## Verify a change
+
+1. Launch two Debug instances. Confirm that navigation, Task changes and Chat history are independent. Check the warning with and without a test title. Ensure the Release instance remains active.
+2. In **Sample/Notebook → Tasks**, start **Export note titles as a Markdown list**. The Red stage writes assertions in `tests/Items.Tests.ps1`. The implementation changes `src/Items.ps1`. The existing `build/verify.ps1` runs the assertions. Confirm a behavioral failure first, a passing implementation, independent review and `DeliveredLocal`. Check that no provider URL was created. A fresh process must start with the original example.
+3. Use the local regression checks below for repeatable coverage without spending AI quota. They cover both provider kinds using a local path. Never point the test at a hosted repository.
+
+```powershell
+dotnet build tests/DevAgents.Tests -c Debug
+dotnet tests/DevAgents.Tests/bin/Debug/net11.0/DevAgents.Tests.dll --treenode-filter '/*/*/(DesktopBuildTests)|(DesktopSampleDataTests)|(DesktopSampleWorkflowTests)/*' --minimum-expected-tests 1
+pwsh -NoProfile -File ./build/verify.ps1 -Mode Targeted -Filter '/*/*/(DesktopBuildTests)|(DesktopSampleDataTests)|(BrandAssetsTests)/*'
+```
+
+Release tests load the JSON independently. Keep sample types, seed data, Debug-only service overrides, local Git restrictions, warning controls and marked icons out of the Release application. Inspect a fresh Release publish directory when changing build inputs. Shared sample scenarios cover UI states and local execution. Keep separate tests for authentication, provider failures and real repository layouts.

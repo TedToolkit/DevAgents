@@ -20,7 +20,7 @@ dotnet build -c Release
 dotnet run --project src/DevAgents -c Release
 ```
 
-Release Desktop uses the real workspace and activates the existing window on a second launch. Run `dotnet run --project src/DevAgents -c Debug` once per preview window. Look for the orange **D** and a persistent warning below the header. Set `DEVAGENTS_DEBUG_TITLE` in the launch environment to describe what to test without changing tracked files. Release ignores it.
+Release Desktop uses the real workspace and activates the existing window on a second launch. Run `dotnet run --project src/DevAgents -c Debug` once per preview window. Look for the orange **D** and a persistent warning below the header. See the [Debug desktop guide](docs/development/debug-desktop.md) for the optional `DEVAGENTS_DEBUG_TITLE`, the GitHub and GitLab write restrictions and a local Task walkthrough.
 
 Debug Desktop and the test suite share the [sample projects](samples/desktop/README.md). Each instance initializes private temporary Git repositories from `samples/workspace` and loads fictional accounts, Issues, Tasks and Reviews. Try **Sample/Notebook → Tasks → Export note titles as a Markdown list**. The normal Task executor uses real worktrees, commits, verification and local delivery. Exit discards the session. Git and PowerShell 7 are required.
 
