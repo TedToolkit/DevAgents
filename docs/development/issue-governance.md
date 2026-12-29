@@ -12,12 +12,34 @@ Each GitHub feature owns **one distinct dimension** so metadata never duplicates
 | **Issue Fields** | *Priority, effort, and schedule* | Organization-level fields (`Priority`: Urgent / High / Medium / Low; `Effort`: High / Medium / Low; `Start date`; `Target date`). Priority and effort live here, never in Labels. |
 | **Sub-issues** | *Work breakdown & progress* | Two-level hierarchy: parent tracking `Feature` or `Task` -> atomic leaf `Feature` / `Task` / `Bug`. Only leaf Issues are dispatched for implementation; parent tracking Issues aggregate progress. |
 | **Dependencies (`blocked_by`)** | *Technical ordering* | Native `blocked_by` / `blocking` links define prerequisite order. Only leaf Issues with all blockers closed enter active execution. |
-| **Milestones** | *Release target* | SemVer release targets (`0.1.0`, `0.1.1`, `0.2.0`; optional `v` prefix). Milestones define release scope and drive release publication. |
+| **Milestones** | *Release target* | Strictly SemVer release targets (`0.1.0`, `0.1.1`, `0.2.0`; optional `v` prefix). Milestones define release commitment and drive release publication. Keep no `Backlog` or `Future` Milestones; keep at most 2–3 open Milestones at a time. |
 | **Discussions** | *Open-ended ideation & Q&A* | Ideas, Architecture RFCs, and user Q&A live in GitHub Discussions. Promote agreed proposals to Issues via **Create issue from discussion**. |
 | **Assignees** | *Active ownership lock* | Assigned = claimed / actively in progress (human or DevAgents worktree). Unassigned = available in the pool. |
 | **Linked PRs & State Reasons** | *Delivery closure* | Use `Closes #N` in PR bodies for full completion, `Refs #N` for partial delivery. Close Issues with accurate State Reasons (`Completed`, `Not planned`, `Duplicate`). |
 | **Pinned Issues & Projects (v2)** | *Navigation & execution board* | Pin up to 3 high-signal Issues (active parent tracking Issue, roadmap index). Use a GitHub Project (v2) board for views (Kanban, Ready/Unblocked Queue, Roadmap, Sub-issue hierarchy) and status automation. |
 | **Labels** | *Minimal community flags* | Keep Labels minimal (e.g. `good first issue`, `help wanted`). Avoid duplicating Type, Priority, or Status in Labels. |
+
+## Issue Acceptance & Milestone Scheduling
+
+`DevAgents` separates **accepting** an Issue from **scheduling** it into a SemVer release:
+
+1. **Untriaged (Triage)**: Newly opened Issues start without `Priority` or `Milestone`. Maintainers review them during triage—closing out-of-scope items as `Not planned` or moving open-ended ideas/Q&A to GitHub Discussions.
+2. **Accepted / Backlog**: Issues that are valid and accepted for future work carry an `Issue Type` (`Feature` / `Task` / `Bug`) and `Priority` Field, with **Milestone left blank**. Accepted Backlog Issues stay open as the candidate pool and are **not** dispatched for implementation until scheduled.
+3. **Scheduled / Committed**: An Issue enters active release scope only when a maintainer assigns a concrete SemVer **Milestone** (`0.1.0`, `0.1.1`, `0.2.0`). Only unblocked leaf Issues belonging to the active Milestone (or an explicit `milestone/<version>` integration branch) enter active execution.
+
+### SemVer Milestone hygiene
+
+- **Patch Milestones (`X.Y.Z`, `Z > 0`)**: Reserved for bug fixes, reliability hardening, and stabilization following `X.Y.0`. New features belong in the next minor Milestone (`X.(Y+1).0`).
+- **Keep Milestones bounded**: Maintain at most 2–3 open Milestones (the active release, an optional stabilization patch, and the next minor).
+
+## PR Milestone Policy & CI Guardrails
+
+Milestone ownership differs between Release PRs and standard development PRs so progress counters never double-count and metadata never drifts:
+
+| PR Target | PR Milestone Field | Linked Issue & CI Enforcement (`build/validate-pr-milestone.ps1`) |
+| --- | --- | --- |
+| **Release PR (`-> main`)** | **Required** (SemVer Milestone, e.g. `0.1.0`) | `format` job requires a valid open SemVer Milestone on the PR. **Draft** warns if open non-PR Issues remain in that Milestone; **Ready for review** blocks until all open Issues are closed or moved to a later Milestone. |
+| **Standard PR (`-> development`, `milestone/<ver>`, `hotfix/<ver>`)** | **Leave unset** | Milestone lives on the linked Issue(s) only. CI requires `Closes #N` / `Refs #N` (exempting `chore:`, `ci:`, `docs:`, `build:`, `test:` PRs) and checks that every linked Issue's Milestone is open and matches the target branch's active Milestone (**Draft** warns on missing/future Milestones; **Ready for review** blocks). |
 
 ## End-to-end Issue lifecycle
 

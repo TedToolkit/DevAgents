@@ -60,25 +60,38 @@ jobs:
           }
 
           git fetch --tags --force origin
-          $resolved = & ./build/resolve-release-version.ps1 `
+          $null = & ./build/resolve-release-version.ps1 `
             -Repository $env:GITHUB_REPOSITORY `
             -Milestone $env:PR_MILESTONE `
             -AllowOpenIssues `
-            -AsJson | ConvertFrom-Json
+            -AsJson
+      - name: Validate PR Milestone governance
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE_REF: ${{ github.base_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_MILESTONE: ${{ github.event.pull_request.milestone.title }}
+          PR_IS_DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $argsList = @(
+            '-Repository', $env:GITHUB_REPOSITORY,
+            '-BaseBranch', $env:PR_BASE_REF,
+            '-Title', $env:PR_TITLE,
+            '-Body', $env:PR_BODY,
+            '-PrMilestone', $env:PR_MILESTONE
+          )
+          if ($env:PR_IS_DRAFT -ceq 'true') {
+            $argsList += '-IsDraft'
+          }
 
-          $openItemsResponse = gh api --paginate --slurp "repos/$($env:GITHUB_REPOSITORY)/issues?milestone=$($resolved.milestoneNumber)&state=open&per_page=100"
-          $openItemPages = ConvertFrom-Json -InputObject ($openItemsResponse -join "`n") -NoEnumerate
-          $openCount = 0
-          foreach ($page in $openItemPages) {
-            foreach ($item in $page) {
-              if ($null -eq $item.PSObject.Properties['pull_request'] -or $null -eq $item.pull_request) {
-                $openCount++
-              }
-            }
-          }
-          if ($openCount -gt 0) {
-            Write-Host "::warning::Milestone '$($resolved.milestoneTitle)' still has $openCount open issue(s). Close or move them before merging if they should not ship in $($resolved.tag)."
-          }
+          $null = & ./build/validate-pr-milestone.ps1 @argsList
+      - name: Test PR milestone validation
+        shell: pwsh
+        run: ./build/test-pr-milestone.ps1
       - name: Test release version resolution
         shell: pwsh
         run: ./build/test-release-version.ps1
