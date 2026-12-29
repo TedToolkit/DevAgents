@@ -229,14 +229,14 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="dto:ObservedIssue">
                                     <Grid Background="{DynamicResource SurfaceCanvasBrush}" ColumnDefinitions="Auto,*">
-                                    <ItemsControl x:Name="IssueDepthMarker" VerticalAlignment="Center" IsHitTestVisible="False"
+                                    <controls:RowMetadata x:Name="IssueDepthMarker" VerticalAlignment="Center" IsHitTestVisible="False"
                                                   Margin="11,0,0,0">
-                                        <ItemsControl.ItemsSource>
+                                        <controls:RowMetadata.Values>
                                             <MultiBinding Converter="{StaticResource IssueIndent}">
                                                 <Binding Path="Issue.Url" />
                                                 <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IssueBranches" />
                                             </MultiBinding>
-                                        </ItemsControl.ItemsSource>
+                                        </controls:RowMetadata.Values>
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
@@ -253,7 +253,7 @@
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    </controls:RowMetadata>
                                     <Border Grid.Column="1" x:Name="IssueRowBorder" BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,0" HorizontalAlignment="Stretch">
                                     <Border.BorderThickness>
                                         <MultiBinding Converter="{StaticResource IssueDivider}">
