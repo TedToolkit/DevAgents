@@ -1144,7 +1144,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         _ = await stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, pending, cancellationToken).ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, "Delivery", message);
-        return TaskIntegrationOutcome.Deferred();
+        return new TaskIntegrationOutcome(Completed: false, AwaitingOwner: true);
     }
 
     private async Task<TaskDeliveryArtifactSummary?> StageArtifactsBestEffortAsync(

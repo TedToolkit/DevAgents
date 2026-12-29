@@ -594,6 +594,14 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         readOnly: profile == TaskWorkflowProfile.Investigation, token, storedTask.Delivery).ConfigureAwait(false);
                     activeWorktree = worktree;
 
+                    // The approval wait can span coordinator restarts. Reclaim cleanup of the retained developer only.
+                    if (task.DeliveryApprovalRequired == true && task.Delivery?.ApprovalDefinitionRevision == task.Current.Revision
+                        && task.Delivery.WorktreePath == worktree.WorktreePath
+                        && LastDeveloperSession(workflow, worktree.WorktreePath) is { } retained)
+                    {
+                        sessionScope.Track(retained.Runtime, retained.SessionId, retained.WorkingDirectory, retained.ProfileDirectory);
+                    }
+
                     var sliceContext = contextMap;
                     if (resuming)
                     {
@@ -706,6 +714,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             projectStateId, project, checkout, worktree, task, workflow,
                             branchName, profile, setup, ExtractScopePaths(task.Current.Scope), token)
                             .ConfigureAwait(false);
+                        if (integration.AwaitingOwner && LastDeveloperSession(workflow, worktree.WorktreePath) is { } developer)
+                        {
+                            sessionScope.KeepForResume(developer);
+                        }
+
                         if (!integration.BounceBackConflict)
                         {
                             await SweepDeliveryArtifactsBestEffortAsync(projectStateId, project, checkout, token)

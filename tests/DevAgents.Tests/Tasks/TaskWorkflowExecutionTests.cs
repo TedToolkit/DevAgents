@@ -849,13 +849,14 @@ internal sealed partial class TaskWorkflowExecutionTests
 
             if (writeStep == 6)
             {
+                await Assert.That(request.ResumeSessionId).IsEqualTo("developer-5");
                 await Assert.That(request.Prompt).Contains("Use the compact layout.");
             }
 
             var srcPath = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
             Directory.CreateDirectory(Path.GetDirectoryName(srcPath)!);
             await File.WriteAllTextAsync(srcPath, $"// green impl {writeStep}\n", ct).ConfigureAwait(false);
-            return CompletedResult($"Green implementation {writeStep}");
+            return CompletedResult($"Green implementation {writeStep}") with { SessionId = $"developer-{writeStep}", };
         };
 
         var verifier = new FakeTaskVerificationRunner();
@@ -915,6 +916,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         }
 
         await Assert.That(writeStep).IsEqualTo(5);
+        await Assert.That(runtimeFixture.ArchivedSessions).DoesNotContain("developer-5");
         var requestId = finalTask.Delivery!.ApprovalRequestId!.Value;
         await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, created.Id, requestId,
             "Use the compact layout.", CancellationToken.None).ConfigureAwait(false);

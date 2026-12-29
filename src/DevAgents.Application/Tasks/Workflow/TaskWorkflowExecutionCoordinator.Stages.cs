@@ -21,6 +21,20 @@ namespace DevAgents.Application.Tasks;
 
 public sealed partial class TaskWorkflowExecutionCoordinator
 {
+    private static AgentSessionRef? LastDeveloperSession(TaskWorkflowRevision workflow, string worktreePath)
+    {
+        if (workflow.Slices.Count == 0)
+        {
+            return null;
+        }
+
+        var implementation = workflow.Slices[^1].Stages
+            .FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Implementation);
+        var attempt = implementation?.Attempts.LastOrDefault(item => item.Actor == TaskWorkflowActor.Agent
+            && item.State == TaskWorkflowAttemptState.Passed);
+        return AgentSessionRef.TryCreate(attempt?.Runtime, attempt?.SessionId, worktreePath, attempt?.SessionProfileDirectory);
+    }
+
     private async Task<(PreparedTask Task, TaskWorkflowRevision Workflow, bool Succeeded, string VerificationSummary)>
         ExecuteSlicesAndVerificationAsync(
             Guid workspaceId,
@@ -62,12 +76,25 @@ public sealed partial class TaskWorkflowExecutionCoordinator
 
                 // Review feedback reopens only the last slice. Passed TDD slices must not consume its guidance.
                 var images = slice.Id == workflow.Slices[^1].Id ? feedbackImages : null;
+                var ownerRework = slice.Id == workflow.Slices[^1].Id && task.DeliveryApprovalRequired == true
+                    && task.Delivery?.ApprovalDefinitionRevision == task.Current.Revision
+                    && task.Delivery.WorktreePath == worktree.WorktreePath
+                    && latestReview is { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, };
+                var developer = ownerRework ? LastDeveloperSession(workflow, worktree.WorktreePath) : null;
+                if (developer is { } prior && await _agents.IsSessionArchivedAsync(
+                    prior.Runtime, prior.SessionId, prior.WorkingDirectory, prior.ProfileDirectory, cancellationToken)
+                    .ConfigureAwait(false))
+                {
+                    developer = null;
+                }
+
                 if (sliceProfile == TaskWorkflowProfile.CodeTdd)
                 {
                     var (afterCodeWorkflow, codeOk, codeSummary) = await _sliceExecutor.ExecuteCodeTddSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, targetFiles, setup, contextMap, outputLanguage,
-                        passedSummaries, pendingFailureDigest, cancellationToken, images).ConfigureAwait(false);
+                        passedSummaries, pendingFailureDigest, sessionScope, ownerRework, developer, cancellationToken, images)
+                        .ConfigureAwait(false);
                     workflow = afterCodeWorkflow;
                     if (slice.Id == workflow.Slices[^1].Id)
                     {
@@ -110,7 +137,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, implStage, targetFiles, contextMap, outputLanguage,
                         passedSummaries, pendingFailureDigest, sliceProfile,
-                        resumeSliceSessionId, cancellationToken, sessionScope, images).ConfigureAwait(false);
+                        ownerRework ? null : resumeSliceSessionId, cancellationToken, sessionScope, images, developer)
+                        .ConfigureAwait(false);
                 workflow = updatedWorkflow;
                 pendingFailureDigest = null;
 

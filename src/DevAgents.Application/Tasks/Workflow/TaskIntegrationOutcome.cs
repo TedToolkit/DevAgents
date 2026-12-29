@@ -18,7 +18,8 @@ internal sealed record TaskIntegrationOutcome(
     string? FailureDigest = null,
     string? UpstreamSummary = null,
     string? UpstreamDiff = null,
-    bool DeferredWaitingForChecks = false)
+    bool DeferredWaitingForChecks = false,
+    bool AwaitingOwner = false)
 {
     public static TaskIntegrationOutcome Done()
     {

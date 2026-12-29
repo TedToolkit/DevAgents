@@ -26,9 +26,10 @@ namespace DevAgents.Tests;
 internal sealed class TaskDeliveryManagementTests
 {
     [Test]
-    [Arguments(TaskDeliveryMode.DirectCommit)]
-    [Arguments(TaskDeliveryMode.PullRequest)]
-    public async Task OwnerApprovalHoldsDeliveryBeforePublishingAsync(TaskDeliveryMode mode)
+    [Arguments(TaskDeliveryMode.DirectCommit, false)]
+    [Arguments(TaskDeliveryMode.PullRequest, false)]
+    [Arguments(TaskDeliveryMode.DirectCommit, true)]
+    public async Task OwnerApprovalHoldsDeliveryBeforePublishingAsync(TaskDeliveryMode mode, bool archived)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
@@ -41,6 +42,7 @@ internal sealed class TaskDeliveryManagementTests
             CancellationToken.None).ConfigureAwait(false);
 
         var reviews = 0;
+        var reviewIsolated = true;
         var writes = 0;
         var image = new ChatImage("image/png", new byte[] { 10, 12, 14, });
         var runtimeFixture = new RuntimeFixture();
@@ -59,7 +61,10 @@ internal sealed class TaskDeliveryManagementTests
             if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
             {
                 reviews++;
-                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+                reviewIsolated &= req.ResumeSessionId != "author";
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}")
+                    with
+                { SessionId = "reviewer", });
             }
 
             var targetFile = req.Prompt.Contains("Write alpha", StringComparison.OrdinalIgnoreCase)
@@ -78,6 +83,7 @@ internal sealed class TaskDeliveryManagementTests
             writes++;
             if (writes == 2)
             {
+                await Assert.That(req.ResumeSessionId).IsEqualTo(archived ? null : "author");
                 await Assert.That(req.Prompt).Contains("Fix focus.");
                 await Assert.That(req.Prompt).Contains("Adjust spacing.");
                 await Assert.That(req.Prompt).Contains("Update the example.");
@@ -96,7 +102,10 @@ internal sealed class TaskDeliveryManagementTests
             var path = Path.Combine(req.WorkingDirectory, "docs", fileName);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, $"# {fileName} revision {writes}\n", ct).ConfigureAwait(false);
-            return CompletedResult($"Updated docs/{fileName} for revision {writes}.");
+            return CompletedResult($"Updated docs/{fileName} for revision {writes}.") with
+            {
+                SessionId = archived && writes > 1 ? "replacement" : "author",
+            };
         };
 
         using var runtime = runtimeFixture.CreateService();
@@ -121,6 +130,8 @@ internal sealed class TaskDeliveryManagementTests
         var data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var pending = data.Tasks.Single();
         await Assert.That(pending.Delivery?.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(runtimeFixture.ArchivedSessions).DoesNotContain("author");
+        await Assert.That(runtimeFixture.ArchivedSessions).Contains("reviewer");
         await Assert.That(pending.Delivery!.DeliveryTakeaway).Contains("revision 1");
         await Assert.That(pending.Delivery.SummaryMarkdown).Contains(pending.Delivery.LastCommitSha![..8]);
         await Assert.That(pending.IsDone).IsFalse();
@@ -182,6 +193,11 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(reloaded.Tasks.Single().Delivery!.FeedbackImages?.Count).IsEqualTo(2);
         await Assert.That(reloaded.Tasks.Single().FrozenDeliveryApproval).IsTrue();
         await Assert.That(writes).IsEqualTo(1);
+        if (archived)
+        {
+            runtimeFixture.ExternallyArchivedSessions.Add("author");
+        }
+
         await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id, request, "",
             CancellationToken.None).ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
@@ -240,6 +256,8 @@ internal sealed class TaskDeliveryManagementTests
         data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(() => tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
             rebased.ApprovalRequestId.Value, null, CancellationToken.None)).Throws<InvalidOperationException>();
+        await Assert.That(reviewIsolated).IsTrue();
+        await Assert.That(runtimeFixture.ArchivedSessions).Contains(archived ? "replacement" : "author");
         await Assert.That(data.Tasks.Single().Delivery!.DeliveryPhase).IsEqualTo(
             mode == TaskDeliveryMode.DirectCommit ? "DeliveredDirect" : "ReadyForReview");
     }

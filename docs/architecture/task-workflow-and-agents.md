@@ -36,6 +36,12 @@ Tasks are classified along two orthogonal axes:
 
 Mixed tasks (e.g., code feature + accompanying documentation) run under `CodeTdd` while allowing `Planning` to tag documentation-only `TaskImplementationSlice` items so they omit Red tests. Classification uses **0 extra AI calls**: `TaskWorkflowProfileClassifier.InferDefault` derives the initial profile deterministically from `TaskDefinition.Kind` and `Scope`, and the single `Planning` turn confirms the final profile and per-slice types.
 
+### Feedback at the delivery gate
+
+A pending approval ends the current dispatch. The owner can add notes and annotated images in the Task conversation without waking the Developer. A decision is scoped to the approval request and definition revision. A change request reopens the last implementation slice, then runs verification and independent review again.
+
+Only the final implementation session is retained for owner feedback. Persist its runtime, session ID and optional profile directory on the workflow attempt. Resolve that attempt from the current workflow after worktree ownership validation. For code rework, prefer the previous Green implementation over the Red test session. An archived session starts fresh using the recorded owner guidance. Keep interactive Chat and read-only review separate. On delivery, archive the retained session through normal cleanup. The provider session is an optimization. The Task and feedback journals remain authoritative.
+
 ### Task worktree ownership
 
 The coordinator keeps the branch assigned at delivery initialization, including any suffix needed to avoid another Task's branch. Under a lock in the Git common directory, the worktree manager checks the checkout root, common directory and linked registration. A writer must be on the assigned branch. An Investigation must be detached at its pinned commit. Local checkpoints can advance HEAD while the recorded base stays fixed until delivery records a rebase.

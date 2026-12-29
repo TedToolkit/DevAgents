@@ -42,6 +42,11 @@ public sealed class AgentSessionArchiveScope(IAgentExecutionGateway gateway) : I
         _sessions.Add(session);
     }
 
+    public void KeepForResume(AgentSessionRef session)
+    {
+        _sessions.RemoveAll(item => item == session);
+    }
+
     public ValueTask DisposeAsync()
     {
         if (_sessions.Count == 0)

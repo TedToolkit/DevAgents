@@ -14,4 +14,5 @@ public sealed record TaskWorkflowAttempt(int Number, TaskWorkflowAttemptState St
     string? CandidateRevision, string? Summary, IReadOnlyList<TaskWorkflowEvidence> Evidence,
     RuntimeKind? Runtime = null, string? ModelId = null, string? SessionId = null, string? RunId = null,
     string? ReasoningEffort = null, AgentTokenUsage? TokenUsage = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AttemptId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AttemptId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SessionProfileDirectory = null);
