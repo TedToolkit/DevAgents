@@ -82,10 +82,16 @@ internal sealed class ProjectRowList : ItemsControl
         }
 
         _releaseQueued = true;
-        Dispatcher.UIThread.Post(ReleaseUnusedRows, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(ReleaseUnusedRows, DispatcherPriority.Background);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ReleaseReservedRows();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void ReleaseReservedRows()
     {
         foreach (var host in _reserved)
         {
@@ -94,7 +100,6 @@ internal sealed class ProjectRowList : ItemsControl
 
         _prepared.Clear();
         _reserved.Clear();
-        base.OnDetachedFromVisualTree(e);
     }
 
     internal bool TryReserveRow(object item, double width)
@@ -122,11 +127,18 @@ internal sealed class ProjectRowList : ItemsControl
 
     private void ReleaseUnusedRows()
     {
+        // A row can leave the viewport one layout pass before its host is
+        // reused. Keep one empty template styled, without prebuilding a row.
+        // The pinned overlay has its own explicit budget even while empty.
+        var limit = ItemCount == 0 ? ReserveLimit : Math.Max(1, ReserveLimit);
+        if (limit == 0)
+        {
+            ReleaseReservedRows();
+        }
+
         foreach (var host in _retired)
         {
-            // The pinned overlay repeatedly goes from empty to the same small number
-            // of rows. Leave styles attached without retaining old issue records.
-            if (_reserved.Count < ReserveLimit && VisualRoot is not null)
+            if (_reserved.Count < limit && VisualRoot is not null)
             {
                 _reserved.Add(host);
             }

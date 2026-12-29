@@ -165,6 +165,24 @@ internal sealed class CatalogRefreshTests
                 var first = list.ContainerFromIndex(0)!;
                 var title = first.GetVisualDescendants().OfType<MarkdownTitle>().Single();
                 await Assert.That(title.Markdown).IsEqualTo(reviews[0].PullRequest.Title);
+
+                // Simulate a container leaving one pass before the panel needs it again.
+                var generator = list.ItemContainerGenerator;
+                generator.NeedsContainer(reviews[80], 80, out var key);
+                var host = (RowHost)generator.CreateContainer(reviews[80], 80, key);
+                generator.PrepareItemContainer(host, reviews[80], 80);
+                generator.ClearItemContainer(host);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(list.ReservedCount).IsEqualTo(1);
+                await Assert.That(host.Row.Parent).IsSameReferenceAs(list);
+                await Assert.That(host.Row.DataContext).IsNull();
+                await Assert.That(host.DataContext).IsNull();
+                generator.PrepareItemContainer(host, reviews[81], 81);
+                await Assert.That(host.Row.DataContext).IsSameReferenceAs(reviews[81]);
+                await Assert.That(list.ReservedCount).IsEqualTo(0);
+                generator.ClearItemContainer(host);
+                Dispatcher.UIThread.RunJobs();
+
                 list.ItemsSource = Array.Empty<ObservedReview>();
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
