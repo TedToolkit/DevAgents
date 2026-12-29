@@ -35,6 +35,9 @@ public static partial class DesktopLauncher
 
     public static int Run(IServiceProvider provider, string[] args, ISingleInstanceLease? singleInstance)
     {
+        // Cover appearance and lifetime setup as well as platform initialization.
+        // The normal input turn releases this scope once the window opens.
+        using var startup = new UiWorkScope();
         var appearance = provider.GetRequiredService<IAppearanceService>();
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
         var logger = provider.GetService<ILoggerFactory>()?.CreateLogger(typeof(DesktopLauncher).FullName!);
@@ -48,6 +51,9 @@ public static partial class DesktopLauncher
         // constructing any view models or releasing the provider on a startup failure.
         var services = Task.Run(() =>
         {
+            // The first window depends on this short synchronous initialization.
+            // Restore the worker's priority before returning it to the pool.
+            using var work = new UiWorkScope();
             provider.GetRequiredService<IChatService>();
             provider.GetRequiredService<IRuntimeService>();
 
@@ -58,7 +64,6 @@ public static partial class DesktopLauncher
         });
         try
         {
-            using var work = new UiWorkScope();
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
         }
         finally
@@ -66,9 +71,6 @@ public static partial class DesktopLauncher
             services.GetAwaiter().GetResult();
         }
 
-        // Start performs the initial layout and shows the main window synchronously.
-        // Keep the first layout pass covered until the dispatcher reaches input.
-        using var startup = new UiWorkScope();
         var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
         DispatcherUnhandledExceptionEventHandler? uiExceptionHandler = null;
         if (logger is not null)

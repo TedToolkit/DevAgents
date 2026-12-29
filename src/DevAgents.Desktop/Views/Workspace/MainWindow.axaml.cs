@@ -266,6 +266,7 @@ internal sealed partial class MainWindow : SukiWindow
 
         if (!viewModel.Browser.ShowWelcome && BrowserSurfaceHost.Content is null)
         {
+            using var work = new UiWorkScope();
             BrowserSurfaceHost.Content = new WorkspaceBrowserView() { DataContext = viewModel.Browser, };
         }
 
@@ -274,6 +275,7 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
+        using var reviewWork = new UiWorkScope();
         ReviewsSurfaceHost.Content = new ProjectReviewsView() { DataContext = viewModel.Browser, };
     }
 

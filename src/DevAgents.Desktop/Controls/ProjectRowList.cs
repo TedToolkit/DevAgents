@@ -28,9 +28,11 @@ internal sealed class ProjectRowList : ItemsControl
 
     private ScrollViewer? _scroll;
 
-    private UiWorkScope? _scrollWork;
+    private UiWorkScope? _layoutWork;
 
     private bool _releaseQueued;
+
+    private bool _firstLayout = true;
 
     public ProjectRowList()
     {
@@ -97,6 +99,28 @@ internal sealed class ProjectRowList : ItemsControl
         Dispatcher.UIThread.Post(ReleaseUnusedRows, DispatcherPriority.Background);
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ItemsSourceProperty || (change.Property == ItemCountProperty && ItemCount == 0))
+        {
+            _firstLayout = true;
+        }
+    }
+
+    protected override bool NeedsContainerOverride(object? item, int index, out object? recycleKey)
+    {
+        // A completed query can deliver the entire first viewport without an
+        // offset change. Cover template creation as well as later recycling.
+        if (_firstLayout && _scroll is not null && IsEffectivelyVisible)
+        {
+            _firstLayout = false;
+            BeginLayoutWork();
+        }
+
+        return base.NeedsContainerOverride(item, index, out recycleKey);
+    }
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
@@ -117,37 +141,45 @@ internal sealed class ProjectRowList : ItemsControl
             _scroll = null;
         }
 
-        EndScrollWork();
+        EndLayoutWork();
         ReleaseReservedRows();
         base.OnDetachedFromVisualTree(e);
     }
 
     private void OnScrollPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
-        if (args.Property != ScrollViewer.OffsetProperty || _scrollWork is not null || !IsEffectivelyVisible)
+        if (args.Property == ScrollViewer.OffsetProperty && IsEffectivelyVisible)
+        {
+            BeginLayoutWork();
+        }
+    }
+
+    private void BeginLayoutWork()
+    {
+        if (_layoutWork is not null)
         {
             return;
         }
 
         // Row recycling runs at render priority, ahead of input. Give it one scheduling
         // step only until the dispatcher reaches this position in the input queue.
-        _scrollWork = new();
-        var work = _scrollWork;
+        _layoutWork = new();
+        var work = _layoutWork;
         Dispatcher.UIThread.Post(() =>
         {
-            if (_scrollWork != work)
+            if (_layoutWork != work)
             {
                 return;
             }
 
-            EndScrollWork();
+            EndLayoutWork();
         }, DispatcherPriority.Input);
     }
 
-    private void EndScrollWork()
+    private void EndLayoutWork()
     {
-        _scrollWork?.Dispose();
-        _scrollWork = null;
+        _layoutWork?.Dispose();
+        _layoutWork = null;
     }
 
     private void ReleaseReservedRows()

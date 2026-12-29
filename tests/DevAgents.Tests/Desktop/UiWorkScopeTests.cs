@@ -17,6 +17,46 @@ namespace DevAgents.Tests;
 internal sealed class UiWorkScopeTests
 {
     [Test]
+    public async Task FirstPopulatedLayoutRestoresPriorityWithoutScrollingAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var thread = Thread.CurrentThread;
+            var original = thread.Priority;
+            ThreadPriority? preparing = null;
+            var list = new ProjectRowList()
+            {
+                ItemTemplate = new FuncDataTemplate<int>((_, _) =>
+                {
+                    preparing ??= thread.Priority;
+                    return new Border() { Height = 30, };
+                }),
+            };
+            var viewer = new ScrollViewer() { Content = list, };
+            var window = new Window() { Content = viewer, Width = 400, Height = 200, };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                list.ItemsSource = Enumerable.Range(1, 100).ToArray();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var restored = thread.Priority;
+                await Assert.That(preparing).IsEqualTo(OperatingSystem.IsWindows() && original == ThreadPriority.Normal
+                    ? ThreadPriority.AboveNormal : original);
+                await Assert.That(restored).IsEqualTo(original);
+                await Assert.That(viewer.Offset.Y).IsEqualTo(0);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task ListScrollRestoresPriorityOnInputAndDetachAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
