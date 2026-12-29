@@ -49,7 +49,7 @@ internal sealed partial class MainWindow : SukiWindow
     {
         InitializeComponent();
 
-        // Keep the XAML names and event handlers, but attach hidden editors only on first use.
+        // Keep the XAML names and event handlers, but leave hidden editors out of the initial layout.
         ChatHistory.Children.Remove(SessionContent);
         ChatLayout.Children.Remove(SessionComposer);
         OpenWorkspaceSurface.Children.Remove(ChatImageViewer);
@@ -153,10 +153,9 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void EnsureDeferredSurfaces(WorkspaceViewModel viewModel)
     {
-        if (viewModel.IsChatSessionActive && SessionContent.Parent is null)
+        if (viewModel.IsChatSessionActive)
         {
-            ChatHistory.Children.Add(SessionContent);
-            ChatLayout.Children.Add(SessionComposer);
+            AttachChatSession();
         }
 
         if (!viewModel.Browser.ShowWelcome && BrowserSurfaceHost.Content is null)
@@ -170,6 +169,17 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         ReviewsSurfaceHost.Content = new ProjectReviewsView() { DataContext = viewModel.Browser, };
+    }
+
+    private void AttachChatSession()
+    {
+        if (_closing || SessionContent.Parent is not null)
+        {
+            return;
+        }
+
+        ChatHistory.Children.Add(SessionContent);
+        ChatLayout.Children.Add(SessionComposer);
     }
 
     internal Func<bool>? CanHideToTray { get; set; }
@@ -277,6 +287,7 @@ internal sealed partial class MainWindow : SukiWindow
 
         _initialized = true;
         EnsureDeferredSurfaces(viewModel);
+        Dispatcher.UIThread.Post(AttachChatSession, DispatcherPriority.ApplicationIdle);
         _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
             viewModel.Browser.MonitorAsync(_monitorCancellation.Token), viewModel.MonitorChatAsync(_monitorCancellation.Token));
         viewModel.PropertyChanged += OnChatChanged;
