@@ -36,6 +36,11 @@ For continuous scrolling add `-ComplexLists` and use a new output directory. Mat
 
 The native scroll probe writes one row to `stages.csv` for each delivered draw marker. Join on list, iteration and zero-based input index. The next columns give milliseconds from callback start through setting the offset, from that point to recording the marker on the UI thread, and from recording to execution of the custom draw. The last columns give the change in total process GC pauses over all three stages in milliseconds and the render thread priority at the marker. The intervals include scheduling delays. They do not measure pure CPU time or physical display presentation. Input events can share a frame. Use `input.csv` for all inputs and index 29 in `stages.csv` for the last input of each completed burst.
 
+Run the same comparison with `-ComplexLists -IndependentInput` to put the 30 input posts on a dedicated thread with the same short Windows priority scope as UI work. The default still uses the thread pool. Both target one post every 16 ms, use the same dispatcher callbacks and wait for the last marker. Keep the two series separate. A busy sender can leave a long interval between draws before the next post even reaches the UI queue.
+
+- `response.csv` records list, iteration, input index, first drawn index at or beyond that input, signed lateness of the post relative to its target and milliseconds from posting to that draw. When Avalonia combines offsets, several inputs can share the same later marker. This keeps those waits in the distribution without claiming the intermediate positions appeared on screen.
+- `clock.csv` records list, iteration, burst start in Stopwatch ticks and ticks per second. Use it to correlate samples from the same machine. Keep first draw latency separate from gaps between consecutive markers.
+
 For a single candidate run use the following command.
 
 ```powershell

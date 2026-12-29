@@ -65,7 +65,16 @@ internal sealed class DesktopInteractionProbe
         return MeasureAsync(largeLists: true, complex: true);
     }
 
-    private static async Task MeasureAsync(bool largeLists, bool complex = false)
+    [Test]
+    [Explicit]
+    [SupportedOSPlatform("windows")]
+    [STAThreadExecutor]
+    public Task MeasureIndependentInputAsync()
+    {
+        return MeasureAsync(largeLists: true, complex: true, independentInput: true);
+    }
+
+    private static async Task MeasureAsync(bool largeLists, bool complex = false, bool independentInput = false)
     {
         var repository = new FileTaskRepository();
         var previews = new TaskPreviewStore(repository);
@@ -115,7 +124,8 @@ internal sealed class DesktopInteractionProbe
         var appReady = Stopwatch.GetTimestamp();
         var window = new MainWindow() { Width = 1280, Height = 800, DataContext = model, };
         var created = Stopwatch.GetTimestamp();
-        var recorder = new NativeInteractionRecorder(window, window.FindControl<Grid>("ChatMotionRoot")!);
+        var root = window.FindControl<Grid>("ChatMotionRoot")!;
+        var recorder = new NativeInteractionRecorder(window, root) { IndependentInput = independentInput, };
         recorder.RecordStartup(start, modelReady, appReady, created);
         await RunWindowAsync(lifetime, window, model, fixture, repository, chat, recorder, start, largeLists, complex)
             .ConfigureAwait(false);

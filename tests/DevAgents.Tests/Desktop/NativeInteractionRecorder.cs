@@ -17,6 +17,8 @@ using Avalonia.Rendering.SceneGraph;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using DevAgents.Desktop.Services;
+
 namespace DevAgents.Tests;
 
 internal sealed class NativeInteractionRecorder
@@ -38,6 +40,8 @@ internal sealed class NativeInteractionRecorder
         _directory = Directory.CreateDirectory(path).FullName;
         root.Children.Add(_marker);
     }
+
+    public bool IndependentInput { get; init; }
 
     public int Iteration { get; set; } = 1;
 
@@ -140,30 +144,17 @@ internal sealed class NativeInteractionRecorder
         var start = Stopwatch.GetTimestamp();
         try
         {
-            await Task.Run(async () =>
+            if (IndependentInput)
             {
-                for (var i = 0; i < steps; i++)
-                {
-                    var index = i;
-                    var remaining = TimeSpan.FromMilliseconds(i * 16) - Stopwatch.GetElapsedTime(start);
-                    if (remaining > TimeSpan.Zero)
-                    {
-                        await Task.Delay(remaining).ConfigureAwait(false);
-                    }
-
-                    sentGC[index] = CollectionSample.Read();
-                    posted[index] = Stopwatch.GetTimestamp();
-                    Dispatcher.UIThread.Post(() =>
-                    {
-                        dispatched[index] = Stopwatch.GetTimestamp();
-                        receivedGC[index] = CollectionSample.Read();
-                        scroll.Offset = new(0, (index + 1) * distance);
-                        timings[index].OffsetSet = Stopwatch.GetTimestamp();
-                        _marker.Frame = frames[index];
-                        _marker.InvalidateVisual();
-                    }, DispatcherPriority.Input);
-                }
-            }).ConfigureAwait(true);
+                // A pool timer can be starved by the same work as the application. Keep
+                // the original producer as a separate stress case and record both clocks.
+                await Task.Factory.StartNew(SendIndependently, CancellationToken.None, TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default).ConfigureAwait(true);
+            }
+            else
+            {
+                await Task.Run(SendFromPoolAsync).ConfigureAwait(true);
+            }
 
             var end = await frames[^1].Task.WaitAsync(TimeSpan.FromSeconds(8)).ConfigureAwait(true);
             var bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
@@ -219,6 +210,26 @@ internal sealed class NativeInteractionRecorder
                     $"{name},{Iteration},{i},{offset:F3},{prepare:F3},{render:F3},{gc:F3},{timing.Priority}");
             });
             await File.AppendAllLinesAsync(Path.Combine(_directory, "stages.csv"), stages).ConfigureAwait(true);
+
+            // A newer offset can replace a pending one before the compositor draws it.
+            // Charge each post up to the first marker that includes or supersedes it.
+            var responses = new string[steps];
+            var shown = steps - 1;
+            for (var i = steps - 1; i >= 0; i--)
+            {
+                if (frames[i].Task.IsCompletedSuccessfully)
+                {
+                    shown = i;
+                }
+
+                var late = Stopwatch.GetElapsedTime(start, posted[i]).TotalMilliseconds - (i * 16);
+                var response = Stopwatch.GetElapsedTime(posted[i], timings[shown].Drawn).TotalMilliseconds;
+                responses[i] = FormattableString.Invariant($"{name},{Iteration},{i},{shown},{late:F3},{response:F3}");
+            }
+
+            await File.AppendAllLinesAsync(Path.Combine(_directory, "response.csv"), responses).ConfigureAwait(true);
+            var clock = FormattableString.Invariant($"{name},{Iteration},{start},{Stopwatch.Frequency}");
+            await File.AppendAllLinesAsync(Path.Combine(_directory, "clock.csv"), [clock,]).ConfigureAwait(true);
             var pressure = FormattableString.Invariant($"{name},{Iteration},{bytes},{pause.TotalMilliseconds:F3},{removed}");
             await File.AppendAllLinesAsync(Path.Combine(_directory, "pressure.csv"), [pressure,]).ConfigureAwait(true);
         }
@@ -239,6 +250,55 @@ internal sealed class NativeInteractionRecorder
         {
             children.CollectionChanged -= CountRemoved;
             _marker.Frame = null;
+        }
+
+        TimeSpan Remaining(int index)
+        {
+            return TimeSpan.FromMilliseconds(index * 16) - Stopwatch.GetElapsedTime(start);
+        }
+
+        async Task SendFromPoolAsync()
+        {
+            for (var i = 0; i < steps; i++)
+            {
+                var remaining = Remaining(i);
+                if (remaining > TimeSpan.Zero)
+                {
+                    await Task.Delay(remaining).ConfigureAwait(false);
+                }
+
+                Post(i);
+            }
+        }
+
+        void SendIndependently()
+        {
+            using var work = new UiWorkScope();
+            for (var i = 0; i < steps; i++)
+            {
+                var remaining = Remaining(i);
+                if (remaining > TimeSpan.Zero)
+                {
+                    Thread.Sleep(remaining);
+                }
+
+                Post(i);
+            }
+        }
+
+        void Post(int index)
+        {
+            sentGC[index] = CollectionSample.Read();
+            posted[index] = Stopwatch.GetTimestamp();
+            Dispatcher.UIThread.Post(() =>
+            {
+                dispatched[index] = Stopwatch.GetTimestamp();
+                receivedGC[index] = CollectionSample.Read();
+                scroll.Offset = new(0, (index + 1) * distance);
+                timings[index].OffsetSet = Stopwatch.GetTimestamp();
+                _marker.Frame = frames[index];
+                _marker.InvalidateVisual();
+            }, DispatcherPriority.Input);
         }
 
         void CountRemoved(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
