@@ -7,12 +7,17 @@
 
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Threading;
 
 namespace DevAgents.Desktop.Controls;
 
-/// <summary>Uses the fixed row template itself as the recyclable container for a project list.</summary>
+/// <summary>Reuses styled rows while the virtualizing panel recycles their visual hosts.</summary>
 internal sealed class ProjectRowList : ItemsControl
 {
+    private readonly HashSet<Control> _retired = [];
+
+    private bool _releaseQueued;
+
     public ProjectRowList()
     {
         ItemsPanel = new FuncTemplate<Panel?>(static () => new VirtualizingStackPanel());
@@ -28,8 +33,58 @@ internal sealed class ProjectRowList : ItemsControl
 
     protected override Control CreateContainerForItemOverride(object? item, int index, object? recycleKey)
     {
-        // ItemsControl assigns the current DataContext on every reuse. A ContentPresenter would
-        // discard its child when the virtualizing panel clears the old item.
-        return ItemTemplate?.Build(item) ?? throw new InvalidOperationException("A project row template is required.");
+        return new RowHost(ItemTemplate?.Build(item) ?? throw new InvalidOperationException("A project row template is required."));
+    }
+
+    protected override void PrepareContainerForItemOverride(Control container, object? item, int index)
+    {
+        base.PrepareContainerForItemOverride(container, item, index);
+        var row = ((RowHost)container).Row;
+        _retired.Remove(row);
+        row.DataContext = item;
+        if (row.Parent is not null)
+        {
+            return;
+        }
+
+        LogicalChildren.Add(row);
+    }
+
+    protected override void ClearContainerForItemOverride(Control container)
+    {
+        base.ClearContainerForItemOverride(container);
+        var row = ((RowHost)container).Row;
+        _retired.Add(row);
+        if (_releaseQueued)
+        {
+            return;
+        }
+
+        _releaseQueued = true;
+        Dispatcher.UIThread.Post(ReleaseUnusedRows, DispatcherPriority.Loaded);
+    }
+
+    private void ReleaseUnusedRows()
+    {
+        foreach (var row in _retired)
+        {
+            LogicalChildren.Remove(row);
+            row.DataContext = null;
+        }
+
+        _retired.Clear();
+        _releaseQueued = false;
+    }
+
+    /// <summary>Only the visual host needs to detach when the panel reuses a row in the same layout pass.</summary>
+    private sealed class RowHost : Control
+    {
+        public RowHost(Control row)
+        {
+            Row = row;
+            VisualChildren.Add(row);
+        }
+
+        public Control Row { get; }
     }
 }
