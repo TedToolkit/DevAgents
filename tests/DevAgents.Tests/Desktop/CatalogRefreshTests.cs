@@ -14,6 +14,7 @@ using Avalonia.VisualTree;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
@@ -227,6 +228,18 @@ internal sealed class CatalogRefreshTests
                     .Where(button => button.Tag is "label").Select(button => button.CommandParameter).ToArray();
                 await Assert.That(restored is ["label-1", "extra"]).IsTrue();
                 await Assert.That(browser.PreparationSelection.Count).IsEqualTo(boxes.Length);
+
+                var original = list.ContainerFromIndex(0)!.GetVisualDescendants().OfType<Button>()
+                    .First(button => button.Tag is "label");
+                var metadata = (RowMetadata)original.Parent!;
+                metadata.Values = [];
+                await Assert.That(original.DataContext).IsNull();
+                await Assert.That(metadata.ItemCount).IsEqualTo(0);
+                metadata.Values = [new NativeLabel(82, "changed", "123456"),];
+                window.UpdateLayout();
+                await Assert.That(metadata.GetVisualDescendants().Contains(original)).IsTrue();
+                original.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(browser.Search).IsEqualTo("label:changed ");
             }
             finally
             {
