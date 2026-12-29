@@ -136,6 +136,7 @@ internal sealed class AcpRuntimeTests
                                 agentInfo = @{ name = 'pi-acp-fixture'; version = '0.1.0' }
                                 agentCapabilities = @{
                                     loadSession = $true
+                                    sessionCapabilities = @{ close = @{}; title = @{} }
                                     mcpCapabilities = @{ stdio = $true }
                                 }
                             }
@@ -161,6 +162,17 @@ internal sealed class AcpRuntimeTests
                         }
                         $resp = @{ jsonrpc = '2.0'; id = $msg.id; result = $result } | ConvertTo-Json -Depth 8 -Compress
                         [Console]::Out.WriteLine($resp)
+                        [Console]::Out.Flush()
+                    }
+                    'session/set_title' {
+                        Add-Content -LiteralPath (Join-Path $PSScriptRoot titles.txt) -Value $msg.params.title
+                        $reply = @{jsonrpc='2.0';id=$msg.id;result=@{title=$msg.params.title}}
+                        [Console]::Out.WriteLine(($reply | ConvertTo-Json -Compress))
+                        [Console]::Out.Flush()
+                    }
+                    'session/close' {
+                        Add-Content -LiteralPath (Join-Path $PSScriptRoot closed.txt) -Value $msg.params.sessionId
+                        [Console]::Out.WriteLine((@{jsonrpc='2.0';id=$msg.id;result=@{}} | ConvertTo-Json -Compress))
                         [Console]::Out.Flush()
                     }
                     'session/set_model' {
@@ -295,6 +307,12 @@ internal sealed class AcpRuntimeTests
             await Assert.That(writableResult.Status).IsEqualTo(AgentRunStatus.Completed);
             await Assert.That(writableResult.SessionId).IsEqualTo("acp-session-1");
             await Assert.That(writableResult.FinalResponse).IsEqualTo("{\"hasToken\":false,\"permission\":\"allow_once\"}");
+
+            var closed = await File.ReadAllLinesAsync(Path.Combine(tempDir, "closed.txt")).ConfigureAwait(false);
+            await Assert.That(closed.Length).IsEqualTo(3);
+            var titles = await File.ReadAllLinesAsync(Path.Combine(tempDir, "titles.txt")).ConfigureAwait(false);
+            await Assert.That(titles).IsEquivalentTo(["[DevAgents] Model discovery", "[DevAgents] Analysis", "[DevAgents] Analysis",]);
+            await Assert.That(closed.All(id => id == "acp-session-1")).IsTrue();
 
             var missingSnapshot = await runtime.InspectAsync(
                 profile with { Executable = "nonexistent-acp-binary-xyz", },

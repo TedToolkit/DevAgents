@@ -104,21 +104,10 @@ internal sealed partial class ChatService
                 customText);
             await workspace.CheckChatTextAsync(context, prompt, cancellationToken).ConfigureAwait(false);
 
-            var (resumeSessionId, resumeRuntime, resumeProfile) = ResolveResumeSession(visibleMessages);
+            var session = ResolveResumeSession(visibleMessages);
             var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Chat);
-            var result = await agents.AnalyzeAsync(
-                    analysisDirectory,
-                    prompt,
-                    null,
-                    BranchAuditSchemas.CreatePlanSchema(),
-                    null,
-                    cancellationToken,
-                    usesInteractiveSlot: true,
-                    roleAssignment: roleAssignment,
-                    resumeSessionId: resumeSessionId,
-                    resumeSessionRuntime: resumeRuntime,
-                    resumeSessionProfileDirectory: resumeProfile)
-                .ConfigureAwait(false);
+            var result = await agents.AnalyzeChatAsync(analysisDirectory, prompt, BranchAuditSchemas.CreatePlanSchema(),
+                roleAssignment, session, cancellationToken).ConfigureAwait(false);
 
             var resultPersisted = false;
             try
@@ -147,9 +136,9 @@ internal sealed partial class ChatService
                                 analysisDirectory,
                                 openIssuesText,
                                 selected,
-                                (result.SessionId ?? resumeSessionId,
+                                (result.SessionId ?? session.SessionId,
                                     result.Runtime,
-                                    result.ProfileDirectory ?? resumeProfile),
+                                    result.ProfileDirectory ?? session.ProfileDirectory),
                                 persistedSessions,
                                 cancellationToken)
                             .ConfigureAwait(false);

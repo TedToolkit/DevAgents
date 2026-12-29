@@ -246,42 +246,46 @@ internal sealed partial class ChatService
         await workspace.CheckAggregateChatTextAsync(prompt, cancellationToken).ConfigureAwait(false);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(settingsScope, AgentRole.Chat);
         var workingDirectory = store.GetAggregateWorkingDirectory();
-        var (resumeSessionId, resumeRuntime, resumeProfile) = ResolveResumeSession(claim.Data.VisibleMessages);
-        var result = await agents.AnalyzeAsync(workingDirectory, prompt, null,
-            destination is null ? ChatReplySchema.CreateSchema() : ChatReplySchema.CreateProjectSchema(), null,
-            cancellationToken, usesInteractiveSlot: true, roleAssignment: roleAssignment,
-            resumeSessionId: resumeSessionId,
-            resumeSessionRuntime: resumeRuntime,
-            resumeSessionProfileDirectory: resumeProfile,
-            images: images).ConfigureAwait(false);
-        if (result.GetCompleteResponse() is not { } response)
+        var result = await agents.AnalyzeChatAsync(workingDirectory, prompt,
+            destination is null ? ChatReplySchema.CreateSchema() : ChatReplySchema.CreateProjectSchema(),
+            roleAssignment, ResolveResumeSession(claim.Data.VisibleMessages), cancellationToken, images: images)
+            .ConfigureAwait(false);
+        try
         {
-            await agents.ArchiveSessionAsync(result, workingDirectory, CancellationToken.None).ConfigureAwait(false);
-            throw new InvalidOperationException(images is not { Count: > 0, }
-                ? "The interactive runtime did not return a complete response."
-                : "Image request failed. Check the runtime connection and choose a model that supports images.");
-        }
+            if (result.GetCompleteResponse() is not { } response)
+            {
+                throw new InvalidOperationException(images is not { Count: > 0, }
+                    ? "The interactive runtime did not return a complete response."
+                    : "Image request failed. Check the runtime connection and choose a model that supports images.");
+            }
 
-        var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(response);
-        var validSwitch = FilterModeSwitch(mode, suggestedSwitch,
-            suggestedSwitch is not null && _modes.IsAllowed(scope, suggestedSwitch.TargetMode));
-        await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);
-        var message = Message("Agent", replyText, result.RunId, questions,
-            modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
-            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
-            profileDirectory: result.ProfileDirectory);
-        if (destination is not null && ProjectDestinations.Parse(response, destination) is { } plan)
+            var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(response);
+            var validSwitch = FilterModeSwitch(mode, suggestedSwitch,
+                suggestedSwitch is not null && _modes.IsAllowed(scope, suggestedSwitch.TargetMode));
+            await workspace.CheckAggregateChatTextAsync(replyText, cancellationToken).ConfigureAwait(false);
+            var message = Message("Agent", replyText, result.RunId, questions,
+                modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
+                reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
+                profileDirectory: result.ProfileDirectory);
+            if (destination is not null && ProjectDestinations.Parse(response, destination) is { } plan)
+            {
+                var previous = FindApprovedProject(claim.Data.Messages, destination);
+                plan = plan with { RepositoryId = previous?.RepositoryId, OperationId = previous?.OperationId ?? message.Id, };
+                var choices = await workspace.ProjectDestinationsAsync(scope, cancellationToken).ConfigureAwait(false);
+                choices.Validate(plan, scope);
+                var preview = ProjectDestinations.Preview(plan);
+                await workspace.CheckAggregateChatTextAsync(preview, cancellationToken).ConfigureAwait(false);
+                message = message with { Text = replyText + "\n\n" + preview, LaunchPlan = plan, Questions = null, };
+            }
+
+            await AppendAggregateAsync(claim, message, cancellationToken).ConfigureAwait(false);
+        }
+        catch
         {
-            var previous = FindApprovedProject(claim.Data.Messages, destination);
-            plan = plan with { RepositoryId = previous?.RepositoryId, OperationId = previous?.OperationId ?? message.Id, };
-            var choices = await workspace.ProjectDestinationsAsync(scope, cancellationToken).ConfigureAwait(false);
-            choices.Validate(plan, scope);
-            var preview = ProjectDestinations.Preview(plan);
-            await workspace.CheckAggregateChatTextAsync(preview, cancellationToken).ConfigureAwait(false);
-            message = message with { Text = replyText + "\n\n" + preview, LaunchPlan = plan, Questions = null, };
+            var persisted = AgentSessionRef.FromMessages(claim.Data.VisibleMessages, workingDirectory).ToHashSet();
+            await ArchiveIfUnpersistedAsync(result, persisted, workingDirectory).ConfigureAwait(false);
+            throw;
         }
-
-        await AppendAggregateAsync(claim, message, cancellationToken).ConfigureAwait(false);
     }
 
     private static WorkspaceSettingsScope ResolveAggregateSettingsScope(AggregateChatScope scope)

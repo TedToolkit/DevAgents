@@ -308,8 +308,28 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
             AllowedEffects = request.Permit?.GrantedEffects ?? prepared.AllowedEffects,
             ResumeSessionId = canResume ? request.ResumeSessionId : null,
             StallTimeout = effectiveStall,
-            ArchiveSessionAfterCompletion = request.ArchiveSessionAfterCompletion ?? !request.IsInteractive,
+            ArchiveSessionAfterCompletion = request.ArchiveSessionAfterCompletion ?? true,
+            SessionTitle = BuildSessionTitle(request),
         };
+    }
+
+    private static string BuildSessionTitle(AgentExecutionRequest request)
+    {
+        // Only use application-defined categories and numeric identifiers. Prompts may contain private data.
+        var context = request.DiagnosticContext;
+        var activity = context?.Source switch
+        {
+            "Chat" => "Chat",
+            "TaskPreparation" => "Task preparation",
+            "TaskWorkflow" => "Task",
+            "IssueAnalysis" => "Issue analysis",
+            "ReviewWorkflow" => "Review",
+            _ => request.ArchiveSessionAfterCompletion == false && request.IsInteractive ? "Chat" : "Analysis",
+        };
+        var subject = context?.ObjectKind is "Task" or "Issue" && activity == "Chat" ? $" {context.ObjectKind}" : "";
+        return context?.ObjectId is { } id
+            ? FormattableString.Invariant($"[DevAgents] {activity}{subject} #{id}")
+            : $"[DevAgents] {activity}";
     }
 
     private async Task<AgentRunResult> DispatchToRuntimeAsync(

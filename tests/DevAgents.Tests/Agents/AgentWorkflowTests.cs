@@ -120,6 +120,7 @@ internal sealed class AgentWorkflowTests
         await workflow.AnalyzeAsync(Environment.CurrentDirectory, "Next interactive turn", null, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(runtime.LastRequest?.IsInteractive).IsTrue();
+        await Assert.That(runtime.LastRequest?.ArchiveSessionAfterCompletion).IsTrue();
     }
 
     [Test]

@@ -312,6 +312,9 @@ internal sealed class GeminiRuntimeTests
         string? schemaPath = null;
         var readOnlyArgs = runtime.BuildRunArguments(isAntigravityCli: true, readOnlyRequest, writable: false, ref schemaPath);
         await Assert.That(readOnlyArgs).Contains("plan");
+        await Assert.That(readOnlyArgs[readOnlyArgs.IndexOf("-p") + 1]).StartsWith("[DevAgents] Analysis");
+        var gemini = runtime.BuildRunArguments(false, readOnlyRequest, false, ref schemaPath);
+        await Assert.That(gemini[gemini.IndexOf("-p") + 1]).StartsWith("[DevAgents] Analysis");
         var readOnlySettings = readOnlyArgs[readOnlyArgs.IndexOf("--settings") + 1];
         await Assert.That(readOnlySettings).Contains("\"deny\":[\"command(*)\"]");
 

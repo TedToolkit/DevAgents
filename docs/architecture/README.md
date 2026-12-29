@@ -37,6 +37,21 @@ The Codex adapter uses the published `JKToolKit.CodexSDK` library to manage the 
 
 The scheduler uses deterministic state transitions, priority and queue order, bounded background concurrency and separate interactive capacity, scoped automation suspension, cancellation, and recovery. All AI runtime dispatch in `Application` is centralized through `AgentWorkflow` (`IAgentExecutionGateway`) and `RuntimeService`, which isolate `Interactive`, `UserAction`, and `Background` priority pools, use per-profile inspection gates with a short dispatch-freshness TTL to avoid blocking UI preferences/usage refreshes, and enforce stall timeouts and automatic `UsageLimited` fallback. Each Task resolves its explicit delivery target branch at preparation. A Workspace discovers independent Git checkouts, each owning its local state in an ignored `.devagents/` directory. Engineering rules come from each repository. Recoverable local run and operation files retain execution state and evidence references. GitHub and GitLab remain the authority for issue and merge proposal state. Development completion requires confirmed target-branch integration, observed through provider API polling for outstanding merges at a default 30-second interval. Review evidence binds to the exact candidate and relevant base revision. New candidate content invalidates prior review evidence. Within `Application`, proof-carrying dispatch permits, revision-bound owner approval receipts, candidate-bound stage evidence, and monotonic `AgentEffect` attenuation enforce a small deterministic Trusted Computing Base separated from untrusted proposals ([ADR-002](../adr/ADR-002-agent-behavior-constraints.md)). The [engineering principles](../principles/README.md), [workspace architecture](project-task-orchestration.md), [task workflow and agent architecture](task-workflow-and-agents.md), and [whole-project refactoring roadmap](refactoring-roadmap.md) govern this direction.
 
+### AI session titles and cleanup
+
+DevAgents identifies sessions with a short title such as `[DevAgents] Task #42`. The title uses the kind of work and an optional numeric ID. It excludes prompts, paths and credentials.
+
+One-off calls release their sessions when they finish, including failed, cancelled and timed-out runs. An interactive scheduling slot alone does not keep a session open. Chat keeps a session until Finish or Close. A Task can reuse a session across test and implementation stages and retain its developer session while waiting for owner feedback. Cleanup targets only the session ID and profile used by that operation.
+
+| Runtime | Naming and cleanup |
+| --- | --- |
+| Codex | Set the thread name on start or resume. Archive the thread after its last use. Reconnecting to the same thread defers archival. |
+| ACP | Use [session titles](https://agentclientprotocol.com/protocol/v1/session-titles) and [close](https://agentclientprotocol.com/protocol/v1/session-setup) when advertised, including for model discovery. Closing releases the live connection. Later turns can load the saved session. |
+| Gemini CLI and Antigravity CLI | Print mode exits after one turn. Cancellation stops the process tree. Leave saved history intact because the Antigravity cleanup command deletes conversations. |
+
+For clients without a title method, DevAgents adds the source label to the prompt for clients that use the first line as a preview. The provider controls generated titles and whether saved history remains visible. Unsupported operations and unavailable servers can prevent native renaming or archival.
+
+
 DevAgents is implemented with C#/.NET and manages language-independent Git repositories. The repository’s fixed engineering documents define its languages and conventions, and its verification script defines executable checks. Agents use the selected runtime’s repository tools. Tool calls remain diagnostic metadata and historical receipts keep their original calls. A tool event cannot prove inspection. Issue analysis and Task preparation require complete structured responses. The host validates definitions, revision bindings and receipt digests independently of the runtime’s tool names.
 
 ## Skills integration

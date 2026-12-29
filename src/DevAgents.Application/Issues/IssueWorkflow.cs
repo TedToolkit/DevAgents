@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json;
+
 using DevAgents.Agents;
 using DevAgents.Agents.Chat;
 using DevAgents.Application.Agents;
@@ -61,37 +63,12 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
             availableMilestones,
             sourceContextReference);
 
-        var effectiveDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? project.Directory : workingDirectory;
-        var run = await agents.AnalyzeAsync(
-                effectiveDirectory,
-                prompt,
-                null,
-                IssueAuthoringSchemas.CreateInteractiveSchema(),
-                null,
-                cancellationToken,
-                usesInteractiveSlot: true,
-                roleAssignment: roleAssignment,
-                resumeSessionId: resumeSession.SessionId,
-                resumeSessionRuntime: resumeSession.Runtime,
-                resumeSessionProfileDirectory: resumeSession.ProfileDirectory,
-                diagnosticContext: diagnosticContext)
-            .ConfigureAwait(false);
-        if (run.GetCompleteResponse() is not { } response)
-        {
-            await agents.ArchiveSessionAsync(run, effectiveDirectory, CancellationToken.None).ConfigureAwait(false);
-            throw new InvalidDataException("Issue authoring requires a complete structured result.");
-        }
-
-        try
-        {
-            var turn = IssueAuthoringParser.ParseInteractiveTurn(response);
-            return (turn, run);
-        }
-        catch (Exception)
-        {
-            await agents.ArchiveSessionAsync(run, effectiveDirectory, CancellationToken.None).ConfigureAwait(false);
-            throw;
-        }
+        return await RunAuthoringAsync(
+            string.IsNullOrWhiteSpace(workingDirectory) ? project.Directory : workingDirectory,
+            prompt, IssueAuthoringSchemas.CreateInteractiveSchema(), roleAssignment, resumeSession, diagnosticContext,
+            response => IssueAuthoringParser.ParseInteractiveTurn(response
+                ?? throw new InvalidDataException("Issue authoring requires a complete structured result.")),
+            cancellationToken).ConfigureAwait(false);
     }
 
     internal async Task<(IReadOnlyList<ParsedIssueDraft> Drafts, AgentRunResult Run)> DraftBatchAsync(
@@ -129,36 +106,33 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
             designGuidance,
             availableMilestones);
 
-        var effectiveDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? project.Directory : workingDirectory;
-        var run = await agents.AnalyzeAsync(
-                effectiveDirectory,
-                prompt,
-                null,
-                IssueAuthoringSchemas.CreateBatchDraftsSchema(),
-                null,
-                cancellationToken,
-                usesInteractiveSlot: true,
-                roleAssignment: roleAssignment,
-                resumeSessionId: resumeSession.SessionId,
-                resumeSessionRuntime: resumeSession.Runtime,
-                resumeSessionProfileDirectory: resumeSession.ProfileDirectory,
-                diagnosticContext: diagnosticContext)
-            .ConfigureAwait(false);
+        return await RunAuthoringAsync(
+            string.IsNullOrWhiteSpace(workingDirectory) ? project.Directory : workingDirectory,
+            prompt, IssueAuthoringSchemas.CreateBatchDraftsSchema(), roleAssignment, resumeSession, diagnosticContext,
+            response => IssueAuthoringParser.ParseBatchDrafts(response
+                ?? throw new InvalidOperationException("The runtime did not return complete Issue drafts.")),
+            cancellationToken).ConfigureAwait(false);
+    }
 
-        if (run.GetCompleteResponse() is not { } response)
-        {
-            await agents.ArchiveSessionAsync(run, effectiveDirectory, CancellationToken.None).ConfigureAwait(false);
-            throw new InvalidOperationException("The runtime did not return complete Issue drafts.");
-        }
-
+    private async Task<(T Result, AgentRunResult Run)> RunAuthoringAsync<T>(
+        string directory, string prompt, JsonElement schema, AgentRoleAssignment? roleAssignment,
+        (string? SessionId, RuntimeKind? Runtime, string? ProfileDirectory) session,
+        AgentDiagnosticContext? diagnosticContext, Func<string?, T> parse, CancellationToken cancellationToken)
+    {
+        var run = await agents.AnalyzeChatAsync(directory, prompt, schema, roleAssignment, session, cancellationToken,
+            diagnosticContext).ConfigureAwait(false);
         try
         {
-            var drafts = IssueAuthoringParser.ParseBatchDrafts(response);
-            return (drafts, run);
+            return (parse(run.GetCompleteResponse()), run);
         }
-        catch (Exception)
+        catch
         {
-            await agents.ArchiveSessionAsync(run, effectiveDirectory, CancellationToken.None).ConfigureAwait(false);
+            var previous = AgentSessionRef.TryCreate(session.Runtime, session.SessionId, directory, session.ProfileDirectory);
+            if (AgentSessionRef.TryCreate(run, directory) is { } created && created != previous)
+            {
+                await agents.ArchiveSessionsAsync([created,], CancellationToken.None).ConfigureAwait(false);
+            }
+
             throw;
         }
     }
