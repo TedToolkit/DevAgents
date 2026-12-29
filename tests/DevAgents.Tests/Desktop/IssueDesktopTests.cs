@@ -296,6 +296,8 @@ internal sealed class IssueDesktopTests
                 pinnedCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(model.PreparationSelection.Single().Issue.Number).IsEqualTo(79);
                 var pinnedHost = sticky.ContainerFromIndex(0)!;
+                var badge = sticky.GetVisualDescendants().OfType<Button>().First(button => button.Tag is "label");
+                var label = badge.CommandParameter;
                 var offset = scroll.Offset;
                 var detached = false;
                 pinnedTitle.DetachedFromLogicalTree += (_, _) => detached = true;
@@ -304,6 +306,8 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(sticky.ItemCount).IsEqualTo(0);
                 await Assert.That(pinnedHost.DataContext).IsNull();
+                await Assert.That(badge.DataContext).IsNull();
+                await Assert.That(sticky.GetVisualDescendants().Contains(badge)).IsFalse();
                 await Assert.That(pinnedTitle.DataContext).IsNull();
                 await Assert.That(sticky.GetVisualDescendants().Contains(pinnedTitle)).IsFalse();
                 await Assert.That(detached).IsFalse();
@@ -313,6 +317,8 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(sticky.GetVisualDescendants().Contains(pinnedTitle)).IsTrue();
+                await Assert.That(sticky.GetVisualDescendants().Contains(badge)).IsTrue();
+                await Assert.That(badge.CommandParameter).IsEqualTo(label);
                 await Assert.That(pinnedTitle.DataContext is ObservedIssue { Issue.Number: 79, }).IsTrue();
                 await Assert.That(pinnedCheck.IsChecked).IsTrue();
                 scroll.Offset = new(0, parentHeight * 14);

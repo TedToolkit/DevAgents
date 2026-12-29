@@ -104,11 +104,12 @@ internal sealed class ProjectRowList : ItemsControl
             return false;
         }
 
-        // Apply the fixed template without binding an issue or showing a visual.
+        // Measure the first snapshot so its badges can also reuse their templates.
         var host = BuildHost(item);
-        host.Row.DataContext = null;
+        host.Row.DataContext = item;
         LogicalChildren.Add(host.Row);
         host.Row.Measure(new Size(width, double.PositiveInfinity));
+        host.Row.DataContext = null;
         _reserved.Add(host);
         _prepared.Enqueue(host);
         return true;
@@ -140,17 +141,5 @@ internal sealed class ProjectRowList : ItemsControl
 
         _retired.Clear();
         _releaseQueued = false;
-    }
-
-    /// <summary>Only the visual host needs to detach when the panel reuses a row in the same layout pass.</summary>
-    private sealed class RowHost : Control
-    {
-        public RowHost(Control row)
-        {
-            Row = row;
-            VisualChildren.Add(row);
-        }
-
-        public Control Row { get; }
     }
 }

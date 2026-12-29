@@ -16,6 +16,10 @@ internal sealed class RowMetadata : ItemsControl
     public static readonly StyledProperty<IReadOnlyList<object>?> ValuesProperty =
         AvaloniaProperty.Register<RowMetadata, IReadOnlyList<object>?>(nameof(Values));
 
+    private const int MAX_SPARES = 4;
+
+    private readonly Stack<RowHost> _spares = [];
+
     public IReadOnlyList<object>? Values
     {
         get
@@ -47,7 +51,13 @@ internal sealed class RowMetadata : ItemsControl
 
         if (change.Property == ItemTemplateProperty)
         {
+            foreach (var host in Items.Cast<RowHost>().Concat(_spares))
+            {
+                LogicalChildren.Remove(host.Row);
+            }
+
             Items.Clear();
+            _spares.Clear();
         }
 
         if (ItemTemplate is not { } template)
@@ -58,7 +68,17 @@ internal sealed class RowMetadata : ItemsControl
         var values = Values ?? [];
         while (Items.Count > values.Count)
         {
+            var host = (RowHost)Items[^1]!;
             Items.RemoveAt(Items.Count - 1);
+            host.Row.DataContext = null;
+            if (_spares.Count < MAX_SPARES)
+            {
+                _spares.Push(host);
+            }
+            else
+            {
+                LogicalChildren.Remove(host.Row);
+            }
         }
 
         for (var index = 0; index < values.Count; index++)
@@ -66,13 +86,23 @@ internal sealed class RowMetadata : ItemsControl
             var value = values[index];
             if (index < Items.Count)
             {
-                ((Control)Items[index]!).DataContext = value;
+                ((RowHost)Items[index]!).Row.DataContext = value;
                 continue;
             }
 
-            var child = template.Build(value) ?? throw new InvalidOperationException("A metadata template is required.");
-            child.DataContext = value;
-            Items.Add(child);
+            if (!_spares.TryPop(out var host))
+            {
+                var child = template.Build(value) ?? throw new InvalidOperationException("A metadata template is required.");
+                host = new(child);
+                child.DataContext = value;
+                LogicalChildren.Add(child);
+            }
+            else
+            {
+                host.Row.DataContext = value;
+            }
+
+            Items.Add(host);
         }
     }
 }
