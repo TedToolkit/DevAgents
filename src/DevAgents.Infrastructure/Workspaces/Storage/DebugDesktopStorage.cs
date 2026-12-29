@@ -42,6 +42,16 @@ public static class DebugDesktopStorage
         services.AddSingleton(_ => new ProjectRelinkReceiptStore(Path.Combine(root, "relinks")));
     }
 
+    public static void SetTrial(ITaskDeliveryArtifactStore artifacts, string checkout, int id)
+    {
+        if (artifacts is not FileTaskDeliveryArtifactStore store)
+        {
+            return;
+        }
+
+        store.SampleTrial = (checkout, id);
+    }
+
     public static async Task InitializeCheckoutAsync(string checkout, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(checkout);

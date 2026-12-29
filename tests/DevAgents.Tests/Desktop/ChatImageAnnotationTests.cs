@@ -230,6 +230,9 @@ internal sealed class ChatImageAnnotationTests
                 await Assert.That(chat.SentImages!.Count).IsEqualTo(2);
                 await Assert.That(chat.SentImages[0]).IsSameReferenceAs(first);
                 await Assert.That(chat.SentImages[1]).IsSameReferenceAs(image);
+                var displayed = ChatImagePacket.DisplayText(chat.SentText!);
+                await Assert.That(displayed).Contains("Move left");
+                await Assert.That(displayed).DoesNotContain("[x=");
                 await Assert.That(model.HasChatImage).IsFalse();
             }
             finally
@@ -273,12 +276,14 @@ internal sealed class ChatImageAnnotationTests
                     [new(1, "development", "Test", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),],
                     null, Delivery: delivery);
                 model.Browser.SelectedTask = new(task, PreparedTaskStatus.Delivering, null);
-                window.ComposeDeliveryFeedback(null);
+                var host = new Border();
+                await Assert.That(window.ComposeDeliveryFeedback(host, null)).IsTrue();
+                window.SetChatEditorExpanded(true);
                 await Assert.That(window.FindControl<Border>("FullChatEditor")!.IsVisible).IsTrue();
                 window.SetChatEditorExpanded(false);
                 var preview = new DeliveryPreviewItem(Guid.NewGuid(), "ui.png", false, null, null, original);
                 model.Browser.Delivery.Previews = [preview,];
-                window.ComposeDeliveryFeedback(preview);
+                await Assert.That(window.ComposeDeliveryFeedback(host, preview)).IsTrue();
                 await window.ChatImageLoad.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
                 await Assert.That(window.FindControl<Grid>("ChatImageViewer")!.IsVisible).IsTrue();
                 model.ChatImages.Single().Annotations.Add(new(new(8, 14, 56, 32)) { Text = "Move left", });

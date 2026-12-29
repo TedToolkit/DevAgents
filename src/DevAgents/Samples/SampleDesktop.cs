@@ -41,6 +41,7 @@ internal static class SampleDesktop
             services.RemoveAll<INotificationChannel>();
             services.AddDebugDesktopStorage(samples.Session.FullName);
             services.AddSingleton(_ => samples);
+            services.AddSingleton(_ => samples.TrialTarget!);
             services.AddSingleton<IHostCredentialStore>(samples);
             services.AddSingleton<IProjectProvider>(samples);
             services.AddSingleton<IGitCheckoutInspector>(samples);

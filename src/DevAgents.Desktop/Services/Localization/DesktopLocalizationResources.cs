@@ -652,7 +652,6 @@ internal static class DesktopLocalizationResources
             ["Loc.ProjectSettings.EditBeforeSaving"] = Localization.ProjectSettings.EditBeforeSaving,
             ["Loc.ProjectSettings.SaveFeedbackFirst"] = Localization.ProjectSettings.SaveFeedbackFirst,
             ["Loc.ProjectSettings.OutdatedFeedback"] = Localization.ProjectSettings.OutdatedFeedback,
-            ["Loc.ProjectSettings.ComposeFeedback"] = Localization.ProjectSettings.ComposeFeedback,
             ["Loc.ProjectSettings.AnnotateScreenshot"] = Localization.ProjectSettings.AnnotateScreenshot,
             ["Loc.ProjectSettings.FeedbackHint"] = Localization.ProjectSettings.FeedbackHint,
             ["Loc.ProjectSettings.AddFeedback"] = Localization.ProjectSettings.AddFeedback,

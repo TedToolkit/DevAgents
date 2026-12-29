@@ -31,7 +31,7 @@
             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
     </UserControl.Styles>
-    <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="0,12,8,4">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12" Margin="0,12,0,0">
         <!-- Sticky Top Segmented Switcher: Summary | Details | Code diff -->
         <Border Grid.Row="0" Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="8" Padding="3" HorizontalAlignment="Left">
             <StackPanel Orientation="Horizontal" Spacing="3">
@@ -55,28 +55,259 @@
 
         <Panel Grid.Row="1">
             <!-- 1. Summary View -->
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+            <ScrollViewer x:Name="SummaryScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           IsVisible="{Binding Delivery.IsSummaryMode}">
                 <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding DeliveryApprovalSummary}" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <StackPanel Spacing="4" IsVisible="{Binding AwaitingDeliveryApproval}">
-                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.WhatToTry}" FontWeight="SemiBold" />
-                        <SelectableTextBlock Text="{Binding TrialInstructions}" TextWrapping="Wrap" />
-                        <Expander Header="{DynamicResource Loc.ProjectSettings.EarlierFeedback}"
-                                  IsVisible="{Binding PreviousFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <SelectableTextBlock Text="{Binding PreviousFeedback}" TextWrapping="Wrap" />
-                        </Expander>
+                    <Border x:Name="DeliveryOverview" Classes="panel" Padding="14">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <WrapPanel ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <icons:MaterialIcon Kind="SourcePull" Width="16" Height="16"
+                                                            Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOverview}" Classes="section"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Border Background="{Binding Delivery.DeliveryPhaseBadgeBrush}"
+                                            CornerRadius="12" Padding="9,3" VerticalAlignment="Center"
+                                            IsVisible="{Binding DeliveryPhaseText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="{Binding Delivery.DeliveryPhaseIcon}" Width="13" Height="13"
+                                                                Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding DeliveryPhaseText}" Foreground="#FFFFFF"
+                                                       FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Button x:Name="TrialGuide" Classes="breadcrumb" Padding="4" VerticalAlignment="Center"
+                                            IsVisible="{Binding AwaitingDeliveryApproval}" ToolTip.Placement="Bottom"
+                                            AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.WhatToTry}"
+                                            AutomationProperties.HelpText="{Binding TrialInstructions}">
+                                        <ToolTip.Tip>
+                                            <StackPanel Spacing="4" MaxWidth="400">
+                                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.WhatToTry}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding TrialInstructions}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </ToolTip.Tip>
+                                        <icons:MaterialIcon Kind="InformationOutline" Width="16" Height="16"
+                                                            Foreground="{DynamicResource AccentTextBrush}" />
+                                    </Button>
+                                </WrapPanel>
+                                <Button Grid.Column="1" Classes="breadcrumb" Padding="8,4"
+                                        Command="{Binding RefreshDeliveryStatusCommand}"
+                                        IsVisible="{Binding CanRefreshDeliveryStatus}">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <icons:MaterialIcon Kind="Refresh" Width="14" Height="14" />
+                                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryRefresh}" FontSize="12" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Delivery.Previews}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:DeliveryPreviewItem">
+                                        <WrapPanel ItemSpacing="10" IsVisible="{Binding CanRun}">
+                                            <Button CommandParameter="{Binding}" ToolTip.Tip="{Binding Path}"
+                                                    Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.RunBuildCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <icons:MaterialIcon Kind="Play" Width="16" Height="16" />
+                                                    <TextBlock Text="{DynamicResource Loc.ProjectSettings.RunThisBuild}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <SelectableTextBlock Text="{Binding Caption}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </WrapPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border BorderBrush="{DynamicResource BorderDividerBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="9">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryStatus}" Classes="muted"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding Delivery.HasStatusMessage}" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Delivery.StatusMessageText}"
+                                               TextWrapping="Wrap" VerticalAlignment="Center"
+                                               IsVisible="{Binding Delivery.HasStatusMessage}" />
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryBranch}" Classes="muted"
+                                               VerticalAlignment="Center" />
+                                    <WrapPanel Grid.Row="1" Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
+                                        <Panel VerticalAlignment="Center">
+                                            <Button Classes="breadcrumb issueMetadata link" Padding="4,1"
+                                                    IsVisible="{Binding Delivery.HasBranchUrl}"
+                                                    Command="{Binding Delivery.OpenUrlCommand}"
+                                                    CommandParameter="{Binding Delivery.BranchUrl}"
+                                                    ToolTip.Tip="{Binding Delivery.BranchUrl}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
+                                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                                    <TextBlock Text="{Binding Delivery.BranchName}" FontWeight="SemiBold" FontSize="12.5" />
+                                                    <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                                                </StackPanel>
+                                            </Button>
+                                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !Delivery.HasBranchUrl}">
+                                                <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
+                                                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                                <SelectableTextBlock Text="{Binding Delivery.BranchName}" FontWeight="SemiBold" FontSize="12.5" />
+                                            </StackPanel>
+                                        </Panel>
+                                        <TextBlock Text="→" Classes="muted" VerticalAlignment="Center"
+                                                   IsVisible="{Binding Delivery.TargetBranchName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                        <Panel VerticalAlignment="Center"
+                                               IsVisible="{Binding Delivery.TargetBranchName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                            <Button Classes="breadcrumb issueMetadata link" Padding="4,1"
+                                                    IsVisible="{Binding Delivery.HasTargetBranchUrl}"
+                                                    Command="{Binding Delivery.OpenUrlCommand}"
+                                                    CommandParameter="{Binding Delivery.TargetBranchUrl}"
+                                                    ToolTip.Tip="{Binding Delivery.TargetBranchUrl}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <TextBlock Text="{Binding Delivery.TargetBranchName}" FontWeight="SemiBold" FontSize="12.5" />
+                                                    <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                                                </StackPanel>
+                                            </Button>
+                                            <SelectableTextBlock Text="{Binding Delivery.TargetBranchName}" FontWeight="SemiBold" FontSize="12.5"
+                                                                 IsVisible="{Binding !Delivery.HasTargetBranchUrl}" />
+                                        </Panel>
+                                    </WrapPanel>
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryLinks}" Classes="muted"
+                                               VerticalAlignment="Center" />
+                                    <WrapPanel Grid.Row="2" Grid.Column="1" ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
+                                        <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
+                                                IsVisible="{Binding Delivery.HasPullRequestUrl}"
+                                                Command="{Binding Delivery.OpenUrlCommand}"
+                                                CommandParameter="{Binding Delivery.PullRequestUrl}"
+                                                ToolTip.Tip="{Binding Delivery.PullRequestUrl}">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <icons:MaterialIcon Kind="SourcePull" Width="14" Height="14"
+                                                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                                <TextBlock Text="{Binding Delivery.PullRequestLabel}" FontWeight="SemiBold" FontSize="12.5" />
+                                                <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Panel VerticalAlignment="Center" IsVisible="{Binding Delivery.HasCommit}">
+                                            <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
+                                                    IsVisible="{Binding Delivery.HasCommitUrl}"
+                                                    Command="{Binding Delivery.OpenUrlCommand}"
+                                                    CommandParameter="{Binding Delivery.CommitUrl}"
+                                                    ToolTip.Tip="{Binding Delivery.CommitShaFull}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <icons:MaterialIcon Kind="SourceCommit" Width="14" Height="14"
+                                                                        Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                                                    <TextBlock Text="{Binding Delivery.CommitShaShort}"
+                                                               FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12" />
+                                                    <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                                                </StackPanel>
+                                            </Button>
+                                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !Delivery.HasCommitUrl}">
+                                                <icons:MaterialIcon Kind="SourceCommit" Width="14" Height="14"
+                                                                    Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                                                <SelectableTextBlock Text="{Binding Delivery.CommitShaShort}"
+                                                                     FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                                                                     ToolTip.Tip="{Binding Delivery.CommitShaFull}" />
+                                            </StackPanel>
+                                        </Panel>
+                                        <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
+                                                IsVisible="{Binding Delivery.HasCompareUrl}"
+                                                Command="{Binding Delivery.OpenUrlCommand}"
+                                                CommandParameter="{Binding Delivery.CompareUrl}"
+                                                ToolTip.Tip="{Binding Delivery.CompareUrl}">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <icons:MaterialIcon Kind="FileCompare" Width="13.5" Height="13.5"
+                                                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCompare}" FontSize="12" FontWeight="SemiBold" />
+                                                <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                                            </StackPanel>
+                                        </Button>
+                                    </WrapPanel>
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliverySourceIssues}" Classes="muted"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding HasTaskDetailSources}" />
+                                    <ItemsControl Grid.Row="3" Grid.Column="1" ItemsSource="{Binding TaskDetailSources}"
+                                                  IsVisible="{Binding HasTaskDetailSources}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel ItemSpacing="6" LineSpacing="4" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:TaskDetailSourceItem">
+                                                <Button Classes="breadcrumb issueMetadata link" Padding="5,2"
+                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}"
+                                                        CommandParameter="{Binding .}"
+                                                        ToolTip.Tip="{Binding Title}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <icons:MaterialIcon Kind="LinkVariant" Width="13" Height="13"
+                                                                            Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                                        <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" FontSize="12" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTotalDuration}" Classes="muted"
+                                               VerticalAlignment="Center" />
+                                    <WrapPanel Grid.Row="4" Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DeliveryTotalDurationText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Button Classes="breadcrumb" Padding="0"
+                                                Command="{Binding Delivery.SelectCodeDiffModeCommand}"
+                                                IsVisible="{Binding Delivery.HasSummaryDiffStat}"
+                                                ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryCodeDiff}">
+                                            <Border Classes="metaBadge" Padding="8,2">
+                                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Delivery.SummaryDiffFilesText}" Classes="muted"
+                                                               FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Delivery.SummaryDiffInsertionsText}"
+                                                               Foreground="{DynamicResource StatusSuccessBrush}"
+                                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                                               FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                               IsVisible="{Binding Delivery.HasSummaryInsertions}" />
+                                                    <TextBlock Text="{Binding Delivery.SummaryDiffDeletionsText}"
+                                                               Foreground="{DynamicResource StatusDangerBrush}"
+                                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                                               FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                               IsVisible="{Binding Delivery.HasSummaryDeletions}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Button>
+                                    </WrapPanel>
+
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTakeaway}" Classes="muted"
+                                               IsVisible="{Binding Delivery.HasTakeaway}" />
+                                    <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Delivery.TakeawayText}" TextWrapping="Wrap"
+                                               IsVisible="{Binding Delivery.HasTakeaway}" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{Binding Delivery.PreviewMessage}" TextWrapping="Wrap"
+                               IsVisible="{Binding Delivery.PreviewMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <StackPanel Spacing="6" IsVisible="{Binding PreviousFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.EarlierFeedback}" Classes="muted" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7" HorizontalAlignment="Right" Margin="24,0,0,0">
+                            <Border Classes="chatOwnerBubble">
+                                <SelectableTextBlock Text="{Binding PreviousFeedback}" TextWrapping="Wrap" Foreground="{DynamicResource ActionForegroundBrush}" />
+                            </Border>
+                            <Border Grid.Column="1" Classes="chatAvatar owner" VerticalAlignment="Top">
+                                <icons:MaterialIcon Kind="AccountCircleOutline" Width="15" Height="15" Foreground="{DynamicResource AccentTextBrush}" />
+                            </Border>
+                        </Grid>
                     </StackPanel>
                     <ItemsControl ItemsSource="{Binding Delivery.Previews}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:DeliveryPreviewItem">
-                                <StackPanel Spacing="6" Margin="0,0,0,8">
-                                    <WrapPanel ItemSpacing="10">
-                                        <Button Content="{DynamicResource Loc.ProjectSettings.RunThisBuild}" IsVisible="{Binding CanRun}"
-                                                CommandParameter="{Binding}"
-                                                Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.RunBuildCommand}" />
-                                        <TextBlock Text="{Binding Path}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                    </WrapPanel>
+                                <StackPanel IsVisible="{Binding !CanRun}" Spacing="6" Margin="0,0,0,8">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <Button Click="ComposeFeedback" Classes="breadcrumb"
+                                                    IsVisible="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).AwaitingDeliveryApproval}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <icons:MaterialIcon Kind="PencilOutline" Width="16" Height="16" />
+                                                    <TextBlock Text="{DynamicResource Loc.ProjectSettings.AnnotateScreenshot}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </DockPanel>
                                     <ToggleButton IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}"
                                                   HorizontalContentAlignment="Left" HorizontalAlignment="Stretch">
                                         <Image Source="{Binding Picture}" Stretch="Uniform">
@@ -90,12 +321,8 @@
                                             </Image.Styles>
                                         </Image>
                                     </ToggleButton>
-                                    <StackPanel IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                        <SelectableTextBlock Text="{Binding Caption}" TextWrapping="Wrap"
-                                                             IsVisible="{Binding Caption, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                        <Button Content="{DynamicResource Loc.ProjectSettings.AnnotateScreenshot}" Click="ComposeFeedback"
-                                                IsVisible="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).AwaitingDeliveryApproval}" />
-                                    </StackPanel>
+                                    <SelectableTextBlock Text="{Binding Caption}" TextWrapping="Wrap"
+                                                         IsVisible="{Binding Caption, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                     <TextBox IsReadOnly="True" Text="{Binding Example, Mode=OneWay}" MaxHeight="320"
                                              TextWrapping="Wrap" AcceptsReturn="True"
                                              IsVisible="{Binding Example, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -103,251 +330,52 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Text="{Binding Delivery.PreviewMessage}" TextWrapping="Wrap"
-                               IsVisible="{Binding Delivery.PreviewMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <Button Command="{Binding Delivery.OpenWorktreeCommand}"
-                            IsVisible="{Binding Delivery.LocalWorktree, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                        <TextBlock Text="{Binding Delivery.LocalWorktree}" TextTrimming="CharacterEllipsis" />
-                    </Button>
-                    <Border Classes="panel" Padding="14" IsVisible="{Binding AwaitingDeliveryApproval}">
-                        <StackPanel Spacing="8" IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}">
-                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.AwaitingApproval}" Classes="section" />
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.QueuedFeedback}" />
-                                <TextBlock Text="{Binding FeedbackEditors.Count}" FontWeight="SemiBold" />
-                            </StackPanel>
-                            <ItemsControl ItemsSource="{Binding FeedbackEditors}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:DeliveryFeedbackEditor">
-                                        <StackPanel Spacing="4" Margin="0,0,0,8">
-                                            <TextBox Text="{Binding Text, Mode=TwoWay}" TextWrapping="Wrap"
-                                                     MaxHeight="140" AcceptsReturn="True" />
-                                            <WrapPanel ItemSpacing="8" LineSpacing="4">
-                                                <Button Content="{DynamicResource Loc.Issues.SaveAnnotation}"
-                                                        services:DisabledTooltip.Reason="{DynamicResource Loc.ProjectSettings.EditBeforeSaving}"
-                                                        IsEnabled="{Binding IsDirty}" CommandParameter="{Binding}"
-                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).SaveFeedbackCommand}" />
-                                                <Button Content="{DynamicResource Loc.Connection.Remove}" CommandParameter="{Binding}"
-                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).RemoveFeedbackCommand}" />
-                                            </WrapPanel>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBox Text="{Binding WorkflowNeedsInputText, Mode=TwoWay}" AcceptsReturn="True"
-                                     TextWrapping="Wrap" MaxHeight="160"
-                                     PlaceholderText="{DynamicResource Loc.ProjectSettings.DeliveryFeedback}" />
-                            <WrapPanel ItemSpacing="8" LineSpacing="6">
-                                <Button Content="{DynamicResource Loc.ProjectSettings.ComposeFeedback}" Click="ComposeFeedback"
-                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" />
-                                <Button Command="{Binding DecideDeliveryCommand}" CommandParameter="changes"
-                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
-                                        Content="{DynamicResource Loc.ProjectSettings.RequestChanges}" />
-                                <Button Command="{Binding DecideDeliveryCommand}" CommandParameter="approve"
-                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}"
-                                        Content="{DynamicResource Loc.ProjectSettings.ApproveAndDeliver}" />
-                            </WrapPanel>
-                            <TextBlock Text="{Binding DecisionError}" IsVisible="{Binding DecisionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
+                    <StackPanel Spacing="6" IsVisible="{Binding HasQueuedFeedback}"
+                                IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.QueuedFeedback}" />
+                            <TextBlock Text="{Binding FeedbackEditors.Count}" FontWeight="SemiBold" />
                         </StackPanel>
-                    </Border>
-                <Border Classes="panel" Padding="14">
-                    <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <WrapPanel ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <icons:MaterialIcon Kind="SourcePull" Width="16" Height="16"
-                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOverview}" Classes="section"
-                                               VerticalAlignment="Center" />
-                                </StackPanel>
-                                <Border Background="{Binding Delivery.DeliveryPhaseBadgeBrush}"
-                                        CornerRadius="12" Padding="9,3" VerticalAlignment="Center"
-                                        IsVisible="{Binding DeliveryPhaseText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                        <icons:MaterialIcon Kind="{Binding Delivery.DeliveryPhaseIcon}" Width="13" Height="13"
-                                                            Foreground="#FFFFFF" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding DeliveryPhaseText}" Foreground="#FFFFFF"
-                                                   FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Border>
-                            </WrapPanel>
-                            <Button Grid.Column="1" Classes="breadcrumb" Padding="8,4"
-                                    Command="{Binding RefreshDeliveryStatusCommand}"
-                                    IsVisible="{Binding CanRefreshDeliveryStatus}">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <icons:MaterialIcon Kind="Refresh" Width="14" Height="14" />
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryRefresh}" FontSize="12" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                        </Grid>
-
-                        <Border BorderBrush="{DynamicResource BorderDividerBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
-                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="9">
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryStatus}" Classes="muted"
-                                           VerticalAlignment="Center"
-                                           IsVisible="{Binding Delivery.HasStatusMessage}" />
-                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Delivery.StatusMessageText}"
-                                           TextWrapping="Wrap" VerticalAlignment="Center"
-                                           IsVisible="{Binding Delivery.HasStatusMessage}" />
-
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryBranch}" Classes="muted"
-                                           VerticalAlignment="Center" />
-                                <WrapPanel Grid.Row="1" Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
-                                    <Panel VerticalAlignment="Center">
-                                        <Button Classes="breadcrumb issueMetadata link" Padding="4,1"
-                                                IsVisible="{Binding Delivery.HasBranchUrl}"
-                                                Command="{Binding Delivery.OpenUrlCommand}"
-                                                CommandParameter="{Binding Delivery.BranchUrl}"
-                                                ToolTip.Tip="{Binding Delivery.BranchUrl}">
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
-                                                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                                <TextBlock Text="{Binding Delivery.BranchName}" FontWeight="SemiBold" FontSize="12.5" />
-                                                <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
+                        <ItemsControl ItemsSource="{Binding FeedbackEditors}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DeliveryFeedbackEditor">
+                                    <StackPanel Margin="0,0,0,6" Spacing="4" Loaded="FeedbackLoaded">
+                                        <StackPanel IsVisible="{Binding !IsEditing}" Spacing="3">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7" HorizontalAlignment="Right" Margin="24,0,0,0">
+                                                <Border Classes="chatOwnerBubble">
+                                                    <SelectableTextBlock Text="{Binding DisplayText}" TextWrapping="Wrap" Foreground="{DynamicResource ActionForegroundBrush}" />
+                                                </Border>
+                                                <Border Grid.Column="1" Classes="chatAvatar owner" VerticalAlignment="Top">
+                                                    <icons:MaterialIcon Kind="AccountCircleOutline" Width="15" Height="15" Foreground="{DynamicResource AccentTextBrush}" />
+                                                </Border>
+                                            </Grid>
+                                            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="4" Margin="0,0,32,0">
+                                                <Button Classes="breadcrumb" Command="{Binding EditCommand}" ToolTip.Tip="{DynamicResource Loc.ProjectSettings.EditBeforeSaving}">
+                                                    <icons:MaterialIcon Kind="PencilOutline" Width="15" Height="15" />
+                                                </Button>
+                                                <Button Classes="breadcrumb" CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource Loc.Connection.Remove}"
+                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).RemoveFeedbackCommand}">
+                                                    <icons:MaterialIcon Kind="TrashCanOutline" Width="15" Height="15" />
+                                                </Button>
                                             </StackPanel>
-                                        </Button>
-                                        <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !Delivery.HasBranchUrl}">
-                                            <icons:MaterialIcon Kind="SourceBranch" Width="13" Height="13"
-                                                                Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                            <SelectableTextBlock Text="{Binding Delivery.BranchName}" FontWeight="SemiBold" FontSize="12.5" />
                                         </StackPanel>
-                                    </Panel>
-                                    <TextBlock Text="→" Classes="muted" VerticalAlignment="Center"
-                                               IsVisible="{Binding Delivery.TargetBranchName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                    <Panel VerticalAlignment="Center"
-                                           IsVisible="{Binding Delivery.TargetBranchName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                        <Button Classes="breadcrumb issueMetadata link" Padding="4,1"
-                                                IsVisible="{Binding Delivery.HasTargetBranchUrl}"
-                                                Command="{Binding Delivery.OpenUrlCommand}"
-                                                CommandParameter="{Binding Delivery.TargetBranchUrl}"
-                                                ToolTip.Tip="{Binding Delivery.TargetBranchUrl}">
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <TextBlock Text="{Binding Delivery.TargetBranchName}" FontWeight="SemiBold" FontSize="12.5" />
-                                                <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
-                                            </StackPanel>
-                                        </Button>
-                                        <SelectableTextBlock Text="{Binding Delivery.TargetBranchName}" FontWeight="SemiBold" FontSize="12.5"
-                                                             IsVisible="{Binding !Delivery.HasTargetBranchUrl}" />
-                                    </Panel>
-                                </WrapPanel>
-
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryLinks}" Classes="muted"
-                                           VerticalAlignment="Center" />
-                                <WrapPanel Grid.Row="2" Grid.Column="1" ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
-                                    <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
-                                            IsVisible="{Binding Delivery.HasPullRequestUrl}"
-                                            Command="{Binding Delivery.OpenUrlCommand}"
-                                            CommandParameter="{Binding Delivery.PullRequestUrl}"
-                                            ToolTip.Tip="{Binding Delivery.PullRequestUrl}">
-                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <icons:MaterialIcon Kind="SourcePull" Width="14" Height="14"
-                                                                Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                            <TextBlock Text="{Binding Delivery.PullRequestLabel}" FontWeight="SemiBold" FontSize="12.5" />
-                                            <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Panel VerticalAlignment="Center" IsVisible="{Binding Delivery.HasCommit}">
-                                        <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
-                                                IsVisible="{Binding Delivery.HasCommitUrl}"
-                                                Command="{Binding Delivery.OpenUrlCommand}"
-                                                CommandParameter="{Binding Delivery.CommitUrl}"
-                                                ToolTip.Tip="{Binding Delivery.CommitShaFull}">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <icons:MaterialIcon Kind="SourceCommit" Width="14" Height="14"
-                                                                    Foreground="{DynamicResource IconCategoryCodeBrush}" />
-                                                <TextBlock Text="{Binding Delivery.CommitShaShort}"
-                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12" />
-                                                <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
-                                            </StackPanel>
-                                        </Button>
-                                        <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !Delivery.HasCommitUrl}">
-                                            <icons:MaterialIcon Kind="SourceCommit" Width="14" Height="14"
-                                                                Foreground="{DynamicResource IconCategoryCodeBrush}" />
-                                            <SelectableTextBlock Text="{Binding Delivery.CommitShaShort}"
-                                                                 FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
-                                                                 ToolTip.Tip="{Binding Delivery.CommitShaFull}" />
-                                        </StackPanel>
-                                    </Panel>
-                                    <Button Classes="breadcrumb issueMetadata link" Padding="6,2"
-                                            IsVisible="{Binding Delivery.HasCompareUrl}"
-                                            Command="{Binding Delivery.OpenUrlCommand}"
-                                            CommandParameter="{Binding Delivery.CompareUrl}"
-                                            ToolTip.Tip="{Binding Delivery.CompareUrl}">
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <icons:MaterialIcon Kind="FileCompare" Width="13.5" Height="13.5"
-                                                                Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                            <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCompare}" FontSize="12" FontWeight="SemiBold" />
-                                            <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
-                                        </StackPanel>
-                                    </Button>
-                                </WrapPanel>
-
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliverySourceIssues}" Classes="muted"
-                                           VerticalAlignment="Center"
-                                           IsVisible="{Binding HasTaskDetailSources}" />
-                                <ItemsControl Grid.Row="3" Grid.Column="1" ItemsSource="{Binding TaskDetailSources}"
-                                              IsVisible="{Binding HasTaskDetailSources}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <WrapPanel ItemSpacing="6" LineSpacing="4" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:TaskDetailSourceItem">
-                                            <Button Classes="breadcrumb issueMetadata link" Padding="5,2"
-                                                    Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskSourceCommand}"
-                                                    CommandParameter="{Binding .}"
-                                                    ToolTip.Tip="{Binding Title}">
-                                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <icons:MaterialIcon Kind="LinkVariant" Width="13" Height="13"
-                                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
-                                                    <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" FontSize="12" />
-                                                </StackPanel>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTotalDuration}" Classes="muted"
-                                           VerticalAlignment="Center" />
-                                <WrapPanel Grid.Row="4" Grid.Column="1" ItemSpacing="8" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding DeliveryTotalDurationText}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                    <Button Classes="breadcrumb" Padding="0"
-                                            Command="{Binding Delivery.SelectCodeDiffModeCommand}"
-                                            IsVisible="{Binding Delivery.HasSummaryDiffStat}"
-                                            ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryCodeDiff}">
-                                        <Border Classes="metaBadge" Padding="8,2">
-                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Delivery.SummaryDiffFilesText}" Classes="muted"
-                                                           FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding Delivery.SummaryDiffInsertionsText}"
-                                                           Foreground="{DynamicResource StatusSuccessBrush}"
-                                                           FontFamily="Cascadia Mono, Consolas, monospace"
-                                                           FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
-                                                           IsVisible="{Binding Delivery.HasSummaryInsertions}" />
-                                                <TextBlock Text="{Binding Delivery.SummaryDiffDeletionsText}"
-                                                           Foreground="{DynamicResource StatusDangerBrush}"
-                                                           FontFamily="Cascadia Mono, Consolas, monospace"
-                                                           FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
-                                                           IsVisible="{Binding Delivery.HasSummaryDeletions}" />
+                                        <Border Classes="composer" IsVisible="{Binding IsEditing}">
+                                            <StackPanel Spacing="5">
+                                                <TextBox Classes="composerInput" Text="{Binding Text, Mode=TwoWay}" TextWrapping="Wrap" MaxHeight="140" AcceptsReturn="True" />
+                                                <WrapPanel ItemSpacing="6" HorizontalAlignment="Right">
+                                                    <Button Classes="breadcrumb" Content="{DynamicResource Loc.Chat.Cancel}" Command="{Binding CancelCommand}" />
+                                                    <Button Content="{DynamicResource Loc.Issues.SaveAnnotation}"
+                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.ProjectSettings.EditBeforeSaving}"
+                                                            IsEnabled="{Binding IsDirty}" CommandParameter="{Binding}"
+                                                            Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).SaveFeedbackCommand}" />
+                                                </WrapPanel>
                                             </StackPanel>
                                         </Border>
-                                    </Button>
-                                </WrapPanel>
-
-                                <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource Loc.Tasks.DeliveryTakeaway}" Classes="muted"
-                                           IsVisible="{Binding Delivery.HasTakeaway}" />
-                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Delivery.TakeawayText}" TextWrapping="Wrap"
-                                           IsVisible="{Binding Delivery.HasTakeaway}" />
-                            </Grid>
-                        </Border>
+                                </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
-                </Border>
-
-                <!-- Attachments Lifecycle Bar -->
-                <Border Classes="panel" Padding="14" IsVisible="{Binding Delivery.HasArtifacts}">
-                    <views:TaskDeliveryAttachmentsHeader DataContext="{Binding Delivery}" />
-                </Border>
                 </StackPanel>
             </ScrollViewer>
 
@@ -355,6 +383,17 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           IsVisible="{Binding Delivery.IsDetailsMode}">
                 <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Text="{Binding DeliveryApprovalSummary}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button x:Name="WorktreeButton" Grid.Column="1" Classes="breadcrumb" HorizontalAlignment="Right" Padding="6,3"
+                                Command="{Binding Delivery.OpenWorktreeCommand}" ToolTip.Tip="{Binding Delivery.LocalWorktree}"
+                                IsVisible="{Binding Delivery.LocalWorktree, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <icons:MaterialIcon Kind="FolderOpenOutline" Width="14" Height="14" />
+                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOpenWorktree}" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                 <!-- Workflow Breakdown Card -->
                 <Border Classes="panel" Padding="14" IsVisible="{Binding Delivery.HasWorkflowStages}">
                     <StackPanel Spacing="10">
@@ -433,57 +472,49 @@
 
                         <Border BorderBrush="{DynamicResource BorderDividerBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
                             <StackPanel Spacing="8">
-                                <ItemsControl ItemsSource="{Binding Delivery.ArtifactGroups}"
-                                              IsVisible="{Binding !Delivery.IsArtifactsCleaned}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:TaskDeliveryArtifactGroupItem">
-                                            <StackPanel Spacing="6" Margin="0,0,0,8">
-                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" />
-                                                <ItemsControl ItemsSource="{Binding Items}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate x:DataType="models:TaskDeliveryArtifactItem">
-                                                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,2">
-                                                                <TextBlock Grid.Column="0" Text="{Binding RelativePath}"
-                                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
-                                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                                <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="muted" FontSize="11.5"
-                                                                           VerticalAlignment="Center" />
-                                                                <Button Grid.Column="2" Classes="breadcrumb" Padding="6,2"
-                                                                        IsVisible="{Binding IsAvailable}"
-                                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.OpenArtifactFileCommand}"
-                                                                        CommandParameter="{Binding .}">
-                                                                    <TextBlock Text="{DynamicResource Loc.References.Open}" FontSize="11.5" />
-                                                                </Button>
-                                                                <Button Grid.Column="3" Classes="breadcrumb" Padding="6,2"
-                                                                        IsVisible="{Binding IsAvailable}"
-                                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.RevealArtifactFileCommand}"
-                                                                        CommandParameter="{Binding .}">
-                                                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryReveal}" FontSize="11.5" />
-                                                                </Button>
-                                                            </Grid>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </StackPanel>
+                                <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCleanedManifestHint}" Classes="muted" FontSize="12"
+                                           IsVisible="{Binding Delivery.IsArtifactsCleaned}" />
+                                <TreeView x:Name="AttachmentTree" Classes="navigationTree" ItemsSource="{Binding Delivery.ArtifactTree}"
+                                          Background="Transparent" BorderThickness="0" MaxHeight="340"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                    <TreeView.Styles>
+                                        <Style Selector="TreeViewItem">
+                                            <Setter Property="IsExpanded" Value="False" />
+                                        </Style>
+                                    </TreeView.Styles>
+                                    <TreeView.DataTemplates>
+                                        <TreeDataTemplate DataType="{x:Type models:TaskDeliveryArtifactGroupItem}"
+                                                          x:DataType="models:TaskDeliveryArtifactGroupItem" ItemsSource="{Binding Children}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" ToolTip.Tip="{Binding RelativePath}">
+                                                <icons:MaterialIcon Kind="FolderOutline" Width="16" Height="16"
+                                                                    Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding FileCount}" Classes="muted" />
+                                            </Grid>
+                                        </TreeDataTemplate>
+                                        <DataTemplate DataType="{x:Type models:TaskDeliveryArtifactItem}" x:DataType="models:TaskDeliveryArtifactItem">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                                                <icons:MaterialIcon Kind="FileOutline" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip.Tip="{Binding RelativePath}"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12.5" />
+                                                <TextBlock Grid.Column="2" Text="{Binding SizeText}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
+                                                <Button Grid.Column="3" Classes="breadcrumb" Padding="4,2" IsVisible="{Binding IsAvailable}"
+                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.OpenArtifactFileCommand}"
+                                                        CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource Loc.References.Open}"
+                                                        AutomationProperties.Name="{DynamicResource Loc.References.Open}">
+                                                    <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" />
+                                                </Button>
+                                                <Button Grid.Column="4" Classes="breadcrumb" Padding="4,2" IsVisible="{Binding IsAvailable}"
+                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).Delivery.RevealArtifactFileCommand}"
+                                                        CommandParameter="{Binding}" ToolTip.Tip="{DynamicResource Loc.Tasks.DeliveryReveal}"
+                                                        AutomationProperties.Name="{DynamicResource Loc.Tasks.DeliveryReveal}">
+                                                    <icons:MaterialIcon Kind="FolderOpenOutline" Width="14" Height="14" />
+                                                </Button>
+                                            </Grid>
                                         </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <StackPanel Spacing="4" IsVisible="{Binding Delivery.HasCleanedManifest}">
-                                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryCleanedManifestHint}" Classes="muted" FontSize="12" />
-                                    <ItemsControl ItemsSource="{Binding Delivery.CleanedManifestEntries}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="models:TaskDeliveryArtifactItem">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
-                                                    <TextBlock Grid.Column="0" Text="{Binding RelativePath}" Classes="muted"
-                                                               FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="muted" FontSize="11.5" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
+                                    </TreeView.DataTemplates>
+                                </TreeView>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -535,5 +566,26 @@
                                      OpenLocalFileCommand="{Binding Delivery.OpenLocalDiffFileCommand}"
                                      OpenRemoteFileCommand="{Binding Delivery.OpenUrlCommand}" />
         </Panel>
+        <StackPanel Grid.Row="2" Spacing="8" IsVisible="{Binding AwaitingDeliveryApproval}">
+            <TextBlock Text="{Binding DecisionError}" Foreground="{DynamicResource TextDangerBrush}" TextWrapping="Wrap"
+                       IsVisible="{Binding DecisionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Border x:Name="FeedbackHost" IsVisible="False" />
+            <SplitButton x:Name="DeliveryAction" Classes="primary" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                         Height="32" MinHeight="32"
+                         IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}" Click="PrimaryDeliveryAction"
+                         services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <icons:MaterialIcon Kind="MessageTextOutline" Width="16" Height="16" />
+                    <TextBlock Text="{DynamicResource Loc.ProjectSettings.RequestChanges}" VerticalAlignment="Center" />
+                </StackPanel>
+                <SplitButton.Flyout>
+                    <MenuFlyout Placement="TopEdgeAlignedRight">
+                        <MenuItem Header="{DynamicResource Loc.ProjectSettings.ApproveAndDeliver}" Click="ApproveDelivery">
+                            <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                        </MenuItem>
+                    </MenuFlyout>
+                </SplitButton.Flyout>
+            </SplitButton>
+        </StackPanel>
     </Grid>
 </UserControl>

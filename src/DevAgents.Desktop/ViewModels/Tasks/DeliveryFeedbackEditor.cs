@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
 
@@ -17,9 +18,27 @@ internal sealed partial class DeliveryFeedbackEditor(Guid request, DeliveryFeedb
 
     public DeliveryFeedbackNote Original { get; } = original;
 
+    public string DisplayText { get; } = original.ImageCount == 0 ? original.Text : ChatImagePacket.DisplayText(original.Text);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDirty))]
     public partial string Text { get; set; } = original.Text;
+
+    [ObservableProperty]
+    public partial bool IsEditing { get; set; }
+
+    [RelayCommand]
+    private void Edit()
+    {
+        IsEditing = true;
+    }
+
+    [RelayCommand]
+    private void Cancel()
+    {
+        Text = Original.Text;
+        IsEditing = false;
+    }
 
     public bool IsDirty
     {

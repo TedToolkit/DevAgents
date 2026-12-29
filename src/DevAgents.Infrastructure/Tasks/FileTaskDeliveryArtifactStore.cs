@@ -25,6 +25,10 @@ public sealed partial class FileTaskDeliveryArtifactStore(TimeProvider? time = n
 
     private static readonly string[] _clearedEnvironmentVariables =
     [
+        "DEVAGENTS_TRIAL",
+        "DEVAGENTS_TRIAL_LABEL",
+        "DEVAGENTS_DELIVERY_ARTIFACTS_DIR",
+        "GLAB_TOKEN",
         "GITHUB_TOKEN",
         "GH_TOKEN",
         "GITLAB_TOKEN",
@@ -122,6 +126,13 @@ public sealed partial class FileTaskDeliveryArtifactStore(TimeProvider? time = n
             CollectFromWorktreeGlobs(
                 worktreePath, patterns, filesDir, maxBytes, ref totalBytes, entries, seenPaths, warningParts);
         }
+
+#if DEBUG
+        if (SampleTrial == (fullCheckout, taskId) && candidateCommitSha is not null)
+        {
+            CollectSampleTrial(filesDir, candidateCommitSha, maxBytes, ref totalBytes, entries, seenPaths, warningParts);
+        }
+#endif
 
         var patchCaptured = await TryCaptureDiffPatchAsync(
             worktreePath, baseCommitSha, candidateCommitSha, patchPath, cancellationToken).ConfigureAwait(false);
@@ -307,10 +318,12 @@ public sealed partial class FileTaskDeliveryArtifactStore(TimeProvider? time = n
         ref long totalBytes,
         List<TaskDeliveryArtifactEntry> entries,
         HashSet<string> seenPaths,
-        List<string> warnings)
+        List<string> warnings,
+        string prefix = "",
+        IEnumerable<string>? selectedFiles = null)
     {
         var fullSource = Path.GetFullPath(sourceRoot);
-        foreach (var file in Directory.EnumerateFiles(fullSource, "*", SearchOption.AllDirectories))
+        foreach (var file in selectedFiles ?? Directory.EnumerateFiles(fullSource, "*", SearchOption.AllDirectories))
         {
             var info = new FileInfo(file);
             if (info.LinkTarget is not null)
@@ -318,7 +331,7 @@ public sealed partial class FileTaskDeliveryArtifactStore(TimeProvider? time = n
                 continue;
             }
 
-            var relative = Path.GetRelativePath(fullSource, file).Replace('\\', '/');
+            var relative = prefix + Path.GetRelativePath(fullSource, file).Replace('\\', '/');
             if (!IsSafeRelativePath(relative) || !seenPaths.Add(relative))
             {
                 continue;

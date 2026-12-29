@@ -35,6 +35,13 @@ namespace DevAgents.Tests;
 
 internal sealed class WorkflowAndUiRegressionTests
 {
+    [Before(HookType.Class)]
+    public static async Task InitializeWorkflowThemeAsync()
+    {
+        // Workflow view models use shared Avalonia brushes. Create those on the UI dispatcher before parallel tests.
+        await DesktopHeadlessAppBuilder.DispatchAsync(() => Task.FromResult(true), CancellationToken.None).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task StrictJsonSchemaBuilderSetsAdditionalPropertiesFalseAndAllRequiredAsync()
     {

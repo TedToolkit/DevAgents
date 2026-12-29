@@ -8,7 +8,10 @@
 #if DEBUG
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Agents;
 using DevAgents.Application.Chat;
@@ -129,6 +132,168 @@ internal sealed class DesktopBuildTests
     }
 
 #if DEBUG
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task StandaloneDebugCanOpenAndSaveNotebookFeedbackAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var runtime = fixture.CreateService();
+        var services = SampleDesktop.Create(items => items.AddSingleton<IAgentExecutionGateway>(fixture.CreateWorkflow(runtime)));
+        await using var lifetime = services.ConfigureAwait(false);
+        var target = services.GetRequiredService<AgentActivityTarget>();
+        var tasks = services.GetRequiredService<ITaskService>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = services.GetRequiredService<WorkspaceViewModel>();
+            var window = new MainWindow() { DataContext = model, };
+            window.Show();
+            try
+            {
+                var badge = (Border)((DockPanel)window.Content!).Children[0];
+                await Assert.That(((DockPanel)badge.Child!).Children.OfType<Button>().Any()).IsFalse();
+                while (model.Browser.IsCatalogLoading || model.Browser.VisibleAggregateTasks.Count == 0)
+                {
+                    await Task.Delay(20, timeout.Token).ConfigureAwait(true);
+                }
+
+                await Assert.That(await model.Browser.NavigateToActivityTargetAsync(target).ConfigureAwait(true)).IsTrue();
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(5);
+                var panel = window.GetVisualDescendants().OfType<TaskDeliveryView>().Single(item => item.IsEffectivelyVisible);
+                var overview = panel.FindControl<Border>("DeliveryOverview")!;
+                var guide = panel.FindControl<Button>("TrialGuide")!;
+                await Assert.That(guide.GetVisualAncestors().Contains(overview)).IsTrue();
+                await Assert.That(ToolTip.GetIsOpen(guide)).IsFalse();
+                guide.Focus();
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(ToolTip.GetIsOpen(guide)).IsTrue();
+                var tip = (StackPanel)ToolTip.GetTip(guide)!;
+                await Assert.That(((TextBlock)tip.Children[1]).Text).IsEqualTo(model.Browser.TrialInstructions);
+                var tree = panel.FindControl<TreeView>("AttachmentTree")!;
+                var summary = panel.FindControl<ScrollViewer>("SummaryScroll")!;
+                await Assert.That(summary.GetVisualDescendants().OfType<TaskDeliveryAttachmentsHeader>().Any()).IsFalse();
+                model.Browser.Delivery.SelectDetailsModeCommand.Execute(null);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(tree.IsEffectivelyVisible).IsTrue();
+                var header = panel.GetVisualDescendants().OfType<TaskDeliveryAttachmentsHeader>().Single();
+                var moreAttachments = header.FindControl<Button>("MoreAttachments")!;
+                var management = (MenuFlyout)moreAttachments.Flyout!;
+                management.ShowAt(moreAttachments);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(management.Items.OfType<MenuItem>().Count(item => item.Command is not null)).IsEqualTo(3);
+                management.Hide();
+                var root = model.Browser.Delivery.ArtifactTree.OfType<TaskDeliveryArtifactGroupItem>().Single();
+                await Assert.That(root.Title).IsEqualTo("DevAgents-Debug");
+                await Assert.That(root.FileCount).IsEqualTo(model.Browser.SelectedTaskDelivery!.Artifacts!.FileCount);
+                await Assert.That(root.Children.OfType<TaskDeliveryArtifactItem>().Any(item => item.Name == "DevAgents.exe")).IsTrue();
+                var folder = tree.GetVisualDescendants().OfType<TreeViewItem>().First();
+                await Assert.That(folder.IsExpanded).IsFalse();
+                folder.IsExpanded = true;
+                window.UpdateLayout();
+                await Assert.That(folder.Items.Count).IsGreaterThan(0);
+                var worktree = panel.FindControl<Button>("WorktreeButton")!;
+                await Assert.That(worktree.Bounds.Width).IsLessThan(panel.Bounds.Width / 2);
+                model.Browser.Delivery.SelectSummaryModeCommand.Execute(null);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                var feedback = panel.FindControl<SplitButton>("DeliveryAction")!;
+                await Assert.That(feedback.IsEffectivelyVisible).IsTrue();
+                var deliveryBottom = feedback.TranslatePoint(new Point(0, feedback.Bounds.Height), window)!.Value.Y;
+                var deliveryHeight = feedback.Bounds.Height;
+                feedback.Focus();
+                var decisions = (MenuFlyout)feedback.Flyout!;
+                decisions.ShowAt(feedback);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                var approval = decisions.Items.OfType<MenuItem>().Single();
+                await Assert.That(approval.Header).IsEqualTo(DevAgents.Desktop.Localization.ProjectSettings.ApproveAndDeliver);
+                await Assert.That(feedback.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(item => item.Text == DevAgents.Desktop.Localization.ProjectSettings.RequestChanges)).IsTrue();
+                decisions.Hide();
+                await Assert.That(ToolTip.GetIsOpen(guide)).IsFalse();
+                feedback.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(SplitButton.ClickEvent));
+
+                await Assert.That(model.Browser.SelectedProject?.Registration.LastKnownFullName).IsEqualTo("Sample/Notebook");
+                await Assert.That(model.ChatScope?.TaskId).IsEqualTo(target.ObjectId);
+                await Assert.That(model.CanAddDeliveryFeedback).IsTrue();
+                await Assert.That(window.FindControl<Border>("FullChatEditor")!.IsVisible).IsFalse();
+                await Assert.That(panel.FindControl<Border>("FeedbackHost")!.Child == window.FindControl<Border>("ChatComposer")).IsTrue();
+                var prompt = window.FindControl<TextBox>("ChatPromptBox")!;
+                await Assert.That(prompt.PlaceholderText).IsEqualTo(DevAgents.Desktop.Localization.ProjectSettings.DeliveryFeedback);
+                await Assert.That(window.FindControl<Border>("ChatComposer")!.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(item => item.Text == prompt.PlaceholderText && item.TemplatedParent is null)).IsFalse();
+                var delivery = model.Browser.SelectedTaskDelivery!;
+                var previews = await tasks.ReadDeliveryPreviewsAsync(target.WorkspaceRoot, target.ProjectStateId,
+                    target.Project, target.ObjectId!.Value, delivery.Artifacts!.BundleId!.Value, timeout.Token).ConfigureAwait(true);
+                await Assert.That(previews.Single().CanRun).IsTrue();
+                model.Prompt = "Change the Notebook prefix to Notes.";
+                approval.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                await Assert.That(model.Browser.DecisionError).IsNotEmpty();
+                await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.Browser.FeedbackEditors.Single().DisplayText).Contains("Notes");
+                await Assert.That(model.Browser.DecisionError).IsEmpty();
+                var exit = window.FindControl<Button>("ExitFeedbackButton")!;
+                await Assert.That(exit.IsEffectivelyVisible).IsTrue();
+                exit.Command!.Execute(exit.CommandParameter);
+                await Assert.That(model.IsComposingFeedback).IsFalse();
+                await Assert.That(feedback.IsVisible).IsTrue();
+                var view = await tasks.ReadAsync(target.Project, timeout.Token).ConfigureAwait(true);
+                var current = view.Tasks.Single(row => row.Task.Id == target.ObjectId).Task.Delivery!;
+                await Assert.That(current.PendingFeedback).Contains("Notes");
+                await Assert.That(current.ApprovalRequestId).IsEqualTo(delivery.ApprovalRequestId);
+                var calendar = services.GetRequiredService<IWorkspaceService>().State.Projects
+                    .Single(item => item.Registration.LastKnownFullName == "Sample/Calendar").Registration;
+                var waiting = new AgentActivityTarget(target.WorkspaceRoot, calendar.ProjectStateId, calendar.Identity,
+                    calendar.LastKnownFullName, ProjectObjectKind.Task, 4);
+                await Assert.That(await model.Browser.NavigateToActivityTargetAsync(waiting).ConfigureAwait(true)).IsTrue();
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(TaskDetailTabIndex.WORKFLOW);
+                model.Browser.TaskDetailTab = TaskDetailTabIndex.OVERVIEW;
+                model.Browser.OpenTaskDetailCommand.Execute(model.Browser.SelectedTask);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(TaskDetailTabIndex.WORKFLOW);
+                await Assert.That(model.Browser.SelectedWorkflowStage?.Latest?.State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
+                var workflow = window.GetVisualDescendants().OfType<TaskWorkflowView>().Single(item => item.IsEffectivelyVisible);
+                var composer = workflow.FindControl<Border>("WorkflowNeedsInputComposer")!;
+                await Assert.That(composer.IsEffectivelyVisible).IsTrue();
+                await Assert.That(model.Browser.WorkflowNeedsInputReason).IsEmpty();
+                await Assert.That(((Grid)composer.Child!).Children.Count).IsEqualTo(2);
+                await Assert.That(workflow.FindControl<Button>("WorkflowNeedsInputSendButton")!.IsEffectivelyVisible).IsTrue();
+                var conversation = workflow.FindControl<Border>("WorkflowConversation")!;
+                await Assert.That(conversation.IsEffectivelyVisible).IsTrue();
+                model.Browser.OpenTaskDetailCommand.Execute(model.Browser.ProjectTasks.Single(row => row.Task.Id == 2));
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(workflow.IsEffectivelyVisible).IsTrue();
+                await Assert.That(conversation.IsVisible).IsFalse();
+                await Assert.That(workflow.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(item => item.Text == DevAgents.Desktop.Localization.Tasks.NoExecutionEvidence && item.IsEffectivelyVisible))
+                    .IsTrue();
+
+                var navigation = window.FindControl<TreeView>("NavigationTree")!;
+                var project = navigation.GetVisualDescendants().OfType<TreeViewItem>().Single(item => item.IsSelected);
+                var point = project.TranslatePoint(new Point(project.Bounds.Width / 2, project.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(model.Browser.IsTaskDetailOpen).IsFalse();
+                await Assert.That(model.Browser.SelectedProject?.Registration.Identity).IsEqualTo(calendar.Identity);
+                await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(ProjectTabIndex.ISSUES);
+                var prepare = window.GetVisualDescendants().OfType<ChoiceSplitButton>().Single(item => item.Name == "PrepareMenuButton");
+                var prepareBottom = prepare.TranslatePoint(new Point(0, prepare.Bounds.Height), window)!.Value.Y;
+                await Assert.That(prepare.Bounds.Height).IsEqualTo(deliveryHeight);
+                await Assert.That(prepareBottom).IsEqualTo(deliveryBottom);
+                await model.Browser.NavigateBackCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(2);
+                await Assert.That(fixture.WriteRunCalls).IsEqualTo(0);
+            }
+            finally
+            {
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
+            }
+
+            return true;
+        }, timeout.Token).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task SampleChatUsesInteractiveRuntimeAndScopesHistoryAsync()
     {

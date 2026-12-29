@@ -29,6 +29,7 @@ internal sealed partial class WorkspaceViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsComposingFeedback))]
+    [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
     private partial Guid? FeedbackRequest { get; set; }
 
     public bool IsComposingFeedback
@@ -65,6 +66,20 @@ internal sealed partial class WorkspaceViewModel
         }
     }
 
+    internal bool HasFeedbackDraft
+    {
+        get
+        {
+            return HasChatImage || !string.IsNullOrWhiteSpace(Prompt);
+        }
+    }
+
+    private bool CanSubmitFeedback(in Guid request)
+    {
+        return FeedbackRequest == request && Browser.SelectedTaskDelivery?.ApprovalRequestId == request
+            && CanAddDeliveryFeedback && !Browser.IsSubmittingWorkflowNeedsInput && !IsAddingChatImages && !IsDictating;
+    }
+
     internal bool OpenDeliveryFeedback()
     {
         if (!Browser.AwaitingDeliveryApproval || Browser.IsSubmittingWorkflowNeedsInput)
@@ -72,7 +87,6 @@ internal sealed partial class WorkspaceViewModel
             return false;
         }
 
-        ShowChat = true;
         OpenTaskChat();
         if (!CanAddDeliveryFeedback || !CanTypeChatInput || IsAddingChatImages || IsDictating)
         {
@@ -92,13 +106,40 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
-    private async Task AddDeliveryFeedbackAsync(CancellationToken cancellationToken)
+    private async Task RequestDeliveryChangesAsync(CancellationToken cancellationToken)
+    {
+        if (FeedbackRequest is not { } request || !CanSubmitFeedback(request))
+        {
+            return;
+        }
+
+        if (Browser.FeedbackEditors.Any(item => item.IsDirty))
+        {
+            Browser.DecisionError = Localization.ProjectSettings.SaveFeedbackFirst;
+            return;
+        }
+
+        if (HasFeedbackDraft && !await AddDeliveryFeedbackAsync(cancellationToken).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        if (!CanSubmitFeedback(request) || HasFeedbackDraft)
+        {
+            return;
+        }
+
+        await Browser.DecideDeliveryCommand.ExecuteAsync("changes").ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task<bool> AddDeliveryFeedbackAsync(CancellationToken cancellationToken)
     {
         if (!CanAddDeliveryFeedback || !CanSendChat || ChatScope is not { } scope || Browser.IsSubmittingWorkflowNeedsInput
             || Browser.SelectedTaskDelivery?.ApprovalRequestId is not { } request
             || (FeedbackRequest.HasValue && FeedbackRequest != request))
         {
-            return;
+            return false;
         }
 
         var draft = Prompt;
@@ -124,7 +165,7 @@ internal sealed partial class WorkspaceViewModel
         var text = packet?.Text ?? draft;
         if (string.IsNullOrWhiteSpace(text))
         {
-            return;
+            return false;
         }
 
         var key = ChatConversationKey.FromProject(scope);
@@ -137,6 +178,12 @@ internal sealed partial class WorkspaceViewModel
             var snapshot = await _chat.AddDeliveryFeedbackAsync(scope, request, text, cancellationToken, packet?.Originals, offset, id)
                 .ConfigureAwait(true);
             _retryFeedback = null;
+            if (Browser.SelectedTaskDelivery?.ApprovalRequestId == request)
+            {
+                Browser.DecisionError = "";
+                Browser.Delivery.SelectSummaryModeCommand.Execute(null);
+            }
+
             if (packet is not null)
             {
                 ClearChatImages(key);
@@ -159,6 +206,7 @@ internal sealed partial class WorkspaceViewModel
             }
 
             await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            return Browser.FeedbackEditors.Any(item => item.Request == request && item.Original.Id == id);
         }
         catch (Exception exception) when (IsChatFailure(exception))
         {
@@ -166,6 +214,8 @@ internal sealed partial class WorkspaceViewModel
             {
                 ChatDiagnostic = exception.Message;
             }
+
+            return false;
         }
         finally
         {

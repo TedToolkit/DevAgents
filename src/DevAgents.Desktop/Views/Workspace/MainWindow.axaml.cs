@@ -15,7 +15,6 @@ using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
-using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
@@ -58,7 +57,11 @@ internal sealed partial class MainWindow : SukiWindow
     {
         InitializeComponent();
 #if DEBUG
-        AddDebugBadge(Environment.GetEnvironmentVariable("DEVAGENTS_DEBUG_TITLE"));
+        var trial = Environment.GetEnvironmentVariable("DEVAGENTS_TRIAL");
+        var focus = Environment.GetEnvironmentVariable("DEVAGENTS_TRIAL_LABEL");
+        Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL", null);
+        Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL_LABEL", null);
+        AddDebugBadge(focus ?? Environment.GetEnvironmentVariable("DEVAGENTS_DEBUG_TITLE"), trial);
 #endif
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -73,6 +76,8 @@ internal sealed partial class MainWindow : SukiWindow
         StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
         NavigationTreeInput.Attach(NavigationTree, ShowNavigationActions);
+        NavigationTree.AddHandler(PointerPressedEvent, (_, _) =>
+            _projectBeforeTreePress = NavigationTree.SelectedItem as WorkspaceProjectEntry, RoutingStrategies.Tunnel);
         DialogHost.Manager = _dialogs;
         _dialogs.OnDialogDismissed += OnDialogDismissed;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
@@ -87,7 +92,29 @@ internal sealed partial class MainWindow : SukiWindow
     }
 
 #if DEBUG
-    private void AddDebugBadge(string? description)
+    private static void AddReturnButton(DockPanel content, Guid handle)
+    {
+        var label = $"← {Localization.Tasks.Delivery}";
+        var feedback = new Button() { Content = label, Margin = new(12, 0, 0, 0), };
+        feedback.Click += async (_, _) =>
+        {
+            feedback.IsEnabled = false;
+            try
+            {
+                feedback.Content = await ReturnToOwnerAsync(handle).ConfigureAwait(true)
+                    ? label
+                    : Localization.Setup.RevisionUnavailable;
+            }
+            finally
+            {
+                feedback.IsEnabled = true;
+            }
+        };
+        DockPanel.SetDock(feedback, Dock.Right);
+        content.Children.Insert(1, feedback);
+    }
+
+    private void AddDebugBadge(string? description, string? trial)
     {
         var label = DebugLabel(description);
         var content = new DockPanel() { LastChildFill = true, };
@@ -100,6 +127,11 @@ internal sealed partial class MainWindow : SukiWindow
             Foreground = Avalonia.Media.Brush.Parse("#984B05"),
             VerticalAlignment = VerticalAlignment.Center,
         });
+        if (Guid.TryParseExact(trial, "N", out var handle) && handle != Guid.Empty)
+        {
+            AddReturnButton(content, handle);
+        }
+
         content.Children.Add(new TextBlock()
         {
             Text = label,
@@ -124,6 +156,26 @@ internal sealed partial class MainWindow : SukiWindow
         DockPanel.SetDock(badge, Dock.Top);
         Content = null;
         Content = new DockPanel() { Children = { badge, ChatMotionRoot, }, };
+    }
+
+    internal static async Task<bool> ReturnToOwnerAsync(Guid handle)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            var pipe = new System.IO.Pipes.NamedPipeClientStream(".", "DevAgents-" + handle.ToString("N")[..12],
+                System.IO.Pipes.PipeDirection.InOut,
+                System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
+            await using var lifetime = pipe.ConfigureAwait(false);
+            await pipe.ConnectAsync(1500, timeout.Token).ConfigureAwait(false);
+            await pipe.WriteAsync(handle.ToByteArray(), timeout.Token).ConfigureAwait(false);
+            var reply = new byte[1];
+            return await pipe.ReadAsync(reply, timeout.Token).ConfigureAwait(false) == 1 && reply[0] == 1;
+        }
+        catch (Exception ex) when (ex is TimeoutException or IOException or OperationCanceledException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     internal static string DebugLabel(string? description)
@@ -163,6 +215,7 @@ internal sealed partial class MainWindow : SukiWindow
 
         if (_surfaceHookedModel is not null)
         {
+            _surfaceHookedModel.Browser.Delivery.OpenPreviewFeedback = null;
             _surfaceHookedModel.PropertyChanged -= OnDeferredSurfaceModelChanged;
             _surfaceHookedModel.Browser.PropertyChanged -= OnDeferredSurfaceBrowserChanged;
         }
@@ -173,6 +226,7 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
+        _surfaceHookedModel.Browser.Delivery.OpenPreviewFeedback = OpenPreviewFeedbackAsync;
         _surfaceHookedModel.PropertyChanged += OnDeferredSurfaceModelChanged;
         _surfaceHookedModel.Browser.PropertyChanged += OnDeferredSurfaceBrowserChanged;
         EnsureDeferredSurfaces(_surfaceHookedModel);
@@ -180,6 +234,14 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void OnDeferredSurfaceModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if ((args.PropertyName == nameof(WorkspaceViewModel.IsComposingFeedback)
+                && sender is WorkspaceViewModel { IsComposingFeedback: false, })
+            || (args.PropertyName == nameof(WorkspaceViewModel.ChatDiagnostic)
+                && sender is WorkspaceViewModel model && model.ChatDiagnostic == Localization.ProjectSettings.OutdatedFeedback))
+        {
+            RestoreChatComposer();
+        }
+
         if (sender is not WorkspaceViewModel viewModel || args.PropertyName != nameof(WorkspaceViewModel.ShowReviews))
         {
             return;

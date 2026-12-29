@@ -276,6 +276,7 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         if (resetDetailMode)
         {
             ActiveSubTab = defaultDetailLevel == DeliveryDetailLevel.Details
+                && delivery?.DeliveryPhase != TaskDeliveryPhases.AWAITING_APPROVAL
                 ? TaskDeliverySubTab.Details
                 : TaskDeliverySubTab.Summary;
         }
@@ -304,9 +305,16 @@ internal sealed partial class TaskDeliveryViewModel : ObservableObject
         BindWorkflowStages(task);
 
         StatusMessageText = delivery.StatusMessage?.Trim() ?? "";
+        if (StatusMessageText == Localization.ProjectSettings.AwaitingApproval)
+        {
+            StatusMessageText = "";
+        }
+
         var takeaway = delivery.DeliveryTakeaway?.Trim() ?? "";
         TakeawayText = !string.IsNullOrEmpty(takeaway)
             && !string.Equals(takeaway, StatusMessageText, StringComparison.OrdinalIgnoreCase)
+            && !(delivery.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL
+                && (takeaway == task.Current.Objective || task.Current.AcceptanceCriteria.Any(item => item.Outcome == takeaway)))
             ? takeaway
             : "";
 

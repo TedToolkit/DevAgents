@@ -39,6 +39,8 @@ internal sealed partial record SampleProject(WorkspaceProjectPreview Preview, Ta
         Done = 8,
 
         Cancelled = 9,
+
+        Trial = 10,
     }
 
     private sealed record Example(string Title, string Outcome, Scenario State, string? Note = null);
@@ -110,7 +112,7 @@ internal sealed partial record SampleProject(WorkspaceProjectPreview Preview, Ta
                 Scenario.Confirm or Scenario.NeedsInput => design,
                 _ => feature,
             };
-            var owner = index == examples.Length - 1 ? teammate : me;
+            var owner = index == examples.Length - 1 && example.State != Scenario.Trial ? teammate : me;
             var body = $"## {area}\n\n{example.Outcome}\n\n## Acceptance criteria\n\n- [ ] {example.Title}."
                 + "\n- [ ] Verify the change after reopening the project.";
             var native = new NativeIssue((id * 1000) + number, number, example.Title, body, new Uri(repo, $"issues/{number}"),
@@ -158,7 +160,8 @@ internal sealed partial record SampleProject(WorkspaceProjectPreview Preview, Ta
                 Scenario.Cancelled => [new(TaskControlAction.Cancel, at, 1),],
                 _ => [],
             },
-            WorkflowRevisions: Workflow(example, at));
+            WorkflowRevisions: Workflow(example, at),
+            DeliveryApprovalRequired: state == Scenario.Trial ? true : null);
         var status = state switch
         {
             Scenario.Backlog => PreparedTaskStatus.Backlog,
@@ -167,6 +170,7 @@ internal sealed partial record SampleProject(WorkspaceProjectPreview Preview, Ta
             Scenario.Confirm => PreparedTaskStatus.NeedsConfirmation,
             Scenario.Cancelled => PreparedTaskStatus.Cancelled,
             Scenario.Done => PreparedTaskStatus.Done,
+            Scenario.Trial => PreparedTaskStatus.Delivering,
             _ => PreparedTaskStatus.Ready,
         };
 

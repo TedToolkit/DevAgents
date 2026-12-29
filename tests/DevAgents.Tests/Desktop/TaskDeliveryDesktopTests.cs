@@ -6,14 +6,17 @@
 // -----------------------------------------------------------------------
 
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
+using DevAgents.Desktop.Views;
 
 using Material.Icons;
 
@@ -21,6 +24,120 @@ namespace DevAgents.Tests;
 
 internal sealed class TaskDeliveryDesktopTests
 {
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task TrialReturnsToTheOriginalProjectAndApprovalWithoutSendingAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var first = await fixture.RegisterAsync().ConfigureAwait(false);
+        var repository = fixture.Repository;
+        fixture.RepositoryById = id => id == repository.Id ? repository : fixture.Repository;
+        fixture.RemoteFullName = "owner/other";
+        fixture.Repository = repository with { Id = 43, FullName = fixture.RemoteFullName, };
+        var checkout = Directory.CreateDirectory(Path.Combine(fixture.Root, "other"));
+        var second = await fixture.Service.RegisterAsync(checkout.FullName, "origin",
+            fixture.Service.State.Connections[0].Connection.Id, false, CancellationToken.None).ConfigureAwait(false);
+
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var tasks = new StubDeliveryTaskService();
+            foreach (var identity in new[] { first, second, })
+            {
+                var bundle = new TaskDeliveryArtifactSummary("files", 1, 100, DateTimeOffset.UtcNow,
+                    BundleId: Guid.NewGuid(), CandidateSha: "abc");
+                var delivery = new TaskDeliveryRecord("feature", fixture.Checkout, TaskDeliveryMode.DirectCommit,
+                    LastCommitSha: "abc", DeliveryPhase: TaskDeliveryPhases.AWAITING_APPROVAL, Artifacts: bundle,
+                    ApprovalRequestId: Guid.NewGuid());
+                var task = new PreparedTask(7,
+                    [new(1, "development", "Test", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),],
+                    Delivery: delivery);
+                tasks.Projects[identity] = new([new(task, PreparedTaskStatus.Delivering, null),], [], [], []);
+            }
+
+            var model = new WorkspaceViewModel(chat, runtime, fixture.Service, appearance, tasks);
+            var window = new MainWindow() { DataContext = model, };
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                foreach (var identity in new[] { second, first, })
+                {
+                    var registration = fixture.Service.State.Projects.Single(p => p.Registration.Identity == identity).Registration;
+                    var target = new AgentActivityTarget(fixture.Root, registration.ProjectStateId, identity, "",
+                        ProjectObjectKind.Task, 7);
+                    var delivery = tasks.Projects[identity].Tasks.Single().Task.Delivery!;
+                    var request = delivery.ApprovalRequestId!.Value;
+                    var bundle = delivery.Artifacts!.BundleId!.Value;
+                    var navigate = model.Browser.Delivery.OpenPreviewFeedback!;
+#if DEBUG
+                    await ClickTrialFeedbackAsync(() => navigate(target, bundle, request)).ConfigureAwait(true);
+#else
+                    await Assert.That(await navigate(target, bundle, request).ConfigureAwait(true)).IsTrue();
+#endif
+                    await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(5);
+                    var panel = window.GetVisualDescendants().OfType<TaskDeliveryView>().Single(item => item.IsEffectivelyVisible);
+                    var composer = window.FindControl<Border>("ChatComposer");
+                    await Assert.That(panel.FindControl<Border>("FeedbackHost")!.Child == composer).IsTrue();
+                    await Assert.That(model.Browser.SelectedProject!.Registration.Identity).IsEqualTo(identity);
+                    await Assert.That(model.Browser.SelectedTask!.Task.Id).IsEqualTo(7);
+                    await Assert.That(model.ShowChat).IsTrue();
+                    await Assert.That(model.CanAddDeliveryFeedback).IsTrue();
+                    model.ExitFeedbackCommand.Execute(null);
+                    await Assert.That(window.FindControl<Border>("InlineChatHost")!.Child == composer).IsTrue();
+                    await Assert.That(await navigate(target, Guid.NewGuid(), request).ConfigureAwait(true)).IsFalse();
+                    await Assert.That(await navigate(target, bundle, Guid.NewGuid()).ConfigureAwait(true)).IsFalse();
+                    await Assert.That(chat.Started.Task.IsCompleted).IsFalse();
+                }
+            }
+            finally
+            {
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+#if DEBUG
+    private static async Task ClickTrialFeedbackAsync(Func<Task<bool>> navigate)
+    {
+        using var lifetime = new CancellationTokenSource();
+        var handle = Guid.NewGuid();
+        var listener = Infrastructure.Tasks.DeliveryTrial.ListenAsync(handle, navigate, lifetime.Token);
+        try
+        {
+            Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL", handle.ToString("N"));
+            Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL_LABEL", "abc · Notebook");
+            using var trial = new MainWindow();
+            var badge = (Border)((DockPanel)trial.Content!).Children[0];
+            var controls = ((DockPanel)badge.Child!).Children;
+            await Assert.That(controls.OfType<TextBlock>().Single().Text!).Contains("abc · Notebook");
+            await Assert.That(Environment.GetEnvironmentVariable("DEVAGENTS_TRIAL")).IsNull();
+            var button = controls.OfType<Button>().Single();
+            var action = button.Content;
+            await Assert.That(action?.ToString()).StartsWith("← ");
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            while (!button.IsEnabled)
+            {
+                await Task.Delay(20, timeout.Token).ConfigureAwait(true);
+            }
+
+            await Assert.That(button.Content).IsEqualTo(action);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL", null);
+            Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL_LABEL", null);
+            await lifetime.CancelAsync().ConfigureAwait(true);
+            await listener.ConfigureAwait(true);
+        }
+    }
+#endif
+
     [Test]
     [NotInParallel("DesktopHeadless")]
     public async Task DeliveryViewModelSwitchesSummaryDetailsAndTriggersLazyDiffAndActionsAsync()
@@ -277,9 +394,11 @@ internal sealed class TaskDeliveryDesktopTests
 
         public int MarkReviewedCalls { get; private set; }
 
+        public Dictionary<RepositoryIdentity, TaskProjectView> Projects { get; } = [];
+
         public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
         {
-            return Task.FromResult(new TaskProjectView([], [], [], []));
+            return Task.FromResult(Projects.GetValueOrDefault(project) ?? new([], [], [], []));
         }
 
         public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
