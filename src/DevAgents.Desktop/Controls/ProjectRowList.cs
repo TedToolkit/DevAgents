@@ -121,14 +121,20 @@ internal sealed class ProjectRowList : ItemsControl
 
     private void OnScrollPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
-        if (args.Property != ScrollViewer.OffsetProperty || _scrollWork is not null || !IsEffectivelyVisible)
+        if (args.Property != ScrollViewer.OffsetProperty || !IsEffectivelyVisible)
+        {
+            return;
+        }
+
+        // Multiple offsets can reach different render batches in the same input turn.
+        InteractiveFrame.Request(this);
+        if (_scrollWork is not null)
         {
             return;
         }
 
         // Row recycling runs at render priority, ahead of input. Give it one scheduling
         // step only until the dispatcher reaches this position in the input queue.
-        InteractiveFrame.Request(this);
         _scrollWork = new();
         var work = _scrollWork;
         Dispatcher.UIThread.Post(() =>

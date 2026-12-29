@@ -79,16 +79,14 @@ internal sealed class InteractiveFrame : CompositionCustomVisualHandler
                 return;
             }
 
+            using var work = new UiWorkScope(thread);
             while (true)
             {
-                if (!rendered.IsCompleted)
+                if (work.IsActive && !rendered.IsCompleted)
                 {
-                    using var work = new UiWorkScope(thread);
-                    if (work.IsActive)
-                    {
-                        // Use completion only as a lifetime signal. A hidden surface may never draw.
-                        await rendered.WaitAsync(TimeSpan.FromMilliseconds(250)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-                    }
+                    // Bound the wait for a hidden surface, without releasing the worker
+                    // between consecutive batches or blocking either dispatcher.
+                    await rendered.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 }
 
                 var next = Interlocked.CompareExchange(ref _pending, null, rendered);
