@@ -68,9 +68,11 @@ try {
     try {
         $singleFile = if ($IsMacOS) { 'true' } else { 'false' }
         $includeNative = if ($IsMacOS) { 'true' } else { 'false' }
+        # The composite image reduces first-use JIT work on the measured desktop target.
+        $composite = if ($RuntimeIdentifier -eq 'win-x64') { 'true' } else { 'false' }
         dotnet publish $project -c Release -r $RuntimeIdentifier --self-contained true `
             -p:PublishSingleFile=$singleFile -p:IncludeNativeLibrariesForSelfExtract=$includeNative `
-            -p:PublishReadyToRun=true -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
+            -p:PublishReadyToRun=true -p:PublishReadyToRunComposite=$composite -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false `
             "-p:Version=$Version" "-p:AssemblyVersion=$assemblyVersion" "-p:FileVersion=$assemblyVersion" -o $publish
         if ($LASTEXITCODE -ne 0) {
             throw "dotnet publish failed with exit code $LASTEXITCODE."
