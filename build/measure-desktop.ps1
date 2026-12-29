@@ -29,13 +29,26 @@ foreach ($build in $builds) {
 }
 
 for ($pair = 1; $pair -le $Pairs; $pair++) {
-    foreach ($build in $builds) {
+    $order = if ($pair % 2) { $builds } else { $builds[1, 0] }
+    foreach ($build in $order) {
         $directory = Join-Path $root $build
         $log = Join-Path $root "$pair-$build.log"
         $test = Join-Path $directory 'DevAgents.Tests.dll'
         Write-Host "Running pair $pair ($build)"
-        dotnet $test --treenode-filter "/*/*/DesktopInteractionProbe/$method" --minimum-expected-tests 1 *> $log
-        if ($LASTEXITCODE) { throw "Probe failed. See $log and partial samples under $directory/TestResults." }
+        # An in-app timeout cannot resume on a blocked dispatcher. Bound the isolated test process externally.
+        $probe = Start-Process dotnet -ArgumentList @(
+            ('"{0}"' -f $test), '--treenode-filter', "/*/*/DesktopInteractionProbe/$method", '--minimum-expected-tests', '1'
+        ) -RedirectStandardOutput $log -RedirectStandardError "$log.err" -WindowStyle Hidden -PassThru
+        try {
+            if (!$probe.WaitForExit(180000)) {
+                $probe.Kill($true)
+                throw "Native probe timed out. See $log, $log.err and partial samples under $directory/TestResults."
+            }
+            if ($probe.ExitCode) { throw "Probe failed. See $log, $log.err and partial samples under $directory/TestResults." }
+        }
+        finally {
+            $probe.Dispose()
+        }
         $run = Get-ChildItem (Join-Path $directory 'TestResults') -Directory -Filter 'desktop-*' |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (!$run) { throw "Missing probe output. See $log." }

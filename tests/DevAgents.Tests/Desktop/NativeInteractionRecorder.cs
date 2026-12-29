@@ -10,6 +10,7 @@ using System.Diagnostics.CodeAnalysis;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Rendering.SceneGraph;
@@ -120,12 +121,19 @@ internal sealed class NativeInteractionRecorder
     }
 
     /// <summary>Post input independently of layout. Intermediate updates may share a draw.</summary>
-    public async Task ScrollContinuouslyAsync(string name, ScrollViewer scroll)
+    public async Task ScrollContinuouslyAsync(string name, ScrollViewer scroll, ItemsControl list)
     {
         const int steps = 30;
         const int distance = 36;
         var frames = Enumerable.Range(0, steps).Select(_ =>
             new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var removed = 0;
+        var children = ((ILogical)list).LogicalChildren;
+        children.CollectionChanged += CountRemoved;
+        var posted = new long[steps];
+        var dispatched = new long[steps];
+        var paused = GC.GetTotalPauseDuration();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
         var start = Stopwatch.GetTimestamp();
         try
         {
@@ -140,8 +148,10 @@ internal sealed class NativeInteractionRecorder
                         await Task.Delay(remaining).ConfigureAwait(false);
                     }
 
+                    posted[index] = Stopwatch.GetTimestamp();
                     Dispatcher.UIThread.Post(() =>
                     {
+                        dispatched[index] = Stopwatch.GetTimestamp();
                         scroll.Offset = new(0, (index + 1) * distance);
                         _marker.Frame = frames[index];
                         _marker.InvalidateVisual();
@@ -150,7 +160,9 @@ internal sealed class NativeInteractionRecorder
             }).ConfigureAwait(true);
 
             var end = await frames[^1].Task.WaitAsync(TimeSpan.FromSeconds(8)).ConfigureAwait(true);
-            if (scroll.Offset.Y < steps * distance)
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            var pause = GC.GetTotalPauseDuration() - paused;
+            if (scroll.Offset.Y < steps * distance || dispatched.Contains(0L))
             {
                 throw new InvalidOperationException($"Incomplete scroll for {name}");
             }
@@ -171,10 +183,27 @@ internal sealed class NativeInteractionRecorder
             var times = gaps.Select(ms => ms.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
             var line = $"{name},{Iteration},{string.Join(' ', times)}";
             await File.AppendAllLinesAsync(Path.Combine(_directory, "draws.csv"), [line,]).ConfigureAwait(true);
+
+            // Keep scheduling delay, dispatcher backlog and coalesced draws distinct.
+            var inputs = Enumerable.Range(0, steps).Select(i =>
+            {
+                var sent = Stopwatch.GetElapsedTime(start, posted[i]).TotalMilliseconds;
+                var queued = Stopwatch.GetElapsedTime(posted[i], dispatched[i]).TotalMilliseconds;
+                return FormattableString.Invariant($"{name},{Iteration},{i},{sent:F3},{queued:F3}");
+            });
+            await File.AppendAllLinesAsync(Path.Combine(_directory, "input.csv"), inputs).ConfigureAwait(true);
+            var pressure = FormattableString.Invariant($"{name},{Iteration},{bytes},{pause.TotalMilliseconds:F3},{removed}");
+            await File.AppendAllLinesAsync(Path.Combine(_directory, "pressure.csv"), [pressure,]).ConfigureAwait(true);
         }
         finally
         {
+            children.CollectionChanged -= CountRemoved;
             _marker.Frame = null;
+        }
+
+        void CountRemoved(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
+        {
+            removed += args.OldItems?.Count ?? 0;
         }
     }
 

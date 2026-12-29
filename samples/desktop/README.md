@@ -10,3 +10,5 @@ Edit a project JSON file here, then rebuild Debug to try the same scenario in th
 For an executable example, start **Export note titles as a Markdown list** in Sample/Notebook. Each project starts from the same small [PowerShell project](../workspace/README.md). Other entries illustrate UI states and may describe features outside this project. A seeded Running attempt has no live agent and can be reconciled as interrupted.
 
 Run the shared data checks from the repository root with `pwsh -File ./build/verify.ps1 -Mode Targeted -Filter '/*/*/(DesktopSampleDataTests)/*'`. Debug also checks navigation and service wiring in `DesktopBuildTests`. `DesktopSampleWorkflowTests` supplies deterministic agent replies and uses the real local Task pipeline. Keep separate provider and workflow tests for authorization, synchronization failures, publishing and real-world repository layouts.
+
+For the 1,000-Issue, 500-Task and 1,000-Review stress scenario, use the [native Release probe](../../docs/development/responsiveness/handoff/README.md). It generates isolated data without changing the four interactive Debug projects.

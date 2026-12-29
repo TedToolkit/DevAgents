@@ -264,7 +264,7 @@ internal sealed class DesktopInteractionProbe
         {
             if (complex)
             {
-                await recorder.ScrollContinuouslyAsync(name, scroll).ConfigureAwait(true);
+                await recorder.ScrollContinuouslyAsync(name, scroll, target).ConfigureAwait(true);
             }
 
             for (var i = 0; !complex && i < 8; i++)
