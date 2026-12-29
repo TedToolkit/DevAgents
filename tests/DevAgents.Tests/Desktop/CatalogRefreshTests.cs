@@ -239,7 +239,7 @@ internal sealed class CatalogRefreshTests
                 window.UpdateLayout();
                 await Assert.That(metadata.GetVisualDescendants().Contains(original)).IsTrue();
                 original.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await Assert.That(browser.Search).IsEqualTo("label:changed ");
+                await Assert.That(browser.Search).IsEqualTo("assignee:@me label:changed ");
             }
             finally
             {
