@@ -196,6 +196,7 @@ internal sealed class NativeInteractionRecorder
                 return FormattableString.Invariant($"{name},{Iteration},{i},{sent:F3},{queued:F3}");
             });
             await File.AppendAllLinesAsync(Path.Combine(_directory, "input.csv"), inputs).ConfigureAwait(true);
+
             // One pause may overlap many queued inputs. Do not sum these intervals across inputs.
             var collections = Enumerable.Range(0, steps).Select(i =>
             {
