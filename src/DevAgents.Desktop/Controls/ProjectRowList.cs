@@ -102,10 +102,12 @@ internal sealed class ProjectRowList : ItemsControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == ItemsSourceProperty || (change.Property == ItemCountProperty && ItemCount == 0))
+        if (change.Property != ItemsSourceProperty && (change.Property != ItemCountProperty || ItemCount != 0))
         {
-            _firstLayout = true;
+            return;
         }
+
+        _firstLayout = true;
     }
 
     protected override bool NeedsContainerOverride(object? item, int index, out object? recycleKey)
@@ -148,10 +150,12 @@ internal sealed class ProjectRowList : ItemsControl
 
     private void OnScrollPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
-        if (args.Property == ScrollViewer.OffsetProperty && IsEffectivelyVisible)
+        if (args.Property != ScrollViewer.OffsetProperty || !IsEffectivelyVisible)
         {
-            BeginLayoutWork();
+            return;
         }
+
+        BeginLayoutWork();
     }
 
     private void BeginLayoutWork()
