@@ -16,9 +16,9 @@
     </UserControl.Resources>
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
         <views:ReviewQueryEditor />
-        <ScrollViewer Grid.Row="1" x:Name="ReviewsScrollViewer" Margin="0,0,-15,0"
+        <ScrollViewer Grid.Row="1" x:Name="ReviewsScrollViewer"
                       AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <ItemsControl x:Name="ReviewList" ItemsSource="{Binding VisibleObservedReviews}" Margin="0,0,15,0">
+            <ItemsControl x:Name="ReviewList" ItemsSource="{Binding VisibleObservedReviews}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>

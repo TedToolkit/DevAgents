@@ -1855,7 +1855,7 @@
                     </ItemsControl>
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedRight" Opened="UsageFlyoutOpened">
-                            <StackPanel Width="396" Spacing="10">
+                            <StackPanel Width="328" Spacing="10">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                     <TextBlock Text="{DynamicResource Loc.StatusBar.UsageTitle}"
                                                FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextHeadingBrush}"
@@ -1960,7 +1960,7 @@
                                                                     <ItemsControl ItemsSource="{Binding Rows}">
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate x:DataType="models:RuntimeUsagePopupRow">
-                                                                                <Grid ColumnDefinitions="86,*,Auto,24" ColumnSpacing="7" MinHeight="27">
+                                                                                <Grid ColumnDefinitions="86,*,Auto" ColumnSpacing="7" MinHeight="27">
                                                                                     <TextBlock Text="{Binding Label}" FontSize="12.5"
                                                                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -1980,14 +1980,6 @@
                                                                                                             IsStale="{Binding IsStale}"
                                                                                                             VerticalAlignment="Center" />
                                                                                     </StackPanel>
-                                                                                    <Button Grid.Column="3" Classes="breadcrumb" Padding="4" Click="PreferUntilResetClicked"
-                                                                                            IsVisible="{Binding CanPrefer}" VerticalAlignment="Center"
-                                                                                            ToolTip.Tip="{DynamicResource Loc.Agents.PreferUntilReset}"
-                                                                                            ToolTip.ToolTipOpening="UsagePreferenceTipOpening"
-                                                                                            AutomationProperties.Name="{DynamicResource Loc.Agents.PreferUntilReset}">
-                                                                                        <icons:MaterialIcon Kind="ClockOutline" Width="16" Height="16"
-                                                                                                            Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                                                    </Button>
                                                                                 </Grid>
                                                                             </DataTemplate>
                                                                         </ItemsControl.ItemTemplate>
@@ -1997,7 +1989,7 @@
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
                                                     <Panel IsVisible="{Binding HasCredits}">
-                                                        <Grid ColumnDefinitions="86,*,Auto,24" ColumnSpacing="7" MinHeight="24"
+                                                        <Grid ColumnDefinitions="86,*,Auto" ColumnSpacing="7" MinHeight="24"
                                                               DataContext="{Binding Credits}" x:DataType="models:RuntimeUsagePopupCredits">
                                                             <TextBlock Text="{Binding Label}" FontSize="12.5"
                                                                        Foreground="{DynamicResource TextPrimaryBrush}"
