@@ -26,6 +26,19 @@ namespace DevAgents.Tests;
 internal sealed class TaskDeliveryManagementTests
 {
     [Test]
+    public async Task RemovingFeedbackKeepsMultilineTextAndReindexesImagesAsync()
+    {
+        var first = new DeliveryFeedbackNote(Guid.NewGuid(), "First", 1);
+        var second = new DeliveryFeedbackNote(Guid.NewGuid(), "Second\n\nDetails\nImage 2 (40 x 40 px)", 1);
+        var pending = new TaskDeliveryRecord("feature", "sample", TaskDeliveryMode.DirectCommit,
+            FeedbackImages: [new("image/png", new byte[] { 1, }), new("image/png", new byte[] { 2, }),], FeedbackNotes: [first, second,]);
+        var changed = TaskPreparationService.EditNote(pending, first, null);
+        await Assert.That(changed.PendingFeedback).IsEqualTo("Second\n\nDetails\nImage 1 (40 x 40 px)");
+        await Assert.That(changed.FeedbackImages!.Single().Content.ToArray()).IsEquivalentTo(new byte[] { 2, });
+        await Assert.That(changed.QueuedNotes.Single().Id).IsEqualTo(second.Id);
+    }
+
+    [Test]
     [Arguments(TaskDeliveryMode.DirectCommit, false)]
     [Arguments(TaskDeliveryMode.PullRequest, false)]
     [Arguments(TaskDeliveryMode.DirectCommit, true)]
@@ -85,7 +98,8 @@ internal sealed class TaskDeliveryManagementTests
             {
                 await Assert.That(req.ResumeSessionId).IsEqualTo(archived ? null : "author");
                 await Assert.That(req.Prompt).Contains("Fix focus.");
-                await Assert.That(req.Prompt).Contains("Adjust spacing.");
+                await Assert.That(req.Prompt).Contains("Adjust spacing. Keep the footer aligned.");
+                await Assert.That(req.Prompt).DoesNotContain("Discard this note.");
                 await Assert.That(req.Prompt).Contains("Update the example.");
                 await Assert.That(req.Prompt).Contains("Image 2");
                 await Assert.That(req.Images?.Count).IsEqualTo(2);
@@ -185,11 +199,24 @@ internal sealed class TaskDeliveryManagementTests
             CancellationToken.None, [second,], imageOffset: 1).ConfigureAwait(false);
         await Assert.That(snapshot.Messages.Any(item => item.Text.Contains("Stale.", StringComparison.Ordinal))).IsFalse();
 
+        await chat.AddDeliveryFeedbackAsync(context, request, "Discard this note.", CancellationToken.None, [image,],
+            imageOffset: 2).ConfigureAwait(false);
+        var beforeEdit = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var batch = beforeEdit.Tasks.Single().Delivery!.QueuedNotes;
+        await Assert.That(batch.Count).IsEqualTo(4);
+        await tasks.EditDeliveryFeedbackAsync(fixture.Root, projectStateId, project, t1.Id, request, batch[1],
+            "Adjust spacing. Keep the footer aligned.", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => tasks.EditDeliveryFeedbackAsync(fixture.Root, projectStateId, project, t1.Id, request,
+            batch[1], null, CancellationToken.None)).Throws<InvalidOperationException>();
+        await tasks.EditDeliveryFeedbackAsync(fixture.Root, projectStateId, project, t1.Id, request,
+            batch[3], null, CancellationToken.None).ConfigureAwait(false);
+
         var restartedStore = new FileTaskRepository();
         var reloaded = await restartedStore.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(reloaded.Tasks.Single().Delivery!.PendingFeedback).Contains("Adjust spacing.");
-        await Assert.That(reloaded.Tasks.Single().Delivery!.FeedbackIds?.Count).IsEqualTo(3);
+        await Assert.That(reloaded.Tasks.Single().Delivery!.QueuedNotes.Count).IsEqualTo(3);
+        await Assert.That(reloaded.Tasks.Single().Delivery!.PendingFeedback).DoesNotContain("Discard this note.");
         await Assert.That(reloaded.Tasks.Single().Delivery!.FeedbackImages?.Count).IsEqualTo(2);
         await Assert.That(reloaded.Tasks.Single().FrozenDeliveryApproval).IsTrue();
         await Assert.That(writes).IsEqualTo(1);
@@ -207,6 +234,9 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(revision.DeliveryPhase).IsEqualTo("AwaitingApproval");
         await Assert.That(revision.ApprovalRequestId).IsNotEqualTo(request);
         await Assert.That(revision.PendingFeedback).IsNull();
+        await Assert.That(revision.QueuedNotes.Count).IsEqualTo(0);
+        await Assert.That(() => tasks.EditDeliveryFeedbackAsync(fixture.Root, projectStateId, project, t1.Id, request,
+            batch[0], "Too late", CancellationToken.None)).Throws<InvalidOperationException>();
         await Assert.That(revision.FeedbackImages).IsNull();
         await Assert.That(revision.DeliveryTakeaway).Contains("revision 2");
         await Assert.That(writes).IsEqualTo(2);

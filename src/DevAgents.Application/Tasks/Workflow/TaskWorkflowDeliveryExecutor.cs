@@ -69,6 +69,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                     ApprovalDefinitionRevision = null,
                     PendingFeedback = null,
                     FeedbackIds = null,
+                    FeedbackNotes = null,
                     FeedbackImages = null,
                     Artifacts = null,
                     StatusMessage = null,

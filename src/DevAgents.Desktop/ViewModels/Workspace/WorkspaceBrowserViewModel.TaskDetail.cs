@@ -915,6 +915,12 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        if (FeedbackEditors.Any(item => item.IsDirty))
+        {
+            DecisionError = Localization.ProjectSettings.SaveFeedbackFirst;
+            return;
+        }
+
         var approve = decision == "approve";
         if (!approve && string.IsNullOrWhiteSpace(WorkflowNeedsInputText)
             && string.IsNullOrWhiteSpace(selected.Task.Delivery.PendingFeedback))
@@ -1285,6 +1291,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        BindTrial(newValue?.Task);
         OnPropertyChanged(nameof(AwaitingDeliveryApproval));
         OnPropertyChanged(nameof(CanEditApproval));
         OnPropertyChanged(nameof(DeliveryApprovalSummary));

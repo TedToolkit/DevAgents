@@ -101,6 +101,7 @@ internal sealed partial class ChatService
             PendingFeedback = string.IsNullOrEmpty(delivery.PendingFeedback) ? text : delivery.PendingFeedback + "\n\n" + text,
             FeedbackImages = attachments,
             FeedbackIds = [.. delivery.FeedbackIds ?? [], id,],
+            FeedbackNotes = [.. delivery.QueuedNotes, new(id, text, images?.Count ?? 0),],
         };
     }
 

@@ -59,6 +59,14 @@
                           IsVisible="{Binding Delivery.IsSummaryMode}">
                 <StackPanel Spacing="12">
                     <TextBlock Text="{Binding DeliveryApprovalSummary}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <StackPanel Spacing="4" IsVisible="{Binding AwaitingDeliveryApproval}">
+                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.WhatToTry}" FontWeight="SemiBold" />
+                        <SelectableTextBlock Text="{Binding TrialInstructions}" TextWrapping="Wrap" />
+                        <Expander Header="{DynamicResource Loc.ProjectSettings.EarlierFeedback}"
+                                  IsVisible="{Binding PreviousFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <SelectableTextBlock Text="{Binding PreviousFeedback}" TextWrapping="Wrap" />
+                        </Expander>
+                    </StackPanel>
                     <ItemsControl ItemsSource="{Binding Delivery.Previews}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:DeliveryPreviewItem">
@@ -104,8 +112,28 @@
                     <Border Classes="panel" Padding="14" IsVisible="{Binding AwaitingDeliveryApproval}">
                         <StackPanel Spacing="8" IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}">
                             <TextBlock Text="{DynamicResource Loc.ProjectSettings.AwaitingApproval}" Classes="section" />
-                            <SelectableTextBlock Text="{Binding SelectedTaskDelivery.PendingFeedback}" TextWrapping="Wrap"
-                                                 IsVisible="{Binding SelectedTaskDelivery.PendingFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.QueuedFeedback}" />
+                                <TextBlock Text="{Binding FeedbackEditors.Count}" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding FeedbackEditors}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:DeliveryFeedbackEditor">
+                                        <StackPanel Spacing="4" Margin="0,0,0,8">
+                                            <TextBox Text="{Binding Text, Mode=TwoWay}" TextWrapping="Wrap"
+                                                     MaxHeight="140" AcceptsReturn="True" />
+                                            <WrapPanel ItemSpacing="8" LineSpacing="4">
+                                                <Button Content="{DynamicResource Loc.Issues.SaveAnnotation}"
+                                                        services:DisabledTooltip.Reason="{DynamicResource Loc.ProjectSettings.EditBeforeSaving}"
+                                                        IsEnabled="{Binding IsDirty}" CommandParameter="{Binding}"
+                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).SaveFeedbackCommand}" />
+                                                <Button Content="{DynamicResource Loc.Connection.Remove}" CommandParameter="{Binding}"
+                                                        Command="{Binding $parent[views:TaskDeliveryView].((vm:WorkspaceBrowserViewModel)DataContext).RemoveFeedbackCommand}" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                             <TextBox Text="{Binding WorkflowNeedsInputText, Mode=TwoWay}" AcceptsReturn="True"
                                      TextWrapping="Wrap" MaxHeight="160"
                                      PlaceholderText="{DynamicResource Loc.ProjectSettings.DeliveryFeedback}" />

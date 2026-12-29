@@ -1490,6 +1490,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         return a.ApprovalRequestId == b.ApprovalRequestId
             && a.FeedbackImages?.Count == b.FeedbackImages?.Count
+            && a.QueuedNotes.SequenceEqual(b.QueuedNotes)
             && string.Equals(a.PendingFeedback, b.PendingFeedback, StringComparison.Ordinal)
             && a.Artifacts?.BundleId == b.Artifacts?.BundleId
             && a.PullRequestNumber == b.PullRequestNumber

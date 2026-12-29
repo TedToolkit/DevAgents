@@ -43,6 +43,17 @@ internal sealed partial class WorkspaceViewModel
     private void ExitFeedback()
     {
         FeedbackRequest = null;
+        ClearStaleFeedbackWarning();
+    }
+
+    private void ClearStaleFeedbackWarning()
+    {
+        if (ChatDiagnostic != Localization.ProjectSettings.OutdatedFeedback)
+        {
+            return;
+        }
+
+        ChatDiagnostic = "";
     }
 
     public bool CanAddDeliveryFeedback
@@ -69,6 +80,7 @@ internal sealed partial class WorkspaceViewModel
         }
 
         FeedbackRequest = Browser.SelectedTaskDelivery?.ApprovalRequestId;
+        ClearStaleFeedbackWarning();
         if (IsChatSessionActive)
         {
             return true;

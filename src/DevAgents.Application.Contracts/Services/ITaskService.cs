@@ -178,6 +178,12 @@ public interface ITaskService
         return Task.FromException(new NotSupportedException("Running builds is unavailable."));
     }
 
+    Task EditDeliveryFeedbackAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+        Guid requestId, DeliveryFeedbackNote original, string? replacement, CancellationToken cancellationToken)
+    {
+        return Task.FromException(new NotSupportedException("Editing feedback is unavailable."));
+    }
+
     Task DecideDeliveryAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
         Guid requestId, string? requestedChanges, CancellationToken cancellationToken)
     {

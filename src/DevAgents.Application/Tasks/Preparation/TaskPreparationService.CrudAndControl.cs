@@ -954,6 +954,7 @@ public sealed partial class TaskPreparationService
                 ApprovalRequestId = requestedChanges is null ? requestId : null,
                 PendingFeedback = null,
                 FeedbackIds = null,
+                FeedbackNotes = null,
                 FeedbackImages = requestedChanges is null ? null : delivery.FeedbackImages,
                 ApprovedCommitSha = requestedChanges is null ? delivery.LastCommitSha : null,
                 Artifacts = requestedChanges is null ? delivery.Artifacts : null,

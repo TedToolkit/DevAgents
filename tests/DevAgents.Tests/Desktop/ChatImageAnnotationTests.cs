@@ -306,6 +306,21 @@ internal sealed class ChatImageAnnotationTests
                 await Assert.That(chat.SentText!).Contains("Image 2 (1920 x 1080 px)");
                 await Assert.That(chat.SentText!).Contains("[x=8..64, y=14..46] Move left");
                 await Assert.That(model.HasChatImage).IsFalse();
+
+                // A late Enter from an earlier candidate must not send a normal Chat message or amend the new batch.
+                model.Browser.SelectedTask = new(task with { Delivery = refreshed, }, PreparedTaskStatus.Delivering, null);
+                await Assert.That(model.OpenDeliveryFeedback()).IsTrue();
+                model.Prompt = "Check keyboard focus.";
+                var next = delivery with { ApprovalRequestId = Guid.NewGuid(), };
+                model.Browser.SelectedTask = new(task with { Delivery = next, }, PreparedTaskStatus.Delivering, null);
+                await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.IsComposingFeedback).IsTrue();
+                await Assert.That(model.Prompt).IsEqualTo("Check keyboard focus.");
+                await Assert.That(chat.FeedbackRequest).IsEqualTo(request);
+                await Assert.That(chat.SentMode).IsNull();
+                await Assert.That(model.OpenDeliveryFeedback()).IsTrue();
+                await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(chat.FeedbackRequest).IsEqualTo(next.ApprovalRequestId);
             }
             finally
             {

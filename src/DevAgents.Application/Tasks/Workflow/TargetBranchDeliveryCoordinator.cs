@@ -1122,6 +1122,7 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             ApprovalRequestId = Guid.NewGuid(),
             PendingFeedback = null,
             FeedbackIds = null,
+            FeedbackNotes = null,
             FeedbackImages = null,
             ApprovalDefinitionRevision = task.Current.Revision,
             BaseCommitSha = baseSha,
