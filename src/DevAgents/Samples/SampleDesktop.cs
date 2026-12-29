@@ -9,8 +9,12 @@ using System.Globalization;
 
 using DevAgents.Application.Appearance;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Runtimes;
+using DevAgents.Infrastructure.Agents;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DevAgents.Samples;
@@ -27,9 +31,9 @@ internal sealed class SampleDesktop : IAppearancePreferenceStore, ISystemCulture
         }
     }
 
-    public static ServiceProvider Create()
+    public static ServiceProvider Create(IConfiguration configuration)
     {
-        // Only compose the presentation module. Production discovery, credentials, storage and workers stay out.
+        // Keep live runtime discovery separate from project storage and workflow execution.
         var services = new ServiceCollection();
         services.AddLogging(DevAgentsComposition.ConfigureLogging);
         services.AddDevAgentsDesktopModule();
@@ -38,11 +42,23 @@ internal sealed class SampleDesktop : IAppearancePreferenceStore, ISystemCulture
             var settings = new SampleDesktop();
             return new AppearanceService(settings, settings);
         });
-        services.AddSingleton<IRuntimeService, SampleRuntime>();
+        var settings = configuration.GetSection(AgentRuntimeOptions.SECTION_NAME).Get<AgentRuntimeOptions>() ?? new();
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(settings));
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(new CodexRuntimeOptions(Environment.GetEnvironmentVariable("DEVAGENTS_CODEX_EXECUTABLE")));
+        services.AddSingleton(new GeminiRuntimeOptions(Environment.GetEnvironmentVariable("DEVAGENTS_GEMINI_EXECUTABLE")));
+        services.AddSingleton<IAgentRuntime, CodexAgentRuntime>();
+        services.AddSingleton<IAgentRuntime, GeminiAgentRuntime>();
+        services.AddSingleton<IAgentRuntime, AcpAgentRuntime>();
+        services.AddSingleton(new RuntimePreferenceStoreOptions(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "Debug", "runtime.json")));
+        services.AddSingleton<IRuntimePreferenceStore, RuntimePreferenceStore>();
+        services.AddSingleton<IRuntimeService, RuntimeService>();
         services.AddSingleton<IChatService, SampleChat>();
         services.AddSingleton<SampleWorkspace>();
         services.AddSingleton<IWorkspaceService>(provider => provider.GetRequiredService<SampleWorkspace>());
         services.AddSingleton<ITaskService>(provider => provider.GetRequiredService<SampleWorkspace>());
+        services.AddSingleton<IManagedIssueService>(provider => provider.GetRequiredService<SampleWorkspace>());
         return services.BuildServiceProvider(new ServiceProviderOptions() { ValidateOnBuild = true, ValidateScopes = true, });
     }
 

@@ -33,7 +33,9 @@ internal static class DevAgentsComposition
     public static ServiceProvider CreateDesktop()
     {
 #if DEBUG
-        return Samples.SampleDesktop.Create();
+        var configuration = LoadConfiguration();
+        using var lifetime = configuration as IDisposable;
+        return Samples.SampleDesktop.Create(configuration);
 #else
         return CreateDefault();
 #endif

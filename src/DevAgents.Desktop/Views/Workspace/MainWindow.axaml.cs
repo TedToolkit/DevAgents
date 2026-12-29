@@ -58,7 +58,7 @@ internal sealed partial class MainWindow : SukiWindow
     {
         InitializeComponent();
 #if DEBUG
-        Title = $"DevAgents — {Localization.Tray.DebugSession}";
+        Title = DebugWindowTitle(Environment.GetEnvironmentVariable("DEVAGENTS_DEBUG_TITLE"));
 #endif
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -85,6 +85,14 @@ internal sealed partial class MainWindow : SukiWindow
         Deactivated += (_, _) => UpdateWindowFocusState();
         VisibilityStateChanged += (_, _) => UpdateWindowFocusState();
     }
+
+#if DEBUG
+    internal static string DebugWindowTitle(string? description)
+    {
+        var title = $"DevAgents — {Localization.Tray.DebugSession}";
+        return string.IsNullOrWhiteSpace(description) ? title : $"{title} — {description.Trim()}";
+    }
+#endif
 
     private void UpdateWindowFocusState()
     {

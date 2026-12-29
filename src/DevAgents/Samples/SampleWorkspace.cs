@@ -10,7 +10,7 @@ using DevAgents.Application.Contracts.Services;
 
 namespace DevAgents.Samples;
 
-internal sealed class SampleWorkspace : IWorkspaceService, ITaskService
+internal sealed class SampleWorkspace : IWorkspaceService, ITaskService, IManagedIssueService
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"DevAgents-Sample-{Guid.NewGuid():N}");
 
@@ -18,28 +18,27 @@ internal sealed class SampleWorkspace : IWorkspaceService, ITaskService
 
     private readonly WorkspaceCatalogPreview _catalog;
 
-    private readonly TaskProjectView _tasks;
+    private readonly Dictionary<RepositoryIdentity, SampleProject> _projects;
+
+    private readonly HashSet<(Guid Project, int Task)> _running;
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<WorkspaceSettingsScope, WorkspaceScopeOverrides> _settings = [];
 
     public SampleWorkspace()
     {
-        var identity = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://example.invalid/"), 1);
-        var registration = new ProjectRegistration(identity, Guid.NewGuid(), 1, "Sample/Notebook", "main",
-            "Notebook", "origin", null, new(AssigneeMode.Any, null, [], null), 300)
-        { ProjectStateId = Guid.NewGuid(), };
-        var issue = new ObservedIssue(new(1, 1, "Keep the selected note visible", "Restore focus after saving a note.",
-            new Uri("https://example.invalid/Sample/Notebook/issues/1"), "open", null, [], [], null,
-            DateTimeOffset.UnixEpoch), "sample", true);
-        var project = new ProjectObservation(registration, null,
-            new(IssueSyncState.Fresh, [issue,], new([], [], []), null, null, null, null), null);
-        _sample = new(_root, new(1, Guid.NewGuid(), [registration,]), [], [project,], []);
+        var connection = new ProviderConnection(Guid.NewGuid(), RepositoryPlatform.GitHub,
+            new Uri("https://example.invalid/"), 1, "alex");
+        var projects = SampleProject.CreateCatalog(connection, DateTimeOffset.UtcNow);
+        _projects = projects.ToDictionary(item => item.Preview.Project.Registration.Identity);
+        _running = projects.SelectMany(item => item.Tasks.Tasks.Where(row => row.IsRunning)
+            .Select(row => (item.Preview.Project.Registration.ProjectStateId, row.Task.Id))).ToHashSet();
+        _catalog = new([], projects.Select(item => item.Preview).ToArray());
+        var observations = _catalog.Projects.Select(item => item.Project).ToArray();
+        var manifest = new WorkspaceManifest(1, Guid.NewGuid(), observations.Select(item => item.Registration).ToArray(),
+            [connection,]);
+        _sample = new(_root, manifest, [new(connection, Connected: true, SessionOnly: true, Name: "Sample account"),],
+            observations, []);
         State = _sample;
-        var task = new PreparedTask(1, [new(1, "feature", issue.Issue.Title, issue.Issue.Body!, "Notebook editor",
-            ["Editor",], [], [new("AC-1", "Preserve selection on save.", "Save with the keyboard."),],
-            "main", "sample", [], [], "A keyboard-friendly editor", IsManual: true),]);
-        _tasks = new([new(task, PreparedTaskStatus.Ready, null, IsSample: true),], [], [issue,], []);
-        _catalog = new([], [new(project, [new(1, [issue,], []),], [task,], []),]);
     }
 
     public event EventHandler? StateChanged;
@@ -221,9 +220,41 @@ internal sealed class SampleWorkspace : IWorkspaceService, ITaskService
         return Task.Delay(Timeout.Infinite, cancellationToken);
     }
 
+    public bool IsTaskRunning(in Guid projectStateId, int taskId)
+    {
+        return _running.Contains((projectStateId, taskId));
+    }
+
     public Task<TaskProjectView> ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
-        return Task.FromResult(_tasks);
+        return Task.FromResult(_projects[project].Tasks);
+    }
+
+    Task<IReadOnlyList<ManagedIssue>> IManagedIssueService.ReadAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(_projects[project].Preview.ManagedIssues);
+    }
+
+    public Task<IReadOnlyList<ManagedReview>> ReadReviewsAsync(RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(_projects[project].Preview.Reviews);
+    }
+
+    public Task<ManagedReview> ObserveReviewAsync(RepositoryIdentity project, long nativeId, int nativeNumber, Uri nativeUrl,
+        string candidateRevision, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(_projects[project].Preview.Reviews.Single(item => item.NativeId == nativeId));
+    }
+
+    public Task<ManagedIssue> AnalyzeAsync(RepositoryIdentity project, int issueId, string? guidance, CancellationToken cancellationToken)
+    {
+        throw new InvalidOperationException("Analysis is unavailable with sample data.");
+    }
+
+    public Task<ManagedIssue> SaveAnnotationAsync(RepositoryIdentity project, int issueId, int expectedRevision, string markdown,
+        CancellationToken cancellationToken, IReadOnlyList<IssueAnnotationComment>? comments = null)
+    {
+        throw new InvalidOperationException("Sample Issues are read-only.");
     }
 
     public Task<TaskPreparation> PrepareAsync(RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection,
