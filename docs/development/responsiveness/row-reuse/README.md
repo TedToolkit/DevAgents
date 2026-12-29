@@ -34,3 +34,18 @@ On reopen the median hook interval dropped from 110.4 to 71.4 ms and provider cr
 ## Native scrolling
 
 Use the [same complex list scenario](../continuous/README.md#continuous-input-with-complex-rows) with the [paired binaries](builds.csv) and alternate baseline-first and candidate-first order. Baseline and candidate share one test assembly. Record measured load for each process and compare endpoint captures, action outcomes and geometry. Timings from a run with CPU saturation should be interpreted separately from an idle desktop.
+
+The four pairs ran at 77–99% measured host CPU utilization. Pairs 1 and 4 requested the lighter group but remained under heavy contention even after waiting. All four count as busy. The [load samples](load.csv) record the requested group and actual utilization. The light-group label does not establish a low-load run. Each build ran first twice. The [action series](series.csv), [summary](summary.csv) and [draw intervals](draws.csv) include every completed pass.
+
+The following table shows median milliseconds for the first marked inter-draw gap per burst, median total burst duration and the longest inter-draw gap across all passes. The first value in each raw sequence measures time to the initial draw and is excluded from inter-draw calculations.
+
+| List | Build | First gap | Repeat gap | First burst | Repeat burst | Worst gap | Gaps over 50 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Issue | Previous | 443.9 | 144.8 | 2,439.4 | 1,040.7 | 1,203.4 | 209 / 368 |
+| Issue | Candidate | 176.4 | 97.1 | 1,487.4 | 921.3 | 715.7 | 168 / 407 |
+| Task | Previous | 55.4 | 37.6 | 664.5 | 562.6 | 567.6 | 102 / 392 |
+| Task | Candidate | 33.8 | 30.6 | 733.1 | 596.6 | 320.6 | 93 / 376 |
+| Review | Previous | 32.9 | 32.2 | 1,799.1 | 1,195.9 | 1,138.0 | 218 / 536 |
+| Review | Candidate | 76.5 | 26.6 | 1,851.0 | 1,133.6 | 446.4 | 225 / 583 |
+
+The first Issue gap improved in three of four pairs. The median repeat jump to the end fell from 242.7 to 174.5 ms and the return home from 249.4 to 162.2 ms. Task burst medians and the first Review burst got slower. Individual pauses still exceeded 318 ms. Do not compare the maximum directly with earlier experiments under different load. All 28 endpoint capture pairs matched byte for byte. All 268 paired action outcomes and target rectangles matched. The probe does not capture every intermediate frame.
