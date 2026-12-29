@@ -18,4 +18,19 @@
     <EmbeddedResource Include="appsettings.json" />
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Keep native code for startup and the desktop. All other assemblies still ship with IL. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x64' and '$(PublishReadyToRunComposite)' == 'true'">
+    <PublishReadyToRunCompositeRoots Include="DevAgents.dll;DevAgents.Desktop.dll;DevAgents.Application.dll;DevAgents.Infrastructure.dll;DevAgents.Application.Contracts.dll;DevAgents.Agents.dll" />
+    <PublishReadyToRunCompositeRoots Include="Avalonia.Base.dll;Avalonia.Controls.dll;Avalonia.Markup.Xaml.dll;Avalonia.Win32.dll;Avalonia.Skia.dll;SukiUI.dll" />
+    <PublishReadyToRunCompositeRoots Include="System.Private.CoreLib.dll;System.Text.Json.dll;Velopack.dll" />
+    <PublishReadyToRunCompositeRoots Include="Microsoft.Extensions.DependencyInjection.dll;Microsoft.Extensions.Logging.dll;Microsoft.Extensions.Logging.Console.dll;Microsoft.Extensions.Configuration.dll" />
+  </ItemGroup>
+  <!-- SDK 11 replaces the rooted inputs in CreateReadyToRunImages but leaves duplicate
+       entries for unrooted inputs. Use the compiler's component files for both sets. -->
+  <Target Name="ReplaceUnrootedCompositeInputs" BeforeTargets="CreateReadyToRunImages"
+          Condition="'@(PublishReadyToRunCompositeRoots)' != '' and '$(PublishReadyToRun)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(_ReadyToRunCompositeUnrootedBuildInput)" />
+    </ItemGroup>
+  </Target>
 </Project>
