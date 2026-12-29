@@ -58,7 +58,7 @@ internal sealed partial class MainWindow : SukiWindow
     {
         InitializeComponent();
 #if DEBUG
-        Title = DebugWindowTitle(Environment.GetEnvironmentVariable("DEVAGENTS_DEBUG_TITLE"));
+        AddDebugBadge(Environment.GetEnvironmentVariable("DEVAGENTS_DEBUG_TITLE"));
 #endif
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -87,10 +87,38 @@ internal sealed partial class MainWindow : SukiWindow
     }
 
 #if DEBUG
-    internal static string DebugWindowTitle(string? description)
+    private void AddDebugBadge(string? description)
     {
-        var title = $"DevAgents — {Localization.Tray.DebugSession}";
-        return string.IsNullOrWhiteSpace(description) ? title : $"{title} — {description.Trim()}";
+        var label = DebugLabel(description);
+        var badge = new Border()
+        {
+            Background = Avalonia.Media.Brush.Parse("#FFE6BD"),
+            BorderBrush = Avalonia.Media.Brush.Parse("#E9B36D"),
+            BorderThickness = new(0, 0, 0, 1),
+            Padding = new(16, 5),
+            Child = new TextBlock()
+            {
+                Text = label,
+                TextAlignment = Avalonia.Media.TextAlignment.Right,
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                FontSize = 13,
+                FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                Foreground = Avalonia.Media.Brush.Parse("#713400"),
+                TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+                MaxLines = 2,
+            },
+        };
+        ToolTip.SetTip(badge, label);
+        DockPanel.SetDock(badge, Dock.Top);
+        Content = null;
+        Content = new DockPanel() { Children = { badge, ChatMotionRoot, }, };
+    }
+
+    internal static string DebugLabel(string? description)
+    {
+        return string.IsNullOrWhiteSpace(description)
+            ? Localization.Tray.DebugSession
+            : $"{Localization.Tray.DebugSession}    |    {description.Trim()}";
     }
 #endif
 

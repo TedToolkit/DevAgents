@@ -7,12 +7,14 @@
 
 using System.Globalization;
 
+using DevAgents.Application.Agents;
 using DevAgents.Application.Appearance;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Runtimes;
 using DevAgents.Infrastructure.Agents;
+using DevAgents.Infrastructure.Desktop;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +35,7 @@ internal sealed class SampleDesktop : IAppearancePreferenceStore, ISystemCulture
 
     public static ServiceProvider Create(IConfiguration configuration)
     {
-        // Keep live runtime discovery separate from project storage and workflow execution.
+        // Share the real runtime selection between the status bar and interactive Chat.
         var services = new ServiceCollection();
         services.AddLogging(DevAgentsComposition.ConfigureLogging);
         services.AddDevAgentsDesktopModule();
@@ -53,7 +55,10 @@ internal sealed class SampleDesktop : IAppearancePreferenceStore, ISystemCulture
         services.AddSingleton(new RuntimePreferenceStoreOptions(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "Debug", "runtime.json")));
         services.AddSingleton<IRuntimePreferenceStore, RuntimePreferenceStore>();
-        services.AddSingleton<IRuntimeService, RuntimeService>();
+        services.AddSingleton<RuntimeService>();
+        services.AddSingleton<IRuntimeService>(provider => provider.GetRequiredService<RuntimeService>());
+        services.AddSingleton<IAgentExecutionGateway, AgentWorkflow>();
+        services.AddSingleton<IChatDictationService, ChatDictationService>();
         services.AddSingleton<IChatService, SampleChat>();
         services.AddSingleton<SampleWorkspace>();
         services.AddSingleton<IWorkspaceService>(provider => provider.GetRequiredService<SampleWorkspace>());

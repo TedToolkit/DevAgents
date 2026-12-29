@@ -45,6 +45,42 @@ internal sealed class SampleWorkspace : IWorkspaceService, ITaskService, IManage
 
     public WorkspaceState State { get; private set; }
 
+    internal (string Summary, AgentRoleAssignment? Assignment) ChatContextFor(object scope)
+    {
+        WorkspaceSettingsScope settings;
+        IEnumerable<SampleProject> projects = _projects.Values;
+        if (scope is ChatContext context)
+        {
+            if (State.Manifest is null || !_projects.TryGetValue(context.Project, out var project)
+                || context.WorkspaceId != project.Preview.Project.Registration.ProjectStateId)
+            {
+                throw new InvalidOperationException("The sample Project is unavailable.");
+            }
+
+            projects = [project,];
+            var registration = project.Preview.Project.Registration;
+            settings = new(State.Root, context.Project.Provider,
+                RepositoryIdentity.ServerLabel(context.Project.Provider, context.Project.ApiBaseUri),
+                registration.LastKnownFullName.Split('/')[0], registration.ProjectStateId, context.Project);
+        }
+        else
+        {
+            var aggregate = (AggregateChatScope)scope;
+            settings = new(aggregate.WorkspacePath, aggregate.Provider, aggregate.Server, aggregate.GroupPath);
+            if (!string.IsNullOrWhiteSpace(aggregate.GroupPath))
+            {
+                projects = projects.Where(item => item.Preview.Project.Registration.LastKnownFullName
+                    .StartsWith(aggregate.GroupPath + "/", StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        var roles = _settings.GetValueOrDefault(settings)?.AgentAssignments
+            ?? _settings.GetValueOrDefault(new(null))?.AgentAssignments;
+        var assignment = roles?.FirstOrDefault(item => item.Role == AgentRole.Chat)
+            ?? roles?.FirstOrDefault(item => item.Role == AgentRole.Default);
+        return ("Sample data only.\n" + string.Join("\n\n", projects.Select(item => item.DescribeForChat())), assignment);
+    }
+
     public bool IsPreview
     {
         get

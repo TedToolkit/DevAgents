@@ -11,6 +11,32 @@ namespace DevAgents.Samples;
 
 internal sealed record SampleProject(WorkspaceProjectPreview Preview, TaskProjectView Tasks)
 {
+    public string DescribeForChat()
+    {
+        var lines = new List<string>() { $"Project {Preview.Project.Registration.LastKnownFullName}", };
+        foreach (var managed in Preview.ManagedIssues)
+        {
+            var issue = managed.Observations[^1].Issue;
+            lines.Add($"Issue #{managed.Id} (native #{issue.Number}) {issue.Title} — {issue.Body}");
+        }
+
+        foreach (var row in Tasks.Tasks)
+        {
+            var status = row.Status == PreparedTaskStatus.Ready && row.Task.WorkflowRevisions is { Count: > 0, } workflows
+                ? workflows[^1].Stages[^1].Attempts[^1].State.ToString()
+                : row.Status.ToString();
+            lines.Add($"Task &{row.Task.Id} {row.Task.Current.Title} — {status} {row.Blocker}");
+        }
+
+        foreach (var review in Preview.Project.Reviews?.Reviews ?? [])
+        {
+            var id = Preview.Reviews.Single(item => item.NativeId == review.PullRequest.Id).Id;
+            lines.Add($"Review !{id} (native #{review.PullRequest.Number}) {review.PullRequest.Title}");
+        }
+
+        return string.Join("\n", lines);
+    }
+
     private enum Scenario
     {
         Backlog = 0,
@@ -165,8 +191,9 @@ internal sealed record SampleProject(WorkspaceProjectPreview Preview, TaskProjec
             Scenario.Done => PreparedTaskStatus.Done,
             _ => PreparedTaskStatus.Ready,
         };
-        return new(task, status, state == Scenario.Blocked ? "Waiting for Task 1." : example.Note,
-            IsSample: true, IsRunning: state == Scenario.Running);
+
+        // The Debug workspace owns these Tasks. The legacy IsSample flag excludes temporary rows from Task Chat.
+        return new(task, status, state == Scenario.Blocked ? "Waiting for Task 1." : example.Note, IsRunning: state == Scenario.Running);
     }
 
     private static IReadOnlyList<TaskWorkflowRevision> Workflow(Example example, in DateTimeOffset at)
