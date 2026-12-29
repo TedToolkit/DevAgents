@@ -18,6 +18,9 @@ internal sealed partial class TaskDeliveryView : UserControl
     public TaskDeliveryView()
     {
         InitializeComponent();
+        TrialGuide.GotFocus += (_, _) => ToolTip.SetIsOpen(TrialGuide, true);
+        TrialGuide.Click += (_, _) => ToolTip.SetIsOpen(TrialGuide, true);
+        TrialGuide.LostFocus += (_, _) => ToolTip.SetIsOpen(TrialGuide, false);
     }
 
     private void FeedbackLoaded(object? sender, RoutedEventArgs args)

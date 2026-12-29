@@ -160,10 +160,18 @@ internal sealed class DesktopBuildTests
                 await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(5);
                 var panel = window.GetVisualDescendants().OfType<TaskDeliveryView>().Single(item => item.IsEffectivelyVisible);
                 var overview = panel.FindControl<Border>("DeliveryOverview")!;
-                var guide = panel.FindControl<StackPanel>("TrialGuide")!;
-                await Assert.That(overview.Bounds.Bottom <= guide.Bounds.Top).IsTrue();
+                var guide = panel.FindControl<Button>("TrialGuide")!;
+                await Assert.That(guide.GetVisualAncestors().Contains(overview)).IsTrue();
+                await Assert.That(ToolTip.GetIsOpen(guide)).IsFalse();
+                guide.Focus();
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(ToolTip.GetIsOpen(guide)).IsTrue();
+                var tip = (StackPanel)ToolTip.GetTip(guide)!;
+                await Assert.That(((TextBlock)tip.Children[1]).Text).IsEqualTo(model.Browser.TrialInstructions);
                 var feedback = panel.FindControl<Button>("GiveFeedback")!;
                 await Assert.That(feedback.IsEffectivelyVisible).IsTrue();
+                feedback.Focus();
+                await Assert.That(ToolTip.GetIsOpen(guide)).IsFalse();
                 feedback.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
 
                 await Assert.That(model.Browser.SelectedProject?.Registration.LastKnownFullName).IsEqualTo("Sample/Notebook");

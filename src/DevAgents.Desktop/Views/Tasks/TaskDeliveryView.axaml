@@ -78,6 +78,19 @@
                                                        FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Border>
+                                    <Button x:Name="TrialGuide" Classes="breadcrumb" Padding="4" VerticalAlignment="Center"
+                                            IsVisible="{Binding AwaitingDeliveryApproval}" ToolTip.Placement="Bottom"
+                                            AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.WhatToTry}"
+                                            AutomationProperties.HelpText="{Binding TrialInstructions}">
+                                        <ToolTip.Tip>
+                                            <StackPanel Spacing="4" MaxWidth="400">
+                                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.WhatToTry}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding TrialInstructions}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </ToolTip.Tip>
+                                        <icons:MaterialIcon Kind="InformationOutline" Width="16" Height="16"
+                                                            Foreground="{DynamicResource AccentTextBrush}" />
+                                    </Button>
                                 </WrapPanel>
                                 <Button Grid.Column="1" Classes="breadcrumb" Padding="8,4"
                                         Command="{Binding RefreshDeliveryStatusCommand}"
@@ -268,10 +281,6 @@
                     </Border>
                     <TextBlock Text="{Binding Delivery.PreviewMessage}" TextWrapping="Wrap"
                                IsVisible="{Binding Delivery.PreviewMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <StackPanel x:Name="TrialGuide" Spacing="4" IsVisible="{Binding AwaitingDeliveryApproval}">
-                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.WhatToTry}" FontWeight="SemiBold" />
-                        <SelectableTextBlock Text="{Binding TrialInstructions}" TextWrapping="Wrap" />
-                    </StackPanel>
                     <StackPanel Spacing="6" IsVisible="{Binding PreviousFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <TextBlock Text="{DynamicResource Loc.ProjectSettings.EarlierFeedback}" Classes="muted" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7" HorizontalAlignment="Right" Margin="24,0,0,0">
