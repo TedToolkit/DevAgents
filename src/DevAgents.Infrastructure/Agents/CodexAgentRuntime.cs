@@ -520,6 +520,7 @@ public sealed class CodexAgentRuntime(
 
         var result = await RunThreadAsync(codex, thread, request, progress, cancellationToken).ConfigureAwait(false);
         var reconnecting = result.Status == AgentRunStatus.Failed && IsTransientDisconnectDiagnostic(result.Diagnostic);
+
         // A quota fallback can discard this result. Protect only sessions owned before the first attempt.
         var abandoned = result.Status == AgentRunStatus.UsageLimited && thread.Id != request.ResumeSessionId;
         if (!reconnecting && !string.IsNullOrWhiteSpace(thread.Id) && (request.ArchiveSessionAfterCompletion || abandoned))

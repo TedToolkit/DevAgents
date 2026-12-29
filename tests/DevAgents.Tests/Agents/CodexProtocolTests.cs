@@ -69,7 +69,7 @@ internal sealed class CodexProtocolTests
         await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
         var requests = fixture.ReadRequests();
         var archived = requests.Where(item => item.GetProperty("method").GetString() == "thread/archive")
-            .Select(item => item.GetProperty("params").GetProperty("threadId").GetString()).ToArray();
+            .Select(item => item.GetProperty("params").GetProperty("threadId").GetString() ?? "").ToArray();
         await Assert.That(archived).IsEquivalentTo(["thread-fixture", "resume-error-archived",]);
         await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "thread/name/set")).IsEqualTo(2);
     }
