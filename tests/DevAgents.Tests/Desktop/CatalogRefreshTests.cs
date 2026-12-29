@@ -159,23 +159,18 @@ internal sealed class CatalogRefreshTests
     [Test]
     public async Task RecycledIssueCheckboxFollowsTheSelectedIssueAsync()
     {
-        using var fixture = new WorkspaceFixture();
-        var issue = fixture.Issues.Single();
-        fixture.Issues = Enumerable.Range(1, 80).Select(id => issue with
-        {
-            Id = id,
-            Number = id,
-            Title = $"Issue {id}",
-            Url = new($"https://github.com/owner/repo/issues/{id}"),
-        }).ToArray();
-        await fixture.RegisterAsync().ConfigureAwait(false);
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            using var browser = new WorkspaceBrowserViewModel(fixture.Service);
-            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
-            browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
-            browser.ClearIssueQuery();
-            await WaitUntilAsync(() => browser.VisibleIssues.Count == fixture.Issues.Count).ConfigureAwait(true);
+            using var fixture = new WorkspaceFixture();
+            using var browser = new WorkspaceBrowserViewModel(fixture.Service) { IsOpen = true, };
+            var issue = fixture.Issues.Single();
+            browser.VisibleIssues.AddRange(Enumerable.Range(1, 80).Select(id => new ObservedIssue(issue with
+            {
+                Id = id,
+                Number = id,
+                Title = $"Issue {id}",
+                Url = new($"https://github.com/owner/repo/issues/{id}"),
+            }, $"revision-{id}", true)));
             var view = new WorkspaceBrowserView() { DataContext = browser, };
             var window = new Window() { Content = view, Width = 960, Height = 540, };
             window.Show();
