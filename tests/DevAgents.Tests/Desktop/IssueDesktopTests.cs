@@ -51,7 +51,9 @@ internal sealed class IssueDesktopTests
             await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Italic);
             await Assert.That(title.Inlines[0].FontWeight).IsEqualTo(FontWeight.Normal);
             await Assert.That(title.Inlines.Text).IsEqualTo("Italic & removed");
+            await Assert.That(title.Inlines[^1].TextDecorations).IsSameReferenceAs(TextDecorations.Strikethrough);
             title.Markdown = "[link](https://example.org)";
+            await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Normal);
             await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
             title.Markdown = "**bold**";
             await Assert.That(title.Inlines[0].TextDecorations).IsNull();
