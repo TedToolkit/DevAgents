@@ -155,13 +155,21 @@ internal sealed class IssueStickyHeaders
             }
         }
 
-        if (!Rows.SequenceEqual(pinned.Select(branch => branch.Item), ReferenceEqualityComparer.Instance))
+        // Preserve shared ancestors and their controls when only the last pinned levels change.
+        var shared = 0;
+        while (shared < Rows.Count && shared < pinned.Count && ReferenceEquals(Rows[shared], pinned[shared].Item))
         {
-            Clear();
-            foreach (var branch in pinned)
-            {
-                Rows.Add(branch.Item);
-            }
+            shared++;
+        }
+
+        while (Rows.Count > shared)
+        {
+            Rows.RemoveAt(Rows.Count - 1);
+        }
+
+        for (var i = shared; i < pinned.Count; i++)
+        {
+            Rows.Add(pinned[i].Item);
         }
 
         // The next group pushes the preceding header out of view, including when the rows wrap to different heights.

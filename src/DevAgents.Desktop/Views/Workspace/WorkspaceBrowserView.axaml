@@ -387,7 +387,7 @@
                                                         </Border>
                                                     </StackPanel>
                                                 </Button>
-                                                <ItemsControl ItemsSource="{Binding Issue.Assignees}" VerticalAlignment="Center">
+                                                <controls:RowMetadata Values="{Binding Issue.Assignees}" VerticalAlignment="Center">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate x:DataType="dto:NativeAccount">
@@ -418,7 +418,7 @@
                                                             </Button>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
+                                                </controls:RowMetadata>
                                                 <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="milestone" CommandParameter="{Binding Issue.Milestone.Title}"
                                                         Click="FilterIssueMetadata" IsVisible="{Binding Issue.Milestone, Converter={x:Static ObjectConverters.IsNotNull}}">
                                                     <StackPanel Orientation="Horizontal" Spacing="3">
@@ -456,7 +456,7 @@
                                                                    Foreground="{Binding Issue, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
                                                     </Border>
                                                 </Button>
-                                                <ItemsControl ItemsSource="{Binding Issue.Labels}" VerticalAlignment="Center">
+                                                <controls:RowMetadata Values="{Binding Issue.Labels}" VerticalAlignment="Center">
                                                     <ItemsControl.ItemsPanel>
                                                         <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="3" /></ItemsPanelTemplate>
                                                     </ItemsControl.ItemsPanel>
@@ -472,8 +472,8 @@
                                                             </Button>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <ItemsControl ItemsSource="{Binding Issue.Fields}" IsVisible="{Binding Issue.HasFields}" VerticalAlignment="Center">
+                                                </controls:RowMetadata>
+                                                <controls:RowMetadata Values="{Binding Issue.Fields}" IsVisible="{Binding Issue.HasFields}" VerticalAlignment="Center">
                                                     <ItemsControl.ItemsPanel>
                                                         <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="3" /></ItemsPanelTemplate>
                                                     </ItemsControl.ItemsPanel>
@@ -503,7 +503,7 @@
                                                             </Button>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
+                                                </controls:RowMetadata>
                                             </WrapPanel>
                                         </StackPanel>
                                     </Grid>
