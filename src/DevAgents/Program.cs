@@ -35,12 +35,18 @@ internal static partial class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Start(string[] args)
     {
-        WindowsInstallationHooks.RunStartupHooks(args);
-        using var provider = CreateProvider();
-        var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Program).FullName!);
-        using var exceptionHook = AttachGlobalExceptionLogging(logger);
         var version = args is ["--version"];
         var commandLine = version || CommandLineApplication.CanHandle(args);
+#if DEBUG
+        if (commandLine)
+#endif
+        {
+            WindowsInstallationHooks.RunStartupHooks(args);
+        }
+
+        using var provider = CreateProvider(commandLine);
+        var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Program).FullName!);
+        using var exceptionHook = AttachGlobalExceptionLogging(logger);
         LogStarting(logger, commandLine ? "CLI" : "Desktop");
         try
         {
@@ -58,6 +64,9 @@ internal static partial class Program
             }
             else
             {
+#if DEBUG
+                exitCode = DesktopLauncher.Run(provider, args);
+#else
                 var singleInstance = provider.GetRequiredService<ISingleInstanceCoordinator>();
                 using (var lease = singleInstance.TryAcquireOrActivate())
                 {
@@ -73,6 +82,7 @@ internal static partial class Program
                 }
 
                 provider.GetRequiredService<IApplicationUpdateService>().InstallPendingOnExit();
+#endif
             }
 
             LogStopped(logger, exitCode == 0 ? LogLevel.Information : LogLevel.Warning, exitCode);
@@ -101,11 +111,11 @@ internal static partial class Program
         }
     }
 
-    private static ServiceProvider CreateProvider()
+    private static ServiceProvider CreateProvider(bool commandLine)
     {
         try
         {
-            return DevAgentsComposition.CreateDefault();
+            return commandLine ? DevAgentsComposition.CreateDefault() : DevAgentsComposition.CreateDesktop();
         }
         catch (Exception exception)
         {

@@ -17,8 +17,10 @@ Prerequisites: .NET 11 SDK, Git, the official Codex CLI, and a ChatGPT subscript
 ```shell
 dotnet restore
 dotnet build -c Release
-dotnet run --project src/DevAgents
+dotnet run --project src/DevAgents -c Release
 ```
+
+Release Desktop uses the real workspace and activates the existing window on a second launch. For a local UI preview, run `dotnet run --project src/DevAgents -c Debug` once per window. The orange **D** badge and **Debug · Sample data** identify the preview. Each process uses an in-memory sample project and chat history. Exiting the process clears its changes. Agent execution, provider access and application updates are unavailable in this preview. CLI commands in either configuration still use real services.
 
 Download the package for your platform from [GitHub Releases](https://github.com/TedToolkit/DevAgents/releases). Each package includes the .NET runtime and application dependencies. Git, the Codex CLI and subscription authentication remain separate prerequisites.
 

@@ -1249,6 +1249,7 @@
     "DownloadUpdate": "Transferir atualização"
   },
   "Tray": {
+    "DebugSession": "Debug · Dados de exemplo",
     "Open": "Abrir DevAgents",
     "Hide": "Ocultar na bandeja",
     "TooltipIdle": "DevAgents",

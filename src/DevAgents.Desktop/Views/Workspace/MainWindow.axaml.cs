@@ -57,6 +57,9 @@ internal sealed partial class MainWindow : SukiWindow
     public MainWindow()
     {
         InitializeComponent();
+#if DEBUG
+        Title = $"DevAgents — {Localization.Tray.DebugSession}";
+#endif
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
         ChatComposer.AddHandler(DragDrop.DropEvent, DropChatImages, RoutingStrategies.Bubble, handledEventsToo: true);

@@ -1249,6 +1249,7 @@
     "DownloadUpdate": "下载更新"
   },
   "Tray": {
+    "DebugSession": "Debug · 模拟数据",
     "Open": "打开 DevAgents",
     "Hide": "隐藏到托盘",
     "TooltipIdle": "DevAgents",

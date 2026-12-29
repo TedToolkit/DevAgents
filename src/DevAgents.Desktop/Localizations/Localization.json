@@ -1249,6 +1249,7 @@
     "DownloadUpdate": "Download update"
   },
   "Tray": {
+    "DebugSession": "Debug · Sample data",
     "Open": "Open DevAgents",
     "Hide": "Hide to tray",
     "TooltipIdle": "DevAgents",

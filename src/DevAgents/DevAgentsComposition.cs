@@ -30,6 +30,15 @@ namespace DevAgents;
 
 internal static class DevAgentsComposition
 {
+    public static ServiceProvider CreateDesktop()
+    {
+#if DEBUG
+        return Samples.SampleDesktop.Create();
+#else
+        return CreateDefault();
+#endif
+    }
+
     public static ServiceProvider CreateDefault()
     {
         var configuration = LoadConfiguration();

@@ -1249,6 +1249,7 @@
     "DownloadUpdate": "Скачать обновление"
   },
   "Tray": {
+    "DebugSession": "Debug · Тестовые данные",
     "Open": "Открыть DevAgents",
     "Hide": "Скрыть в трей",
     "TooltipIdle": "DevAgents",
