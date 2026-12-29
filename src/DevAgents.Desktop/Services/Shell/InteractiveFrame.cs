@@ -72,23 +72,42 @@ internal sealed class InteractiveFrame : CompositionCustomVisualHandler
     {
         private Task? _pending;
 
-        public async Task RunAsync(Task rendered, Thread thread)
+        public Task RunAsync(Task rendered, Thread thread)
         {
-            if (Interlocked.Exchange(ref _pending, rendered) is not null)
-            {
-                return;
-            }
+            // Publish the newest batch without making the input thread wait for the renderer.
+            return Interlocked.Exchange(ref _pending, rendered) is null
+                ? FollowAsync(rendered, thread)
+                : Task.CompletedTask;
+        }
 
-            using var work = new UiWorkScope(thread);
+        private async Task FollowAsync(Task rendered, Thread thread)
+        {
             while (true)
             {
-                if (work.IsActive && !rendered.IsCompleted)
+                using (var work = new UiWorkScope(thread))
                 {
-                    // Bound the wait for a hidden surface, without releasing the worker
-                    // between consecutive batches or blocking either dispatcher.
-                    await rendered.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    if (work.IsActive)
+                    {
+                        // Sample activity about every three frames at 60 Hz. A continuous
+                        // gesture needs one priority change, not a round trip per offset.
+                        do
+                        {
+                            rendered = Volatile.Read(ref _pending)!;
+                            await Task.Delay(50).ConfigureAwait(false);
+                        }
+                        while (Volatile.Read(ref _pending) != rendered);
+
+                        if (!rendered.IsCompleted)
+                        {
+                            // A hidden window may never finish this batch.
+                            await rendered.WaitAsync(TimeSpan.FromMilliseconds(950))
+                                .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                        }
+                    }
                 }
 
+                // Restore before relinquishing ownership. Otherwise a new owner can
+                // observe our boost as an external priority and skip its own batch.
                 var next = Interlocked.CompareExchange(ref _pending, null, rendered);
                 if (next == rendered)
                 {
