@@ -544,6 +544,7 @@ internal sealed class DesktopRuntimeSettingsTests
                 await Assert.That(editor.GetVisualDescendants().OfType<ComboBox>().Any()).IsFalse();
                 await Assert.That(editor.GetVisualDescendants().OfType<TextBlock>().Any(item => item.IsEffectivelyVisible)).IsFalse();
                 var popup = (DevAgents.Desktop.Controls.WorkspaceFlyout)buttons[1].Flyout!;
+                await Assert.That(popup.Content).IsNull();
                 popup.ShowAt(buttons[1]);
                 Dispatcher.UIThread.RunJobs();
                 var content = (Control)popup.Content!;
@@ -559,6 +560,12 @@ internal sealed class DesktopRuntimeSettingsTests
                 await Assert.That(saved?.Fallbacks?.Single().ProfileId).IsEqualTo(another.ProfileId);
                 await Assert.That(saved?.Fallbacks?.Single().ReasoningEffort).IsEqualTo("high");
                 await Assert.That(changes).IsEqualTo(1);
+                popup.Hide();
+                Dispatcher.UIThread.RunJobs();
+                popup.ShowAt(buttons[1]);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(popup.Content).IsSameReferenceAs(content);
+                await Assert.That(field.SelectedIndex).IsEqualTo(1);
                 popup.Hide();
                 Dispatcher.UIThread.RunJobs();
                 host.UpdateLayout();
