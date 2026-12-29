@@ -77,18 +77,18 @@ jobs:
           PR_IS_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $argsList = @(
-            '-Repository', $env:GITHUB_REPOSITORY,
-            '-BaseBranch', $env:PR_BASE_REF,
-            '-Title', $env:PR_TITLE,
-            '-Body', $env:PR_BODY,
-            '-PrMilestone', $env:PR_MILESTONE
-          )
+          $params = @{
+            Repository = [string]$env:GITHUB_REPOSITORY
+            BaseBranch = [string]$env:PR_BASE_REF
+            Title = [string]$env:PR_TITLE
+            Body = [string]$env:PR_BODY
+            PrMilestone = [string]$env:PR_MILESTONE
+          }
           if ($env:PR_IS_DRAFT -ceq 'true') {
-            $argsList += '-IsDraft'
+            $params['IsDraft'] = $true
           }
 
-          $null = & ./build/validate-pr-milestone.ps1 @argsList
+          $null = & ./build/validate-pr-milestone.ps1 @params
       - name: Test PR milestone validation
         shell: pwsh
         run: ./build/test-pr-milestone.ps1
