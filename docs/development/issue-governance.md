@@ -39,7 +39,7 @@ Milestone ownership differs between Release PRs and standard development PRs so 
 | PR Target | PR Milestone Field | Linked Issue & CI Enforcement (`build/validate-pr-milestone.ps1`) |
 | --- | --- | --- |
 | **Release PR (`-> main`)** | **Required** (SemVer Milestone, e.g. `0.1.0`) | `format` job requires a valid open SemVer Milestone on the PR. **Draft** warns if open non-PR Issues remain in that Milestone; **Ready for review** blocks until all open Issues are closed or moved to a later Milestone. |
-| **Standard PR (`-> development`, `milestone/<ver>`, `hotfix/<ver>`)** | **Leave unset** | Milestone lives on the linked Issue(s) only. CI requires `Closes #N` / `Refs #N` (exempting `chore:`, `ci:`, `docs:`, `build:`, `test:` PRs) and checks that every linked Issue's Milestone is open and matches the target branch's active Milestone (**Draft** warns on missing/future Milestones; **Ready for review** blocks). |
+| **Standard PR (`-> development`, `milestone/<ver>`, `hotfix/<ver>`)** | **Leave unset** | Milestone lives on the linked Issue(s) only. CI requires `Closes #N` / `Refs #N` (exempting `chore:`, `ci:`, `docs:`, `build:`, `test:` PRs) and checks that every linked Issue's Milestone is open and matches the target branch's active Milestone (**Draft** warns on missing/future Milestones; **Ready for review** blocks). When a PR includes `Closes #N` alongside a secondary `Refs #M` (such as a multi-release parent tracking Issue), CI validates the closing Issue(s)' Milestone so parent tracking references do not block delivery. |
 
 ## End-to-end Issue lifecycle
 

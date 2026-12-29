@@ -145,7 +145,7 @@ Assert-PrValidation -BaseBranch 'development' -Body 'Closes #104' -MilestonesRes
 Assert-PrValidation -BaseBranch 'development' -Body 'Closes #102' -IsDraft -MilestonesResponse $allOpenMilestones -IssueMap $issues -ExpectedStatus 'warned' -ExpectedWarning "targets future Milestone '0.2.0'"
 Assert-PrValidation -BaseBranch 'development' -Body 'Closes #102' -MilestonesResponse $allOpenMilestones -IssueMap $issues -Failure "targets future Milestone '0.2.0'"
 Assert-PrValidation -BaseBranch 'development' -Body 'Closes #105' -IsDraft -MilestonesResponse $allOpenMilestones -IssueMap $issues -Failure "targets closed Milestone '0.0.9'"
-Assert-PrValidation -BaseBranch 'development' -Body "Closes #100`nRefs #103" -MilestonesResponse $allOpenMilestones -IssueMap $issues -Failure "future Milestone '0.1.1'"
+Assert-PrValidation -BaseBranch 'development' -Body "Closes #100`nCloses #103" -MilestonesResponse $allOpenMilestones -IssueMap $issues -Failure "future Milestone '0.1.1'"
 
 # 17-22: Missing issue links & maintenance exemptions
 Assert-PrValidation -BaseBranch 'development' -Title 'feat: add feature without issue' -MilestonesResponse $allOpenMilestones -IssueMap $issues -Failure 'must link at least one Issue'
@@ -164,5 +164,10 @@ Assert-PrValidation -BaseBranch 'milestone/0.2.0' -Body 'Closes #100' -Milestone
 Assert-PrValidation -BaseBranch 'milestone/9.9.9' -Body 'Closes #100' -MilestonesResponse $allOpenMilestones -IssueMap $issues -Failure "No open SemVer Milestone matching '9.9.9'"
 Assert-PrValidation -BaseBranch 'feat/parent-branch' -Title 'feat: stacked PR' -MilestonesResponse $allOpenMilestones -ExpectedStatus 'skipped'
 
+# 30-32: Closing sub-issue + parent tracking Refs, strict multiple Closes, inline code & word boundary safety
+Assert-PrValidation -BaseBranch 'development' -Body "Closes #100`nRefs #102" -MilestonesResponse $allOpenMilestones -IssueMap $issues -ExpectedStatus 'passed'
+Assert-PrValidation -BaseBranch 'development' -Body "Closes #100`nCloses #102" -MilestonesResponse $allOpenMilestones -IssueMap $issues -Failure "targets future Milestone '0.2.0'"
+Assert-PrValidation -BaseBranch 'development' -Body "Closes #100`nIgnore ``Closes #102``, prefix #102, discloses #102" -MilestonesResponse $allOpenMilestones -IssueMap $issues -ExpectedStatus 'passed'
+
 $global:LASTEXITCODE = 0
-Write-Host 'PR milestone validation passed all 29 scenarios.'
+Write-Host 'PR milestone validation passed all 32 scenarios.'

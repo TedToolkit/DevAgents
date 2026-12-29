@@ -89,17 +89,23 @@ function Get-LinkedIssueNumbers {
     )
 
     if ([string]::IsNullOrWhiteSpace($PrBody)) {
-        return @()
+        return [PSCustomObject]@{
+            Closing = @()
+            Referenced = @()
+        }
     }
 
     $sanitized = [regex]::Replace($PrBody, '<!--[\s\S]*?-->', '')
     $sanitized = [regex]::Replace($sanitized, '```[\s\S]*?```', '')
+    $sanitized = [regex]::Replace($sanitized, '`[^`\r\n]+`', '')
 
-    $pattern = '(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\s*:?\s*(?:(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#|https://github\.com/(?<urlrepo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/)(?<num>[1-9]\d*)\b'
+    $pattern = '(?i)(?<![A-Za-z0-9_])(?<kw>close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\s*:?\s*(?:(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#|https://github\.com/(?<urlrepo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/)(?<num>[1-9]\d*)\b'
     $matches = [regex]::Matches($sanitized, $pattern)
 
-    $seen = [System.Collections.Generic.HashSet[int]]::new()
-    $numbers = [System.Collections.Generic.List[int]]::new()
+    $closingSeen = [System.Collections.Generic.HashSet[int]]::new()
+    $closingNumbers = [System.Collections.Generic.List[int]]::new()
+    $refSeen = [System.Collections.Generic.HashSet[int]]::new()
+    $refNumbers = [System.Collections.Generic.List[int]]::new()
 
     foreach ($match in $matches) {
         $refRepo = if ($match.Groups['repo'].Success -and -not [string]::IsNullOrWhiteSpace($match.Groups['repo'].Value)) {
@@ -117,12 +123,26 @@ function Get-LinkedIssueNumbers {
         }
 
         $num = [int]$match.Groups['num'].Value
-        if ($seen.Add($num)) {
-            $numbers.Add($num)
+        $kw = $match.Groups['kw'].Value
+        if ($kw -imatch '^refs?$') {
+            if (-not $closingSeen.Contains($num) -and $refSeen.Add($num)) {
+                $refNumbers.Add($num)
+            }
+        }
+        else {
+            if ($closingSeen.Add($num)) {
+                $closingNumbers.Add($num)
+            }
+            if ($refSeen.Remove($num)) {
+                $null = $refNumbers.Remove($num)
+            }
         }
     }
 
-    return $numbers.ToArray()
+    return [PSCustomObject]@{
+        Closing = $closingNumbers.ToArray()
+        Referenced = $refNumbers.ToArray()
+    }
 }
 
 function Get-RepositoryMilestones {
@@ -298,11 +318,11 @@ if (-not [string]::IsNullOrWhiteSpace($PrMilestone)) {
     $warnings.Add($prWarning)
 }
 
-$candidateNumbers = Get-LinkedIssueNumbers -PrBody $Body -RepoName $Repository
-$realIssues = [System.Collections.Generic.List[object]]::new()
-$linkedIssueNumbers = [System.Collections.Generic.List[int]]::new()
+$linked = Get-LinkedIssueNumbers -PrBody $Body -RepoName $Repository
+$closingIssues = [System.Collections.Generic.List[object]]::new()
+$referencedIssues = [System.Collections.Generic.List[object]]::new()
 
-foreach ($num in $candidateNumbers) {
+foreach ($num in $linked.Closing) {
     $issueResponse = gh api "repos/$Repository/issues/$num"
     if ($LASTEXITCODE -ne 0) {
         throw "Could not read issue #$num from repository '$Repository'."
@@ -313,9 +333,25 @@ foreach ($num in $candidateNumbers) {
         continue
     }
 
-    $realIssues.Add($issueObj)
-    $linkedIssueNumbers.Add([int]$issueObj.number)
+    $closingIssues.Add($issueObj)
 }
+
+foreach ($num in $linked.Referenced) {
+    $issueResponse = gh api "repos/$Repository/issues/$num"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not read issue #$num from repository '$Repository'."
+    }
+
+    $issueObj = $issueResponse | ConvertFrom-Json
+    if ($null -ne $issueObj.PSObject.Properties['pull_request'] -and $null -ne $issueObj.pull_request) {
+        continue
+    }
+
+    $referencedIssues.Add($issueObj)
+}
+
+$realIssues = if ($closingIssues.Count -gt 0) { $closingIssues } else { $referencedIssues }
+$linkedIssueNumbers = @($realIssues | ForEach-Object { [int]$_.number })
 
 if ($realIssues.Count -eq 0) {
     if ($Title -cmatch '^(?:chore|ci|docs|build|test)(?:\([^)]+\))?!?:\s') {
@@ -396,4 +432,4 @@ if ($errors.Count -gt 0) {
 }
 
 $status = if ($warnings.Count -gt 0) { 'warned' } else { 'passed' }
-return (Format-Result -Status $status -ExpectedMilestone $expectedMilestone.title -LinkedIssues $linkedIssueNumbers.ToArray() -Warnings $warnings.ToArray())
+return (Format-Result -Status $status -ExpectedMilestone $expectedMilestone.title -LinkedIssues $linkedIssueNumbers -Warnings $warnings.ToArray())
