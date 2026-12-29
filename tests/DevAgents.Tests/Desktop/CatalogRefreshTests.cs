@@ -134,13 +134,77 @@ internal sealed class CatalogRefreshTests
                 var button = last.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "ReviewTitleButton");
                 await Assert.That(button.DataContext).IsSameReferenceAs(reviews[^1]);
                 await Assert.That(((MarkdownTitle)button.Content!).Markdown).IsEqualTo(reviews[^1].PullRequest.Title);
+                var reused = list.GetRealizedContainers().SelectMany(row => row.GetVisualDescendants().OfType<Button>())
+                    .First(item => item.Content is MarkdownTitle label && initial.Contains(label));
+                var current = (ObservedReview)reused.DataContext!;
+                await Assert.That(current.PullRequest.Id).IsGreaterThan(initial.Length);
+                await Assert.That(((MarkdownTitle)reused.Content!).Markdown).IsEqualTo(current.PullRequest.Title);
+                await Assert.That(ToolTip.GetTip(reused)).IsEqualTo(current.PullRequest.Title);
                 scroll.ScrollToHome();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var first = list.ContainerFromIndex(0)!;
                 var title = first.GetVisualDescendants().OfType<MarkdownTitle>().Single();
                 await Assert.That(title.Markdown).IsEqualTo(reviews[0].PullRequest.Title);
-                await Assert.That(list.GetVisualDescendants().OfType<MarkdownTitle>().Any(initial.Contains)).IsTrue();
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task RecycledIssueCheckboxFollowsTheSelectedIssueAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var issue = fixture.Issues.Single();
+        fixture.Issues = Enumerable.Range(1, 80).Select(id => issue with
+        {
+            Id = id,
+            Number = id,
+            Title = $"Issue {id}",
+            Url = new($"https://github.com/owner/repo/issues/{id}"),
+        }).ToArray();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var browser = new WorkspaceBrowserViewModel(fixture.Service);
+            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
+            browser.ClearIssueQuery();
+            await WaitUntilAsync(() => browser.VisibleIssues.Count == fixture.Issues.Count).ConfigureAwait(true);
+            var view = new WorkspaceBrowserView() { DataContext = browser, };
+            var window = new Window() { Content = view, Width = 960, Height = 540, };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var scroll = view.FindControl<ScrollViewer>("IssuesScrollViewer")!;
+                var list = view.FindControl<ItemsControl>("IssueList")!;
+                var boxes = list.GetVisualDescendants().OfType<CheckBox>().Where(box => box.Name == "IssueSelectionCheckBox").ToArray();
+                foreach (var box in boxes)
+                {
+                    browser.SetIssueChecked((ObservedIssue)box.DataContext!, true);
+                }
+
+                await Assert.That(boxes.Length).IsGreaterThan(0);
+                await Assert.That(boxes.All(box => box.IsChecked == true)).IsTrue();
+                scroll.ScrollToEnd();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var recycled = list.GetRealizedContainers().SelectMany(row => row.GetVisualDescendants().OfType<CheckBox>())
+                    .First(box => boxes.Contains(box));
+                await Assert.That(recycled.IsChecked).IsFalse();
+                scroll.ScrollToHome();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var first = list.ContainerFromIndex(0)!.GetVisualDescendants().OfType<CheckBox>()
+                    .Single(box => box.Name == "IssueSelectionCheckBox");
+                await Assert.That(first.IsChecked).IsTrue();
+                await Assert.That(browser.PreparationSelection.Count).IsEqualTo(boxes.Length);
             }
             finally
             {
