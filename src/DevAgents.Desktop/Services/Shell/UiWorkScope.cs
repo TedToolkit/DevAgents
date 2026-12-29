@@ -8,9 +8,9 @@
 namespace DevAgents.Desktop.Services;
 
 /// <summary>Gives short, synchronous UI work one priority step on a busy Windows desktop.</summary>
-internal readonly struct UiWorkScope : IDisposable
+internal sealed class UiWorkScope : IDisposable
 {
-    private readonly Thread? _thread;
+    private Thread? _thread;
 
     public UiWorkScope()
     {
@@ -25,11 +25,13 @@ internal readonly struct UiWorkScope : IDisposable
 
     public void Dispose()
     {
-        if (_thread?.Priority != ThreadPriority.AboveNormal)
+        var thread = _thread;
+        _thread = null;
+        if (thread?.Priority != ThreadPriority.AboveNormal)
         {
             return;
         }
 
-        _thread.Priority = ThreadPriority.Normal;
+        thread.Priority = ThreadPriority.Normal;
     }
 }

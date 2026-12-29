@@ -60,6 +60,9 @@ public static partial class DesktopLauncher
             services.GetAwaiter().GetResult();
         }
 
+        // Start performs the initial layout and shows the main window synchronously.
+        // Restore normal scheduling before the interactive dispatcher loop.
+        using var startup = new UiWorkScope();
         var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
         DispatcherUnhandledExceptionEventHandler? uiExceptionHandler = null;
         if (logger is not null)
@@ -95,8 +98,15 @@ public static partial class DesktopLauncher
             lifetime.Shutdown();
         };
 
+        mainWindow.Opened += RestorePriority;
         lifetime.MainWindow = mainWindow;
         return lifetime.Start(args);
+
+        void RestorePriority(object? sender, EventArgs e)
+        {
+            mainWindow.Opened -= RestorePriority;
+            startup.Dispose();
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Unhandled UI dispatcher exception.")]

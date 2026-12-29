@@ -12,6 +12,38 @@ namespace DevAgents.Tests;
 internal sealed class UiWorkScopeTests
 {
     [Test]
+    public async Task LeavingStartupDoesNotRestorePriorityTwiceAsync()
+    {
+        var thread = Thread.CurrentThread;
+        var original = thread.Priority;
+        if (!OperatingSystem.IsWindows() || original != ThreadPriority.Normal)
+        {
+            return;
+        }
+
+        ThreadPriority afterOpen;
+        ThreadPriority afterExit;
+        try
+        {
+            using (var scope = new UiWorkScope())
+            {
+                scope.Dispose();
+                afterOpen = thread.Priority;
+                thread.Priority = ThreadPriority.AboveNormal;
+            }
+
+            afterExit = thread.Priority;
+        }
+        finally
+        {
+            thread.Priority = original;
+        }
+
+        await Assert.That(afterOpen).IsEqualTo(original);
+        await Assert.That(afterExit).IsEqualTo(ThreadPriority.AboveNormal);
+    }
+
+    [Test]
     public async Task NestedWorkRestoresTheOriginalThreadPriorityAsync()
     {
         var thread = Thread.CurrentThread;

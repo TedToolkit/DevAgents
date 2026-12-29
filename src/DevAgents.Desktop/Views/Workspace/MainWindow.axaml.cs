@@ -47,7 +47,6 @@ internal sealed partial class MainWindow : SukiWindow
 
     public MainWindow()
     {
-        using var work = new UiWorkScope();
         InitializeComponent();
 #if DEBUG
         AddDebugBadge(Environment.GetEnvironmentVariable("DEVAGENTS_DEBUG_TITLE"));
