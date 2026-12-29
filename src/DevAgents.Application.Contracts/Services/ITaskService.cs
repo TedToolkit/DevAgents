@@ -173,7 +173,7 @@ public interface ITaskService
 
     Task RunDeliveryBuildAsync(
         string root, Guid projectStateId, RepositoryIdentity project, int taskId, Guid bundleId,
-        string relativePath, CancellationToken cancellationToken)
+        string relativePath, Func<Task<bool>>? openFeedback, CancellationToken cancellationToken)
     {
         return Task.FromException(new NotSupportedException("Running builds is unavailable."));
     }

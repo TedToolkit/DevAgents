@@ -453,11 +453,10 @@ internal sealed partial class WorkspaceViewModel
         if (property == nameof(Browser.SelectedTask))
         {
             OnPropertyChanged(nameof(CanOpenTaskChat));
-            if (FeedbackRequest.HasValue && Browser.SelectedTaskDelivery?.ApprovalRequestId != FeedbackRequest
-                && !Browser.IsRestoringTaskSelection)
+            if (FeedbackRequest.HasValue && (!Browser.IsRestoringTaskSelection || Browser.SelectedTask is not null)
+                && (!Browser.AwaitingDeliveryApproval || Browser.SelectedTaskDelivery?.ApprovalRequestId != FeedbackRequest))
             {
-                if (Browser.SelectedTask?.Task.Id == ChatScope?.TaskId && ChatScope?.TaskId is not null
-                    && (!string.IsNullOrWhiteSpace(Prompt) || HasChatImage))
+                if (Browser.SelectedTask?.Task.Id == ChatScope?.TaskId && ChatScope?.TaskId is not null && HasFeedbackDraft)
                 {
                     // Keep Enter in feedback mode until the owner explicitly chooses the current revision.
                     ChatDiagnostic = Localization.ProjectSettings.OutdatedFeedback;

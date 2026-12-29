@@ -20,6 +20,8 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class TaskDeliveryViewModel
 {
+    private TaskDeliveryArtifactItem[] _artifactItems = [];
+
     [ObservableProperty]
     public partial bool HasArtifacts { get; set; }
 
@@ -69,19 +71,7 @@ internal sealed partial class TaskDeliveryViewModel
     }
 
     [ObservableProperty]
-    public partial IReadOnlyList<TaskDeliveryArtifactGroupItem> ArtifactGroups { get; set; } = [];
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCleanedManifest))]
-    public partial IReadOnlyList<TaskDeliveryArtifactItem> CleanedManifestEntries { get; set; } = [];
-
-    public bool HasCleanedManifest
-    {
-        get
-        {
-            return IsArtifactsCleaned && CleanedManifestEntries.Count > 0;
-        }
-    }
+    public partial IReadOnlyList<object> ArtifactTree { get; set; } = [];
 
     [ObservableProperty]
     public partial bool IsActionBusy { get; set; }
@@ -198,7 +188,7 @@ internal sealed partial class TaskDeliveryViewModel
         IsArtifactsCleaned = artifacts.IsCleaned;
         IsPinned = artifacts.IsPinned;
         IsReviewed = artifacts.ReviewedAt.HasValue;
-        CanMarkReviewed = !artifacts.ReviewedAt.HasValue;
+        CanMarkReviewed = !artifacts.IsCleaned && !artifacts.ReviewedAt.HasValue;
         CanCleanArtifacts = !artifacts.IsCleaned && artifacts.FileCount > 0;
         CanOpenArtifactsFolder = !artifacts.IsCleaned && Directory.Exists(artifacts.StorageDirectory);
         StagingWarning = artifacts.StagingWarning ?? "";
@@ -219,23 +209,18 @@ internal sealed partial class TaskDeliveryViewModel
             })
             .ToArray();
 
-        if (artifacts.IsCleaned)
+        if (_artifactItems.SequenceEqual(items))
         {
-            ArtifactGroups = [];
-            CleanedManifestEntries = items;
+            return;
         }
-        else
-        {
-            CleanedManifestEntries = [];
-            ArtifactGroups = items
-                .GroupBy(item => item.Entry.Category)
-                .OrderBy(group => group.Key)
-                .Select(group => new TaskDeliveryArtifactGroupItem(
-                    group.Key,
-                    CategoryTitle(group.Key),
-                    group.ToArray()))
-                .ToArray();
-        }
+
+        _artifactItems = items;
+        ArtifactTree = FileTreeBuilder.Build<TaskDeliveryArtifactItem, object>(
+            items,
+            item => item.RelativePath,
+            (name, path, children) => new TaskDeliveryArtifactGroupItem(name, path, children),
+            (_, item) => item,
+            StringComparer.Ordinal);
     }
 
     private void ResetArtifacts()
@@ -250,8 +235,8 @@ internal sealed partial class TaskDeliveryViewModel
         ArtifactBadgeText = "";
         ArtifactLifecycleText = "";
         StagingWarning = "";
-        ArtifactGroups = [];
-        CleanedManifestEntries = [];
+        _artifactItems = Array.Empty<TaskDeliveryArtifactItem>();
+        ArtifactTree = [];
     }
 
     private string FormatLifecycleText(TaskDeliveryArtifactSummary artifacts)
@@ -291,17 +276,5 @@ internal sealed partial class TaskDeliveryViewModel
         var expiresText = Localization.Tasks.DeliveryExpiresInHours.Replace(
             "{0}", hours.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
         return $"{reviewPart} · {expiresText}";
-    }
-
-    private static string CategoryTitle(TaskDeliveryArtifactCategory category)
-    {
-        return category switch
-        {
-            TaskDeliveryArtifactCategory.CompiledOutput => Localization.Tasks.DeliveryCategoryCompiled,
-            TaskDeliveryArtifactCategory.VerificationReport => Localization.Tasks.DeliveryCategoryReports,
-            TaskDeliveryArtifactCategory.LogsAndMedia => Localization.Tasks.DeliveryCategoryLogsMedia,
-            TaskDeliveryArtifactCategory.DiffPatch => Localization.Tasks.DeliveryCategoryDiffPatch,
-            _ => Localization.Tasks.DeliveryCategoryOther,
-        };
     }
 }

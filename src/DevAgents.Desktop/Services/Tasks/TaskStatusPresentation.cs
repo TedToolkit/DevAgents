@@ -46,15 +46,20 @@ internal static class TaskStatusPresentation
     {
         return Resolve(overview) switch
         {
+            TaskDisplayStatus.NeedsInput when overview.Task.Delivery?.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL
+                => TaskDetailTabIndex.DELIVERY,
+            TaskDisplayStatus.Delivering => TaskDetailTabIndex.DELIVERY,
+            TaskDisplayStatus.Done when overview.Task.Delivery is not null => TaskDetailTabIndex.DELIVERY,
             TaskDisplayStatus.Queued
                 or TaskDisplayStatus.Running
                 or TaskDisplayStatus.Paused
                 or TaskDisplayStatus.NeedsInput
-                or TaskDisplayStatus.Failed => 4,
-            TaskDisplayStatus.Delivering => 5,
-            TaskDisplayStatus.Done => overview.Task.Delivery is not null ? 5 : 4,
-            TaskDisplayStatus.Cancelled => overview.Task.WorkflowRevisions is { Count: > 0, } ? 4 : 0,
-            _ => 0,
+                or TaskDisplayStatus.Failed
+                or TaskDisplayStatus.Done => TaskDetailTabIndex.WORKFLOW,
+            TaskDisplayStatus.Cancelled when overview.Task.WorkflowRevisions is { Count: > 0, } => TaskDetailTabIndex.WORKFLOW,
+            TaskDisplayStatus.Blocked when overview.Task.WorkflowRevisions?.Any(item =>
+                item.DefinitionRevision == overview.Task.Current.Revision) == true => TaskDetailTabIndex.WORKFLOW,
+            _ => TaskDetailTabIndex.OVERVIEW,
         };
     }
 

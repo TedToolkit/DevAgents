@@ -16,11 +16,19 @@ internal sealed record TaskDeliveryArtifactItem(
     string FullPath,
     bool IsAvailable)
 {
+    public string Name
+    {
+        get
+        {
+            return Path.GetFileName(RelativePath);
+        }
+    }
+
     public string RelativePath
     {
         get
         {
-            return Entry.RelativePath;
+            return Entry.RelativePath.Replace('\\', '/');
         }
     }
 

@@ -27,6 +27,9 @@ else {
     $Filter = $null
 }
 
+# Keep the Task's output directory out of nested verification scripts and test processes.
+$deliveryDirectory = $env:DEVAGENTS_DELIVERY_ARTIFACTS_DIR
+Remove-Item Env:DEVAGENTS_DELIVERY_ARTIFACTS_DIR -ErrorAction SilentlyContinue
 $repository = [IO.Directory]::GetParent($PSScriptRoot).FullName
 if ($PSBoundParameters.ContainsKey('OutputDirectory')) {
     if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
@@ -190,6 +193,16 @@ catch {
     [Console]::Error.WriteLine("Failed to publish verification.json: $($_.Exception.Message)")
     if ($result -eq 0) {
         $result = 1
+    }
+}
+
+if ($result -eq 0 -and $Mode -eq 'Full' -and $deliveryDirectory) {
+    try {
+        & "$PSScriptRoot/publish-preview.ps1" -Destination $deliveryDirectory -Scratch $runDirectory
+    }
+    catch {
+        # A missing trial must not turn a passing Release verification into a failure.
+        Write-Warning "Debug preview unavailable: $($_.Exception.Message)"
     }
 }
 

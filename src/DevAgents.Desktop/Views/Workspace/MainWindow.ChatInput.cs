@@ -13,6 +13,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
@@ -29,21 +30,64 @@ internal sealed partial class MainWindow
 
     private Bitmap? _decodedChatImage;
 
+    private Border? _feedbackHost;
+
     internal Task ChatImageLoad { get; private set; } = Task.CompletedTask;
 
-    internal void ComposeDeliveryFeedback(DeliveryPreviewItem? screenshot)
+    internal Task<bool> OpenPreviewFeedbackAsync(AgentActivityTarget target, Guid bundle, Guid request)
+    {
+        return Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            if (_closing || DataContext is not WorkspaceViewModel model
+                || !await model.Browser.NavigateToActivityTargetAsync(target).ConfigureAwait(true)
+                || _closing || DataContext != model
+                || model.Browser.SelectedProject?.Registration.ProjectStateId != target.ProjectStateId
+                || model.Browser.SelectedTask?.Task.Id != target.ObjectId
+                || model.Browser.SelectedTaskDelivery is not { } delivery
+                || delivery.Artifacts?.BundleId != bundle || delivery.ApprovalRequestId != request)
+            {
+                return false;
+            }
+
+            RestoreFromTray();
+            model.Browser.TaskDetailTab = 5;
+            model.Browser.Delivery.SelectSummaryModeCommand.Execute(null);
+            return await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                var view = this.GetVisualDescendants().OfType<TaskDeliveryView>().FirstOrDefault(item => item.IsEffectivelyVisible);
+                return view is not null && view.DataContext == model.Browser
+                    && model.Browser.SelectedTaskDelivery?.ApprovalRequestId == request
+                    && model.Browser.SelectedTaskDelivery?.Artifacts?.BundleId == bundle
+                    && ComposeDeliveryFeedback(view.FeedbackHost, null);
+            }, DispatcherPriority.Loaded);
+        });
+    }
+
+    internal bool ComposeDeliveryFeedback(Border host, DeliveryPreviewItem? screenshot)
     {
         if (DataContext is not WorkspaceViewModel model
             || (screenshot is not null && !model.Browser.Delivery.Previews.Contains(screenshot))
             || !model.OpenDeliveryFeedback())
         {
-            return;
+            return false;
         }
 
+        SetChatEditorExpanded(false);
+        if (_feedbackHost != host)
+        {
+            RestoreChatComposer();
+            _feedbackHost = host;
+            host.DataContext = model;
+            InlineChatHost.Child = null;
+            host.Child = ChatComposer;
+            host.IsVisible = true;
+            host.DetachedFromVisualTree += FeedbackHostDetached;
+        }
+
+        ChatPromptBox.Focus();
         if (screenshot is null)
         {
-            SetChatEditorExpanded(true);
-            return;
+            return true;
         }
 
         try
@@ -56,6 +100,39 @@ internal sealed partial class MainWindow
         {
             model.ChatDiagnostic = Localization.Chat.InvalidImage;
         }
+
+        return true;
+    }
+
+    private void FeedbackHostDetached(object? sender, VisualTreeAttachmentEventArgs args)
+    {
+        RestoreChatComposer();
+        if (DataContext is not WorkspaceViewModel model || model.HasFeedbackDraft)
+        {
+            return;
+        }
+
+        model.ExitFeedbackCommand.Execute(null);
+    }
+
+    private void RestoreChatComposer()
+    {
+        if (_feedbackHost is not { } host)
+        {
+            return;
+        }
+
+        _feedbackHost = null;
+        host.DetachedFromVisualTree -= FeedbackHostDetached;
+        host.IsVisible = false;
+        host.Child = null;
+        host.ClearValue(DataContextProperty);
+        if (FullChatEditor.IsVisible)
+        {
+            return;
+        }
+
+        InlineChatHost.Child = ChatComposer;
     }
 
     private void ToggleChatEditor(object? sender, RoutedEventArgs args)
@@ -73,8 +150,9 @@ internal sealed partial class MainWindow
         var caret = ChatPromptBox.CaretIndex;
         ChangeChatView(ChatComposer, () => ChatComposer, expanded, () =>
         {
-            var source = expanded ? InlineChatHost : FullChatHost;
-            var destination = expanded ? FullChatHost : InlineChatHost;
+            var inline = _feedbackHost ?? InlineChatHost;
+            var source = expanded ? inline : FullChatHost;
+            var destination = expanded ? FullChatHost : inline;
             source.Child = null;
             destination.Child = ChatComposer;
             FullChatEditor.IsVisible = expanded;

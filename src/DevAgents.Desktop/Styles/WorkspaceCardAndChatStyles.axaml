@@ -245,6 +245,12 @@
         <Style Selector="Border.annotationCard.selected">
             <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
         </Style>
+        <Style Selector="Border.chatNote:not(.selected) TextBox.voiceEditor">
+            <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ActionForegroundBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="12,12,3,12" />
+        </Style>
         <Style Selector="Border.chatRegion, Border.issueRegion">
             <Setter Property="BorderBrush" Value="{DynamicResource AnnotationQuoteBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />

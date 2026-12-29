@@ -922,8 +922,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         var approve = decision == "approve";
-        if (!approve && string.IsNullOrWhiteSpace(WorkflowNeedsInputText)
-            && string.IsNullOrWhiteSpace(selected.Task.Delivery.PendingFeedback))
+        if (!approve && string.IsNullOrWhiteSpace(selected.Task.Delivery.PendingFeedback))
         {
             DecisionError = Localization.ProjectSettings.DeliveryFeedback;
             return;
@@ -934,11 +933,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         try
         {
             await _taskService.DecideDeliveryAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId,
-                request, approve ? null : WorkflowNeedsInputText.Trim(), CancellationToken.None).ConfigureAwait(true);
-            if (SelectedTask?.Task.Delivery?.ApprovalRequestId == request)
-            {
-                WorkflowNeedsInputText = "";
-            }
+                request, approve ? null : "", CancellationToken.None).ConfigureAwait(true);
 
             if (IsAggregateScope)
             {
@@ -981,14 +976,14 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            if (SelectedTask?.Task is not { } task)
+            if (!CanRespondToWorkflowNeedsInput || SelectedTask?.Task is not { } task)
             {
                 return "";
             }
 
             if (task.NeedsDeliveryInput && !string.IsNullOrWhiteSpace(task.Delivery?.StatusMessage))
             {
-                return task.Delivery.StatusMessage;
+                return MissingQuestion(task.Delivery.StatusMessage);
             }
 
             var latestRev = task.WorkflowRevisions is { Count: > 0, } revs
@@ -1000,46 +995,13 @@ internal sealed partial class WorkspaceBrowserViewModel
                 .OrderByDescending(s => s.Attempts[^1].FinishedAt ?? s.Attempts[^1].StartedAt)
                 .Select(s => s.Attempts[^1].Summary)
                 .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
-            return string.IsNullOrWhiteSpace(reason) ? Localization.Tasks.NeedsInputDefaultHint : reason.Trim();
-        }
-    }
+            return string.IsNullOrWhiteSpace(reason) ? Localization.Tasks.NeedsInputDefaultHint : MissingQuestion(reason);
 
-    public IReadOnlyList<string> WorkflowNeedsInputQuickOptions
-    {
-        get
-        {
-            if (!CanRespondToWorkflowNeedsInput)
+            string MissingQuestion(string question)
             {
-                return [];
+                var text = question.Trim();
+                return SelectedWorkflowStage?.Latest?.Summary?.Trim() == text ? "" : text;
             }
-
-            return SelectedTask?.Task.Delivery?.DeliveryPhase switch
-            {
-                TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED =>
-                [
-                    Localization.Tasks.NeedsInputOptionKeepBoth,
-                    Localization.Tasks.NeedsInputOptionPreferTask,
-                    Localization.Tasks.NeedsInputOptionPreferTarget,
-                ],
-                TaskDeliveryPhases.MERGE_BLOCKED or TaskDeliveryPhases.CLOSED_UNMERGED =>
-                [
-                    Localization.Tasks.NeedsInputOptionRetryDelivery,
-                    Localization.Tasks.NeedsInputOptionRebaseAndRetry,
-                ],
-                _ =>
-                [
-                    Localization.Tasks.NeedsInputOptionContinueAsPlanned,
-                    Localization.Tasks.NeedsInputOptionReplanWithFix,
-                ],
-            };
-        }
-    }
-
-    public bool HasWorkflowNeedsInputQuickOptions
-    {
-        get
-        {
-            return WorkflowNeedsInputQuickOptions.Count > 0;
         }
     }
 
@@ -1052,17 +1014,6 @@ internal sealed partial class WorkspaceBrowserViewModel
                 && !IsDictatingWorkflowInput
                 && !string.IsNullOrWhiteSpace(WorkflowNeedsInputText);
         }
-    }
-
-    [RelayCommand]
-    private void ApplyWorkflowNeedsInputOption(string option)
-    {
-        if (string.IsNullOrWhiteSpace(option))
-        {
-            return;
-        }
-
-        WorkflowNeedsInputText = option;
     }
 
     [RelayCommand(CanExecute = nameof(CanSubmitWorkflowNeedsInput))]
@@ -1379,8 +1330,16 @@ internal sealed partial class WorkspaceBrowserViewModel
         WorkflowGroups = [];
         ViewedWorkflow = null;
         ResetIssueDetail();
+        if (Equals(ViewedTaskDefinition, task.Task.Current))
+        {
+            RefreshWorkflowPresentation();
+        }
+        else
+        {
+            ViewedTaskDefinition = task.Task.Current;
+        }
+
         TaskDetailTab = TaskStatusPresentation.DefaultDetailTab(task);
-        ViewedTaskDefinition = task.Task.Current;
         LoadAvailableTargetBranches(SelectedProject, task.Task.Current.TargetBranch);
         if (DefinitionEditor is null)
         {

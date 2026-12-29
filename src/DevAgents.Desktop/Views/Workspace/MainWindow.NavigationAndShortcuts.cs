@@ -27,6 +27,8 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow
 {
+    private WorkspaceProjectEntry? _projectBeforeTreePress;
+
     internal void ToggleShortcutsOverlay()
     {
         if (DataContext is not WorkspaceViewModel viewModel)
@@ -304,18 +306,29 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void NavigationTreeTapped(object? sender, TappedEventArgs args)
+    private async void NavigationTreeTapped(object? sender, TappedEventArgs args)
     {
-        if (DataContext is not WorkspaceViewModel viewModel
-            || !viewModel.ShowReviews
-            || args.Source is not Control control
+        if (DataContext is not WorkspaceViewModel viewModel || args.Source is not Control control
             || control.FindAncestorOfType<ToggleButton>() is not null
-            || control.FindAncestorOfType<TreeViewItem>() is null)
+            || (control as TreeViewItem ?? control.FindAncestorOfType<TreeViewItem>()) is not { } row)
         {
             return;
         }
 
-        viewModel.OpenTasksCommand.Execute(null);
+        if (viewModel.ShowReviews)
+        {
+            viewModel.OpenTasksCommand.Execute(null);
+        }
+
+        // A second click on the selected project does not raise SelectionChanged.
+        var browser = viewModel.Browser;
+        if (row.DataContext is not WorkspaceProjectEntry entry || !ReferenceEquals(entry, _projectBeforeTreePress)
+            || !ReferenceEquals(entry, browser.SelectedEntry) || browser.ActiveWorkspaceNode is not { } root)
+        {
+            return;
+        }
+
+        await browser.NavigateBreadcrumbAsync(root, entry, ProjectTabIndex.ISSUES).ConfigureAwait(true);
     }
 
     private async void StickyNavigationClicked(object? sender, RoutedEventArgs args)

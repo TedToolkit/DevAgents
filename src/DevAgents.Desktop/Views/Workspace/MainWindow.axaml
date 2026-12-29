@@ -1009,15 +1009,6 @@
                         <Border x:Name="ChatComposer" Classes="composer" DragDrop.AllowDrop="True">
                         <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
                         <StackPanel Spacing="5">
-                        <WrapPanel IsVisible="{Binding CanAddDeliveryFeedback}" ItemSpacing="6">
-                            <Button x:Name="AddDeliveryFeedbackButton" Classes="breadcrumb" Command="{Binding AddDeliveryFeedbackCommand}"
-                                    Content="{DynamicResource Loc.ProjectSettings.AddFeedback}"
-                                    ToolTip.Tip="{DynamicResource Loc.ProjectSettings.FeedbackHint}"
-                                    services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
-                                    IsEnabled="{Binding CanSendChat}" />
-                            <Button Classes="breadcrumb" IsVisible="{Binding IsComposingFeedback}" Command="{Binding ExitFeedbackCommand}"
-                                    Content="{DynamicResource Loc.Chat.Cancel}" />
-                        </WrapPanel>
                         <ContentControl Content="{Binding ProjectPlanner}" HorizontalContentAlignment="Stretch"
                                         IsVisible="{Binding ShowProjectPlanner}" IsEnabled="{Binding CanEditProjectLocation}">
                             <ContentControl.ContentTemplate>
@@ -1089,11 +1080,18 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
-                        <TextBox Grid.Row="2" x:Name="ChatPromptBox" MaxHeight="200" ScrollViewer.VerticalScrollBarVisibility="Auto" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
-                                 IsEnabled="{Binding !HasPendingChatInteraction}"
-                                 TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
-                                 PlaceholderText="{Binding ActiveChatPromptPlaceholder}"
-                                 KeyDown="ChatPromptBoxKeyDown" PastingFromClipboard="PasteChatImage" />
+                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+                            <TextBox x:Name="ChatPromptBox" MaxHeight="200" ScrollViewer.VerticalScrollBarVisibility="Auto" Classes="composerInput" Text="{Binding Prompt}" AcceptsReturn="True"
+                                     IsEnabled="{Binding !HasPendingChatInteraction}"
+                                     TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
+                                     PlaceholderText="{Binding ActiveChatPromptPlaceholder}"
+                                     KeyDown="ChatPromptBoxKeyDown" PastingFromClipboard="PasteChatImage" />
+                            <Button x:Name="ExitFeedbackButton" Grid.Column="1" Classes="breadcrumb" VerticalAlignment="Top"
+                                    Padding="3" MinHeight="0" Command="{Binding ExitFeedbackCommand}" IsVisible="{Binding IsComposingFeedback}"
+                                    ToolTip.Tip="{DynamicResource Loc.Chat.Cancel}" AutomationProperties.Name="{DynamicResource Loc.Chat.Cancel}">
+                                <icons:MaterialIcon Kind="Close" Width="14" Height="14" />
+                            </Button>
+                        </Grid>
                         <Grid x:Name="ChatInputActions" Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
                         <WrapPanel ItemSpacing="4" LineSpacing="4" VerticalAlignment="Center">
                             <Button x:Name="AttachChatImageButton" Classes="breadcrumb" Click="PickChatImage" IsEnabled="{Binding CanTypeChatInput}"
@@ -1137,6 +1135,18 @@
                                     ToolTip.Tip="{DynamicResource Loc.Chat.StopDictation}"
                                     AutomationProperties.Name="{DynamicResource Loc.Chat.StopDictation}">
                                 <icons:MaterialIcon Kind="Stop" Width="17" Height="17" />
+                            </Button>
+                            <Button x:Name="AddDeliveryFeedbackButton" Grid.Column="3" Classes="primary" IsVisible="{Binding IsComposingFeedback}" Padding="10,7" CornerRadius="16" Command="{Binding AddDeliveryFeedbackCommand}"
+                                    AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.AddFeedback}"
+                                    services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
+                                    IsEnabled="{Binding CanSendChat}">
+                                <ToolTip.Tip>
+                                    <StackPanel Spacing="4" MaxWidth="320">
+                                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.AddFeedback}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.FeedbackHint}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </ToolTip.Tip>
+                                <icons:MaterialIcon Kind="Send" Width="17" Height="17" />
                             </Button>
                             <Button x:Name="SendChatButton" Grid.Column="3" Classes="primary" Command="{Binding SendChatCommand}"
                                     IsEnabled="{Binding CanSendChat}" Padding="10,7" CornerRadius="16"

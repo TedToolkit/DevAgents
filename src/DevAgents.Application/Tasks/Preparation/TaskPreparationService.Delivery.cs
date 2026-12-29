@@ -14,21 +14,34 @@ public sealed partial class TaskPreparationService
     public async Task<IReadOnlyList<TaskDeliveryPreview>> ReadDeliveryPreviewsAsync(
         string root, Guid projectStateId, RepositoryIdentity project, int taskId, Guid bundleId, CancellationToken cancellationToken)
     {
-        var (checkout, summary) = await ResolvePreviewAsync(root, projectStateId, project, taskId, bundleId, cancellationToken)
+        var (checkout, summary, _) = await ResolvePreviewAsync(root, projectStateId, project, taskId, bundleId, cancellationToken)
             .ConfigureAwait(false);
         return await deliveryArtifacts!.ReadPreviewsAsync(checkout, taskId, summary, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task RunDeliveryBuildAsync(
         string root, Guid projectStateId, RepositoryIdentity project, int taskId, Guid bundleId,
-        string relativePath, CancellationToken cancellationToken)
+        string relativePath, Func<Task<bool>>? openFeedback, CancellationToken cancellationToken)
     {
-        var (checkout, summary) = await ResolvePreviewAsync(root, projectStateId, project, taskId, bundleId, cancellationToken)
+        var (checkout, summary, task) = await ResolvePreviewAsync(root, projectStateId, project, taskId, bundleId, cancellationToken)
             .ConfigureAwait(false);
-        await deliveryArtifacts!.RunBuildAsync(checkout, taskId, summary, relativePath, cancellationToken).ConfigureAwait(false);
+        var approval = task.Delivery!.ApprovalRequestId;
+        async Task<bool> ReturnAsync()
+        {
+            var (_, current, origin) = await ResolvePreviewAsync(root, projectStateId, project, taskId, bundleId,
+                CancellationToken.None).ConfigureAwait(false);
+            return current.CandidateSha == summary.CandidateSha
+                && origin.Delivery?.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL
+                && origin.Delivery.ApprovalRequestId == approval
+                && await openFeedback!().ConfigureAwait(false);
+        }
+
+        await deliveryArtifacts!.RunBuildAsync(checkout, taskId, summary, relativePath, task.Current.Title,
+            openFeedback is not null && approval.HasValue && task.Delivery.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL
+                ? ReturnAsync : null, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<(string Checkout, TaskDeliveryArtifactSummary Summary)> ResolvePreviewAsync(
+    private async Task<(string Checkout, TaskDeliveryArtifactSummary Summary, PreparedTask Task)> ResolvePreviewAsync(
         string root, Guid projectStateId, RepositoryIdentity project, int taskId, Guid bundleId, CancellationToken cancellationToken)
     {
         var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
@@ -44,7 +57,7 @@ public sealed partial class TaskPreparationService
             throw new InvalidOperationException("This build is no longer available. Refresh Delivery.");
         }
 
-        return (location.Checkout, summary);
+        return (location.Checkout, summary, task);
     }
 
     public async Task<TaskDeliveryDiffSummary> ReadDeliveryDiffSummaryAsync(

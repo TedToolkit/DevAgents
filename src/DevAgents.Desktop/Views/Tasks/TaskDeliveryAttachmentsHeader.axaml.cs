@@ -14,5 +14,6 @@ internal sealed partial class TaskDeliveryAttachmentsHeader : UserControl
     public TaskDeliveryAttachmentsHeader()
     {
         InitializeComponent();
+        Services.PopupCoordinator.Register(MoreAttachments.Flyout);
     }
 }
