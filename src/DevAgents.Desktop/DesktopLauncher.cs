@@ -30,14 +30,31 @@ public static partial class DesktopLauncher
     public static int Run(IServiceProvider provider, string[] args, ISingleInstanceLease? singleInstance)
     {
         var appearance = provider.GetRequiredService<IAppearanceService>();
-        var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
+        TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
         var logger = provider.GetService<ILoggerFactory>()?.CreateLogger(typeof(DesktopLauncher).FullName!);
         using var lifetime = new ClassicDesktopStyleApplicationLifetime()
         {
             Args = args,
             ShutdownMode = ShutdownMode.OnExplicitShutdown,
         };
-        AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
+
+        // Only the application singletons can initialize off the UI thread. Join before
+        // constructing any view models or releasing the provider on a startup failure.
+        var services = Task.Run(() =>
+        {
+            provider.GetRequiredService<IChatService>();
+            provider.GetRequiredService<IRuntimeService>();
+        });
+        try
+        {
+            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
+        }
+        finally
+        {
+            services.GetAwaiter().GetResult();
+        }
+
+        var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
         DispatcherUnhandledExceptionEventHandler? uiExceptionHandler = null;
         if (logger is not null)
         {
