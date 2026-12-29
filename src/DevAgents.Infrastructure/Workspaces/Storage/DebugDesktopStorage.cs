@@ -15,6 +15,7 @@ using DevAgents.Infrastructure.Connections;
 using DevAgents.Infrastructure.Tasks;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DevAgents.Infrastructure.Workspaces;
 
@@ -23,6 +24,15 @@ public static class DebugDesktopStorage
     public static void AddDebugDesktopStorage(this IServiceCollection services, string root)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        // Collection lookups must only see session-scoped stores and local Git operations.
+        services.RemoveAll<IWorkspaceHistoryStore>();
+        services.RemoveAll<IConnectionCatalogStore>();
+        services.RemoveAll<IWorkspaceCacheStore>();
+        services.RemoveAll<IChatProjectStore>();
+        services.RemoveAll<ITaskRepository>();
+        services.RemoveAll<ITaskWorktreeManager>();
+        services.RemoveAll<ProjectRelinkReceiptStore>();
         services.AddSingleton<IWorkspaceHistoryStore>(_ => new WorkspaceHistoryStore(Path.Combine(root, "recent-workspaces.json")));
         services.AddSingleton<IConnectionCatalogStore>(_ => new ConnectionCatalogStore(Path.Combine(root, "connections.json")));
         services.AddSingleton<IWorkspaceCacheStore>(_ => new WorkspaceCacheStore(Path.Combine(root, "workspace-cache")));

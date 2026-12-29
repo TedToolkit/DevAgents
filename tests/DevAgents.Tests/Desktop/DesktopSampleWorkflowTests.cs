@@ -10,6 +10,7 @@ using System.Text.Json;
 
 using DevAgents.Agents.Planning;
 using DevAgents.Application.Agents;
+using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Projects;
@@ -24,6 +25,22 @@ namespace DevAgents.Tests;
 
 internal sealed class DesktopSampleWorkflowTests
 {
+    [Test]
+    public async Task ClosingSampleRemovesReadOnlyGitObjectsAsync()
+    {
+        string session;
+        using (var workspace = new SampleWorkspace(Path.Combine(AppContext.BaseDirectory, "samples", "desktop")))
+        {
+            session = workspace.Session.FullName;
+            var checkout = Path.Combine(session, "scratch");
+            await DebugDesktopStorage.InitializeCheckoutAsync(checkout, CancellationToken.None).ConfigureAwait(false);
+            var objects = Path.Combine(checkout, ".git", "objects");
+            await Assert.That(Directory.EnumerateFiles(objects, "*", SearchOption.AllDirectories).Any()).IsTrue();
+        }
+
+        await Assert.That(Directory.Exists(session)).IsFalse();
+    }
+
     [Test]
     public async Task NotebookTaskExecutesAndDeliversLocallyAsync()
     {
@@ -64,10 +81,12 @@ internal sealed class DesktopSampleWorkflowTests
         await Assert.That(services.GetService<IPlatformIssuePublisher>()).IsNull();
         await Assert.That(services.GetService<IReviewProviderClient>()).IsNull();
         await Assert.That(services.GetServices<IProjectProvider>().Single()).IsTypeOf<SampleWorkspace>();
+        await Assert.That(services.GetServices<IHostCredentialStore>().Single()).IsTypeOf<SampleWorkspace>();
+        await Assert.That(services.GetServices<IGitCheckoutInspector>().Single()).IsTypeOf<SampleWorkspace>();
         var workspace = services.GetRequiredService<IWorkspaceService>().State;
         var project = workspace.Projects.Single(p => p.Registration.LastKnownFullName == "Sample/Notebook").Registration;
         var checkout = Path.Combine(workspace.Root!, project.CheckoutPath);
-        var worktrees = services.GetRequiredService<ITaskWorktreeManager>();
+        var worktrees = services.GetServices<ITaskWorktreeManager>().Single();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var token = timeout.Token;
         var remote = await GitWorktreeUtilities.RunGitAsync(checkout, ["remote",], token).ConfigureAwait(false);
@@ -118,7 +137,7 @@ internal sealed class DesktopSampleWorkflowTests
         foreach (var platform in Enum.GetValues<RepositoryPlatform>())
         {
             await Assert.That(() => worktrees.PushBranchAsync(checkout, "main", null, platform, token))
-                .Throws<InvalidOperationException>().WithMessageContaining("Remote publication is disabled");
+                .Throws<InvalidOperationException>().WithMessageContaining("Remote publication is disabled", StringComparison.Ordinal);
             var local = await worktrees.FetchTargetBranchHeadAsync(checkout, "main", null, platform, token)
                 .ConfigureAwait(false);
             await Assert.That(local).IsEqualTo(initial);

@@ -178,6 +178,25 @@ internal sealed partial class SampleWorkspace : IProjectProvider, IGitCheckoutIn
     {
         try
         {
+            Session.Refresh();
+            if (!Session.Exists || Session.LinkTarget is not null)
+            {
+                return;
+            }
+
+            // Git creates read-only objects on Windows. Never follow links out of a sample session.
+            if (OperatingSystem.IsWindows())
+            {
+                var options = new EnumerationOptions() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, };
+                foreach (var file in Session.EnumerateFiles("*", options))
+                {
+                    if (file.IsReadOnly)
+                    {
+                        file.IsReadOnly = false;
+                    }
+                }
+            }
+
             Session.Delete(recursive: true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

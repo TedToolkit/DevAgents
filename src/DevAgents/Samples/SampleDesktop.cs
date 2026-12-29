@@ -32,6 +32,8 @@ internal static class SampleDesktop
             services.RemoveAll<ISingleInstanceCoordinator>();
             services.RemoveAll<IApplicationUpdateService>();
             services.RemoveAll<IGitHubDeviceAuthClient>();
+            services.RemoveAll<IHostCredentialStore>();
+            services.RemoveAll<IGitCheckoutInspector>();
             services.RemoveAll<IProjectProvider>();
             services.RemoveAll<IPlatformIssuePublisher>();
             services.RemoveAll<IReviewProviderClient>();
