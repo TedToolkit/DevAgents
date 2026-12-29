@@ -52,6 +52,7 @@ public static partial class DesktopLauncher
         });
         try
         {
+            using var work = new UiWorkScope();
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
         }
         finally

@@ -10,6 +10,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Threading;
 
+using DevAgents.Desktop.Services;
+
 namespace DevAgents.Desktop.Controls;
 
 /// <summary>Reuses styled rows while the virtualizing panel recycles their visual hosts.</summary>
@@ -44,6 +46,12 @@ internal sealed class ProjectRowList : ItemsControl
         {
             return typeof(ItemsControl);
         }
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        using var work = new UiWorkScope();
+        return base.MeasureOverride(availableSize);
     }
 
     protected override Control CreateContainerForItemOverride(object? item, int index, object? recycleKey)

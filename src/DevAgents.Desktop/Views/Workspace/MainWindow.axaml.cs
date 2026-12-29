@@ -47,6 +47,7 @@ internal sealed partial class MainWindow : SukiWindow
 
     public MainWindow()
     {
+        using var work = new UiWorkScope();
         InitializeComponent();
 
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
