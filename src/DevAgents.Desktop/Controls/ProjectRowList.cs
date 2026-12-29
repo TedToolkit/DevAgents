@@ -14,7 +14,7 @@ namespace DevAgents.Desktop.Controls;
 /// <summary>Reuses styled rows while the virtualizing panel recycles their visual hosts.</summary>
 internal sealed class ProjectRowList : ItemsControl
 {
-    private readonly HashSet<Control> _retired = [];
+    private readonly HashSet<RowHost> _retired = [];
 
     private bool _releaseQueued;
 
@@ -39,8 +39,9 @@ internal sealed class ProjectRowList : ItemsControl
     protected override void PrepareContainerForItemOverride(Control container, object? item, int index)
     {
         base.PrepareContainerForItemOverride(container, item, index);
-        var row = ((RowHost)container).Row;
-        _retired.Remove(row);
+        var host = (RowHost)container;
+        _retired.Remove(host);
+        var row = host.Row;
         row.DataContext = item;
         if (row.Parent is not null)
         {
@@ -53,8 +54,7 @@ internal sealed class ProjectRowList : ItemsControl
     protected override void ClearContainerForItemOverride(Control container)
     {
         base.ClearContainerForItemOverride(container);
-        var row = ((RowHost)container).Row;
-        _retired.Add(row);
+        _retired.Add((RowHost)container);
         if (_releaseQueued)
         {
             return;
@@ -66,10 +66,11 @@ internal sealed class ProjectRowList : ItemsControl
 
     private void ReleaseUnusedRows()
     {
-        foreach (var row in _retired)
+        foreach (var host in _retired)
         {
-            LogicalChildren.Remove(row);
-            row.DataContext = null;
+            LogicalChildren.Remove(host.Row);
+            host.Row.DataContext = null;
+            host.DataContext = null;
         }
 
         _retired.Clear();

@@ -7,6 +7,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -125,6 +126,12 @@ internal sealed class CatalogRefreshTests
                 var scroll = view.FindControl<ScrollViewer>("ReviewsScrollViewer")!;
                 Dispatcher.UIThread.RunJobs();
                 var initial = list.GetVisualDescendants().OfType<MarkdownTitle>().ToArray();
+                var detached = new HashSet<MarkdownTitle>();
+                foreach (var label in initial)
+                {
+                    label.DetachedFromLogicalTree += (_, _) => detached.Add(label);
+                }
+
                 await Assert.That(initial.Length).IsGreaterThan(0);
                 await Assert.That(initial.Length).IsLessThan(reviews.Length);
                 scroll.ScrollToEnd();
@@ -136,6 +143,7 @@ internal sealed class CatalogRefreshTests
                 await Assert.That(((MarkdownTitle)button.Content!).Markdown).IsEqualTo(reviews[^1].PullRequest.Title);
                 var reused = list.GetRealizedContainers().SelectMany(row => row.GetVisualDescendants().OfType<Button>())
                     .First(item => item.Content is MarkdownTitle label && initial.Contains(label));
+                await Assert.That(detached.Contains((MarkdownTitle)reused.Content!)).IsFalse();
                 var current = (ObservedReview)reused.DataContext!;
                 await Assert.That(current.PullRequest.Id).IsGreaterThan(initial.Length);
                 await Assert.That(((MarkdownTitle)reused.Content!).Markdown).IsEqualTo(current.PullRequest.Title);
@@ -146,6 +154,12 @@ internal sealed class CatalogRefreshTests
                 var first = list.ContainerFromIndex(0)!;
                 var title = first.GetVisualDescendants().OfType<MarkdownTitle>().Single();
                 await Assert.That(title.Markdown).IsEqualTo(reviews[0].PullRequest.Title);
+                list.ItemsSource = Array.Empty<ObservedReview>();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(list.GetLogicalDescendants().OfType<MarkdownTitle>().Any()).IsFalse();
+                await Assert.That(detached.Count).IsEqualTo(initial.Length);
+                await Assert.That(first.DataContext).IsNull();
             }
             finally
             {
@@ -169,6 +183,8 @@ internal sealed class CatalogRefreshTests
                 Id = id,
                 Number = id,
                 Title = $"Issue {id}",
+                Labels = id <= 40 ? [new(id, $"label-{id}", "123456"), new(81, "extra", "223344"),]
+                    : [new(id, $"label-{id}", "654321"),],
                 Url = new($"https://github.com/owner/repo/issues/{id}"),
             }, $"revision-{id}", true)));
             var view = new WorkspaceBrowserView() { DataContext = browser, };
@@ -180,6 +196,8 @@ internal sealed class CatalogRefreshTests
                 var scroll = view.FindControl<ScrollViewer>("IssuesScrollViewer")!;
                 var list = view.FindControl<ItemsControl>("IssueList")!;
                 var boxes = list.GetVisualDescendants().OfType<CheckBox>().Where(box => box.Name == "IssueSelectionCheckBox").ToArray();
+                var labels = list.GetVisualDescendants().OfType<Button>().Where(button => button.Tag is "label").ToArray();
+                await Assert.That(labels.Length).IsEqualTo(2 * boxes.Length);
                 foreach (var box in boxes)
                 {
                     browser.SetIssueChecked((ObservedIssue)box.DataContext!, true);
@@ -193,12 +211,21 @@ internal sealed class CatalogRefreshTests
                 var recycled = list.GetRealizedContainers().SelectMany(row => row.GetVisualDescendants().OfType<CheckBox>())
                     .First(box => boxes.Contains(box));
                 await Assert.That(recycled.IsChecked).IsFalse();
+                var rebound = list.GetRealizedContainers().First(row => row.GetVisualDescendants().Contains(recycled));
+                var badge = rebound.GetVisualDescendants().OfType<Button>().Single(button => button.Tag is "label");
+                var number = ((ObservedIssue)recycled.DataContext!).Issue.Number;
+                await Assert.That(labels.Contains(badge)).IsTrue();
+                await Assert.That(badge.CommandParameter).IsEqualTo($"label-{number}");
+                await Assert.That(badge.GetVisualDescendants().OfType<TextBlock>().Single().Text).IsEqualTo($"label-{number}");
                 scroll.ScrollToHome();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var first = list.ContainerFromIndex(0)!.GetVisualDescendants().OfType<CheckBox>()
                     .Single(box => box.Name == "IssueSelectionCheckBox");
                 await Assert.That(first.IsChecked).IsTrue();
+                var restored = list.ContainerFromIndex(0)!.GetVisualDescendants().OfType<Button>()
+                    .Where(button => button.Tag is "label").Select(button => button.CommandParameter).ToArray();
+                await Assert.That(restored is ["label-1", "extra"]).IsTrue();
                 await Assert.That(browser.PreparationSelection.Count).IsEqualTo(boxes.Length);
             }
             finally
