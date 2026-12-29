@@ -38,20 +38,12 @@ internal sealed partial class WorkspaceViewModel
     }
 
     [RelayCommand]
-    private Task PreferUntilResetAsync(PreferredUsageWindow window)
-    {
-        return ChangePriorityAsync(priority => priority with { Temporary = window, });
-    }
-
-    [RelayCommand]
     private Task CancelTemporaryPriorityAsync()
     {
-        return ChangePriorityAsync(priority => priority with { Temporary = null, });
-    }
-
-    private Task ChangePriorityAsync(Func<ProviderPriority, ProviderPriority> update)
-    {
-        return UpdatePreferenceAsync(current => current with { Priority = update(current.Priority ?? new()), });
+        return UpdatePreferenceAsync(current => current with
+        {
+            Priority = current.Priority is { } priority ? priority with { Temporary = null, } : null,
+        });
     }
 
     internal void RefreshUsagePresentation(RuntimeSettingsState state)
@@ -73,11 +65,6 @@ internal sealed partial class WorkspaceViewModel
         {
             UsagePopupSections = sections;
         }
-    }
-
-    internal string GetUsagePreferenceTip(PreferredUsageWindow window)
-    {
-        return $"{Localization.Agents.PreferUntilReset} · {window.ExpiresAt.ToLocalTime():g}\n{AffectedRoles(window)}";
     }
 
     private string AffectedRoles(PreferredUsageWindow window)

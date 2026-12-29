@@ -35,7 +35,6 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         InitializeComponent();
         PopupCoordinator.Register(ProjectConnectionPicker.Flyout);
         PopupCoordinator.Register(TaskStatusFilterButton.Flyout);
-        ScrollBarAutoReveal.Attach(IssuesScrollViewer, IssueViewport);
         var headers = new IssueStickyHeaders(IssuesScrollViewer, IssueList, StickyIssueRows);
         StickyIssueRows.ItemsSource = headers.Rows;
         StickyIssueRows.PointerWheelChanged += (_, args) =>
@@ -43,8 +42,6 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             IssuesScrollViewer.Offset = new(0, IssuesScrollViewer.Offset.Y - (args.Delta.Y * 48));
             args.Handled = true;
         };
-        ScrollBarAutoReveal.Attach(AggregateTasksScrollViewer);
-        ScrollBarAutoReveal.Attach(ProjectTasksScrollViewer);
         IssueHighlights.Attach(IssueBodyMarkdown);
         AddHandler(PointerPressedEvent, DismissAnnotationPopupOutside, RoutingStrategies.Tunnel, true);
         IssueAnnotationsPane.PropertyChanged += AnnotationPaneVisibilityChanged;

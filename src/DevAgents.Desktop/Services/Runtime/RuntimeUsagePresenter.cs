@@ -340,7 +340,7 @@ internal static class RuntimeUsagePresenter
             var timestamp = now;
             var rows = bucket
                 .OrderByDescending(window => window.DurationMinutes ?? -1)
-                .Select(window => CreatePopupRow(window, timestamp, isStale, snapshot))
+                .Select(window => CreatePopupRow(window, timestamp, isStale))
                 .ToArray();
             var bucketState = bucketStates[i];
             var pool = ResolvePool(snapshot.Runtime, firstWindow);
@@ -416,26 +416,19 @@ internal static class RuntimeUsagePresenter
         return pool == RuntimeQuotaPool.Default ? RuntimeUsage.PoolForBucket(window.Name) : pool;
     }
 
-    private static RuntimeUsagePopupRow CreatePopupRow(
-        UsageWindow window, in DateTimeOffset now, bool isStale, RuntimeSnapshot snapshot)
+    private static RuntimeUsagePopupRow CreatePopupRow(UsageWindow window, in DateTimeOffset now, bool isStale)
     {
         var remaining = UsageRingLayout.RemainingPercent(window.UsedPercent);
         var remainingText = remaining is { } value
             ? Localization.Agents.PercentLeft(
                 Math.Round(value, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.CurrentCulture))
             : Localization.Common.Unknown;
-        var pin = snapshot is { ProfileId: { } id, Usage.State: ObservationState.Current, Usage.OrdinaryUsageAllowed: true, }
-            && !snapshot.Usage.LimitedPools.Contains(RuntimeUsage.PoolForBucket(window.Bucket))
-            && remaining > 0 && window.ResetsAt is { } reset && reset > now
-            ? new PreferredUsageWindow(id, window.Bucket, window.Name, reset)
-            : null;
         return new(
             FormatPopupWindowLabel(window),
             FormatResetDuration(window.ResetsAt, now),
             remainingText,
             remaining,
-            isStale,
-            pin);
+            isStale);
     }
 
     private static UsageIndicatorState ResolveUsageState(

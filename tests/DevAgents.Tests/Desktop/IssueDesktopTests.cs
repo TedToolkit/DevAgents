@@ -202,7 +202,7 @@ internal sealed class IssueDesktopTests
     }
 
     [Test]
-    public async Task IssueListRevealsNativeScrollBarWhileScrollingAsync()
+    public async Task IssueListKeepsScrollBarVisibleWhileParentsPinAsync()
     {
         using var fixture = new WorkspaceFixture();
         var source = fixture.Issues.Single();
@@ -266,7 +266,10 @@ internal sealed class IssueDesktopTests
                 await Assert.That(scroll.Extent.Height > scroll.Viewport.Height).IsTrue();
                 await Assert.That(bar.IsVisible).IsTrue();
                 await Assert.That(bar.Maximum > 0).IsTrue();
-                await Assert.That(bar.Opacity).IsEqualTo(0);
+                await Assert.That(bar.Opacity).IsEqualTo(1);
+                var viewport = view.FindControl<Grid>("IssueViewport")!;
+                var barLeft = bar.TranslatePoint(default, viewport)!.Value.X;
+                await Assert.That(barLeft + bar.Bounds.Width).IsLessThanOrEqualTo(viewport.Bounds.Width);
                 var sticky = view.FindControl<ItemsControl>("StickyIssueRows")!;
                 await Assert.That(sticky.ItemCount).IsEqualTo(0);
                 var point = scroll.TranslatePoint(new Point(20, 20), window)!.Value;
@@ -282,11 +285,51 @@ internal sealed class IssueDesktopTests
                 window.UpdateLayout();
                 var list = view.FindControl<ItemsControl>("IssueList")!;
                 await Assert.That(ReferenceEquals(sticky.ItemTemplate, list.ItemTemplate)).IsTrue();
-                await Assert.That(sticky.Bounds.Height).IsEqualTo(parentHeight);
+                var compactHeight = sticky.Bounds.Height;
+                await Assert.That(sticky.Bounds.Right).IsLessThanOrEqualTo(barLeft);
+                await Assert.That(compactHeight).IsLessThan(parentHeight);
+                var details = sticky.GetVisualDescendants().OfType<StackPanel>().Single(panel => panel.Name == "IssueDetails");
+                await Assert.That(details.IsVisible).IsFalse();
+                var link = sticky.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "PinnedIssueLink");
+                await Assert.That(link.IsEffectivelyVisible).IsTrue();
+                await Assert.That(link.Opacity).IsEqualTo(1);
+                await Assert.That(link.Bounds.Height).IsGreaterThan(0);
                 var pinnedCheck = sticky.GetVisualDescendants().OfType<CheckBox>().Single();
                 await Assert.That(pinnedCheck.TranslatePoint(default, window)!.Value.X).IsEqualTo(normalCheckX);
                 var pinnedTitle = sticky.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
                 await Assert.That(pinnedTitle.TranslatePoint(default, window)!.Value.X).IsEqualTo(parent.Value.X);
+                await Assert.That(pinnedTitle.TranslatePoint(default, window)!.Value.Y).IsEqualTo(parent.Value.Y);
+                var offset = scroll.Offset;
+                var halfway = Math.Floor((parentHeight - compactHeight) / 2);
+                foreach (var distance in new[] { halfway, 1, halfway, parentHeight, })
+                {
+                    scroll.Offset = new(0, distance);
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    await Assert.That(sticky.Bounds.Height).IsEqualTo(Math.Max(compactHeight, parentHeight - distance));
+                    await Assert.That(details.IsVisible).IsEqualTo(distance < parentHeight);
+                    await Assert.That(link.IsEffectivelyVisible).IsTrue();
+                    var progress = Math.Min(1, distance / (parentHeight - compactHeight));
+                    await Assert.That(Math.Abs(link.Opacity - progress)).IsLessThan(0.001);
+                    if (distance == halfway)
+                    {
+                        await Assert.That(details.Opacity).IsEqualTo(1);
+                        await Assert.That(details.ClipToBounds).IsTrue();
+                        var metadata = details.Children[0];
+                        var top = metadata.TranslatePoint(default, details)!.Value.Y;
+                        var bottom = metadata.TranslatePoint(new Point(0, metadata.Bounds.Height), details)!.Value.Y;
+                        await Assert.That(top).IsLessThan(0);
+                        await Assert.That(bottom - top).IsEqualTo(metadata.Bounds.Height);
+                        await Assert.That(Math.Abs(bottom - details.Bounds.Height)).IsLessThan(1);
+                        var childTop = list.ContainerFromIndex(1)!.TranslatePoint(default, sticky)!.Value.Y;
+                        await Assert.That(childTop).IsEqualTo(sticky.Bounds.Height);
+                    }
+                }
+
+                scroll.Offset = offset;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
                 await Assert.That(sticky.GetVisualDescendants().OfType<Border>().Count(border => border.Name == "IssueFieldBadge"))
                     .IsEqualTo(2);
                 await Assert.That(sticky.GetVisualDescendants().OfType<Border>().Any(border => border.Name == "IssueLabelBadge")).IsTrue();
@@ -319,25 +362,28 @@ internal sealed class IssueDesktopTests
                 window.Height = 680;
                 window.UpdateLayout();
                 var nestedIndex = model.VisibleIssues.TakeWhile(item => item.Issue.Number != 62).Count();
-                scroll.Offset = new(0, parentHeight * (nestedIndex - 1.5));
+                scroll.Offset = new(0, (parentHeight * nestedIndex) - (2 * compactHeight) + halfway);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 var nestedTitle = sticky.GetVisualDescendants().OfType<Button>().Single(button =>
                     button.Name == "IssueTitleButton" && button.DataContext is ObservedIssue { Issue.Number: 62, });
-                await Assert.That(nestedTitle.TranslatePoint(default, window)!.Value.Y).IsEqualTo(child.Value.Y + parentHeight);
+                await Assert.That(nestedTitle.TranslatePoint(default, window)!.Value.Y).IsEqualTo(parent.Value.Y + (2 * compactHeight));
+                await Assert.That(sticky.Bounds.Height).IsEqualTo((2 * compactHeight) + parentHeight - halfway);
                 var nextIndex = model.VisibleIssues.TakeWhile(item => item.Issue.Number != 59).Count();
-                scroll.Offset = new(0, parentHeight * (nextIndex - 0.5));
+                scroll.Offset = new(0, (parentHeight * nextIndex) - compactHeight + 1);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(sticky.Items.OfType<ObservedIssue>().Select(item => item.Issue.Number).ToArray() is [79, 59]).IsTrue();
                 var siblingTitle = sticky.GetVisualDescendants().OfType<Button>().Single(button =>
                     button.Name == "IssueTitleButton" && button.DataContext is ObservedIssue { Issue.Number: 59, });
-                await Assert.That(siblingTitle.TranslatePoint(default, window)!.Value.Y).IsEqualTo(child.Value.Y);
+                await Assert.That(siblingTitle.TranslatePoint(default, window)!.Value.Y).IsEqualTo(parent.Value.Y + compactHeight);
                 scroll.Offset = new(0, parentHeight * 14);
-                window.Height = 430;
+
+                // Leave room for one compact parent and one full child.
+                window.Height -= scroll.Bounds.Height - (parentHeight + (1.5 * compactHeight));
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(sticky.Items.OfType<ObservedIssue>().Single().Issue.Number).IsEqualTo(70);
@@ -347,7 +393,8 @@ internal sealed class IssueDesktopTests
                 await Assert.That(sticky.ItemCount).IsEqualTo(0);
                 window.MouseMove(new Point(1, 1));
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(bar.Opacity).IsEqualTo(0);
+                await Assert.That(bar.Opacity).IsEqualTo(1);
+                await Assert.That(bar.IsHitTestVisible).IsTrue();
             }
             finally
             {
@@ -598,7 +645,7 @@ internal sealed class IssueDesktopTests
                 var list = view.FindControl<ItemsControl>("IssueList")!;
                 var issueScroll = view.FindControl<ScrollViewer>("IssuesScrollViewer")!;
                 await Assert.That(issueScroll.AllowAutoHide).IsFalse();
-                await Assert.That(issueScroll.Margin.Right).IsEqualTo(-15);
+                await Assert.That(issueScroll.Margin.Right).IsEqualTo(0);
                 var queryButtons = view.GetVisualDescendants().OfType<Button>().ToArray();
                 await Assert.That(queryButtons.Any(button => button.Name == "IssueSearchButton")).IsFalse();
                 var clearIssue = queryButtons.Single(button => button.Name == "ClearIssueSearchButton");
