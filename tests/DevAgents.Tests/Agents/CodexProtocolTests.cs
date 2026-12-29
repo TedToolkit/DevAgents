@@ -40,6 +40,24 @@ internal sealed class CodexProtocolTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task QuotaFallbackReleasesOnlyNewChatThreadsAsync(bool persisted)
+    {
+        using var fixture = new CodexProtocolFixture("reconnect-quota");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Ask", new RuntimePreference(), state.AccountKey!, true,
+            ResumeSessionId: persisted ? "thread-fixture" : null, ArchiveSessionAfterCompletion: false);
+        var result = await fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.UsageLimited);
+        var requests = fixture.ReadRequests();
+        await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "thread/resume")).IsEqualTo(1);
+        await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "thread/archive"))
+            .IsEqualTo(persisted ? 0 : 1);
+    }
+
+    [Test]
     public async Task ReplacingDisconnectedThreadSettlesBothSessionsAsync()
     {
         using var fixture = new CodexProtocolFixture("replace-disconnected");

@@ -110,6 +110,7 @@ internal sealed class CodexProtocolFixture : IDisposable
                         Write-Message @{id=$id;error=@{code=$code;message="session $thread is archived. Run codex unarchive."}}
                         continue
                     }
+                    $resumed = $method -eq 'thread/resume'
                     $idForTurn = 'thread-fixture'
                     if ($scenario -eq 'replace-disconnected' -and !(Test-Path "$log.started")) {
                         [IO.File]::WriteAllText("$log.started", 'started')
@@ -141,12 +142,13 @@ internal sealed class CodexProtocolFixture : IDisposable
                 'turn/start' {
                     $turn=@{id='turn-fixture';items=@();status='inProgress';error=$null}
                     Reply $id @{turn=$turn}
-                    if ($scenario -eq 'replace-disconnected' -and $idForTurn -eq 'resume-error-archived') {
+                    if (($scenario -eq 'replace-disconnected' -and $idForTurn -eq 'resume-error-archived') -or
+                        ($scenario -eq 'reconnect-quota' -and !$resumed)) {
                         $failure = @{message='stream disconnected'}
                         Notify 'turn/completed' @{threadId=$idForTurn;turn=@{id='turn-fixture';status='failed';items=@();error=$failure}}
                         continue
                     }
-                    if ($scenario -eq 'usage-limit') {
+                    if ($scenario -in @('usage-limit', 'reconnect-quota')) {
                         $errorData=@{message='Fixture exhausted';codexErrorInfo='usageLimitExceeded'}
                         Notify 'error' @{threadId='thread-fixture';turnId='turn-fixture';error=$errorData;willRetry=$false}
                         Notify 'turn/completed' @{threadId='thread-fixture';turn=@{id='turn-fixture';status='failed';items=@();error=$errorData}}
