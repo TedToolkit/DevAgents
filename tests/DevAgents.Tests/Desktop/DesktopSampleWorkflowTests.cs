@@ -42,6 +42,57 @@ internal sealed class DesktopSampleWorkflowTests
     }
 
     [Test]
+    public async Task TrialFeedbackStartsOneLocalReworkAndReturnsForApprovalAsync()
+    {
+        var fixture = new RuntimeFixture();
+        fixture.RunHook = (_, _) => Task.FromResult(fixture.Result with
+        {
+            FinalResponse = """{"verdict":"Approved","summary":"LGTM","findings":[]}""",
+        });
+        fixture.WriteRunHook = async (request, token) =>
+        {
+            await Assert.That(request.Prompt).Contains("Change the prefix to Notes.");
+            foreach (var file in new[] { "src/Items.ps1", "tests/Items.Tests.ps1", })
+            {
+                var path = Path.Combine(request.WorkingDirectory, file);
+                var text = await File.ReadAllTextAsync(path, token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(path, text.Replace("Notebook - ", "Notes - ", StringComparison.Ordinal), token)
+                    .ConfigureAwait(false);
+            }
+
+            return fixture.Result with { FinalResponse = "Updated title prefix and regression test.", };
+        };
+
+        using var runtime = fixture.CreateService();
+        var services = SampleDesktop.Create(items => items.AddSingleton<IAgentExecutionGateway>(fixture.CreateWorkflow(runtime)));
+        await using var lifetime = services.ConfigureAwait(false);
+        var target = services.GetRequiredService<AgentActivityTarget>();
+        var tasks = services.GetRequiredService<ITaskService>();
+        var chat = services.GetRequiredService<IChatService>();
+        var coordinator = (TaskWorkflowExecutionCoordinator)services.GetRequiredService<ITaskWorkflowExecutor>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var token = timeout.Token;
+        var id = target.ObjectId!.Value;
+        var before = (await tasks.ReadAsync(target.Project, token).ConfigureAwait(false)).Tasks.Single(row => row.Task.Id == id).Task;
+        var request = before.Delivery!.ApprovalRequestId!.Value;
+        var context = new ChatContext(target.ProjectStateId, target.Project, TaskId: id);
+        await chat.AddDeliveryFeedbackAsync(context, request, "Change the prefix to Notes.", token).ConfigureAwait(false);
+        await Assert.That(fixture.WriteRunCalls).IsEqualTo(0);
+        await tasks.DecideDeliveryAsync(target.WorkspaceRoot, target.ProjectStateId, target.Project, id, request, "", token)
+            .ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(target.ProjectStateId, id, token).ConfigureAwait(false);
+        var after = (await tasks.ReadAsync(target.Project, token).ConfigureAwait(false)).Tasks.Single(row => row.Task.Id == id).Task;
+        await Assert.That(coordinator.LastError).IsNull();
+        await Assert.That(fixture.WriteRunCalls).IsEqualTo(1);
+        await Assert.That(after.Delivery?.DeliveryPhase).IsEqualTo(TaskDeliveryPhases.AWAITING_APPROVAL)
+            .Because(after.Delivery?.StatusMessage ?? "Missing trial");
+        await Assert.That(after.Delivery!.ApprovalRequestId).IsNotEqualTo(request);
+        await Assert.That(after.Delivery.LastCommitSha).IsNotEqualTo(before.Delivery.LastCommitSha);
+        await Assert.That(after.Delivery.Artifacts?.BundleId).IsNotEqualTo(before.Delivery.Artifacts!.BundleId);
+        await Assert.That(after.Delivery.PullRequestUrl).IsNull();
+    }
+
+    [Test]
     public async Task NotebookTaskExecutesAndDeliversLocallyAsync()
     {
         var runtime = new RuntimeFixture();

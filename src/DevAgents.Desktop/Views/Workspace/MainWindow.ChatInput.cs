@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
 
     internal Task ChatImageLoad { get; private set; } = Task.CompletedTask;
 
-    internal Task<bool> OpenPreviewFeedbackAsync(AgentActivityTarget target, Guid bundle, Guid request)
+    internal Task<bool> OpenPreviewFeedbackAsync(AgentActivityTarget target, Guid? bundle, Guid? request)
     {
         return Dispatcher.UIThread.InvokeAsync(async () =>
         {
@@ -41,7 +41,8 @@ internal sealed partial class MainWindow
                 || model.Browser.SelectedProject?.Registration.ProjectStateId != target.ProjectStateId
                 || model.Browser.SelectedTask?.Task.Id != target.ObjectId
                 || model.Browser.SelectedTaskDelivery is not { } delivery
-                || delivery.Artifacts?.BundleId != bundle || delivery.ApprovalRequestId != request
+                || (bundle.HasValue && delivery.Artifacts?.BundleId != bundle)
+                || (request.HasValue && delivery.ApprovalRequestId != request)
                 || !model.OpenDeliveryFeedback())
             {
                 return false;

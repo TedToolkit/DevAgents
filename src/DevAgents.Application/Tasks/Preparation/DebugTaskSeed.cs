@@ -15,12 +15,15 @@ namespace DevAgents.Application.Tasks;
 public static class DebugTaskSeed
 {
     public static async Task InitializeAsync(WorkspaceService workspace, ITaskRepository repository, IManagedIssueRepository issues,
-        WorkspaceProjectPreview preview, CancellationToken cancellationToken)
+        WorkspaceProjectPreview preview, ITaskWorktreeManager worktrees, ITaskDeliveryArtifactStore artifacts,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(issues);
         ArgumentNullException.ThrowIfNull(preview);
+        ArgumentNullException.ThrowIfNull(worktrees);
+        ArgumentNullException.ThrowIfNull(artifacts);
         var project = preview.Project.Registration.Identity;
         var examples = preview.Tasks;
         var sources = examples.Select(task => task.Current.Sources.Single().Source).ToArray();
@@ -38,6 +41,15 @@ public static class DebugTaskSeed
         {
             Revisions = [task.Current with { PlanningRevision = context.Target.Revision, },],
         }).ToArray();
+        for (var i = 0; i < tasks.Length; i++)
+        {
+            if (tasks[i].DeliveryApprovalRequired == true)
+            {
+                tasks[i] = await PrepareTrialAsync(tasks[i], context.WorkingDirectory, worktrees, artifacts, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+
         var inventories = tasks.Select(task => new RequirementInventory(task.Current.Sources.Single().Source,
             [new("R-1", task.Current.Objective, task.Current.TargetBranch),])).ToArray();
         var candidate = claim.Data with { Tasks = tasks, TaskHighWater = tasks.Length, Inventories = inventories, };
@@ -67,6 +79,54 @@ public static class DebugTaskSeed
         }
 
         await issueClaim.CommitAsync(data, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<PreparedTask> PrepareTrialAsync(PreparedTask task, string checkout, ITaskWorktreeManager worktrees,
+        ITaskDeliveryArtifactStore artifacts, CancellationToken token)
+    {
+        var definition = task.Current with { RequireDeliveryApproval = true, DeliveryMode = TaskDeliveryMode.DirectCommit, };
+        var branch = TaskWorkflowDeliveryExecutor.ResolveTaskBranchName(task, TaskWorkflowProfile.CodeTdd);
+        var worktree = await worktrees.EnsureWorktreeAsync(checkout, task.Id, branch, definition.TargetBranch,
+            definition.PlanningRevision, false, token).ConfigureAwait(false);
+        await File.AppendAllTextAsync(Path.Combine(worktree.WorktreePath, "src", "Items.ps1"),
+            "\nfunction Format-NoteTitle { param([string]$Title) \"Notebook - $Title\" }\n", token).ConfigureAwait(false);
+        await File.AppendAllTextAsync(Path.Combine(worktree.WorktreePath, "tests", "Items.Tests.ps1"),
+            "\nif ((Format-NoteTitle 'First note') -cne 'Notebook - First note') { throw 'Note title' }\n", token).ConfigureAwait(false);
+        var commit = await worktrees.CommitCheckpointAsync(worktree.WorktreePath, "feat: preview note titles",
+            definition.Scope, false, token).ConfigureAwait(false);
+        if (!commit.HasChanges || commit.FrameViolation is not null || string.IsNullOrWhiteSpace(commit.CommitSha))
+        {
+            throw new InvalidOperationException(commit.FrameViolation ?? "The local Notebook trial could not be created.");
+        }
+
+        var head = commit.CommitSha;
+        var bundle = await artifacts.StageAsync(checkout, task.Id, null, worktree.WorktreePath, null,
+            worktree.BaseCommitSha, head, 0, token).ConfigureAwait(false);
+        var now = DateTimeOffset.UtcNow;
+        var delivery = new TaskDeliveryRecord(branch, worktree.WorktreePath, TaskDeliveryMode.DirectCommit,
+            State: "Awaiting your approval", LastCommitSha: head, UpdatedAt: now, BaseCommitSha: worktree.BaseCommitSha,
+            DeliveryPhase: TaskDeliveryPhases.AWAITING_APPROVAL, StatusMessage: "Awaiting your approval", Artifacts: bundle,
+            DeliveryTakeaway: definition.Objective, ApprovalRequestId: Guid.NewGuid(), ApprovalDefinitionRevision: definition.Revision);
+        var workflow = new TaskWorkflowRevision(1, definition.Revision,
+            [Passed(1, TaskWorkflowStageKind.Validation), Passed(2, TaskWorkflowStageKind.Planning),
+             Passed(5, TaskWorkflowStageKind.Verification), Passed(6, TaskWorkflowStageKind.Review),],
+            [new(1, definition.Title, definition.Objective, ["AC-1",],
+                [Passed(3, TaskWorkflowStageKind.Test), Passed(4, TaskWorkflowStageKind.Implementation),]),],
+            TaskWorkflowProfile.CodeTdd);
+        return task with
+        {
+            Revisions = [definition,],
+            ControlHistory = [new(TaskControlAction.Start, now, definition.Revision),],
+            WorktreeBranch = branch,
+            WorkflowRevisions = [workflow,],
+            Delivery = delivery,
+        };
+
+        TaskWorkflowStage Passed(int id, TaskWorkflowStageKind kind)
+        {
+            return new(id, kind.ToString(), kind,
+                [new(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Harness, now, now, head, "Sample workflow", []),]);
+        }
     }
 }
 #endif

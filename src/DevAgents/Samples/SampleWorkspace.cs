@@ -44,6 +44,8 @@ internal sealed partial class SampleWorkspace : IProjectProvider, IGitCheckoutIn
 
     public DirectoryInfo Session { get; }
 
+    internal AgentActivityTarget? TrialTarget { get; private set; }
+
     public RepositoryPlatform Platform
     {
         get
@@ -81,7 +83,17 @@ internal sealed partial class SampleWorkspace : IProjectProvider, IGitCheckoutIn
         // Capturing Task context takes an exclusive claim on the shared connection catalog.
         foreach (var item in _projects)
         {
-            await DebugTaskSeed.InitializeAsync(workspace, repository, issues, item.Preview, token).ConfigureAwait(false);
+            var registration = item.Preview.Project.Registration;
+            var artifacts = services.GetRequiredService<ITaskDeliveryArtifactStore>();
+            if (item.Preview.Tasks.FirstOrDefault(task => task.DeliveryApprovalRequired == true) is { } trial)
+            {
+                TrialTarget = new(_root, registration.ProjectStateId, registration.Identity, registration.LastKnownFullName,
+                    ProjectObjectKind.Task, trial.Id);
+                DebugDesktopStorage.SetTrial(artifacts, Path.Combine(_root, registration.CheckoutPath), trial.Id);
+            }
+
+            await DebugTaskSeed.InitializeAsync(workspace, repository, issues, item.Preview,
+                services.GetRequiredService<ITaskWorktreeManager>(), artifacts, token).ConfigureAwait(false);
         }
     }
 

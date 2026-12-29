@@ -39,6 +39,11 @@
       "title": "Count words in the selection",
       "outcome": "Update the count when the selection changes.",
       "state": "Done"
+    },
+    {
+      "title": "Try Notebook delivery feedback",
+      "outcome": "Preview a note title with a Notebook prefix. Run this build, then use Give feedback to return here. Request changes to try a different prefix in src/Items.ps1.",
+      "state": "Trial"
     }
   ]
 }

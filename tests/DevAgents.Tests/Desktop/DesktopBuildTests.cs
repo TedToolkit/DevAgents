@@ -130,6 +130,63 @@ internal sealed class DesktopBuildTests
 
 #if DEBUG
     [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task StandaloneDebugCanOpenAndSaveNotebookFeedbackAsync()
+    {
+        var fixture = new RuntimeFixture();
+        using var runtime = fixture.CreateService();
+        var services = SampleDesktop.Create(items => items.AddSingleton<IAgentExecutionGateway>(fixture.CreateWorkflow(runtime)));
+        await using var lifetime = services.ConfigureAwait(false);
+        var target = services.GetRequiredService<AgentActivityTarget>();
+        var tasks = services.GetRequiredService<ITaskService>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var model = services.GetRequiredService<WorkspaceViewModel>();
+            var window = new MainWindow() { DataContext = model, };
+            window.BindLocalTrial(target);
+            window.Show();
+            try
+            {
+                var badge = (Border)((DockPanel)window.Content!).Children[0];
+                var feedback = ((DockPanel)badge.Child!).Children.OfType<Button>().Single();
+                while (model.Browser.IsCatalogLoading || model.Browser.VisibleAggregateTasks.Count == 0)
+                {
+                    await Task.Delay(20, timeout.Token).ConfigureAwait(true);
+                }
+
+                feedback.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                while (!feedback.IsEnabled)
+                {
+                    await Task.Delay(20, timeout.Token).ConfigureAwait(true);
+                }
+
+                await Assert.That(model.Browser.SelectedProject?.Registration.LastKnownFullName).IsEqualTo("Sample/Notebook");
+                await Assert.That(model.ChatScope?.TaskId).IsEqualTo(target.ObjectId);
+                await Assert.That(model.CanAddDeliveryFeedback).IsTrue();
+                await Assert.That(window.FindControl<Border>("FullChatEditor")!.IsVisible).IsTrue();
+                var delivery = model.Browser.SelectedTaskDelivery!;
+                var previews = await tasks.ReadDeliveryPreviewsAsync(target.WorkspaceRoot, target.ProjectStateId,
+                    target.Project, target.ObjectId!.Value, delivery.Artifacts!.BundleId!.Value, timeout.Token).ConfigureAwait(true);
+                await Assert.That(previews.Single().CanRun).IsTrue();
+                model.Prompt = "Change the Notebook prefix to Notes.";
+                await model.AddDeliveryFeedbackCommand.ExecuteAsync(null).ConfigureAwait(true);
+                var view = await tasks.ReadAsync(target.Project, timeout.Token).ConfigureAwait(true);
+                var current = view.Tasks.Single(row => row.Task.Id == target.ObjectId).Task.Delivery!;
+                await Assert.That(current.PendingFeedback).Contains("Notes");
+                await Assert.That(current.ApprovalRequestId).IsEqualTo(delivery.ApprovalRequestId);
+                await Assert.That(fixture.WriteRunCalls).IsEqualTo(0);
+            }
+            finally
+            {
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
+            }
+
+            return true;
+        }, timeout.Token).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task SampleChatUsesInteractiveRuntimeAndScopesHistoryAsync()
     {
         var runtime = new RuntimeFixture();
