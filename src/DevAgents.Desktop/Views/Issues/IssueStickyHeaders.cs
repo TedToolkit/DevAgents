@@ -13,6 +13,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Views;
@@ -26,17 +27,20 @@ internal sealed class IssueStickyHeaders
 
     private readonly ItemsControl _list;
 
-    private readonly ItemsControl _overlay;
+    private readonly ProjectRowList _overlay;
 
     private readonly Dictionary<Uri, double> _heights = [];
 
     private bool _queued;
 
-    public IssueStickyHeaders(ScrollViewer scroll, ItemsControl list, ItemsControl overlay)
+    private bool _preparing;
+
+    public IssueStickyHeaders(ScrollViewer scroll, ItemsControl list, ProjectRowList overlay)
     {
         _scroll = scroll;
         _list = list;
         _overlay = overlay;
+        overlay.ReserveLimit = MAX_HEADERS;
         scroll.ScrollChanged += (_, _) => Invalidate();
         list.ContainerPrepared += (_, _) => Invalidate();
         list.ContainerClearing += (_, _) => Invalidate();
@@ -80,11 +84,44 @@ internal sealed class IssueStickyHeaders
         }, DispatcherPriority.Render);
     }
 
+    private void QueueHeader()
+    {
+        if (_preparing || _overlay.ReservedCount >= MAX_HEADERS)
+        {
+            return;
+        }
+
+        _preparing = true;
+        Dispatcher.UIThread.Post(PrepareNextHeader, DispatcherPriority.ApplicationIdle);
+    }
+
+    private void PrepareNextHeader()
+    {
+        _preparing = false;
+
+        // Yield between templates. Scrolling before idle always takes the normal path.
+        if (!_list.IsEffectivelyVisible || _scroll.Offset.Y > 0 || _scroll.Extent.Height <= _scroll.Viewport.Height
+            || _list.Tag is not IReadOnlyDictionary<Uri, IssueBranch> branches
+            || _list.ContainerFromIndex(_overlay.ReservedCount)?.DataContext is not ObservedIssue item
+            || !branches.TryGetValue(item.Issue.Url, out var branch) || !branch.HasChildren
+            || !_overlay.TryReserveRow(item, _list.Bounds.Width))
+        {
+            return;
+        }
+
+        QueueHeader();
+    }
+
     private void Refresh()
     {
         if (_scroll.Offset.Y <= 0 || _list.Tag is not IReadOnlyDictionary<Uri, IssueBranch> { Count: > 0, } branches)
         {
             Clear();
+            if (_scroll.Offset.Y <= 0)
+            {
+                QueueHeader();
+            }
+
             return;
         }
 
