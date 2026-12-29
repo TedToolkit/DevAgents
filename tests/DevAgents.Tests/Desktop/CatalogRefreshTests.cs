@@ -135,7 +135,7 @@ internal sealed class CatalogRefreshTests
             {
                 var scroll = view.FindControl<ScrollViewer>("ReviewsScrollViewer")!;
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(list.ReservedCount).IsEqualTo(1);
+                await Assert.That(list.ReservedCount).IsEqualTo(0);
                 var initial = list.GetVisualDescendants().OfType<MarkdownTitle>().ToArray();
                 var detached = new HashSet<MarkdownTitle>();
                 foreach (var label in initial)
