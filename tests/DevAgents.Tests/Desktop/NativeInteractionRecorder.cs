@@ -27,6 +27,8 @@ internal sealed class NativeInteractionRecorder
 
     private readonly List<string> _samples = ["interaction,iteration,scale,elapsedMs,dispatchMs,x,y,width,height,outcome",];
 
+    private readonly List<string> _milestones = ["interaction,iteration,readyMs,recordedMs,drawnMs",];
+
     private readonly string _directory;
 
     private readonly Window _window;
@@ -70,6 +72,7 @@ internal sealed class NativeInteractionRecorder
     {
         File.WriteAllLines(Path.Combine(_directory, "startup.csv"), _startup);
         File.WriteAllLines(Path.Combine(_directory, "samples.csv"), _samples);
+        File.WriteAllLines(Path.Combine(_directory, "milestones.csv"), _milestones);
     }
 
     public void Capture(string name, Control control)
@@ -87,11 +90,14 @@ internal sealed class NativeInteractionRecorder
         popup?.Children.Add(marker);
         var start = since ?? Stopwatch.GetTimestamp();
         var dispatched = start;
+        var timing = new FrameTiming();
+        long readyAt = 0;
         try
         {
             invoke();
             dispatched = Stopwatch.GetTimestamp();
             await UntilAsync(ready, name).ConfigureAwait(true);
+            readyAt = Stopwatch.GetTimestamp();
             if (popupContent is not null)
             {
                 var panel = popupContent();
@@ -100,7 +106,7 @@ internal sealed class NativeInteractionRecorder
                 popup.Children.Add(marker);
             }
 
-            var frame = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var frame = new TaskCompletionSource<long>(timing, TaskCreationOptions.RunContinuationsAsynchronously);
             marker.Frame = frame;
             marker.InvalidateVisual();
             var end = await frame.Task.WaitAsync(TimeSpan.FromSeconds(8)).ConfigureAwait(true);
@@ -109,10 +115,12 @@ internal sealed class NativeInteractionRecorder
                 throw new InvalidOperationException($"Transient result for {name}");
             }
 
+            RecordMilestones();
             Record(name, start, dispatched, end, target ?? _window, "ok");
         }
         catch (Exception error)
         {
+            RecordMilestones();
             Record(name, start, dispatched, Stopwatch.GetTimestamp(), target ?? _window, error.GetType().Name);
             Save();
             throw new InvalidOperationException($"Native interaction failed: {name}", error);
@@ -121,6 +129,19 @@ internal sealed class NativeInteractionRecorder
         {
             marker.Frame = null;
             popup?.Children.Remove(marker);
+        }
+
+        void RecordMilestones()
+        {
+            // A timeout can happen after model readiness or after UI recording.
+            // Preserve missing milestones instead of substituting the timeout.
+            double? Elapsed(long timestamp)
+            {
+                return timestamp == 0 ? null : Stopwatch.GetElapsedTime(start, timestamp).TotalMilliseconds;
+            }
+
+            _milestones.Add(FormattableString.Invariant(
+                $"{name},{Iteration},{Elapsed(readyAt):F3},{Elapsed(timing.Recorded == 0 ? timing.FirstRecorded : timing.Recorded):F3},{Elapsed(timing.Drawn):F3}"));
         }
     }
 
@@ -363,6 +384,11 @@ internal sealed class NativeInteractionRecorder
                 return;
             }
 
+            if (frame.Task.AsyncState is FrameTiming { FirstRecorded: 0, } timing)
+            {
+                timing.FirstRecorded = Stopwatch.GetTimestamp();
+            }
+
             context.Custom(new FrameDraw(frame));
         }
     }
@@ -370,6 +396,8 @@ internal sealed class NativeInteractionRecorder
     private sealed class FrameTiming
     {
         public long OffsetSet { get; set; }
+
+        public long FirstRecorded { get; set; }
 
         public long Recorded { get; set; }
 
