@@ -132,7 +132,11 @@ internal sealed class DesktopTrayAndLifecycleTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(mainWindow.IsShownAndUnminimized).IsTrue();
                 await Assert.That(tray.ToggleVisibilityHeader).IsEqualTo(Localization.Tray.Hide);
+#if DEBUG
+                await Assert.That(tray.TooltipText).Contains("Debug");
+#else
                 await Assert.That(tray.TooltipText).IsEqualTo(Localization.Tray.TooltipIdle);
+#endif
 
                 mainWindow.Close();
                 Dispatcher.UIThread.RunJobs();

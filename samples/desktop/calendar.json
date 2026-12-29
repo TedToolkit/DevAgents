@@ -1,0 +1,38 @@
+{
+  "id": 2,
+  "name": "Sample/Calendar",
+  "area": "Scheduling",
+  "examples": [
+    {
+      "title": "Show meetings in the local time zone",
+      "outcome": "Keep the meeting instant fixed when changing zones.",
+      "state": "Queued"
+    },
+    {
+      "title": "Move recurring events across time zones",
+      "outcome": "Preserve local start times across daylight saving.",
+      "state": "Blocked"
+    },
+    {
+      "title": "Hide declined invitations",
+      "outcome": "Remove declined meetings from the agenda by default.",
+      "state": "Paused"
+    },
+    {
+      "title": "Resolve calendar conflicts",
+      "outcome": "Explain overlapping events before importing a calendar.",
+      "state": "NeedsInput",
+      "note": "Two events have the same identifier. Which calendar should take priority?"
+    },
+    {
+      "title": "Add a compact week view",
+      "outcome": "Fit all seven days on a narrow display.",
+      "state": "Running"
+    },
+    {
+      "title": "Replace the month grid with a timeline",
+      "outcome": "Show a chronological list of upcoming events.",
+      "state": "Cancelled"
+    }
+  ]
+}
