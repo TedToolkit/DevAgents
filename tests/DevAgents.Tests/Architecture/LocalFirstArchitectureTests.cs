@@ -397,12 +397,20 @@ internal sealed class LocalFirstArchitectureTests
         await taskService.ControlInWorkspaceAsync(
             fixture.Root, stateId, project, created.Id, TaskControlAction.Start, CancellationToken.None)
             .ConfigureAwait(false);
-        await taskService.ControlInWorkspaceAsync(
-            fixture.Root, stateId, project, created.Id, TaskControlAction.Pause, CancellationToken.None)
+        foreach (var action in new[] { TaskControlAction.Pause, TaskControlAction.Cancel, })
+        {
+            await taskService.ControlInWorkspaceAsync(fixture.Root, stateId, project, created.Id, action, CancellationToken.None)
+                .ConfigureAwait(false);
+            await taskService.ControlInWorkspaceAsync(fixture.Root, stateId, project, created.Id, action, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        var local = await taskService.ReadLocalInWorkspaceAsync(fixture.Root, stateId, project, CancellationToken.None)
             .ConfigureAwait(false);
-        await taskService.ControlInWorkspaceAsync(
-            fixture.Root, stateId, project, created.Id, TaskControlAction.Cancel, CancellationToken.None)
-            .ConfigureAwait(false);
+        var history = local.Tasks.Single(item => item.Task.Id == created.Id).Task.ControlHistory!;
+        await Assert.That(history.Select(entry => entry.Action))
+            .IsEquivalentTo([TaskControlAction.Start, TaskControlAction.Pause, TaskControlAction.Cancel,]);
+        await Assert.That(local.Tasks.Single(item => item.Task.Id == incomplete.Id).Task.ControlHistory).IsNull();
 
         var validation = await taskService.ValidateTaskAsync(
             fixture.Root, stateId, project, incomplete.Id, CancellationToken.None)

@@ -19,6 +19,33 @@ namespace DevAgents.Tests;
 internal sealed class ReviewDesktopTests
 {
     [Test]
+    public async Task RefreshRetainsEquivalentReviewRowsAcrossReorderingAndRevisionChangesAsync()
+    {
+        var first = new ManagedReview(1, 201, 11, new("https://github.com/owner/repo/pull/11"), ["a",]);
+        var second = new ManagedReview(2, 202, 12, new("https://github.com/owner/repo/pull/12"), ["b",]);
+        ManagedReview[] previous = [first, second,];
+        var refreshed = first with { CandidateRevisions = ["a",], };
+        var unchanged = ProjectRows.Retain(previous, [refreshed, second,], item => item.Id, ProjectRows.SameReview);
+        await Assert.That(unchanged).IsSameReferenceAs(previous);
+
+        var revised = second with { CandidateRevisions = ["b", "c",], };
+        var updated = ProjectRows.Retain(previous, [refreshed, revised,], item => item.Id, ProjectRows.SameReview);
+        await Assert.That(updated[0]).IsSameReferenceAs(first);
+        await Assert.That(updated[1]).IsSameReferenceAs(revised);
+        await Assert.That(previous[1]).IsSameReferenceAs(second);
+
+        var expanded = ProjectRows.Retain(updated, [refreshed, second, revised with { Id = 3, },], item => item.Id, ProjectRows.SameReview);
+        await Assert.That(expanded[0]).IsSameReferenceAs(first);
+        await Assert.That(expanded[1]).IsSameReferenceAs(second);
+        await Assert.That(expanded[2].Id).IsEqualTo(3);
+
+        var reordered = ProjectRows.Retain(previous, [revised, refreshed,], item => item.Id, ProjectRows.SameReview);
+        await Assert.That(reordered[0]).IsSameReferenceAs(revised);
+        await Assert.That(reordered[1]).IsSameReferenceAs(first);
+        await Assert.That(ProjectRows.Same(previous, reordered, ProjectRows.SameReview)).IsFalse();
+    }
+
+    [Test]
     public async Task ReviewsTabDefaultsToReviewerAtMeAndOpensReviewDetailWithBackForwardAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -56,10 +83,12 @@ internal sealed class ReviewDesktopTests
                 await Assert.That(browser.VisibleObservedReviews.Single().PullRequest.Number).IsEqualTo(11);
 
                 var editor = view.GetVisualDescendants().OfType<ReviewQueryEditor>().Single();
-                var chip = editor.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("queryChip"));
-                await Assert.That(((IssueQueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
+                var chip = editor.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.IsVisible && button.Classes.Contains("queryChip"));
+                await Assert.That(((QueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
 
-                browser.ClearReviewQuery();
+                chip.Command!.Execute(chip.CommandParameter);
+                await Assert.That(browser.ReviewQueryChips).IsEmpty();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(2);

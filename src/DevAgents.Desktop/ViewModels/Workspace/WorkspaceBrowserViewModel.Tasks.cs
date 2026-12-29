@@ -299,59 +299,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyPropertyChangedFor(nameof(VisiblePreparationRequests))]
     public partial string TaskSearch { get; set; } = "";
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TaskStatusFilterText))]
-    [NotifyPropertyChangedFor(nameof(ShowArchiveFilterChip))]
-    [NotifyPropertyChangedFor(nameof(ShowHideCancelledChip))]
-    [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
-    public partial TaskDisplayStatus? TaskStatusFilter { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowArchiveFilterChip))]
-    [NotifyPropertyChangedFor(nameof(TaskArchiveFilterText))]
-    [NotifyPropertyChangedFor(nameof(HideCancelledTasks))]
-    [NotifyPropertyChangedFor(nameof(ShowHideCancelledChip))]
-    [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
-    public partial TaskArchiveFilter TaskArchiveFilter { get; set; } = TaskArchiveFilter.Active;
-
-    public bool HideCancelledTasks
-    {
-        get
-        {
-            return TaskArchiveFilter == TaskArchiveFilter.Active;
-        }
-
-        set
-        {
-            TaskArchiveFilter = value ? TaskArchiveFilter.Active : TaskArchiveFilter.All;
-        }
-    }
-
-    public bool ShowArchiveFilterChip
-    {
-        get
-        {
-            return TaskStatusFilter is null && TaskArchiveFilter != TaskArchiveFilter.All;
-        }
-    }
-
-    public string TaskArchiveFilterText
-    {
-        get
-        {
-            return TaskArchiveFilter == TaskArchiveFilter.Archived
-                ? Localization.Tasks.Archived
-                : Localization.Tasks.AllActive;
-        }
-    }
-
-    public bool ShowHideCancelledChip
-    {
-        get
-        {
-            return TaskStatusFilter is null && TaskArchiveFilter == TaskArchiveFilter.Active;
-        }
-    }
+    public StatusFilterViewModel<TaskDisplayStatus> TaskFilter { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTaskSearch))]
@@ -389,9 +337,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return !string.IsNullOrEmpty(TaskSearch) || TaskStatusFilter is not null
-                || !string.IsNullOrEmpty(TaskBranchFilter) || !string.IsNullOrEmpty(TaskProjectFilter)
-                || TaskArchiveFilter != TaskArchiveFilter.All;
+            return !string.IsNullOrEmpty(TaskSearch) || TaskFilter.HasFilter
+                || !string.IsNullOrEmpty(TaskBranchFilter) || !string.IsNullOrEmpty(TaskProjectFilter);
         }
     }
 
@@ -429,99 +376,18 @@ internal sealed partial class WorkspaceBrowserViewModel
         RefreshAggregateTaskFilter();
     }
 
-    public string TaskStatusFilterText
+    private void TaskFilterChanged()
     {
-        get
-        {
-            return TaskStatusFilter is { } status ? TaskStatusPresentation.Text(status) : "";
-        }
+        OnPropertyChanged(nameof(HasTaskSearch));
+        RefreshProjectTaskRows();
+        RefreshAggregateTaskFilter();
     }
-
-    private IReadOnlyList<TaskStatusChoice> _taskStatusSummary = [];
-
-    private IReadOnlyList<TaskStatusChoice> _activeTaskStatusSummary = [];
-
-    private IReadOnlyList<TaskStatusChoice> _archivedTaskStatusSummary = [];
-
-    private TaskStatusChoice[] _taskStatusHighlights = [];
-
-    private int _taskSummaryTotal;
-
-    private int _taskArchivedTotal;
 
     private bool _resettingTaskFilters;
 
-    public IReadOnlyList<TaskStatusChoice> TaskStatusSummary
-    {
-        get
-        {
-            return _taskStatusSummary;
-        }
-    }
-
-    public IReadOnlyList<TaskStatusChoice> ActiveTaskStatusSummary
-    {
-        get
-        {
-            return _activeTaskStatusSummary;
-        }
-    }
-
-    public IReadOnlyList<TaskStatusChoice> ArchivedTaskStatusSummary
-    {
-        get
-        {
-            return _archivedTaskStatusSummary;
-        }
-    }
-
-    public IReadOnlyList<TaskStatusChoice> TaskStatusHighlights
-    {
-        get
-        {
-            return _taskStatusHighlights;
-        }
-    }
-
-    public bool HasTaskStatusHighlights
-    {
-        get
-        {
-            return _taskStatusHighlights.Length > 0;
-        }
-    }
-
-    public int TaskSummaryTotal
-    {
-        get
-        {
-            return _taskSummaryTotal;
-        }
-    }
-
-    public int TaskArchivedTotal
-    {
-        get
-        {
-            return _taskArchivedTotal;
-        }
-    }
-
-    public bool HasActiveTasks
-    {
-        get
-        {
-            return _taskSummaryTotal > 0;
-        }
-    }
-
-    public bool HasArchivedTasks
-    {
-        get
-        {
-            return _taskArchivedTotal > 0;
-        }
-    }
+    [ObservableProperty]
+    public partial StatusSummarySnapshot<TaskStatusChoice> TaskSummary { get; private set; } =
+        new([], [], [], [], 0, 0);
 
     private static readonly TaskDisplayStatus[] _statusDisplayOrder =
     [
@@ -565,171 +431,64 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        var snapshot = StatusSummaryBuilder.Build(
+        TaskSummary = StatusSummaryBuilder.Build(
             statuses,
             _statusDisplayOrder,
             TaskStatusPresentation.IsArchived,
             static status => status is TaskDisplayStatus.NeedsInput or TaskDisplayStatus.NeedsConfirmation
                 or TaskDisplayStatus.Failed or TaskDisplayStatus.Delivering or TaskDisplayStatus.Running,
             static (status, count) => new TaskStatusChoice(status, count));
-
-        var hadHighlights = _taskStatusHighlights.Length > 0;
-        var previousActiveTotal = _taskSummaryTotal;
-        var previousArchivedTotal = _taskArchivedTotal;
-        _taskStatusSummary = snapshot.All;
-        _activeTaskStatusSummary = snapshot.Active;
-        _archivedTaskStatusSummary = snapshot.Archived;
-        _taskStatusHighlights = snapshot.Highlights;
-        _taskSummaryTotal = snapshot.ActiveTotal;
-        _taskArchivedTotal = snapshot.ArchivedTotal;
-        OnPropertyChanged(nameof(TaskStatusSummary));
-        OnPropertyChanged(nameof(ActiveTaskStatusSummary));
-        OnPropertyChanged(nameof(ArchivedTaskStatusSummary));
-        OnPropertyChanged(nameof(TaskStatusHighlights));
-        if (hadHighlights != (_taskStatusHighlights.Length > 0))
-        {
-            OnPropertyChanged(nameof(HasTaskStatusHighlights));
-        }
-
-        if (previousActiveTotal != snapshot.ActiveTotal)
-        {
-            OnPropertyChanged(nameof(TaskSummaryTotal));
-            OnPropertyChanged(nameof(HasActiveTasks));
-        }
-
-        if (previousArchivedTotal == snapshot.ArchivedTotal)
-        {
-            return;
-        }
-
-        OnPropertyChanged(nameof(TaskArchivedTotal));
-        OnPropertyChanged(nameof(HasArchivedTasks));
     }
 
     [RelayCommand]
     internal void OpenTasksByStatus(TaskDisplayStatus status)
     {
-        ResetIssueDetail();
-        ResetTaskDetail();
-        ShowApplicationHome();
-        SelectedProjectTab = ProjectTabIndex.TASKS;
-        _resettingTaskFilters = true;
-        try
-        {
-            TaskSearch = "";
-            TaskBranchFilter = null;
-            TaskProjectFilter = null;
-            TaskArchiveFilter = TaskArchiveFilter.Active;
-            TaskStatusFilter = status;
-        }
-        finally
-        {
-            _resettingTaskFilters = false;
-        }
-
-        RefreshProjectTaskRows();
-        RefreshAggregateTaskFilter();
+        OpenTasks(ArchiveFilter.Active, status);
     }
 
     [RelayCommand]
     internal void OpenActiveTasks()
     {
-        ResetIssueDetail();
-        ResetTaskDetail();
-        ShowApplicationHome();
-        SelectedProjectTab = ProjectTabIndex.TASKS;
-        _resettingTaskFilters = true;
-        try
-        {
-            TaskSearch = "";
-            TaskBranchFilter = null;
-            TaskProjectFilter = null;
-            TaskStatusFilter = null;
-            TaskArchiveFilter = TaskArchiveFilter.Active;
-        }
-        finally
-        {
-            _resettingTaskFilters = false;
-        }
-
-        RefreshProjectTaskRows();
-        RefreshAggregateTaskFilter();
+        OpenTasks(ArchiveFilter.Active);
     }
 
     [RelayCommand]
     internal void OpenArchivedTasks()
     {
+        OpenTasks(ArchiveFilter.Archived);
+    }
+
+    private void OpenTasks(ArchiveFilter archive, TaskDisplayStatus? status = null)
+    {
         ResetIssueDetail();
         ResetTaskDetail();
         ShowApplicationHome();
         SelectedProjectTab = ProjectTabIndex.TASKS;
+        ResetTaskFilters(archive, status);
+        RefreshProjectTaskRows();
+        RefreshAggregateTaskFilter();
+    }
+
+    private void ResetTaskFilters(ArchiveFilter archive, TaskDisplayStatus? status = null)
+    {
         _resettingTaskFilters = true;
         try
         {
             TaskSearch = "";
             TaskBranchFilter = null;
             TaskProjectFilter = null;
-            TaskStatusFilter = null;
-            TaskArchiveFilter = TaskArchiveFilter.Archived;
+            TaskFilter.Set(archive, status);
         }
         finally
         {
             _resettingTaskFilters = false;
         }
-
-        RefreshProjectTaskRows();
-        RefreshAggregateTaskFilter();
-    }
-
-    [RelayCommand]
-    private void FilterTaskStatus(TaskDisplayStatus? status)
-    {
-        TaskStatusFilter = status == TaskStatusFilter ? null : status;
     }
 
     [RelayCommand]
     private void ToggleHideCancelledTasks()
     {
-        TaskArchiveFilter = TaskArchiveFilter == TaskArchiveFilter.Active ? TaskArchiveFilter.All : TaskArchiveFilter.Active;
-    }
-
-    [RelayCommand]
-    private void ClearArchiveFilter()
-    {
-        TaskArchiveFilter = TaskArchiveFilter.All;
-    }
-
-    [RelayCommand]
-    private void ShowAllTaskStatuses()
-    {
-        TaskStatusFilter = null;
-        TaskArchiveFilter = TaskArchiveFilter.All;
-    }
-
-    [RelayCommand]
-    private void ShowActiveTaskStatuses()
-    {
-        TaskStatusFilter = null;
-        TaskArchiveFilter = TaskArchiveFilter.Active;
-    }
-
-    [RelayCommand]
-    private void ShowArchivedTaskStatuses()
-    {
-        TaskStatusFilter = null;
-        TaskArchiveFilter = TaskArchiveFilter.Archived;
-    }
-
-    partial void OnTaskArchiveFilterChanged(TaskArchiveFilter value)
-    {
-        RefreshProjectTaskRows();
-        RefreshAggregateTaskFilter();
-    }
-
-    partial void OnTaskStatusFilterChanged(TaskDisplayStatus? value)
-    {
-        RefreshProjectTaskRows();
-        RefreshAggregateTaskFilter();
+        TaskFilter.Set(TaskFilter.Archive == ArchiveFilter.Active ? ArchiveFilter.All : ArchiveFilter.Active, TaskFilter.Status);
     }
 
     partial void OnTaskSearchChanged(string value)
@@ -741,20 +500,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private void ClearTaskSearch()
     {
-        _resettingTaskFilters = true;
-        try
-        {
-            TaskSearch = "";
-            TaskStatusFilter = null;
-            TaskBranchFilter = null;
-            TaskProjectFilter = null;
-            TaskArchiveFilter = TaskArchiveFilter.All;
-        }
-        finally
-        {
-            _resettingTaskFilters = false;
-        }
-
+        ResetTaskFilters(ArchiveFilter.All);
         RefreshProjectTaskRows();
         RefreshAggregateTaskFilter();
     }
@@ -772,11 +518,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         WorkspaceNavigationBuilder.ReconcileByKey(page.VisibleTasks, tasks.Where(item =>
         {
             var status = TaskStatusPresentation.Resolve(item);
-            return MatchesTaskStatusFilter(status) && MatchesTaskFilters(item.Task, status, "");
+            return TaskFilter.Matches(status) && MatchesTaskFilters(item.Task, status, "");
         }).ToArray(), item => (item.Task.Id, item.Task.PreviewNumber));
         WorkspaceNavigationBuilder.Reconcile(page.VisiblePreparations, string.IsNullOrWhiteSpace(query) ? requests
             : requests.Where(item => item.SourceLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || PreparationStatusText(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
+                || TaskStatusPresentation.Text(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
         OnPropertyChanged(nameof(HasVisibleProjectTasks));
         if (ShowTaskCanvas)
         {
@@ -837,21 +583,6 @@ internal sealed partial class WorkspaceBrowserViewModel
             || task.Current.TargetBranch.Contains(query, StringComparison.OrdinalIgnoreCase)
             || task.Current.Sources.Any(source => source.Definition is { } definition
                 && $"#{definition.IssueId}".Contains(query, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private bool MatchesTaskStatusFilter(TaskDisplayStatus status)
-    {
-        if (TaskStatusFilter is { } selected)
-        {
-            return status == selected;
-        }
-
-        return TaskArchiveFilter switch
-        {
-            TaskArchiveFilter.Active => !TaskStatusPresentation.IsArchived(status),
-            TaskArchiveFilter.Archived => TaskStatusPresentation.IsArchived(status),
-            _ => true,
-        };
     }
 
     private bool MatchesTaskFilters(PreparedTask task, TaskDisplayStatus status, string projectPath)
@@ -1149,7 +880,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         CancellationToken cancellationToken)
     {
         var scope = CurrentSettingsScope();
-        var owners = selected.GroupBy(issue => _issueOwners.GetValueOrDefault(IssueIdentity(issue))).ToArray();
+        var owners = selected.GroupBy(issue => _issueOwners.GetValueOrDefault(ProjectRows.IssueIdentity(issue))).ToArray();
         if (_taskService is null || owners.Any(batch => batch.Key?.Entry.Project is null))
         {
             SetPreparationMessage(Localization.Tasks.PrepareRefreshIssues, DiagnosticSeverity.Warning);
@@ -1237,7 +968,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private static string PreparationSummary(TaskPreparation result)
     {
-        var summary = $"{result.EffectiveTarget} · {PreparationStatusText(result.Status)} · "
+        var summary = $"{result.EffectiveTarget} · {TaskStatusPresentation.Text(result.Status)} · "
             + $"{result.TaskIds.Count} {Localization.Tasks.CountLabel}";
         return string.IsNullOrWhiteSpace(result.Diagnostic)
             ? summary
@@ -1384,139 +1115,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         var inventories = result.Inventories.ToDictionary(item => item.Source);
         var requests = result.Preparations.Select(request => new TaskPreparationItem(request,
             string.Join(", ", request.Sources.Select(source => $"#{snapshots[source].Issue.Number}")))).ToArray();
-        var stableTasks = RetainEquivalentRows(previous?.Tasks, result.Tasks, item => (item.Task.Id, item.Task.PreviewNumber),
-            ProjectContentJsonContext.Default.TaskOverview, AreTaskOverviewsEquivalent);
-        var stableRequests = RetainEquivalentRows(previous?.Requests, requests, item => item.Request.Id,
-            ProjectContentJsonContext.Default.TaskPreparationItem);
+        var stableTasks = ProjectRows.Retain(previous?.Tasks, result.Tasks, item => (item.Task.Id, item.Task.PreviewNumber),
+            TaskRowComparer.SameOverview);
+        var stableRequests = ProjectRows.Retain(previous?.Requests, requests, item => item.Request.Id,
+            TaskRowComparer.SamePreparation);
         return new(stableTasks, stableRequests, snapshots, inventories);
-    }
-
-    private static bool AreTaskOverviewsEquivalent(TaskOverview old, TaskOverview current)
-    {
-        if (old.Status != current.Status
-            || old.CanQueue != current.CanQueue
-            || old.CanPause != current.CanPause
-            || old.CanCancel != current.CanCancel
-            || old.IsSample != current.IsSample
-            || old.IsRunning != current.IsRunning
-            || !string.Equals(old.Blocker, current.Blocker, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return AreTasksEquivalent(old.Task, current.Task);
-    }
-
-    private static bool AreTasksEquivalent(PreparedTask a, PreparedTask b)
-    {
-        if (a.Id != b.Id
-            || a.PreviewNumber != b.PreviewNumber
-            || a.QueueOrder != b.QueueOrder
-            || a.LastControlAction != b.LastControlAction
-            || a.IsDone != b.IsDone
-            || a.IsArchived != b.IsArchived
-            || a.Revisions.Count != b.Revisions.Count
-            || (a.ControlHistory?.Count ?? 0) != (b.ControlHistory?.Count ?? 0)
-            || a.Current.Revision != b.Current.Revision
-            || !string.Equals(a.Current.Title, b.Current.Title, StringComparison.Ordinal)
-            || !string.Equals(a.Current.TargetBranch, b.Current.TargetBranch, StringComparison.Ordinal)
-            || (a.Current.ConfirmationItems?.Count ?? 0) != (b.Current.ConfirmationItems?.Count ?? 0)
-            || !AreDeliveriesEquivalent(a.Delivery, b.Delivery))
-        {
-            return false;
-        }
-
-        var wra = a.WorkflowRevisions;
-        var wrb = b.WorkflowRevisions;
-        if ((wra?.Count ?? 0) != (wrb?.Count ?? 0))
-        {
-            return false;
-        }
-
-        if (wra is not { Count: > 0, })
-        {
-            return true;
-        }
-
-        var wa = wra[^1];
-        var wb = wrb![^1];
-        if (wa.Revision != wb.Revision
-            || wa.DefinitionRevision != wb.DefinitionRevision
-            || wa.Stages.Count != wb.Stages.Count
-            || wa.Slices.Count != wb.Slices.Count)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < wa.Stages.Count; i++)
-        {
-            if (!AreStagesEquivalent(wa.Stages[i], wb.Stages[i]))
-            {
-                return false;
-            }
-        }
-
-        for (var i = 0; i < wa.Slices.Count; i++)
-        {
-            if (wa.Slices[i].Id != wb.Slices[i].Id || wa.Slices[i].Stages.Count != wb.Slices[i].Stages.Count)
-            {
-                return false;
-            }
-
-            for (var j = 0; j < wa.Slices[i].Stages.Count; j++)
-            {
-                if (!AreStagesEquivalent(wa.Slices[i].Stages[j], wb.Slices[i].Stages[j]))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    private static bool AreDeliveriesEquivalent(TaskDeliveryRecord? a, TaskDeliveryRecord? b)
-    {
-        if (ReferenceEquals(a, b))
-        {
-            return true;
-        }
-
-        if (a is null || b is null)
-        {
-            return false;
-        }
-
-        return a.ApprovalRequestId == b.ApprovalRequestId
-            && a.FeedbackImages?.Count == b.FeedbackImages?.Count
-            && a.QueuedNotes.SequenceEqual(b.QueuedNotes)
-            && string.Equals(a.PendingFeedback, b.PendingFeedback, StringComparison.Ordinal)
-            && a.Artifacts?.BundleId == b.Artifacts?.BundleId
-            && a.PullRequestNumber == b.PullRequestNumber
-            && a.IsDraft == b.IsDraft
-            && string.Equals(a.State, b.State, StringComparison.Ordinal)
-            && string.Equals(a.DeliveryPhase, b.DeliveryPhase, StringComparison.Ordinal)
-            && string.Equals(a.StatusMessage, b.StatusMessage, StringComparison.Ordinal);
-    }
-
-    private static bool AreStagesEquivalent(TaskWorkflowStage a, TaskWorkflowStage b)
-    {
-        if (a.Id != b.Id || a.Kind != b.Kind || a.Attempts.Count != b.Attempts.Count)
-        {
-            return false;
-        }
-
-        if (a.Attempts.Count == 0)
-        {
-            return true;
-        }
-
-        var la = a.Attempts[^1];
-        var lb = b.Attempts[^1];
-        return la.Number == lb.Number
-            && la.State == lb.State
-            && la.FinishedAt == lb.FinishedAt
-            && string.Equals(la.Summary, lb.Summary, StringComparison.Ordinal);
     }
 
     private void ApplyTaskData(ProjectPageViewModel.TaskData data)
@@ -1564,47 +1167,6 @@ internal sealed partial class WorkspaceBrowserViewModel
     partial void OnSelectedIssueChanged(ObservedIssue? value)
     {
         OnPropertyChanged(nameof(LinkedTasks));
-    }
-
-    internal static string TaskStatusText(PreparedTaskStatus status)
-    {
-        return status switch
-        {
-            PreparedTaskStatus.Backlog => Localization.Tasks.Backlog,
-            PreparedTaskStatus.Ready => Localization.Tasks.Ready,
-            PreparedTaskStatus.Paused => Localization.Tasks.Paused,
-            PreparedTaskStatus.Cancelled => Localization.Tasks.Cancelled,
-            _ => Localization.Tasks.Blocked,
-        };
-    }
-
-    internal static string PreparationStatusText(PreparationStatus status)
-    {
-        return status switch
-        {
-            PreparationStatus.Preparing => Localization.Tasks.Preparing,
-            PreparationStatus.Prepared => Localization.Tasks.Prepared,
-            PreparationStatus.NeedsInput => Localization.Tasks.NeedsInput,
-            PreparationStatus.Interrupted => Localization.Tasks.Interrupted,
-            _ => Localization.Tasks.Failed,
-        };
-    }
-
-    private static string CheckText(PreparationCheck check)
-    {
-        return check switch
-        {
-            PreparationCheck.SourceAuthority => Localization.Tasks.CheckSourceAuthority,
-            PreparationCheck.TargetContext => Localization.Tasks.CheckTargetContext,
-            PreparationCheck.Coverage => Localization.Tasks.CheckCoverage,
-            PreparationCheck.UniqueIdentityAndIntent => Localization.Tasks.CheckUniqueIdentityAndIntent,
-            PreparationCheck.PrerequisiteGraph => Localization.Tasks.CheckPrerequisiteGraph,
-            PreparationCheck.AtomicAdmission => Localization.Tasks.CheckAtomicAdmission,
-            PreparationCheck.AtomicPreparation => Localization.Tasks.CheckAtomicPreparation,
-            PreparationCheck.StructuredPlannerResult => Localization.Tasks.CheckStructuredPlannerResult,
-            PreparationCheck.ExistingCoverage => Localization.Tasks.CheckExistingCoverage,
-            _ => check.ToString(),
-        };
     }
 
     private static void AppendItems(StringBuilder text, IReadOnlyList<string> items)

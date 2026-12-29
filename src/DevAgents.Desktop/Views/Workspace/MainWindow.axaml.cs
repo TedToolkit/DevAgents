@@ -21,15 +21,12 @@ using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 
 using SukiUI.Controls;
-using SukiUI.Dialogs;
 
 namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow : SukiWindow
 {
     private readonly CancellationTokenSource _monitorCancellation = new();
-
-    private readonly SukiDialogManager _dialogs = new();
 
     private readonly NavigationStickyHeaders _stickyHeaders;
 
@@ -42,12 +39,6 @@ internal sealed partial class MainWindow : SukiWindow
     private bool _closing;
 
     private bool _readyToClose;
-
-    private Control? _activeOverlay;
-
-    private ConfirmationDialog? _activeConfirmation;
-
-    private TaskCompletionSource<bool>? _activeConfirmationTcs;
 
     private (Guid Id, int Revision)? _lastPendingDecision;
 
@@ -63,23 +54,27 @@ internal sealed partial class MainWindow : SukiWindow
         Environment.SetEnvironmentVariable("DEVAGENTS_TRIAL_LABEL", null);
         AddDebugBadge(focus ?? Environment.GetEnvironmentVariable("DEVAGENTS_DEBUG_TITLE"), trial);
 #endif
+
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
         ChatComposer.AddHandler(DragDrop.DropEvent, DropChatImages, RoutingStrategies.Bubble, handledEventsToo: true);
-        var usageFlyout = (WorkspaceFlyout)RuntimeUsageButton.Flyout!;
-        UsagePopupPresenter.Content = usageFlyout.Content;
-        usageFlyout.UseInlineHost(RuntimeUsageButton, UsagePopupHost);
-        RuntimeUsageButton.Loaded += (_, _) =>
-            Dispatcher.UIThread.Post(PrepareUsagePresenter, DispatcherPriority.ApplicationIdle);
-        Deactivated += (_, _) => usageFlyout.Hide();
+        StatusBar.AttachUsageHost(UsagePopupHost, UsagePopupPresenter);
+        StatusBar.SettingsRequested += (_, section) =>
+        {
+            if (DataContext is not WorkspaceViewModel model)
+            {
+                return;
+            }
+
+            ShowSettings(model, section);
+        };
+        Deactivated += (_, _) => StatusBar.DismissUsage();
         _stickyHeaders = new(NavigationTree);
         StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
         NavigationTreeInput.Attach(NavigationTree, ShowNavigationActions);
         NavigationTree.AddHandler(PointerPressedEvent, (_, _) =>
             _projectBeforeTreePress = NavigationTree.SelectedItem as WorkspaceProjectEntry, RoutingStrategies.Tunnel);
-        DialogHost.Manager = _dialogs;
-        _dialogs.OnDialogDismissed += OnDialogDismissed;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) => AttachDeferredSurfaceHooks();
@@ -191,19 +186,20 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
-        viewModel.SetWindowFocused(IsActive && IsShownAndUnminimized);
+        viewModel.Notifications.SetWindowFocused(IsActive && IsShownAndUnminimized);
     }
 
     private WorkspaceViewModel? _surfaceHookedModel;
 
-    private void PrepareUsagePresenter()
+    private void OnRestartToUpdateRequested(object? sender, EventArgs args)
     {
-        if (!IsVisible || UsagePopupHost.IsVisible || !RuntimeUsageButton.IsEffectivelyVisible)
-        {
-            return;
-        }
+        RequestExplicitExit();
+    }
 
-        UsagePopupPresenter.Measure(Size.Infinity);
+    private async void OnExternalUpdateUriRequested(object? sender, Uri uri)
+    {
+        _ = sender;
+        await NavigationLinks.OpenExternalUriAsync(this, uri).ConfigureAwait(true);
     }
 
     private void AttachDeferredSurfaceHooks()
@@ -242,7 +238,8 @@ internal sealed partial class MainWindow : SukiWindow
             RestoreChatComposer();
         }
 
-        if (sender is not WorkspaceViewModel viewModel || args.PropertyName != nameof(WorkspaceViewModel.ShowReviews))
+        if (sender is not WorkspaceViewModel viewModel
+            || args.PropertyName is not (nameof(WorkspaceViewModel.ShowReviews) or nameof(WorkspaceViewModel.IsChatSessionActive)))
         {
             return;
         }
@@ -262,8 +259,14 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void EnsureDeferredSurfaces(WorkspaceViewModel viewModel)
     {
+        if (viewModel.IsChatSessionActive)
+        {
+            AttachChatSession();
+        }
+
         if (!viewModel.Browser.ShowWelcome && BrowserSurfaceHost.Content is null)
         {
+            using var work = new UiWorkScope();
             BrowserSurfaceHost.Content = new WorkspaceBrowserView() { DataContext = viewModel.Browser, };
         }
 
@@ -272,7 +275,19 @@ internal sealed partial class MainWindow : SukiWindow
             return;
         }
 
+        using var reviewWork = new UiWorkScope();
         ReviewsSurfaceHost.Content = new ProjectReviewsView() { DataContext = viewModel.Browser, };
+    }
+
+    private void AttachChatSession()
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        Deferred.Attach(ChatHistory);
+        Deferred.Attach(ChatLayout);
     }
 
     internal Func<bool>? CanHideToTray { get; set; }
@@ -379,7 +394,9 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         _initialized = true;
+        StartupFrame.Request(this);
         EnsureDeferredSurfaces(viewModel);
+        Dispatcher.UIThread.Post(AttachChatSession, DispatcherPriority.ApplicationIdle);
         _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
             viewModel.Browser.MonitorAsync(_monitorCancellation.Token), viewModel.MonitorChatAsync(_monitorCancellation.Token));
         viewModel.PropertyChanged += OnChatChanged;
@@ -413,6 +430,8 @@ internal sealed partial class MainWindow : SukiWindow
         _closing = true;
         try
         {
+            ConfirmationOverlayHost.Dismiss();
+            DialogHost.Dismiss();
             CloseChatImage();
             Hide();
             await _monitorCancellation.CancelAsync().ConfigureAwait(true);

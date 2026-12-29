@@ -87,8 +87,8 @@ internal sealed class DesktopUsageRingTests
             try
             {
                 Dispatcher.UIThread.RunJobs();
-                var usageButton = window.FindControl<Button>("RuntimeUsageButton")!;
-                var usageBar = window.FindControl<ItemsControl>("RuntimeUsageBar")!;
+                var usageButton = window.StatusBar.FindControl<Button>("RuntimeUsageButton")!;
+                var usageBar = window.StatusBar.FindControl<ItemsControl>("RuntimeUsageBar")!;
                 await Assert.That(usageBar.IsEffectivelyVisible).IsTrue();
                 var statusGrid = (Grid)usageButton.Parent!;
                 var lastColumn = statusGrid.ColumnDefinitions.Count - 1;
@@ -114,10 +114,10 @@ internal sealed class DesktopUsageRingTests
                 await Assert.That(codexRing.IsConnected).IsTrue();
 
                 var popup = (WorkspaceFlyout)usageButton.Flyout!;
-                var content = (Control)popup.Content!;
                 var previousCheck = model.CheckConnectionCommand.ExecutionTask;
                 var cached = model.UsagePopupSections;
                 popup.ShowAt(usageButton);
+                var content = (Control)popup.Content!;
                 window.UpdateLayout();
                 await Assert.That(popup.IsOpen).IsTrue();
                 await Assert.That(content.IsEffectivelyVisible).IsTrue();

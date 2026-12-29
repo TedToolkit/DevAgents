@@ -14,7 +14,6 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
 
 using Octokit;
-using Octokit.Internal;
 
 namespace DevAgents.Infrastructure.Tasks;
 
@@ -37,9 +36,9 @@ public sealed partial class ProviderTaskDeliveryPublisher
     private async Task<TaskDraftPullRequestResult> PublishGitHubAsync(
         TaskDraftPullRequestRequest request, bool markReady, string token, CancellationToken cancellationToken)
     {
-        using var adapter = CreateGitHubAdapter();
+        using var adapter = ProviderHttp.CreateGitHubAdapter(_options.GitHubApiTimeout);
         var identity = request.Identity;
-        var client = CreateGitHubClient(identity.Project, token, adapter);
+        var client = ProviderHttp.CreateGitHubClient(identity.Project.ApiBaseUri, token, adapter);
         var repoId = identity.Project.RepositoryId;
 
         var number = request.ExistingPullRequestNumber
@@ -119,8 +118,8 @@ public sealed partial class ProviderTaskDeliveryPublisher
     private async Task<TaskPullRequestStatusResult> GetGitHubPrStatusAsync(
         RepositoryIdentity project, int pullRequestNumber, string token)
     {
-        using var adapter = CreateGitHubAdapter();
-        var client = CreateGitHubClient(project, token, adapter);
+        using var adapter = ProviderHttp.CreateGitHubAdapter(_options.GitHubApiTimeout);
+        var client = ProviderHttp.CreateGitHubClient(project.ApiBaseUri, token, adapter);
         var repoId = project.RepositoryId;
 
         var pr = await client.PullRequest.Get(repoId, pullRequestNumber).ConfigureAwait(false);
@@ -143,8 +142,8 @@ public sealed partial class ProviderTaskDeliveryPublisher
     private async Task<TaskPullRequestMergeResult> MergeGitHubPrAsync(
         TaskPullRequestMergeRequest request, string token)
     {
-        using var adapter = CreateGitHubAdapter();
-        var client = CreateGitHubClient(request.Project, token, adapter);
+        using var adapter = ProviderHttp.CreateGitHubAdapter(_options.GitHubApiTimeout);
+        var client = ProviderHttp.CreateGitHubClient(request.Project.ApiBaseUri, token, adapter);
         var repoId = request.Project.RepositoryId;
 
         var method = request.Mode == TaskDeliveryMode.PullRequestSquashMerge
@@ -193,8 +192,8 @@ public sealed partial class ProviderTaskDeliveryPublisher
         TaskPullRequestIdentity identity, int pullRequestNumber, string? comment, string token)
     {
         var project = identity.Project;
-        using var adapter = CreateGitHubAdapter();
-        var client = CreateGitHubClient(project, token, adapter);
+        using var adapter = ProviderHttp.CreateGitHubAdapter(_options.GitHubApiTimeout);
+        var client = ProviderHttp.CreateGitHubClient(project.ApiBaseUri, token, adapter);
         var repoId = project.RepositoryId;
 
         var pr = await client.PullRequest.Get(repoId, pullRequestNumber).ConfigureAwait(false);
@@ -218,8 +217,8 @@ public sealed partial class ProviderTaskDeliveryPublisher
 
     private async Task DeleteGitHubBranchAsync(RepositoryIdentity project, string branchName, string token)
     {
-        using var adapter = CreateGitHubAdapter();
-        var client = CreateGitHubClient(project, token, adapter);
+        using var adapter = ProviderHttp.CreateGitHubAdapter(_options.GitHubApiTimeout);
+        var client = ProviderHttp.CreateGitHubClient(project.ApiBaseUri, token, adapter);
         try
         {
             await client.Git.Reference.Delete(project.RepositoryId, $"heads/{branchName}").ConfigureAwait(false);
@@ -237,8 +236,8 @@ public sealed partial class ProviderTaskDeliveryPublisher
     private async Task<long[]> AssignGitHubIssuesToSelfAsync(
         RepositoryIdentity project, long[] issueNumbers, string token)
     {
-        using var adapter = CreateGitHubAdapter();
-        var client = CreateGitHubClient(project, token, adapter);
+        using var adapter = ProviderHttp.CreateGitHubAdapter(_options.GitHubApiTimeout);
+        var client = ProviderHttp.CreateGitHubClient(project.ApiBaseUri, token, adapter);
         var repo = await client.Repository.Get(project.RepositoryId).ConfigureAwait(false);
         var user = await client.User.Current().ConfigureAwait(false);
         var assigned = new List<long>(issueNumbers.Length);
@@ -262,8 +261,8 @@ public sealed partial class ProviderTaskDeliveryPublisher
     private async Task UnassignGitHubIssuesFromSelfAsync(
         RepositoryIdentity project, long[] issueNumbers, string token)
     {
-        using var adapter = CreateGitHubAdapter();
-        var client = CreateGitHubClient(project, token, adapter);
+        using var adapter = ProviderHttp.CreateGitHubAdapter(_options.GitHubApiTimeout);
+        var client = ProviderHttp.CreateGitHubClient(project.ApiBaseUri, token, adapter);
         var repo = await client.Repository.Get(project.RepositoryId).ConfigureAwait(false);
         var user = await client.User.Current().ConfigureAwait(false);
         foreach (var number in issueNumbers)
@@ -278,28 +277,6 @@ public sealed partial class ProviderTaskDeliveryPublisher
                 // Best-effort cleanup.
             }
         }
-    }
-
-    private HttpClientAdapter CreateGitHubAdapter()
-    {
-        var adapter = new HttpClientAdapter(() => new SocketsHttpHandler()
-        {
-            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-            AutomaticDecompression = DecompressionMethods.All,
-        });
-        adapter.SetRequestTimeout(_options.GitHubApiTimeout);
-        return adapter;
-    }
-
-    private static GitHubClient CreateGitHubClient(RepositoryIdentity project, string token, HttpClientAdapter adapter)
-    {
-        var connection = new Connection(
-            new("DevAgents"),
-            project.ApiBaseUri,
-            new InMemoryCredentialStore(new Credentials(token)),
-            adapter,
-            new SimpleJsonSerializer());
-        return new(connection);
     }
 
     private static async Task TryAssignGitHubSelfAsync(

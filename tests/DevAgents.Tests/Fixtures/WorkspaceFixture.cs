@@ -39,6 +39,12 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
     {
     }
 
+    internal static TaskOverview CreatePreviewTask(int id, string title)
+    {
+        return new(new(-id, [new(1, "development", title, "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),]),
+            PreparedTaskStatus.Ready, null, IsSample: true);
+    }
+
     internal static FileLockOptions FastFileLockOptions { get; } = new()
     {
         LockTimeout = TimeSpan.FromMilliseconds(400),

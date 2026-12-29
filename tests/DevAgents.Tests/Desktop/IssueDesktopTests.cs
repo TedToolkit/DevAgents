@@ -35,6 +35,44 @@ internal sealed class IssueDesktopTests
     private static readonly int[] _referenceWidths = [470, 355, 600,];
 
     [Test]
+    public async Task RecycledTitlesRefreshTextWithoutLeakingInlineFormattingAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var title = new MarkdownTitle() { Markdown = "**Old** with `code` and [one](https://example.org)", };
+            var first = (Span)title.Inlines![0];
+            var run = (Run)first.Inlines[0];
+            title.Markdown = "**New** with `value` and [two](https://example.org)";
+            await Assert.That(title.Inlines[0]).IsSameReferenceAs(first);
+            await Assert.That(first.Inlines[0]).IsSameReferenceAs(run);
+            await Assert.That(run.Text).IsEqualTo("New");
+            await Assert.That(title.Inlines.Text).IsEqualTo("New with value and two");
+            title.Markdown = "*Italic* &amp; ~~removed~~";
+            await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Italic);
+            await Assert.That(title.Inlines[0].FontWeight).IsEqualTo(FontWeight.Normal);
+            await Assert.That(title.Inlines.Text).IsEqualTo("Italic & removed");
+            await Assert.That(title.Inlines[^1].TextDecorations).IsSameReferenceAs(TextDecorations.Strikethrough);
+            title.Markdown = "[link](https://example.org)";
+            await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Normal);
+            await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
+            title.Markdown = "**bold**";
+            await Assert.That(title.Inlines[0].TextDecorations).IsNull();
+            title.Markdown = "`code`";
+            await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsTrue();
+            title.Markdown = "<https://example.org>";
+            await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsFalse();
+            await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
+            title.Markdown = "plain";
+            await Assert.That(title.Inlines[0].IsSet(Run.TextDecorationsProperty)).IsFalse();
+            await Assert.That(title.Inlines.Count).IsEqualTo(1);
+            await Assert.That(((Run)title.Inlines[0]).Text).IsEqualTo("plain");
+            title.Markdown = null;
+            await Assert.That(title.Inlines.Text).IsEqualTo("");
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task IssueReferenceNearAdjacentChineseLinesOnlyReservesSpaceOnMarkedRowsAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
@@ -245,7 +283,7 @@ internal sealed class IssueDesktopTests
                 var bar = scroll.GetVisualDescendants().OfType<ScrollBar>()
                     .Single(item => item.Orientation == Avalonia.Layout.Orientation.Vertical);
                 var chip = view.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("queryChip"));
-                await Assert.That(((IssueQueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
+                await Assert.That(((QueryChip)chip.DataContext!).Token.Value).IsEqualTo("@me");
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(80);
                 await Assert.That(model.VisibleIssues[0].Issue.Number).IsEqualTo(79);
                 await Assert.That(model.VisibleIssues[1].Issue.Number).IsEqualTo(80);
@@ -270,7 +308,9 @@ internal sealed class IssueDesktopTests
                 var viewport = view.FindControl<Grid>("IssueViewport")!;
                 var barLeft = bar.TranslatePoint(default, viewport)!.Value.X;
                 await Assert.That(barLeft + bar.Bounds.Width).IsLessThanOrEqualTo(viewport.Bounds.Width);
-                var sticky = view.FindControl<ItemsControl>("StickyIssueRows")!;
+                var sticky = view.FindControl<ProjectRowList>("StickyIssueRows")!;
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(sticky.ReservedCount).IsGreaterThan(0);
                 await Assert.That(sticky.ItemCount).IsEqualTo(0);
                 var point = scroll.TranslatePoint(new Point(20, 20), window)!.Value;
                 window.MouseMove(point);
@@ -336,6 +376,31 @@ internal sealed class IssueDesktopTests
                 pinnedCheck.SetCurrentValue(CheckBox.IsCheckedProperty, true);
                 pinnedCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(model.PreparationSelection.Single().Issue.Number).IsEqualTo(79);
+                var pinnedHost = sticky.ContainerFromIndex(0)!;
+                var badge = sticky.GetVisualDescendants().OfType<Button>().First(button => button.Tag is "label");
+                var label = badge.CommandParameter;
+                var detached = false;
+                pinnedTitle.DetachedFromLogicalTree += (_, _) => detached = true;
+                scroll.ScrollToHome();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(sticky.ItemCount).IsEqualTo(0);
+                await Assert.That(pinnedHost.DataContext).IsNull();
+                await Assert.That(badge.DataContext).IsNull();
+                await Assert.That(sticky.GetVisualDescendants().Contains(badge)).IsFalse();
+                await Assert.That(pinnedTitle.DataContext).IsNull();
+                await Assert.That(sticky.GetVisualDescendants().Contains(pinnedTitle)).IsFalse();
+                await Assert.That(detached).IsFalse();
+
+                scroll.Offset = offset;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                await Assert.That(sticky.GetVisualDescendants().Contains(pinnedTitle)).IsTrue();
+                await Assert.That(sticky.GetVisualDescendants().Contains(badge)).IsTrue();
+                await Assert.That(badge.CommandParameter).IsEqualTo(label);
+                await Assert.That(pinnedTitle.DataContext is ObservedIssue { Issue.Number: 79, }).IsTrue();
+                await Assert.That(pinnedCheck.IsChecked).IsTrue();
                 scroll.Offset = new(0, parentHeight * 14);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
@@ -436,13 +501,13 @@ internal sealed class IssueDesktopTests
                 end.SelectedDate = new DateTime(2026, 1, 20);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(apply.IsEnabled).IsTrue();
-                IssueQueryOption? applied = null;
+                QueryOption? applied = null;
                 view.Applied += (_, option) => applied = option;
                 apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Assert.That(applied?.Term).IsEqualTo("updated:2026-01-12..2026-01-20");
                 var quickDate = view.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Tag, "6"));
                 quickDate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var expected = IssueDateFilter.Format(DateOnly.FromDateTime(DateTime.Today.AddDays(-6)));
+                var expected = QueryDateFilter.Format(DateOnly.FromDateTime(DateTime.Today.AddDays(-6)));
                 await Assert.That(applied?.Term).IsEqualTo("updated:>=" + expected);
             }
             finally
@@ -730,7 +795,7 @@ internal sealed class IssueDesktopTests
                 window.KeyTextInput("created: >= ");
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.IssueQueryChips).IsEmpty();
-                var createdDate = IssueDateFilter.Format(DateOnly.FromDateTime(native.CreatedAt!.Value.LocalDateTime));
+                var createdDate = QueryDateFilter.Format(DateOnly.FromDateTime(native.CreatedAt!.Value.LocalDateTime));
                 window.KeyTextInput(createdDate + " ");
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.IssueQueryChips.Count).IsEqualTo(1);
@@ -746,15 +811,19 @@ internal sealed class IssueDesktopTests
                 queryInput.Focus();
                 window.KeyTextInput("author:");
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(suggestions.ItemsSource!.OfType<IssueQuerySuggestion>()
+                await Assert.That(suggestions.ItemsSource!.OfType<QuerySuggestion>()
                     .Any(item => item.Option.Value == "issue-author")).IsTrue();
                 var completion = suggestions.GetVisualDescendants().OfType<Button>()
-                    .Single(button => button.DataContext is IssueQuerySuggestion { Option.Value: "issue-author", });
-                completion.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    .Single(button => button.DataContext is QuerySuggestion { Option.Value: "issue-author", });
+                completion.Command!.Execute(completion.CommandParameter);
                 await Assert.That(model.Browser.Search).IsEqualTo("author:issue-author ");
                 await Assert.That(model.Browser.IssueQueryChips.Count).IsEqualTo(1);
                 await Assert.That(queryInput.Text).IsNullOrEmpty();
                 await Assert.That(suggestions.IsVisible).IsFalse();
+                Dispatcher.UIThread.RunJobs();
+                var chip = view.GetVisualDescendants().OfType<Button>().Single(button => button.DataContext is QueryChip);
+                chip.Command!.Execute(chip.CommandParameter);
+                await Assert.That(model.Browser.IssueQueryChips).IsEmpty();
                 model.Browser.Search = "nonexistent-query";
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(model.Browser.VisibleIssues).IsEmpty();

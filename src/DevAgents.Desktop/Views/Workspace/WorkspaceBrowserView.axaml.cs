@@ -148,7 +148,7 @@ internal sealed partial class WorkspaceBrowserView : UserControl
             return;
         }
 
-        model.Search = IssueQuery.Toggle(model.Search, new(qualifier, value));
+        model.Search = IssueQuery.Engine.Toggle(model.Search, new(qualifier, value));
     }
 
     private async void OpenIssueTitle(object? sender, RoutedEventArgs args)

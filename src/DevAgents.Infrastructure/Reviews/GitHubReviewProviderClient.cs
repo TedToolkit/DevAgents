@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using System.Globalization;
-using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -26,30 +25,19 @@ namespace DevAgents.Infrastructure.Reviews;
 [Singleton<IReviewProviderClient>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
 public sealed class GitHubReviewProviderClient : IReviewProviderClient, IDisposable
 {
-    private const int MAX_FILE_PATCH_CHARS = 120_000;
-
     private readonly HttpClient _httpClient;
 
     private readonly SocketsHttpHandler? _handler;
 
-    private readonly bool _ownsClient;
-
     public GitHubReviewProviderClient(IOptions<ProviderClientOptions>? providerOptions = null)
     {
-        var timeout = (providerOptions?.Value ?? new()).GitHubApiTimeout;
-        _handler = new()
-        {
-            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-            AutomaticDecompression = DecompressionMethods.All,
-        };
-        _httpClient = new(_handler, disposeHandler: true) { Timeout = timeout, };
-        _ownsClient = true;
+        _handler = ProviderHttp.CreateHandler();
+        _httpClient = new(_handler, disposeHandler: false) { Timeout = (providerOptions?.Value ?? new()).GitHubApiTimeout, };
     }
 
     internal GitHubReviewProviderClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
-        _ownsClient = false;
     }
 
     public RepositoryPlatform Platform
@@ -62,13 +50,13 @@ public sealed class GitHubReviewProviderClient : IReviewProviderClient, IDisposa
 
     public void Dispose()
     {
-        if (!_ownsClient)
+        if (_handler is null)
         {
             return;
         }
 
         _httpClient.Dispose();
-        _handler?.Dispose();
+        _handler.Dispose();
     }
 
     public async Task<ReviewSnapshot> FetchSnapshotAsync(
@@ -90,7 +78,9 @@ public sealed class GitHubReviewProviderClient : IReviewProviderClient, IDisposa
         var owner = ReadString(prRoot, "base", "repo", "owner", "login") ?? "";
         var repoName = ReadString(prRoot, "base", "repo", "name") ?? "";
 
-        var files = await FetchFilesAsync(project, pullRequestNumber, token, cancellationToken).ConfigureAwait(false);
+        var files = await ReadDiffFilesAsync(project.ApiBaseUri,
+            $"repositories/{project.RepositoryId}/pulls/{pullRequestNumber}/files",
+            uri => GetJsonAsync(uri, token, cancellationToken), ParseDiffFile).ConfigureAwait(false);
         var threads = !string.IsNullOrWhiteSpace(owner) && !string.IsNullOrWhiteSpace(repoName)
             ? await FetchReviewThreadsAsync(project.ApiBaseUri, owner, repoName, pullRequestNumber, token, currentUser, cancellationToken)
                 .ConfigureAwait(false)
@@ -246,79 +236,39 @@ public sealed class GitHubReviewProviderClient : IReviewProviderClient, IDisposa
         return results;
     }
 
-    private async Task<IReadOnlyList<ReviewDiffFile>> FetchFilesAsync(
-        RepositoryIdentity project,
-        int pullRequestNumber,
-        string token,
-        CancellationToken cancellationToken)
+    private static ReviewDiffFile? ParseDiffFile(JsonElement item)
     {
-        var files = new List<ReviewDiffFile>();
-        for (var page = 1; page <= 10; page++)
+        var path = ReadString(item, "filename") ?? "";
+        if (string.IsNullOrWhiteSpace(path))
         {
-            var uri = BuildApiUri(
-                project.ApiBaseUri,
-                $"repositories/{project.RepositoryId}/pulls/{pullRequestNumber}/files?per_page=100&page={page}");
-            using var doc = await GetJsonAsync(uri, token, cancellationToken).ConfigureAwait(false);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
-            {
-                break;
-            }
-
-            foreach (var item in doc.RootElement.EnumerateArray())
-            {
-                var path = ReadString(item, "filename") ?? "";
-                if (string.IsNullOrWhiteSpace(path))
-                {
-                    continue;
-                }
-
-                var rawStatus = ReadString(item, "status") ?? "modified";
-                var status = rawStatus.ToUpperInvariant() switch
-                {
-                    "ADDED" => TaskDeliveryDiffFileStatus.Added,
-                    "REMOVED" => TaskDeliveryDiffFileStatus.Deleted,
-                    "RENAMED" => TaskDeliveryDiffFileStatus.Renamed,
-                    "COPIED" => TaskDeliveryDiffFileStatus.Copied,
-                    _ => TaskDeliveryDiffFileStatus.Modified,
-                };
-                var additions = ReadInt(item, "additions");
-                var deletions = ReadInt(item, "deletions");
-                var changes = ReadInt(item, "changes");
-                var patch = ReadString(item, "patch") ?? "";
-                var isBinary = string.IsNullOrEmpty(patch) && additions == 0 && deletions == 0 && changes == 0;
-                if (isBinary && status == TaskDeliveryDiffFileStatus.Modified)
-                {
-                    status = TaskDeliveryDiffFileStatus.Binary;
-                }
-
-                var isTruncated = false;
-                string? notice = null;
-                if (patch.Length > MAX_FILE_PATCH_CHARS)
-                {
-                    patch = patch[..MAX_FILE_PATCH_CHARS];
-                    isTruncated = true;
-                    notice = "Diff truncated because the file patch exceeds the display limit.";
-                }
-                else if (string.IsNullOrEmpty(patch) && !isBinary && changes > 0)
-                {
-                    isTruncated = true;
-                    notice = "GitHub omitted the patch for this large file diff.";
-                }
-
-                var previousPath = ReadString(item, "previous_filename");
-                var blobUrlStr = ReadString(item, "blob_url");
-                var blobUrl = Uri.TryCreate(blobUrlStr, UriKind.Absolute, out var parsedBlob) ? parsedBlob : null;
-                files.Add(new ReviewDiffFile(
-                    path, status, additions, deletions, isBinary, isTruncated, patch, previousPath, blobUrl, notice));
-            }
-
-            if (doc.RootElement.GetArrayLength() < 100)
-            {
-                break;
-            }
+            return null;
         }
 
-        return files;
+        var rawStatus = ReadString(item, "status") ?? "modified";
+        var status = rawStatus.ToUpperInvariant() switch
+        {
+            "ADDED" => TaskDeliveryDiffFileStatus.Added,
+            "REMOVED" => TaskDeliveryDiffFileStatus.Deleted,
+            "RENAMED" => TaskDeliveryDiffFileStatus.Renamed,
+            "COPIED" => TaskDeliveryDiffFileStatus.Copied,
+            _ => TaskDeliveryDiffFileStatus.Modified,
+        };
+        var additions = ReadInt(item, "additions");
+        var deletions = ReadInt(item, "deletions");
+        var changes = ReadInt(item, "changes");
+        var patch = ReadString(item, "patch") ?? "";
+        var isBinary = string.IsNullOrEmpty(patch) && additions == 0 && deletions == 0 && changes == 0;
+        if (isBinary && status == TaskDeliveryDiffFileStatus.Modified)
+        {
+            status = TaskDeliveryDiffFileStatus.Binary;
+        }
+
+        var omitted = string.IsNullOrEmpty(patch) && !isBinary && changes > 0;
+        var previousPath = ReadString(item, "previous_filename");
+        var blobUrlStr = ReadString(item, "blob_url");
+        var blobUrl = Uri.TryCreate(blobUrlStr, UriKind.Absolute, out var parsedBlob) ? parsedBlob : null;
+        return new(path, status, additions, deletions, isBinary, omitted, patch, previousPath, blobUrl,
+            omitted ? "GitHub omitted the patch for this large file diff." : null);
     }
 
     private async Task<IReadOnlyList<ReviewNativeThread>> FetchReviewThreadsAsync(

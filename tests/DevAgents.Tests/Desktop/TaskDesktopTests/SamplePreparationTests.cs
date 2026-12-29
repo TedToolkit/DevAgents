@@ -91,7 +91,7 @@ internal sealed class SamplePreparationTests
                 window.UpdateLayout();
                 var list = browser.FindControl<ItemsControl>("TaskList")!;
                 await Assert.That(list.ItemCount).IsEqualTo(model.ProjectTasks.Count);
-                await Assert.That(model.TaskStatusSummary.Single(item => item.Status == TaskDisplayStatus.Backlog).Count)
+                await Assert.That(model.TaskSummary.All.Single(item => item.Status == TaskDisplayStatus.Backlog).Count)
                     .IsEqualTo(model.ProjectTasks.Count);
                 var rowTitle = list.GetVisualDescendants().OfType<MarkdownTitle>().First(item => item.Name == "TaskListTitle");
                 await Assert.That(rowTitle.FontWeight).IsEqualTo(FontWeight.Bold);
@@ -105,17 +105,17 @@ internal sealed class SamplePreparationTests
                 model.ClearTaskSearchCommand.Execute(null);
                 var clearSearch = browser.GetVisualDescendants().OfType<Button>()
                     .Single(button => button.Name == "ClearTaskSearchButton");
-                await Assert.That(model.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.All);
+                await Assert.That(model.TaskFilter.Archive).IsEqualTo(ArchiveFilter.All);
                 await Assert.That(clearSearch.IsVisible).IsFalse();
                 model.FilterTaskBranchCommand.Execute("no-match");
                 await Assert.That(model.VisibleProjectTasks).IsEmpty();
                 await Assert.That(clearSearch.IsVisible).IsTrue();
                 model.ClearTaskSearchCommand.Execute(null);
                 await Assert.That(clearSearch.IsVisible).IsFalse();
-                model.ShowActiveTaskStatusesCommand.Execute(null);
+                model.TaskFilter.SelectArchiveCommand.Execute(ArchiveFilter.Active);
                 await Assert.That(clearSearch.IsVisible).IsTrue();
                 model.ClearTaskSearchCommand.Execute(null);
-                await Assert.That(model.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.All);
+                await Assert.That(model.TaskFilter.Archive).IsEqualTo(ArchiveFilter.All);
                 await Assert.That(clearSearch.IsVisible).IsFalse();
                 model.FilterTaskBranchCommand.Execute("preview-missing");
                 await Assert.That(model.VisibleProjectTasks.Count).IsEqualTo(model.ProjectTasks.Count);
@@ -161,7 +161,7 @@ internal sealed class SamplePreparationTests
                 await Assert.That(TabHeaderText((TabItem)tab.Items[3]!)).IsEqualTo(Localization.Tasks.RelatedWork);
                 await Assert.That(TabHeaderText((TabItem)tab.Items[4]!)).IsEqualTo(Localization.Tasks.Workflow);
                 await Assert.That(TabHeaderText((TabItem)tab.Items[5]!)).IsEqualTo(Localization.Tasks.Delivery);
-                await Assert.That(model.TaskSummaryTotal).IsEqualTo(model.ProjectTasks.Count);
+                await Assert.That(model.TaskSummary.ActiveTotal).IsEqualTo(model.ProjectTasks.Count);
                 await Assert.That(model.SelectedTask?.Blocker).IsNull();
                 await Assert.That(model.ProjectTasks.All(item => item.Task.Current.Kind == "Development")).IsTrue();
 
@@ -259,9 +259,9 @@ internal sealed class SamplePreparationTests
                 }).IsTrue();
                 await Assert.That(detailStatusButton.Flyout is WorkspaceFlyout { Content: TaskStatusDiagramView, }).IsTrue();
                 var mainWindow = new MainWindow();
-                var summaryButton = mainWindow.FindControl<Button>("TaskStatusSummaryButton")!;
+                var summaryButton = mainWindow.StatusBar.FindControl<Button>("TaskStatusSummaryButton")!;
                 var summaryFlyout = (WorkspaceFlyout)summaryButton.Flyout!;
-                await Assert.That(summaryFlyout.Content is Control summaryContent
+                await Assert.That(summaryFlyout.EnsureContent(summaryButton) is Control summaryContent
                     && summaryContent.GetVisualDescendants().OfType<TaskStatusDiagramView>().Any()).IsFalse();
                 var diagram = (TaskStatusDiagramView)((WorkspaceFlyout)detailStatusButton.Flyout!).Content!;
                 diagram.InspectStatus(TaskDisplayStatus.Failed);

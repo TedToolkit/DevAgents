@@ -95,13 +95,12 @@ internal static class DevAgentsComposition
         var stateRoot = Path.GetDirectoryName(Path.GetFullPath(preferences.Path))!;
         var config = configuration ?? new ConfigurationBuilder().Build();
         var appearanceOptions = appearance ?? new(Path.Combine(stateRoot, "appearance.json"));
-        var updateSettings = config.GetSection(UpdateServiceOptions.SECTION_NAME).Get<UpdateServiceOptions>() ?? new();
         var updateOptions = updates ?? UpdateFeedOptions.FromSettings(
             UpdateFeedOptions.DefaultReleasesApiUri,
             UpdateFeedOptions.DefaultReleasesPageUri,
             ReadApplicationVersion(),
             stateRoot,
-            updateSettings);
+            config.GetSection(UpdateServiceOptions.SECTION_NAME).Get<UpdateServiceOptions>() ?? new());
         var services = new ServiceCollection();
         services.AddOptions();
         services.Configure<UpdateServiceOptions>(config.GetSection(UpdateServiceOptions.SECTION_NAME));

@@ -23,7 +23,7 @@ using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed partial class TaskDeliveryViewModel : ObservableObject
+internal sealed partial class TaskDeliveryViewModel : CodeDiffViewModel
 {
     private static readonly ImmutableSolidColorBrush _mergedBadgeBrush = new(Color.Parse("#8250DF"));
 

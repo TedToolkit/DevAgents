@@ -10,12 +10,12 @@ using System.Runtime.CompilerServices;
 
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Views;
@@ -29,7 +29,7 @@ internal sealed class IssueStickyHeaders
 
     private readonly ItemsControl _list;
 
-    private readonly ItemsControl _overlay;
+    private readonly ProjectRowList _overlay;
 
     private readonly Dictionary<Uri, double> _compactHeights = [];
 
@@ -39,11 +39,14 @@ internal sealed class IssueStickyHeaders
 
     private bool _queued;
 
-    public IssueStickyHeaders(ScrollViewer scroll, ItemsControl list, ItemsControl overlay)
+    private bool _preparing;
+
+    public IssueStickyHeaders(ScrollViewer scroll, ItemsControl list, ProjectRowList overlay)
     {
         _scroll = scroll;
         _list = list;
         _overlay = overlay;
+        overlay.ReserveLimit = MAX_HEADERS;
         scroll.ScrollChanged += (_, _) => Invalidate();
         list.ContainerPrepared += (_, _) => Invalidate();
         list.ContainerClearing += (_, _) => Invalidate();
@@ -87,11 +90,44 @@ internal sealed class IssueStickyHeaders
         }, DispatcherPriority.Render);
     }
 
+    private void QueueHeader()
+    {
+        if (_preparing || _overlay.ReservedCount >= MAX_HEADERS)
+        {
+            return;
+        }
+
+        _preparing = true;
+        Dispatcher.UIThread.Post(PrepareNextHeader, DispatcherPriority.ApplicationIdle);
+    }
+
+    private void PrepareNextHeader()
+    {
+        _preparing = false;
+
+        // Yield between templates. Scrolling before idle always takes the normal path.
+        if (!_list.IsEffectivelyVisible || _scroll.Offset.Y > 0 || _scroll.Extent.Height <= _scroll.Viewport.Height
+            || _list.Tag is not IReadOnlyDictionary<Uri, IssueBranch> branches
+            || _list.ContainerFromIndex(_overlay.ReservedCount)?.DataContext is not ObservedIssue item
+            || !branches.TryGetValue(item.Issue.Url, out var branch) || !branch.HasChildren
+            || !_overlay.TryReserveRow(item, _list.Bounds.Width))
+        {
+            return;
+        }
+
+        QueueHeader();
+    }
+
     private void Refresh()
     {
         if (_scroll.Offset.Y <= 0 || _list.Tag is not IReadOnlyDictionary<Uri, IssueBranch> { Count: > 0, } branches)
         {
             Clear();
+            if (_scroll.Offset.Y <= 0)
+            {
+                QueueHeader();
+            }
+
             return;
         }
 
@@ -166,13 +202,21 @@ internal sealed class IssueStickyHeaders
             }
         }
 
-        if (!Rows.SequenceEqual(pinned.Select(header => header.Branch.Item), ReferenceEqualityComparer.Instance))
+        // Preserve shared ancestors and their controls when only the last pinned levels change.
+        var shared = 0;
+        while (shared < Rows.Count && shared < pinned.Count && ReferenceEquals(Rows[shared], pinned[shared].Branch.Item))
         {
-            Clear();
-            foreach (var header in pinned)
-            {
-                Rows.Add(header.Branch.Item);
-            }
+            shared++;
+        }
+
+        while (Rows.Count > shared)
+        {
+            Rows.RemoveAt(Rows.Count - 1);
+        }
+
+        for (var i = shared; i < pinned.Count; i++)
+        {
+            Rows.Add(pinned[i].Branch.Item);
         }
 
         // The next group pushes the preceding header out of view, including when the rows wrap to different heights.
@@ -181,22 +225,12 @@ internal sealed class IssueStickyHeaders
         {
             var header = pinned[index];
             bottom += header.Height;
-            if (_overlay.ContainerFromIndex(index) is not ContentPresenter container)
+            if (_overlay.ContainerFromIndex(index) is not RowHost container)
             {
                 continue;
             }
 
-            // Apply the scroll position before a newly pinned row draws its first frame.
-            if (container.Child is null)
-            {
-                container.UpdateChild();
-            }
-
-            if (container.Child is not { } template)
-            {
-                continue;
-            }
-
+            var template = container.Row;
             var link = _links.GetValue(template, static host => host.GetVisualDescendants().OfType<Button>()
                 .First(button => button.Name == "PinnedIssueLink"));
             link.Opacity = header.LinkOpacity;
@@ -246,7 +280,7 @@ internal sealed class IssueStickyHeaders
         var visible = new List<VisibleRow>();
         foreach (var row in _list.GetRealizedContainers())
         {
-            if (row is not ContentPresenter { Child: { } template, DataContext: ObservedIssue item, }
+            if (row is not RowHost { Row: var template, DataContext: ObservedIssue item, }
                 || !branches.TryGetValue(item.Issue.Url, out var branch)
                 || row.TranslatePoint(default, _scroll) is not { } origin || row.Bounds.Height <= 0)
             {
@@ -268,7 +302,7 @@ internal sealed class IssueStickyHeaders
         visible.Sort(static (left, right) => left.Branch.RowIndex.CompareTo(right.Branch.RowIndex));
         foreach (var row in _overlay.GetRealizedContainers())
         {
-            if (row is ContentPresenter { Child: { } template, DataContext: ObservedIssue item, } && row.Bounds.Height > 0)
+            if (row is RowHost { Row: var template, DataContext: ObservedIssue item, } && row.Bounds.Height > 0)
             {
                 var details = Details(template);
                 _compactHeights[item.Issue.Url] = row.Bounds.Height - (details.IsVisible ? details.Bounds.Height : 0);
@@ -280,7 +314,7 @@ internal sealed class IssueStickyHeaders
 
     private StackPanel Details(Control template)
     {
-        // A recycled presenter can replace its child. Cache only for the lifetime of that template.
+        // Keep the lookup local to the lifetime of the row template.
         return _details.GetValue(template, static host => host.GetVisualDescendants().OfType<StackPanel>()
             .First(panel => panel.Name == "IssueDetails"));
     }

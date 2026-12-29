@@ -56,8 +56,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private readonly IDiagnosticsService? _diagnostics;
 
-    private readonly INotificationService? _notifications;
-
     private readonly ILogger<WorkspaceViewModel>? _logger;
 
     private readonly WorkspaceServiceOptions _workspaceOptions;
@@ -104,11 +102,11 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _activity = activity;
         _chatModes = chatModes;
         _diagnostics = diagnostics;
-        _notifications = notifications;
         _logger = logger;
         _workspaceOptions = workspaceOptions?.Value ?? new();
         _runtimeOptions = runtimeOptions?.Value ?? new();
         TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
+        Notifications = new(notifications);
         Browser = new(workspace, tasks: tasks, managedIssues: managedIssues, resolver: resolver,
             workspaceOptions: _workspaceOptions, runtime: runtime, reviewWorkflow: reviewWorkflow,
             notifications: notifications);
@@ -182,7 +180,6 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         ApplyState(runtime.State);
-        InitializeNotifications();
         if (_updates is not null)
         {
             ApplyUpdateState(_updates.State);
@@ -268,6 +265,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     }
 
     public WorkspaceBrowserViewModel Browser { get; }
+
+    public NotificationSettingsViewModel Notifications { get; }
 
     private void QueueBreadcrumbRefresh()
     {
@@ -650,10 +649,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             _desktopPreferences.Changed += DesktopPreferenceChanged;
         }
 
-        if (_notifications is not null)
-        {
-            _notifications.Changed += NotificationSettingsChanged;
-        }
+        Notifications.StartMonitoring();
 
         if (_updates is not null)
         {
@@ -702,6 +698,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public async Task StopAsync()
     {
         _stopping = true;
+        Notifications.Dispose();
         CancelDictation();
         _chatGeneration++;
         PropertyChanged -= OnWorkspaceActivityDependencyChanged;
@@ -757,10 +754,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         }
 
         _chatImages.Clear();
-        if (_notifications is not null)
-        {
-            _notifications.Changed -= NotificationSettingsChanged;
-        }
+        Notifications.Dispose();
 
         _backgroundScope.Dispose();
         Browser.Dispose();
@@ -865,7 +859,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         RefreshChatLocalization();
         RefreshUpdateLocalization();
         RefreshDesktopPreferenceLocalization();
-        RefreshNotificationLocalization();
+        Notifications.RefreshLocalization();
         RefreshActivityLocalization();
         RefreshSessionsLocalization();
         OnPropertyChanged(nameof(HeaderBreadcrumbs));

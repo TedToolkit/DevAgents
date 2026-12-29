@@ -29,6 +29,9 @@ internal sealed class DesktopChatExperienceTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var window = new MainWindow();
+            await Assert.That(window.FindControl<StackPanel>("SessionContent")!.Parent).IsNull();
+            await Assert.That(window.FindControl<StackPanel>("SessionComposer")!.Parent).IsNull();
+            await Assert.That(window.FindControl<Grid>("ChatImageViewer")!.Parent).IsNull();
             await Assert.That(window.FindControl<Button>("ExpandChatInputButton")).IsNotNull();
             await Assert.That(window.FindControl<Button>("DictateChatButton")).IsNotNull();
             await Assert.That(window.FindControl<Button>("AttachChatImageButton")).IsNotNull();
@@ -58,6 +61,11 @@ internal sealed class DesktopChatExperienceTests
             model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
             await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.Ask).ConfigureAwait(true);
             var window = new MainWindow() { DataContext = model, };
+            await Assert.That(window.FindControl<StackPanel>("SessionContent")!.Parent)
+                .IsSameReferenceAs(window.FindControl<StackPanel>("ChatHistory"));
+            await Assert.That(window.FindControl<StackPanel>("SessionComposer")!.Parent)
+                .IsSameReferenceAs(window.FindControl<Grid>("ChatLayout"));
+            await Assert.That(window.FindControl<Grid>("ChatImageViewer")!.Parent).IsNull();
             var box = window.FindControl<TextBox>("ChatPromptBox")!;
             var workspace = window.FindControl<SplitView>("NavigationSplitView")!;
             var navigation = window.FindControl<StackPanel>("TitleBarNavigation")!;

@@ -163,7 +163,8 @@ internal sealed class PreparationControlsTests
                 window.UpdateLayout();
                 var archiveChip = browser.FindControl<Button>("ArchiveFilterChip")!;
                 await Assert.That(archiveChip.IsEffectivelyVisible).IsTrue();
-                model.ClearArchiveFilterCommand.Execute(null);
+                await Assert.That(archiveChip.Content).IsEqualTo(Localization.Tasks.AllActive);
+                archiveChip.Command!.Execute(archiveChip.CommandParameter);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var searchBox = browser.FindControl<TextBox>("TaskSearchBox")!;
@@ -171,7 +172,7 @@ internal sealed class PreparationControlsTests
                 var inputLeft = searchBox.TranslatePoint(new Avalonia.Point(searchBox.Padding.Left, 0), browser);
                 var filterLeft = statusFilter.TranslatePoint(new Avalonia.Point(statusFilter.Padding.Left, 0), browser);
                 await Assert.That(inputLeft?.X).IsEqualTo(filterLeft?.X);
-                model.ShowActiveTaskStatusesCommand.Execute(null);
+                model.TaskFilter.SelectArchiveCommand.Execute(ArchiveFilter.Active);
                 Dispatcher.UIThread.RunJobs();
                 var taskList = browser.FindControl<ItemsControl>("TaskList")!;
                 model.TaskSearch = "not-a-matching-task";

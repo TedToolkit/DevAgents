@@ -37,6 +37,7 @@ internal static partial class Program
     {
         var version = args is ["--version"];
         var commandLine = version || CommandLineApplication.CanHandle(args);
+        using var startup = commandLine ? null : DesktopLauncher.BeginStartup();
 #if DEBUG
         if (commandLine)
 #endif
@@ -65,11 +66,13 @@ internal static partial class Program
             else
             {
 #if DEBUG
+                startup?.Dispose();
                 exitCode = DesktopLauncher.Run(provider, args);
 #else
                 var singleInstance = provider.GetRequiredService<ISingleInstanceCoordinator>();
                 using (var lease = singleInstance.TryAcquireOrActivate())
                 {
+                    startup?.Dispose();
                     if (!lease.IsPrimary)
                     {
                         LogActivatedExistingInstance(logger);

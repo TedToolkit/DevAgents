@@ -25,6 +25,8 @@ The script resolves the repository root from its own location, including when ca
 
 ## Native desktop UI checks
 
+See the [desktop responsiveness audit](responsiveness/README.md) for the cross-window checklist, timing boundaries, paired Release runs and remaining coverage gaps.
+
 Use the usage popup as a worked example. Run this explicit test alone on an interactive Windows desktop. Avalonia's native and headless backends need separate processes.
 
 ```powershell

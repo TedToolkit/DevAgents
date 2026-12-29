@@ -454,6 +454,19 @@ internal sealed class DesktopShortcutsTests
                     var reopenedSettings = window.GetVisualDescendants().OfType<RuntimeSettingsView>().FirstOrDefault();
                     await Assert.That(reopenedSettings).IsNotNull();
                     await Assert.That(ReferenceEquals(reopenedSettings, settings)).IsFalse();
+                    var origin = reopenedSettings!.FindControl<Button>("AppearanceNavButton")!;
+                    origin.Focus();
+                    var first = window.ShowConfirmationAsync(new("Confirm", "First", "OK", "Cancel", false));
+                    var next = window.ShowConfirmationAsync(new("Confirm", "Next", "OK", "Cancel", false));
+                    await Assert.That(await first.ConfigureAwait(true)).IsFalse();
+                    Dispatcher.UIThread.RunJobs();
+                    var confirmation = window.GetVisualDescendants().OfType<ConfirmationDialog>().Single();
+                    var cancel = confirmation.FindControl<Button>("CancelConfirmationButton")!;
+                    cancel.Focus();
+                    cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Assert.That(await next.ConfigureAwait(true)).IsFalse();
+                    await Assert.That(window.ActiveOverlay).IsSameReferenceAs(reopenedSettings);
+                    await Assert.That(origin.IsFocused).IsTrue();
                 }
                 finally
                 {

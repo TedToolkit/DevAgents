@@ -75,11 +75,8 @@ public sealed partial class TaskPreparationService
             return new(false, [], 0, 0, "Unavailable", "Code diff inspection is unavailable.");
         }
 
-        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+        var (checkout, task) = await ReadDeliveryTaskAsync(root, projectStateId, project, taskId, cancellationToken)
             .ConfigureAwait(false);
-        var checkout = location.Checkout;
-        var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
-        var task = data.Tasks.FirstOrDefault(item => item.Id == taskId);
         if (task?.Delivery is not { } delivery)
         {
             return new(false, [], 0, 0, "Unavailable", "No delivery record found for this task.");
@@ -106,11 +103,8 @@ public sealed partial class TaskPreparationService
             return new(filePath, false, false, 0, "", "Code diff inspection is unavailable.");
         }
 
-        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+        var (checkout, task) = await ReadDeliveryTaskAsync(root, projectStateId, project, taskId, cancellationToken)
             .ConfigureAwait(false);
-        var checkout = location.Checkout;
-        var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
-        var task = data.Tasks.FirstOrDefault(item => item.Id == taskId);
         if (task?.Delivery is not { } delivery)
         {
             return new(filePath, false, false, 0, "", "No delivery record found for this task.");
@@ -130,11 +124,8 @@ public sealed partial class TaskPreparationService
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(project);
 
-        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+        var (checkout, task) = await ReadDeliveryTaskAsync(root, projectStateId, project, taskId, cancellationToken)
             .ConfigureAwait(false);
-        var checkout = location.Checkout;
-        var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
-        var task = data.Tasks.FirstOrDefault(item => item.Id == taskId);
         if (task?.Delivery is not { } delivery)
         {
             return null;
@@ -176,11 +167,8 @@ public sealed partial class TaskPreparationService
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(project);
 
-        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+        var (checkout, task) = await ReadDeliveryTaskAsync(root, projectStateId, project, taskId, cancellationToken)
             .ConfigureAwait(false);
-        var checkout = location.Checkout;
-        var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
-        var task = data.Tasks.FirstOrDefault(item => item.Id == taskId);
         if (task?.Delivery?.Artifacts is not { } artifacts)
         {
             return null;
@@ -205,11 +193,8 @@ public sealed partial class TaskPreparationService
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(project);
 
-        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+        var (checkout, task) = await ReadDeliveryTaskAsync(root, projectStateId, project, taskId, cancellationToken)
             .ConfigureAwait(false);
-        var checkout = location.Checkout;
-        var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
-        var task = data.Tasks.FirstOrDefault(item => item.Id == taskId);
         if (task?.Delivery?.Artifacts is not { } artifacts || deliveryArtifacts is null)
         {
             return null;
@@ -262,6 +247,15 @@ public sealed partial class TaskPreparationService
                 : t).ToArray();
         await claim.CommitAsync(claim.Data with { Tasks = nextTasks, }, cancellationToken).ConfigureAwait(false);
         return updated.Count;
+    }
+
+    private async Task<(string Checkout, PreparedTask? Task)> ReadDeliveryTaskAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, int taskId, CancellationToken cancellationToken)
+    {
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var data = await store.ReadAsync(projectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        return (location.Checkout, data.Tasks.FirstOrDefault(item => item.Id == taskId));
     }
 
     private async Task SaveDeliveryUpdateAsync(

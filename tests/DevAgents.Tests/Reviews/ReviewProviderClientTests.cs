@@ -257,6 +257,44 @@ internal sealed class ReviewProviderClientTests
         await Assert.That(resolved["disc-1"]).IsNull();
     }
 
+    [Test]
+    public async Task GitLabCountsWholeDiffBeforeTruncationAndPagesByRawFileCountAsync()
+    {
+        var pages = new List<string>();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            var uri = request.RequestUri!;
+            if (!uri.AbsolutePath.EndsWith("/diffs", StringComparison.Ordinal))
+            {
+                return JsonResponse(uri.AbsolutePath.EndsWith("/discussions", StringComparison.Ordinal) ? "[]" : "{}");
+            }
+
+            pages.Add(uri.Query);
+            if (pages.Count == 1)
+            {
+                var entries = Enumerable.Range(1, 99).Select(i => $$"""{"new_path":"file-{{i}}"}""");
+                return JsonResponse("[" + string.Join(',', entries) + ",{}]");
+            }
+
+            var prefix = new string('x', 120_000);
+            return JsonResponse($$"""[{"new_path":"last","diff":"{{prefix}}\n+tail"}]""");
+        });
+        using var http = new HttpClient(handler);
+        using var client = new GitLabReviewProviderClient(http);
+        var project = new RepositoryIdentity(RepositoryPlatform.GitLab, new("https://gitlab.example/api/v4/"), 1);
+        var snapshot = await client.FetchSnapshotAsync(project, 2, "token", null, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        await Assert.That(pages).IsEquivalentTo(["?per_page=100&page=1", "?per_page=100&page=2",]);
+        await Assert.That(snapshot.Files.Count).IsEqualTo(100);
+        var last = snapshot.Files[^1];
+        await Assert.That(last.Path).IsEqualTo("last");
+        await Assert.That(last.Insertions).IsEqualTo(1);
+        await Assert.That(last.IsTruncated).IsTrue();
+        await Assert.That(last.UnifiedDiff.Length).IsEqualTo(120_000);
+        await Assert.That(last.Notice).Contains("display limit");
+    }
+
     private static HttpResponseMessage JsonResponse(string json)
     {
         return new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json"), };

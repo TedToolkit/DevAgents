@@ -62,6 +62,8 @@ internal sealed class DesktopChatFixture : IChatService
         return Task.FromResult(ActiveSessions);
     }
 
+    public ChatContext? PlaybackContext { get; set; }
+
     public ChatContext? SentContext { get; private set; }
 
     public ChatIntent? SentIntent { get; private set; }
@@ -236,7 +238,8 @@ internal sealed class DesktopChatFixture : IChatService
 
     private ChatSnapshot Snapshot(ChatContext context)
     {
-        return new(context, Decision?.Context == context ? Messages : [], Decision?.Context == context ? [Decision,] : [],
+        return new(context, Decision?.Context == context || PlaybackContext == context ? Messages : [],
+            Decision?.Context == context ? [Decision,] : [],
             Decision?.State == ChatDecisionState.Pending ? [Decision,] : [], false);
     }
 }

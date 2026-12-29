@@ -16,7 +16,7 @@ using DevAgents.Application.Contracts.Services;
 
 namespace DevAgents.Desktop.ViewModels;
 
-internal sealed partial class ReviewDetailViewModel : ObservableObject
+internal sealed partial class ReviewDetailViewModel : CodeDiffViewModel
 {
     private readonly IReviewWorkflowService? _workflowService;
 

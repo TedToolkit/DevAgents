@@ -822,6 +822,40 @@ internal sealed class DesktopAppearanceTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    [NotInParallel("DesktopHeadless")]
+    public async Task ReviewDiagramUpdatesCountsAndResetsPinnedStatusWhenCurrentChangesAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var diagram = new ReviewStatusDiagramView()
+            {
+                CurrentStatus = ReviewExecutionStatus.Queued,
+                StatusCounts = [new(ReviewExecutionStatus.Failed, 3),],
+            };
+            var buttons = diagram.FindControl<WrapPanel>("StatusNodesPanel")!.Children.OfType<Button>()
+                .ToDictionary(button => (ReviewExecutionStatus)button.Tag!);
+            var failed = buttons[ReviewExecutionStatus.Failed];
+            var badge = ((StackPanel)failed.Content!).Children.OfType<Border>().Single();
+            await Assert.That(badge.IsVisible).IsTrue();
+            await Assert.That(((TextBlock)badge.Child!).Text).IsEqualTo("3");
+            failed.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Assert.That(failed.Classes.Contains("active")).IsTrue();
+
+            diagram.StatusCounts = [];
+            await Assert.That(badge.IsVisible).IsFalse();
+            await Assert.That(failed.Classes.Contains("active")).IsTrue();
+            failed.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Assert.That(buttons[ReviewExecutionStatus.Queued].Classes.Contains("active")).IsTrue();
+
+            failed.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            diagram.CurrentStatus = ReviewExecutionStatus.Running;
+            await Assert.That(failed.Classes.Contains("active")).IsFalse();
+            await Assert.That(buttons[ReviewExecutionStatus.Running].Classes.Contains("active")).IsTrue();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private static void AssertNoOverlappingSegments(IReadOnlyList<IReadOnlyList<Avalonia.Point>> routes)
     {
         var segments = routes.SelectMany(route => Enumerable.Range(0, route.Count - 1)

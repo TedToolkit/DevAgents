@@ -5,11 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.ComponentModel;
-
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -22,26 +19,34 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class RuntimeSettingsView : UserControl
 {
+    private readonly List<(Control Panel, Button Navigation)> _sections;
+
     private CustomThemeColorItem? _activeColorPickerItem;
-
-    private WorkspaceViewModel? _viewModel;
-
-    private bool _emailFlyoutOpen;
 
     public event EventHandler? CloseRequested;
 
     public RuntimeSettingsView()
     {
         InitializeComponent();
+        _sections =
+        [
+            (GeneralPanel, GeneralNavButton),
+            (AppearancePanel, AppearanceNavButton),
+            (ShortcutsPanel, ShortcutsNavButton),
+            (AiPanel, AiNavButton),
+            (AgentsPanel, AgentsNavButton),
+            (ConnectionsPanel, ConnectionsNavButton),
+            (NotificationsPanel, NotificationsNavButton),
+        ];
+
         if (!OperatingSystem.IsWindows())
         {
             GeminiQuickInstallBlock.Label = "macOS / Linux";
             GeminiQuickInstallBlock.Command = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
         }
 
+        SectionHost.Children.Clear();
         AddHandler(KeyDownEvent, OnSettingsKeyDown, RoutingStrategies.Tunnel);
-        DataContextChanged += OnDataContextChanged;
-        AttachedToVisualTree += OnAttachedToVisualTree;
         SelectGeneral();
     }
 
@@ -87,17 +92,17 @@ internal sealed partial class RuntimeSettingsView : UserControl
             viewModel.CancelShortcutRecording();
         }
 
-        var (panel, activeNav) = section switch
+        foreach (var (panel, navigation) in _sections)
         {
-            RuntimeSettingsSection.Appearance => ((Control)AppearancePanel, AppearanceNavButton),
-            RuntimeSettingsSection.Shortcuts => (ShortcutsPanel, ShortcutsNavButton),
-            RuntimeSettingsSection.Ai => (AiPanel, AiNavButton),
-            RuntimeSettingsSection.Agents => (AgentsPanel, AgentsNavButton),
-            RuntimeSettingsSection.Connections => (ConnectionsPanel, ConnectionsNavButton),
-            RuntimeSettingsSection.Notifications => (NotificationsPanel, NotificationsNavButton),
-            _ => (GeneralPanel, GeneralNavButton),
-        };
-        ShowSection(panel, activeNav);
+            var active = Equals(navigation.Tag, section);
+            if (active && panel.Parent is null)
+            {
+                SectionHost.Children.Add(panel);
+            }
+
+            panel.IsVisible = active;
+            navigation.Classes.Set("active", active);
+        }
     }
 
     internal static async Task HandleShortcutRecordingKeyDownAsync(KeyEventArgs args, WorkspaceViewModel viewModel)
@@ -134,7 +139,6 @@ internal sealed partial class RuntimeSettingsView : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        UnsubscribeViewModel();
         if (DataContext is not WorkspaceViewModel viewModel)
         {
             return;
@@ -143,114 +147,14 @@ internal sealed partial class RuntimeSettingsView : UserControl
         viewModel.CancelShortcutRecording();
     }
 
-    private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs args)
+    private void SectionClicked(object? sender, RoutedEventArgs args)
     {
-        OnDataContextChanged(sender, args);
-    }
-
-    private void OnDataContextChanged(object? sender, EventArgs args)
-    {
-        UnsubscribeViewModel();
-        _viewModel = DataContext as WorkspaceViewModel;
-        if (_viewModel is null)
+        if (sender is not Button { Tag: RuntimeSettingsSection section, })
         {
             return;
         }
 
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-    }
-
-    private void UnsubscribeViewModel()
-    {
-        if (_viewModel is null)
-        {
-            return;
-        }
-
-        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        _viewModel = null;
-    }
-
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (_viewModel is not { } model || !IsEffectivelyVisible)
-        {
-            return;
-        }
-
-        if (args.PropertyName != nameof(WorkspaceViewModel.IsEmailEditorOpen))
-        {
-            return;
-        }
-
-        if (FlyoutBase.GetAttachedFlyout(EmailAccountCard) is not FlyoutBase flyout)
-        {
-            return;
-        }
-
-        if (model.IsEmailEditorOpen && !_emailFlyoutOpen)
-        {
-            Control target = model.HasConfiguredEmailAccount ? SavedEmailAccountRow : ConnectEmailButton;
-            flyout.ShowAt(target);
-        }
-        else if (!model.IsEmailEditorOpen && _emailFlyoutOpen)
-        {
-            flyout.Hide();
-        }
-    }
-
-    private void ShowSection(Control panel, Button activeNav)
-    {
-        GeneralPanel.IsVisible = ReferenceEquals(panel, GeneralPanel);
-        AppearancePanel.IsVisible = ReferenceEquals(panel, AppearancePanel);
-        ShortcutsPanel.IsVisible = ReferenceEquals(panel, ShortcutsPanel);
-        AiPanel.IsVisible = ReferenceEquals(panel, AiPanel);
-        AgentsPanel.IsVisible = ReferenceEquals(panel, AgentsPanel);
-        ConnectionsPanel.IsVisible = ReferenceEquals(panel, ConnectionsPanel);
-        NotificationsPanel.IsVisible = ReferenceEquals(panel, NotificationsPanel);
-
-        GeneralNavButton.Classes.Set("active", ReferenceEquals(activeNav, GeneralNavButton));
-        AppearanceNavButton.Classes.Set("active", ReferenceEquals(activeNav, AppearanceNavButton));
-        ShortcutsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ShortcutsNavButton));
-        AiNavButton.Classes.Set("active", ReferenceEquals(activeNav, AiNavButton));
-        AgentsNavButton.Classes.Set("active", ReferenceEquals(activeNav, AgentsNavButton));
-        ConnectionsNavButton.Classes.Set("active", ReferenceEquals(activeNav, ConnectionsNavButton));
-        NotificationsNavButton.Classes.Set("active", ReferenceEquals(activeNav, NotificationsNavButton));
-    }
-
-    private void GeneralNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectGeneral();
-    }
-
-    private void AppearanceNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectAppearance();
-    }
-
-    private void ShortcutsNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectShortcuts();
-    }
-
-    private void AiNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectAi();
-    }
-
-    private void AgentsNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectAgents();
-    }
-
-    private void ConnectionsNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectConnections();
-    }
-
-    private void NotificationsNavClicked(object? sender, RoutedEventArgs args)
-    {
-        SelectNotifications();
+        SelectSection(section);
     }
 
     private async void OpenUpdateReleasePageClicked(object? sender, RoutedEventArgs args)
@@ -485,48 +389,5 @@ internal sealed partial class RuntimeSettingsView : UserControl
         }
 
         await viewModel.ImportCustomThemeJsonAsync(json).ConfigureAwait(true);
-    }
-
-    private void CloseEmailFlyoutClicked(object? sender, RoutedEventArgs args)
-    {
-        FlyoutBase.GetAttachedFlyout(EmailAccountCard)?.Hide();
-    }
-
-    private void EmailEditorFlyoutOpening(object? sender, EventArgs args)
-    {
-        _emailFlyoutOpen = true;
-    }
-
-    private void EmailEditorFlyoutClosed(object? sender, EventArgs args)
-    {
-        _emailFlyoutOpen = false;
-        if (DataContext is not WorkspaceViewModel { IsEmailEditorOpen: true, } viewModel)
-        {
-            return;
-        }
-
-        viewModel.CancelEditEmailAccountCommand.Execute(null);
-    }
-
-    private async void RemoveEmailClicked(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceViewModel viewModel
-            || TopLevel.GetTopLevel(this) is not Window owner)
-        {
-            return;
-        }
-
-        var request = new ConfirmationRequest(
-            Localization.Notifications.RemoveConfirmationTitle,
-            Localization.Notifications.RemoveConfirmationMessage(viewModel.SavedEmailAddressDisplay),
-            Localization.Connection.Remove,
-            Localization.Connection.CancelEditor,
-            true);
-        if (!await ConfirmationDialog.ConfirmAsync(owner, request).ConfigureAwait(true))
-        {
-            return;
-        }
-
-        await viewModel.RemoveEmailAccountCommand.ExecuteAsync(null).ConfigureAwait(true);
     }
 }

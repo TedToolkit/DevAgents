@@ -147,9 +147,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     public void SetIssueChecked(ObservedIssue issue, bool isChecked)
     {
-        var remaining = PreparationSelection.Where(item => IssueIdentity(item) != IssueIdentity(issue));
+        var remaining = PreparationSelection.Where(item => ProjectRows.IssueIdentity(item) != ProjectRows.IssueIdentity(issue));
         PreparationSelection = isChecked && !IsIssuePreparing(issue)
-            && VisibleIssues.Any(item => IssueIdentity(item) == IssueIdentity(issue))
+            && VisibleIssues.Any(item => ProjectRows.IssueIdentity(item) == ProjectRows.IssueIdentity(issue))
             ? remaining.Append(issue).ToArray() : remaining.ToArray();
     }
 
@@ -171,7 +171,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             var text = new StringBuilder();
             var request = selected.Request;
-            text.AppendLine(CultureInfo.CurrentCulture, $"{PreparationStatusText(request.Status)} · {selected.SourceLabel}")
+            text.AppendLine(CultureInfo.CurrentCulture, $"{TaskStatusPresentation.Text(request.Status)} · {selected.SourceLabel}")
                 .AppendLine(request.Diagnostic)
                 .AppendLine(CultureInfo.CurrentCulture, $"Target: {request.EffectiveTarget} · {request.PlanningRevision}")
                 .AppendLine().AppendLine(Localization.Tasks.AssessedByPlanner).AppendLine(request.Rationale)
@@ -186,7 +186,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 text.AppendLine(CultureInfo.CurrentCulture, $"{receipt.VerifiedAt:g} · {receipt.Id}");
                 foreach (var check in receipt.Checks)
                 {
-                    text.AppendLine(CultureInfo.CurrentCulture, $"✓ {CheckText(check)}");
+                    text.AppendLine(CultureInfo.CurrentCulture, $"✓ {TaskStatusPresentation.Text(check)}");
                 }
 
                 foreach (var revision in receipt.TaskRevisions)
@@ -247,8 +247,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(CreateManualTaskTooltip));
         OnPropertyChanged(nameof(TaskDefinitionEditDisabledReason));
         RefreshProjectTaskRows();
-        OnPropertyChanged(nameof(TaskStatusFilterText));
-        OnPropertyChanged(nameof(TaskArchiveFilterText));
         RefreshTaskStatusSummary();
         RefreshWorkflowPresentation();
         OnPropertyChanged(nameof(PreparationDetail));

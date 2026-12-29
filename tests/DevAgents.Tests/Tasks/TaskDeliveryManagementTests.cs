@@ -11,12 +11,14 @@ using System.Text.Json;
 
 using DevAgents.Agents.Planning;
 using DevAgents.Agents.Review;
+using DevAgents.Application.Activity;
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Activity;
 using DevAgents.Infrastructure.Chat;
 using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Tasks;
@@ -1164,8 +1166,11 @@ internal sealed class TaskDeliveryManagementTests
         var store = new InMemoryTaskRepository(projectStateId, project);
         var worktrees = new GitTaskWorktreeManager();
         var verifier = new DeterministicTaskVerificationRunner();
+        using var activity = new AgentActivityService(
+            new AgentActivityStore(new AgentActivityStoreOptions(Path.Combine(fixture.Root, "activity.json"))));
         using var coordinator = new TaskWorkflowExecutionCoordinator(
             fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
+            activity: activity,
             deliveryPublisher: fakePublisher,
             deliveryCheckPollInterval: TimeSpan.FromMilliseconds(5));
         var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null, null, null, null, coordinator);
@@ -1239,6 +1244,10 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(readyTask.Delivery?.SummaryMarkdown?.Contains($"Closes #{observed.Issue.Id}", StringComparison.Ordinal))
             .IsTrue();
 
+        await Assert.That(activity.State.Messages.Any(message => message.EventKind == AgentActivityEventKind.TaskCompleted)).IsFalse();
+        await Assert.That(readyTask.Delivery!.DiffFilesChanged).IsEqualTo(1);
+        await Assert.That(readyTask.Delivery.DeliveryTakeaway).Contains("Ready for Review");
+
         // Simulate external human merge and run observer reconciliation.
         fakePublisher.MarkMergedExternal(readyTask.Delivery!.PullRequestNumber!.Value);
         await coordinator.ReconcileOpenPullRequestsAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
@@ -1249,6 +1258,14 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(mergedTask.IsDone).IsTrue();
         await Assert.That(mergedTask.Delivery?.DeliveryPhase).IsEqualTo("Merged");
         await Assert.That(mergedTask.Delivery?.RemoteBranchDeleted).IsTrue();
+        await Assert.That(mergedTask.Delivery!.SummaryMarkdown).IsEqualTo(readyTask.Delivery.SummaryMarkdown);
+        await Assert.That(mergedTask.Delivery.TotalDurationSeconds).IsEqualTo(readyTask.Delivery.TotalDurationSeconds);
+        await Assert.That(mergedTask.Delivery.DiffFilesChanged).IsEqualTo(readyTask.Delivery.DiffFilesChanged);
+        await Assert.That(mergedTask.Delivery.DiffInsertions).IsEqualTo(readyTask.Delivery.DiffInsertions);
+        await Assert.That(mergedTask.Delivery.DiffDeletions).IsEqualTo(readyTask.Delivery.DiffDeletions);
+        await Assert.That(mergedTask.Delivery.DeliveryTakeaway).Contains("Merged PR");
+        var completed = activity.State.Messages.Single(message => message.EventKind == AgentActivityEventKind.TaskCompleted);
+        await Assert.That(completed.Detail).IsEqualTo(mergedTask.Delivery.StatusMessage);
         await Assert.That(fakePublisher.DeletedBranches.Contains(mergedTask.Delivery!.BranchName)).IsTrue();
         await Assert.That(Directory.Exists(mergedTask.Delivery.WorktreePath)).IsFalse();
     }

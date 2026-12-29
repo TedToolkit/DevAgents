@@ -25,13 +25,13 @@ internal sealed partial class IssueTimeFilterView : UserControl
         UpdateAvailability();
     }
 
-    public event EventHandler<IssueQueryOption>? Applied;
+    public event EventHandler<QueryOption>? Applied;
 
     public void Initialize(string query)
     {
-        var token = IssueQuery.Tokenize(query).LastOrDefault(item =>
-            !item.Qualifier.StartsWith('-', StringComparison.Ordinal) && IssueQuery.IsTimeQualifier(item.Qualifier));
-        if (token is null || !IssueDateFilter.TryParse(token.Value, out var filter))
+        var token = StructuredQueryEngine.Tokenize(query).LastOrDefault(item =>
+            !item.Qualifier.StartsWith('-', StringComparison.Ordinal) && StructuredQueryEngine.IsTimeQualifier(item.Qualifier));
+        if (token is null || !QueryDateFilter.TryParse(token.Value, out var filter))
         {
             return;
         }
@@ -101,7 +101,7 @@ internal sealed partial class IssueTimeFilterView : UserControl
         }
 
         var date = DateOnly.FromDateTime(DateTime.Today.AddDays(-days));
-        var filter = new IssueDateFilter(date, null, days == 0 ? "" : ">=");
+        var filter = new QueryDateFilter(date, null, days == 0 ? "" : ">=");
         Applied?.Invoke(this, new(SelectedField, filter.Query));
     }
 
@@ -115,7 +115,7 @@ internal sealed partial class IssueTimeFilterView : UserControl
 
         DateOnly? end = SelectedComparison == ".." && EndDatePicker.SelectedDate is { } last
             ? DateOnly.FromDateTime(last) : null;
-        var filter = new IssueDateFilter(DateOnly.FromDateTime(start), end, end is not null ? "" : SelectedComparison);
+        var filter = new QueryDateFilter(DateOnly.FromDateTime(start), end, end is not null ? "" : SelectedComparison);
         Applied?.Invoke(this, new(SelectedField, filter.Query));
     }
 }

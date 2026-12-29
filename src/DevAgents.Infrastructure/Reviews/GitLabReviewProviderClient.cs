@@ -26,30 +26,19 @@ namespace DevAgents.Infrastructure.Reviews;
 [Singleton<IReviewProviderClient>(Mode = ServiceRegistrationMode.TryAddEnumerable)]
 public sealed class GitLabReviewProviderClient : IReviewProviderClient, IDisposable
 {
-    private const int MAX_FILE_PATCH_CHARS = 120_000;
-
     private readonly HttpClient _httpClient;
 
     private readonly SocketsHttpHandler? _handler;
 
-    private readonly bool _ownsClient;
-
     public GitLabReviewProviderClient(IOptions<ProviderClientOptions>? providerOptions = null)
     {
-        var timeout = (providerOptions?.Value ?? new()).GitLabApiTimeout;
-        _handler = new()
-        {
-            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-            AutomaticDecompression = DecompressionMethods.All,
-        };
-        _httpClient = new(_handler, disposeHandler: true) { Timeout = timeout, };
-        _ownsClient = true;
+        _handler = ProviderHttp.CreateHandler();
+        _httpClient = new(_handler, disposeHandler: false) { Timeout = (providerOptions?.Value ?? new()).GitLabApiTimeout, };
     }
 
     internal GitLabReviewProviderClient(HttpClient httpClient)
     {
         _httpClient = httpClient;
-        _ownsClient = false;
     }
 
     public RepositoryPlatform Platform
@@ -62,13 +51,13 @@ public sealed class GitLabReviewProviderClient : IReviewProviderClient, IDisposa
 
     public void Dispose()
     {
-        if (!_ownsClient)
+        if (_handler is null)
         {
             return;
         }
 
         _httpClient.Dispose();
-        _handler?.Dispose();
+        _handler.Dispose();
     }
 
     public async Task<ReviewSnapshot> FetchSnapshotAsync(
@@ -89,7 +78,9 @@ public sealed class GitLabReviewProviderClient : IReviewProviderClient, IDisposa
         var startSha = ReadString(mrRoot, "diff_refs", "start_sha");
         var headSha = ReadString(mrRoot, "diff_refs", "head_sha") ?? ReadString(mrRoot, "sha") ?? "";
 
-        var files = await FetchDiffsAsync(project, pullRequestNumber, token, cancellationToken).ConfigureAwait(false);
+        var files = await ReadDiffFilesAsync(project.ApiBaseUri,
+            $"projects/{project.RepositoryId}/merge_requests/{pullRequestNumber}/diffs",
+            uri => GetJsonAsync(uri, token, cancellationToken), ParseDiffFile).ConfigureAwait(false);
         var threads = await FetchDiscussionsAsync(project, pullRequestNumber, token, currentUser, cancellationToken)
             .ConfigureAwait(false);
 
@@ -279,82 +270,37 @@ public sealed class GitLabReviewProviderClient : IReviewProviderClient, IDisposa
         return results;
     }
 
-    private async Task<IReadOnlyList<ReviewDiffFile>> FetchDiffsAsync(
-        RepositoryIdentity project,
-        int pullRequestNumber,
-        string token,
-        CancellationToken cancellationToken)
+    private static ReviewDiffFile? ParseDiffFile(JsonElement item)
     {
-        var files = new List<ReviewDiffFile>();
-        for (var page = 1; page <= 10; page++)
+        var newPath = ReadString(item, "new_path") ?? "";
+        var oldPath = ReadString(item, "old_path");
+        var path = string.IsNullOrWhiteSpace(newPath) ? oldPath ?? "" : newPath;
+        if (string.IsNullOrWhiteSpace(path))
         {
-            var uri = BuildApiUri(
-                project.ApiBaseUri,
-                $"projects/{project.RepositoryId}/merge_requests/{pullRequestNumber}/diffs?per_page=100&page={page}");
-            using var doc = await GetJsonAsync(uri, token, cancellationToken).ConfigureAwait(false);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
-            {
-                break;
-            }
-
-            foreach (var item in doc.RootElement.EnumerateArray())
-            {
-                var newPath = ReadString(item, "new_path") ?? "";
-                var oldPath = ReadString(item, "old_path");
-                var path = string.IsNullOrWhiteSpace(newPath) ? oldPath ?? "" : newPath;
-                if (string.IsNullOrWhiteSpace(path))
-                {
-                    continue;
-                }
-
-                var isNew = ReadBool(item, "new_file");
-                var isDeleted = ReadBool(item, "deleted_file");
-                var isRenamed = ReadBool(item, "renamed_file");
-                var status = TaskDeliveryDiffFileStatus.Modified;
-                if (isNew)
-                {
-                    status = TaskDeliveryDiffFileStatus.Added;
-                }
-                else if (isDeleted)
-                {
-                    status = TaskDeliveryDiffFileStatus.Deleted;
-                }
-                else if (isRenamed)
-                {
-                    status = TaskDeliveryDiffFileStatus.Renamed;
-                }
-
-                var patch = ReadString(item, "diff") ?? "";
-                var isBinary = string.IsNullOrEmpty(patch) && !isNew && !isDeleted && !isRenamed;
-                var (insertions, deletions) = CountPatchLines(patch);
-                var isTruncated = false;
-                string? notice = null;
-                if (patch.Length > MAX_FILE_PATCH_CHARS)
-                {
-                    patch = patch[..MAX_FILE_PATCH_CHARS];
-                    isTruncated = true;
-                    notice = "Diff truncated because the file patch exceeds the display limit.";
-                }
-
-                files.Add(new ReviewDiffFile(
-                    path,
-                    status,
-                    insertions,
-                    deletions,
-                    isBinary,
-                    isTruncated,
-                    patch,
-                    isRenamed ? oldPath : null,
-                    Notice: notice));
-            }
-
-            if (doc.RootElement.GetArrayLength() < 100)
-            {
-                break;
-            }
+            return null;
         }
 
-        return files;
+        var isNew = ReadBool(item, "new_file");
+        var isDeleted = ReadBool(item, "deleted_file");
+        var isRenamed = ReadBool(item, "renamed_file");
+        var status = TaskDeliveryDiffFileStatus.Modified;
+        if (isNew)
+        {
+            status = TaskDeliveryDiffFileStatus.Added;
+        }
+        else if (isDeleted)
+        {
+            status = TaskDeliveryDiffFileStatus.Deleted;
+        }
+        else if (isRenamed)
+        {
+            status = TaskDeliveryDiffFileStatus.Renamed;
+        }
+
+        var patch = ReadString(item, "diff") ?? "";
+        var isBinary = string.IsNullOrEmpty(patch) && !isNew && !isDeleted && !isRenamed;
+        var (insertions, deletions) = CountPatchLines(patch);
+        return new(path, status, insertions, deletions, isBinary, false, patch, isRenamed ? oldPath : null);
     }
 
     private async Task<IReadOnlyList<ReviewNativeThread>> FetchDiscussionsAsync(

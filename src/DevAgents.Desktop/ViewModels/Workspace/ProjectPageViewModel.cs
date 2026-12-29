@@ -40,13 +40,7 @@ internal sealed class ProjectPageViewModel
 
     public string ReviewSearch { get; set; } = ReviewQuery.DEFAULT_QUERY;
 
-    public ReviewObservation? ReviewOptionsObservation { get; set; }
-
-    public IReadOnlyList<IssueQueryOption> ReviewOptions { get; set; } = ReviewQuery.Options(null);
-
-    public long ReviewOptionsVersion { get; set; }
-
-    public Task ReviewOptionsWork { get; set; } = Task.CompletedTask;
+    public QueryOptionCache<ReviewObservation> ReviewOptions { get; } = new(ReviewQuery.Options);
 
     public long ReviewFilterVersion { get; set; }
 
@@ -62,13 +56,7 @@ internal sealed class ProjectPageViewModel
 
     public bool HasReviewFilterResult { get; set; }
 
-    public IssueObservation? OptionsObservation { get; set; }
-
-    public IReadOnlyList<IssueQueryOption> Options { get; set; } = IssueQuery.Options(null);
-
-    public long OptionsVersion { get; set; }
-
-    public Task OptionsWork { get; set; } = Task.CompletedTask;
+    public QueryOptionCache<IssueObservation> IssueOptions { get; } = new(IssueQuery.Options);
 
     public long FilterVersion { get; set; }
 
@@ -108,7 +96,7 @@ internal sealed class ProjectPageViewModel
 
     internal static bool ReconcileReviewRows(AvaloniaList<ObservedReview> rows, IReadOnlyList<ObservedReview> reviews)
     {
-        return ReconcileRows(rows, reviews, ReviewIdentity, static (previous, review) =>
+        return ObservableRows.Reconcile(rows, reviews, ProjectRows.ReviewIdentity, static (previous, review) =>
             previous.Revision == review.Revision
             && previous.PullRequest.Author == review.PullRequest.Author
             && previous.PullRequest.CreatedAt == review.PullRequest.CreatedAt
@@ -119,7 +107,7 @@ internal sealed class ProjectPageViewModel
 
     internal static bool ReconcileIssueRows(AvaloniaList<ObservedIssue> rows, IReadOnlyList<ObservedIssue> issues)
     {
-        return ReconcileRows(rows, issues, Identity, static (previous, issue) =>
+        return ObservableRows.Reconcile(rows, issues, ProjectRows.IssueIdentity, static (previous, issue) =>
             previous.Reference == issue.Reference && previous.IsCandidate == issue.IsCandidate
             && previous.Issue.Author == issue.Issue.Author && previous.Issue.IssueType == issue.Issue.IssueType
             && previous.Issue.IssueTypeColor == issue.Issue.IssueTypeColor
@@ -129,139 +117,28 @@ internal sealed class ProjectPageViewModel
             && previous.Issue.Url == issue.Issue.Url && previous.Issue.Assignees.SequenceEqual(issue.Issue.Assignees));
     }
 
-    private static bool ReconcileRows<T, TKey>(
-        AvaloniaList<T> rows,
-        IReadOnlyList<T> items,
-        Func<T, TKey> keySelector,
-        Func<T, T, bool> isUnchanged)
-        where TKey : notnull
-    {
-        if (items.Count == 0)
-        {
-            if (rows.Count == 0)
-            {
-                return false;
-            }
-
-            rows.Clear();
-            return true;
-        }
-
-        var wanted = items.Select(keySelector).ToHashSet();
-        var changed = false;
-        var removedCount = 0;
-        for (var index = rows.Count - 1; index >= 0; index--)
-        {
-            if (!wanted.Contains(keySelector(rows[index])))
-            {
-                removedCount++;
-            }
-        }
-
-        if (rows.Count == 0 || removedCount > rows.Count / 2)
-        {
-            rows.Clear();
-            rows.AddRange(items);
-            return true;
-        }
-
-        for (var index = rows.Count - 1; index >= 0; index--)
-        {
-            if (!wanted.Contains(keySelector(rows[index])))
-            {
-                rows.RemoveAt(index);
-                changed = true;
-            }
-        }
-
-        var indexByIdentity = new Dictionary<TKey, int>(rows.Count);
-        for (var i = 0; i < rows.Count; i++)
-        {
-            indexByIdentity[keySelector(rows[i])] = i;
-        }
-
-        for (var index = 0; index < items.Count; index++)
-        {
-            if (index >= rows.Count)
-            {
-                rows.AddRange(items.Skip(index));
-                return true;
-            }
-
-            var item = items[index];
-            var targetId = keySelector(item);
-            if (!EqualityComparer<TKey>.Default.Equals(keySelector(rows[index]), targetId))
-            {
-                if (indexByIdentity.TryGetValue(targetId, out var existingIndex) && existingIndex > index)
-                {
-                    rows.Move(existingIndex, index);
-                    for (var k = index; k <= existingIndex; k++)
-                    {
-                        indexByIdentity[keySelector(rows[k])] = k;
-                    }
-                }
-                else
-                {
-                    rows.Insert(index, item);
-                    for (var k = index; k < rows.Count; k++)
-                    {
-                        indexByIdentity[keySelector(rows[k])] = k;
-                    }
-                }
-
-                changed = true;
-            }
-
-            if (isUnchanged(rows[index], item))
-            {
-                continue;
-            }
-
-            rows[index] = item;
-            changed = true;
-        }
-
-        return changed;
-    }
-
-    private static (Uri Url, long NativeId) ReviewIdentity(ObservedReview review)
-    {
-        return (review.PullRequest.Url, review.PullRequest.Id);
-    }
-
-    private static (Uri Url, long NativeId) Identity(ObservedIssue issue)
-    {
-        return (issue.Issue.Url, issue.Issue.Id);
-    }
-
     public void InvalidateAuthority()
     {
         AuthorityVersion++;
         Diagnostics.Clear();
         FilterVersion++;
-        OptionsVersion++;
+        IssueOptions.Invalidate();
         Rows.Clear();
-        OptionsObservation = null;
-        Options = IssueQuery.Options(null);
         FilterObservation = null;
         FilterManaged = null;
         FilterQuery = null;
         FilterLogin = null;
         HasFilterResult = false;
         FilterWork = Task.CompletedTask;
-        OptionsWork = Task.CompletedTask;
         ReviewFilterVersion++;
-        ReviewOptionsVersion++;
+        ReviewOptions.Invalidate();
         ReviewRows.Clear();
-        ReviewOptionsObservation = null;
-        ReviewOptions = ReviewQuery.Options(null);
         ReviewFilterObservation = null;
         ReviewFilterManaged = null;
         ReviewFilterQuery = null;
         ReviewFilterLogin = null;
         HasReviewFilterResult = false;
         ReviewFilterWork = Task.CompletedTask;
-        ReviewOptionsWork = Task.CompletedTask;
         RefreshWork = Task.CompletedTask;
         IsRefreshing = false;
         ContentObservationTime = null;
@@ -271,6 +148,71 @@ internal sealed class ProjectPageViewModel
         VisibleTasks.Clear();
         VisiblePreparations.Clear();
         VisibleReviews.Clear();
+    }
+
+    public static async Task ProjectLatestAsync<T>(Task previous, Func<bool> isCurrent, Func<T> compute, Action<T> apply,
+        CancellationToken cancellationToken)
+    {
+        await previous.ConfigureAwait(true);
+        if (!isCurrent() || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var result = await Task.Run(compute).ConfigureAwait(true);
+        if (!isCurrent() || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        apply(result);
+    }
+
+    public sealed class QueryOptionCache<T>(Func<T?, IReadOnlyList<QueryOption>> build)
+        where T : class
+    {
+        private T? _observation;
+
+        private long _version;
+
+        public IReadOnlyList<QueryOption> Value { get; private set; } = build(null);
+
+        public Task Work { get; private set; } = Task.CompletedTask;
+
+        public void Update(T? observation, int count, Action<IReadOnlyList<QueryOption>> apply,
+            in CancellationToken cancellationToken)
+        {
+            // Returning to a cached observation also supersedes any in-flight projection.
+            var generation = ++_version;
+            if (ReferenceEquals(_observation, observation))
+            {
+                apply(Value);
+                return;
+            }
+
+            void Publish(IReadOnlyList<QueryOption> options)
+            {
+                _observation = observation;
+                Value = options;
+                apply(options);
+            }
+
+            if (count >= 128)
+            {
+                Work = ProjectLatestAsync(Work, () => generation == _version, () => build(observation), Publish, cancellationToken);
+                return;
+            }
+
+            Publish(build(observation));
+        }
+
+        public void Invalidate()
+        {
+            _version++;
+            _observation = null;
+            Value = build(null);
+            Work = Task.CompletedTask;
+        }
     }
 
     public sealed record TaskData(IReadOnlyList<TaskOverview> Tasks, IReadOnlyList<TaskPreparationItem> Requests,

@@ -581,30 +581,51 @@ internal sealed class ManualTaskAndValidationTests
             window.Show();
             try
             {
+                var notifiedSummary = model.Browser.TaskSummary;
+                model.Browser.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName != nameof(model.Browser.TaskSummary))
+                    {
+                        return;
+                    }
+
+                    notifiedSummary = model.Browser.TaskSummary;
+                };
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
                 model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects.Single());
                 await WaitForProjectTasksAsync(model.Browser, 2).ConfigureAwait(true);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.Browser.HideCancelledTasks).IsTrue();
-                await Assert.That(model.Browser.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.Active);
-                await Assert.That(model.Browser.ShowArchiveFilterChip).IsTrue();
-                await Assert.That(model.Browser.TaskSummaryTotal).IsEqualTo(1);
-                await Assert.That(model.Browser.TaskArchivedTotal).IsEqualTo(1);
+                await Assert.That(model.Browser.TaskFilter.Archive).IsEqualTo(ArchiveFilter.Active);
+                await Assert.That(model.Browser.TaskFilter.ShowArchive).IsTrue();
+                await Assert.That(notifiedSummary).IsSameReferenceAs(model.Browser.TaskSummary);
+                await Assert.That(model.Browser.TaskSummary.ActiveTotal).IsEqualTo(1);
+                await Assert.That(model.Browser.TaskSummary.ArchivedTotal).IsEqualTo(1);
+                await Assert.That(model.Browser.TaskSummary.HasActive).IsTrue();
+                await Assert.That(model.Browser.TaskSummary.HasArchived).IsTrue();
+                await Assert.That(model.Browser.TaskSummary.All.Sum(choice => choice.Count)).IsEqualTo(2);
+                await Assert.That(model.Browser.TaskSummary.Archived.Sum(choice => choice.Count)).IsEqualTo(1);
                 await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(1);
 
-                model.Browser.ShowArchivedTaskStatusesCommand.Execute(null);
-                await Assert.That(model.Browser.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.Archived);
-                await Assert.That(model.Browser.ShowArchiveFilterChip).IsTrue();
+                var filter = model.Browser.TaskFilter;
+                filter.ToggleStatusCommand.Execute(TaskDisplayStatus.Cancelled);
+                await Assert.That(filter.ShowArchive).IsFalse();
+                await Assert.That(filter.Matches(TaskDisplayStatus.Cancelled)).IsTrue();
+                filter.ToggleStatusCommand.Execute(TaskDisplayStatus.Cancelled);
+                await Assert.That(filter.ShowArchive).IsTrue();
+                await Assert.That(filter.Matches(TaskDisplayStatus.Cancelled)).IsFalse();
+                filter.SelectArchiveCommand.Execute(ArchiveFilter.Archived);
+                await Assert.That(model.Browser.TaskFilter.Archive).IsEqualTo(ArchiveFilter.Archived);
+                await Assert.That(model.Browser.TaskFilter.ShowArchive).IsTrue();
                 await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(1);
                 await Assert.That(model.Browser.VisibleProjectTasks[0].Task.Id).IsEqualTo(dep.Id);
 
                 model.Browser.ToggleHideCancelledTasksCommand.Execute(null);
-                await Assert.That(model.Browser.HideCancelledTasks).IsTrue();
+                await Assert.That(model.Browser.TaskFilter.Archive).IsEqualTo(ArchiveFilter.Active);
                 await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(1);
 
-                model.Browser.ShowAllTaskStatusesCommand.Execute(null);
-                await Assert.That(model.Browser.TaskArchiveFilter).IsEqualTo(TaskArchiveFilter.All);
-                await Assert.That(model.Browser.ShowArchiveFilterChip).IsFalse();
+                model.Browser.TaskFilter.SelectArchiveCommand.Execute(ArchiveFilter.All);
+                await Assert.That(model.Browser.TaskFilter.Archive).IsEqualTo(ArchiveFilter.All);
+                await Assert.That(model.Browser.TaskFilter.ShowArchive).IsFalse();
                 await Assert.That(model.Browser.VisibleProjectTasks.Count).IsEqualTo(2);
             }
             finally

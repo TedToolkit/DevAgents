@@ -61,44 +61,48 @@
                             </Panel>
                             <Button.Flyout>
                                 <controls:WorkspaceFlyout Placement="BottomEdgeAlignedRight">
-                                    <StackPanel Width="256" Spacing="7">
-                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-                                            <controls:RuntimeBrandLogo Runtime="{Binding IconRuntime}" Width="16" Height="16" />
-                                            <TextBlock Grid.Column="1" Text="{Binding AccountLabel}" FontSize="12" FontWeight="SemiBold"
-                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AccountLabel}" />
-                                        </Grid>
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                                            <ComboBox x:Name="ProviderModel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                                      ItemsSource="{Binding ModelOptions}" SelectedItem="{Binding SelectedModel, Mode=TwoWay}"
-                                                      PlaceholderText="{DynamicResource Loc.ProjectSettings.AgentModelLabel}"
-                                                      IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.AgentModelLabel}">
-                                                <ComboBox.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <StackPanel MaxWidth="215">
-                                                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
-                                                            <TextBlock Text="{Binding Profile.Label}" Classes="muted" FontSize="11"
-                                                                       IsVisible="{Binding ShowAccount}" TextTrimming="CharacterEllipsis"
-                                                                       ToolTip.Tip="{Binding Profile.Label}" />
-                                                        </StackPanel>
-                                                    </DataTemplate>
-                                                </ComboBox.ItemTemplate>
-                                            </ComboBox>
-                                            <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding ClearCommand}" IsVisible="{Binding CanClear}"
-                                                    Width="28" Height="28" Padding="0" VerticalAlignment="Center"
-                                                    ToolTip.Tip="{DynamicResource Loc.ProjectSettings.ClearProviderModel}"
-                                                    AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.ClearProviderModel}">
-                                                <icons:MaterialIcon Kind="Close" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}" />
-                                            </Button>
-                                        </Grid>
-                                        <Grid ColumnDefinitions="*,116" ColumnSpacing="6" IsVisible="{Binding HasEffortOptions}">
-                                            <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentEffortLabel}" Classes="muted"
-                                                       FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding EffortOptions}"
-                                                      SelectedItem="{Binding SelectedEffort, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
-                                        </Grid>
-                                        <TextBlock Text="{Binding StatusWarningText}" IsVisible="{Binding HasStatusWarning}"
-                                                   TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource StatusWarningBrush}" />
-                                    </StackPanel>
+                                    <controls:WorkspaceFlyout.DeferredContent>
+                                        <DataTemplate x:DataType="vm:AgentCandidateViewModel">
+                                            <StackPanel Width="256" Spacing="7">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                                    <controls:RuntimeBrandLogo Runtime="{Binding IconRuntime}" Width="16" Height="16" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding AccountLabel}" FontSize="12" FontWeight="SemiBold"
+                                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AccountLabel}" />
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                                    <ComboBox x:Name="ProviderModel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                              ItemsSource="{Binding ModelOptions}" SelectedItem="{Binding SelectedModel, Mode=TwoWay}"
+                                                              PlaceholderText="{DynamicResource Loc.ProjectSettings.AgentModelLabel}"
+                                                              IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.AgentModelLabel}">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <StackPanel MaxWidth="215">
+                                                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
+                                                                    <TextBlock Text="{Binding Profile.Label}" Classes="muted" FontSize="11"
+                                                                               IsVisible="{Binding ShowAccount}" TextTrimming="CharacterEllipsis"
+                                                                               ToolTip.Tip="{Binding Profile.Label}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
+                                                    <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding ClearCommand}" IsVisible="{Binding CanClear}"
+                                                            Width="28" Height="28" Padding="0" VerticalAlignment="Center"
+                                                            ToolTip.Tip="{DynamicResource Loc.ProjectSettings.ClearProviderModel}"
+                                                            AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.ClearProviderModel}">
+                                                        <icons:MaterialIcon Kind="Close" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    </Button>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,116" ColumnSpacing="6" IsVisible="{Binding HasEffortOptions}">
+                                                    <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentEffortLabel}" Classes="muted"
+                                                               FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding EffortOptions}"
+                                                              SelectedItem="{Binding SelectedEffort, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding StatusWarningText}" IsVisible="{Binding HasStatusWarning}"
+                                                           TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource StatusWarningBrush}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </controls:WorkspaceFlyout.DeferredContent>
                                 </controls:WorkspaceFlyout>
                             </Button.Flyout>
                         </Button>

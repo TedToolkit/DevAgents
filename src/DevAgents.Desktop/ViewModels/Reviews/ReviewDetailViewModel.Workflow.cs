@@ -425,7 +425,6 @@ internal sealed partial class ReviewDetailViewModel
                 project.Registration.Identity, source.PullRequest, update, _loadCts.Token).ConfigureAwait(true);
 
             ApplyWorkspaceState(state, selectRoundNumber: round.RoundNumber);
-            ProjectAnnotationsOntoDiff();
             _setStatus($"Saved triage for r{round.RoundNumber}.");
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException)
@@ -503,7 +502,6 @@ internal sealed partial class ReviewDetailViewModel
             var updatedState = await service.ReadStateAsync(
                 project.Registration.Identity, source.PullRequest, _loadCts.Token).ConfigureAwait(true);
             ApplyWorkspaceState(updatedState, selectRoundNumber: round.RoundNumber);
-            ProjectAnnotationsOntoDiff();
             _setStatus(result.Message);
         }
         catch (OperationCanceledException)
@@ -574,6 +572,7 @@ internal sealed partial class ReviewDetailViewModel
 
         RebuildTriageItems();
         ProjectAnnotationsOntoDiff();
+        CodeDiffNavigationHelper.RebuildTree(FileTreeItems, FilteredDiffFiles);
     }
 
     private void RebuildTriageItems()

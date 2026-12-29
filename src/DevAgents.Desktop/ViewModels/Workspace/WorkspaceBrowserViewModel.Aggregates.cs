@@ -153,9 +153,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         var generation = ++_aggregateTaskFilterGeneration;
         var tasks = AggregateTasks;
         var query = TaskSearch;
-        var needsStatusFilter = TaskStatusFilter is not null
-            || TaskArchiveFilter == TaskArchiveFilter.Archived
-            || (TaskArchiveFilter == TaskArchiveFilter.Active && tasks.Any(item => item.Task.IsArchived));
+        var needsStatusFilter = TaskFilter.HasStatus
+            || TaskFilter.Archive == ArchiveFilter.Archived
+            || (TaskFilter.Archive == ArchiveFilter.Active && tasks.Any(item => item.Task.IsArchived));
         Dictionary<Guid, PreparedTask[]>? projectGroups = null;
         if (needsStatusFilter || !string.IsNullOrWhiteSpace(query))
         {
@@ -166,7 +166,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (needsStatusFilter)
         {
-            tasks = tasks.Where(item => MatchesTaskStatusFilter(
+            tasks = tasks.Where(item => TaskFilter.Matches(
                 TaskStatusPresentation.Resolve(item.Task, projectGroups!.GetValueOrDefault(item.Selection.ProjectStateId))))
                 .ToArray();
         }
@@ -203,7 +203,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         var reviews = AggregateReviews;
         var query = ReviewSearch;
         _aggregateReviewFilterWork = FilterAggregateRowsAsync(_aggregateReviewFilterWork, reviews, query,
-            item => MatchesReview(item.Review, query) || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase),
+            item => ProjectReviewsViewModel.MatchesReview(item.Review, query)
+                || item.ProjectPath.Contains(query, StringComparison.OrdinalIgnoreCase),
             () => generation == _aggregateReviewFilterGeneration, rows => VisibleAggregateReviews = rows);
     }
 
@@ -220,7 +221,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         else
         {
-            return ProjectLatestAsync<IReadOnlyList<T>>(previous, isCurrent, () => source.Where(matches).ToArray(), publish);
+            return ProjectPageViewModel.ProjectLatestAsync<IReadOnlyList<T>>(previous, isCurrent,
+                () => source.Where(matches).ToArray(), publish, _windowCancellation);
         }
 
         return previous;
@@ -697,8 +699,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (inputs.Sum(item => (long)item.Observation.Issues.Issues.Count + (item.Preview?.ManagedIssues.Count ?? 0)
                 + (item.Preview?.Tasks.Count ?? 0) + (item.Preview?.Reviews.Count ?? 0)) >= 128)
         {
-            _aggregateWork = ProjectLatestAsync(_aggregateWork, () => generation == _aggregateGeneration && IsAggregateScope,
-                () => BuildAggregateProjection(inputs), ApplyAggregateProjection);
+            _aggregateWork = ProjectPageViewModel.ProjectLatestAsync(_aggregateWork,
+                () => generation == _aggregateGeneration && IsAggregateScope,
+                () => BuildAggregateProjection(inputs), ApplyAggregateProjection, _windowCancellation);
         }
         else
         {
@@ -708,42 +711,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private AggregateProjection BuildAggregateProjection(ScopeProject[] inputs)
     {
-        var projects = inputs.OrderByDescending(item => item.Observation is
-        { IsStartupPreview: false, Issues.State: IssueSyncState.Fresh, })
-            .ThenBy(item => item.Root.Path, WorkspacePathComparer).ThenBy(item => item.Path, StringComparer.OrdinalIgnoreCase)
-            .DistinctBy(item => (item.Registration.Identity, item.Registration.ProjectStateId))
-            .ToArray();
-        var owners = projects.SelectMany(project => project.Observation.Issues.Issues
-                .Select(issue => (Key: IssueIdentity(issue), Project: project)))
-            .GroupBy(item => item.Key).ToDictionary(group => group.Key, group => group.First().Project);
-        var managed = projects.SelectMany(project => (project.Preview?.ManagedIssues ?? []).Where(issue =>
-            owners.GetValueOrDefault(IssueIdentity(issue.Source)) == project)).ToArray();
-        var options = projects.SelectMany(project => IssueQuery.Options(project.Observation.Issues))
-            .Concat(IssueQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path,
-                DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
-            .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
-        var reviewOwners = projects.SelectMany(project => (project.Observation.Reviews?.Reviews ?? [])
-                .Select(review => (Key: ReviewIdentity(review), Project: project)))
-            .GroupBy(item => item.Key).ToDictionary(group => group.Key, group => group.First().Project);
-        var managedReviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Where(review =>
-            reviewOwners.GetValueOrDefault((review.NativeUrl, review.NativeId)) == project)).ToArray();
-        var reviewOptions = projects.SelectMany(project => ReviewQuery.Options(project.Observation.Reviews))
-            .Concat(ReviewQuery.Options(null)).Concat(projects.Select(project => new IssueQueryOption("project", project.Path,
-                DisplayOverride: project.Entry.DisplayName, FullName: project.Registration.LastKnownFullName)))
-            .DistinctBy(option => (option.Qualifier, option.Value)).ToArray();
-
-        // Keep task ordering stable as projects alternate between fresh and stale.
-        var tasks = projects.OrderBy(project => project.Root.Path, WorkspacePathComparer)
-            .ThenBy(project => project.Path, StringComparer.OrdinalIgnoreCase)
-            .SelectMany(project => (project.Preview?.Tasks ?? []).Select(task =>
-                new AggregateTaskItem(project.Path, project.Entry.DisplayName, project.Registration.LastKnownFullName ?? project.Path,
-                    task, new(project.Root.Path, project.Registration.ProjectStateId, project.Registration.Identity, task.Id),
-                    new AsyncRelayCommand(() => OpenScopeTaskAsync(project, task)),
-                    IsRunning: _taskService?.IsTaskRunning(project.Registration.ProjectStateId, task.Id) == true))).ToArray();
-        var reviews = projects.SelectMany(project => (project.Preview?.Reviews ?? []).Select(review =>
-            new AggregateReviewItem(project.Path, review, new AsyncRelayCommand(() => OpenScopeReviewAsync(project, review.Id)))))
-            .ToArray();
-        return new(projects, owners, managed, options, reviewOwners, managedReviews, reviewOptions, tasks, reviews);
+        return AggregateProjection.Build(inputs, WorkspacePathComparer, _taskService, OpenScopeTaskAsync, OpenScopeReviewAsync);
     }
 
     private void ApplyAggregateProjection(AggregateProjection projection)
@@ -757,8 +725,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         _reviewOwners = projection.ReviewOwners;
         if (PreparationSelection.Count > 0)
         {
-            var retained = PreparationSelection.Where(issue => previousOwners.TryGetValue(IssueIdentity(issue), out var previous)
-                && _issueOwners.TryGetValue(IssueIdentity(issue), out var current)
+            var retained = PreparationSelection
+                .Where(issue => previousOwners.TryGetValue(ProjectRows.IssueIdentity(issue), out var previous)
+                && _issueOwners.TryGetValue(ProjectRows.IssueIdentity(issue), out var current)
                 && SameOwner(previous, current)).ToArray();
             if (retained.Length != PreparationSelection.Count)
             {
@@ -799,7 +768,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         ApplyReviewOptions(projection.ReviewOptions);
 
-        if (!SameRows(AggregateTasks, projection.Tasks, SameTaskDisplay))
+        if (!ProjectRows.Same(AggregateTasks, projection.Tasks, TaskRowComparer.SameDisplay))
         {
             var erroredEmptyIds = projection.Projects
                 .Where(item => !string.IsNullOrEmpty(item.Observation.Diagnostic))
@@ -821,8 +790,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
         }
 
-        if (!sameProjects || !SameRows(AggregateReviews, projection.Reviews,
-                (left, right) => left.ProjectPath == right.ProjectPath && AreReviewsEquivalent(left.Review, right.Review)))
+        if (!sameProjects || !ProjectRows.Same(AggregateReviews, projection.Reviews,
+                (left, right) => left.ProjectPath == right.ProjectPath && ProjectRows.SameReview(left.Review, right.Review)))
         {
             AggregateReviews = projection.Reviews;
         }
@@ -832,18 +801,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         FilterIssues();
         FilterReviews();
         NotifyActionAvailabilityChanged();
-    }
-
-    private static bool SameRows<T>(IReadOnlyList<T> previous, IReadOnlyList<T> current, Func<T, T, bool> equivalent)
-    {
-        return previous.Count == current.Count && previous.Zip(current, equivalent).All(same => same);
-    }
-
-    private static bool SameTaskDisplay(AggregateTaskItem first, AggregateTaskItem second)
-    {
-        return first.Selection == second.Selection && first.ProjectPath == second.ProjectPath
-            && first.ProjectName == second.ProjectName && first.FullName == second.FullName && first.IsRunning == second.IsRunning
-            && (ReferenceEquals(first.Task, second.Task) || AreTasksEquivalent(first.Task, second.Task));
     }
 
     private static bool SameOwner(ScopeProject first, ScopeProject second)
@@ -868,19 +825,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             SetIssueQuery(AggregateIssueQuery(), true);
             SetReviewQuery(AggregateReviewQuery(), true);
-            _resettingTaskFilters = true;
-            try
-            {
-                TaskSearch = "";
-                TaskStatusFilter = null;
-                TaskBranchFilter = null;
-                TaskProjectFilter = null;
-                TaskArchiveFilter = TaskArchiveFilter.Active;
-            }
-            finally
-            {
-                _resettingTaskFilters = false;
-            }
+            ResetTaskFilters(ArchiveFilter.Active);
 
             PreparationSelection = [];
             SelectedIssue = null;
@@ -945,37 +890,38 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     public string IssueProjectPath(ObservedIssue issue)
     {
-        return IsAggregateScope && _issueOwners.TryGetValue(IssueIdentity(issue), out var owner) ? owner.Path : "";
+        return IsAggregateScope && _issueOwners.TryGetValue(ProjectRows.IssueIdentity(issue), out var owner) ? owner.Path : "";
     }
 
     public string IssueProjectName(ObservedIssue issue)
     {
-        return _issueOwners.GetValueOrDefault(IssueIdentity(issue))?.Entry.DisplayName ?? "";
+        return _issueOwners.GetValueOrDefault(ProjectRows.IssueIdentity(issue))?.Entry.DisplayName ?? "";
     }
 
     public string? IssueProjectTooltip(ObservedIssue issue)
     {
-        var owner = _issueOwners.GetValueOrDefault(IssueIdentity(issue));
+        var owner = _issueOwners.GetValueOrDefault(ProjectRows.IssueIdentity(issue));
         var fullName = owner?.Registration.LastKnownFullName;
         return fullName == owner?.Entry.DisplayName ? null : fullName;
     }
 
     public ProjectObservation? IssueProject(ObservedIssue issue)
     {
-        return IsAggregateScope ? _issueOwners.GetValueOrDefault(IssueIdentity(issue))?.Observation : SelectedProject;
+        return IsAggregateScope ? _issueOwners.GetValueOrDefault(ProjectRows.IssueIdentity(issue))?.Observation : SelectedProject;
     }
 
     public Task OpenScopeIssueAsync(ObservedIssue issue)
     {
         return WithNavigationHistoryAsync(async () =>
         {
-            if (IsAggregateScope && _issueOwners.TryGetValue(IssueIdentity(issue), out var owner)
+            if (IsAggregateScope && _issueOwners.TryGetValue(ProjectRows.IssueIdentity(issue), out var owner)
                 && !await OpenScopeProjectAsync(owner).ConfigureAwait(true))
             {
                 return;
             }
 
-            SelectedIssue = SelectedProject?.Issues.Issues.FirstOrDefault(item => IssueIdentity(item) == IssueIdentity(issue));
+            SelectedIssue = SelectedProject?.Issues.Issues
+                .FirstOrDefault(item => ProjectRows.IssueIdentity(item) == ProjectRows.IssueIdentity(issue));
             SelectedProjectTab = ProjectTabIndex.ISSUES;
             OpenIssueDetail();
         });
@@ -983,17 +929,17 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     public string ReviewProjectPath(ObservedReview review)
     {
-        return IsAggregateScope && _reviewOwners.TryGetValue(ReviewIdentity(review), out var owner) ? owner.Path : "";
+        return IsAggregateScope && _reviewOwners.TryGetValue(ProjectRows.ReviewIdentity(review), out var owner) ? owner.Path : "";
     }
 
     public string ReviewProjectName(ObservedReview review)
     {
-        return _reviewOwners.GetValueOrDefault(ReviewIdentity(review))?.Entry.DisplayName ?? "";
+        return _reviewOwners.GetValueOrDefault(ProjectRows.ReviewIdentity(review))?.Entry.DisplayName ?? "";
     }
 
     public string? ReviewProjectTooltip(ObservedReview review)
     {
-        var owner = _reviewOwners.GetValueOrDefault(ReviewIdentity(review));
+        var owner = _reviewOwners.GetValueOrDefault(ProjectRows.ReviewIdentity(review));
         var fullName = owner?.Registration.LastKnownFullName;
         return fullName == owner?.Entry.DisplayName ? null : fullName;
     }
@@ -1001,8 +947,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     public ProjectObservation? ReviewProject(ObservedReview review)
     {
         return IsAggregateScope
-            ? _reviewOwners.GetValueOrDefault(ReviewIdentity(review))?.Observation
-            : SelectedProject ?? _reviewOwners.GetValueOrDefault(ReviewIdentity(review))?.Observation;
+            ? _reviewOwners.GetValueOrDefault(ProjectRows.ReviewIdentity(review))?.Observation
+            : SelectedProject ?? _reviewOwners.GetValueOrDefault(ProjectRows.ReviewIdentity(review))?.Observation;
     }
 
     public Task OpenScopeReviewAsync(ObservedReview review)
@@ -1010,7 +956,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         return WithNavigationHistoryAsync(async () =>
         {
             var navVersion = ++_taskNavigationVersion;
-            var owner = IsAggregateScope ? _reviewOwners.GetValueOrDefault(ReviewIdentity(review)) : null;
+            var owner = IsAggregateScope ? _reviewOwners.GetValueOrDefault(ProjectRows.ReviewIdentity(review)) : null;
             _openingDirectReview = true;
             try
             {
@@ -1042,7 +988,8 @@ internal sealed partial class WorkspaceBrowserViewModel
                     return;
                 }
 
-                var current = SelectedProject?.Reviews?.Reviews.FirstOrDefault(item => ReviewIdentity(item) == ReviewIdentity(review))
+                var current = SelectedProject?.Reviews?.Reviews
+                    .FirstOrDefault(item => ProjectRows.ReviewIdentity(item) == ProjectRows.ReviewIdentity(review))
                     ?? review;
                 SelectedObservedReview = current;
                 SelectedProjectTab = ProjectTabIndex.REVIEWS;
@@ -1075,10 +1022,10 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             var seededTasks = siblings
-                .Select(item => CreateImmediateTaskOverview(item, siblings, project.Registration.ProjectStateId))
+                .Select(item => TaskPreviewPresentation.Create(item, siblings, project.Registration.ProjectStateId, _taskService))
                 .ToArray();
             var immediate = seededTasks.FirstOrDefault(item => item.Task.Id == previewTask.Id)
-                ?? CreateImmediateTaskOverview(previewTask, siblings, project.Registration.ProjectStateId);
+                ?? TaskPreviewPresentation.Create(previewTask, siblings, project.Registration.ProjectStateId, _taskService);
             var sameOpenWorkspace = SameWorkspacePath(project.Root.Path, _workspace.State.Root);
             Task? localLoad = null;
             _openingDirectTask = true;
@@ -1156,67 +1103,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         });
     }
 
-    private TaskOverview CreateImmediateTaskOverview(PreparedTask task, IReadOnlyList<PreparedTask> siblings, in Guid projectStateId)
-    {
-        var isSample = task.Id <= 0;
-        if (task.LastControlAction == TaskControlAction.Cancel)
-        {
-            return new(task, PreparedTaskStatus.Cancelled, null, IsSample: isSample);
-        }
-
-        if (task.IsDone)
-        {
-            return new(task, PreparedTaskStatus.Done, null, IsSample: isSample);
-        }
-
-        var hasCancelledPrerequisite = task.Current.Prerequisites.Any(prereq => prereq.TaskId is { } depId
-            && siblings.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);
-        if (hasCancelledPrerequisite)
-        {
-            return new(task, PreparedTaskStatus.Blocked, null, CanQueue: false, CanPause: false, CanCancel: true, IsSample: isSample);
-        }
-
-        if (task.Current.ConfirmationItems is { Count: > 0, } confirmationItems)
-        {
-            var summary = confirmationItems.Count == 1
-                ? confirmationItems[0].Question
-                : $"{confirmationItems[0].Question} (+{confirmationItems.Count - 1})";
-            return new(task, PreparedTaskStatus.NeedsConfirmation, summary,
-                CanQueue: false, CanPause: false, CanCancel: true, IsSample: isSample);
-        }
-
-        var isRunning = _taskService?.IsTaskRunning(projectStateId, task.Id) == true;
-        if (task.QueueOrder is null)
-        {
-            return new(task, PreparedTaskStatus.Backlog, null, CanQueue: true, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
-        }
-
-        if (task.LastControlAction == TaskControlAction.Pause)
-        {
-            return new(task, PreparedTaskStatus.Paused, null, CanQueue: true, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
-        }
-
-        var hasPendingPrerequisite = task.Current.Prerequisites.Any(prereq =>
-            prereq.TaskId is not { } depId
-            || siblings.FirstOrDefault(item => item.Id == depId) is not { } dep
-            || !dep.IsDone);
-        if (hasPendingPrerequisite)
-        {
-            return new(task, PreparedTaskStatus.Blocked, "Prerequisite outcomes are outstanding.",
-                CanQueue: false, CanPause: false, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
-        }
-
-        if (task.IsDelivering)
-        {
-            return new(task, PreparedTaskStatus.Delivering, task.Delivery?.StatusMessage,
-                CanQueue: false, CanPause: true, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
-        }
-
-        var canRetryFailed = TaskStatusPresentation.Resolve(task, siblings) == TaskDisplayStatus.Failed;
-        return new(task, PreparedTaskStatus.Ready, null,
-            CanQueue: canRetryFailed, CanPause: true, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
-    }
-
     private Task OpenScopeReviewAsync(ScopeProject project, int id)
     {
         return WithNavigationHistoryAsync(async () =>
@@ -1252,23 +1138,5 @@ internal sealed partial class WorkspaceBrowserViewModel
     private Task<bool> OpenScopeProjectAsync(ScopeProject project)
     {
         return ActivateNavigationAsync(project.Entry, project.Root, project.Registration);
-    }
-
-    private sealed record AggregateProjection(ScopeProject[] Projects, Dictionary<(Uri Url, long NativeId), ScopeProject> Owners,
-        IReadOnlyList<ManagedIssue> ManagedIssues, IReadOnlyList<IssueQueryOption> Options,
-        Dictionary<(Uri Url, long NativeId), ScopeProject> ReviewOwners, IReadOnlyList<ManagedReview> ManagedReviews,
-        IReadOnlyList<IssueQueryOption> ReviewOptions, IReadOnlyList<AggregateTaskItem> Tasks,
-        IReadOnlyList<AggregateReviewItem> Reviews);
-
-    private sealed record ScopeProject(WorkspaceRootNode Root, WorkspaceProjectEntry Entry, ProjectObservation Observation,
-        WorkspaceProjectPreview? Preview, string Path)
-    {
-        public ProjectRegistration Registration
-        {
-            get
-            {
-                return Observation.Registration;
-            }
-        }
     }
 }

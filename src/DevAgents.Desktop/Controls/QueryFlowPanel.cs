@@ -18,15 +18,17 @@ namespace DevAgents.Desktop.Controls;
 
 internal sealed class QueryFlowPanel : Panel
 {
-    public static readonly StyledProperty<IReadOnlyList<IssueQueryChip>?> ChipsProperty =
-        AvaloniaProperty.Register<QueryFlowPanel, IReadOnlyList<IssueQueryChip>?>(nameof(Chips));
+    public static readonly StyledProperty<IReadOnlyList<QueryChip>?> ChipsProperty =
+        AvaloniaProperty.Register<QueryFlowPanel, IReadOnlyList<QueryChip>?>(nameof(Chips));
 
     public static readonly StyledProperty<IDataTemplate?> ChipTemplateProperty =
         AvaloniaProperty.Register<QueryFlowPanel, IDataTemplate?>(nameof(ChipTemplate));
 
     private const double GAP = 4;
 
-    public IReadOnlyList<IssueQueryChip>? Chips
+    private readonly List<Control> _generatedChips = [];
+
+    public IReadOnlyList<QueryChip>? Chips
     {
         get
         {
@@ -60,23 +62,24 @@ internal sealed class QueryFlowPanel : Panel
             return;
         }
 
-        foreach (var child in Children.Where(child => child is not TextBox).ToArray())
+        foreach (var child in _generatedChips)
         {
             Children.Remove(child);
         }
 
+        _generatedChips.Clear();
         if (ChipTemplate is not { } template)
         {
             return;
         }
 
-        var index = 0;
         foreach (var chip in Chips ?? [])
         {
             if (template.Build(chip) is { } control)
             {
                 control.DataContext = chip;
-                Children.Insert(index++, control);
+                Children.Insert(_generatedChips.Count, control);
+                _generatedChips.Add(control);
             }
         }
     }

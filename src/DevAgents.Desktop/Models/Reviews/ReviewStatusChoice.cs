@@ -14,7 +14,7 @@ using Material.Icons;
 
 namespace DevAgents.Desktop.Models;
 
-internal sealed class ReviewStatusChoice(ReviewExecutionStatus status, int count) : IStatusSummaryChoice
+internal sealed class ReviewStatusChoice(ReviewExecutionStatus status, int count) : IStatusDiagramChoice<ReviewExecutionStatus>
 {
     public ReviewExecutionStatus Status { get; } = status;
 

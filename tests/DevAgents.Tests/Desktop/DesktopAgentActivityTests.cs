@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -105,16 +106,16 @@ internal sealed class DesktopAgentActivityTests
                 Dispatcher.UIThread.RunJobs();
                 try
                 {
-                    var activityButton = window.FindControl<Button>("AgentActivityButton")!;
-                    var sessionsButton = window.FindControl<Button>("StatusBarAgentSessionsButton")!;
-                    var tickerText = window.FindControl<TextBlock>("AgentActivityTickerText")!;
-                    var tickerTime = window.FindControl<TextBlock>("AgentActivityTickerTime")!;
+                    var activityButton = window.StatusBar.FindControl<Button>("AgentActivityButton")!;
+                    var sessionsButton = window.StatusBar.FindControl<Button>("StatusBarAgentSessionsButton")!;
+                    var tickerText = window.StatusBar.FindControl<TextBlock>("AgentActivityTickerText")!;
+                    var tickerTime = window.StatusBar.FindControl<TextBlock>("AgentActivityTickerTime")!;
 
                     await Assert.That(activityButton.IsVisible).IsTrue();
                     await Assert.That(activityButton.HorizontalAlignment).IsEqualTo(Avalonia.Layout.HorizontalAlignment.Center);
                     await Assert.That(sessionsButton.IsVisible).IsTrue();
                     await Assert.That(tickerTime.IsVisible).IsTrue();
-                    await Assert.That(window.FindControl<Border>("AgentActivityActionBadge")).IsNull();
+                    await Assert.That(window.StatusBar.FindControl<Border>("AgentActivityActionBadge")).IsNull();
                     await Assert.That(tickerText.Text).IsEqualTo("Implement slice 1");
                     await Assert.That(model.ActivityStatusTooltip).Contains("Geometry");
                     await Assert.That(model.ActivityStatusTooltip).Contains("Implementer");
@@ -150,7 +151,7 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.HasUnreadChatReplies).IsFalse();
                     await Assert.That(model.UnreadChatReplyCount).IsEqualTo(0);
 
-                    var taskStatusButton = window.FindControl<Button>("TaskStatusSummaryButton")!;
+                    var taskStatusButton = window.StatusBar.FindControl<Button>("TaskStatusSummaryButton")!;
                     await Assert.That(taskStatusButton.IsVisible).IsTrue();
                     try
                     {
@@ -163,19 +164,20 @@ internal sealed class DesktopAgentActivityTests
                     }
 
                     var taskStatusFlyout = (DevAgents.Desktop.Controls.WorkspaceFlyout)taskStatusButton.Flyout!;
+                    taskStatusFlyout.ShowAt(taskStatusButton);
                     var taskStatusContent = (Control)taskStatusFlyout.Content!;
-                    taskStatusContent.DataContext = model;
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(taskStatusContent.GetVisualDescendants().OfType<Button>()
                         .Any(button => button.Classes.Contains("breadcrumb"))).IsFalse();
-                    await Assert.That(model.Browser.HasActiveTasks).IsFalse();
-                    await Assert.That(model.Browser.HasArchivedTasks).IsFalse();
-                    await Assert.That(model.Browser.ActiveTaskStatusSummary.All(item => !item.HasCount)).IsTrue();
-                    await Assert.That(model.Browser.ArchivedTaskStatusSummary.All(item => !item.HasCount)).IsTrue();
+                    await Assert.That(model.Browser.TaskSummary.HasActive).IsFalse();
+                    await Assert.That(model.Browser.TaskSummary.HasArchived).IsFalse();
+                    await Assert.That(model.Browser.TaskSummary.Active.All(item => !item.HasCount)).IsTrue();
+                    await Assert.That(model.Browser.TaskSummary.Archived.All(item => !item.HasCount)).IsTrue();
                     var cards = taskStatusContent.GetVisualDescendants().OfType<DevAgents.Desktop.Controls.StatusPopupCard>()
                         .ToArray();
                     await Assert.That(cards.Length).IsEqualTo(2);
                     await Assert.That(cards.All(card => !card.IsHeaderEnabled)).IsTrue();
+                    taskStatusFlyout.Hide();
 
                     var settingsView = new RuntimeSettingsView() { DataContext = model, };
                     await Assert.That(settingsView.FindControl<SettingRow>("ChatAgentAssignmentRow")).IsNotNull();
@@ -194,11 +196,13 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.FilteredActivityMessages[0].IsWarningAccent).IsTrue();
                     await Assert.That(model.FilteredActivityMessages[1].IsInfoAccent).IsTrue();
                     await Assert.That(model.FilteredActivityMessages[2].IsInfoAccent).IsTrue();
-                    await Assert.That(window.FindControl<TextBox>("ActivitySearchBox")).IsNotNull();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
 
-                    model.OpenActivityPopup();
+                    var activityPopup = (Flyout)activityButton.Flyout!;
+                    activityPopup.ShowAt(activityButton);
                     Dispatcher.UIThread.RunJobs(Avalonia.Threading.DispatcherPriority.Background);
+                    var popupFields = ((Control)activityPopup.Content!).GetLogicalDescendants().OfType<TextBox>();
+                    await Assert.That(popupFields.Any(field => field.Name == "ActivitySearchBox")).IsTrue();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(3);
 
                     var existingItem = model.VisibleActivityMessages[0];
@@ -221,7 +225,7 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(4);
                     await Assert.That(model.VisibleActivityMessages[0]).IsSameReferenceAs(existingItem);
 
-                    model.CloseActivityPopup();
+                    activityPopup.Hide();
                     await Assert.That(model.VisibleActivityMessages.Count).IsEqualTo(0);
 
                     // Unavailable target degrades gracefully without throwing.

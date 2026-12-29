@@ -22,6 +22,12 @@ namespace DevAgents.Desktop;
 
 public static partial class DesktopLauncher
 {
+    /// <summary>Cover desktop setup before the launcher takes over the UI thread.</summary>
+    public static IDisposable BeginStartup()
+    {
+        return new UiWorkScope();
+    }
+
     public static int Run(IServiceProvider provider, string[] args)
     {
         return Run(provider, args, null);
@@ -29,15 +35,43 @@ public static partial class DesktopLauncher
 
     public static int Run(IServiceProvider provider, string[] args, ISingleInstanceLease? singleInstance)
     {
+        // Cover appearance and lifetime setup as well as platform initialization.
+        // The normal input turn releases this scope once the window opens.
+        using var startup = new UiWorkScope();
         var appearance = provider.GetRequiredService<IAppearanceService>();
-        var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
+        TedToolkit.Localizations.LocalizationSettings.Culture = appearance.State.ResolvedCulture;
         var logger = provider.GetService<ILoggerFactory>()?.CreateLogger(typeof(DesktopLauncher).FullName!);
         using var lifetime = new ClassicDesktopStyleApplicationLifetime()
         {
             Args = args,
             ShutdownMode = ShutdownMode.OnExplicitShutdown,
         };
-        AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
+
+        // Only the application singletons can initialize off the UI thread. Join before
+        // constructing any view models or releasing the provider on a startup failure.
+        var services = Task.Run(() =>
+        {
+            // The first window depends on this short synchronous initialization.
+            // Restore the worker's priority before returning it to the pool.
+            using var work = new UiWorkScope();
+            provider.GetRequiredService<IChatService>();
+            provider.GetRequiredService<IRuntimeService>();
+
+            // Read the same optional file-backed state the workspace consumes on first use.
+            provider.GetService<IDesktopPreferenceService>();
+            provider.GetService<IAgentActivityService>();
+            provider.GetService<IApplicationUpdateService>();
+        });
+        try
+        {
+            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithLifetime(lifetime);
+        }
+        finally
+        {
+            services.GetAwaiter().GetResult();
+        }
+
+        var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
         DispatcherUnhandledExceptionEventHandler? uiExceptionHandler = null;
         if (logger is not null)
         {
@@ -72,8 +106,15 @@ public static partial class DesktopLauncher
             lifetime.Shutdown();
         };
 
+        mainWindow.Opened += RestorePriority;
         lifetime.MainWindow = mainWindow;
         return lifetime.Start(args);
+
+        void RestorePriority(object? sender, EventArgs e)
+        {
+            mainWindow.Opened -= RestorePriority;
+            Dispatcher.UIThread.Post(startup.Dispose, DispatcherPriority.Input);
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Unhandled UI dispatcher exception.")]

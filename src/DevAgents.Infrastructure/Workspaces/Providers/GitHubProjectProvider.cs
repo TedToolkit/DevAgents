@@ -7,7 +7,6 @@
 
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.Net;
 
 using DevAgents.Application.Authorization;
 using DevAgents.Application.Chat;
@@ -53,29 +52,12 @@ public sealed class GitHubProjectProvider : IProjectProvider, IPlatformIssuePubl
 
     private static HttpClientAdapter GetOrCreateHttpClient(in TimeSpan timeout)
     {
-        return _httpClients.GetOrAdd(timeout.Ticks, static ticks => CreateHttpClient(TimeSpan.FromTicks(ticks)));
-    }
-
-    private static HttpClientAdapter CreateHttpClient(in TimeSpan timeout)
-    {
-        var adapter = new HttpClientAdapter(() => new SocketsHttpHandler()
-        {
-            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-            AutomaticDecompression = DecompressionMethods.All,
-        });
-        adapter.SetRequestTimeout(timeout);
-        return adapter;
+        return _httpClients.GetOrAdd(timeout.Ticks, static ticks => ProviderHttp.CreateGitHubAdapter(TimeSpan.FromTicks(ticks)));
     }
 
     private GitHubClient CreateClient(Uri apiBaseUri, string token)
     {
-        var connection = new Connection(
-            new ProductHeaderValue("DevAgents"),
-            _endpoint ?? apiBaseUri,
-            new InMemoryCredentialStore(new Credentials(token)),
-            _httpClient,
-            new SimpleJsonSerializer());
-        return new(connection);
+        return ProviderHttp.CreateGitHubClient(_endpoint ?? apiBaseUri, token, _httpClient);
     }
 
     public async Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,

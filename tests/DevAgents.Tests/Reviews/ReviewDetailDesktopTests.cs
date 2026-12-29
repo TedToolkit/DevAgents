@@ -38,6 +38,16 @@ internal sealed class ReviewDetailDesktopTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var browser = new WorkspaceBrowserViewModel(fixture.Service, reviewWorkflow: stubService);
+            var notifiedSummary = browser.ReviewSummary;
+            browser.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName != nameof(browser.ReviewSummary))
+                {
+                    return;
+                }
+
+                notifiedSummary = browser.ReviewSummary;
+            };
             using var cancellation = new CancellationTokenSource();
             var monitor = browser.MonitorAsync(cancellation.Token);
             var view = new WorkspaceBrowserView() { DataContext = browser, };
@@ -70,7 +80,17 @@ internal sealed class ReviewDetailDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(1);
 
-                browser.ShowAllReviewStatusesCommand.Execute(null);
+                browser.ReviewSearch = "author:someone ";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(browser.ReviewQueryChips.Count).IsEqualTo(1);
+                var statusChip = queryEditor.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Command == browser.ReviewFilter.ClearStatusCommand);
+                await Assert.That(statusChip.IsVisible).IsTrue();
+                statusChip.Command!.Execute(null);
+                await Assert.That(browser.ReviewFilter.HasStatus).IsFalse();
+                await Assert.That(browser.ReviewQueryChips.Count).IsEqualTo(1);
+                browser.ReviewSearch = "";
+                browser.ReviewFilter.SelectArchiveCommand.Execute(DevAgents.Desktop.Models.ArchiveFilter.All);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(1);
 
@@ -174,8 +194,12 @@ internal sealed class ReviewDetailDesktopTests
                 var statusButton = detailView.FindControl<Button>("ReviewDetailStatusButton");
                 await Assert.That(statusButton).IsNotNull();
                 await Assert.That(detailView.GetVisualDescendants().OfType<ReviewActionButton>().Any()).IsTrue();
-                await Assert.That(browser.ReviewSummaryTotal).IsEqualTo(1);
-                await Assert.That(browser.HasReviewStatusHighlights).IsTrue();
+                await Assert.That(notifiedSummary).IsSameReferenceAs(browser.ReviewSummary);
+                await Assert.That(browser.ReviewSummary.ActiveTotal).IsEqualTo(1);
+                await Assert.That(browser.ReviewSummary.HasHighlights).IsTrue();
+                await Assert.That(browser.ReviewSummary.HasArchived).IsFalse();
+                await Assert.That(browser.ReviewSummary.Active.Sum(choice => choice.Count)).IsEqualTo(1);
+                await Assert.That(browser.ReviewSummary.Highlights.Single().Count).IsEqualTo(1);
                 await Assert.That(browser.ReviewDetail.DiffFiles.Count).IsEqualTo(1);
                 await Assert.That(browser.ReviewDetail.SelectedDiffFile).IsEqualTo(browser.ReviewDetail.DiffFiles[0]);
                 await Assert.That(browser.ReviewDetail.DiffFiles[0].FindingCount).IsEqualTo(1);
@@ -184,6 +208,10 @@ internal sealed class ReviewDetailDesktopTests
                     browser.ReviewDetail.FileTreeItems, "src/Sample.cs");
                 await Assert.That(sampleLeaf).IsNotNull();
                 await Assert.That(sampleLeaf!.InsertionsText).IsEqualTo("+1");
+                await Assert.That(sampleLeaf.FindingCount).IsEqualTo(1);
+                await Assert.That(sampleLeaf.OpenThreadCount).IsEqualTo(1);
+                var initialLine = browser.ReviewDetail.DiffFiles.Single().Lines.Single(line => line.NewLineNumber == 2);
+                await Assert.That(initialLine.Annotations!.Select(annotation => annotation.Id)).IsEquivalentTo(["f-1", "th-1",]);
                 sampleLeaf.ToggleViewedCommand.Execute(null);
                 await Assert.That(browser.ReviewDetail.DiffFiles[0].IsViewed).IsTrue();
                 await Assert.That(browser.ReviewDetail.ViewedProgressText).Contains("1 / 1");
@@ -216,6 +244,13 @@ internal sealed class ReviewDetailDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(browser.ReviewDetail.Rounds.Count).IsEqualTo(2);
                 await Assert.That(browser.ReviewDetail.SelectedRound?.RoundNumber).IsEqualTo(2);
+
+                var updatedLine = browser.ReviewDetail.DiffFiles.Single().Lines.Single(line => line.NewLineNumber == 2);
+                await Assert.That(updatedLine.Annotations!.Single().Id).IsEqualTo("th-1");
+                var updatedLeaf = DevAgents.Desktop.Services.CodeDiffFileTreeBuilder.FindFileNode(
+                    browser.ReviewDetail.FileTreeItems, "src/Sample.cs");
+                await Assert.That(updatedLeaf!.FindingCount).IsEqualTo(0);
+                await Assert.That(updatedLeaf.OpenThreadCount).IsEqualTo(1);
 
                 // Shared CodeDiffFileTreeBuilder compresses single-child folders and tracks IsViewed & line stats
                 var treeItems = DevAgents.Desktop.Services.CodeDiffFileTreeBuilder.Build(

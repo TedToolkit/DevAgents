@@ -21,8 +21,8 @@ public sealed partial class ProviderTaskDeliveryPublisher
 
         if (identity.Project.Provider == RepositoryPlatform.GitHub)
         {
-            using var adapter = CreateGitHubAdapter();
-            var client = CreateGitHubClient(identity.Project, token, adapter);
+            using var adapter = ProviderHttp.CreateGitHubAdapter(_options.GitHubApiTimeout);
+            var client = ProviderHttp.CreateGitHubClient(identity.Project.ApiBaseUri, token, adapter);
             var candidates = await ListGitHubCandidatesAsync(client, identity).ConfigureAwait(false);
             if (SelectBranchOwner(identity, number, candidates) is { } owner)
             {
