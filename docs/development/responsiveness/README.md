@@ -4,6 +4,8 @@
 
 The [large-list and launch follow-up](large-lists/README.md) covers longer project lists, recycled rows and process startup with a new or reopened profile.
 
+The [continuous scrolling and packaged startup measurements](continuous/README.md) cover variable-height issue groups, rich titles and the Windows x64 Velopack installation layout.
+
 ## What the measurements mean
 
 - The explicit [desktop probe](../../../tests/DevAgents.Tests/Desktop/DesktopInteractionProbe.cs) builds the production App, MainWindow, views, bindings, routing and renderer with disposable workspace, chat, appearance and runtime fixtures. No sign-in, remote mutation or real Agent execution is required. Automation peers invoke buttons, routed events exercise shortcuts and selection, and bound properties drive editors and scroll viewers.
