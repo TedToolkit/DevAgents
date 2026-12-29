@@ -1004,10 +1004,11 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         CancellationToken cancellationToken)
     {
         var diff = await worktrees.GetDiffStatAsync(worktree.WorktreePath, baseSha, cancellationToken).ConfigureAwait(false);
-        var (files, added, deleted) = ParseDiffStatTotals(diff);
         var artifacts = await StageArtifactsBestEffortAsync(
             project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, head, cancellationToken).ConfigureAwait(false);
         task = TaskWorkflowStateStore.ReplaceWorkflowRevision(task, workflow);
+        var report = TaskDeliveryReport.FromDiff(TaskWorkflowTimingSummary.CalculateTotalSeconds(task),
+            TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diff), diff);
         const string message = "Awaiting your approval";
         var pending = task.Delivery! with
         {
@@ -1029,17 +1030,17 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
             StatusMessage = message,
             State = message,
             UpdatedAt = time.GetUtcNow(),
-            TotalDurationSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task),
-            SummaryMarkdown = TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diff),
+            TotalDurationSeconds = report.TotalSeconds,
+            SummaryMarkdown = report.Body,
             DeliveryTakeaway = string.Join("\n", workflow.Slices
                 .SelectMany(slice => slice.Stages)
                 .Where(stage => stage.Kind == TaskWorkflowStageKind.Implementation && TaskWorkflowStateStore.IsStagePassed(stage))
                 .Select(stage => stage.Attempts[^1].Summary)
                 .Where(summary => !string.IsNullOrWhiteSpace(summary))),
             Artifacts = artifacts,
-            DiffFilesChanged = files,
-            DiffInsertions = added,
-            DiffDeletions = deleted,
+            DiffFilesChanged = report.Files,
+            DiffInsertions = report.Insertions,
+            DiffDeletions = report.Deletions,
         };
         _ = await stateStore.SaveDeliveryRecordAsync(
             projectStateId, project, checkout, task.Id, pending, cancellationToken).ConfigureAwait(false);
