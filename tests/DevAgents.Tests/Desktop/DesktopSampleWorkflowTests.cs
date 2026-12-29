@@ -136,13 +136,13 @@ internal sealed class DesktopSampleWorkflowTests
         await Assert.That(add.ExitCode).IsEqualTo(0);
         foreach (var platform in Enum.GetValues<RepositoryPlatform>())
         {
-            await Assert.That(() => worktrees.PushBranchAsync(checkout, "main", null, platform, token))
+            await Assert.That(() => worktrees.PushBranchAsync(checkout, "main", initial, null, platform, token))
                 .Throws<InvalidOperationException>().WithMessageContaining("Remote publication is disabled", StringComparison.Ordinal);
             var local = await worktrees.FetchTargetBranchHeadAsync(checkout, "main", null, platform, token)
                 .ConfigureAwait(false);
             await Assert.That(local).IsEqualTo(initial);
-            var direct = await worktrees.PushDirectToTargetBranchAsync(checkout, checkout, "main", null, platform, token)
-                .ConfigureAwait(false);
+            var direct = await worktrees.PushDirectToTargetBranchAsync(
+                checkout, checkout, "main", initial, null, platform, token).ConfigureAwait(false);
             await Assert.That(direct).IsEqualTo(initial);
         }
     }

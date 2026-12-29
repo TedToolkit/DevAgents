@@ -50,6 +50,7 @@ internal sealed partial class WorkspaceViewModel
     [NotifyPropertyChangedFor(nameof(HasChatContent))]
     [NotifyPropertyChangedFor(nameof(SendChatDisabledReason))]
     [NotifyPropertyChangedFor(nameof(ActiveChatPromptPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(CanAddDeliveryFeedback))]
     public partial ChatContext? ChatScope { get; set; }
 
     [ObservableProperty]
@@ -191,6 +192,7 @@ internal sealed partial class WorkspaceViewModel
 
     partial void OnChatScopeChanged(ChatContext? value)
     {
+        ExitFeedback();
         if (ShowChat)
         {
             MarkChatScopeRead(value);
@@ -444,6 +446,22 @@ internal sealed partial class WorkspaceViewModel
         if (property == nameof(Browser.SelectedTask))
         {
             OnPropertyChanged(nameof(CanOpenTaskChat));
+            if (FeedbackRequest.HasValue && Browser.SelectedTaskDelivery?.ApprovalRequestId != FeedbackRequest
+                && !Browser.IsRestoringTaskSelection)
+            {
+                if (Browser.SelectedTask?.Task.Id == ChatScope?.TaskId && ChatScope?.TaskId is not null
+                    && (!string.IsNullOrWhiteSpace(Prompt) || HasChatImage))
+                {
+                    // Keep Enter in feedback mode until the owner explicitly chooses the current revision.
+                    ChatDiagnostic = Localization.ProjectSettings.OutdatedFeedback;
+                }
+                else
+                {
+                    ExitFeedback();
+                }
+            }
+
+            OnPropertyChanged(nameof(CanAddDeliveryFeedback));
             var previous = _selectedChatTask;
             _selectedChatTask = Browser.SelectedTask?.Task.Id;
             if (!Browser.IsRestoringTaskSelection && Browser.SelectedProjectTab == ProjectTabIndex.TASKS
@@ -795,8 +813,8 @@ internal sealed partial class WorkspaceViewModel
             && _chatStore.InFlight.TryGetValue(CurrentConversationKey, out inFlight);
         IsCurrentConversationWaiting = waiting;
         ApplyWaitingChatAvatar(waiting ? inFlight : null);
-        IsSendingChat = waiting;
-        IsChatBusy = waiting;
+        IsSendingChat = waiting || _savingFeedback == CurrentConversationKey;
+        IsChatBusy = IsSendingChat;
         NotifyChatLifecycleChanged();
     }
 

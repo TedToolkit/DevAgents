@@ -288,6 +288,14 @@ internal sealed class ManualTaskAndValidationTests
             Array.Empty<TaskAcceptanceSourceItem>()));
         editor.DeliveryMode = TaskDeliveryMode.PullRequestMerge;
         await Assert.That(editor.EffectiveDeliveryModeIndex).IsEqualTo(2);
+        await Assert.That(editor.InheritApproval).IsTrue();
+        editor.InheritApproval = false;
+        editor.EffectiveApproval = true;
+        await Assert.That(editor.CreateEdit().RequireDeliveryApproval).IsTrue();
+        editor.InheritApproval = true;
+        await Assert.That(editor.CreateEdit().RequireDeliveryApproval).IsNull();
+        editor.InheritApproval = false;
+        editor.EffectiveApproval = true;
 
         await service.EditDefinitionAsync(
             fixture.Root,
@@ -303,6 +311,14 @@ internal sealed class ManualTaskAndValidationTests
         await Assert.That(updated.Status).IsEqualTo(PreparedTaskStatus.Backlog);
         await Assert.That(updated.Task.Current.ConfirmationItems).IsNull();
         await Assert.That(updated.Task.Current.DeliveryMode).IsEqualTo(TaskDeliveryMode.PullRequestMerge);
+        await Assert.That(updated.Task.Current.RequireDeliveryApproval).IsTrue();
+        var inherited = new TaskDefinitionEditor(editor.Key, created.Current, [], inheritedApproval: true);
+        await Assert.That(inherited.EffectiveApproval).IsTrue();
+        inherited.InheritApproval = false;
+        inherited.EffectiveApproval = false;
+        await Assert.That(inherited.CreateEdit().RequireDeliveryApproval).IsFalse();
+        inherited.InheritApproval = true;
+        await Assert.That(inherited.EffectiveApproval).IsTrue();
     }
 
     [Test]

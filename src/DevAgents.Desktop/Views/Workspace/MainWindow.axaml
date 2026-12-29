@@ -987,6 +987,15 @@
                         <Border x:Name="ChatComposer" Classes="composer" DragDrop.AllowDrop="True">
                         <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
                         <StackPanel Spacing="5">
+                        <WrapPanel IsVisible="{Binding CanAddDeliveryFeedback}" ItemSpacing="6">
+                            <Button x:Name="AddDeliveryFeedbackButton" Classes="breadcrumb" Command="{Binding AddDeliveryFeedbackCommand}"
+                                    Content="{DynamicResource Loc.ProjectSettings.AddFeedback}"
+                                    ToolTip.Tip="{DynamicResource Loc.ProjectSettings.FeedbackHint}"
+                                    services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
+                                    IsEnabled="{Binding CanSendChat}" />
+                            <Button Classes="breadcrumb" IsVisible="{Binding IsComposingFeedback}" Command="{Binding ExitFeedbackCommand}"
+                                    Content="{DynamicResource Loc.Chat.Cancel}" />
+                        </WrapPanel>
                         <ContentControl Content="{Binding ProjectPlanner}" HorizontalContentAlignment="Stretch"
                                         IsVisible="{Binding ShowProjectPlanner}" IsEnabled="{Binding CanEditProjectLocation}">
                             <ContentControl.ContentTemplate>
@@ -1108,11 +1117,16 @@
                                 <icons:MaterialIcon Kind="Stop" Width="17" Height="17" />
                             </Button>
                             <Button x:Name="SendChatButton" Grid.Column="3" Classes="primary" Command="{Binding SendChatCommand}"
-                                    IsVisible="{Binding !IsSendingChat}"
                                     IsEnabled="{Binding CanSendChat}" Padding="10,7" CornerRadius="16"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}"
                                     services:DisabledTooltip.Reason="{Binding SendChatDisabledReason}"
                                     AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
+                                <Button.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="!IsSendingChat" />
+                                        <Binding Path="!IsComposingFeedback" />
+                                    </MultiBinding>
+                                </Button.IsVisible>
                                 <icons:MaterialIcon Kind="Send" Width="17" Height="17" />
                             </Button>
                             <Button x:Name="StopChatButton" Grid.Column="3" Classes="dangerAction" Command="{Binding CancelInteractiveChatCommand}"

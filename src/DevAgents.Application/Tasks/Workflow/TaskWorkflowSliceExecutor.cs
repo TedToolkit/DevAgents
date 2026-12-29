@@ -43,7 +43,11 @@ internal sealed class TaskWorkflowSliceExecutor(
         ResolvedOutputLanguage outputLanguage,
         IReadOnlyList<string> passedSummaries,
         string? failureDigest,
-        CancellationToken cancellationToken)
+        AgentSessionArchiveScope sessionScope,
+        bool ownerRework,
+        AgentSessionRef? developer,
+        CancellationToken cancellationToken,
+        IReadOnlyList<ChatImage>? images = null)
     {
         var redStage = slice.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Test);
         var greenStage = slice.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Implementation);
@@ -175,18 +179,26 @@ internal sealed class TaskWorkflowSliceExecutor(
             .ConfigureAwait(false);
         raiseStateChanged(projectStateId, project, task.Id, greenStage.Title, "Implementing code...");
 
+        var keepDeveloper = task.DeliveryApprovalRequired == true && slice.Id == workflow.Slices[^1].Id;
         var greenResult = await agents.ExecuteStageAsync(
             greenPermit, greenPrompt, null, null, null,
             greenRole,
-            cancellationToken, resumeSessionId: redSessionId,
+            cancellationToken, resumeSessionId: ownerRework ? null : redSessionId,
+            archiveSessionAfterCompletion: !keepDeveloper,
             diagnosticContext: new AgentDiagnosticContext(
                 Source: "TaskWorkflow",
                 ProjectStateId: projectStateId,
                 ObjectKind: "Task",
                 ObjectId: task.Id,
                 Stage: greenStage.Title,
-                Role: nameof(AgentRole.Developer)))
+                Role: nameof(AgentRole.Developer)),
+            images: images, developerSession: developer)
             .ConfigureAwait(false);
+        if (keepDeveloper)
+        {
+            sessionScope.Track(greenResult, worktreePath);
+        }
+
         if (greenResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
@@ -266,7 +278,8 @@ internal sealed class TaskWorkflowSliceExecutor(
         string? failureDigest,
         string? resumeSessionId,
         CancellationToken cancellationToken,
-        AgentSessionArchiveScope? sessionScope = null)
+        AgentSessionArchiveScope? sessionScope = null,
+        IReadOnlyList<ChatImage>? images = null)
     {
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
         var stageAttempt = await stateStore.BeginAttemptAsync(
@@ -292,7 +305,8 @@ internal sealed class TaskWorkflowSliceExecutor(
                 ObjectKind: "Task",
                 ObjectId: task.Id,
                 Stage: stage.Title,
-                Role: nameof(AgentRole.Developer))).ConfigureAwait(false);
+                Role: nameof(AgentRole.Developer)),
+            images: images).ConfigureAwait(false);
         sessionScope?.Track(result, worktreePath);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
@@ -337,7 +351,9 @@ internal sealed class TaskWorkflowSliceExecutor(
         TaskWorkflowProfile profile,
         string? resumeSessionId,
         CancellationToken cancellationToken,
-        AgentSessionArchiveScope? sessionScope = null)
+        AgentSessionArchiveScope? sessionScope = null,
+        IReadOnlyList<ChatImage>? images = null,
+        AgentSessionRef? developer = null)
     {
         var startedAt = time.GetUtcNow();
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
@@ -371,7 +387,8 @@ internal sealed class TaskWorkflowSliceExecutor(
                 ObjectKind: "Task",
                 ObjectId: task.Id,
                 Stage: stage.Title,
-                Role: nameof(AgentRole.Developer))).ConfigureAwait(false);
+                Role: nameof(AgentRole.Developer)),
+            images: images, developerSession: developer).ConfigureAwait(false);
         sessionScope?.Track(result, worktreePath);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)

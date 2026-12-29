@@ -22,6 +22,8 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 {
     private readonly List<TaskConfirmationItem> _confirmationItems;
 
+    private readonly bool _inheritedApproval;
+
     private TaskDeliveryMode _inheritedDeliveryMode;
 
     private bool _dirty;
@@ -33,8 +35,10 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     private bool _prerequisitesModified;
 
     public TaskDefinitionEditor(TaskSelectionKey key, TaskDefinition definition, IReadOnlyList<TaskAcceptanceItem> acceptance,
-        TaskDeliveryMode inheritedDeliveryMode = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE)
+        TaskDeliveryMode inheritedDeliveryMode = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE, bool inheritedApproval = false)
     {
+        _inheritedApproval = inheritedApproval;
+        RequireDeliveryApproval = definition.RequireDeliveryApproval;
         _inheritedDeliveryMode = inheritedDeliveryMode;
         _confirmationItems = (definition.ConfirmationItems ?? []).ToList();
         Key = key;
@@ -240,6 +244,46 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
     [NotifyPropertyChangedFor(nameof(InheritDeliveryMode), nameof(EffectiveDeliveryModeIndex))]
     public partial TaskDeliveryMode? DeliveryMode { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InheritApproval), nameof(EffectiveApproval))]
+    public partial bool? RequireDeliveryApproval { get; set; }
+
+    public bool InheritApproval
+    {
+        get
+        {
+            return RequireDeliveryApproval is null;
+        }
+
+        set
+        {
+            if (value == InheritApproval)
+            {
+                return;
+            }
+
+            RequireDeliveryApproval = value ? null : _inheritedApproval;
+        }
+    }
+
+    public bool EffectiveApproval
+    {
+        get
+        {
+            return RequireDeliveryApproval ?? _inheritedApproval;
+        }
+
+        set
+        {
+            if (InheritApproval)
+            {
+                return;
+            }
+
+            RequireDeliveryApproval = value;
+        }
+    }
+
     public bool InheritDeliveryMode
     {
         get
@@ -303,7 +347,8 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 
     private void ContentChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is nameof(InheritDeliveryMode) or nameof(EffectiveDeliveryModeIndex) or nameof(CanRemoveCriterion))
+        if (args.PropertyName is nameof(InheritDeliveryMode) or nameof(EffectiveDeliveryModeIndex) or nameof(CanRemoveCriterion)
+            or nameof(InheritApproval) or nameof(EffectiveApproval))
         {
             return;
         }
@@ -585,7 +630,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
             clearConfirmationItems ? null : _confirmationItems.ToArray(), !clearConfirmationItems,
             _linksModified ? LinkedSources.Select(item => item.Source).ToArray() : null, _linksModified,
             _prerequisitesModified ? Prerequisites.ToArray() : null, _prerequisitesModified,
-            string.IsNullOrWhiteSpace(WorktreeBranch) ? null : WorktreeBranch.Trim(), true);
+            string.IsNullOrWhiteSpace(WorktreeBranch) ? null : WorktreeBranch.Trim(), true, RequireDeliveryApproval, true);
     }
 
     private static string[] Points(IEnumerable<TaskBulletEditor> items)

@@ -165,6 +165,31 @@ public interface ITaskService
         return cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
     }
 
+    Task<IReadOnlyList<TaskDeliveryPreview>> ReadDeliveryPreviewsAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, int taskId, Guid bundleId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<TaskDeliveryPreview>>([]);
+    }
+
+    Task RunDeliveryBuildAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, int taskId, Guid bundleId,
+        string relativePath, CancellationToken cancellationToken)
+    {
+        return Task.FromException(new NotSupportedException("Running builds is unavailable."));
+    }
+
+    Task EditDeliveryFeedbackAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+        Guid requestId, DeliveryFeedbackNote original, string? replacement, CancellationToken cancellationToken)
+    {
+        return Task.FromException(new NotSupportedException("Editing feedback is unavailable."));
+    }
+
+    Task DecideDeliveryAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+        Guid requestId, string? requestedChanges, CancellationToken cancellationToken)
+    {
+        return Task.FromException(new NotSupportedException("Delivery approval is unavailable."));
+    }
+
     Task RespondToNeedsInputAsync(
         string root,
         Guid projectStateId,

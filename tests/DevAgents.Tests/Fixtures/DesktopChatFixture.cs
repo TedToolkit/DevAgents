@@ -172,6 +172,22 @@ internal sealed class DesktopChatFixture : IChatService
         return DelayedResult?.Task ?? Task.FromResult(Snapshot(context));
     }
 
+    public Guid? FeedbackRequest { get; private set; }
+
+    public Guid? FeedbackId { get; private set; }
+
+    public Task<ChatSnapshot> AddDeliveryFeedbackAsync(
+        ChatContext context, Guid requestId, string text, CancellationToken cancellationToken,
+        IReadOnlyList<ChatImage>? images = null, int imageOffset = 0, Guid? feedbackId = null)
+    {
+        SentContext = context;
+        FeedbackRequest = requestId;
+        FeedbackId = feedbackId;
+        SentImages = images;
+        SentText = text;
+        return DelayedResult?.Task ?? Task.FromResult(Snapshot(context));
+    }
+
     public Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
         int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null, IReadOnlyList<ChatImage>? images = null)
     {

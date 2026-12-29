@@ -19,7 +19,7 @@ using TedToolkit.DependencyInjection;
 namespace DevAgents.Infrastructure.Tasks;
 
 [Singleton<ITaskDeliveryArtifactStore>]
-public sealed class FileTaskDeliveryArtifactStore(TimeProvider? time = null) : ITaskDeliveryArtifactStore
+public sealed partial class FileTaskDeliveryArtifactStore(TimeProvider? time = null) : ITaskDeliveryArtifactStore
 {
     private const long MAX_PATCH_BYTES = 2 * 1024 * 1024;
 
@@ -156,7 +156,9 @@ public sealed class FileTaskDeliveryArtifactStore(TimeProvider? time = null) : I
             CleanupReason: null,
             ExpiresAt: expiresAt,
             StagingWarning: warning,
-            Entries: entries);
+            Entries: entries,
+            BundleId: Guid.NewGuid(),
+            CandidateSha: candidateCommitSha);
 
         await WriteManifestAsync(manifestPath, summary, cancellationToken).ConfigureAwait(false);
         return summary;
@@ -238,7 +240,7 @@ public sealed class FileTaskDeliveryArtifactStore(TimeProvider? time = null) : I
                 continue;
             }
 
-            if (artifacts.IsPinned)
+            if (task.Delivery.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL || artifacts.IsPinned)
             {
                 continue;
             }
@@ -332,7 +334,7 @@ public sealed class FileTaskDeliveryArtifactStore(TimeProvider? time = null) : I
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(file, destination, overwrite: true);
             totalBytes += info.Length;
-            entries.Add(new(relative, CategorizeFile(relative), info.Length));
+            entries.Add(new(relative, CategorizeFile(relative), info.Length, Sha256: FileDigest(destination)));
         }
     }
 
@@ -392,7 +394,7 @@ public sealed class FileTaskDeliveryArtifactStore(TimeProvider? time = null) : I
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(source, destination, overwrite: true);
             totalBytes += info.Length;
-            entries.Add(new(relative, CategorizeFile(relative), info.Length));
+            entries.Add(new(relative, CategorizeFile(relative), info.Length, Sha256: FileDigest(destination)));
         }
     }
 

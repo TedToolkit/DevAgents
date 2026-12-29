@@ -391,6 +391,7 @@ internal sealed class TaskWorkflowStateStore(
             Runtime = runResult?.Runtime ?? last.Runtime,
             ModelId = runResult?.ModelId ?? last.ModelId,
             SessionId = runResult?.SessionId ?? last.SessionId,
+            SessionProfileDirectory = runResult?.ProfileDirectory ?? last.SessionProfileDirectory,
             RunId = runResult?.RunId ?? last.RunId,
             ReasoningEffort = runResult?.ReasoningEffort ?? last.ReasoningEffort,
             TokenUsage = runResult?.TokenUsage ?? last.TokenUsage,

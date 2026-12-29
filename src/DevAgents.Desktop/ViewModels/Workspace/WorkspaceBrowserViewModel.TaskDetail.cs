@@ -41,7 +41,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TaskDetailSources))]
     [NotifyPropertyChangedFor(nameof(TaskDetailDependencies), nameof(HasTaskDetailDependencies), nameof(TaskDetailAcceptance),
-        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
+        nameof(IsViewingHistoricalDefinition), nameof(CanEditTaskDefinition), nameof(CanEditApproval), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinition? ViewedTaskDefinition { get; set; }
 
     [ObservableProperty]
@@ -194,7 +194,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial IReadOnlyList<string> AvailableTargetBranches { get; set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition), nameof(TaskTargetBranchUrl))]
+    [NotifyPropertyChangedFor(nameof(IsEditingTaskDefinition), nameof(CanEditTaskDefinition),
+        nameof(CanEditApproval), nameof(TaskTargetBranchUrl))]
     public partial TaskDefinitionEditor? DefinitionEditor { get; set; }
 
     public Uri? TaskTargetBranchUrl
@@ -411,7 +412,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        DefinitionEditor = _definitionDrafts.GetValueOrDefault(key) ?? new(key, definition, TaskDetailAcceptance, DefaultDeliveryMode);
+        DefinitionEditor = _definitionDrafts.GetValueOrDefault(key) ?? new(key, definition, TaskDetailAcceptance, DefaultDeliveryMode,
+            selected.Task.FrozenDeliveryApproval ?? RequireDeliveryApproval);
     }
 
     public bool IsEditingTaskDefinition
@@ -419,6 +421,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return DefinitionEditor?.IsDirty == true;
+        }
+    }
+
+    public bool CanEditApproval
+    {
+        get
+        {
+            return CanEditTaskDefinition && SelectedTask?.Task.FrozenDeliveryApproval is null;
         }
     }
 
@@ -821,6 +831,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             return SelectedTask?.Task.Delivery?.DeliveryPhase switch
             {
+                TaskDeliveryPhases.AWAITING_APPROVAL => Localization.ProjectSettings.AwaitingApproval,
                 TaskDeliveryPhases.QUEUED_FOR_INTEGRATION => Localization.Tasks.DeliveryPhaseQueued,
                 TaskDeliveryPhases.INTEGRATING => Localization.Tasks.DeliveryPhaseIntegrating,
                 TaskDeliveryPhases.WAITING_FOR_CHECKS => Localization.Tasks.DeliveryPhaseWaitingChecks,
@@ -870,6 +881,84 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyCanExecuteChangedFor(nameof(SubmitWorkflowNeedsInputCommand))]
     public partial bool IsSubmittingWorkflowNeedsInput { get; set; }
 
+    public bool AwaitingDeliveryApproval
+    {
+        get
+        {
+            return SelectedTask?.Task is { IsArchived: false, Delivery.DeliveryPhase: TaskDeliveryPhases.AWAITING_APPROVAL, };
+        }
+    }
+
+    public string DeliveryApprovalSummary
+    {
+        get
+        {
+            var task = SelectedTask?.Task;
+            var required = task?.FrozenDeliveryApproval ?? task?.Current.RequireDeliveryApproval ?? RequireDeliveryApproval;
+            var source = task?.Current.RequireDeliveryApproval is null
+                ? Localization.ProjectSettings.ApprovalProject
+                : Localization.ProjectSettings.ApprovalTask;
+            return source + " · " + (required ? Localization.ProjectSettings.ApprovalOn : Localization.ProjectSettings.ApprovalOff);
+        }
+    }
+
+    [ObservableProperty]
+    public partial string DecisionError { get; set; } = "";
+
+    [RelayCommand]
+    private async Task DecideDeliveryAsync(string decision)
+    {
+        if (!AwaitingDeliveryApproval || IsSubmittingWorkflowNeedsInput || _taskService is null
+            || SelectedTask is not { Task.Delivery.ApprovalRequestId: { } request, } selected
+            || SelectionKey(selected) is not { } key || !IsTaskScopeOperational())
+        {
+            return;
+        }
+
+        if (FeedbackEditors.Any(item => item.IsDirty))
+        {
+            DecisionError = Localization.ProjectSettings.SaveFeedbackFirst;
+            return;
+        }
+
+        var approve = decision == "approve";
+        if (!approve && string.IsNullOrWhiteSpace(WorkflowNeedsInputText)
+            && string.IsNullOrWhiteSpace(selected.Task.Delivery.PendingFeedback))
+        {
+            DecisionError = Localization.ProjectSettings.DeliveryFeedback;
+            return;
+        }
+
+        IsSubmittingWorkflowNeedsInput = true;
+        DecisionError = "";
+        try
+        {
+            await _taskService.DecideDeliveryAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId,
+                request, approve ? null : WorkflowNeedsInputText.Trim(), CancellationToken.None).ConfigureAwait(true);
+            if (SelectedTask?.Task.Delivery?.ApprovalRequestId == request)
+            {
+                WorkflowNeedsInputText = "";
+            }
+
+            if (IsAggregateScope)
+            {
+                RequestCatalogRefresh();
+            }
+            else
+            {
+                await LoadTaskDataAsync().ConfigureAwait(true);
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            DecisionError = ex.Message;
+        }
+        finally
+        {
+            IsSubmittingWorkflowNeedsInput = false;
+        }
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSubmitWorkflowNeedsInput))]
     [NotifyCanExecuteChangedFor(nameof(SubmitWorkflowNeedsInputCommand))]
@@ -882,6 +971,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return _taskService is not null
                 && IsTaskScopeOperational()
                 && SelectedTask is { IsSample: false, } sel
+                && sel.Task.Delivery?.DeliveryPhase != TaskDeliveryPhases.AWAITING_APPROVAL
                 && !sel.Task.IsArchived
                 && TaskStatusPresentation.Resolve(sel) == TaskDisplayStatus.NeedsInput;
         }
@@ -1199,6 +1289,16 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (IsRestoringTaskSelection && newValue is null)
         {
             return;
+        }
+
+        BindTrial(newValue?.Task);
+        OnPropertyChanged(nameof(AwaitingDeliveryApproval));
+        OnPropertyChanged(nameof(CanEditApproval));
+        OnPropertyChanged(nameof(DeliveryApprovalSummary));
+        if (oldValue?.Task.Delivery?.ApprovalRequestId != newValue?.Task.Delivery?.ApprovalRequestId)
+        {
+            WorkflowNeedsInputText = "";
+            DecisionError = "";
         }
 
         if (oldValue?.Task.Id != newValue?.Task.Id)

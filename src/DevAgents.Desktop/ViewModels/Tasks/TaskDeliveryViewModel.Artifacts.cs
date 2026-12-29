@@ -125,6 +125,7 @@ internal sealed partial class TaskDeliveryViewModel
             if (updated?.Delivery is not null)
             {
                 BindArtifacts(updated.Delivery.Artifacts);
+                BindPreviews(updated.Delivery);
             }
 
             await _refreshTasksAsync().ConfigureAwait(true);

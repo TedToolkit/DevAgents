@@ -242,6 +242,96 @@ internal sealed class ChatImageAnnotationTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task DeliveryScreenshotUsesTaskChatAndKeepsAnnotationsOnFailureAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            var model = new WorkspaceViewModel(chat, runtime, fixture.Service, appearance, dictation: new NoteSpeech());
+            var window = new MainWindow() { DataContext = model, };
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+                using var source = SKSurface.Create(new SKImageInfo(1920, 1080));
+                source.Canvas.Clear(SKColors.White);
+                using var snapshot = source.Snapshot();
+                using var png = snapshot.Encode(SKEncodedImageFormat.Png, 100);
+                var original = png.ToArray();
+                var request = Guid.NewGuid();
+                var delivery = new TaskDeliveryRecord("feature", fixture.Checkout, TaskDeliveryMode.DirectCommit,
+                    DeliveryPhase: "AwaitingApproval", ApprovalRequestId: request, FeedbackImages: [new("image/png", original),]);
+                var task = new PreparedTask(7,
+                    [new(1, "development", "Test", "Deliver", "Context", [], [], [], "main", "commit", [], [], "Delivery"),],
+                    null, Delivery: delivery);
+                model.Browser.SelectedTask = new(task, PreparedTaskStatus.Delivering, null);
+                window.ComposeDeliveryFeedback(null);
+                await Assert.That(window.FindControl<Border>("FullChatEditor")!.IsVisible).IsTrue();
+                window.SetChatEditorExpanded(false);
+                var preview = new DeliveryPreviewItem(Guid.NewGuid(), "ui.png", false, null, null, original);
+                model.Browser.Delivery.Previews = [preview,];
+                window.ComposeDeliveryFeedback(preview);
+                await window.ChatImageLoad.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+                await Assert.That(window.FindControl<Grid>("ChatImageViewer")!.IsVisible).IsTrue();
+                model.ChatImages.Single().Annotations.Add(new(new(8, 14, 56, 32)) { Text = "Move left", });
+                Press(window, PhysicalKey.Escape);
+                chat.DelayedResult = new();
+                chat.DelayedResult.SetException(new InvalidOperationException("Retry"));
+                await Assert.That(model.IsComposingFeedback).IsTrue();
+                await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.ChatDiagnostic).IsEqualTo("Retry");
+                await Assert.That(model.ChatImages.Single().Annotations.Single().Text).IsEqualTo("Move left");
+                var saved = chat.FeedbackId!.Value;
+                var refreshed = delivery with
+                {
+                    FeedbackIds = [saved,],
+                    FeedbackImages = [.. delivery.FeedbackImages!, chat.SentImages!.Single(),],
+                };
+                model.Browser.SelectedTask = new(task with { Delivery = refreshed, }, PreparedTaskStatus.Delivering, null);
+                chat.DelayedResult = null;
+                await model.AddDeliveryFeedbackCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(chat.FeedbackId).IsEqualTo(saved);
+                await Assert.That(chat.SentContext?.TaskId).IsEqualTo(task.Id);
+                await Assert.That(chat.FeedbackRequest).IsEqualTo(request);
+                await Assert.That(chat.SentMode).IsNull();
+                await Assert.That(chat.SentImages!.Single().Content.ToArray()).IsEquivalentTo(original);
+                await Assert.That(chat.SentText!).Contains("Image 2 (1920 x 1080 px)");
+                await Assert.That(chat.SentText!).Contains("[x=8..64, y=14..46] Move left");
+                await Assert.That(model.HasChatImage).IsFalse();
+
+                // A late Enter from an earlier candidate must not send a normal Chat message or amend the new batch.
+                model.Browser.SelectedTask = new(task with { Delivery = refreshed, }, PreparedTaskStatus.Delivering, null);
+                await Assert.That(model.OpenDeliveryFeedback()).IsTrue();
+                model.Prompt = "Check keyboard focus.";
+                var next = delivery with { ApprovalRequestId = Guid.NewGuid(), };
+                model.Browser.SelectedTask = new(task with { Delivery = next, }, PreparedTaskStatus.Delivering, null);
+                await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.IsComposingFeedback).IsTrue();
+                await Assert.That(model.Prompt).IsEqualTo("Check keyboard focus.");
+                await Assert.That(chat.FeedbackRequest).IsEqualTo(request);
+                await Assert.That(chat.SentMode).IsNull();
+                await Assert.That(model.OpenDeliveryFeedback()).IsTrue();
+                await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(chat.FeedbackRequest).IsEqualTo(next.ApprovalRequestId);
+            }
+            finally
+            {
+                window.RequestExplicitExit();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     private static async Task VerifyTitleBarAsync(MainWindow window, TextBlock title)
     {
         Dispatcher.UIThread.RunJobs();

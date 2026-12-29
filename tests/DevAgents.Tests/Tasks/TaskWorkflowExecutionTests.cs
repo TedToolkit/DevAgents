@@ -795,12 +795,20 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
-    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(bool ownerRework)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        if (ownerRework)
+        {
+            await fixture.Service.UpdateScopeSettingsAsync(new WorkspaceSettingsScope(fixture.Root),
+                new WorkspaceScopeOverrides(RequireDeliveryApproval: true), CancellationToken.None).ConfigureAwait(false);
+        }
 
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.RunHook = (req, _) =>
@@ -815,11 +823,14 @@ internal sealed partial class TaskWorkflowExecutionTests
                 return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
             }
 
+            var feature = new TaskWorkflowSlicePlanPayload(
+                "Add feature", "Implement Calc", ["c1",], ["src/Calc.cs", "tests/CalcTests.cs",]);
+            var extra = feature with { Title = "Extend feature", };
             var plan = new TaskWorkflowPlanPayload(
                 "CodeTdd",
                 "TDD slice",
                 ["src/Calc.cs", "tests/CalcTests.cs",],
-                [new TaskWorkflowSlicePlanPayload("Add feature", "Implement Calc", ["c1",], ["src/Calc.cs", "tests/CalcTests.cs",]),]);
+                ownerRework ? [feature, extra,] : [feature,]);
             return Task.FromResult(CompletedResult(
                 JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
         };
@@ -828,7 +839,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         runtimeFixture.WriteRunHook = async (request, ct) =>
         {
             writeStep++;
-            if (writeStep <= 2)
+            if (writeStep is 1 or 2 or 4)
             {
                 var testPath = Path.Combine(request.WorkingDirectory, "tests", "CalcTests.cs");
                 Directory.CreateDirectory(Path.GetDirectoryName(testPath)!);
@@ -836,10 +847,16 @@ internal sealed partial class TaskWorkflowExecutionTests
                 return CompletedResult($"Red attempt {writeStep}");
             }
 
+            if (writeStep == 6)
+            {
+                await Assert.That(request.ResumeSessionId).IsEqualTo("developer-5");
+                await Assert.That(request.Prompt).Contains("Use the compact layout.");
+            }
+
             var srcPath = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
             Directory.CreateDirectory(Path.GetDirectoryName(srcPath)!);
-            await File.WriteAllTextAsync(srcPath, "// green impl\n", ct).ConfigureAwait(false);
-            return CompletedResult("Green implementation");
+            await File.WriteAllTextAsync(srcPath, $"// green impl {writeStep}\n", ct).ConfigureAwait(false);
+            return CompletedResult($"Green implementation {writeStep}") with { SessionId = $"developer-{writeStep}", };
         };
 
         var verifier = new FakeTaskVerificationRunner();
@@ -892,7 +909,25 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(redStage.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.Failed);
         await Assert.That(redStage.Attempts[1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
         await Assert.That(greenStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
-        await Assert.That(finalTask.IsDone).IsTrue();
+        if (!ownerRework)
+        {
+            await Assert.That(finalTask.IsDone).IsTrue();
+            return;
+        }
+
+        await Assert.That(writeStep).IsEqualTo(5);
+        await Assert.That(runtimeFixture.ArchivedSessions).DoesNotContain("developer-5");
+        var requestId = finalTask.Delivery!.ApprovalRequestId!.Value;
+        await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, created.Id, requestId,
+            "Use the compact layout.", CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        var revised = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(writeStep).IsEqualTo(6);
+        await Assert.That(revised.Tasks.Single().Delivery!.DeliveryTakeaway).Contains("Green implementation 6");
+        await Assert.That(revised.Tasks.Single().Delivery!.SummaryMarkdown).DoesNotContain("ChangesRequested");
+        await Assert.That(revised.Tasks.Single().Delivery!.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(revised.Tasks.Single().Delivery!.ApprovalRequestId).IsNotEqualTo(requestId);
     }
 
     [Test]

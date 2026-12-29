@@ -11,4 +11,5 @@ public sealed record TaskDeliveryArtifactEntry(
     string RelativePath,
     TaskDeliveryArtifactCategory Category,
     long SizeBytes,
-    bool IsLightweight = false);
+    bool IsLightweight = false,
+    string? Sha256 = null);

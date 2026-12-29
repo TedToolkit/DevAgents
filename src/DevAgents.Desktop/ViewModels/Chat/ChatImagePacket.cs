@@ -16,7 +16,7 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed class ChatImagePacket
 {
-    private ChatImagePacket(string draft, IReadOnlyList<ChatImageItem> items)
+    private ChatImagePacket(string draft, IReadOnlyList<ChatImageItem> items, int imageOffset)
     {
         Draft = draft;
         Originals = items.Select(item => item.Image).ToArray();
@@ -42,7 +42,7 @@ internal sealed class ChatImagePacket
             }
 
             var size = item.OriginalSize;
-            text.AppendLine(CultureInfo.InvariantCulture, $"Image {imageIndex + 1} ({size.Width} x {size.Height} px)");
+            text.AppendLine(CultureInfo.InvariantCulture, $"Image {imageOffset + imageIndex + 1} ({size.Width} x {size.Height} px)");
             for (var index = 0; index < item.Annotations.Count; index++)
             {
                 var note = item.Annotations[index];
@@ -62,9 +62,9 @@ internal sealed class ChatImagePacket
 
     public string Text { get; }
 
-    public static ChatImagePacket? Create(string draft, IReadOnlyList<ChatImageItem> items)
+    public static ChatImagePacket? Create(string draft, IReadOnlyList<ChatImageItem> items, int imageOffset = 0)
     {
-        return items.Count == 0 ? null : new(draft, items);
+        return items.Count == 0 ? null : new(draft, items, imageOffset);
     }
 
     private static string DescribePosition(in PixelRect box, in PixelSize size)

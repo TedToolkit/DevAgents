@@ -21,6 +21,90 @@ namespace DevAgents.Application.Chat;
 
 internal sealed partial class ChatService
 {
+#pragma warning disable RCS1231 // Async methods cannot take in parameters.
+    public async Task<ChatSnapshot> AddDeliveryFeedbackAsync(
+        ChatContext context, Guid requestId, string text, CancellationToken cancellationToken,
+        IReadOnlyList<ChatImage>? images = null, int imageOffset = 0, Guid? feedbackId = null)
+#pragma warning restore RCS1231
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
+        if (context.TaskId is not { } taskId)
+        {
+            throw new InvalidOperationException("Select a Task to add delivery feedback.");
+        }
+
+        var location = TaskPreparationService.ProjectLocation(workspace.State, context.Project);
+        var chat = await ClaimProjectAsync(context.Project, cancellationToken).ConfigureAwait(false);
+        await using (chat.ConfigureAwait(false))
+        {
+            await workspace.CheckChatTextAsync(context, text, cancellationToken).ConfigureAwait(false);
+            var claim = await taskStore.BeginUnitOfWorkAsync(
+                location.ProjectStateId, context.Project, location.Checkout, cancellationToken).ConfigureAwait(false);
+            await using var lifetime = claim.ConfigureAwait(false);
+            var task = claim.Data.Tasks.Single(item => item.Id == taskId);
+            if (task.IsArchived || task.Delivery is not { DeliveryPhase: TaskDeliveryPhases.AWAITING_APPROVAL, } delivery
+                || delivery.ApprovalRequestId != requestId || delivery.ApprovalDefinitionRevision != task.Current.Revision)
+            {
+                throw new InvalidOperationException("Refresh Delivery before adding feedback to this version.");
+            }
+
+            // The Task and Chat have separate journals. A retry repairs an interrupted write without duplicating the note.
+            var id = feedbackId ?? Guid.NewGuid();
+            if (delivery.FeedbackIds?.Contains(id) != true)
+            {
+                var next = QueueDeliveryFeedback(context, delivery, id, text.Trim(), images, imageOffset);
+                await TaskWorkflowStateStore.CommitTaskAsync(claim, task with { Delivery = next, }, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            if (!chat.Data.Messages.Any(item => item.Context == context && item.Message.Id == id))
+            {
+                var owner = Message("Owner", text.Trim()) with { Id = id, };
+                await AppendAsync(chat, context, owner, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        InvalidateActiveSessionCache(context.Project);
+        return await ReadAsync(context, cancellationToken).ConfigureAwait(false);
+    }
+
+    private TaskDeliveryRecord QueueDeliveryFeedback(ChatContext context, TaskDeliveryRecord delivery, in Guid id,
+        string text, IReadOnlyList<ChatImage>? images, int imageOffset)
+    {
+        var attachments = delivery.FeedbackImages;
+        if (images is { Count: > 0, })
+        {
+            if ((attachments?.Count ?? 0) != imageOffset)
+            {
+                throw new InvalidOperationException("Feedback images changed. Refresh Delivery before adding annotations.");
+            }
+
+            if (agents.PreviewExecutor(workspace.ResolveEffectiveAgentAssignment(context.Project, AgentRole.Developer))
+                .Runtime is { } runtime && runtime != RuntimeKind.Codex)
+            {
+                throw new InvalidOperationException("Choose a vision-capable Codex Developer or remove the images.");
+            }
+
+            if (images.Count + imageOffset > 16
+                || images.Sum(item => (long)item.Content.Length) + (attachments?.Sum(item => item.Content.Length) ?? 0)
+                    > 2 * ChatImage.MAX_BYTES)
+            {
+                throw new InvalidOperationException("Use up to 16 images totaling 20 MB per delivery decision.");
+            }
+
+            attachments = [.. attachments ?? [], .. images,];
+        }
+
+        return delivery with
+        {
+            PendingFeedback = string.IsNullOrEmpty(delivery.PendingFeedback) ? text : delivery.PendingFeedback + "\n\n" + text,
+            FeedbackImages = attachments,
+            FeedbackIds = [.. delivery.FeedbackIds ?? [], id,],
+            FeedbackNotes = [.. delivery.QueuedNotes, new(id, text, images?.Count ?? 0),],
+        };
+    }
+
     public async Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
         int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null, IReadOnlyList<ChatImage>? images = null)
     {
