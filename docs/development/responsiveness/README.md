@@ -2,6 +2,8 @@
 
 [Issue #142](https://github.com/TedToolkit/DevAgents/issues/142) remains open. This is a local Windows comparison. The checklist below describes the transitions exercised. [Results](results.md) gives the timings by sample name. [Source inventory](surfaces.csv) indexes declarations under [DevAgents.Desktop](../../../src/DevAgents.Desktop). Lines are relative to the measured revision.
 
+The [large-list and launch follow-up](large-lists/README.md) covers longer project lists, recycled rows and process startup with a new or reopened profile.
+
 ## What the measurements mean
 
 - The explicit [desktop probe](../../../tests/DevAgents.Tests/Desktop/DesktopInteractionProbe.cs) builds the production App, MainWindow, views, bindings, routing and renderer with disposable workspace, chat, appearance and runtime fixtures. No sign-in, remote mutation or real Agent execution is required. Automation peers invoke buttons, routed events exercise shortcuts and selection, and bound properties drive editors and scroll viewers.
@@ -91,7 +93,7 @@ The [inventory](surfaces.csv) lists 852 declarations. Of these, 83 have a direct
 
 ### Workflow
 
-[Track under #142](https://github.com/TedToolkit/DevAgents/issues/142) with [#82](https://github.com/TedToolkit/DevAgents/issues/82) and [#137](https://github.com/TedToolkit/DevAgents/issues/137). Add contention between live simulated workers, dense task graphs, per-frame row continuity during refresh, large task sets, all attribute/time/status filters, diagram nodes, canvas drag, issue annotations, Markdown edits, setup, dependency changes, validation, execution, diff navigation, review triage, publishing, cancellation and cleanup. The prepared fixture lacks the necessary lifecycle states and external write simulator.
+[Track under #142](https://github.com/TedToolkit/DevAgents/issues/142) with [#82](https://github.com/TedToolkit/DevAgents/issues/82) and [#137](https://github.com/TedToolkit/DevAgents/issues/137). Add contention between live simulated workers, dense task graphs, per-frame row continuity during refresh, large nested task sets with varying row heights, all attribute/time/status filters, diagram nodes, canvas drag, issue annotations, Markdown edits, setup, dependency changes, validation, execution, diff navigation, review triage, publishing, cancellation and cleanup. The prepared fixture lacks the necessary lifecycle states and external write simulator.
 
 ### Preferences
 
