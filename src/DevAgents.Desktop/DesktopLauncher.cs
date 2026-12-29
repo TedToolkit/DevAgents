@@ -22,6 +22,12 @@ namespace DevAgents.Desktop;
 
 public static partial class DesktopLauncher
 {
+    /// <summary>Cover desktop setup before the launcher takes over the UI thread.</summary>
+    public static IDisposable BeginStartup()
+    {
+        return new UiWorkScope();
+    }
+
     public static int Run(IServiceProvider provider, string[] args)
     {
         return Run(provider, args, null);
