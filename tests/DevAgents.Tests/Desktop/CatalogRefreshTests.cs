@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
@@ -62,6 +63,12 @@ internal sealed class CatalogRefreshTests
                 var isTasks = tab == ProjectTabIndex.TASKS;
                 var scroll = view.GetVisualDescendants().OfType<ScrollViewer>()
                     .Single(item => item.Name == (isTasks ? "AggregateTasksScrollViewer" : "ReviewsScrollViewer"));
+                var bar = scroll.GetVisualDescendants().OfType<ScrollBar>()
+                    .Single(item => item.Orientation == Avalonia.Layout.Orientation.Vertical);
+                await Assert.That(bar.IsEffectivelyVisible).IsTrue();
+                await Assert.That(bar.Opacity).IsEqualTo(1);
+                await Assert.That(bar.IsHitTestVisible).IsTrue();
+                await Assert.That(scroll.Bounds.Right).IsLessThanOrEqualTo(((Control)scroll.Parent!).Bounds.Width);
                 scroll.Offset = new(0, 180);
                 window.UpdateLayout();
                 var offset = scroll.Offset;
@@ -96,6 +103,8 @@ internal sealed class CatalogRefreshTests
                     CancellationToken.None).ConfigureAwait(true);
                 node.NextSynchronizationAt = DateTimeOffset.UtcNow;
                 await WaitUntilAsync(() => !browser.IsCatalogLoading && list.ItemCount == 0).ConfigureAwait(true);
+                window.UpdateLayout();
+                await Assert.That(bar.IsVisible).IsFalse();
             }
             finally
             {

@@ -6,11 +6,13 @@
 // -----------------------------------------------------------------------
 
 using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
 
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Controls;
@@ -18,7 +20,7 @@ using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Views;
 
-/// <summary>Keep full Issue rows pinned while their visible descendants scroll underneath.</summary>
+/// <summary>Pin Issue titles while their details scroll out of view.</summary>
 internal sealed class IssueStickyHeaders
 {
     private const int MAX_HEADERS = 3;
@@ -29,7 +31,11 @@ internal sealed class IssueStickyHeaders
 
     private readonly ProjectRowList _overlay;
 
-    private readonly Dictionary<Uri, double> _heights = [];
+    private readonly Dictionary<Uri, double> _compactHeights = [];
+
+    private readonly ConditionalWeakTable<Control, StackPanel> _details = [];
+
+    private readonly ConditionalWeakTable<Control, Button> _links = [];
 
     private bool _queued;
 
@@ -50,7 +56,7 @@ internal sealed class IssueStickyHeaders
         {
             if (args.WidthChanged)
             {
-                _heights.Clear();
+                _compactHeights.Clear();
             }
 
             Invalidate();
@@ -62,7 +68,7 @@ internal sealed class IssueStickyHeaders
                 return;
             }
 
-            _heights.Clear();
+            _compactHeights.Clear();
             Invalidate();
         };
     }
@@ -133,31 +139,33 @@ internal sealed class IssueStickyHeaders
         }
 
         // A direct jump can leave the ancestors unrealized. Refine their estimated heights after the overlay lays out.
-        var first = visible[0].Branch;
-        var estimate = _heights[first.Item.Issue.Url];
-        double Height(IssueBranch branch)
-        {
-            return _heights.GetValueOrDefault(branch.Item.Issue.Url, estimate);
-        }
+        var first = visible[0];
 
         // Walk from the closest parent up, reserving room for a child on small screens.
-        var pinned = new List<IssueBranch>(MAX_HEADERS);
+        var pinned = new List<Header>(MAX_HEADERS);
         var covered = 0d;
-        var parent = first.HasChildren && visible[0].Top < 0 ? first : first.Parent;
+        var parent = first.Branch.HasChildren && first.Top < 0 ? first.Branch : first.Branch.Parent;
         while (parent is not null && pinned.Count < MAX_HEADERS)
         {
-            var height = Height(parent);
-            if (pinned.Count > 0 && covered + height + estimate > _scroll.Bounds.Height)
+            var height = _compactHeights.GetValueOrDefault(parent.Item.Issue.Url, first.CompactHeight);
+            if (pinned.Count > 0 && covered + height + first.Height > _scroll.Bounds.Height)
             {
                 break;
             }
 
-            pinned.Add(parent);
+            pinned.Add(new(parent, height));
             covered += height;
             parent = parent.Parent;
         }
 
         pinned.Reverse();
+        if (pinned.Count > 0 && pinned[^1].Branch == first.Branch)
+        {
+            covered -= pinned[^1].Height;
+            pinned[^1] = first.Pin(covered);
+            covered += pinned[^1].Height;
+        }
+
         if (covered >= _scroll.Bounds.Height)
         {
             pinned.Clear();
@@ -165,36 +173,38 @@ internal sealed class IssueStickyHeaders
         }
 
         // Pin a nested parent as it reaches the bottom of the pinned area, provided it fits there.
-        foreach (var (branch, top) in visible)
+        foreach (var row in visible)
         {
-            if (top >= covered)
+            if (row.Top >= covered)
             {
                 break;
             }
 
-            if (top < 0)
+            if (row.Top < 0)
             {
                 continue;
             }
 
             // A sibling crossing behind the shared parent replaces the outgoing header at that level.
-            while (pinned.Count > 1 && branch.Depth <= pinned[^1].Depth && top < covered - Height(pinned[^1]))
+            var branch = row.Branch;
+            while (pinned.Count > 1 && branch.Depth <= pinned[^1].Branch.Depth && row.Top < covered - pinned[^1].Height)
             {
-                covered -= Height(pinned[^1]);
+                covered -= pinned[^1].Height;
                 pinned.RemoveAt(pinned.Count - 1);
             }
 
-            if (pinned.Count < MAX_HEADERS && branch.HasChildren && branch.Parent == pinned.LastOrDefault()
-                && covered + Height(branch) + estimate <= _scroll.Bounds.Height)
+            if (pinned.Count < MAX_HEADERS && branch.HasChildren && branch.Parent == pinned.LastOrDefault().Branch
+                && covered + row.CompactHeight + first.Height <= _scroll.Bounds.Height)
             {
-                pinned.Add(branch);
-                covered += Height(branch);
+                var header = row.Pin(covered);
+                pinned.Add(header);
+                covered += header.Height;
             }
         }
 
         // Preserve shared ancestors and their controls when only the last pinned levels change.
         var shared = 0;
-        while (shared < Rows.Count && shared < pinned.Count && ReferenceEquals(Rows[shared], pinned[shared].Item))
+        while (shared < Rows.Count && shared < pinned.Count && ReferenceEquals(Rows[shared], pinned[shared].Branch.Item))
         {
             shared++;
         }
@@ -206,7 +216,7 @@ internal sealed class IssueStickyHeaders
 
         for (var i = shared; i < pinned.Count; i++)
         {
-            Rows.Add(pinned[i].Item);
+            Rows.Add(pinned[i].Branch.Item);
         }
 
         // The next group pushes the preceding header out of view, including when the rows wrap to different heights.
@@ -214,21 +224,42 @@ internal sealed class IssueStickyHeaders
         for (var index = 0; index < pinned.Count; index++)
         {
             var header = pinned[index];
-            bottom += Height(header);
-            if (_overlay.ContainerFromIndex(index) is not { } container)
+            bottom += header.Height;
+            if (_overlay.ContainerFromIndex(index) is not RowHost container)
             {
                 continue;
             }
 
-            var shift = 0d;
-            foreach (var (branch, top) in visible)
+            var template = container.Row;
+            var link = _links.GetValue(template, static host => host.GetVisualDescendants().OfType<Button>()
+                .First(button => button.Name == "PinnedIssueLink"));
+            link.Opacity = header.LinkOpacity;
+            link.IsVisible = header.LinkOpacity > 0;
+            var details = Details(template);
+            details.MaxHeight = header.DetailsHeight;
+            details.IsVisible = header.DetailsHeight > 0;
+            if (details.IsVisible)
             {
-                if (branch.RowIndex <= header.RowIndex || branch.Depth > header.Depth || top < 0)
+                // Move full-size metadata behind the title. Only the clipping window shrinks.
+                var metadata = details.Children[0];
+                if (metadata.RenderTransform is not TranslateTransform translation)
+                {
+                    translation = new();
+                    metadata.RenderTransform = translation;
+                }
+
+                translation.Y = header.DetailsOffset;
+            }
+
+            var shift = 0d;
+            foreach (var row in visible)
+            {
+                if (row.Branch.RowIndex <= header.Branch.RowIndex || row.Branch.Depth > header.Branch.Depth || row.Top < 0)
                 {
                     continue;
                 }
 
-                shift = Math.Min(0, top - bottom);
+                shift = Math.Min(0, row.Top - bottom);
                 break;
             }
 
@@ -244,34 +275,63 @@ internal sealed class IssueStickyHeaders
         }
     }
 
-    private List<(IssueBranch Branch, double Top)> MeasureVisibleRows(IReadOnlyDictionary<Uri, IssueBranch> branches)
+    private List<VisibleRow> MeasureVisibleRows(IReadOnlyDictionary<Uri, IssueBranch> branches)
     {
-        var visible = new List<(IssueBranch Branch, double Top)>();
+        var visible = new List<VisibleRow>();
         foreach (var row in _list.GetRealizedContainers())
         {
-            if (row.DataContext is not ObservedIssue item || !branches.TryGetValue(item.Issue.Url, out var branch)
+            if (row is not RowHost { Row: var template, DataContext: ObservedIssue item, }
+                || !branches.TryGetValue(item.Issue.Url, out var branch)
                 || row.TranslatePoint(default, _scroll) is not { } origin || row.Bounds.Height <= 0)
             {
                 continue;
             }
 
-            _heights[item.Issue.Url] = row.Bounds.Height;
             if (origin.Y + row.Bounds.Height > 0 && origin.Y < _scroll.Bounds.Height)
             {
-                visible.Add((branch, origin.Y));
+                var compactHeight = row.Bounds.Height - Details(template).Bounds.Height;
+                if (branch.HasChildren)
+                {
+                    _compactHeights[item.Issue.Url] = compactHeight;
+                }
+
+                visible.Add(new(branch, origin.Y, row.Bounds.Height, compactHeight));
             }
         }
 
         visible.Sort(static (left, right) => left.Branch.RowIndex.CompareTo(right.Branch.RowIndex));
         foreach (var row in _overlay.GetRealizedContainers())
         {
-            if (row.DataContext is ObservedIssue item && row.Bounds.Height > 0)
+            if (row is RowHost { Row: var template, DataContext: ObservedIssue item, } && row.Bounds.Height > 0)
             {
-                _heights[item.Issue.Url] = row.Bounds.Height;
+                var details = Details(template);
+                _compactHeights[item.Issue.Url] = row.Bounds.Height - (details.IsVisible ? details.Bounds.Height : 0);
             }
         }
 
         return visible;
+    }
+
+    private StackPanel Details(Control template)
+    {
+        // Keep the lookup local to the lifetime of the row template.
+        return _details.GetValue(template, static host => host.GetVisualDescendants().OfType<StackPanel>()
+            .First(panel => panel.Name == "IssueDetails"));
+    }
+
+    private readonly record struct Header(IssueBranch Branch, double Height, double DetailsHeight = 0, double DetailsOffset = 0,
+        double LinkOpacity = 1);
+
+    private readonly record struct VisibleRow(IssueBranch Branch, double Top, double Height, double CompactHeight)
+    {
+        public Header Pin(double covered)
+        {
+            // Keep the bottom aligned with the next row until only the title remains.
+            var full = Height - CompactHeight;
+            var remaining = Math.Clamp(full + Top - covered, 0, full);
+            var progress = full > 0 ? (full - remaining) / full : 1;
+            return new(Branch, CompactHeight + remaining, remaining, remaining - full, progress);
+        }
     }
 
     private void Clear()

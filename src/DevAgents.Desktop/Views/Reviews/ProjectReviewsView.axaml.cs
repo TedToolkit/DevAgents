@@ -19,7 +19,6 @@ internal sealed partial class ProjectReviewsView : UserControl
     public ProjectReviewsView()
     {
         InitializeComponent();
-        ScrollBarAutoReveal.Attach(ReviewsScrollViewer);
     }
 
     private void FilterReviewMetadata(object? sender, RoutedEventArgs args)

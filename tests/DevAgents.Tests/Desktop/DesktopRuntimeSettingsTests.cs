@@ -314,12 +314,17 @@ internal sealed class DesktopRuntimeSettingsTests
                 await Assert.That(header.Background).IsNotEqualTo(card.Background);
                 await Assert.That(line.Background).IsNotEqualTo(lightLine);
 
-                var prefer = panel.GetVisualDescendants().OfType<Button>()
-                    .Single(button => button.DataContext is RuntimeUsagePopupRow && button.IsEffectivelyVisible);
-                var initialTip = ToolTip.GetTip(prefer);
-                prefer.RaiseEvent(new CancelRoutedEventArgs(ToolTip.ToolTipOpeningEvent, prefer));
-                await Assert.That(ToolTip.GetTip(prefer)).IsNotEqualTo(initialTip);
-                prefer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var quota = panel.GetVisualDescendants().OfType<Grid>().Single(grid => grid.DataContext is RuntimeUsagePopupRow);
+                await Assert.That(quota.ColumnDefinitions.Count).IsEqualTo(3);
+                await Assert.That(quota.GetVisualDescendants().OfType<Button>().Any()).IsFalse();
+                await Assert.That(quota.GetVisualDescendants().OfType<DevAgents.Desktop.Controls.UsageRing>().Single().IsEffectivelyVisible)
+                    .IsTrue();
+
+                // A temporary preference saved by an earlier version can still be cleared.
+                var id = runtime.State.AllRuntimes.Single().ProfileId!.Value;
+                var temporary = new PreferredUsageWindow(id, "codex", "Short", reset);
+                var preference = runtime.State.Preference with { Priority = new(RuntimeKind.Codex, temporary), };
+                model.RefreshUsagePresentation(await runtime.SetPreferenceAsync(preference, CancellationToken.None).ConfigureAwait(true));
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(fixture.Preference.Priority?.Temporary?.ExpiresAt).IsEqualTo(reset);
                 await Assert.That(model.TemporaryPriorityText).Contains("Short");

@@ -9,7 +9,6 @@ using System.Windows.Input;
 
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
@@ -114,17 +113,6 @@ internal sealed partial class WorkspaceStatusBar : Grid
 
             model.TryRefreshUsageOnPopupOpen();
         }, DispatcherPriority.Background);
-    }
-
-    private void UsagePreferenceTipOpening(object? sender, CancelRoutedEventArgs args)
-    {
-        if (sender is not Button { DataContext: RuntimeUsagePopupRow { Preference: { } window, }, } button
-            || DataContext is not WorkspaceViewModel model)
-        {
-            return;
-        }
-
-        button.SetCurrentValue(ToolTip.TipProperty, model.GetUsagePreferenceTip(window));
     }
 
     private void ActivityButtonPointerEntered(object? sender, Avalonia.Input.PointerEventArgs args)
@@ -271,17 +259,6 @@ internal sealed partial class WorkspaceStatusBar : Grid
         }
 
         await model.TogglePreferredProviderAsync(section.Runtime).ConfigureAwait(true);
-    }
-
-    private void PreferUntilResetClicked(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not Button { DataContext: RuntimeUsagePopupRow { Preference: { } window, }, }
-            || DataContext is not WorkspaceViewModel model || !model.PreferUntilResetCommand.CanExecute(window))
-        {
-            return;
-        }
-
-        model.PreferUntilResetCommand.Execute(window);
     }
 
     private void ReconnectFromUsageFlyout(object? sender, RoutedEventArgs args)

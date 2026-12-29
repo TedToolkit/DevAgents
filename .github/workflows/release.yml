@@ -91,6 +91,9 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.release_sha }}
           persist-credentials: false
+      - name: Test PR milestone validation
+        shell: pwsh
+        run: ./build/test-pr-milestone.ps1
       - name: Test release version resolution
         shell: pwsh
         run: ./build/test-release-version.ps1

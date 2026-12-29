@@ -465,8 +465,11 @@ public sealed class CodexAgentRuntime(
                     DeveloperInstructions = developerInstructions,
                 }, cancellationToken).ConfigureAwait(false);
             }
-            catch (CodexAppServerRequestFailedException)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                && (exception is CodexAppServerRequestFailedException
+                    || (writable && !request.IsInteractive && IsArchivedThreadError(exception, request.ResumeSessionId))))
             {
+                // A preceding Task stage may have archived its thread. Keep the worktree and start a fresh turn.
                 resumedThread = null;
             }
         }
@@ -888,6 +891,18 @@ public sealed class CodexAgentRuntime(
         {
             // Best-effort archival should never fail a completed stage or crash UI cleanup.
         }
+    }
+
+    private static bool IsArchivedThreadError(Exception exception, string sessionId)
+    {
+        // The SDK exposes this resume failure through an internal JSON-RPC exception.
+        if (exception.GetType().FullName != "JKToolKit.CodexSDK.Infrastructure.JsonRpc.JsonRpcRemoteException")
+        {
+            return false;
+        }
+
+        var expected = $"-32600: session {sessionId} is archived";
+        return exception.Message == expected || exception.Message.StartsWith(expected + ".", StringComparison.Ordinal);
     }
 
     private static bool IsActiveWriterArchiveError(Exception exception)

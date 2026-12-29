@@ -2,6 +2,7 @@
 
 Closes #
 <!-- Use `Closes #<number>` when this PR completes the Issue, or `Refs #<number>` for partial work / tracking Issues. -->
+<!-- Leave the PR Milestone unset on standard PRs targeting `development` (keep the SemVer Milestone on the linked Issue). Only Release PRs targeting `main` set a PR Milestone. -->
 
 ## Summary
 
