@@ -7,6 +7,7 @@
 
 using System.Text.Json;
 
+using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Runtimes;
 using DevAgents.Infrastructure.Agents;
@@ -17,6 +18,45 @@ namespace DevAgents.Tests;
 [NotInParallel]
 internal sealed class CodexProtocolTests
 {
+    [Test]
+    public async Task ArchivedTaskThreadStartsFreshInTheSameWorktreeAsync()
+    {
+        using var fixture = new CodexProtocolFixture("safe");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Implement the tested change", new RuntimePreference(),
+            state.AccountKey!, false, AllowedEffects: AgentEffect.WriteWorktreeCode, ResumeSessionId: "resume-error-archived");
+        var result = await fixture.Runtime.RunWritableAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        var requests = fixture.ReadRequests();
+        await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "thread/resume")).IsEqualTo(1);
+        var start = requests.Single(item => item.GetProperty("method").GetString() == "thread/start").GetProperty("params");
+        await Assert.That(start.GetProperty("cwd").GetString()).IsEqualTo(fixture.Workspace);
+        await Assert.That(start.GetProperty("sandbox").GetString()).IsEqualTo("workspace-write");
+        await Assert.That(start.GetProperty("approvalPolicy").GetString()).IsEqualTo("never");
+        await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "turn/start")).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("resume-error-archived", true, true)]
+    [Arguments("resume-error-archived", false, false)]
+    [Arguments("resume-error-mismatch", false, true)]
+    [Arguments("resume-error-code", false, true)]
+    public async Task OtherResumeFailuresDoNotStartAnotherThreadAsync(string thread, bool interactive, bool writable)
+    {
+        using var fixture = new CodexProtocolFixture("safe");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Continue", new RuntimePreference(), state.AccountKey!, interactive,
+            AllowedEffects: writable ? AgentEffect.WriteWorktreeCode : AgentEffect.ReadRepositoryRevision, ResumeSessionId: thread);
+        await Assert.That(() => writable
+            ? fixture.Runtime.RunWritableAsync(request, null, timeout.Token)
+            : fixture.Runtime.RunReadOnlyAsync(request, null, timeout.Token)).ThrowsException();
+        var requests = fixture.ReadRequests();
+        await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "thread/resume")).IsEqualTo(1);
+        await Assert.That(requests.Any(item => item.GetProperty("method").GetString() is "thread/start" or "turn/start")).IsFalse();
+    }
+
     [Test]
     [Arguments("safe", true)]
     [Arguments("summary-and-routing-ready", false)]
