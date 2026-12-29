@@ -5,12 +5,59 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Threading;
+
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Services;
 
 namespace DevAgents.Tests;
 
 internal sealed class UiWorkScopeTests
 {
+    [Test]
+    public async Task ListScrollRestoresPriorityOnInputAndDetachAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var list = new ProjectRowList()
+            {
+                ItemsSource = Enumerable.Range(1, 100).ToArray(),
+                ItemTemplate = new FuncDataTemplate<int>((_, _) => new Border() { Height = 30, }),
+            };
+            var viewer = new ScrollViewer() { Content = list, };
+            var window = new Window() { Content = viewer, Width = 400, Height = 200, };
+            var thread = Thread.CurrentThread;
+            var original = thread.Priority;
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                viewer.Offset = new(0, 30);
+                viewer.Offset = new(0, 60);
+                var during = thread.Priority;
+                Dispatcher.UIThread.RunJobs();
+                var restored = thread.Priority;
+                viewer.Offset = new(0, 90);
+                viewer.Content = null;
+                var detached = thread.Priority;
+                Dispatcher.UIThread.RunJobs();
+
+                await Assert.That(during).IsEqualTo(OperatingSystem.IsWindows() && original == ThreadPriority.Normal
+                    ? ThreadPriority.AboveNormal : original);
+                await Assert.That(restored).IsEqualTo(original);
+                await Assert.That(detached).IsEqualTo(original);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task LeavingStartupDoesNotRestorePriorityTwiceAsync()
     {

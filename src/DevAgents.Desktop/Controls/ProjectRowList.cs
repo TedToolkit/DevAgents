@@ -5,14 +5,19 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Diagnostics.CodeAnalysis;
+
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Threading;
 
+using DevAgents.Desktop.Services;
+
 namespace DevAgents.Desktop.Controls;
 
 /// <summary>Reuses styled rows while the virtualizing panel recycles their visual hosts.</summary>
+[SuppressMessage("Design", "CA1001", Justification = "Avalonia controls release scroll work at the next input turn or on visual detach.")]
 internal sealed class ProjectRowList : ItemsControl
 {
     private readonly HashSet<RowHost> _retired = [];
@@ -20,6 +25,10 @@ internal sealed class ProjectRowList : ItemsControl
     private readonly List<RowHost> _reserved = [];
 
     private readonly Queue<RowHost> _prepared = [];
+
+    private ScrollViewer? _scroll;
+
+    private UiWorkScope? _scrollWork;
 
     private bool _releaseQueued;
 
@@ -85,10 +94,57 @@ internal sealed class ProjectRowList : ItemsControl
         Dispatcher.UIThread.Post(ReleaseUnusedRows, DispatcherPriority.Background);
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (!OperatingSystem.IsWindows() || Parent is not ScrollViewer scroll)
+        {
+            return;
+        }
+
+        _scroll = scroll;
+        scroll.PropertyChanged += OnScrollPropertyChanged;
+    }
+
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        if (_scroll is not null)
+        {
+            _scroll.PropertyChanged -= OnScrollPropertyChanged;
+            _scroll = null;
+        }
+
+        EndScrollWork();
         ReleaseReservedRows();
         base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnScrollPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (args.Property != ScrollViewer.OffsetProperty || _scrollWork is not null || !IsEffectivelyVisible)
+        {
+            return;
+        }
+
+        // Row recycling runs at render priority, ahead of input. Give it one scheduling
+        // step only until the dispatcher reaches this position in the input queue.
+        _scrollWork = new();
+        var work = _scrollWork;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_scrollWork != work)
+            {
+                return;
+            }
+
+            EndScrollWork();
+        }, DispatcherPriority.Input);
+    }
+
+    private void EndScrollWork()
+    {
+        _scrollWork?.Dispose();
+        _scrollWork = null;
     }
 
     private void ReleaseReservedRows()
