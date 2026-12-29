@@ -31,35 +31,51 @@ internal static class ProjectRows
             return current;
         }
 
-        var existing = new Dictionary<TKey, T>(previous.Count);
-        foreach (var item in previous)
-        {
-            existing[key(item)] = item;
-        }
-
-        var result = new T[current.Count];
-        var allUnchanged = previous.Count == current.Count;
-        var comparer = EqualityComparer<T>.Default;
+        // Stable refreshes need neither a key index nor a copy of the previous snapshot.
+        Dictionary<TKey, T>? existing = null;
+        var result = previous.Count == current.Count ? null : new T[current.Count];
         for (var i = 0; i < current.Count; i++)
         {
             var item = current[i];
-            if (existing.TryGetValue(key(item), out var old)
-                && (ReferenceEquals(old, item) || comparer.Equals(old, item) || equivalent(old, item)))
+            var id = key(item);
+            T? old;
+            if (existing is null && i < previous.Count && EqualityComparer<TKey>.Default.Equals(id, key(previous[i])))
             {
-                result[i] = old;
-                if (allUnchanged && !ReferenceEquals(old, previous[i]))
-                {
-                    allUnchanged = false;
-                }
+                old = previous[i];
             }
             else
             {
-                result[i] = item;
-                allUnchanged = false;
+                existing ??= Index(previous, key);
+                existing.TryGetValue(id, out old);
             }
+
+            if (old is not null && (ReferenceEquals(old, item) || EqualityComparer<T>.Default.Equals(old, item) || equivalent(old, item)))
+            {
+                item = old;
+            }
+
+            if (result is null && ReferenceEquals(item, previous[i]))
+            {
+                continue;
+            }
+
+            result ??= previous.ToArray();
+            result[i] = item;
         }
 
-        return allUnchanged ? previous : result;
+        return result ?? previous;
+    }
+
+    private static Dictionary<TKey, T> Index<T, TKey>(IReadOnlyList<T> rows, Func<T, TKey> key)
+        where TKey : notnull
+    {
+        var index = new Dictionary<TKey, T>(rows.Count);
+        foreach (var row in rows)
+        {
+            index[key(row)] = row;
+        }
+
+        return index;
     }
 
     internal static bool Same<T>(IReadOnlyList<T> previous, IReadOnlyList<T> current, Func<T, T, bool> equivalent)

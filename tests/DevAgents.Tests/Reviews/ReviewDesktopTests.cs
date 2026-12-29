@@ -29,6 +29,16 @@ internal sealed class ReviewDesktopTests
         await Assert.That(unchanged).IsSameReferenceAs(previous);
 
         var revised = second with { CandidateRevisions = ["b", "c",], };
+        var updated = ProjectRows.Retain(previous, [refreshed, revised,], item => item.Id, ProjectRows.SameReview);
+        await Assert.That(updated[0]).IsSameReferenceAs(first);
+        await Assert.That(updated[1]).IsSameReferenceAs(revised);
+        await Assert.That(previous[1]).IsSameReferenceAs(second);
+
+        var expanded = ProjectRows.Retain(updated, [refreshed, second, revised with { Id = 3, },], item => item.Id, ProjectRows.SameReview);
+        await Assert.That(expanded[0]).IsSameReferenceAs(first);
+        await Assert.That(expanded[1]).IsSameReferenceAs(second);
+        await Assert.That(expanded[2].Id).IsEqualTo(3);
+
         var reordered = ProjectRows.Retain(previous, [revised, refreshed,], item => item.Id, ProjectRows.SameReview);
         await Assert.That(reordered[0]).IsSameReferenceAs(revised);
         await Assert.That(reordered[1]).IsSameReferenceAs(first);
