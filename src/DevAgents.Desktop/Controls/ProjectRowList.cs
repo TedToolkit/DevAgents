@@ -121,14 +121,7 @@ internal sealed class ProjectRowList : ItemsControl
 
     private void OnScrollPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
-        if (args.Property != ScrollViewer.OffsetProperty || !IsEffectivelyVisible)
-        {
-            return;
-        }
-
-        // Multiple offsets can reach different render batches in the same input turn.
-        InteractiveFrame.Request(this);
-        if (_scrollWork is not null)
+        if (args.Property != ScrollViewer.OffsetProperty || _scrollWork is not null || !IsEffectivelyVisible)
         {
             return;
         }

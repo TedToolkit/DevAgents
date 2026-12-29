@@ -392,7 +392,7 @@ internal sealed partial class MainWindow : SukiWindow
         }
 
         _initialized = true;
-        InteractiveFrame.Request(this);
+        StartupFrame.Request(this);
         EnsureDeferredSurfaces(viewModel);
         Dispatcher.UIThread.Post(AttachChatSession, DispatcherPriority.ApplicationIdle);
         _monitor = Task.WhenAll(viewModel.MonitorAsync(_monitorCancellation.Token),
