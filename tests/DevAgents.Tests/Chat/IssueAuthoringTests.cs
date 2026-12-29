@@ -620,6 +620,28 @@ internal sealed class IssueAuthoringTests
         await Assert.That(publisher.Count).IsEqualTo(1);
     }
 
+    [Test]
+    public async Task BuildInteractiveAuthorPromptDefaultsMilestoneToNullUnlessExplicitlyTargetedAsync()
+    {
+        var prompt = IssueAuthoringPromptBuilder.BuildInteractiveAuthorPrompt(
+            RepositoryPlatform.GitHub,
+            "owner/repo",
+            "development",
+            "abc1234",
+            "Evidence",
+            "None",
+            "None",
+            "[]",
+            "Add a new feature",
+            null,
+            null,
+            allowClarification: true,
+            availableMilestones: ["0.1.0", "0.2.0",]);
+
+        await Assert.That(prompt).Contains("return `null` by default so maintainers triage release scope");
+        await Assert.That(prompt).Contains("0.1.0, 0.2.0");
+    }
+
     private static ChatService CreateChat(
         WorkspaceFixture workspace,
         RuntimeFixture runtimeFixture,
