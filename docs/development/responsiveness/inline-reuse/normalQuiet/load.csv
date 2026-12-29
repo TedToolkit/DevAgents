@@ -1,0 +1,9 @@
+pair,build,group,mask,preBusyPercent,groupBusyPercent,hostBusyPercent
+1,baseline,light,170,6.4,55.6,39.9
+1,candidate,light,170,6.4,54.1,36.1
+2,candidate,light,170,10.8,60,47
+2,baseline,light,170,10.8,50.7,34.3
+3,baseline,light,170,0,63.2,46.2
+3,candidate,light,170,0,64.5,45.2
+4,candidate,light,170,33.9,85.4,88.5
+4,baseline,light,170,33.9,85.8,88.4

@@ -1,0 +1,9 @@
+pair,build,group,mask,preBusyPercent,groupBusyPercent,hostBusyPercent
+1,baseline,busy,170,100,100,44.3
+1,candidate,busy,170,100,100,82.2
+2,candidate,busy,40977,99.9,100,46.1
+2,baseline,busy,40977,100,100,45.5
+3,baseline,busy,550,99.8,97.2,51.5
+3,candidate,busy,550,100,100,42.5
+4,candidate,busy,40969,100,100,53
+4,baseline,busy,40969,99.9,100,84

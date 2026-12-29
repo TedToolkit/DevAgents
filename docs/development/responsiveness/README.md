@@ -10,6 +10,8 @@ The [pinned row and package size follow-up](startup-scroll/README.md) compares r
 
 [Repeated launch and metadata reuse](row-reuse/README.md) examines spare controls, installed startup dependencies and processor load.
 
+[Inline reuse, first scroll and startup](inline-reuse/README.md) compares native windows under lighter and sustained CPU load.
+
 ## What the measurements mean
 
 - The explicit [desktop probe](../../../tests/DevAgents.Tests/Desktop/DesktopInteractionProbe.cs) builds the production App, MainWindow, views, bindings, routing and renderer with disposable workspace, chat, appearance and runtime fixtures. No sign-in, remote mutation or real Agent execution is required. Automation peers invoke buttons, routed events exercise shortcuts and selection, and bound properties drive editors and scroll viewers.
