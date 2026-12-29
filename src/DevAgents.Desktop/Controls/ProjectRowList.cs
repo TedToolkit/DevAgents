@@ -37,6 +37,9 @@ internal sealed class ProjectRowList : ItemsControl
         ItemsPanel = new FuncTemplate<Panel?>(static () => new VirtualizingStackPanel());
     }
 
+    /// <summary>Reuses visuals on flat lists. Hierarchical Issue rows use their own pinned header layout.</summary>
+    public static ITemplate<Panel?> RecyclingPanel { get; } = new FuncTemplate<Panel?>(static () => new ProjectRowPanel());
+
     internal int ReserveLimit { get; set; }
 
     internal int ReservedCount
@@ -156,6 +159,7 @@ internal sealed class ProjectRowList : ItemsControl
 
         _prepared.Clear();
         _reserved.Clear();
+        (ItemsPanelRoot as ProjectRowPanel)?.ReleaseUnusedVisuals(_reserved);
     }
 
     internal bool TryReserveRow(object item, double width)
@@ -207,6 +211,7 @@ internal sealed class ProjectRowList : ItemsControl
             host.DataContext = null;
         }
 
+        (ItemsPanelRoot as ProjectRowPanel)?.ReleaseUnusedVisuals(_reserved);
         _retired.Clear();
         _releaseQueued = false;
     }

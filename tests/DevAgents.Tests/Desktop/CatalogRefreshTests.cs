@@ -138,9 +138,11 @@ internal sealed class CatalogRefreshTests
                 await Assert.That(list.ReservedCount).IsEqualTo(0);
                 var initial = list.GetVisualDescendants().OfType<MarkdownTitle>().ToArray();
                 var detached = new HashSet<MarkdownTitle>();
+                var removedVisuals = new HashSet<MarkdownTitle>();
                 foreach (var label in initial)
                 {
                     label.DetachedFromLogicalTree += (_, _) => detached.Add(label);
+                    label.DetachedFromVisualTree += (_, _) => removedVisuals.Add(label);
                 }
 
                 await Assert.That(initial.Length).IsGreaterThan(0);
@@ -155,6 +157,10 @@ internal sealed class CatalogRefreshTests
                 var reused = list.GetRealizedContainers().SelectMany(row => row.GetVisualDescendants().OfType<Button>())
                     .First(item => item.Content is MarkdownTitle label && initial.Contains(label));
                 await Assert.That(detached.Contains((MarkdownTitle)reused.Content!)).IsFalse();
+                await Assert.That(removedVisuals.Contains((MarkdownTitle)reused.Content!)).IsFalse();
+                var panel = (VirtualizingStackPanel)list.ItemsPanelRoot!;
+                await Assert.That(panel.GetVisualChildren().Take(panel.Children.Count).SequenceEqual(panel.Children)).IsTrue();
+                await Assert.That(panel.GetVisualChildren().Count()).IsLessThanOrEqualTo(panel.Children.Count + 1);
                 var current = (ObservedReview)reused.DataContext!;
                 await Assert.That(current.PullRequest.Id).IsGreaterThan(initial.Length);
                 await Assert.That(((MarkdownTitle)reused.Content!).Markdown).IsEqualTo(current.PullRequest.Title);
@@ -162,6 +168,7 @@ internal sealed class CatalogRefreshTests
                 scroll.ScrollToHome();
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
+                await Assert.That(panel.GetVisualChildren().Take(panel.Children.Count).SequenceEqual(panel.Children)).IsTrue();
                 var first = list.ContainerFromIndex(0)!;
                 var title = first.GetVisualDescendants().OfType<MarkdownTitle>().Single();
                 await Assert.That(title.Markdown).IsEqualTo(reviews[0].PullRequest.Title);
@@ -188,6 +195,8 @@ internal sealed class CatalogRefreshTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(list.GetLogicalDescendants().OfType<MarkdownTitle>().Any()).IsFalse();
                 await Assert.That(detached.Count).IsEqualTo(initial.Length);
+                await Assert.That(removedVisuals.Count).IsEqualTo(initial.Length);
+                await Assert.That(panel.GetVisualChildren().Any()).IsFalse();
                 await Assert.That(first.DataContext).IsNull();
             }
             finally
