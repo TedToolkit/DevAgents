@@ -30,7 +30,7 @@
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
     </UserControl.Styles>
-    <Grid Margin="20,20,20,15" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+    <Grid Margin="20,20,20,15" RowDefinitions="Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Spacing="8">
                 <views:MarkdownTitle Markdown="{Binding SelectedTask.Task.Current.Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -53,7 +53,7 @@
                 <views:TaskActionButton Browser="{Binding .}" Row="{Binding SelectedTask}" />
             </StackPanel>
         </Grid>
-        <TabControl Grid.Row="1" x:Name="TaskDetailTabs" Classes="taskDetailTabs" SelectedIndex="{Binding TaskDetailTab}" VerticalContentAlignment="Stretch">
+        <TabControl Grid.Row="1" Margin="0,12,0,0" x:Name="TaskDetailTabs" Classes="taskDetailTabs" SelectedIndex="{Binding TaskDetailTab}" VerticalContentAlignment="Stretch">
             <TabItem>
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" Spacing="5">
@@ -469,7 +469,7 @@
                 <views:TaskDeliveryView />
             </TabItem>
         </TabControl>
-        <Panel Grid.Row="2" IsVisible="{Binding !#DeliveryTab.IsSelected}">
+        <Panel Grid.Row="2" Margin="0,12,0,0" IsVisible="{Binding !#DeliveryTab.IsSelected}">
             <TextBlock Text="{Binding DefinitionEditMessage}" Foreground="{DynamicResource StatusWarningBrush}"
                        TextWrapping="Wrap" VerticalAlignment="Center"
                        IsVisible="{Binding DefinitionEditMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

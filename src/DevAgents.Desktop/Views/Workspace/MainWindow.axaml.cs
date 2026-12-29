@@ -76,6 +76,8 @@ internal sealed partial class MainWindow : SukiWindow
         StickyNavigationRows.ItemsSource = _stickyHeaders.Rows;
         NavigationSearchBox.TextChanged += (_, _) => _stickyHeaders.Invalidate();
         NavigationTreeInput.Attach(NavigationTree, ShowNavigationActions);
+        NavigationTree.AddHandler(PointerPressedEvent, (_, _) =>
+            _projectBeforeTreePress = NavigationTree.SelectedItem as WorkspaceProjectEntry, RoutingStrategies.Tunnel);
         DialogHost.Manager = _dialogs;
         _dialogs.OnDialogDismissed += OnDialogDismissed;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);

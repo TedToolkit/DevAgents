@@ -165,6 +165,13 @@
             </StackPanel>
         </ScrollViewer>
         <Border x:Name="WorkflowConversation" Grid.Row="1" Grid.Column="1" Classes="panel" Padding="12">
+            <Border.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                    <Binding Path="SelectedWorkflowStage" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                    <Binding Path="SelectedWorkflowGroup" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                    <Binding Path="CanRespondToWorkflowNeedsInput" />
+                </MultiBinding>
+            </Border.IsVisible>
         <Grid RowDefinitions="*,Auto" RowSpacing="10">
         <ScrollViewer x:Name="WorkflowStageDetailScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="10">

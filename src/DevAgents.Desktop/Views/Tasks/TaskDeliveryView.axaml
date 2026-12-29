@@ -31,7 +31,7 @@
             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
     </UserControl.Styles>
-    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12" Margin="0,12,8,4">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12" Margin="0,12,0,0">
         <!-- Sticky Top Segmented Switcher: Summary | Details | Code diff -->
         <Border Grid.Row="0" Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="8" Padding="3" HorizontalAlignment="Left">
             <StackPanel Orientation="Horizontal" Spacing="3">
@@ -566,28 +566,26 @@
                                      OpenLocalFileCommand="{Binding Delivery.OpenLocalDiffFileCommand}"
                                      OpenRemoteFileCommand="{Binding Delivery.OpenUrlCommand}" />
         </Panel>
-        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderDividerBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0"
-                IsVisible="{Binding AwaitingDeliveryApproval}">
-            <StackPanel Spacing="8">
-                <TextBlock Text="{Binding DecisionError}" Foreground="{DynamicResource TextDangerBrush}" TextWrapping="Wrap"
-                           IsVisible="{Binding DecisionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <Border x:Name="FeedbackHost" IsVisible="False" />
-                <SplitButton x:Name="DeliveryAction" Classes="primary" HorizontalAlignment="Right" Height="32" MinHeight="32"
-                             IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}" Click="PrimaryDeliveryAction"
-                             services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <icons:MaterialIcon Kind="MessageTextOutline" Width="16" Height="16" />
-                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.RequestChanges}" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <SplitButton.Flyout>
-                        <MenuFlyout Placement="TopEdgeAlignedRight">
-                            <MenuItem Header="{DynamicResource Loc.ProjectSettings.ApproveAndDeliver}" Click="ApproveDelivery">
-                                <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
-                            </MenuItem>
-                        </MenuFlyout>
-                    </SplitButton.Flyout>
-                </SplitButton>
-            </StackPanel>
-        </Border>
+        <StackPanel Grid.Row="2" Spacing="8" IsVisible="{Binding AwaitingDeliveryApproval}">
+            <TextBlock Text="{Binding DecisionError}" Foreground="{DynamicResource TextDangerBrush}" TextWrapping="Wrap"
+                       IsVisible="{Binding DecisionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Border x:Name="FeedbackHost" IsVisible="False" />
+            <SplitButton x:Name="DeliveryAction" Classes="primary" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                         Height="32" MinHeight="32"
+                         IsEnabled="{Binding !IsSubmittingWorkflowNeedsInput}" Click="PrimaryDeliveryAction"
+                         services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <icons:MaterialIcon Kind="MessageTextOutline" Width="16" Height="16" />
+                    <TextBlock Text="{DynamicResource Loc.ProjectSettings.RequestChanges}" VerticalAlignment="Center" />
+                </StackPanel>
+                <SplitButton.Flyout>
+                    <MenuFlyout Placement="TopEdgeAlignedRight">
+                        <MenuItem Header="{DynamicResource Loc.ProjectSettings.ApproveAndDeliver}" Click="ApproveDelivery">
+                            <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                        </MenuItem>
+                    </MenuFlyout>
+                </SplitButton.Flyout>
+            </SplitButton>
+        </StackPanel>
     </Grid>
 </UserControl>

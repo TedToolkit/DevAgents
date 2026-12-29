@@ -8,6 +8,8 @@
 #if DEBUG
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -196,6 +198,8 @@ internal sealed class DesktopBuildTests
                 await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
                 var feedback = panel.FindControl<SplitButton>("DeliveryAction")!;
                 await Assert.That(feedback.IsEffectivelyVisible).IsTrue();
+                var deliveryBottom = feedback.TranslatePoint(new Point(0, feedback.Bounds.Height), window)!.Value.Y;
+                var deliveryHeight = feedback.Bounds.Height;
                 feedback.Focus();
                 var decisions = (MenuFlyout)feedback.Flyout!;
                 decisions.ShowAt(feedback);
@@ -213,6 +217,10 @@ internal sealed class DesktopBuildTests
                 await Assert.That(model.CanAddDeliveryFeedback).IsTrue();
                 await Assert.That(window.FindControl<Border>("FullChatEditor")!.IsVisible).IsFalse();
                 await Assert.That(panel.FindControl<Border>("FeedbackHost")!.Child == window.FindControl<Border>("ChatComposer")).IsTrue();
+                var prompt = window.FindControl<TextBox>("ChatPromptBox")!;
+                await Assert.That(prompt.PlaceholderText).IsEqualTo(DevAgents.Desktop.Localization.ProjectSettings.DeliveryFeedback);
+                await Assert.That(window.FindControl<Border>("ChatComposer")!.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(item => item.Text == prompt.PlaceholderText && item.TemplatedParent is null)).IsFalse();
                 var delivery = model.Browser.SelectedTaskDelivery!;
                 var previews = await tasks.ReadDeliveryPreviewsAsync(target.WorkspaceRoot, target.ProjectStateId,
                     target.Project, target.ObjectId!.Value, delivery.Artifacts!.BundleId!.Value, timeout.Token).ConfigureAwait(true);
@@ -223,7 +231,10 @@ internal sealed class DesktopBuildTests
                 await model.SendChatCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.Browser.FeedbackEditors.Single().DisplayText).Contains("Notes");
                 await Assert.That(model.Browser.DecisionError).IsEmpty();
-                model.ExitFeedbackCommand.Execute(null);
+                var exit = window.FindControl<Button>("ExitFeedbackButton")!;
+                await Assert.That(exit.IsEffectivelyVisible).IsTrue();
+                exit.Command!.Execute(exit.CommandParameter);
+                await Assert.That(model.IsComposingFeedback).IsFalse();
                 await Assert.That(feedback.IsVisible).IsTrue();
                 var view = await tasks.ReadAsync(target.Project, timeout.Token).ConfigureAwait(true);
                 var current = view.Tasks.Single(row => row.Task.Id == target.ObjectId).Task.Delivery!;
@@ -247,6 +258,31 @@ internal sealed class DesktopBuildTests
                 await Assert.That(model.Browser.WorkflowNeedsInputReason).IsEmpty();
                 await Assert.That(((Grid)composer.Child!).Children.Count).IsEqualTo(2);
                 await Assert.That(workflow.FindControl<Button>("WorkflowNeedsInputSendButton")!.IsEffectivelyVisible).IsTrue();
+                var conversation = workflow.FindControl<Border>("WorkflowConversation")!;
+                await Assert.That(conversation.IsEffectivelyVisible).IsTrue();
+                model.Browser.OpenTaskDetailCommand.Execute(model.Browser.ProjectTasks.Single(row => row.Task.Id == 2));
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(workflow.IsEffectivelyVisible).IsTrue();
+                await Assert.That(conversation.IsVisible).IsFalse();
+                await Assert.That(workflow.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(item => item.Text == DevAgents.Desktop.Localization.Tasks.NoExecutionEvidence && item.IsEffectivelyVisible))
+                    .IsTrue();
+
+                var navigation = window.FindControl<TreeView>("NavigationTree")!;
+                var project = navigation.GetVisualDescendants().OfType<TreeViewItem>().Single(item => item.IsSelected);
+                var point = project.TranslatePoint(new Point(project.Bounds.Width / 2, project.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                await Assert.That(model.Browser.IsTaskDetailOpen).IsFalse();
+                await Assert.That(model.Browser.SelectedProject?.Registration.Identity).IsEqualTo(calendar.Identity);
+                await Assert.That(model.Browser.SelectedProjectTab).IsEqualTo(ProjectTabIndex.ISSUES);
+                var prepare = window.GetVisualDescendants().OfType<ChoiceSplitButton>().Single(item => item.Name == "PrepareMenuButton");
+                var prepareBottom = prepare.TranslatePoint(new Point(0, prepare.Bounds.Height), window)!.Value.Y;
+                await Assert.That(prepare.Bounds.Height).IsEqualTo(deliveryHeight);
+                await Assert.That(prepareBottom).IsEqualTo(deliveryBottom);
+                await model.Browser.NavigateBackCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(model.Browser.SelectedTask?.Task.Id).IsEqualTo(2);
                 await Assert.That(fixture.WriteRunCalls).IsEqualTo(0);
             }
             finally
