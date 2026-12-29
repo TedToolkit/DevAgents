@@ -24,6 +24,9 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="dto:ObservedReview">
                         <Border x:Name="ReviewRowBorder" BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,10" HorizontalAlignment="Stretch">
+                            <Border.CacheMode>
+                                <BitmapCache SnapsToDevicePixels="True" />
+                            </Border.CacheMode>
                             <Border.BorderThickness>
                                 <MultiBinding Converter="{StaticResource ListDivider}">
                                     <Binding Path="." />
