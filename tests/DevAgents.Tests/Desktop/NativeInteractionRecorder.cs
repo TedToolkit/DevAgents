@@ -13,6 +13,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Rendering.SceneGraph;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace DevAgents.Tests;
@@ -115,6 +116,65 @@ internal sealed class NativeInteractionRecorder
         {
             marker.Frame = null;
             popup?.Children.Remove(marker);
+        }
+    }
+
+    /// <summary>Post input independently of layout. Intermediate updates may share a draw.</summary>
+    public async Task ScrollContinuouslyAsync(string name, ScrollViewer scroll)
+    {
+        const int steps = 30;
+        const int distance = 36;
+        var frames = Enumerable.Range(0, steps).Select(_ =>
+            new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var start = Stopwatch.GetTimestamp();
+        try
+        {
+            await Task.Run(async () =>
+            {
+                for (var i = 0; i < steps; i++)
+                {
+                    var index = i;
+                    var remaining = TimeSpan.FromMilliseconds(i * 16) - Stopwatch.GetElapsedTime(start);
+                    if (remaining > TimeSpan.Zero)
+                    {
+                        await Task.Delay(remaining).ConfigureAwait(false);
+                    }
+
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        scroll.Offset = new(0, (index + 1) * distance);
+                        _marker.Frame = frames[index];
+                        _marker.InvalidateVisual();
+                    }, DispatcherPriority.Input);
+                }
+            }).ConfigureAwait(true);
+
+            var end = await frames[^1].Task.WaitAsync(TimeSpan.FromSeconds(8)).ConfigureAwait(true);
+            if (scroll.Offset.Y < steps * distance)
+            {
+                throw new InvalidOperationException($"Incomplete scroll for {name}");
+            }
+
+            var previous = start;
+            var gaps = new List<double>();
+            foreach (var frame in frames)
+            {
+                if (frame.Task.IsCompletedSuccessfully)
+                {
+                    var draw = await frame.Task.ConfigureAwait(true);
+                    gaps.Add(Stopwatch.GetElapsedTime(previous, draw).TotalMilliseconds);
+                    previous = draw;
+                }
+            }
+
+            Record(name + "-burst", start, start, end, scroll, "ok");
+            var times = gaps.Select(ms => ms.ToString("F3", System.Globalization.CultureInfo.InvariantCulture));
+            var line = $"{name},{Iteration},{string.Join(' ', times)}";
+            await File.AppendAllLinesAsync(Path.Combine(_directory, "draws.csv"), [line,]).ConfigureAwait(true);
+        }
+        finally
+        {
+            _marker.Frame = null;
         }
     }
 

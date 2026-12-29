@@ -4,12 +4,14 @@ param(
     [Parameter(Mandatory)] [string] $BaselineDesktop,
     [Parameter(Mandatory)] [string] $OutputDirectory,
     [ValidateRange(1, 20)] [int] $Pairs = 3,
-    [switch] $LargeLists
+    [switch] $LargeLists,
+    [switch] $ComplexLists
 )
 
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Run in an interactive Windows desktop session.' }
-$method = if ($LargeLists) { 'MeasureLargeListsAsync' } else { 'MeasureDesktopAsync' }
+if ($LargeLists -and $ComplexLists) { throw 'Select only one list scenario.' }
+$method = if ($ComplexLists) { 'MeasureComplexListsAsync' } elseif ($LargeLists) { 'MeasureLargeListsAsync' } else { 'MeasureDesktopAsync' }
 $source = Join-Path $PSScriptRoot '../tests/DevAgents.Tests/bin/Release/net11.0'
 $baseline = Get-Item -LiteralPath $BaselineDesktop
 if ($baseline.Name -ne 'DevAgents.Desktop.dll') { throw 'Supply a compatible baseline DevAgents.Desktop.dll.' }

@@ -56,7 +56,16 @@ internal sealed class DesktopInteractionProbe
         return MeasureAsync(largeLists: true);
     }
 
-    private static async Task MeasureAsync(bool largeLists)
+    [Test]
+    [Explicit]
+    [SupportedOSPlatform("windows")]
+    [STAThreadExecutor]
+    public Task MeasureComplexListsAsync()
+    {
+        return MeasureAsync(largeLists: true, complex: true);
+    }
+
+    private static async Task MeasureAsync(bool largeLists, bool complex = false)
     {
         var repository = new FileTaskRepository();
         var previews = new TaskPreviewStore(repository);
@@ -71,8 +80,14 @@ internal sealed class DesktopInteractionProbe
             Url = new($"https://github.com/owner/repo/issues/{index}"),
             Body = "## Checklist\n\n- Review **changes**\n- Run tests\n\n`dotnet build`",
         }).ToArray();
+        if (complex)
+        {
+            fixture.Issues = fixture.Issues.Select(WithMetadata).ToArray();
+        }
+
         fixture.PullRequests = Enumerable.Range(1, largeLists ? 1000 : 40).Select(index => new NativePullRequest(
-            2000 + index, index, $"Review {index:D3}", "## Review\n\nMarkdown **body**", new($"https://github.com/owner/repo/pull/{index}"),
+            2000 + index, index, complex ? RichTitle(index) : $"Review {index:D3}", "## Review\n\nMarkdown **body**",
+            new($"https://github.com/owner/repo/pull/{index}"),
             "open", "feature", "main", "sha", false, [new(7, "owner"),], [], [], null, DateTimeOffset.UnixEpoch, new(8, "author")))
             .ToArray();
         var provider = new RuntimeFixture();
@@ -102,23 +117,25 @@ internal sealed class DesktopInteractionProbe
         var created = Stopwatch.GetTimestamp();
         var recorder = new NativeInteractionRecorder(window, window.FindControl<Grid>("ChatMotionRoot")!);
         recorder.RecordStartup(start, modelReady, appReady, created);
-        await RunWindowAsync(lifetime, window, model, fixture, repository, chat, recorder, start, largeLists).ConfigureAwait(false);
+        await RunWindowAsync(lifetime, window, model, fixture, repository, chat, recorder, start, largeLists, complex)
+            .ConfigureAwait(false);
     }
 
     private static Task RunWindowAsync(ClassicDesktopStyleApplicationLifetime lifetime, MainWindow window,
         WorkspaceViewModel model, WorkspaceFixture fixture, FileTaskRepository repository, DesktopChatFixture chat,
-        NativeInteractionRecorder recorder, long start, bool largeLists)
+        NativeInteractionRecorder recorder, long start, bool largeLists, bool complex)
     {
         lifetime.MainWindow = window;
         Task? run = null;
-        window.Opened += (_, _) => run ??= RunAsync(window, model, fixture, repository, chat, recorder, start, largeLists);
+        window.Opened += (_, _) => run ??= RunAsync(window, model, fixture, repository, chat, recorder, start, largeLists, complex);
         window.Closed += (_, _) => lifetime.Shutdown();
         lifetime.Start([]);
         return run!;
     }
 
     private static async Task RunAsync(MainWindow window, WorkspaceViewModel model, WorkspaceFixture fixture,
-        FileTaskRepository repository, DesktopChatFixture chat, NativeInteractionRecorder recorder, long start, bool largeLists)
+        FileTaskRepository repository, DesktopChatFixture chat, NativeInteractionRecorder recorder, long start,
+        bool largeLists, bool complex)
     {
         try
         {
@@ -138,7 +155,7 @@ internal sealed class DesktopInteractionProbe
             var project = await fixture.RegisterAsync().ConfigureAwait(true);
             var entry = fixture.Service.State.Projects.Single();
             var rows = Enumerable.Range(1, largeLists ? 500 : 16)
-                .Select(id => WorkspaceFixture.CreatePreviewTask(id, $"Task {id:D2}")).ToArray();
+                .Select(id => WorkspaceFixture.CreatePreviewTask(id, complex ? RichTitle(id) : $"Task {id:D2}")).ToArray();
             await repository.UpdatePreviewAsync(entry.Registration.ProjectStateId, project, fixture.Checkout,
                 view => (view with { Tasks = rows, }, true), CancellationToken.None).ConfigureAwait(true);
             var browser = model.Browser;
@@ -156,7 +173,7 @@ internal sealed class DesktopInteractionProbe
             await Task.Delay(300).ConfigureAwait(true);
             if (largeLists)
             {
-                await LargeListsAsync(view, recorder).ConfigureAwait(true);
+                await LargeListsAsync(view, recorder, complex).ConfigureAwait(true);
                 return;
             }
 
@@ -195,17 +212,40 @@ internal sealed class DesktopInteractionProbe
         }
     }
 
-    private static async Task LargeListsAsync(WorkspaceBrowserView view, NativeInteractionRecorder recorder)
+    private static string RichTitle(int index)
     {
-        var tabs = view.FindControl<TabControl>("ProjectTabs")!;
-        await ScrollListAsync(view, recorder, "IssueList", 1000).ConfigureAwait(true);
-        tabs.SelectedIndex = ProjectTabIndex.TASKS;
-        await ScrollListAsync(view, recorder, "TaskList", 500).ConfigureAwait(true);
-        tabs.SelectedIndex = ProjectTabIndex.REVIEWS;
-        await ScrollListAsync(view, recorder, "ReviewList", 1000).ConfigureAwait(true);
+        return $"**Work item {index}** with `code` and [details](https://example.org/{index}) " + new string('x', (index % 4) * 40);
     }
 
-    private static async Task ScrollListAsync(WorkspaceBrowserView view, NativeInteractionRecorder recorder, string name, int count)
+    private static NativeIssue WithMetadata(NativeIssue issue)
+    {
+        var index = issue.Number;
+        var root = index - ((index - 1) % 12);
+        var parent = index <= root + 1 ? root : root + 1;
+        return issue with
+        {
+            Title = RichTitle(index),
+            Assignees = [new(7, "owner"), new(8, "reviewer"),],
+            Author = new(9, "author"),
+            Labels = Enumerable.Range(1, 1 + (index % 4)).Select(i => new NativeLabel(i, $"team-{i}", "1274bb")).ToArray(),
+            Fields = index % 2 == 0 ? [new(1, "Area", "text", $"Component {index}"), new(2, "Priority", "text", "High"),] : [],
+            Relationships = index == root ? null : new(new("owner/repo", parent, RichTitle(parent), "open",
+                new($"https://github.com/owner/repo/issues/{parent}")), [], [], [], true),
+        };
+    }
+
+    private static async Task LargeListsAsync(WorkspaceBrowserView view, NativeInteractionRecorder recorder, bool complex)
+    {
+        var tabs = view.FindControl<TabControl>("ProjectTabs")!;
+        await ScrollListAsync(view, recorder, "IssueList", 1000, complex).ConfigureAwait(true);
+        tabs.SelectedIndex = ProjectTabIndex.TASKS;
+        await ScrollListAsync(view, recorder, "TaskList", 500, complex).ConfigureAwait(true);
+        tabs.SelectedIndex = ProjectTabIndex.REVIEWS;
+        await ScrollListAsync(view, recorder, "ReviewList", 1000, complex).ConfigureAwait(true);
+    }
+
+    private static async Task ScrollListAsync(WorkspaceBrowserView view, NativeInteractionRecorder recorder, string name, int count,
+        bool complex)
     {
         ItemsControl? list = null;
         await NativeInteractionRecorder.UntilAsync(() =>
@@ -222,7 +262,12 @@ internal sealed class DesktopInteractionProbe
         recorder.RecordList(name, target);
         for (recorder.Iteration = 1; recorder.Iteration <= RUNS; recorder.Iteration++)
         {
-            for (var i = 0; i < 8; i++)
+            if (complex)
+            {
+                await recorder.ScrollContinuouslyAsync(name, scroll).ConfigureAwait(true);
+            }
+
+            for (var i = 0; !complex && i < 8; i++)
             {
                 var next = scroll.Offset.Y + 96;
                 await recorder.MeasureAsync(name + "-step", () => scroll.Offset = new(0, next),
