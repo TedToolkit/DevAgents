@@ -110,7 +110,12 @@ internal sealed class CodexProtocolFixture : IDisposable
                         Write-Message @{id=$id;error=@{code=$code;message="session $thread is archived. Run codex unarchive."}}
                         continue
                     }
-                    Reply $id @{thread=@{id='thread-fixture';preview='';ephemeral=$false;modelProvider='openai';createdAt=1797770000;
+                    $idForTurn = 'thread-fixture'
+                    if ($scenario -eq 'replace-disconnected' -and !(Test-Path "$log.started")) {
+                        [IO.File]::WriteAllText("$log.started", 'started')
+                        $idForTurn = 'resume-error-archived'
+                    }
+                    Reply $id @{thread=@{id=$idForTurn;preview='';ephemeral=$false;modelProvider='openai';createdAt=1797770000;
                         updatedAt=1797770000;cwd=$message.params.cwd;cliVersion='0.160.0';source='cli';status=@{type='idle'};turns=@()};
                         model='model-a';modelProvider='openai';cwd=$message.params.cwd;approvalPolicy='never';sandbox=@{type='readOnly'};
                         reasoningEffort='high'}
@@ -136,6 +141,11 @@ internal sealed class CodexProtocolFixture : IDisposable
                 'turn/start' {
                     $turn=@{id='turn-fixture';items=@();status='inProgress';error=$null}
                     Reply $id @{turn=$turn}
+                    if ($scenario -eq 'replace-disconnected' -and $idForTurn -eq 'resume-error-archived') {
+                        $failure = @{message='stream disconnected'}
+                        Notify 'turn/completed' @{threadId=$idForTurn;turn=@{id='turn-fixture';status='failed';items=@();error=$failure}}
+                        continue
+                    }
                     if ($scenario -eq 'usage-limit') {
                         $errorData=@{message='Fixture exhausted';codexErrorInfo='usageLimitExceeded'}
                         Notify 'error' @{threadId='thread-fixture';turnId='turn-fixture';error=$errorData;willRetry=$false}

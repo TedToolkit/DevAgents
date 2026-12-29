@@ -264,7 +264,7 @@ public sealed class CodexAgentRuntime(
     {
         ArgumentNullException.ThrowIfNull(request);
         var activeThreadId = request.ResumeSessionId;
-        string? pendingReconnect = null;
+        var unclaimed = new HashSet<string>(StringComparer.Ordinal);
         var attempt = 0;
         try
         {
@@ -283,7 +283,10 @@ public sealed class CodexAgentRuntime(
                         threadId =>
                         {
                             activeThreadId = threadId;
-                            pendingReconnect = threadId;
+                            if (request.ArchiveSessionAfterCompletion || threadId != request.ResumeSessionId)
+                            {
+                                unclaimed.Add(threadId);
+                            }
                         },
                         cancellationToken).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(result.SessionId))
@@ -294,9 +297,9 @@ public sealed class CodexAgentRuntime(
                     if (result.Status != AgentRunStatus.Failed
                         || !IsTransientDisconnectDiagnostic(result.Diagnostic))
                     {
-                        if (result.SessionId == pendingReconnect)
+                        if (result.SessionId is { } settled)
                         {
-                            pendingReconnect = null;
+                            unclaimed.Remove(settled);
                         }
 
                         return result;
@@ -324,10 +327,10 @@ public sealed class CodexAgentRuntime(
         }
         finally
         {
-            // A disconnected server cannot clean up if cancellation interrupts reconnect backoff.
-            if (pendingReconnect is not null)
+            // Cancellation, failed reconnects and replacement threads can bypass the normal handoff.
+            foreach (var abandoned in unclaimed)
             {
-                await ArchiveSessionAsync(pendingReconnect, request.WorkingDirectory, request.ProfileDirectory,
+                await ArchiveSessionAsync(abandoned, request.WorkingDirectory, request.ProfileDirectory,
                     CancellationToken.None).ConfigureAwait(false);
             }
 
@@ -518,7 +521,7 @@ public sealed class CodexAgentRuntime(
         var result = await RunThreadAsync(codex, thread, request, progress, cancellationToken).ConfigureAwait(false);
         var reconnecting = result.Status == AgentRunStatus.Failed && IsTransientDisconnectDiagnostic(result.Diagnostic);
         if (!reconnecting && !string.IsNullOrWhiteSpace(thread.Id)
-            && (request.ArchiveSessionAfterCompletion || result.Status == AgentRunStatus.UsageLimited))
+            && (request.ArchiveSessionAfterCompletion || (result.Status == AgentRunStatus.UsageLimited && resumedThread is null)))
         {
             await TryArchiveThreadAsync(codex, thread.Id, _runtimeOptions.CleanupTimeout).ConfigureAwait(false);
         }

@@ -330,37 +330,39 @@ internal sealed partial class ChatService
                 Role: nameof(AgentRole.Chat)),
             images: images,
             keepSessionForChat: true).ConfigureAwait(false);
-        var pending = new AgentSessionArchiveScope(agents);
-        await using var cleanup = pending.ConfigureAwait(false);
-        pending.Track(result, evidence.Project.Directory);
-        if (result.GetCompleteResponse() is not { } response)
+        try
         {
-            if (logger?.IsEnabled(LogLevel.Warning) == true)
+            if (result.GetCompleteResponse() is not { } response)
             {
-                var statusText = result.Status.ToString();
-                LogChatReplyIncomplete(logger, objectKind, context.TaskId ?? context.IssueId ?? 0, statusText);
+                if (logger?.IsEnabled(LogLevel.Warning) == true)
+                {
+                    var statusText = result.Status.ToString();
+                    LogChatReplyIncomplete(logger, objectKind, context.TaskId ?? context.IssueId ?? 0, statusText);
+                }
+
+                throw new InvalidOperationException("The interactive runtime did not return a complete response.");
             }
 
-            throw new InvalidOperationException("The interactive runtime did not return a complete response.");
-        }
+            if (logger is not null)
+            {
+                LogChatReplyCompleted(logger, objectKind, context.TaskId ?? context.IssueId ?? 0, result.RunId ?? "-");
+            }
 
-        if (logger is not null)
-        {
-            LogChatReplyCompleted(logger, objectKind, context.TaskId ?? context.IssueId ?? 0, result.RunId ?? "-");
+            var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(response);
+            var validSwitch = FilterModeSwitch(mode, suggestedSwitch,
+                suggestedSwitch is not null && _modes.IsAllowed(context, suggestedSwitch.TargetMode));
+            await workspace.CheckChatTextAsync(context, replyText, cancellationToken).ConfigureAwait(false);
+            await AppendAsync(claim, context, Message("Agent", replyText, result.RunId, questions,
+                modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
+                reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
+                profileDirectory: result.ProfileDirectory),
+                cancellationToken).ConfigureAwait(false);
         }
-
-        var (replyText, questions, suggestedSwitch) = ChatReplyParser.ParseDetailed(response);
-        var validSwitch = FilterModeSwitch(mode, suggestedSwitch,
-            suggestedSwitch is not null && _modes.IsAllowed(context, suggestedSwitch.TargetMode));
-        await workspace.CheckChatTextAsync(context, replyText, cancellationToken).ConfigureAwait(false);
-        await AppendAsync(claim, context, Message("Agent", replyText, result.RunId, questions,
-            modeId: mode, suggestedModeSwitch: validSwitch, runtime: result.Runtime, modelId: result.ModelId,
-            reasoningEffort: result.ReasoningEffort, tokenUsage: result.TokenUsage, sessionId: result.SessionId,
-            profileDirectory: result.ProfileDirectory),
-            cancellationToken).ConfigureAwait(false);
-        if (AgentSessionRef.TryCreate(result, evidence.Project.Directory) is { } persisted)
+        catch
         {
-            pending.KeepForResume(persisted);
+            var persisted = AgentSessionRef.FromMessages(visibleMessages, evidence.Project.Directory).ToHashSet();
+            await ArchiveIfUnpersistedAsync(result, persisted, evidence.Project.Directory).ConfigureAwait(false);
+            throw;
         }
 
         await AgentActivityPublisher.TryPublishAsync(

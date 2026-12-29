@@ -79,7 +79,7 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
             .ConfigureAwait(false);
         if (run.GetCompleteResponse() is not { } response)
         {
-            await agents.ArchiveSessionAsync(run, effectiveDirectory, CancellationToken.None).ConfigureAwait(false);
+            await ArchiveNewSessionAsync(run, effectiveDirectory, resumeSession).ConfigureAwait(false);
             throw new InvalidDataException("Issue authoring requires a complete structured result.");
         }
 
@@ -90,7 +90,7 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
         }
         catch (Exception)
         {
-            await agents.ArchiveSessionAsync(run, effectiveDirectory, CancellationToken.None).ConfigureAwait(false);
+            await ArchiveNewSessionAsync(run, effectiveDirectory, resumeSession).ConfigureAwait(false);
             throw;
         }
     }
@@ -149,7 +149,7 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
 
         if (run.GetCompleteResponse() is not { } response)
         {
-            await agents.ArchiveSessionAsync(run, effectiveDirectory, CancellationToken.None).ConfigureAwait(false);
+            await ArchiveNewSessionAsync(run, effectiveDirectory, resumeSession).ConfigureAwait(false);
             throw new InvalidOperationException("The runtime did not return complete Issue drafts.");
         }
 
@@ -160,9 +160,18 @@ internal sealed class IssueWorkflow(IAgentExecutionGateway agents)
         }
         catch (Exception)
         {
-            await agents.ArchiveSessionAsync(run, effectiveDirectory, CancellationToken.None).ConfigureAwait(false);
+            await ArchiveNewSessionAsync(run, effectiveDirectory, resumeSession).ConfigureAwait(false);
             throw;
         }
+    }
+
+    private Task ArchiveNewSessionAsync(
+        AgentRunResult run, string directory, (string? SessionId, RuntimeKind? Runtime, string? ProfileDirectory) previous)
+    {
+        var persisted = AgentSessionRef.TryCreate(previous.Runtime, previous.SessionId, directory, previous.ProfileDirectory);
+        return persisted == AgentSessionRef.TryCreate(run, directory)
+            ? Task.CompletedTask
+            : agents.ArchiveSessionAsync(run, directory, CancellationToken.None);
     }
 
     private static string FormatOpenIssues(IReadOnlyList<NativeIssue> issues)

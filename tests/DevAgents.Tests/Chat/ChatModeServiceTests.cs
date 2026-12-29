@@ -445,6 +445,13 @@ internal sealed class ChatModeServiceTests
             RunHook = (request, _) =>
             {
                 observedResumes.Add(request.ResumeSessionId);
+                if (observedResumes.Count == 2)
+                {
+                    return Task.FromResult(new AgentRunResult(
+                        RuntimeKind.Codex, "model-a", "high", "chat-sess-1", "run-failed",
+                        AgentRunStatus.Failed, true, null, [], "Interrupted"));
+                }
+
                 const string payload = """{"reply":"Ok.","questions":[],"suggestedModeSwitch":null}""";
                 return Task.FromResult(new AgentRunResult(
                     RuntimeKind.Codex, "model-a", "high", "chat-sess-1", "run-1",
@@ -473,12 +480,15 @@ internal sealed class ChatModeServiceTests
             new ProjectObjectResolver(workspace.Service, tasks, issuesService));
 
         await chat.SendModeAsync(context, ChatModeId.Ask, "Turn 1", null, null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => chat.SendModeAsync(context, ChatModeId.Ask, "Interrupted", null, null, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(runtimeFixture.ArchivedSessions).IsEmpty();
         await chat.SendModeAsync(context, ChatModeId.Ask, "Turn 2", null, null, CancellationToken.None).ConfigureAwait(false);
         await chat.ClearAsync(context, CancellationToken.None).ConfigureAwait(false);
         await chat.SendModeAsync(context, ChatModeId.Ask, "New session turn 1", null, null, CancellationToken.None)
             .ConfigureAwait(false);
 
-        await Assert.That(observedResumes).IsEquivalentTo([null, "chat-sess-1", null,]);
+        await Assert.That(observedResumes).IsEquivalentTo([null, "chat-sess-1", "chat-sess-1", null,]);
     }
 
     [Test]

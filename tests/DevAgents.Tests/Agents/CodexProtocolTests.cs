@@ -40,6 +40,23 @@ internal sealed class CodexProtocolTests
     }
 
     [Test]
+    public async Task ReplacingDisconnectedThreadSettlesBothSessionsAsync()
+    {
+        using var fixture = new CodexProtocolFixture("replace-disconnected");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Implement", new RuntimePreference(),
+            state.AccountKey!, false, AllowedEffects: AgentEffect.WriteWorktreeCode);
+        var result = await fixture.Runtime.RunWritableAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(AgentRunStatus.Completed);
+        var requests = fixture.ReadRequests();
+        var archived = requests.Where(item => item.GetProperty("method").GetString() == "thread/archive")
+            .Select(item => item.GetProperty("params").GetProperty("threadId").GetString()).ToArray();
+        await Assert.That(archived).IsEquivalentTo(["thread-fixture", "resume-error-archived",]);
+        await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "thread/name/set")).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task ArchivedTaskThreadStartsFreshInTheSameWorktreeAsync()
     {
         using var fixture = new CodexProtocolFixture("safe");
