@@ -44,7 +44,7 @@ On the same four processors, without extra load, host utilization was 50–59%. 
 | Review | Before | 15.4 | 17.9 | 67.8 | 276.1 | 53 / 584 | 666.6 | 503.4 |
 | Review | After | 18.1 | 17.3 | 68.0 | 183.3 | 49 / 600 | 593.0 | 510.9 |
 
-The [PR](https://github.com/TedToolkit/DevAgents/pull/159) tracks subsequent checks with the default Windows processor mask and the final package. The integrated launch measurements below used the previous list policy. Test builds do not alter the user's installation.
+See [default Windows scheduling and packaged startup](windows/README.md) for the same application code without the four-processor restriction on scrolling. The [PR](https://github.com/TedToolkit/DevAgents/pull/159) tracks subsequent checks after integrating #153. The integrated launch measurements below used the previous list policy. Test builds do not alter the user's installation.
 
 ## Intermediate measurements
 
