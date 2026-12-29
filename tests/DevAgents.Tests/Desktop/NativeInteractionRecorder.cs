@@ -207,6 +207,19 @@ internal sealed class NativeInteractionRecorder
             var pressure = FormattableString.Invariant($"{name},{Iteration},{bytes},{pause.TotalMilliseconds:F3},{removed}");
             await File.AppendAllLinesAsync(Path.Combine(_directory, "pressure.csv"), [pressure,]).ConfigureAwait(true);
         }
+        catch (TimeoutException)
+        {
+            // Capture the partial burst before unwinding. A missing draw can follow a complete dispatch.
+            var stopped = Stopwatch.GetTimestamp();
+            var pauseMs = (GC.GetTotalPauseDuration() - paused).TotalMilliseconds;
+            var handled = dispatched.Count(static timestamp => timestamp != 0);
+            var drawn = frames.Count(static frame => frame.Task.IsCompletedSuccessfully);
+            var timeout = FormattableString.Invariant($"{name},{Iteration},{handled},{drawn},{pauseMs:F3}");
+            Record(name + "-burst", start, start, stopped, scroll, "TimeoutException");
+            Save();
+            await File.AppendAllLinesAsync(Path.Combine(_directory, "timeouts.csv"), [timeout,]).ConfigureAwait(true);
+            throw;
+        }
         finally
         {
             children.CollectionChanged -= CountRemoved;
