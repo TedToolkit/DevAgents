@@ -49,11 +49,6 @@ internal sealed partial class MainWindow : SukiWindow
     {
         InitializeComponent();
 
-        // Keep the XAML names and event handlers, but leave hidden editors out of the initial layout.
-        ChatHistory.Children.Remove(SessionContent);
-        ChatLayout.Children.Remove(SessionComposer);
-        OpenWorkspaceSurface.Children.Remove(ChatImageViewer);
-
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
         ChatComposer.AddHandler(DragDrop.DropEvent, DropChatImages, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -173,13 +168,13 @@ internal sealed partial class MainWindow : SukiWindow
 
     private void AttachChatSession()
     {
-        if (_closing || SessionContent.Parent is not null)
+        if (_closing)
         {
             return;
         }
 
-        ChatHistory.Children.Add(SessionContent);
-        ChatLayout.Children.Add(SessionComposer);
+        Deferred.Attach(ChatHistory);
+        Deferred.Attach(ChatLayout);
     }
 
     internal Func<bool>? CanHideToTray { get; set; }

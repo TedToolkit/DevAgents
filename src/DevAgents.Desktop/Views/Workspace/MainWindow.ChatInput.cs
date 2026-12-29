@@ -16,6 +16,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
@@ -340,10 +341,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (ChatImageViewer.Parent is null)
-        {
-            OpenWorkspaceSurface.Children.Add(ChatImageViewer);
-        }
+        Deferred.Attach(OpenWorkspaceSurface);
 
         // The draft owns the thumbnail. Only the decoded detail belongs to this viewer.
         ChatImageDetail.Source = item.Preview;

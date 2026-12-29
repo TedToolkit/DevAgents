@@ -502,6 +502,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
+                            <controls:Deferred.Child>
                             <StackPanel x:Name="SessionContent" IsVisible="{Binding IsChatSessionActive}" Spacing="12">
                                 <Border IsVisible="{Binding HasPreparationQuestions}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                                         BorderThickness="1" CornerRadius="7" Padding="10">
@@ -974,6 +975,7 @@
                                     </Grid>
                                 </Border>
                             </StackPanel>
+                            </controls:Deferred.Child>
                         </StackPanel>
                     </ScrollViewer>
                     <Button x:Name="JumpToLatestChatButton"
@@ -989,6 +991,7 @@
                         </StackPanel>
                     </Button>
                     </Grid>
+                    <controls:Deferred.Child>
                     <StackPanel x:Name="SessionComposer" Grid.Row="2" Spacing="8" IsVisible="{Binding IsChatSessionActive}">
                         <StackPanel IsVisible="{Binding IsRevisingProposal}" Spacing="4">
                             <TextBlock Text="{DynamicResource Loc.Chat.Revising}" Classes="muted" />
@@ -1146,6 +1149,7 @@
                         </Border>
                         </Border>
                     </StackPanel>
+                    </controls:Deferred.Child>
                 </Grid>
             </Border>
                                 <Thumb x:Name="ChatSplitter" Classes="splitter" HorizontalAlignment="Left"
@@ -1165,6 +1169,7 @@
                     <Border Grid.Row="1" x:Name="FullChatHost" />
                 </Grid>
             </Border>
+            <controls:Deferred.Child>
             <Grid x:Name="ChatImageViewer" IsVisible="False" Tapped="ChatBackgroundTapped" Background="{DynamicResource SurfaceCanvasBrush}"
                   RowDefinitions="*,Auto,Auto" ColumnDefinitions="*,Auto">
                 <Canvas x:Name="ChatImageViewport" Margin="48,12,48,16" SizeChanged="ChatViewportResized"
@@ -1300,6 +1305,7 @@
                     </ScrollViewer>
                 </Grid>
             </Grid>
+            </controls:Deferred.Child>
         </Grid>
         <Border x:Name="WorkspaceFooter" Grid.Row="1" Background="{DynamicResource SurfaceFooterBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                 BorderThickness="0,1,0,0" Padding="10,2">
