@@ -63,6 +63,7 @@ internal sealed class DesktopSampleWorkflowTests
         await Assert.That(services.GetService<ITaskDeliveryPublisher>()).IsNull();
         await Assert.That(services.GetService<IPlatformIssuePublisher>()).IsNull();
         await Assert.That(services.GetService<IReviewProviderClient>()).IsNull();
+        await Assert.That(services.GetServices<IProjectProvider>().Single()).IsTypeOf<SampleWorkspace>();
         var workspace = services.GetRequiredService<IWorkspaceService>().State;
         var project = workspace.Projects.Single(p => p.Registration.LastKnownFullName == "Sample/Notebook").Registration;
         var checkout = Path.Combine(workspace.Root!, project.CheckoutPath);
@@ -72,8 +73,9 @@ internal sealed class DesktopSampleWorkflowTests
         var remote = await GitWorktreeUtilities.RunGitAsync(checkout, ["remote",], token).ConfigureAwait(false);
         await Assert.That(remote.ExitCode).IsEqualTo(0);
         await Assert.That(remote.Stdout.Trim()).IsEmpty();
-        await Assert.That(() => worktrees.PushBranchAsync(checkout, "main", null, RepositoryPlatform.GitHub, token))
-            .Throws<InvalidOperationException>();
+        var protocol = await GitWorktreeUtilities.RunGitAsync(checkout, ["config", "--local", "protocol.allow",], token)
+            .ConfigureAwait(false);
+        await Assert.That(protocol.Stdout.Trim()).IsEqualTo("never");
         var tasks = services.GetRequiredService<ITaskService>();
         var coordinator = (TaskWorkflowExecutionCoordinator)services.GetRequiredService<ITaskWorkflowExecutor>();
         var task = (await tasks.ReadAsync(project.Identity, token).ConfigureAwait(false)).Tasks
@@ -113,12 +115,17 @@ internal sealed class DesktopSampleWorkflowTests
         var add = await GitWorktreeUtilities.RunGitAsync(checkout, ["remote", "add", "origin", path,], token)
             .ConfigureAwait(false);
         await Assert.That(add.ExitCode).IsEqualTo(0);
-        var local = await worktrees.FetchTargetBranchHeadAsync(checkout, "main", null, RepositoryPlatform.GitHub, token)
-            .ConfigureAwait(false);
-        await Assert.That(local).IsEqualTo(initial);
-        var direct = await worktrees.PushDirectToTargetBranchAsync(checkout, checkout, "main", null, RepositoryPlatform.GitHub, token)
-            .ConfigureAwait(false);
-        await Assert.That(direct).IsEqualTo(initial);
+        foreach (var platform in Enum.GetValues<RepositoryPlatform>())
+        {
+            await Assert.That(() => worktrees.PushBranchAsync(checkout, "main", null, platform, token))
+                .Throws<InvalidOperationException>().WithMessageContaining("Remote publication is disabled");
+            var local = await worktrees.FetchTargetBranchHeadAsync(checkout, "main", null, platform, token)
+                .ConfigureAwait(false);
+            await Assert.That(local).IsEqualTo(initial);
+            var direct = await worktrees.PushDirectToTargetBranchAsync(checkout, checkout, "main", null, platform, token)
+                .ConfigureAwait(false);
+            await Assert.That(direct).IsEqualTo(initial);
+        }
     }
 }
 #endif
