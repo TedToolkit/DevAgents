@@ -86,7 +86,7 @@ public sealed class AcpAgentRuntime(
                 var models = ExtractModels(initResult);
                 if (models.Count == 0)
                 {
-                    models = await TryDiscoverSessionModelsAsync(rpc, workingDirectory, timeout.Token).ConfigureAwait(false);
+                    models = await TryDiscoverSessionModelsAsync(rpc, workingDirectory, initResult, timeout.Token).ConfigureAwait(false);
                 }
 
                 var displayName = !string.IsNullOrWhiteSpace(profile.DisplayName)
@@ -187,6 +187,7 @@ public sealed class AcpAgentRuntime(
         var responseBuffer = new StringBuilder();
         string? deniedDiagnostic = null;
         string? sessionId = null;
+        var supportsClose = false;
 
         try
         {
@@ -226,6 +227,7 @@ public sealed class AcpAgentRuntime(
                 };
 
                 var initResult = await InitializeAsync(rpc, timeout.Token).ConfigureAwait(false);
+                supportsClose = SupportsSessionMethod(initResult, "close");
                 var resumeId = ParseInitializeResult(initResult).SupportsLoadSession && !string.IsNullOrWhiteSpace(request.ResumeSessionId)
                     ? request.ResumeSessionId
                     : null;
@@ -238,11 +240,18 @@ public sealed class AcpAgentRuntime(
                         "ACP agent did not return a sessionId.");
                 }
 
+                var titled = await TrySetTitleAsync(rpc, initResult, sessionId, request.SessionTitle, timeout.Token)
+                    .ConfigureAwait(false);
                 await TrySetModelAsync(rpc, sessionId, request.Preference.ModelId, timeout.Token).ConfigureAwait(false);
 
                 var effectivePrompt = request.OutputSchema is { } schema
                     ? AcpSchemaValidator.BuildPromptWithSchema(request.Prompt, schema)
                     : request.Prompt;
+
+                if (!titled && resumeId is null)
+                {
+                    effectivePrompt = $"{request.SessionTitle}\n\n{effectivePrompt}";
+                }
 
                 var promptResult = await rpc.SendRequestAsync(
                     "session/prompt",
@@ -293,7 +302,18 @@ public sealed class AcpAgentRuntime(
             }
             finally
             {
-                TerminateProcess(process);
+                // The next turn uses session/load in a new process. Close releases live resources only.
+                try
+                {
+                    if (supportsClose && !string.IsNullOrWhiteSpace(sessionId))
+                    {
+                        await TryCloseSessionAsync(rpc, sessionId).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    TerminateProcess(process);
+                }
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -320,18 +340,78 @@ public sealed class AcpAgentRuntime(
             cancellationToken);
     }
 
-    private static async Task<List<RuntimeModel>> TryDiscoverSessionModelsAsync(
-        AcpJsonRpcClient rpc, string workingDirectory, CancellationToken cancellationToken)
+    private async Task<List<RuntimeModel>> TryDiscoverSessionModelsAsync(
+        AcpJsonRpcClient rpc, string workingDirectory, JsonElement initResult, CancellationToken cancellationToken)
     {
+        string? sessionId = null;
         try
         {
             var sessionResult = await OpenSessionAsync(rpc, Path.GetFullPath(workingDirectory), null, cancellationToken)
                 .ConfigureAwait(false);
+            sessionId = AcpProtocolModels.ReadString(sessionResult, "sessionId");
+            if (!string.IsNullOrWhiteSpace(sessionId))
+            {
+                await TrySetTitleAsync(rpc, initResult, sessionId, "[DevAgents] Model discovery", cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             return ExtractModels(sessionResult);
         }
         catch (Exception exception) when (IsExecutionFailure(exception))
         {
             return [];
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(sessionId) && SupportsSessionMethod(initResult, "close"))
+            {
+                await TryCloseSessionAsync(rpc, sessionId).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static bool SupportsSessionMethod(in JsonElement initResult, string capability)
+    {
+        return initResult.ValueKind == JsonValueKind.Object
+            && initResult.TryGetProperty("agentCapabilities", out var agent) && agent.ValueKind == JsonValueKind.Object
+            && agent.TryGetProperty("sessionCapabilities", out var session) && session.ValueKind == JsonValueKind.Object
+            && session.TryGetProperty(capability, out var method) && method.ValueKind == JsonValueKind.Object;
+    }
+
+    private async Task<bool> TrySetTitleAsync(
+        AcpJsonRpcClient rpc, JsonElement initResult, string sessionId, string title, CancellationToken cancellationToken)
+    {
+        if (!SupportsSessionMethod(initResult, "title"))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(_runtimeOptions.CleanupTimeout);
+            await rpc.SendRequestAsync("session/set_title",
+                new AcpProtocolModels.SessionTitleParams(sessionId, title),
+                AcpJsonContext.Default.JsonRpcRequestSessionTitleParams, timeout.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception exception) when (IsExecutionFailure(exception) || exception is OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private async Task TryCloseSessionAsync(AcpJsonRpcClient rpc, string sessionId)
+    {
+        try
+        {
+            using var cleanup = new CancellationTokenSource(_runtimeOptions.CleanupTimeout);
+            await rpc.SendRequestAsync("session/close", new AcpProtocolModels.SessionIdParams(sessionId),
+                AcpJsonContext.Default.JsonRpcRequestSessionIdParams, cleanup.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsExecutionFailure(exception) || exception is OperationCanceledException)
+        {
+            // Process termination still releases this connection if the agent cannot acknowledge close.
         }
     }
 
@@ -378,8 +458,8 @@ public sealed class AcpAgentRuntime(
         {
             await rpc.SendNotificationAsync(
                 "session/cancel",
-                new AcpProtocolModels.SessionCancelParams(sessionId),
-                AcpJsonContext.Default.JsonRpcNotificationSessionCancelParams,
+                new AcpProtocolModels.SessionIdParams(sessionId),
+                AcpJsonContext.Default.JsonRpcNotificationSessionIdParams,
                 CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExecutionFailure(exception))

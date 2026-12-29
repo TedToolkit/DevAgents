@@ -39,10 +39,11 @@ internal sealed class TaskDeliveryManagementTests
     }
 
     [Test]
-    [Arguments(TaskDeliveryMode.DirectCommit, false)]
-    [Arguments(TaskDeliveryMode.PullRequest, false)]
-    [Arguments(TaskDeliveryMode.DirectCommit, true)]
-    public async Task OwnerApprovalHoldsDeliveryBeforePublishingAsync(TaskDeliveryMode mode, bool archived)
+    [Arguments(TaskDeliveryMode.DirectCommit, false, false)]
+    [Arguments(TaskDeliveryMode.PullRequest, false, false)]
+    [Arguments(TaskDeliveryMode.DirectCommit, true, false)]
+    [Arguments(TaskDeliveryMode.DirectCommit, false, true)]
+    public async Task OwnerApprovalHoldsDeliveryBeforePublishingAsync(TaskDeliveryMode mode, bool archived, bool cancel)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
@@ -146,6 +147,13 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(pending.Delivery?.DeliveryPhase).IsEqualTo("AwaitingApproval");
         await Assert.That(runtimeFixture.ArchivedSessions).DoesNotContain("author");
         await Assert.That(runtimeFixture.ArchivedSessions).Contains("reviewer");
+        if (cancel)
+        {
+            await tasks.ControlAsync(project, t1.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(runtimeFixture.ArchivedSessions.Count(id => id == "author")).IsEqualTo(1);
+            return;
+        }
+
         await Assert.That(pending.Delivery!.DeliveryTakeaway).Contains("revision 1");
         await Assert.That(pending.Delivery.SummaryMarkdown).Contains(pending.Delivery.LastCommitSha![..8]);
         await Assert.That(pending.IsDone).IsFalse();

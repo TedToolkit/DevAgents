@@ -265,6 +265,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         int taskId,
         string? branchName,
         ITaskRepository store,
+        Func<PreparedTask, Task> releaseSession,
         CancellationToken cancellationToken)
     {
         TaskProjectData? data = null;
@@ -280,6 +281,11 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             {
                 // Best-effort lookup; always proceed with local worktree cleanup.
             }
+        }
+
+        if (task is not null)
+        {
+            await releaseSession(task).ConfigureAwait(false);
         }
 
         if (project is not null && task is not null && deliveryPublisher is not null)

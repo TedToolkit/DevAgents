@@ -296,7 +296,22 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         }
 
         await _deliveryExecutor.CleanupCancelledTaskDeliveryAsync(
-            projectStateId, project, checkout, taskId, branchName, _store, cancellationToken).ConfigureAwait(false);
+            projectStateId, project, checkout, taskId, branchName, _store, ReleaseRetainedDeveloperAsync, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private Task ReleaseRetainedDeveloperAsync(PreparedTask task)
+    {
+        // Approval may outlive the running coordinator. Close the retained thread before removing its worktree.
+        if (task.DeliveryApprovalRequired == true && task.Delivery is { WorktreePath: { } path, } delivery
+            && delivery.ApprovalDefinitionRevision == task.Current.Revision
+            && task.WorkflowRevisions?.LastOrDefault(item => item.DefinitionRevision == task.Current.Revision) is { } workflow
+            && LastDeveloperSession(workflow, path) is { } session)
+        {
+            return _agents.ArchiveSessionsAsync([session,], CancellationToken.None);
+        }
+
+        return Task.CompletedTask;
     }
 
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.

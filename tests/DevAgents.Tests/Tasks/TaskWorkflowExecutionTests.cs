@@ -844,7 +844,15 @@ internal sealed partial class TaskWorkflowExecutionTests
                 var testPath = Path.Combine(request.WorkingDirectory, "tests", "CalcTests.cs");
                 Directory.CreateDirectory(Path.GetDirectoryName(testPath)!);
                 await File.WriteAllTextAsync(testPath, $"// red attempt {writeStep}\n", ct).ConfigureAwait(false);
-                return CompletedResult($"Red attempt {writeStep}");
+                await Assert.That(request.ArchiveSessionAfterCompletion).IsFalse();
+                await Assert.That(request.SessionTitle).StartsWith("[DevAgents] Task #");
+                return CompletedResult($"Red attempt {writeStep}") with { SessionId = $"red-{writeStep}", };
+            }
+
+            if (writeStep is 3 or 5)
+            {
+                await Assert.That(request.ResumeSessionId).IsEqualTo($"red-{writeStep - 1}");
+                await Assert.That(runtimeFixture.ArchivedSessions).DoesNotContain($"red-{writeStep - 1}");
             }
 
             if (writeStep == 6)
