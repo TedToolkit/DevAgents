@@ -186,6 +186,10 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
     public partial bool InheritDefaultDeliveryMode { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditRequireDeliveryApproval))]
+    public partial bool InheritRequireDeliveryApproval { get; set; } = true;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEditDeleteRemoteBranchAfterMerge))]
     public partial bool InheritDeleteRemoteBranchAfterMerge { get; set; } = true;
 
@@ -224,6 +228,9 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DefaultDeliveryModeIndex))]
     public partial TaskDeliveryMode DefaultDeliveryMode { get; set; } = WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+
+    [ObservableProperty]
+    public partial bool RequireDeliveryApproval { get; set; }
 
     [ObservableProperty]
     public partial bool DeleteRemoteBranchAfterMerge { get; set; } = WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE;
@@ -409,6 +416,14 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         get
         {
             return !InheritDefaultDeliveryMode || !CanInheritScopeSettings;
+        }
+    }
+
+    public bool CanEditRequireDeliveryApproval
+    {
+        get
+        {
+            return !InheritRequireDeliveryApproval || !CanInheritScopeSettings;
         }
     }
 
@@ -702,6 +717,9 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
                 DefaultReviewQuery = settings.Effective.DefaultReviewQuery ?? WorkspaceScopeOverrides.DEFAULT_REVIEW_QUERY;
                 InheritDefaultDeliveryMode = CanInheritScopeSettings && settings.Overrides.DefaultDeliveryMode is null;
                 DefaultDeliveryMode = settings.Effective.DefaultDeliveryMode ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+                InheritRequireDeliveryApproval = CanInheritScopeSettings && settings.Overrides.RequireDeliveryApproval is null;
+                RequireDeliveryApproval = settings.Effective.RequireDeliveryApproval
+                    ?? false;
                 InheritDeleteRemoteBranchAfterMerge = CanInheritScopeSettings && settings.Overrides.DeleteRemoteBranchAfterMerge is null;
                 DeleteRemoteBranchAfterMerge = settings.Effective.DeleteRemoteBranchAfterMerge
                     ?? WorkspaceScopeOverrides.DEFAULT_DELETE_REMOTE_BRANCH_AFTER_MERGE;
@@ -738,6 +756,7 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
             OnPropertyChanged(nameof(CanEditDefaultIssueQuery));
             OnPropertyChanged(nameof(CanEditDefaultReviewQuery));
             OnPropertyChanged(nameof(CanEditDefaultDeliveryMode));
+            OnPropertyChanged(nameof(CanEditRequireDeliveryApproval));
             OnPropertyChanged(nameof(CanEditDeleteRemoteBranchAfterMerge));
             OnPropertyChanged(nameof(CanEditOutputLanguage));
             OnPropertyChanged(nameof(CanEditDefaultDeliveryDetailLevel));
@@ -906,6 +925,32 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
         SaveDefaultDeliveryMode(value);
     }
 
+    partial void OnInheritRequireDeliveryApprovalChanged(bool value)
+    {
+        if (!CanMutateScopeSetting(CanInheritScopeSettings))
+        {
+            return;
+        }
+
+        var required = (value ? _parentOverrides.RequireDeliveryApproval : _effectiveOverrides.RequireDeliveryApproval)
+            ?? false;
+        WithApplyingScopeSettings(() =>
+        {
+            _effectiveOverrides = _effectiveOverrides with { RequireDeliveryApproval = required, };
+            RequireDeliveryApproval = required;
+        });
+
+        QueueScopeSettings(_currentOverrides with
+        {
+            RequireDeliveryApproval = value ? null : required,
+        });
+    }
+
+    partial void OnRequireDeliveryApprovalChanged(bool value)
+    {
+        SaveRequireDeliveryApproval(value);
+    }
+
     partial void OnInheritDeleteRemoteBranchAfterMergeChanged(bool value)
     {
         if (!CanMutateScopeSetting(CanInheritScopeSettings))
@@ -1028,6 +1073,17 @@ internal sealed partial class ScopeSettingsViewModel : ObservableObject
 
         _effectiveOverrides = _effectiveOverrides with { DefaultDeliveryMode = mode, };
         QueueScopeSettings(_currentOverrides with { DefaultDeliveryMode = mode, });
+    }
+
+    private void SaveRequireDeliveryApproval(bool required)
+    {
+        if (!CanMutateScopeSetting(CanEditRequireDeliveryApproval))
+        {
+            return;
+        }
+
+        _effectiveOverrides = _effectiveOverrides with { RequireDeliveryApproval = required, };
+        QueueScopeSettings(_currentOverrides with { RequireDeliveryApproval = required, });
     }
 
     private void SaveDeleteRemoteBranchAfterMerge(bool deleteRemoteBranch)

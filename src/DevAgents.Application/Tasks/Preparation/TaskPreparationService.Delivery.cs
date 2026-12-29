@@ -11,6 +11,42 @@ namespace DevAgents.Application.Tasks;
 
 public sealed partial class TaskPreparationService
 {
+    public async Task<IReadOnlyList<TaskDeliveryPreview>> ReadDeliveryPreviewsAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, int taskId, Guid bundleId, CancellationToken cancellationToken)
+    {
+        var (checkout, summary) = await ResolvePreviewAsync(root, projectStateId, project, taskId, bundleId, cancellationToken)
+            .ConfigureAwait(false);
+        return await deliveryArtifacts!.ReadPreviewsAsync(checkout, taskId, summary, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task RunDeliveryBuildAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, int taskId, Guid bundleId,
+        string relativePath, CancellationToken cancellationToken)
+    {
+        var (checkout, summary) = await ResolvePreviewAsync(root, projectStateId, project, taskId, bundleId, cancellationToken)
+            .ConfigureAwait(false);
+        await deliveryArtifacts!.RunBuildAsync(checkout, taskId, summary, relativePath, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<(string Checkout, TaskDeliveryArtifactSummary Summary)> ResolvePreviewAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, int taskId, Guid bundleId, CancellationToken cancellationToken)
+    {
+        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+            .ConfigureAwait(false);
+        var data = await store.ReadAsync(projectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+        var task = data.Tasks.SingleOrDefault(item => item.Id == taskId);
+        if (deliveryArtifacts is null || task?.LastControlAction == TaskControlAction.Cancel
+            || task?.Delivery is not { Artifacts: { IsCleaned: false, } summary, } delivery
+            || summary.BundleId != bundleId || string.IsNullOrWhiteSpace(summary.CandidateSha)
+            || summary.CandidateSha != delivery.LastCommitSha
+            || (delivery.ApprovalDefinitionRevision is { } revision && revision != task.Current.Revision))
+        {
+            throw new InvalidOperationException("This build is no longer available. Refresh Delivery.");
+        }
+
+        return (location.Checkout, summary);
+    }
+
     public async Task<TaskDeliveryDiffSummary> ReadDeliveryDiffSummaryAsync(
         string root,
         Guid projectStateId,
@@ -88,7 +124,8 @@ public sealed partial class TaskPreparationService
         if (updatedArtifacts is not null)
         {
             updatedArtifacts = updatedArtifacts with { ReviewedAt = now, };
-            if (!updatedArtifacts.IsCleaned
+            if (delivery.DeliveryPhase != TaskDeliveryPhases.AWAITING_APPROVAL
+                && !updatedArtifacts.IsCleaned
                 && !updatedArtifacts.IsPinned
                 && reviewAction == DeliveryReviewCleanupAction.CleanImmediately
                 && deliveryArtifacts is not null)
@@ -218,7 +255,12 @@ public sealed partial class TaskPreparationService
     {
         var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
-        var nextTasks = claim.Data.Tasks.Select(t => t.Id == taskId ? t with { Delivery = updatedDelivery, } : t).ToArray();
+        var nextTasks = claim.Data.Tasks.Select(t =>
+            t.Id == taskId && t.Delivery is { } current && current.ApprovalRequestId == updatedDelivery.ApprovalRequestId
+                && current.LastCommitSha == updatedDelivery.LastCommitSha
+                && current.Artifacts?.StagedAt == updatedDelivery.Artifacts?.StagedAt
+                ? t with { Delivery = current with { Artifacts = updatedDelivery.Artifacts, UpdatedAt = updatedDelivery.UpdatedAt, }, }
+                : t).ToArray();
         await claim.CommitAsync(claim.Data with { Tasks = nextTasks, }, cancellationToken).ConfigureAwait(false);
     }
 }

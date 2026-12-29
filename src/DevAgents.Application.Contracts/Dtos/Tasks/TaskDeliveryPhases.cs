@@ -9,6 +9,10 @@ namespace DevAgents.Application.Contracts.Dtos;
 
 public static class TaskDeliveryPhases
 {
+    public const string AWAITING_APPROVAL = "AwaitingApproval";
+
+    public const string APPROVED = "Approved";
+
     public const string IN_PROGRESS = "InProgress";
 
     public const string LOCAL_BRANCH = "LocalBranch";

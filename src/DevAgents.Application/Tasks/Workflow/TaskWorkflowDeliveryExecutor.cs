@@ -37,7 +37,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
         var effectiveMode = ResolveDeliveryMode(project, task);
         var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, task.Current.Revision);
 
-        if (profile == TaskWorkflowProfile.Investigation || !IsPullRequestMode(effectiveMode)
+        if (task.DeliveryApprovalRequired == true || profile == TaskWorkflowProfile.Investigation || !IsPullRequestMode(effectiveMode)
             || deliveryPublisher is null)
         {
             var localRecord = task.Delivery ?? new(
@@ -51,6 +51,32 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 UpdatedAt: time.GetUtcNow(),
                 BaseCommitSha: baseCommitSha,
                 DeliveryPhase: TaskDeliveryPhases.IN_PROGRESS);
+            if (task.DeliveryApprovalRequired == true && (localRecord.BranchName != branchName
+                || localRecord.WorktreePath != worktreePath || (localRecord.ApprovalDefinitionRevision is { } revision
+                    && revision != task.Current.Revision)))
+            {
+                localRecord = localRecord with
+                {
+                    BranchName = branchName,
+                    WorktreePath = worktreePath,
+                    BaseCommitSha = baseCommitSha,
+                    LastCommitSha = baseCommitSha,
+                    ApprovedCommitSha = null,
+                    PullRequestNumber = null,
+                    PullRequestUrl = null,
+                    DeliveryPhase = TaskDeliveryPhases.IN_PROGRESS,
+                    ApprovalRequestId = null,
+                    ApprovalDefinitionRevision = null,
+                    PendingFeedback = null,
+                    FeedbackIds = null,
+                    FeedbackNotes = null,
+                    FeedbackImages = null,
+                    Artifacts = null,
+                    StatusMessage = null,
+                    State = "InProgress",
+                };
+            }
+
             return await stateStore.SaveDeliveryRecordAsync(
                 projectStateId, project, checkout, task.Id, localRecord, cancellationToken).ConfigureAwait(false);
         }
@@ -97,7 +123,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             var draftCommitSha = await worktrees.CreateInitialCommitIfNeededAsync(
                 worktreePath, baseCommitSha, $"chore(task-&{task.Id}): initialize workflow branch [skip ci]", cancellationToken)
                 .ConfigureAwait(false);
-            await worktrees.PushBranchAsync(worktreePath, branchName, token, project.Provider, cancellationToken)
+            await worktrees.PushBranchAsync(worktreePath, branchName, draftCommitSha, token, project.Provider, cancellationToken)
                 .ConfigureAwait(false);
             var workflow = task.WorkflowRevisions?.LastOrDefault(rev => rev.DefinitionRevision == task.Current.Revision);
             var body = workflow is not null

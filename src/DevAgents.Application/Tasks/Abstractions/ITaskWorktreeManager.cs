@@ -19,7 +19,7 @@ public interface ITaskWorktreeManager
         string worktreePath, string baseCommitSha, string message, CancellationToken cancellationToken);
 
     Task PushBranchAsync(
-        string worktreePath, string branchName, string? token, RepositoryPlatform platform,
+        string worktreePath, string branchName, string candidateSha, string? token, RepositoryPlatform platform,
         CancellationToken cancellationToken, bool forceWithLease = false);
 
     Task<string> FetchTargetBranchHeadAsync(
@@ -39,7 +39,7 @@ public interface ITaskWorktreeManager
         CancellationToken cancellationToken);
 
     Task<string> PushDirectToTargetBranchAsync(
-        string worktreePath, string checkout, string targetBranch, string? token, RepositoryPlatform platform,
+        string worktreePath, string checkout, string targetBranch, string candidateSha, string? token, RepositoryPlatform platform,
         CancellationToken cancellationToken);
 
     Task DeleteLocalBranchAsync(
@@ -63,6 +63,8 @@ public interface ITaskWorktreeManager
 
     Task<string?> RemoveWorktreeAsync(
         string checkout, int taskId, string? branchName, CancellationToken cancellationToken);
+
+    Task<string> ReadCleanTreeAsync(string worktreePath, string candidateSha, CancellationToken cancellationToken);
 
     Task<string> ResolveHeadShaAsync(
         string worktreePath, string fallback, CancellationToken cancellationToken);

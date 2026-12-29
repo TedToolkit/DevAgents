@@ -487,6 +487,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 return;
             }
 
+            if (task.Delivery?.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL
+                && task.Delivery.ApprovalDefinitionRevision == task.Current.Revision)
+            {
+                return;
+            }
+
             // 1. Mandatory Validation Gate (0-token reuse when current DefinitionRevision is already validated).
             if (!TaskWorkflowStateStore.HasPassedValidationForCurrentDefinition(task))
             {
@@ -588,6 +594,14 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         readOnly: profile == TaskWorkflowProfile.Investigation, token, storedTask.Delivery).ConfigureAwait(false);
                     activeWorktree = worktree;
 
+                    // The approval wait can span coordinator restarts. Reclaim cleanup of the retained developer only.
+                    if (task.DeliveryApprovalRequired == true && task.Delivery?.ApprovalDefinitionRevision == task.Current.Revision
+                        && task.Delivery.WorktreePath == worktree.WorktreePath
+                        && LastDeveloperSession(workflow, worktree.WorktreePath) is { } retained)
+                    {
+                        sessionScope.Track(retained.Runtime, retained.SessionId, retained.WorkingDirectory, retained.ProfileDirectory);
+                    }
+
                     var sliceContext = contextMap;
                     if (resuming)
                     {
@@ -626,7 +640,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
                     // 7. Independent Review Stage (optional/off by default for Investigation).
                     var reviewStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Review);
-                    if (reviewStage is not null && !TaskWorkflowStateStore.IsStagePassed(reviewStage))
+                    var candidateSha = await _worktrees.ResolveHeadShaAsync(
+                        worktree.WorktreePath, worktree.BaseCommitSha, token).ConfigureAwait(false);
+                    if (reviewStage is not null && (!TaskWorkflowStateStore.IsStagePassed(reviewStage)
+                        || (task.DeliveryApprovalRequired == true && reviewStage.Attempts[^1].CandidateRevision != candidateSha)))
                     {
                         reviewRound++;
                         if (reviewRound > MAX_REVIEW_ROUNDS)
@@ -637,8 +654,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             return;
                         }
 
-                        var candidateSha = await _worktrees.ResolveHeadShaAsync(
-                            worktree.WorktreePath, worktree.BaseCommitSha, token).ConfigureAwait(false);
                         var diffStat = await _worktrees.GetDiffStatAsync(worktree.WorktreePath, worktree.BaseCommitSha, token)
                             .ConfigureAwait(false);
                         var diffContent = await _worktrees.GetDiffAsync(
@@ -699,6 +714,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             projectStateId, project, checkout, worktree, task, workflow,
                             branchName, profile, setup, ExtractScopePaths(task.Current.Scope), token)
                             .ConfigureAwait(false);
+                        if (integration.AwaitingOwner && LastDeveloperSession(workflow, worktree.WorktreePath) is { } developer)
+                        {
+                            sessionScope.KeepForResume(developer);
+                        }
+
                         if (!integration.BounceBackConflict)
                         {
                             await SweepDeliveryArtifactsBestEffortAsync(projectStateId, project, checkout, token)
@@ -707,6 +727,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
                         if (integration.BounceBackConflict)
                         {
+                            task = await _stateStore.ReloadTaskAsync(projectStateId, project, checkout, taskId, token)
+                                .ConfigureAwait(false);
                             integrationReworkRound++;
                             if (integrationReworkRound > MAX_INTEGRATION_REWORK_ROUNDS)
                             {

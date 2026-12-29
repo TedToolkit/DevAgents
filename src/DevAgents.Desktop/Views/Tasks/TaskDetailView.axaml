@@ -138,6 +138,20 @@
                                           HorizontalAlignment="Stretch" />
                             </views:InheritedSettingRow.Editor>
                         </views:InheritedSettingRow>
+                        <views:InheritedSettingRow x:Name="TaskApprovalInheritanceMode"
+                                                   Label="{DynamicResource Loc.ProjectSettings.RequireDeliveryApproval}"
+                                                   Description="{DynamicResource Loc.ProjectSettings.RequireDeliveryApprovalDescription}"
+                                                   EditorWidth="230"
+                                                   CanInherit="True"
+                                                   IsInherited="{Binding InheritApproval, Mode=TwoWay}"
+                                                   IsEnabled="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditApproval}">
+                            <views:InheritedSettingRow.Editor>
+                                <CheckBox IsChecked="{Binding EffectiveApproval, Mode=TwoWay}"
+                                          IsEnabled="{Binding !InheritApproval}"
+                                          AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.RequireDeliveryApproval}"
+                                          HorizontalAlignment="Right" />
+                            </views:InheritedSettingRow.Editor>
+                        </views:InheritedSettingRow>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

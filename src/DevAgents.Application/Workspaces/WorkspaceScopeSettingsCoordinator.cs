@@ -104,7 +104,8 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
                 overrides.DeliveryArtifactRetentionHours ?? effective.DeliveryArtifactRetentionHours,
                 overrides.DeliveryReviewCleanupAction ?? effective.DeliveryReviewCleanupAction,
                 overrides.DeliveryArtifactQuotaMegabytes ?? effective.DeliveryArtifactQuotaMegabytes,
-                overrides.DefaultReviewQuery ?? effective.DefaultReviewQuery);
+                overrides.DefaultReviewQuery ?? effective.DefaultReviewQuery,
+                overrides.RequireDeliveryApproval ?? effective.RequireDeliveryApproval);
         }
 
         if (project is not null && !hasExplicitConnection)
@@ -124,13 +125,17 @@ internal sealed class WorkspaceScopeSettingsCoordinator(IWorkspaceHistoryStore h
         return OutputLanguageResolver.Resolve(effective.OutputLanguage, uiCulture);
     }
 
-    internal TaskDeliveryMode ResolveEffectiveDefaultDeliveryMode(WorkspaceState state, RepositoryIdentity project)
+    internal WorkspaceScopeOverrides ResolveProjectSettings(WorkspaceState state, RepositoryIdentity project)
     {
         var registration = state.Projects.FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
-        var effective = registration is not null
+        return registration is not null
             ? ResolveScopeSettings(state, ProjectScope(state.Root, registration), registration).Effective
             : ResolveScopeSettings(state, new(state.Root)).Effective;
-        return effective.DefaultDeliveryMode ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
+    }
+
+    internal TaskDeliveryMode ResolveEffectiveDefaultDeliveryMode(WorkspaceState state, RepositoryIdentity project)
+    {
+        return ResolveProjectSettings(state, project).DefaultDeliveryMode ?? WorkspaceScopeOverrides.DEFAULT_DELIVERY_MODE;
     }
 
     internal bool ResolveEffectiveDeleteRemoteBranchAfterMerge(WorkspaceState state, RepositoryIdentity project)

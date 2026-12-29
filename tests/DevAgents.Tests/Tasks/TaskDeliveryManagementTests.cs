@@ -12,15 +12,288 @@ using System.Text.Json;
 using DevAgents.Agents.Planning;
 using DevAgents.Agents.Review;
 using DevAgents.Application.Activity;
+using DevAgents.Application.Authorization;
+using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Issues;
+using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
 using DevAgents.Infrastructure.Activity;
+using DevAgents.Infrastructure.Chat;
+using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Tasks;
 
 namespace DevAgents.Tests;
 
 internal sealed class TaskDeliveryManagementTests
 {
+    [Test]
+    public async Task RemovingFeedbackKeepsMultilineTextAndReindexesImagesAsync()
+    {
+        var first = new DeliveryFeedbackNote(Guid.NewGuid(), "First", 1);
+        var second = new DeliveryFeedbackNote(Guid.NewGuid(), "Second\n\nDetails\nImage 2 (40 x 40 px)", 1);
+        var pending = new TaskDeliveryRecord("feature", "sample", TaskDeliveryMode.DirectCommit,
+            FeedbackImages: [new("image/png", new byte[] { 1, }), new("image/png", new byte[] { 2, }),], FeedbackNotes: [first, second,]);
+        var changed = TaskPreparationService.EditNote(pending, first, null);
+        await Assert.That(changed.PendingFeedback).IsEqualTo("Second\n\nDetails\nImage 1 (40 x 40 px)");
+        await Assert.That(changed.FeedbackImages!.Single().Content.ToArray()).IsEquivalentTo(new byte[] { 2, });
+        await Assert.That(changed.QueuedNotes.Single().Id).IsEqualTo(second.Id);
+    }
+
+    [Test]
+    [Arguments(TaskDeliveryMode.DirectCommit, false)]
+    [Arguments(TaskDeliveryMode.PullRequest, false)]
+    [Arguments(TaskDeliveryMode.DirectCommit, true)]
+    public async Task OwnerApprovalHoldsDeliveryBeforePublishingAsync(TaskDeliveryMode mode, bool archived)
+    {
+        using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+
+        await fixture.Service.UpdateScopeSettingsAsync(
+            new WorkspaceSettingsScope(fixture.Root),
+            new WorkspaceScopeOverrides(DefaultDeliveryMode: mode, RequireDeliveryApproval: true),
+            CancellationToken.None).ConfigureAwait(false);
+
+        var reviews = 0;
+        var reviewIsolated = true;
+        var writes = 0;
+        var image = new ChatImage("image/png", new byte[] { 10, 12, 14, });
+        var runtimeFixture = new RuntimeFixture();
+        runtimeFixture.RunHook = (req, _) =>
+        {
+            if (req.Images is { Count: > 0, })
+            {
+                throw new InvalidOperationException("Only the implementing agent should see feedback images.");
+            }
+
+            if (IsValidationPrompt(req.Prompt))
+            {
+                return Task.FromResult(ValidationCompleteResult());
+            }
+
+            if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
+            {
+                reviews++;
+                reviewIsolated &= req.ResumeSessionId != "author";
+                return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}")
+                    with
+                { SessionId = "reviewer", });
+            }
+
+            var targetFile = req.Prompt.Contains("Write alpha", StringComparison.OrdinalIgnoreCase)
+                ? "docs/alpha.md"
+                : "docs/beta.md";
+            var plan = new TaskWorkflowPlanPayload(
+                "Documentation",
+                "Single doc slice",
+                [targetFile,],
+                [new TaskWorkflowSlicePlanPayload("Author doc", $"Write {targetFile}", ["c1",], [targetFile,]),]);
+            return Task.FromResult(CompletedResult(
+                JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)));
+        };
+        runtimeFixture.WriteRunHook = async (req, ct) =>
+        {
+            writes++;
+            if (writes == 2)
+            {
+                await Assert.That(req.ResumeSessionId).IsEqualTo(archived ? null : "author");
+                await Assert.That(req.Prompt).Contains("Fix focus.");
+                await Assert.That(req.Prompt).Contains("Adjust spacing. Keep the footer aligned.");
+                await Assert.That(req.Prompt).DoesNotContain("Discard this note.");
+                await Assert.That(req.Prompt).Contains("Update the example.");
+                await Assert.That(req.Prompt).Contains("Image 2");
+                await Assert.That(req.Images?.Count).IsEqualTo(2);
+                await Assert.That(req.Images![0].Content.ToArray()).IsEquivalentTo(image.Content.ToArray());
+                await Assert.That(req.Images[1].MediaType).IsEqualTo("image/jpeg");
+            }
+            else
+            {
+                await Assert.That(req.Images).IsNull();
+            }
+
+            var isAlpha = req.Prompt.Contains("docs/alpha.md", StringComparison.OrdinalIgnoreCase);
+            var fileName = isAlpha ? "alpha.md" : "beta.md";
+            var path = Path.Combine(req.WorkingDirectory, "docs", fileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, $"# {fileName} revision {writes}\n", ct).ConfigureAwait(false);
+            return CompletedResult($"Updated docs/{fileName} for revision {writes}.") with
+            {
+                SessionId = archived && writes > 1 ? "replacement" : "author",
+            };
+        };
+
+        using var runtime = runtimeFixture.CreateService();
+        var agents = runtimeFixture.CreateWorkflow(runtime);
+        var store = new FileTaskRepository();
+        var worktrees = new GitTaskWorktreeManager();
+        var verifier = new PreviewVerifier();
+        var artifacts = new FileTaskDeliveryArtifactStore();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(
+            fixture.Service, store, agents, worktrees, verifier, TimeProvider.System,
+            deliveryPublisher: new FakeTaskDeliveryPublisher(), deliveryCheckPollInterval: TimeSpan.FromMilliseconds(5),
+            artifactStore: artifacts);
+        var tasks = new TaskPreparationService(fixture.Service, store, agents, TimeProvider.System, null,
+            workflowCoordinator: coordinator, deliveryArtifacts: artifacts);
+
+        var t1 = await CreateAndValidateDocTaskAsync(
+            tasks, fixture.Root, projectStateId, project, "Write alpha", "docs/alpha.md", "development").ConfigureAwait(false);
+
+        await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        var data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var pending = data.Tasks.Single();
+        await Assert.That(pending.Delivery?.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(runtimeFixture.ArchivedSessions).DoesNotContain("author");
+        await Assert.That(runtimeFixture.ArchivedSessions).Contains("reviewer");
+        await Assert.That(pending.Delivery!.DeliveryTakeaway).Contains("revision 1");
+        await Assert.That(pending.Delivery.SummaryMarkdown).Contains(pending.Delivery.LastCommitSha![..8]);
+        await Assert.That(pending.IsDone).IsFalse();
+        await Assert.That(pending.FrozenDeliveryApproval).IsTrue();
+        var legacy = pending with { DeliveryApprovalRequired = null, };
+        await Assert.That(legacy.FrozenDeliveryApproval).IsFalse();
+        await Assert.That(pending.Delivery!.PullRequestNumber).IsNull();
+        var initialBundle = pending.Delivery.Artifacts!.BundleId!.Value;
+        var preview = await tasks.ReadDeliveryPreviewsAsync(fixture.Root, projectStateId, project, t1.Id, initialBundle,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(preview.Single().Example).IsEqualTo("GET /v1");
+        var heads = await RunGitAsync(repo.BarePath, ["branch", "--list",]).ConfigureAwait(false);
+        await Assert.That(heads.Contains(pending.Delivery.BranchName, StringComparison.Ordinal)).IsFalse();
+        var files = await RunGitAsync(repo.BarePath, ["ls-tree", "-r", "--name-only", "refs/heads/development",])
+            .ConfigureAwait(false);
+        await Assert.That(files.Contains("docs/alpha.md", StringComparison.Ordinal)).IsFalse();
+        await fixture.Service.UpdateScopeSettingsAsync(new WorkspaceSettingsScope(fixture.Root),
+            new WorkspaceScopeOverrides(DefaultDeliveryMode: mode, RequireDeliveryApproval: false), CancellationToken.None)
+            .ConfigureAwait(false);
+        var request = pending.Delivery.ApprovalRequestId!.Value;
+        var issues = new ManagedIssueService(fixture.Service, new FileManagedIssueRepository(), store, agents, TimeProvider.System);
+        var chatStore = new ChatProjectStore(Path.Combine(fixture.Root, "chatstate"));
+        var chat = new ChatService(fixture.Service, chatStore, store,
+            tasks, agents, new IssueWorkflow(agents), new FailingPublisher(), TimeProvider.System, issues,
+            new ProjectObjectResolver(fixture.Service, tasks, issues));
+        var context = new ChatContext(projectStateId, project, TaskId: t1.Id);
+        var noteId = Guid.NewGuid();
+
+        // Simulate interruption after persisting the Task but before appending to the immutable Chat journal.
+        var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await using (claim.ConfigureAwait(false))
+        {
+            var queued = pending.Delivery with { PendingFeedback = "Fix focus.", FeedbackIds = [noteId,], FeedbackImages = [image,], };
+            await TaskWorkflowStateStore.CommitTaskAsync(claim, pending with { Delivery = queued, }, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var repaired = await chat.AddDeliveryFeedbackAsync(context, request, "Fix focus.", CancellationToken.None, [image,],
+                feedbackId: noteId).ConfigureAwait(false);
+            await Assert.That(repaired.Messages.Count(item => item.Id == noteId)).IsEqualTo(1);
+        }
+
+        await chat.AddDeliveryFeedbackAsync(context, request, "Adjust spacing.", CancellationToken.None).ConfigureAwait(false);
+        var second = new ChatImage("image/jpeg", new byte[] { 20, 22, 24, });
+        await Assert.That(() => chat.AddDeliveryFeedbackAsync(context, request, "Stale.", CancellationToken.None, [second,]))
+            .Throws<InvalidOperationException>();
+        var snapshot = await chat.AddDeliveryFeedbackAsync(context, request, "Update the example.\nImage 2 (45 x 45 px)",
+            CancellationToken.None, [second,], imageOffset: 1).ConfigureAwait(false);
+        await Assert.That(snapshot.Messages.Any(item => item.Text.Contains("Stale.", StringComparison.Ordinal))).IsFalse();
+
+        await chat.AddDeliveryFeedbackAsync(context, request, "Discard this note.", CancellationToken.None, [image,],
+            imageOffset: 2).ConfigureAwait(false);
+        var beforeEdit = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var batch = beforeEdit.Tasks.Single().Delivery!.QueuedNotes;
+        await Assert.That(batch.Count).IsEqualTo(4);
+        await tasks.EditDeliveryFeedbackAsync(fixture.Root, projectStateId, project, t1.Id, request, batch[1],
+            "Adjust spacing. Keep the footer aligned.", CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => tasks.EditDeliveryFeedbackAsync(fixture.Root, projectStateId, project, t1.Id, request,
+            batch[1], null, CancellationToken.None)).Throws<InvalidOperationException>();
+        await tasks.EditDeliveryFeedbackAsync(fixture.Root, projectStateId, project, t1.Id, request,
+            batch[3], null, CancellationToken.None).ConfigureAwait(false);
+
+        var restartedStore = new FileTaskRepository();
+        var reloaded = await restartedStore.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(reloaded.Tasks.Single().Delivery!.PendingFeedback).Contains("Adjust spacing.");
+        await Assert.That(reloaded.Tasks.Single().Delivery!.QueuedNotes.Count).IsEqualTo(3);
+        await Assert.That(reloaded.Tasks.Single().Delivery!.PendingFeedback).DoesNotContain("Discard this note.");
+        await Assert.That(reloaded.Tasks.Single().Delivery!.FeedbackImages?.Count).IsEqualTo(2);
+        await Assert.That(reloaded.Tasks.Single().FrozenDeliveryApproval).IsTrue();
+        await Assert.That(writes).IsEqualTo(1);
+        if (archived)
+        {
+            runtimeFixture.ExternallyArchivedSessions.Add("author");
+        }
+
+        await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id, request, "",
+            CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var revision = data.Tasks.Single().Delivery!;
+        await Assert.That(revision.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(revision.ApprovalRequestId).IsNotEqualTo(request);
+        await Assert.That(revision.PendingFeedback).IsNull();
+        await Assert.That(revision.QueuedNotes.Count).IsEqualTo(0);
+        await Assert.That(() => tasks.EditDeliveryFeedbackAsync(fixture.Root, projectStateId, project, t1.Id, request,
+            batch[0], "Too late", CancellationToken.None)).Throws<InvalidOperationException>();
+        await Assert.That(revision.FeedbackImages).IsNull();
+        await Assert.That(revision.DeliveryTakeaway).Contains("revision 2");
+        await Assert.That(writes).IsEqualTo(2);
+        await Assert.That(() => tasks.ReadDeliveryPreviewsAsync(fixture.Root, projectStateId, project, t1.Id,
+            initialBundle, CancellationToken.None)).Throws<InvalidOperationException>();
+        var revised = await tasks.ReadDeliveryPreviewsAsync(fixture.Root, projectStateId, project, t1.Id,
+            revision.Artifacts!.BundleId!.Value, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(revised.Single().Example).IsEqualTo("GET /v2");
+        await Assert.That(revision.LastCommitSha).IsNotEqualTo(pending.Delivery.LastCommitSha);
+        await chat.AddDeliveryFeedbackAsync(context, revision.ApprovalRequestId!.Value, "Accepted as is.", CancellationToken.None,
+            [image,]).ConfigureAwait(false);
+        var beforeReview = reviews;
+        var beforeVerification = verifier.Runs;
+        await File.AppendAllTextAsync(Path.Combine(revision.WorktreePath, "docs", "alpha.md"), "Local edit").ConfigureAwait(false);
+        _ = await RunGitAsync(revision.WorktreePath, ["commit", "-am", "docs: local changes",]).ConfigureAwait(false);
+        await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id, revision.ApprovalRequestId.Value, null,
+            CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        var changed = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(changed.Tasks.Single().Delivery!.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(changed.Tasks.Single().Delivery!.ApprovalRequestId).IsNotEqualTo(revision.ApprovalRequestId);
+        await Assert.That(verifier.Runs).IsGreaterThan(beforeVerification);
+        await Assert.That(reviews).IsGreaterThan(beforeReview);
+        revision = changed.Tasks.Single().Delivery!;
+        heads = await RunGitAsync(repo.BarePath, ["branch", "--list",]).ConfigureAwait(false);
+        await Assert.That(heads.Contains(revision.BranchName, StringComparison.Ordinal)).IsFalse();
+        await CommitAndPushAsync(fixture.Checkout, "development", "upstream.md", "Upstream change", "docs: concurrent change")
+            .ConfigureAwait(false);
+        await Assert.That(() => tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
+            request, null, CancellationToken.None)).Throws<InvalidOperationException>();
+        await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
+            revision.ApprovalRequestId!.Value, null, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var rebased = data.Tasks.Single().Delivery!;
+        await Assert.That(rebased.SummaryMarkdown).Contains(rebased.LastCommitSha![..8]);
+        await Assert.That(rebased.FeedbackImages).IsNull();
+        await Assert.That(rebased.PendingFeedback).IsNull();
+        await Assert.That(rebased.DeliveryPhase).IsEqualTo("AwaitingApproval");
+        await Assert.That(rebased.ApprovalRequestId).IsNotEqualTo(revision.ApprovalRequestId);
+        await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
+            rebased.ApprovalRequestId!.Value, null, CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id,
+            rebased.ApprovalRequestId.Value, null, CancellationToken.None)).Throws<InvalidOperationException>();
+        await Assert.That(reviewIsolated).IsTrue();
+        await Assert.That(runtimeFixture.ArchivedSessions).Contains(archived ? "replacement" : "author");
+        await Assert.That(data.Tasks.Single().Delivery!.DeliveryPhase).IsEqualTo(
+            mode == TaskDeliveryMode.DirectCommit ? "DeliveredDirect" : "ReadyForReview");
+    }
+
     [Test]
     public async Task ConcurrentSameBranchDirectCommitTasksSerializeRebaseAndReverifyAsync()
     {
@@ -604,7 +877,9 @@ internal sealed class TaskDeliveryManagementTests
     }
 
     [Test]
-    public async Task GitConflictBouncesBackToDeveloperThenMandatoryReviewerApprovesAndLandsAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task GitConflictBouncesBackToDeveloperThenMandatoryReviewerApprovesAndLandsAsync(bool requireApproval)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
@@ -615,7 +890,7 @@ internal sealed class TaskDeliveryManagementTests
 
         await fixture.Service.UpdateScopeSettingsAsync(
             new WorkspaceSettingsScope(fixture.Root),
-            new WorkspaceScopeOverrides(DefaultDeliveryMode: TaskDeliveryMode.DirectCommit),
+            new WorkspaceScopeOverrides(DefaultDeliveryMode: TaskDeliveryMode.DirectCommit, RequireDeliveryApproval: requireApproval),
             CancellationToken.None).ConfigureAwait(false);
 
         var conflictReviewCalls = 0;
@@ -702,6 +977,27 @@ internal sealed class TaskDeliveryManagementTests
         await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
 
         await Assert.That(coordinator.LastError).IsNull();
+        if (requireApproval)
+        {
+            Guid? prior = null;
+            for (var round = 0; round < 2; round++)
+            {
+                var saved = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
+                    .ConfigureAwait(false);
+                var pending = saved.Tasks.Single().Delivery!;
+                await Assert.That(pending.DeliveryPhase).IsEqualTo(TaskDeliveryPhases.AWAITING_APPROVAL);
+                await Assert.That(pending.ApprovalRequestId).IsNotEqualTo(prior);
+                var before = await RunGitAsync(repo.BarePath, ["show", "refs/heads/development:docs/shared.md",])
+                    .ConfigureAwait(false);
+                await Assert.That(before.Contains("Task feature line.", StringComparison.Ordinal)).IsFalse();
+                prior = pending.ApprovalRequestId;
+                await tasks.DecideDeliveryAsync(fixture.Root, projectStateId, project, t1.Id, prior!.Value, null, CancellationToken.None)
+                    .ConfigureAwait(false);
+                await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+                await Assert.That(coordinator.LastError).IsNull();
+            }
+        }
+
         await Assert.That(developerConflictCalls).IsEqualTo(1);
         await Assert.That(conflictReviewCalls).IsEqualTo(1);
 
@@ -1279,6 +1575,35 @@ internal sealed class TaskDeliveryManagementTests
         return stdout;
     }
 
+    private sealed class PreviewVerifier : ITaskVerificationRunner
+    {
+        private readonly DeterministicTaskVerificationRunner _inner = new();
+
+        internal int Runs { get; private set; }
+
+        public async Task<TaskVerificationOutcome> VerifyAsync(TaskVerificationRequest request, CancellationToken cancellationToken)
+        {
+            var result = await _inner.VerifyAsync(request, cancellationToken).ConfigureAwait(false);
+            if (request.DeliveryArtifactsDirectory is { } output)
+            {
+                Directory.CreateDirectory(output);
+                await File.WriteAllTextAsync(Path.Combine(output, "example.http"), $"GET /v{++Runs}", cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class FailingPublisher : IIssuePublisher
+    {
+        public Task<NativeIssue> PublishAsync(OwnerApprovalReceipt receipt, string title, string body, string token,
+            CancellationToken cancellationToken, IReadOnlyList<string>? labels = null, NativeMilestone? milestone = null)
+        {
+            throw new InvalidOperationException("Unexpected remote publish.");
+        }
+    }
+
     private sealed class FakeTaskDeliveryPublisher : ITaskDeliveryPublisher
     {
         private readonly ConcurrentDictionary<int, (string Branch, bool IsDraft, string State, bool IsMerged)> _prs = [];
@@ -1638,6 +1963,11 @@ internal sealed class TaskDeliveryManagementTests
                 checkout, taskId, branchName, targetBranch, targetRevision, readOnly, cancellationToken, delivery);
         }
 
+        public Task<string> ReadCleanTreeAsync(string worktreePath, string candidateSha, CancellationToken cancellationToken)
+        {
+            return inner.ReadCleanTreeAsync(worktreePath, candidateSha, cancellationToken);
+        }
+
         public Task<string> ResolveHeadShaAsync(string worktreePath, string fallback, CancellationToken cancellationToken)
         {
             return inner.ResolveHeadShaAsync(worktreePath, fallback, cancellationToken);
@@ -1683,10 +2013,10 @@ internal sealed class TaskDeliveryManagementTests
         }
 
         public Task PushBranchAsync(
-            string worktreePath, string branchName, string? token, RepositoryPlatform platform,
+            string worktreePath, string branchName, string candidateSha, string? token, RepositoryPlatform platform,
             CancellationToken cancellationToken, bool forceWithLease = false)
         {
-            return inner.PushBranchAsync(worktreePath, branchName, token, platform, cancellationToken, forceWithLease);
+            return inner.PushBranchAsync(worktreePath, branchName, candidateSha, token, platform, cancellationToken, forceWithLease);
         }
 
         public Task<TaskCandidateFinalizeResult> FinalizeCandidateAsync(
@@ -1711,7 +2041,7 @@ internal sealed class TaskDeliveryManagementTests
         }
 
         public async Task<string> PushDirectToTargetBranchAsync(
-            string worktreePath, string checkout, string targetBranch, string? token, RepositoryPlatform platform,
+            string worktreePath, string checkout, string targetBranch, string candidateSha, string? token, RepositoryPlatform platform,
             CancellationToken cancellationToken)
         {
             if (Interlocked.Increment(ref _directPushCalls) == 1)
@@ -1720,7 +2050,7 @@ internal sealed class TaskDeliveryManagementTests
             }
 
             var landed = await inner.PushDirectToTargetBranchAsync(
-                worktreePath, checkout, targetBranch, token, platform, cancellationToken).ConfigureAwait(false);
+                worktreePath, checkout, targetBranch, candidateSha, token, platform, cancellationToken).ConfigureAwait(false);
             if (loseOwnershipAfterPush)
             {
                 // Packaging can remove ignored files after the remote has accepted the push.

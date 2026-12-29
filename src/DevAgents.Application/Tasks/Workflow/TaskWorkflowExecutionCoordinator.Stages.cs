@@ -21,6 +21,20 @@ namespace DevAgents.Application.Tasks;
 
 public sealed partial class TaskWorkflowExecutionCoordinator
 {
+    private static AgentSessionRef? LastDeveloperSession(TaskWorkflowRevision workflow, string worktreePath)
+    {
+        if (workflow.Slices.Count == 0)
+        {
+            return null;
+        }
+
+        var implementation = workflow.Slices[^1].Stages
+            .FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Implementation);
+        var attempt = implementation?.Attempts.LastOrDefault(item => item.Actor == TaskWorkflowActor.Agent
+            && item.State == TaskWorkflowAttemptState.Passed);
+        return AgentSessionRef.TryCreate(attempt?.Runtime, attempt?.SessionId, worktreePath, attempt?.SessionProfileDirectory);
+    }
+
     private async Task<(PreparedTask Task, TaskWorkflowRevision Workflow, bool Succeeded, string VerificationSummary)>
         ExecuteSlicesAndVerificationAsync(
             Guid workspaceId,
@@ -40,6 +54,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator
     {
         var reworkRound = 0;
         var pendingFailureDigest = initialFailureDigest;
+        var review = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Review);
+        var latestReview = review is { Attempts.Count: > 0, } ? review.Attempts[^1] : null;
+        var feedbackImages = latestReview is { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, }
+            && task.Delivery?.ApprovalDefinitionRevision == task.Current.Revision
+            ? task.Delivery.FeedbackImages
+            : null;
 
         while (true)
         {
@@ -54,14 +74,33 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                     ? mappedFiles
                     : ExtractScopePaths(task.Current.Scope);
 
+                // Review feedback reopens only the last slice. Passed TDD slices must not consume its guidance.
+                var images = slice.Id == workflow.Slices[^1].Id ? feedbackImages : null;
+                var ownerRework = slice.Id == workflow.Slices[^1].Id && task.DeliveryApprovalRequired == true
+                    && task.Delivery?.ApprovalDefinitionRevision == task.Current.Revision
+                    && task.Delivery.WorktreePath == worktree.WorktreePath
+                    && latestReview is { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, };
+                var developer = ownerRework ? LastDeveloperSession(workflow, worktree.WorktreePath) : null;
+                if (developer is { } prior && await _agents.IsSessionArchivedAsync(
+                    prior.Runtime, prior.SessionId, prior.WorkingDirectory, prior.ProfileDirectory, cancellationToken)
+                    .ConfigureAwait(false))
+                {
+                    developer = null;
+                }
+
                 if (sliceProfile == TaskWorkflowProfile.CodeTdd)
                 {
                     var (afterCodeWorkflow, codeOk, codeSummary) = await _sliceExecutor.ExecuteCodeTddSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, targetFiles, setup, contextMap, outputLanguage,
-                        passedSummaries, pendingFailureDigest, cancellationToken).ConfigureAwait(false);
+                        passedSummaries, pendingFailureDigest, sessionScope, ownerRework, developer, cancellationToken, images)
+                        .ConfigureAwait(false);
                     workflow = afterCodeWorkflow;
-                    pendingFailureDigest = null;
+                    if (slice.Id == workflow.Slices[^1].Id)
+                    {
+                        pendingFailureDigest = null;
+                    }
+
                     if (!codeOk)
                     {
                         return (task, workflow, false, codeSummary);
@@ -93,12 +132,13 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                     ? await _sliceExecutor.ExecuteInvestigationSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, implStage, contextMap, outputLanguage, pendingFailureDigest,
-                        resumeSliceSessionId, cancellationToken, sessionScope).ConfigureAwait(false)
+                        resumeSliceSessionId, cancellationToken, sessionScope, images).ConfigureAwait(false)
                     : await _sliceExecutor.ExecuteDocumentationSliceAsync(
                         workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
                         task, workflow, slice, implStage, targetFiles, contextMap, outputLanguage,
                         passedSummaries, pendingFailureDigest, sliceProfile,
-                        resumeSliceSessionId, cancellationToken, sessionScope).ConfigureAwait(false);
+                        ownerRework ? null : resumeSliceSessionId, cancellationToken, sessionScope, images, developer)
+                        .ConfigureAwait(false);
                 workflow = updatedWorkflow;
                 pendingFailureDigest = null;
 
@@ -108,6 +148,13 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 }
 
                 passedSummaries.Add($"Slice #{slice.Id} ({slice.Title}): {sliceSummary}");
+            }
+
+            if (feedbackImages is not null)
+            {
+                task = await _stateStore.SaveDeliveryRecordAsync(projectStateId, project, checkout, task.Id,
+                    task.Delivery! with { FeedbackImages = null, }, cancellationToken).ConfigureAwait(false);
+                feedbackImages = null;
             }
 
             var verificationStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Verification);
@@ -124,9 +171,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 return (task, workflow, true, verificationStage.Attempts[^1].Summary ?? "Verification passed.");
             }
 
-            var tempArtifactsDir = _artifactStore is not null
-                ? Path.Combine(checkout, ".devagents", "deliveries", $"tmp-task-{task.Id}")
-                : null;
+            var tempArtifactsDir = _artifactStore?.PrepareVerificationDirectory(checkout, task.Id);
             var verifyRequest = new TaskVerificationRequest(
                 projectStateId,
                 worktree.WorktreePath,
@@ -655,9 +700,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 [new(TaskWorkflowEvidenceKind.Assessed, devPayload.Summary, resolvedSha, resolvedSha),],
                 devResult, resolvedSha, cancellationToken).ConfigureAwait(false);
 
-            var tempArtifactsDir = _artifactStore is not null
-                ? Path.Combine(checkout, ".devagents", "deliveries", $"tmp-task-{task.Id}")
-                : null;
+            var tempArtifactsDir = _artifactStore?.PrepareVerificationDirectory(checkout, task.Id);
             var verifyRequest = new TaskVerificationRequest(
                 projectStateId,
                 worktree.WorktreePath,
@@ -692,6 +735,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                         {
                             BaseCommitSha = targetSha,
                             LastCommitSha = resolvedSha,
+                            DeliveryPhase = TaskDeliveryPhases.IN_PROGRESS,
+                            ApprovalRequestId = null,
+                            ApprovedCommitSha = null,
+                            Artifacts = null,
                             IntegrationReworkCount = reworkRound,
                             UpdatedAt = _time.GetUtcNow(),
                         },
@@ -782,6 +829,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                         {
                             BaseCommitSha = targetSha,
                             LastCommitSha = resolvedSha,
+                            DeliveryPhase = TaskDeliveryPhases.IN_PROGRESS,
+                            ApprovalRequestId = null,
+                            ApprovedCommitSha = null,
+                            Artifacts = null,
                             IntegrationReworkCount = reworkRound,
                             UpdatedAt = _time.GetUtcNow(),
                         },

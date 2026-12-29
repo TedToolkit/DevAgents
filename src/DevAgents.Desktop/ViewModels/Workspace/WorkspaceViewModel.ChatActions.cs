@@ -23,6 +23,158 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceViewModel
 {
+    private ChatConversationKey? _savingFeedback;
+
+    private (Guid Request, Guid Id, int Offset, string Text, IReadOnlyList<ChatImage> Images)? _retryFeedback;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsComposingFeedback))]
+    private partial Guid? FeedbackRequest { get; set; }
+
+    public bool IsComposingFeedback
+    {
+        get
+        {
+            return FeedbackRequest is not null;
+        }
+    }
+
+    [RelayCommand]
+    private void ExitFeedback()
+    {
+        FeedbackRequest = null;
+        ClearStaleFeedbackWarning();
+    }
+
+    private void ClearStaleFeedbackWarning()
+    {
+        if (ChatDiagnostic != Localization.ProjectSettings.OutdatedFeedback)
+        {
+            return;
+        }
+
+        ChatDiagnostic = "";
+    }
+
+    public bool CanAddDeliveryFeedback
+    {
+        get
+        {
+            return Browser.AwaitingDeliveryApproval && ChatScope is { TaskId: { } taskId, } scope
+                && Browser.SelectedTask?.Task.Id == taskId && Browser.ProjectChatContext?.Project == scope.Project;
+        }
+    }
+
+    internal bool OpenDeliveryFeedback()
+    {
+        if (!Browser.AwaitingDeliveryApproval || Browser.IsSubmittingWorkflowNeedsInput)
+        {
+            return false;
+        }
+
+        ShowChat = true;
+        OpenTaskChat();
+        if (!CanAddDeliveryFeedback || !CanTypeChatInput || IsAddingChatImages || IsDictating)
+        {
+            return false;
+        }
+
+        FeedbackRequest = Browser.SelectedTaskDelivery?.ApprovalRequestId;
+        ClearStaleFeedbackWarning();
+        if (IsChatSessionActive)
+        {
+            return true;
+        }
+
+        _chatStore.ActiveSessions[CurrentConversationKey] = ChatModeId.Ask;
+        RefreshChatModesForCurrentScope();
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task AddDeliveryFeedbackAsync(CancellationToken cancellationToken)
+    {
+        if (!CanAddDeliveryFeedback || !CanSendChat || ChatScope is not { } scope || Browser.IsSubmittingWorkflowNeedsInput
+            || Browser.SelectedTaskDelivery?.ApprovalRequestId is not { } request
+            || (FeedbackRequest.HasValue && FeedbackRequest != request))
+        {
+            return;
+        }
+
+        var draft = Prompt;
+        var delivery = Browser.SelectedTaskDelivery;
+        var offset = delivery.FeedbackImages?.Count ?? 0;
+        var id = Guid.NewGuid();
+        var packet = ChatImagePacket.Create(draft, ChatImages, offset);
+        if (_retryFeedback is { } retry && retry.Request == request && retry.Images.SequenceEqual(packet?.Originals ?? []))
+        {
+            // A refresh can include this note's images before the Chat journal has caught up.
+            var prior = retry.Offset == offset ? packet : ChatImagePacket.Create(draft, ChatImages, retry.Offset);
+            if (retry.Text == (prior?.Text ?? draft))
+            {
+                id = retry.Id;
+                if (delivery.FeedbackIds?.Contains(id) == true)
+                {
+                    offset = retry.Offset;
+                    packet = prior;
+                }
+            }
+        }
+
+        var text = packet?.Text ?? draft;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var key = ChatConversationKey.FromProject(scope);
+        _retryFeedback = (request, id, offset, text, packet?.Originals ?? []);
+        _savingFeedback = key;
+        SyncCurrentConversationBusyState();
+        Browser.IsSubmittingWorkflowNeedsInput = true;
+        try
+        {
+            var snapshot = await _chat.AddDeliveryFeedbackAsync(scope, request, text, cancellationToken, packet?.Originals, offset, id)
+                .ConfigureAwait(true);
+            _retryFeedback = null;
+            if (packet is not null)
+            {
+                ClearChatImages(key);
+            }
+
+            if (_chatStore.Drafts.TryGetValue(key, out var stored) && stored == draft)
+            {
+                _chatStore.Drafts.Remove(key);
+            }
+
+            _chatStore.ProjectCache[key] = snapshot;
+            if (CurrentConversationKey == key)
+            {
+                ApplyChatSnapshot(snapshot);
+                ChatDiagnostic = "";
+                if (Prompt == draft)
+                {
+                    Prompt = "";
+                }
+            }
+
+            await Browser.RefreshTaskDataAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception) when (IsChatFailure(exception))
+        {
+            if (CurrentConversationKey == key)
+            {
+                ChatDiagnostic = exception.Message;
+            }
+        }
+        finally
+        {
+            _savingFeedback = null;
+            Browser.IsSubmittingWorkflowNeedsInput = false;
+            SyncCurrentConversationBusyState();
+        }
+    }
+
     [RelayCommand]
     private void OpenProjectChat()
     {
@@ -351,6 +503,13 @@ internal sealed partial class WorkspaceViewModel
         if (IsDictating || IsAddingChatImages)
         {
             return Task.CompletedTask;
+        }
+
+        if (IsComposingFeedback)
+        {
+            return AddDeliveryFeedbackCommand.CanExecute(null)
+                ? AddDeliveryFeedbackCommand.ExecuteAsync(null)
+                : Task.CompletedTask;
         }
 
         var images = ChatImagePacket.Create(Prompt, ChatImages);
