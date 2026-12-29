@@ -781,7 +781,7 @@
     "RequestChanges": "Request changes",
     "AwaitingApproval": "Awaiting your approval",
     "DeliveryFeedback": "What should change in this build?",
-    "ComposeFeedback": "Write feedback in Task Chat",
+    "ComposeFeedback": "Dar feedback",
     "AnnotateScreenshot": "Annotate in Task Chat",
     "FeedbackHint": "Feedback and original images are held locally until you request changes. Images require a vision-capable Codex Developer.",
     "AddFeedback": "Add to delivery feedback",
