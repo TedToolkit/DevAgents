@@ -19,7 +19,8 @@
         <views:ReviewQueryEditor />
         <ScrollViewer Grid.Row="1" x:Name="ReviewsScrollViewer"
                       AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <controls:ProjectRowList x:Name="ReviewList" ItemsSource="{Binding VisibleObservedReviews}" ItemsPanel="{x:Static controls:ProjectRowList.RecyclingPanel}">
+            <controls:ProjectRowList x:Name="ReviewList" ItemsSource="{Binding VisibleObservedReviews}"
+                                     Classes="recyclingRows" ItemsPanel="{x:Static controls:ProjectRowList.RecyclingPanel}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="dto:ObservedReview">
                         <Border x:Name="ReviewRowBorder" BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,10" HorizontalAlignment="Stretch">

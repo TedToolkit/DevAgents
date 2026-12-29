@@ -372,6 +372,10 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="6" />
         </Style>
+        <!-- A reused action must show the new row's enabled state on its first frame. -->
+        <Style Selector=".recyclingRows Button.taskAction">
+            <Setter Property="Transitions" Value="{x:Null}" />
+        </Style>
         <Style Selector="Button.taskAction">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
