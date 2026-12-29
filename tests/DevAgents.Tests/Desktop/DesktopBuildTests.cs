@@ -200,7 +200,7 @@ internal sealed class DesktopBuildTests
                     await Task.Delay(20, timeout.Token).ConfigureAwait(true);
                 }
 
-                await Assert.That(browser.VisibleAggregateTasks.Any(item => item.IsRunning)).IsTrue();
+                await Assert.That(browser.VisibleAggregateTasks.Any(item => item.IsRunning)).IsFalse();
                 var target = browser.VisibleAggregateTasks[0];
                 await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)target.Open).ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(model.ChatScope?.TaskId).IsEqualTo(target.Task.Id);

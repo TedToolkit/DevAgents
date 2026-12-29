@@ -1249,7 +1249,6 @@
     "DownloadUpdate": "Update downloaden"
   },
   "Tray": {
-    "DebugSession": "Debug · Voorbeeldgegevens",
     "Open": "DevAgents openen",
     "Hide": "Verbergen naar systeemvak",
     "TooltipIdle": "DevAgents",

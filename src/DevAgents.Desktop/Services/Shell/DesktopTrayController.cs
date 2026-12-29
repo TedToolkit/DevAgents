@@ -294,7 +294,7 @@ internal sealed class DesktopTrayController : IDisposable
 
         TooltipText = BuildTooltip(pendingCount, runStatus);
 #if DEBUG
-        TooltipText = $"{Localization.Tray.DebugSession} — {TooltipText}";
+        TooltipText = $"Debug — {TooltipText}";
 #endif
         if (_trayIcon is null)
         {

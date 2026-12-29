@@ -1249,7 +1249,6 @@
     "DownloadUpdate": "Télécharger la mise à jour"
   },
   "Tray": {
-    "DebugSession": "Debug · Données fictives",
     "Open": "Ouvrir DevAgents",
     "Hide": "Masquer dans la barre",
     "TooltipIdle": "DevAgents",

@@ -1249,7 +1249,6 @@
     "DownloadUpdate": "Update herunterladen"
   },
   "Tray": {
-    "DebugSession": "Debug · Beispieldaten",
     "Open": "DevAgents öffnen",
     "Hide": "In Infobereich minimieren",
     "TooltipIdle": "DevAgents",

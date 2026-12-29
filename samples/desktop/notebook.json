@@ -31,6 +31,11 @@
       "state": "Backlog"
     },
     {
+      "title": "Export note titles as a Markdown list",
+      "outcome": "Add ConvertTo-NoteList in src/Items.ps1. Accept an Items array, return one '- Title' string per entry in order and return no output for an empty list. Add assertions in build/verify.ps1.",
+      "state": "Backlog"
+    },
+    {
       "title": "Count words in the selection",
       "outcome": "Update the count when the selection changes.",
       "state": "Done"

@@ -7,9 +7,11 @@
 
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Issues;
 using DevAgents.Application.Projects;
+using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
+using DevAgents.Infrastructure.Workspaces;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -52,19 +54,9 @@ internal sealed partial class SampleWorkspace : IProjectProvider, IGitCheckoutIn
 
     public async Task OpenAsync(IServiceProvider services)
     {
-        // Give the regular repository-local stores a private Git layout with no configured network remotes.
-        foreach (var checkout in _checkouts)
-        {
-            var git = Path.Combine(_root, checkout.RelativePath, ".git");
-            Directory.CreateDirectory(Path.Combine(git, "objects"));
-            Directory.CreateDirectory(Path.Combine(git, "refs", "heads"));
-            Directory.CreateDirectory(Path.Combine(git, "refs", "tags"));
-            await File.WriteAllTextAsync(Path.Combine(git, "HEAD"), "ref: refs/heads/main\n").ConfigureAwait(false);
-            await File.WriteAllTextAsync(Path.Combine(git, "config"), "[core]\n repositoryformatversion = 0\n bare = false\n")
-                .ConfigureAwait(false);
-        }
-
         var token = CancellationToken.None;
+        await Task.WhenAll(_checkouts.Select(item => DebugDesktopStorage.InitializeCheckoutAsync(
+            Path.Combine(_root, item.RelativePath), token))).ConfigureAwait(false);
         var catalog = services.GetRequiredService<IConnectionCatalogStore>();
         var claim = await catalog.ClaimAsync(token).ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
@@ -79,10 +71,18 @@ internal sealed partial class SampleWorkspace : IProjectProvider, IGitCheckoutIn
         var projects = _projects.Select(item => item.Preview.Project.Registration).ToArray();
         await manifests.WriteAsync(_root, document.Manifest with { Projects = projects, }, document.Revision, token)
             .ConfigureAwait(false);
-        var workspace = services.GetRequiredService<IWorkspaceService>();
+        var workspace = services.GetRequiredService<WorkspaceService>();
         await workspace.OpenAsync(_root, token).ConfigureAwait(false);
         await workspace.LoadConnectionsAsync(token).ConfigureAwait(false);
         await Task.WhenAll(projects.Select(item => workspace.RefreshAsync(item.Identity, token))).ConfigureAwait(false);
+        var repository = services.GetRequiredService<ITaskRepository>();
+        var issues = services.GetRequiredService<IManagedIssueRepository>();
+
+        // Capturing Task context takes an exclusive claim on the shared connection catalog.
+        foreach (var item in _projects)
+        {
+            await DebugTaskSeed.InitializeAsync(workspace, repository, issues, item.Preview, token).ConfigureAwait(false);
+        }
     }
 
     private SampleProject Project(long id)
@@ -108,9 +108,12 @@ internal sealed partial class SampleWorkspace : IProjectProvider, IGitCheckoutIn
         return Task.FromResult(new NativeRepository(id, registration.LastKnownOwnerId, registration.LastKnownFullName, "main", true));
     }
 
-    public Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token, CancellationToken cancellationToken)
+    public async Task<string> GetTargetRevisionAsync(Uri apiBaseUri, long id, string branch, string token,
+        CancellationToken cancellationToken)
     {
-        return Task.FromResult(SampleProject.REVISION);
+        var checkout = Path.Combine(_root, Project(id).Preview.Project.Registration.CheckoutPath);
+        return await _git.ResolveLocalBranchRevisionAsync(checkout, branch, null, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The local sample branch is unavailable.");
     }
 
     public Task<IReadOnlyList<NativeIssue>> ListIssuesAsync(Uri apiBaseUri, long id, string token, CancellationToken cancellationToken)

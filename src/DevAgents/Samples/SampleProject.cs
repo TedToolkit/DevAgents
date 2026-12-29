@@ -144,10 +144,10 @@ internal sealed partial record SampleProject(WorkspaceProjectPreview Preview, Ta
     {
         var state = example.State;
         var definition = new TaskDefinition(1, "development", example.Title, example.Outcome, $"Update {area} for the 1.0 milestone.",
-            [area,], ["Preserve existing keyboard shortcuts.",],
-            [new("AC-1", example.Outcome, "Repeat the interaction after reopening the project."),], "main", REVISION,
+            ["src/Items.ps1", "build/verify.ps1",], ["Keep the existing item order and work offline.",],
+            [new("AC-1", example.Outcome, "Run pwsh -NoProfile -File build/verify.ps1."),], "main", REVISION,
             [new(source.Reference, [new("R-1", ["AC-1",]),]),],
-            state == Scenario.Blocked ? [new(1, null, "Finish the prerequisite implementation."),] : [],
+            state == Scenario.Blocked ? [new(1, null, "Finish the prerequisite implementation.", "main"),] : [],
             $"An updated {area} with regression coverage.",
             ConfirmationItems: state == Scenario.Confirm
                 ? [new(example.Note!, AffectedArea: area, SourceIssueId: source.Issue.Id),] : null);

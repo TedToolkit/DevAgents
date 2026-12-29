@@ -1,0 +1,123 @@
+// -----------------------------------------------------------------------
+// <copyright file="DesktopSampleWorkflowTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+#if DEBUG
+using System.Text.Json;
+
+using DevAgents.Agents.Planning;
+using DevAgents.Application.Agents;
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Projects;
+using DevAgents.Application.Reviews;
+using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Workspaces;
+using DevAgents.Samples;
+
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DevAgents.Tests;
+
+internal sealed class DesktopSampleWorkflowTests
+{
+    [Test]
+    public async Task NotebookTaskExecutesAndDeliversLocallyAsync()
+    {
+        var runtime = new RuntimeFixture();
+        var plan = new TaskWorkflowPlanPayload("CodeTdd", "Markdown export", ["src/Items.ps1", "build/verify.ps1",],
+            [new TaskWorkflowSlicePlanPayload("Export", "Render titles", ["AC-1",], ["src/Items.ps1", "build/verify.ps1",]),]);
+        runtime.RunHook = (request, _) =>
+        {
+            var reply = request.Prompt switch
+            {
+                var p when p.Contains("Task Completeness", StringComparison.OrdinalIgnoreCase)
+                    => """{"isComplete":true,"summary":"Complete","issues":[]}""",
+                var p when p.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase)
+                    => """{"verdict":"Approved","summary":"LGTM","findings":[]}""",
+                _ => JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload),
+            };
+            return Task.FromResult(runtime.Result with { FinalResponse = reply, });
+        };
+        runtime.WriteRunHook = async (request, ct) =>
+        {
+            var red = runtime.WriteRunCalls == 1;
+            var file = red ? "build/verify.ps1" : "src/Items.ps1";
+            var change = red
+                ? """
+                  if ((@(ConvertTo-NoteList -Items $items) -join ',') -cne '- First note,- Another note') { throw 'List' }
+                  if (@(ConvertTo-NoteList -Items @()).Count -ne 0) { throw 'Empty list' }
+                  """
+                : """function ConvertTo-NoteList { param([object[]]$Items) foreach ($item in $Items) { "- $($item.Title)" } }""";
+            await File.AppendAllTextAsync(Path.Combine(request.WorkingDirectory, file), $"\n{change}\n", ct).ConfigureAwait(false);
+            return runtime.Result with { FinalResponse = $"Updated {file}.", };
+        };
+
+        using var settings = runtime.CreateService();
+        var services = SampleDesktop.Create(items => items.AddSingleton<IAgentExecutionGateway>(runtime.CreateWorkflow(settings)));
+        await using var lifetime = services.ConfigureAwait(false);
+        await Assert.That(services.GetService<ITaskDeliveryPublisher>()).IsNull();
+        await Assert.That(services.GetService<IPlatformIssuePublisher>()).IsNull();
+        await Assert.That(services.GetService<IReviewProviderClient>()).IsNull();
+        var workspace = services.GetRequiredService<IWorkspaceService>().State;
+        var project = workspace.Projects.Single(p => p.Registration.LastKnownFullName == "Sample/Notebook").Registration;
+        var checkout = Path.Combine(workspace.Root!, project.CheckoutPath);
+        var worktrees = services.GetRequiredService<ITaskWorktreeManager>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var token = timeout.Token;
+        var remote = await GitWorktreeUtilities.RunGitAsync(checkout, ["remote",], token).ConfigureAwait(false);
+        await Assert.That(remote.ExitCode).IsEqualTo(0);
+        await Assert.That(remote.Stdout.Trim()).IsEmpty();
+        await Assert.That(() => worktrees.PushBranchAsync(checkout, "main", null, RepositoryPlatform.GitHub, token))
+            .Throws<InvalidOperationException>();
+        var tasks = services.GetRequiredService<ITaskService>();
+        var coordinator = (TaskWorkflowExecutionCoordinator)services.GetRequiredService<ITaskWorkflowExecutor>();
+        var task = (await tasks.ReadAsync(project.Identity, token).ConfigureAwait(false)).Tasks
+            .Single(item => item.Task.Current.Title == "Export note titles as a Markdown list").Task;
+        await tasks.ControlAsync(project.Identity, task.Id, TaskControlAction.Start, token).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(project.ProjectStateId, task.Id, token).ConfigureAwait(false);
+        await Assert.That(coordinator.LastError).IsNull();
+        var store = services.GetRequiredService<ITaskRepository>();
+        var data = await store.ReadAsync(project.ProjectStateId, project.Identity, checkout, token).ConfigureAwait(false);
+        var result = data.Tasks.Single(item => item.Id == task.Id);
+        var last = result.WorkflowRevisions![^1].Stages[^1].Attempts[^1];
+        await Assert.That(last.State).IsEqualTo(TaskWorkflowAttemptState.Passed).Because(last.Summary ?? "Local delivery");
+        await Assert.That(result.Delivery?.DeliveryPhase).IsEqualTo(TaskDeliveryPhases.DELIVERED_LOCAL);
+        await Assert.That(result.IsDone).IsTrue();
+        await Assert.That(runtime.WriteRunCalls).IsEqualTo(2);
+        var stages = result.WorkflowRevisions[^1].Slices.Single().Stages;
+        var red = stages.Single(stage => stage.Kind == TaskWorkflowStageKind.Test).Attempts[^1];
+        var green = stages.Single(stage => stage.Kind == TaskWorkflowStageKind.Implementation).Attempts[^1];
+        await Assert.That(red.Evidence.Single().Summary).Contains("Behavioral Red failure confirmed");
+        await Assert.That(green.Evidence.Single().Summary).Contains("build/verify.ps1");
+        await Assert.That(red.CandidateRevision).IsNotEqualTo(green.CandidateRevision);
+        var head = await GitWorktreeUtilities.RunGitAsync(checkout, ["rev-parse", result.Delivery!.BranchName,], token)
+            .ConfigureAwait(false);
+        await Assert.That(head.ExitCode).IsEqualTo(0);
+        await Assert.That(head.Stdout.Trim()).IsEqualTo(result.Delivery.LastCommitSha);
+        await Assert.That(result.Delivery.LastCommitSha).IsNotEqualTo(task.Current.PlanningRevision);
+        await Assert.That(result.Delivery.PullRequestUrl).IsNull();
+        await Assert.That(result.Delivery.WorktreePath).StartsWith(checkout);
+        await CheckLocalOnlyAsync(worktrees, checkout, task.Current.PlanningRevision, token).ConfigureAwait(false);
+    }
+
+    private static async Task CheckLocalOnlyAsync(ITaskWorktreeManager worktrees, string checkout, string initial,
+        CancellationToken token)
+    {
+        // Even an accidentally configured origin must not enable remote integration.
+        var path = Path.Combine(checkout, ".git", "absent-remote");
+        var add = await GitWorktreeUtilities.RunGitAsync(checkout, ["remote", "add", "origin", path,], token)
+            .ConfigureAwait(false);
+        await Assert.That(add.ExitCode).IsEqualTo(0);
+        var local = await worktrees.FetchTargetBranchHeadAsync(checkout, "main", null, RepositoryPlatform.GitHub, token)
+            .ConfigureAwait(false);
+        await Assert.That(local).IsEqualTo(initial);
+        var direct = await worktrees.PushDirectToTargetBranchAsync(checkout, checkout, "main", null, RepositoryPlatform.GitHub, token)
+            .ConfigureAwait(false);
+        await Assert.That(direct).IsEqualTo(initial);
+    }
+}
+#endif

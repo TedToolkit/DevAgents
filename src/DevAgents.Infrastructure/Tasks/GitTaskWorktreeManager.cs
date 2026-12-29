@@ -21,6 +21,8 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
 {
     private static readonly string[] _documentationExtensions = [".md", ".markdown", ".txt", ".rst",];
 
+    internal bool LocalOnly { get; init; }
+
     public async Task<string> CreateInitialCommitIfNeededAsync(
         string worktreePath, string baseCommitSha, string message, CancellationToken cancellationToken)
     {
@@ -50,6 +52,11 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         string worktreePath, string branchName, string? token, RepositoryPlatform platform,
         CancellationToken cancellationToken, bool forceWithLease = false)
     {
+        if (LocalOnly)
+        {
+            throw new InvalidOperationException("Remote publication is disabled for this workspace.");
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
 

@@ -8,11 +8,14 @@
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Workspaces;
+using DevAgents.Infrastructure.Workspaces;
 
 namespace DevAgents.Samples;
 
 internal sealed partial class SampleWorkspace
 {
+    private readonly GitCheckoutInspector _git = new();
+
     public Task<string> ResolveWorkspaceRootAsync(string root, CancellationToken cancellationToken)
     {
         return WorkspacePaths.SamePath(root, _root) ? Task.FromResult(_root) : throw ReadOnly();
@@ -44,34 +47,33 @@ internal sealed partial class SampleWorkspace
     public Task<IReadOnlyDictionary<string, string>> ReadGuidanceAsync(string checkout, string branch, string revision,
         CancellationToken cancellationToken)
     {
-        return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+        return _git.ReadGuidanceAsync(checkout, branch, revision, cancellationToken);
     }
 
     public Task<GuidanceObservation> InspectGuidanceAsync(string checkout, string branch, string revision,
         CancellationToken cancellationToken)
     {
-        return Task.FromResult(new GuidanceObservation(branch, revision, true, []));
+        return _git.InspectGuidanceAsync(checkout, branch, revision, cancellationToken);
     }
 
     public Task<ProjectSetupObservation> InspectProjectSetupAsync(string checkout, string branch, string revision,
         ProjectSetupConfiguration? savedConfiguration, CancellationToken cancellationToken,
         string? defaultBranch = null, string? remoteName = null, RepositoryPlatform? platform = null)
     {
-        var configuration = savedConfiguration ?? ProjectContextMapBuilder.DetectDefaults([], platform);
-        return Task.FromResult(new ProjectSetupObservation(branch, SampleProject.REVISION, true, savedConfiguration is not null,
-            configuration, null, false, null, [], "Sample project", SampleProject.REVISION, "main", ["main",]));
+        return _git.InspectProjectSetupAsync(checkout, branch, revision, savedConfiguration, cancellationToken,
+            defaultBranch, null, platform);
     }
 
     public Task<ProjectSetupConfiguration> DetectProjectSetupAsync(string checkout, string revision, CancellationToken cancellationToken,
         RepositoryPlatform? platform = null)
     {
-        return Task.FromResult(ProjectContextMapBuilder.DetectDefaults([], platform));
+        return _git.DetectProjectSetupAsync(checkout, revision, cancellationToken, platform);
     }
 
     public Task<IReadOnlyDictionary<string, string>> ReadProjectContextFilesAsync(string checkout, string revision,
         IReadOnlyList<string> paths, int maxTotalBytes, CancellationToken cancellationToken)
     {
-        return ReadGuidanceAsync(checkout, "main", revision, cancellationToken);
+        return _git.ReadProjectContextFilesAsync(checkout, revision, paths, maxTotalBytes, cancellationToken);
     }
 
     public Task<bool> FetchRevisionAsync(string checkout, Uri repository, string revision, RepositoryPlatform provider, string token,
@@ -82,6 +84,6 @@ internal sealed partial class SampleWorkspace
 
     public Task<PlanningCheckout> OpenPlanningCheckoutAsync(string checkout, string revision, CancellationToken cancellationToken)
     {
-        return Task.FromResult(new PlanningCheckout(checkout, () => ValueTask.CompletedTask));
+        return _git.OpenPlanningCheckoutAsync(checkout, revision, cancellationToken);
     }
 }

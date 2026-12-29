@@ -128,9 +128,7 @@ internal sealed partial class MainWindow : SukiWindow
 
     internal static string DebugLabel(string? description)
     {
-        return string.IsNullOrWhiteSpace(description)
-            ? Localization.Tray.DebugSession
-            : $"{Localization.Tray.DebugSession}    |    {description.Trim()}";
+        return string.IsNullOrWhiteSpace(description) ? "Debug" : $"Debug    |    {description.Trim()}";
     }
 #endif
 

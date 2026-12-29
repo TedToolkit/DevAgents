@@ -1249,7 +1249,6 @@
     "DownloadUpdate": "アップデートをダウンロード"
   },
   "Tray": {
-    "DebugSession": "Debug · サンプルデータ",
     "Open": "DevAgents を開く",
     "Hide": "トレイに隠す",
     "TooltipIdle": "DevAgents",

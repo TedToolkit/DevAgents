@@ -7,6 +7,7 @@
 
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Notifications;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Reviews;
 using DevAgents.Application.Tasks;
@@ -34,13 +35,13 @@ internal static class SampleDesktop
             services.RemoveAll<IProjectProvider>();
             services.RemoveAll<IPlatformIssuePublisher>();
             services.RemoveAll<IReviewProviderClient>();
+            services.RemoveAll<ITaskDeliveryPublisher>();
+            services.RemoveAll<INotificationChannel>();
             services.AddDebugDesktopStorage(samples.Session.FullName);
             services.AddSingleton(_ => samples);
             services.AddSingleton<IHostCredentialStore>(samples);
             services.AddSingleton<IProjectProvider>(samples);
             services.AddSingleton<IGitCheckoutInspector>(samples);
-            services.AddSingleton<ITaskRepository>(samples);
-            services.AddSingleton<ITaskWorkflowExecutor>(samples);
             configure?.Invoke(services);
         });
         try
