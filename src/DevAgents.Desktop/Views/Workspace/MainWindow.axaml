@@ -1302,103 +1302,65 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" Margin="0,0,8,0">
                 <Button x:Name="TaskStatusSummaryButton" Classes="breadcrumb usageIndicator"
                         AutomationProperties.Name="{DynamicResource Loc.Nav.Tasks}" ToolTip.Tip="{DynamicResource Loc.Nav.Tasks}" VerticalAlignment="Center">
-                    <Grid Height="24">
-                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                <icons:MaterialIcon Kind="ClipboardListOutline" Width="16" Height="16"
-                                                    Foreground="{DynamicResource IconCategoryExecutionBrush}" />
-                                <TextBlock Text="{Binding Browser.TaskSummaryTotal}" FontSize="12" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <Border Classes="statusBarGroupPill" IsVisible="{Binding Browser.HasTaskStatusHighlights}">
-                                <ItemsControl ItemsSource="{Binding Browser.TaskStatusHighlights}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" Spacing="6" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:TaskStatusChoice">
-                                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" ToolTip.Tip="{Binding Label}">
-                                                <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="14" Height="14" />
-                                                <TextBlock Text="{Binding Count}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </Border>
-                        </StackPanel>
-                    </Grid>
+                    <controls:StatusSummaryBarContent IconKind="ClipboardListOutline"
+                                                      IconBrush="{DynamicResource IconCategoryExecutionBrush}"
+                                                      IconSize="16"
+                                                      TotalCount="{Binding Browser.TaskSummaryTotal}"
+                                                      Highlights="{Binding Browser.TaskStatusHighlights}"
+                                                      HasHighlights="{Binding Browser.HasTaskStatusHighlights}" />
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
-                            <StackPanel Width="310" Spacing="10">
-                                <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" FontSize="13"
-                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                <controls:StatusPopupCard Title="{DynamicResource Loc.Tasks.AllActive}"
-                                                          IconKind="ClipboardListOutline"
-                                                          IconBrush="{DynamicResource IconCategoryExecutionBrush}"
-                                                          CountText="{Binding Browser.TaskSummaryTotal}"
-                                                          IsHeaderInteractive="True"
-                                                          IsHeaderEnabled="{Binding Browser.HasActiveTasks}"
-                                                          DisabledHeaderReason="{DynamicResource Loc.Disabled.NoActiveTasks}"
-                                                          HeaderClicked="TaskStatusActiveClicked">
-                                    <controls:StatusPopupCard.CardContent>
-                                        <ItemsControl ItemsSource="{Binding Browser.ActiveTaskStatusSummary}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="models:TaskStatusChoice">
-                                                    <Button Classes="statusSummaryItem"
-                                                            IsEnabled="{Binding HasCount}"
-                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoTasksInStatus}"
-                                                            Click="TaskStatusSummaryItemClicked" CommandParameter="{Binding Status}">
-                                                        <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
-                                                            <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15" VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12.5"
-                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="12.5" FontWeight="SemiBold"
-                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                       Opacity="{Binding CountOpacity}"
-                                                                       HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" />
-                                                        </Grid>
-                                                    </Button>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </controls:StatusPopupCard.CardContent>
-                                </controls:StatusPopupCard>
-                                <controls:StatusPopupCard Title="{DynamicResource Loc.Tasks.Archived}"
-                                                          IconKind="ArchiveOutline"
-                                                          IconBrush="{DynamicResource TextMutedBrush}"
-                                                          CountText="{Binding Browser.TaskArchivedTotal}"
-                                                          IsHeaderInteractive="True"
-                                                          IsHeaderEnabled="{Binding Browser.HasArchivedTasks}"
-                                                          DisabledHeaderReason="{DynamicResource Loc.Disabled.NoArchivedTasks}"
-                                                          HeaderClicked="TaskStatusArchivedClicked">
-                                    <controls:StatusPopupCard.CardContent>
-                                        <ItemsControl ItemsSource="{Binding Browser.ArchivedTaskStatusSummary}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="models:TaskStatusChoice">
-                                                    <Button Classes="statusSummaryItem"
-                                                            IsEnabled="{Binding HasCount}"
-                                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoTasksInStatus}"
-                                                            Click="TaskStatusSummaryItemClicked" CommandParameter="{Binding Status}">
-                                                        <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
-                                                            <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15" VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12.5"
-                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="12.5" FontWeight="SemiBold"
-                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                       Opacity="{Binding CountOpacity}"
-                                                                       HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" />
-                                                        </Grid>
-                                                    </Button>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </controls:StatusPopupCard.CardContent>
-                                </controls:StatusPopupCard>
-                            </StackPanel>
+                            <controls:StatusSummaryFlyoutContent FlyoutWidth="310"
+                                                                 HeaderTitle="{DynamicResource Loc.Nav.Tasks}"
+                                                                 ActiveCardTitle="{DynamicResource Loc.Tasks.AllActive}"
+                                                                 ArchivedCardTitle="{DynamicResource Loc.Tasks.Archived}"
+                                                                 ActiveIconKind="ClipboardListOutline"
+                                                                 ActiveIconBrush="{DynamicResource IconCategoryExecutionBrush}"
+                                                                 ActiveCount="{Binding Browser.TaskSummaryTotal}"
+                                                                 ArchivedCount="{Binding Browser.TaskArchivedTotal}"
+                                                                 HasActive="{Binding Browser.HasActiveTasks}"
+                                                                 HasArchived="{Binding Browser.HasArchivedTasks}"
+                                                                 NoActiveReason="{DynamicResource Loc.Disabled.NoActiveTasks}"
+                                                                 NoArchivedReason="{DynamicResource Loc.Disabled.NoArchivedTasks}"
+                                                                 NoItemsInStatusReason="{DynamicResource Loc.Disabled.NoTasksInStatus}"
+                                                                 ActiveItems="{Binding Browser.ActiveTaskStatusSummary}"
+                                                                 ArchivedItems="{Binding Browser.ArchivedTaskStatusSummary}"
+                                                                 ActiveHeaderClicked="TaskStatusActiveClicked"
+                                                                 ArchivedHeaderClicked="TaskStatusArchivedClicked"
+                                                                 StatusItemClicked="TaskStatusSummaryItemClicked" />
+                        </controls:WorkspaceFlyout>
+                    </Button.Flyout>
+                </Button>
+                <Button x:Name="ReviewStatusSummaryButton" Classes="breadcrumb usageIndicator"
+                        AutomationProperties.Name="{DynamicResource Loc.Nav.Reviews}"
+                        ToolTip.Tip="{DynamicResource Loc.Nav.Reviews}" VerticalAlignment="Center" Margin="4,0,0,0">
+                    <controls:StatusSummaryBarContent IconKind="SourcePull"
+                                                      IconBrush="{DynamicResource IconCategoryGitBrush}"
+                                                      IconSize="15"
+                                                      TotalCount="{Binding Browser.ReviewSummaryTotal}"
+                                                      Highlights="{Binding Browser.ReviewStatusHighlights}"
+                                                      HasHighlights="{Binding Browser.HasReviewStatusHighlights}" />
+                    <Button.Flyout>
+                        <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
+                            <controls:StatusSummaryFlyoutContent FlyoutWidth="340"
+                                                                 ShowDescriptions="True"
+                                                                 HeaderTitle="{DynamicResource Loc.Nav.Reviews}"
+                                                                 ActiveCardTitle="{DynamicResource Loc.Reviews.AllActive}"
+                                                                 ArchivedCardTitle="{DynamicResource Loc.Reviews.Archived}"
+                                                                 ActiveIconKind="SourcePull"
+                                                                 ActiveIconBrush="{DynamicResource IconCategoryGitBrush}"
+                                                                 ActiveCount="{Binding Browser.ReviewSummaryTotal}"
+                                                                 ArchivedCount="{Binding Browser.ReviewArchivedTotal}"
+                                                                 HasActive="{Binding Browser.HasActiveReviews}"
+                                                                 HasArchived="{Binding Browser.HasArchivedReviews}"
+                                                                 NoActiveReason="{DynamicResource Loc.Disabled.NoActiveReviews}"
+                                                                 NoArchivedReason="{DynamicResource Loc.Disabled.NoArchivedReviews}"
+                                                                 NoItemsInStatusReason="{DynamicResource Loc.Disabled.NoReviewsInStatus}"
+                                                                 ActiveItems="{Binding Browser.ActiveReviewStatusSummary}"
+                                                                 ArchivedItems="{Binding Browser.ArchivedReviewStatusSummary}"
+                                                                 ActiveHeaderClicked="ReviewStatusActiveClicked"
+                                                                 ArchivedHeaderClicked="ReviewStatusArchivedClicked"
+                                                                 StatusItemClicked="ReviewStatusSummaryItemClicked" />
                         </controls:WorkspaceFlyout>
                     </Button.Flyout>
                 </Button>
@@ -1907,7 +1869,7 @@
                     </ItemsControl>
                     <Button.Flyout>
                         <controls:WorkspaceFlyout Placement="TopEdgeAlignedRight" Opened="UsageFlyoutOpened">
-                            <StackPanel Width="396" Spacing="10">
+                            <StackPanel Width="328" Spacing="10">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                     <TextBlock Text="{DynamicResource Loc.StatusBar.UsageTitle}"
                                                FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextHeadingBrush}"
@@ -2012,7 +1974,7 @@
                                                                     <ItemsControl ItemsSource="{Binding Rows}">
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate x:DataType="models:RuntimeUsagePopupRow">
-                                                                                <Grid ColumnDefinitions="86,*,Auto,24" ColumnSpacing="7" MinHeight="27">
+                                                                                <Grid ColumnDefinitions="86,*,Auto" ColumnSpacing="7" MinHeight="27">
                                                                                     <TextBlock Text="{Binding Label}" FontSize="12.5"
                                                                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -2032,14 +1994,6 @@
                                                                                                             IsStale="{Binding IsStale}"
                                                                                                             VerticalAlignment="Center" />
                                                                                     </StackPanel>
-                                                                                    <Button Grid.Column="3" Classes="breadcrumb" Padding="4" Click="PreferUntilResetClicked"
-                                                                                            IsVisible="{Binding CanPrefer}" VerticalAlignment="Center"
-                                                                                            ToolTip.Tip="{DynamicResource Loc.Agents.PreferUntilReset}"
-                                                                                            ToolTip.ToolTipOpening="UsagePreferenceTipOpening"
-                                                                                            AutomationProperties.Name="{DynamicResource Loc.Agents.PreferUntilReset}">
-                                                                                        <icons:MaterialIcon Kind="ClockOutline" Width="16" Height="16"
-                                                                                                            Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                                                    </Button>
                                                                                 </Grid>
                                                                             </DataTemplate>
                                                                         </ItemsControl.ItemTemplate>
@@ -2049,7 +2003,7 @@
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
                                                     <Panel IsVisible="{Binding HasCredits}">
-                                                        <Grid ColumnDefinitions="86,*,Auto,24" ColumnSpacing="7" MinHeight="24"
+                                                        <Grid ColumnDefinitions="86,*,Auto" ColumnSpacing="7" MinHeight="24"
                                                               DataContext="{Binding Credits}" x:DataType="models:RuntimeUsagePopupCredits">
                                                             <TextBlock Text="{Binding Label}" FontSize="12.5"
                                                                        Foreground="{DynamicResource TextPrimaryBrush}"

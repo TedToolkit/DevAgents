@@ -57,6 +57,9 @@ internal sealed partial class MainWindow : SukiWindow
     public MainWindow()
     {
         InitializeComponent();
+#if DEBUG
+        AddDebugBadge(Environment.GetEnvironmentVariable("DEVAGENTS_DEBUG_TITLE"));
+#endif
         ChatImageStrip.Items.CollectionChanged += (_, _) => UpdateChatImageNavigation();
         ChatComposer.AddHandler(DragDrop.DragOverEvent, ChatDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
         ChatComposer.AddHandler(DragDrop.DropEvent, DropChatImages, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -82,6 +85,52 @@ internal sealed partial class MainWindow : SukiWindow
         Deactivated += (_, _) => UpdateWindowFocusState();
         VisibilityStateChanged += (_, _) => UpdateWindowFocusState();
     }
+
+#if DEBUG
+    private void AddDebugBadge(string? description)
+    {
+        var label = DebugLabel(description);
+        var content = new DockPanel() { LastChildFill = true, };
+        content.Children.Add(new Material.Icons.Avalonia.MaterialIcon()
+        {
+            Kind = Material.Icons.MaterialIconKind.AlertOutline,
+            Width = 18,
+            Height = 18,
+            Margin = new(0, 0, 8, 0),
+            Foreground = Avalonia.Media.Brush.Parse("#984B05"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        content.Children.Add(new TextBlock()
+        {
+            Text = label,
+            TextAlignment = Avalonia.Media.TextAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            FontSize = 13,
+            FontWeight = Avalonia.Media.FontWeight.SemiBold,
+            Foreground = Avalonia.Media.Brush.Parse("#713400"),
+            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+            MaxLines = 2,
+        });
+        var badge = new Border()
+        {
+            Background = Avalonia.Media.Brush.Parse("#FFF0D5"),
+            BorderBrush = Avalonia.Media.Brush.Parse("#EDC48B"),
+            BorderThickness = new(0, 0, 0, 1),
+            Padding = new(16, 6),
+            Child = content,
+        };
+        ToolTip.SetTip(badge, label);
+        DockPanel.SetDock(badge, Dock.Top);
+        Content = null;
+        Content = new DockPanel() { Children = { badge, ChatMotionRoot, }, };
+    }
+
+    internal static string DebugLabel(string? description)
+    {
+        return string.IsNullOrWhiteSpace(description) ? "Debug" : $"Debug    |    {description.Trim()}";
+    }
+#endif
 
     private void UpdateWindowFocusState()
     {

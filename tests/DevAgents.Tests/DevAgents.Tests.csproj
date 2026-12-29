@@ -14,4 +14,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Tasks/TaskProjectStoreTests/Fixtures/b04-v2-state.json" LogicalName="b04-v2-state.json" />
   </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Compile Include="../../src/DevAgents/Samples/SampleProject.cs" Link="Fixtures/SampleProject.cs" />
+    <Content Include="../../samples/desktop/*.json" Link="samples/desktop/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

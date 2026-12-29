@@ -10,6 +10,7 @@ using System.Text;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 
 using TedToolkit.DependencyInjection;
 
@@ -19,6 +20,10 @@ namespace DevAgents.Infrastructure.Tasks;
 public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
 {
     private static readonly string[] _documentationExtensions = [".md", ".markdown", ".txt", ".rst",];
+
+#if DEBUG
+    internal bool LocalOnly { get; init; }
+#endif
 
     public async Task<string> CreateInitialCommitIfNeededAsync(
         string worktreePath, string baseCommitSha, string message, CancellationToken cancellationToken)
@@ -49,6 +54,13 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         string worktreePath, string branchName, string candidateSha, string? token, RepositoryPlatform platform,
         CancellationToken cancellationToken, bool forceWithLease = false)
     {
+#if DEBUG
+        if (LocalOnly)
+        {
+            throw new InvalidOperationException("Remote publication is disabled for this workspace.");
+        }
+#endif
+
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
 
@@ -71,46 +83,43 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         throw new InvalidOperationException($"Git push failed for `{branchName}`: {push.Stderr.Trim()}");
     }
 
-    public async Task<TaskWipSnapshot> ExportWipPatchAndResetAsync(
-        string worktreePath, string patchPath, CancellationToken cancellationToken)
+    public async Task<TaskWipSnapshot> InspectWipAsync(TaskWorktreeHandle worktree, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(patchPath);
-
+        ArgumentNullException.ThrowIfNull(worktree);
+        var worktreePath = worktree.WorktreePath;
         if (!Directory.Exists(worktreePath))
         {
-            return new(false, null, null);
+            throw new InvalidOperationException($"Locate the interrupted worktree at {worktreePath} before resuming.");
         }
 
-        var status = await RunGitAsync(worktreePath, ["status", "--porcelain=v1", "-uall",], cancellationToken)
-            .ConfigureAwait(false);
-        if (status.ExitCode != 0 || string.IsNullOrWhiteSpace(status.Stdout))
+        // Even status can refresh the real index. The original index and files are the recovery data.
+        var status = await RunGitAsync(worktreePath,
+            [
+                "--no-optional-locks", "--git-dir=.git", "--work-tree=.",
+                "status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=normal",
+            ],
+            cancellationToken).ConfigureAwait(false);
+        if (status.ExitCode != 0)
         {
-            return new(false, null, null);
+            throw new InvalidOperationException($"Git status failed in {worktreePath}. Check the worktree before resuming.");
         }
 
-        _ = await RunGitAsync(worktreePath, ["add", "-N", "--", ".",], cancellationToken).ConfigureAwait(false);
-        var diff = await RunGitAsync(worktreePath, ["diff", "HEAD",], cancellationToken).ConfigureAwait(false);
-        var stat = await RunGitAsync(worktreePath, ["diff", "--stat", "HEAD",], cancellationToken).ConfigureAwait(false);
-
-        string? savedPatchPath = null;
-        if (diff.ExitCode == 0 && !string.IsNullOrWhiteSpace(diff.Stdout))
+        var entries = status.Stdout.AsSpan();
+        var count = 0;
+        var hasConflicts = false;
+        foreach (var range in entries.Split('\0'))
         {
-            var dir = Path.GetDirectoryName(patchPath);
-            if (!string.IsNullOrWhiteSpace(dir))
+            var entry = entries[range];
+            if (entry.IsEmpty)
             {
-                Directory.CreateDirectory(dir);
+                continue;
             }
 
-            await File.WriteAllTextAsync(patchPath, diff.Stdout, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
-            savedPatchPath = patchPath;
+            count++;
+            hasConflicts |= entry.StartsWith("u ", StringComparison.Ordinal);
         }
 
-        _ = await RunGitAsync(worktreePath, ["reset", "--hard", "HEAD",], cancellationToken).ConfigureAwait(false);
-        _ = await RunGitAsync(worktreePath, ["clean", "-fd",], cancellationToken).ConfigureAwait(false);
-
-        var summary = string.IsNullOrWhiteSpace(stat.Stdout) ? null : stat.Stdout.Trim();
-        return new(savedPatchPath is not null, savedPatchPath, summary);
+        return new(worktreePath, count, hasConflicts);
     }
 
     public async Task<TaskCheckpointCommitResult> CommitCheckpointAsync(
@@ -357,56 +366,10 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         throw new InvalidOperationException($"Target revision `{targetRevision}` could not be resolved in `{checkout}`.");
     }
 
-    private static async Task<(int ExitCode, string Stdout, string Stderr)> RunGitAsync(
-        string workingDirectory, IReadOnlyList<string> args, CancellationToken cancellationToken,
+    private static Task<(int ExitCode, string Stdout, string Stderr)> RunGitAsync(
+        string workingDirectory, IReadOnlyList<string> args, in CancellationToken cancellationToken,
         TaskGitCommitIdentity? identity = null)
     {
-        var startInfo = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in args)
-        {
-            startInfo.ArgumentList.Add(arg);
-        }
-
-        startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        startInfo.Environment["GIT_AUTHOR_NAME"] = identity?.AuthorName ?? "DevAgents";
-        startInfo.Environment["GIT_AUTHOR_EMAIL"] = identity?.AuthorEmail ?? "devagents@local";
-        startInfo.Environment["GIT_COMMITTER_NAME"] = identity?.CommitterName ?? "DevAgents";
-        startInfo.Environment["GIT_COMMITTER_EMAIL"] = identity?.CommitterEmail ?? "devagents@local";
-
-        using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Could not start git process.");
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        try
-        {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            try
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-            }
-            catch (InvalidOperationException)
-            {
-                // Already exited.
-            }
-
-            throw;
-        }
-
-        return (process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));
+        return GitWorktreeUtilities.RunGitAsync(workingDirectory, args, cancellationToken, identity);
     }
 }

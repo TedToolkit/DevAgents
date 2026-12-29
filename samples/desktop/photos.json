@@ -1,0 +1,39 @@
+{
+  "id": 4,
+  "name": "Studio/Photos",
+  "area": "Photo library",
+  "examples": [
+    {
+      "title": "Group duplicate photos",
+      "outcome": "Show identical files together during import.",
+      "state": "Paused"
+    },
+    {
+      "title": "Select the sharpest image in each group",
+      "outcome": "Keep the best original in a duplicate group.",
+      "state": "Blocked"
+    },
+    {
+      "title": "Preserve capture dates on export",
+      "outcome": "Keep the original timestamp in exported photos.",
+      "state": "Failed",
+      "note": "The JPEG round trip converted local time to UTC twice."
+    },
+    {
+      "title": "Filter the gallery by camera",
+      "outcome": "Show pictures from a selected camera model.",
+      "state": "Queued"
+    },
+    {
+      "title": "Restore removed albums",
+      "outcome": "Recover an album without copying its photos.",
+      "state": "NeedsInput",
+      "note": "An album with this name already exists. Merge the albums or keep both?"
+    },
+    {
+      "title": "Add a square crop preset",
+      "outcome": "Center the initial crop on the subject.",
+      "state": "Backlog"
+    }
+  ]
+}

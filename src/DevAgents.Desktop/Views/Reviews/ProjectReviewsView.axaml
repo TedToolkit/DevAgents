@@ -12,12 +12,13 @@
         <services:ReviewReferenceConverter x:Key="ReviewReference" />
         <services:ReviewProjectConverter x:Key="ReviewProject" />
         <services:ReviewAccountAvatarConverter x:Key="ReviewAccountAvatar" />
+        <services:ReviewExecutionStatusConverter x:Key="ReviewExecutionStatus" />
     </UserControl.Resources>
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
         <views:ReviewQueryEditor />
-        <ScrollViewer Grid.Row="1" x:Name="ReviewsScrollViewer" Margin="0,0,-15,0"
+        <ScrollViewer Grid.Row="1" x:Name="ReviewsScrollViewer"
                       AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <ItemsControl x:Name="ReviewList" ItemsSource="{Binding VisibleObservedReviews}" Margin="0,0,15,0">
+            <ItemsControl x:Name="ReviewList" ItemsSource="{Binding VisibleObservedReviews}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
@@ -30,7 +31,32 @@
                                     <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).VisibleObservedReviews" />
                                 </MultiBinding>
                             </Border.BorderThickness>
-                            <StackPanel Spacing="4">
+                            <Grid ColumnDefinitions="28,*,Auto" ColumnSpacing="10">
+                                <icons:MaterialIcon x:Name="ReviewRowStatusIcon" Width="18" Height="18"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <icons:MaterialIcon.Kind>
+                                        <MultiBinding Converter="{StaticResource ReviewExecutionStatus}" ConverterParameter="Icon">
+                                            <Binding Path="." />
+                                            <Binding Path="$parent[ItemsControl].DataContext" />
+                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                        </MultiBinding>
+                                    </icons:MaterialIcon.Kind>
+                                    <icons:MaterialIcon.Foreground>
+                                        <MultiBinding Converter="{StaticResource ReviewExecutionStatus}" ConverterParameter="Brush">
+                                            <Binding Path="." />
+                                            <Binding Path="$parent[ItemsControl].DataContext" />
+                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                        </MultiBinding>
+                                    </icons:MaterialIcon.Foreground>
+                                    <ToolTip.Tip>
+                                        <MultiBinding Converter="{StaticResource ReviewExecutionStatus}" ConverterParameter="Tooltip">
+                                            <Binding Path="." />
+                                            <Binding Path="$parent[ItemsControl].DataContext" />
+                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
+                                        </MultiBinding>
+                                    </ToolTip.Tip>
+                                </icons:MaterialIcon>
+                                <StackPanel Grid.Column="1" Spacing="4">
                                 <Button x:Name="ReviewTitleButton" Classes="issueTitle" Click="OpenReviewTitle" HorizontalAlignment="Stretch" FontWeight="Bold"
                                         ToolTip.Tip="{Binding PullRequest.Title}" services:TrimmedTextTooltip.Enabled="True"
                                         AutomationProperties.Name="{Binding PullRequest.Title}">
@@ -256,7 +282,12 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </WrapPanel>
-                            </StackPanel>
+                                </StackPanel>
+                                <views:ReviewActionButton Grid.Column="2"
+                                                          Browser="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext)}"
+                                                          Review="{Binding .}"
+                                                          VerticalAlignment="Center" HorizontalAlignment="Right" />
+                            </Grid>
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

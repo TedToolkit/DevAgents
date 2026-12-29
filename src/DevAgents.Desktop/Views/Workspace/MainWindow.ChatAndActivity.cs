@@ -7,7 +7,6 @@
 
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -141,17 +140,6 @@ internal sealed partial class MainWindow
 
             model.TryRefreshUsageOnPopupOpen();
         }, DispatcherPriority.Background);
-    }
-
-    private void UsagePreferenceTipOpening(object? sender, CancelRoutedEventArgs args)
-    {
-        if (sender is not Button { DataContext: RuntimeUsagePopupRow { Preference: { } window, }, } button
-            || DataContext is not WorkspaceViewModel model)
-        {
-            return;
-        }
-
-        button.SetCurrentValue(ToolTip.TipProperty, model.GetUsagePreferenceTip(window));
     }
 
     private void ActivityButtonPointerEntered(object? sender, Avalonia.Input.PointerEventArgs args)
@@ -295,17 +283,6 @@ internal sealed partial class MainWindow
         await model.TogglePreferredProviderAsync(section.Runtime).ConfigureAwait(true);
     }
 
-    private void PreferUntilResetClicked(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not Button { DataContext: RuntimeUsagePopupRow { Preference: { } window, }, }
-            || DataContext is not WorkspaceViewModel model || !model.PreferUntilResetCommand.CanExecute(window))
-        {
-            return;
-        }
-
-        model.PreferUntilResetCommand.Execute(window);
-    }
-
     private void ReconnectFromUsageFlyout(object? sender, RoutedEventArgs args)
     {
         RuntimeUsageButton.Flyout?.Hide();
@@ -351,10 +328,9 @@ internal sealed partial class MainWindow
         await NavigationLinks.OpenExternalUriAsync(this, uri).ConfigureAwait(true);
     }
 
-    private void TaskStatusSummaryItemClicked(object? sender, RoutedEventArgs args)
+    private void TaskStatusSummaryItemClicked(object? sender, object? statusKey)
     {
-        if (DataContext is not WorkspaceViewModel viewModel
-            || sender is not Button { CommandParameter: TaskDisplayStatus status, })
+        if (sender is null || DataContext is not WorkspaceViewModel viewModel || statusKey is not TaskDisplayStatus status)
         {
             return;
         }
@@ -383,5 +359,38 @@ internal sealed partial class MainWindow
 
         TaskStatusSummaryButton.Flyout?.Hide();
         viewModel.Browser.OpenArchivedTasksCommand.Execute(null);
+    }
+
+    private void ReviewStatusSummaryItemClicked(object? sender, object? statusKey)
+    {
+        if (sender is null || DataContext is not WorkspaceViewModel viewModel || statusKey is not ReviewExecutionStatus status)
+        {
+            return;
+        }
+
+        ReviewStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenReviewsByStatusCommand.Execute(status);
+    }
+
+    private void ReviewStatusActiveClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ReviewStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenActiveReviewsCommand.Execute(null);
+    }
+
+    private void ReviewStatusArchivedClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not WorkspaceViewModel viewModel)
+        {
+            return;
+        }
+
+        ReviewStatusSummaryButton.Flyout?.Hide();
+        viewModel.Browser.OpenArchivedReviewsCommand.Execute(null);
     }
 }

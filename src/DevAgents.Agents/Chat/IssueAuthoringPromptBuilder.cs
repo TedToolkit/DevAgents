@@ -221,6 +221,8 @@ public static class IssueAuthoringPromptBuilder
         }
 
         var joined = string.Join(", ", availableMilestones);
-        return $"Available open milestones (select 1 exact title into `milestone` when clearly applicable, or `null`): {joined}";
+        return "Available open milestones (return `null` by default so maintainers triage release scope; "
+            + "only select 1 exact title into `milestone` when the owner or conversation "
+            + $"explicitly targets that release): {joined}";
     }
 }

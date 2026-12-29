@@ -827,6 +827,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             AggregateReviews = projection.Reviews;
         }
 
+        RefreshReviewStatusSummary();
+
         FilterIssues();
         FilterReviews();
         NotifyActionAvailabilityChanged();
@@ -998,27 +1000,60 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     public ProjectObservation? ReviewProject(ObservedReview review)
     {
-        return IsAggregateScope ? _reviewOwners.GetValueOrDefault(ReviewIdentity(review))?.Observation : SelectedProject;
+        return IsAggregateScope
+            ? _reviewOwners.GetValueOrDefault(ReviewIdentity(review))?.Observation
+            : SelectedProject ?? _reviewOwners.GetValueOrDefault(ReviewIdentity(review))?.Observation;
     }
 
     public Task OpenScopeReviewAsync(ObservedReview review)
     {
         return WithNavigationHistoryAsync(async () =>
         {
-            if (IsAggregateScope && _reviewOwners.TryGetValue(ReviewIdentity(review), out var owner)
-                && !await OpenScopeProjectAsync(owner).ConfigureAwait(true))
+            var navVersion = ++_taskNavigationVersion;
+            var owner = IsAggregateScope ? _reviewOwners.GetValueOrDefault(ReviewIdentity(review)) : null;
+            _openingDirectReview = true;
+            try
             {
-                return;
-            }
+                SelectedObservedReview = review;
+                SelectedProjectTab = ProjectTabIndex.REVIEWS;
+                ResetIssueDetail();
+                ResetTaskDetail();
+                ReviewsModel.OpenDetail(review);
 
-            var current = SelectedProject?.Reviews?.Reviews.FirstOrDefault(item => ReviewIdentity(item) == ReviewIdentity(review))
-                ?? review;
-            SelectedObservedReview = current;
-            SelectedProjectTab = ProjectTabIndex.REVIEWS;
-            ResetIssueDetail();
-            ResetTaskDetail();
-            ReviewsModel.OpenDetail(current);
-            RecordNavigation();
+                if (owner is not null)
+                {
+                    var sameOpenWorkspace = SameWorkspacePath(owner.Root.Path, _workspace.State.Root);
+                    if (sameOpenWorkspace && FindNavigationProject(owner.Entry, owner.Registration) is { } currentEntry)
+                    {
+                        SelectEntryCore(currentEntry);
+                    }
+                    else
+                    {
+                        ShowNavigationPreview(owner.Root, owner.Entry);
+                        if (!await OpenScopeProjectAsync(owner).ConfigureAwait(true) || _taskNavigationVersion != navVersion)
+                        {
+                            return;
+                        }
+                    }
+                }
+
+                if (_taskNavigationVersion != navVersion)
+                {
+                    return;
+                }
+
+                var current = SelectedProject?.Reviews?.Reviews.FirstOrDefault(item => ReviewIdentity(item) == ReviewIdentity(review))
+                    ?? review;
+                SelectedObservedReview = current;
+                SelectedProjectTab = ProjectTabIndex.REVIEWS;
+                ReviewsModel.OpenDetail(current);
+                ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview, workspaceReady: true);
+                RecordNavigation();
+            }
+            finally
+            {
+                _openingDirectReview = false;
+            }
         });
     }
 
@@ -1186,12 +1221,31 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return WithNavigationHistoryAsync(async () =>
         {
-            if (!await OpenScopeProjectAsync(project).ConfigureAwait(true))
+            _openingDirectReview = true;
+            try
             {
-                return;
-            }
+                var immediate = project.Observation.Reviews?.Reviews.FirstOrDefault(item => item.PullRequest.Id == id);
+                if (immediate is not null)
+                {
+                    SelectedObservedReview = immediate;
+                    SelectedProjectTab = ProjectTabIndex.REVIEWS;
+                    ResetIssueDetail();
+                    ResetTaskDetail();
+                    ReviewsModel.OpenDetail(immediate);
+                }
 
-            await NavigateToReviewAsync(id).ConfigureAwait(true);
+                if (!await OpenScopeProjectAsync(project).ConfigureAwait(true))
+                {
+                    return;
+                }
+
+                await NavigateToReviewAsync(id).ConfigureAwait(true);
+                ReviewDetail.Bind(ReviewDetailProject, ReviewDetailSource, DetailReview, workspaceReady: true);
+            }
+            finally
+            {
+                _openingDirectReview = false;
+            }
         });
     }
 

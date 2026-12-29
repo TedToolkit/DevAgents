@@ -343,7 +343,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             ResetIssueDetail();
         }
 
-        if (IsReviewDetailOpen)
+        if (IsReviewDetailOpen && !_openingDirectReview)
         {
             ResetReviewDetail();
         }

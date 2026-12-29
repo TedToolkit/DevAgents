@@ -6,10 +6,10 @@
 // -----------------------------------------------------------------------
 
 using System.Globalization;
-using System.Text;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 
 namespace DevAgents.Infrastructure.Tasks;
 
@@ -301,23 +301,20 @@ public sealed partial class GitTaskWorktreeManager
 
     private static void AddAuthExtraHeader(List<string> args, string? token, RepositoryPlatform platform)
     {
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            return;
-        }
-
-        var user = platform == RepositoryPlatform.GitLab ? "oauth2" : "x-access-token";
-        var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{token}"));
-        args.Add("-c");
-        args.Add($"http.extraheader=AUTHORIZATION: basic {encoded}");
+        GitWorktreeUtilities.AddAuthExtraHeader(args, token, platform);
     }
 
-    private static async Task<bool> HasOriginRemoteAsync(string checkout, CancellationToken cancellationToken)
+#if DEBUG
+    private Task<bool> HasOriginRemoteAsync(string checkout, in CancellationToken cancellationToken)
     {
-        var remote = await RunGitAsync(checkout, ["remote", "get-url", "origin",], cancellationToken)
-            .ConfigureAwait(false);
-        return remote.ExitCode == 0 && !string.IsNullOrWhiteSpace(remote.Stdout);
+        return LocalOnly ? Task.FromResult(false) : GitWorktreeUtilities.HasOriginRemoteAsync(checkout, cancellationToken);
     }
+#else
+    private static Task<bool> HasOriginRemoteAsync(string checkout, in CancellationToken cancellationToken)
+    {
+        return GitWorktreeUtilities.HasOriginRemoteAsync(checkout, cancellationToken);
+    }
+#endif
 
     private static async Task<string?> GetCheckedOutBranchAsync(string checkout, CancellationToken cancellationToken)
     {

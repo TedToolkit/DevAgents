@@ -1,0 +1,414 @@
+// -----------------------------------------------------------------------
+// <copyright file="ReviewWorkflowServiceTests.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Text.Json;
+
+using DevAgents.Agents.Review;
+using DevAgents.Application.Agents;
+using DevAgents.Application.Authorization;
+using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
+using DevAgents.Application.Reviews;
+using DevAgents.Infrastructure.Issues;
+using DevAgents.Infrastructure.Reviews;
+using DevAgents.Infrastructure.Tasks;
+
+namespace DevAgents.Tests;
+
+internal sealed class ReviewWorkflowServiceTests
+{
+    [Test]
+    public async Task SyncAiReviewTriagePublishWithStaleHeadGeneralFallbackAndReReviewAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var pr = new NativePullRequest(
+            301, 42, "Improve review flow", "PR body", new("https://github.com/owner/repo/pull/42"), "open",
+            "feat/review", "development", "head-1", false,
+            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+        fixture.PullRequests = [pr,];
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single().Registration.Identity;
+
+        var issueRepo = new FileManagedIssueRepository();
+        var taskRepo = new FileTaskRepository();
+        var roundRepo = new FileReviewRoundRepository();
+        var agentGateway = new FakeReviewAgentGateway();
+        var managedIssues = new DevAgents.Application.Issues.ManagedIssueService(
+            fixture.Service, issueRepo, taskRepo, agentGateway, TimeProvider.System);
+        var providerClient = new FakeReviewProviderClient();
+        using var service = new ReviewWorkflowService(
+            fixture.Service, roundRepo, [providerClient,], agentGateway, managedIssues, TimeProvider.System);
+
+        // 1. Sync Snapshot -> creates r1
+        var (state1, snapshot1, round1) = await service.SyncSnapshotRoundAsync(project, pr, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(round1.RoundNumber).IsEqualTo(1);
+        await Assert.That(round1.Stage).IsEqualTo(ReviewRoundStage.Synced);
+        await Assert.That(state1.ManagedReviewId).IsNotNull();
+        await Assert.That(snapshot1.HeadSha).IsEqualTo("head-1");
+
+        // 2. Run AI Review -> read-only permit, default selections, deduplication, categories & missing items
+        agentGateway.NextPayload = new(
+            "RequestChanges",
+            "Found one blocking bug and one nit.",
+            [
+                new("Blocking", "src/App.cs", "Null reference when token is missing.", "if (token is null) return;",
+                    "Guard missing token", 11, 11, "Right", "fp-null", "CodeDefect"),
+                new("Blocking", "src/App.cs", "Duplicate finding.", null,
+                    "Guard missing token", 11, 11, "Right", "fp-null", "CodeDefect"),
+                new("Nit", "src/App.cs", "Rename local variable.", null,
+                    "Minor naming nit", 999, 999, "Right", "fp-nit", "Architecture"),
+                new("Warning", "src/App.cs", "Out of hunk warning.", null,
+                    "Out of hunk note", 500, 500, "Right", "fp-ooh", "MissingVerification"),
+            ],
+            [
+                new("thread-own", "Addressed", "Fixed in line 11."),
+                new("thread-other", "Addressed", "Looks fixed."),
+                new("thread-open", "StillOpen", "Not fixed yet."),
+            ],
+            ["Add unit test for empty token handling",]);
+
+        var formatted = ReviewPayloadFormatter.FormatFindingsMarkdown(agentGateway.NextPayload);
+        await Assert.That(formatted).Contains("Missing / Incomplete Items");
+        await Assert.That(formatted).Contains("Add unit test for empty token handling");
+        await Assert.That(formatted).Contains("MissingVerification");
+
+        var state2 = await service.RunAiReviewAsync(project, pr, 1, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(agentGateway.LastPermit).IsNotNull();
+        await Assert.That(agentGateway.LastPermit!.ReadOnlyFrame).IsTrue();
+        await Assert.That(agentGateway.LastPermit.GrantedEffects)
+            .IsEqualTo(AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode);
+        await Assert.That(agentGateway.LastPermit.AllowsWrite).IsFalse();
+
+        var triageRound = state2.Rounds.Single();
+        await Assert.That(triageRound.Stage).IsEqualTo(ReviewRoundStage.Triage);
+        await Assert.That(triageRound.Findings.Count).IsEqualTo(3);
+        await Assert.That(triageRound.Findings[0].IsSelected).IsTrue();
+        await Assert.That(triageRound.Findings[0].Category).IsEqualTo(ReviewFindingCategory.CodeDefect);
+        await Assert.That(triageRound.Findings[1].IsSelected).IsFalse(); // Nit opt-in
+        await Assert.That(triageRound.Findings[1].Category).IsEqualTo(ReviewFindingCategory.Architecture);
+        await Assert.That(triageRound.Findings[2].IsSelected).IsTrue(); // Warning selected
+        await Assert.That(triageRound.Findings[2].Category).IsEqualTo(ReviewFindingCategory.MissingVerification);
+        await Assert.That(triageRound.MissingItems).IsNotNull();
+        await Assert.That(triageRound.MissingItems!.Count).IsEqualTo(1);
+
+        var ownEval = triageRound.ThreadEvaluations.Single(e => e.ThreadId == "thread-own");
+        var otherEval = triageRound.ThreadEvaluations.Single(e => e.ThreadId == "thread-other");
+        var openEval = triageRound.ThreadEvaluations.Single(e => e.ThreadId == "thread-open");
+        await Assert.That(ownEval.SelectedToResolve).IsTrue();
+        await Assert.That(otherEval.SelectedToResolve).IsFalse(); // Other reviewer's thread unchecked by default
+        await Assert.That(openEval.SelectedToResolve).IsFalse();
+
+        // 3. Save Triage
+        var triageInputs = triageRound.Findings.Select(f =>
+            new ReviewFindingTriageInput(f.Id, f.Id == triageRound.Findings[0].Id ? "Edited blocking body" : f.Body, f.IsSelected, false))
+            .ToArray();
+        var state3 = await service.SaveTriageAsync(
+            project,
+            pr,
+            new ReviewTriageUpdate(1, "Updated summary", ReviewVerdict.RequestChanges, triageInputs,
+                new Dictionary<string, bool>(StringComparer.Ordinal) { ["thread-own"] = true, }),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state3.Rounds.Single().TriageSummary).IsEqualTo("Updated summary");
+
+        // 4a. Stale-head protection
+        providerClient.CurrentHeadSha = "head-2";
+        var staleResult = await service.PublishAndResolveAsync(
+            project,
+            pr,
+            new ReviewPublishRequest(1, "head-1", "Updated summary", ReviewVerdict.RequestChanges, triageInputs, ["thread-own",]),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(staleResult.Succeeded).IsFalse();
+        await Assert.That(staleResult.IsStaleHead).IsTrue();
+        await Assert.That(staleResult.CurrentRemoteHeadSha).IsEqualTo("head-2");
+        await Assert.That(providerClient.PublishCount).IsEqualTo(0);
+
+        // 4b. Force publish with out-of-hunk General fallback + thread resolution
+        var publishResult = await service.PublishAndResolveAsync(
+            project,
+            pr,
+            new ReviewPublishRequest(
+                1, "head-1", "Updated summary", ReviewVerdict.RequestChanges, triageInputs, ["thread-own",],
+                AllowForceWhenHeadChanged: true),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(publishResult.Succeeded).IsTrue();
+        await Assert.That(providerClient.PublishCount).IsEqualTo(1);
+        await Assert.That(providerClient.LastPublishedPayload!.InlineComments.Count).IsEqualTo(1);
+        await Assert.That(providerClient.LastPublishedPayload.SummaryBody).Contains("Out of hunk note");
+        await Assert.That(publishResult.Round.Stage).IsEqualTo(ReviewRoundStage.Published);
+        await Assert.That(publishResult.Round.Receipt!.FallbackGeneralCount).IsEqualTo(1);
+        await Assert.That(publishResult.Round.Receipt.ResolvedThreadCount).IsEqualTo(1);
+
+        // Published round is read-only
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SaveTriageAsync(
+                project,
+                pr,
+                new ReviewTriageUpdate(1, "Mutate", ReviewVerdict.Approve, [], new Dictionary<string, bool>()),
+                CancellationToken.None));
+
+        // 5. Multi-round re-review detects new commits
+        var updatedPr = pr with { HeadSha = "head-2", };
+        var readUpdated = await service.ReadStateAsync(project, updatedPr, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(readUpdated.HasNewCommitsSinceLatestRound).IsTrue();
+
+        providerClient.SnapshotHeadSha = "head-2";
+        var (stateR2, _, round2) = await service.SyncSnapshotRoundAsync(project, updatedPr, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(round2.RoundNumber).IsEqualTo(2);
+        await Assert.That(stateR2.Rounds.Count).IsEqualTo(2);
+        await Assert.That(stateR2.HasNewCommitsSinceLatestRound).IsFalse();
+    }
+
+    [Test]
+    public async Task StartPauseCancelEnforcesMaxConcurrentReviewsAndWorktreeLifecycleAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var pr1 = new NativePullRequest(
+            401, 51, "PR 51", "Body 1", new("https://github.com/owner/repo/pull/51"), "open",
+            "feat/51", "development", "head-51", false,
+            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+        var pr2 = new NativePullRequest(
+            402, 52, "PR 52", "Body 2", new("https://github.com/owner/repo/pull/52"), "open",
+            "feat/52", "development", "head-52", false,
+            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+        fixture.PullRequests = [pr1, pr2,];
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single().Registration.Identity;
+
+        var runtimeFixture = new RuntimeFixture() { Preference = new(RuntimeKind.Codex, MaxConcurrentReviews: 1), };
+        using var runtime = runtimeFixture.CreateService();
+        var issueRepo = new FileManagedIssueRepository();
+        var taskRepo = new FileTaskRepository();
+        var roundRepo = new FileReviewRoundRepository();
+        var agentGateway = new FakeReviewAgentGateway()
+        {
+            FirstRunStarted = new(TaskCreationOptions.RunContinuationsAsynchronously),
+            FirstRunGate = new(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var managedIssues = new DevAgents.Application.Issues.ManagedIssueService(
+            fixture.Service, issueRepo, taskRepo, agentGateway, TimeProvider.System);
+        var providerClient = new FakeReviewProviderClient();
+        var worktreeManager = new FakeReviewWorktreeManager();
+        using var service = new ReviewWorkflowService(
+            fixture.Service,
+            roundRepo,
+            [providerClient,],
+            agentGateway,
+            managedIssues,
+            TimeProvider.System,
+            runtime: runtime,
+            worktrees: worktreeManager);
+
+        var started1 = await service.StartReviewAsync(project, pr1, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(started1.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.Queued);
+        await agentGateway.FirstRunStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        // PR 52 stays queued while MaxConcurrentReviews == 1 and PR 51 is running
+        var started2 = await service.StartReviewAsync(project, pr2, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(started2.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.Queued);
+        await Task.Delay(50).ConfigureAwait(false);
+        await Assert.That(agentGateway.StartedCount).IsEqualTo(1);
+        await Assert.That(worktreeManager.EnsuredPullRequests.Count).IsEqualTo(1);
+        await Assert.That(agentGateway.LastPermit!.WorkingDirectory).IsEqualTo(worktreeManager.LastWorktreePath);
+
+        // Pause PR 51 -> releases concurrency slot so PR 52 runs and completes
+        var paused1 = await service.PauseReviewAsync(project, pr1, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(paused1.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.Paused);
+
+        for (var i = 0; i < 60; i++)
+        {
+            var s2 = await service.ReadStateAsync(project, pr2, CancellationToken.None).ConfigureAwait(false);
+            if (s2.ExecutionStatus == ReviewExecutionStatus.ReadyForTriage)
+            {
+                break;
+            }
+
+            await Task.Delay(25).ConfigureAwait(false);
+        }
+
+        var final2 = await service.ReadStateAsync(project, pr2, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(final2.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.ReadyForTriage);
+
+        // Cancel PR 51 -> transitions to Cancelled and cleans up isolated worktree
+        var cancelled1 = await service.CancelReviewAsync(project, pr1, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(cancelled1.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.Cancelled);
+        await Assert.That(worktreeManager.RemovedPullRequests).Contains(51);
+    }
+
+    private sealed class FakeReviewProviderClient : IReviewProviderClient
+    {
+        public RepositoryPlatform Platform
+        {
+            get
+            {
+                return RepositoryPlatform.GitHub;
+            }
+        }
+
+        public string CurrentHeadSha { get; set; } = "head-1";
+
+        public string SnapshotHeadSha { get; set; } = "head-1";
+
+        public int PublishCount { get; private set; }
+
+        public ReviewProviderPublishPayload? LastPublishedPayload { get; private set; }
+
+        public Task<ReviewSnapshot> FetchSnapshotAsync(
+            RepositoryIdentity project,
+            int pullRequestNumber,
+            string token,
+            NativeAccount? currentUser,
+            CancellationToken cancellationToken)
+        {
+            const string patch = """
+                @@ -10,2 +10,3 @@
+                 line10
+                +line11
+                 line12
+                """;
+            var files = new ReviewDiffFile[] { new("src/App.cs", TaskDeliveryDiffFileStatus.Modified, 1, 0, false, false, patch), };
+            var threads = new ReviewNativeThread[]
+            {
+                new("thread-own", ReviewThreadState.Open, "src/App.cs", ReviewDiffSide.Right, 11, 11,
+                    new(7, "owner"), [new("c1", new(7, "owner"), "Check null", DateTimeOffset.UtcNow),],
+                    IsAuthoredByCurrentUser: true),
+                new("thread-other", ReviewThreadState.Open, "src/App.cs", ReviewDiffSide.Right, 10, 10,
+                    new(9, "alice"), [new("c2", new(9, "alice"), "Check naming", DateTimeOffset.UtcNow),],
+                    IsAuthoredByCurrentUser: false),
+                new("thread-open", ReviewThreadState.Open, "src/App.cs", ReviewDiffSide.Right, 12, 12,
+                    new(9, "alice"), [new("c3", new(9, "alice"), "Add test", DateTimeOffset.UtcNow),],
+                    IsAuthoredByCurrentUser: false),
+            };
+            return Task.FromResult(new ReviewSnapshot(
+                pullRequestNumber, "base-0", SnapshotHeadSha, DateTimeOffset.UtcNow, files, threads, "Fake"));
+        }
+
+        public Task<string?> GetCurrentHeadShaAsync(
+            RepositoryIdentity project, int pullRequestNumber, string token, CancellationToken cancellationToken)
+        {
+            return Task.FromResult<string?>(CurrentHeadSha);
+        }
+
+        public Task<ReviewProviderPublishResult> PublishReviewAsync(
+            RepositoryIdentity project,
+            int pullRequestNumber,
+            ReviewProviderPublishPayload payload,
+            string token,
+            CancellationToken cancellationToken)
+        {
+            PublishCount++;
+            LastPublishedPayload = payload;
+            return Task.FromResult(new ReviewProviderPublishResult(
+                "rev-100", new Dictionary<string, string?>(StringComparer.Ordinal), []));
+        }
+
+        public Task<IReadOnlyDictionary<string, string?>> ResolveThreadsAsync(
+            RepositoryIdentity project,
+            int pullRequestNumber,
+            IReadOnlyList<string> threadIds,
+            string token,
+            CancellationToken cancellationToken)
+        {
+            IReadOnlyDictionary<string, string?> dict = threadIds.ToDictionary(id => id, _ => (string?)null, StringComparer.Ordinal);
+            return Task.FromResult(dict);
+        }
+    }
+
+    private sealed class FakeReviewAgentGateway : IAgentExecutionGateway
+    {
+        private int _startedCount;
+
+        public bool InteractiveBusy
+        {
+            get
+            {
+                return false;
+            }
+        }
+
+        public int StartedCount
+        {
+            get
+            {
+                return Volatile.Read(ref _startedCount);
+            }
+        }
+
+        public TaskCompletionSource? FirstRunStarted { get; set; }
+
+        public TaskCompletionSource? FirstRunGate { get; set; }
+
+        public DispatchPermit? LastPermit { get; private set; }
+
+        public TaskReviewPayload? NextPayload { get; set; }
+
+        public async Task<AgentRunResult> ExecuteAsync(AgentExecutionRequest request, CancellationToken cancellationToken)
+        {
+            LastPermit = request.Permit;
+            var count = Interlocked.Increment(ref _startedCount);
+            if (count == 1 && FirstRunStarted is not null && FirstRunGate is not null)
+            {
+                FirstRunStarted.TrySetResult();
+                await FirstRunGate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var json = JsonSerializer.Serialize(
+                NextPayload ?? new("Approve", "LGTM"),
+                AgentReviewJsonContext.Default.TaskReviewPayload);
+            return new(
+                RuntimeKind.Codex,
+                "gpt-5",
+                "medium",
+                "sess-1",
+                "run-1",
+                AgentRunStatus.Completed,
+                IsPartial: false,
+                FinalResponse: json,
+                ToolCalls: [],
+                Diagnostic: null);
+        }
+
+        public Task ArchiveSessionAsync(
+            RuntimeKind runtime, string sessionId, string workingDirectory, string? profileDirectory,
+            CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeReviewWorktreeManager : IReviewWorktreeManager
+    {
+        public List<int> EnsuredPullRequests { get; } = [];
+
+        public List<int> RemovedPullRequests { get; } = [];
+
+        public string LastWorktreePath { get; private set; } = "";
+
+        public Task<ReviewWorktreeHandle> EnsureReadOnlyWorktreeAsync(
+            string checkout,
+            RepositoryPlatform platform,
+            int pullRequestNumber,
+            string? sourceBranch,
+            string? headSha,
+            string? baseSha,
+            string? token,
+            CancellationToken cancellationToken)
+        {
+            EnsuredPullRequests.Add(pullRequestNumber);
+            LastWorktreePath = Path.Combine(checkout, ".devagents", "review-worktrees", $"review-{pullRequestNumber}");
+            return Task.FromResult(new ReviewWorktreeHandle(
+                checkout, LastWorktreePath, headSha ?? "head", baseSha, IsIsolatedWorktree: true, Reused: false));
+        }
+
+        public Task RemoveWorktreeAsync(string checkout, int pullRequestNumber, CancellationToken cancellationToken)
+        {
+            RemovedPullRequests.Add(pullRequestNumber);
+            return Task.CompletedTask;
+        }
+    }
+}

@@ -24,14 +24,4 @@ internal sealed partial class TaskDeliveryView : UserControl
         var window = TopLevel.GetTopLevel(this) as MainWindow;
         window?.ComposeDeliveryFeedback((sender as Button)?.DataContext as DeliveryPreviewItem);
     }
-
-    private void OnNonSelectableListSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (sender is not ListBox { SelectedItem: not null, } listBox)
-        {
-            return;
-        }
-
-        listBox.SelectedItem = null;
-    }
 }

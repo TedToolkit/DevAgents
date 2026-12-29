@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <DesktopIcon Condition="'$(Configuration)' == 'Debug'">icon-debug</DesktopIcon>
+    <DesktopIcon Condition="'$(DesktopIcon)' == ''">icon</DesktopIcon>
   </PropertyGroup>
   <ItemGroup>
-    <AvaloniaResource Include="..\..\assets\icon.ico" Link="Assets\icon.ico" />
-    <AvaloniaResource Include="..\..\assets\icon.png" Link="Assets\icon.png" />
+    <AvaloniaResource Include="..\..\assets\$(DesktopIcon).ico" Link="Assets\icon.ico" />
+    <AvaloniaResource Include="..\..\assets\$(DesktopIcon).png" Link="Assets\icon.png" />
     <AdditionalFiles Include="Localizations\Localization*.json" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />

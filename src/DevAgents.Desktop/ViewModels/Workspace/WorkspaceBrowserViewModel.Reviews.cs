@@ -31,6 +31,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private bool _updatingReviewQuery;
 
+    private bool _openingDirectReview;
+
     private long _reviewFilterGeneration;
 
     private Task _reviewFilterWork = Task.CompletedTask;
@@ -220,7 +222,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return !string.IsNullOrEmpty(ReviewSearch) || ReviewQueryChips.Count > 0 || !string.IsNullOrEmpty(ReviewQueryText);
+            return !string.IsNullOrEmpty(ReviewSearch)
+                || ReviewQueryChips.Count > 0
+                || !string.IsNullOrEmpty(ReviewQueryText)
+                || ReviewStatusFilter is not null
+                || ReviewArchiveFilter != TaskArchiveFilter.All;
         }
     }
 
@@ -368,7 +374,19 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     internal void ClearReviewQuery()
     {
+        _resettingReviewScope = true;
+        try
+        {
+            ReviewStatusFilter = null;
+            ReviewArchiveFilter = TaskArchiveFilter.All;
+        }
+        finally
+        {
+            _resettingReviewScope = false;
+        }
+
         SetReviewQuery("", true);
+        FilterReviews();
     }
 
     public void RemoveReviewQueryChip(IssueQueryChip chip)
@@ -431,14 +449,17 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             var observation = SelectedProject?.Reviews;
             var filterManaged = string.IsNullOrWhiteSpace(query) ? null : managed;
-            if (ReferenceEquals(page.ReviewFilterObservation, observation) && ReferenceEquals(page.ReviewFilterManaged, filterManaged)
+            var hasStatusFilter = ReviewStatusFilter is not null || ReviewArchiveFilter != TaskArchiveFilter.All;
+            if (!hasStatusFilter
+                && ReferenceEquals(page.ReviewFilterObservation, observation)
+                && ReferenceEquals(page.ReviewFilterManaged, filterManaged)
                 && page.ReviewFilterQuery == query && page.ReviewFilterLogin == login
                 && !page.ReviewFilterWork.IsFaulted && !page.ReviewFilterWork.IsCanceled)
             {
                 return;
             }
 
-            page.ReviewFilterObservation = observation;
+            page.ReviewFilterObservation = hasStatusFilter ? null : observation;
             page.ReviewFilterManaged = filterManaged;
             page.ReviewFilterQuery = query;
             page.ReviewFilterLogin = login;
@@ -466,6 +487,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             var rows = Services.ReviewSearch.Apply(open, managed, query, login,
                 aggregate ? review => owners.GetValueOrDefault(ReviewIdentity(review))?.Path : null,
                 aggregate ? OwnerLogin : null);
+            rows = ApplyReviewStatusFilter(rows);
             return (open.Length, rows);
         }
 
@@ -508,6 +530,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var selectedIdentity = SelectedObservedReview is { } selected ? ReviewIdentity(selected) : ((Uri Url, long NativeId)?)null;
         ProjectPageViewModel.ReconcileReviewRows(VisibleObservedReviews, reviews);
         SelectedObservedReview = VisibleObservedReviews.FirstOrDefault(item => ReviewIdentity(item) == selectedIdentity);
+        RefreshReviewStatusSummary();
         if (SelectedProject is not { } project)
         {
             if (IsAggregateScope)
@@ -580,11 +603,16 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         if (_managedIssueService is null || SelectedProject is not { } selected || _activeProjectPage is not { } page)
         {
-            ClearReviewData();
+            if (!_openingDirectReview)
+            {
+                ClearReviewData();
+            }
+
             return Task.CompletedTask;
         }
 
         var previous = page.Reviews.Value;
+        _ = LoadProjectReviewSummariesAsync(selected.Registration.Identity);
         return ReadProjectContentAsync(page, selected.Registration, page.Reviews, nameof(page.Reviews), async () =>
             RetainEquivalentRows(previous,
                 await _managedIssueService.ReadReviewsAsync(selected.Registration.Identity, CancellationToken.None).ConfigureAwait(false),

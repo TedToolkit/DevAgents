@@ -180,6 +180,8 @@ internal static class DesktopThemePalettes
 
     private static readonly Dictionary<string, int> _keyToIndex = BuildKeyIndex();
 
+    private static readonly int _linkBrushIndex = _keyToIndex["LinkBrush"];
+
     private static readonly ConditionalWeakTable<Avalonia.Application, LiveThemeHost> _hosts = [];
 
     private static readonly Dictionary<AppearancePalette, CachedPalette> _palettes = new()
@@ -324,6 +326,7 @@ internal static class DesktopThemePalettes
 
         UpdateBrushArray(host.LightBrushes, cached.Light, palette == AppearancePalette.Custom ? customTheme?.Light : null);
         UpdateBrushArray(host.DarkBrushes, cached.Dark, palette == AppearancePalette.Custom ? customTheme?.Dark : null);
+        SyncSystemAccentColors(host);
         host.LastPalette = palette;
         host.LastCustomTheme = customTheme;
         host.IsDirty = false;
@@ -345,6 +348,10 @@ internal static class DesktopThemePalettes
         if (brushes[slot].Color != color)
         {
             brushes[slot].Color = color;
+            if (slot == _linkBrushIndex)
+            {
+                SyncSystemAccentColors(host);
+            }
         }
 
         host.IsDirty = true;
@@ -598,7 +605,30 @@ internal static class DesktopThemePalettes
             brushes[i] = brush;
         }
 
+        dictionary["SystemAccentColorDark2"] = colors[_linkBrushIndex];
+        dictionary["SystemAccentColorLight2"] = colors[_linkBrushIndex];
         return dictionary;
+    }
+
+    private static void SyncSystemAccentColors(LiveThemeHost host)
+    {
+        if (host.Root.ThemeDictionaries.TryGetValue(ThemeVariant.Light, out var lightProvider)
+            && lightProvider is ResourceDictionary lightDict)
+        {
+            var lightLink = host.LightBrushes[_linkBrushIndex].Color;
+            lightDict["SystemAccentColorDark2"] = lightLink;
+            lightDict["SystemAccentColorLight2"] = lightLink;
+        }
+
+        if (!host.Root.ThemeDictionaries.TryGetValue(ThemeVariant.Dark, out var darkProvider)
+            || darkProvider is not ResourceDictionary darkDict)
+        {
+            return;
+        }
+
+        var darkLink = host.DarkBrushes[_linkBrushIndex].Color;
+        darkDict["SystemAccentColorDark2"] = darkLink;
+        darkDict["SystemAccentColorLight2"] = darkLink;
     }
 
     private static void UpdateBrushArray(

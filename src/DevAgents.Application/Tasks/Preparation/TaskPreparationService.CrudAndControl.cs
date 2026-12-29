@@ -489,29 +489,36 @@ public sealed partial class TaskPreparationService
             var checkout = localLocation.Checkout;
             var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken)
                 .ConfigureAwait(false);
-            await using var lifetime = claim.ConfigureAwait(false);
-            var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
-                ?? throw new InvalidOperationException("The Task is no longer available.");
-            if (task.LastControlAction == action)
-            {
-                return;
-            }
+            TaskProjectData nextData;
+            PreparedTask updated;
 
-            if (task.LastControlAction == TaskControlAction.Cancel || task.IsDone
-                || (action == TaskControlAction.Pause
-                    && (task.QueueOrder is null || TaskPrerequisiteState.Evaluate(task, claim.Data.Tasks).HasBlockingPrerequisites)))
+            // Interruption settlement needs a fresh claim on this store.
+            await using (claim.ConfigureAwait(false))
             {
-                throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
-            }
-
-            var nextData = action == TaskControlAction.Cancel
-                ? ApplyCancelWithDownstreamBlocking(claim.Data, id)
-                : claim.Data with
+                var task = claim.Data.Tasks.SingleOrDefault(item => item.Id == id)
+                    ?? throw new InvalidOperationException("The Task is no longer available.");
+                if (task.LastControlAction == action)
                 {
-                    Tasks = claim.Data.Tasks.Select(item => item.Id == id ? AddControlEvent(task, action) : item).ToArray(),
-                };
-            await claim.CommitAsync(nextData, cancellationToken).ConfigureAwait(false);
-            var updated = nextData.Tasks.Single(item => item.Id == id);
+                    return;
+                }
+
+                if (task.LastControlAction == TaskControlAction.Cancel || task.IsDone
+                    || (action == TaskControlAction.Pause
+                        && (task.QueueOrder is null || TaskPrerequisiteState.Evaluate(task, claim.Data.Tasks).HasBlockingPrerequisites)))
+                {
+                    throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
+                }
+
+                nextData = action == TaskControlAction.Cancel
+                    ? ApplyCancelWithDownstreamBlocking(claim.Data, id)
+                    : claim.Data with
+                    {
+                        Tasks = claim.Data.Tasks.Select(item => item.Id == id ? AddControlEvent(task, action) : item).ToArray(),
+                    };
+                await claim.CommitAsync(nextData, cancellationToken).ConfigureAwait(false);
+                updated = nextData.Tasks.Single(item => item.Id == id);
+            }
+
             if (action == TaskControlAction.Cancel)
             {
                 await ResolveTaskPreparationAttentionAsync(projectStateId, nextData.Preparations, id, cancellationToken)
