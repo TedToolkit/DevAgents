@@ -61,7 +61,7 @@ public static partial class DesktopLauncher
         }
 
         // Start performs the initial layout and shows the main window synchronously.
-        // Restore normal scheduling before the interactive dispatcher loop.
+        // Keep the first layout pass covered until the dispatcher reaches input.
         using var startup = new UiWorkScope();
         var viewModel = provider.GetRequiredService<WorkspaceViewModel>();
         DispatcherUnhandledExceptionEventHandler? uiExceptionHandler = null;
@@ -105,7 +105,7 @@ public static partial class DesktopLauncher
         void RestorePriority(object? sender, EventArgs e)
         {
             mainWindow.Opened -= RestorePriority;
-            startup.Dispose();
+            Dispatcher.UIThread.Post(startup.Dispose, DispatcherPriority.Input);
         }
     }
 

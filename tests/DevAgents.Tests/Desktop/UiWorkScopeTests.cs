@@ -59,6 +59,33 @@ internal sealed class UiWorkScopeTests
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task RenderPriorityEndsWithBatchOrTimeoutAsync(bool complete)
+    {
+        var result = await Task.Factory.StartNew(() =>
+        {
+            var thread = Thread.CurrentThread;
+            var original = thread.Priority;
+            var batch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var work = InteractiveFrame.FinishAsync(batch.Task);
+            var during = thread.Priority;
+            if (complete)
+            {
+                batch.SetResult();
+            }
+
+            // Keep this dedicated test thread alive while the continuation restores its priority.
+            work.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            return (original, during, restored: thread.Priority);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).ConfigureAwait(false);
+
+        await Assert.That(result.during).IsEqualTo(OperatingSystem.IsWindows() && result.original == ThreadPriority.Normal
+            ? ThreadPriority.AboveNormal : result.original);
+        await Assert.That(result.restored).IsEqualTo(result.original);
+    }
+
+    [Test]
     public async Task LeavingStartupDoesNotRestorePriorityTwiceAsync()
     {
         var thread = Thread.CurrentThread;

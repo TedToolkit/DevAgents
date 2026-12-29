@@ -128,6 +128,7 @@ internal sealed class ProjectRowList : ItemsControl
 
         // Row recycling runs at render priority, ahead of input. Give it one scheduling
         // step only until the dispatcher reaches this position in the input queue.
+        InteractiveFrame.Request(this);
         _scrollWork = new();
         var work = _scrollWork;
         Dispatcher.UIThread.Post(() =>

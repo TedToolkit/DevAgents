@@ -7,7 +7,7 @@
 
 namespace DevAgents.Desktop.Services;
 
-/// <summary>Gives short, synchronous UI work one priority step on a busy Windows desktop.</summary>
+/// <summary>Gives short UI or render work one priority step on a busy Windows desktop.</summary>
 internal sealed class UiWorkScope : IDisposable
 {
     private Thread? _thread;
@@ -27,11 +27,16 @@ internal sealed class UiWorkScope : IDisposable
     {
         var thread = _thread;
         _thread = null;
-        if (thread?.Priority != ThreadPriority.AboveNormal)
+        try
         {
-            return;
+            if (thread?.Priority == ThreadPriority.AboveNormal)
+            {
+                thread.Priority = ThreadPriority.Normal;
+            }
         }
-
-        thread.Priority = ThreadPriority.Normal;
+        catch (ThreadStateException)
+        {
+            // The dedicated renderer can exit before its last batch completes.
+        }
     }
 }
