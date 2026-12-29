@@ -108,6 +108,50 @@ internal sealed class CatalogRefreshTests
     }
 
     [Test]
+    public async Task ScrollingReusesReviewControlsWithCurrentTitlesAndClickTargetsAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var fixture = new WorkspaceFixture();
+            using var browser = new WorkspaceBrowserViewModel(fixture.Service);
+            var view = new ProjectReviewsView() { DataContext = browser, };
+            var list = view.FindControl<ItemsControl>("ReviewList")!;
+            var reviews = Enumerable.Range(1, 100).Select(id => new ObservedReview(CreateReview(id), $"sha{id}")).ToArray();
+            list.ItemsSource = reviews;
+            var window = new Window() { Content = view, Width = 840, Height = 520, };
+            window.Show();
+            try
+            {
+                var scroll = view.FindControl<ScrollViewer>("ReviewsScrollViewer")!;
+                Dispatcher.UIThread.RunJobs();
+                var initial = list.GetVisualDescendants().OfType<MarkdownTitle>().ToArray();
+                await Assert.That(initial.Length).IsGreaterThan(0);
+                await Assert.That(initial.Length).IsLessThan(reviews.Length);
+                scroll.ScrollToEnd();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var last = list.ContainerFromIndex(reviews.Length - 1)!;
+                var button = last.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "ReviewTitleButton");
+                await Assert.That(button.DataContext).IsSameReferenceAs(reviews[^1]);
+                await Assert.That(((MarkdownTitle)button.Content!).Markdown).IsEqualTo(reviews[^1].PullRequest.Title);
+                scroll.ScrollToHome();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var first = list.ContainerFromIndex(0)!;
+                var title = first.GetVisualDescendants().OfType<MarkdownTitle>().Single();
+                await Assert.That(title.Markdown).IsEqualTo(reviews[0].PullRequest.Title);
+                await Assert.That(list.GetVisualDescendants().OfType<MarkdownTitle>().Any(initial.Contains)).IsTrue();
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task ReopenedSummaryNavigatesFromBothHeaderAndStatusAsync()
     {
         var store = new FileTaskRepository();

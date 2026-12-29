@@ -225,10 +225,7 @@
                         <Grid Grid.Row="1" x:Name="IssueViewport">
                         <ScrollViewer x:Name="IssuesScrollViewer" Margin="0,0,-15,0"
                                       AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl x:Name="IssueList" Tag="{Binding IssueBranches}" ItemsSource="{Binding VisibleIssues}" Margin="0,0,15,0">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
+                        <controls:ProjectRowList x:Name="IssueList" Tag="{Binding IssueBranches}" ItemsSource="{Binding VisibleIssues}" Margin="0,0,15,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="dto:ObservedIssue">
                                     <Grid Background="{DynamicResource SurfaceCanvasBrush}" ColumnDefinitions="Auto,*">
@@ -514,7 +511,7 @@
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        </controls:ProjectRowList>
                         </ScrollViewer>
                         <ItemsControl x:Name="StickyIssueRows" VerticalAlignment="Top" HorizontalAlignment="Left"
                                       Width="{Binding #IssueList.Bounds.Width}" ClipToBounds="True"
@@ -693,10 +690,7 @@
                         <Grid Grid.Row="1" IsVisible="{Binding !ShowTaskCanvas}">
                         <ScrollViewer x:Name="AggregateTasksScrollViewer" IsVisible="{Binding IsAggregateScope}" Margin="0,0,-15,0"
                                       AllowAutoHide="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl ItemsSource="{Binding VisibleAggregateTasks}" Margin="0,0,15,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
+                            <controls:ProjectRowList ItemsSource="{Binding VisibleAggregateTasks}" Margin="0,0,15,0">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:AggregateTaskItem">
                                         <Border BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,10">
@@ -717,12 +711,11 @@
                                         </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            </controls:ProjectRowList>
                         </ScrollViewer>
                         <ScrollViewer x:Name="ProjectTasksScrollViewer" IsVisible="{Binding HasProject}" Margin="0,0,-15,0"
                                       AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl x:Name="TaskList" ItemsSource="{Binding VisibleProjectTasks}" Margin="0,0,15,0">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <controls:ProjectRowList x:Name="TaskList" ItemsSource="{Binding VisibleProjectTasks}" Margin="0,0,15,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="dto:TaskOverview">
                                     <Border BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,10">
@@ -743,7 +736,7 @@
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        </controls:ProjectRowList>
                         </ScrollViewer>
                         <TextBlock Text="{DynamicResource Loc.Tasks.NoTasks}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock.IsVisible>

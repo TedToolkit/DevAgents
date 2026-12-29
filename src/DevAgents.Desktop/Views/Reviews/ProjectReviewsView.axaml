@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
              xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:services="using:DevAgents.Desktop.Services"
              xmlns:icons="using:Material.Icons.Avalonia"
@@ -18,10 +19,7 @@
         <views:ReviewQueryEditor />
         <ScrollViewer Grid.Row="1" x:Name="ReviewsScrollViewer" Margin="0,0,-15,0"
                       AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <ItemsControl x:Name="ReviewList" ItemsSource="{Binding VisibleObservedReviews}" Margin="0,0,15,0">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
+            <controls:ProjectRowList x:Name="ReviewList" ItemsSource="{Binding VisibleObservedReviews}" Margin="0,0,15,0">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="dto:ObservedReview">
                         <Border x:Name="ReviewRowBorder" BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,10" HorizontalAlignment="Stretch">
@@ -291,7 +289,7 @@
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            </controls:ProjectRowList>
         </ScrollViewer>
         <StackPanel Grid.Row="2" VerticalAlignment="Center" Spacing="2">
             <TextBlock Text="{Binding ReviewStatus}" Classes="muted" TextTrimming="CharacterEllipsis"
