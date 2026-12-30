@@ -703,7 +703,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 Sources = preparation.Sources,
                 Status = (questions.Length, eligible.Length) switch
                 {
-                    (> 0, _) => PreparationStatus.NeedsInput,
+                    ( > 0, _) => PreparationStatus.NeedsInput,
                     (_, 0) => PreparationStatus.NoAction,
                     _ => PreparationStatus.Prepared,
                 },
