@@ -492,13 +492,13 @@
             </MultiBinding>
         </Border.IsVisible>
     </Border>
-    <!-- Use the existing bottom padding for the marker, keeping the rings and the footer at their original positions. -->
+    <!-- Span the footer padding so the rings stay centered and the marker follows the bottom edge at any font height. -->
     <Button x:Name="RuntimeUsageButton" Grid.Column="4" Classes="breadcrumb usageIndicator"
-            Padding="6,2,6,0" Margin="0,0,0,-2"
+            Padding="6,0" Margin="0,-2" VerticalContentAlignment="Stretch"
             IsVisible="{Binding HasConnectedRuntimeIndicators}"
             AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}"
-            VerticalAlignment="Bottom">
-        <ItemsControl x:Name="RuntimeUsageBar" Height="28" VerticalAlignment="Center"
+            VerticalAlignment="Stretch">
+        <ItemsControl x:Name="RuntimeUsageBar" MinHeight="32"
                       ItemsSource="{Binding RuntimeUsageIndicatorGroups}">
             <ItemsControl.Styles>
                 <Style Selector="Border.usageGroup.preferred">
@@ -547,9 +547,9 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="models:RuntimeStatusGroup">
-                    <Border Classes="usageGroup" Classes.preferred="{Binding IsPreferred}" Classes.multi="{Binding IsMultiRing}" Height="28">
+                    <Border Classes="usageGroup" Classes.preferred="{Binding IsPreferred}" Classes.multi="{Binding IsMultiRing}">
                         <Panel>
-                            <Border Classes="usageRings" VerticalAlignment="Center" Margin="0,0,0,4">
+                            <Border Classes="usageRings" VerticalAlignment="Center">
                                 <ItemsControl ItemsSource="{Binding Rings}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
