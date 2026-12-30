@@ -15,7 +15,7 @@ namespace DevAgents.Desktop;
 
 internal sealed class App : Avalonia.Application
 {
-    internal static FontFamily DesktopFont { get; } = new("avares://DevAgents.Desktop/Assets/Fonts/MapleMonoCN#Maple Mono CN");
+    internal static FontFamily DesktopFont { get; } = new("avares://DevAgents.Desktop/Assets/Fonts/MapleMonoCN#Maple Mono Normal NL CN");
 
     public override void Initialize()
     {
