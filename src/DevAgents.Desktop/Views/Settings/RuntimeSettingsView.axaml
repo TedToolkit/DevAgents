@@ -32,7 +32,7 @@
                              MinHeight="28"
                              Padding="6,3"
                              FontSize="11.5"
-                             FontFamily="Cascadia Mono, Consolas, monospace"
+                             FontFamily="{DynamicResource DefaultFontFamily}"
                              LostFocus="CustomColorHexLostFocus"
                              KeyDown="CustomColorHexKeyDown" />
                 </Grid>
@@ -494,7 +494,7 @@
                                                                                 <TextBlock Grid.Column="2"
                                                                                            Text="{Binding HexText}"
                                                                                            FontSize="11"
-                                                                                           FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                           FontFamily="{DynamicResource DefaultFontFamily}"
                                                                                            Foreground="{DynamicResource TextMutedBrush}"
                                                                                            VerticalAlignment="Center" />
                                                                             </Grid>

@@ -83,8 +83,6 @@ internal sealed class MarkdownTitle : TextBlock
     /// <summary>Reuses attached text runs and spans as a row changes its title.</summary>
     private sealed class TitleWriter(InlineCollection target, FontWeight weight)
     {
-        private static readonly FontFamily _codeFont = FontFamily.Parse("Consolas, monospace");
-
         private int _index;
 
         public bool HasContent
@@ -101,7 +99,7 @@ internal sealed class MarkdownTitle : TextBlock
             run.FontWeight = weight;
             if (code)
             {
-                run.FontFamily = _codeFont;
+                run.FontFamily = App.DesktopFont;
             }
             else if (run.IsSet(FontFamilyProperty))
             {

@@ -52,7 +52,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <icons:MaterialIcon Kind="FolderOutline" Width="16" Height="16"
                                             Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
-                        <TextBlock Text="{Binding Browser.Title}" FontFamily="Segoe UI" FontSize="14"
+                        <TextBlock Text="{Binding Browser.Title}" FontSize="14"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
                     </StackPanel>
                 </Button>
@@ -71,7 +71,7 @@
                                                                 IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNull}}" Width="16" Height="16" />
                                             <Image Source="{Binding Avatar}" Stretch="Uniform" />
                                         </Grid>
-                                        <TextBlock Text="{Binding Label}" FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="{Binding Label}" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding !IsLink}" VerticalAlignment="Center">

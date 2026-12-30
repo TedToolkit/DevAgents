@@ -5,7 +5,6 @@
              xmlns:icons="using:Material.Icons.Avalonia"
              xmlns:views="using:DevAgents.Desktop.Views"
              xmlns:services="using:DevAgents.Desktop.Services"
-             xmlns:media="using:Avalonia.Media"
              xmlns:controls="using:DevAgents.Desktop.Controls"
              x:Class="DevAgents.Desktop.Views.TaskDependencyCanvas" x:DataType="vm:WorkspaceBrowserViewModel">
     <UserControl.Resources>
@@ -49,7 +48,7 @@
                                                     <TextBlock Text="{Binding Context}" Classes="muted" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </ToolTip.Tip>
-                                            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontFamily="{x:Static media:FontFamily.Default}"
+                                            <TextBlock Text="{Binding Title}" FontWeight="Bold"
                                                        FontSize="14" MaxLines="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center" />
                                         </Button>

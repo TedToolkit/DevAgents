@@ -265,7 +265,7 @@
                                                 IsVisible="{Binding !CurrentActivityTicker.HasProjectAvatar, FallbackValue=True}" />
                             <TextBlock Text="{Binding CurrentActivityTicker.ObjectReference, FallbackValue=''}"
                                        FontSize="10.5" FontWeight="SemiBold"
-                                       FontFamily="Cascadia Mono, Consolas, monospace"
+                                       FontFamily="{DynamicResource DefaultFontFamily}"
                                        Foreground="{DynamicResource LinkBrush}"
                                        VerticalAlignment="Center"
                                        IsVisible="{Binding CurrentActivityTicker.HasObjectReference, FallbackValue=False}" />
@@ -385,7 +385,7 @@
                                                                                        Foreground="{DynamicResource TextHeadingBrush}"
                                                                                        VerticalAlignment="Center" />
                                                                             <TextBlock Text="{Binding ObjectReference}" FontSize="10.5" FontWeight="SemiBold"
-                                                                                       FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                       FontFamily="{DynamicResource DefaultFontFamily}"
                                                                                        Foreground="{DynamicResource LinkBrush}"
                                                                                        VerticalAlignment="Center"
                                                                                        IsVisible="{Binding HasObjectReference}" />
@@ -440,7 +440,7 @@
                                                                            VerticalAlignment="Center" />
                                                                 <Border Classes="activityCodePill" IsVisible="{Binding HasCodeDetail}">
                                                                     <TextBlock Text="{Binding CodeDetail}" FontSize="11"
-                                                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                               FontFamily="{DynamicResource DefaultFontFamily}"
                                                                                Foreground="{DynamicResource TextSecondaryBrush}" />
                                                                 </Border>
                                                             </WrapPanel>
