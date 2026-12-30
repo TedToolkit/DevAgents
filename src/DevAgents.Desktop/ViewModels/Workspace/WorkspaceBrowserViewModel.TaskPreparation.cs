@@ -98,8 +98,9 @@ internal sealed partial class WorkspaceBrowserViewModel
             ? AggregateTasks.Where(item => item.Selection.ProjectStateId == registration.ProjectStateId).Select(item => item.Task)
             : ProjectTasks.Where(item => !item.IsSample).Select(item => item.Task);
         var linked = tasks.Where(task => task.Current.Sources.Any(item => item.Source.IssueId == source.IssueId)).ToArray();
-        var current = linked.Where(task => task.Current.Sources.Any(item => item.Source == source)).ToArray();
-        var references = string.Join(", ", current.Select(task => task.DisplayReference));
+        var references = string.Join(", ", linked.Where(task => task.Current.Sources.Any(item => item.Source == source))
+            .Select(task => task.DisplayReference));
+        var prepared = references.Length > 0;
         var recent = PreparationQueue.RecentOutcomes?.FirstOrDefault(item => Matches(item.Project, item.ProjectStateId, item.Sources));
         var saved = IsAggregateScope ? null : PreparationRequests.FirstOrDefault(item => item.Request.Sources.Contains(source))?.Request;
         if (recent is not null && ((saved?.Attempts is [.., var last,] && last.StartedAt > recent.FinishedAt)
@@ -108,19 +109,19 @@ internal sealed partial class WorkspaceBrowserViewModel
             recent = null;
         }
 
-        if ((recent?.Status ?? saved?.Status) is PreparationStatus.Failed or PreparationStatus.Interrupted or PreparationStatus.NeedsInput)
+        var status = recent?.Status ?? saved?.Status;
+        if (status is PreparationStatus.Failed or PreparationStatus.Interrupted or PreparationStatus.NeedsInput)
         {
-            var status = TaskStatusPresentation.Text(recent?.Status ?? saved!.Status);
+            var label = TaskStatusPresentation.Text(status.Value);
             var reason = recent?.Diagnostic ?? saved?.Diagnostic ?? (saved?.Questions is [var first, ..] ? first.Question : null);
-            var title = current.Length == 0 ? status : $"{status} · {references}";
+            var title = prepared ? $"{label} · {references}" : label;
             var message = string.IsNullOrWhiteSpace(reason) ? title : $"{title} · {reason}";
-            return (message, message, current.Length > 0);
+            return (message, message, prepared);
         }
 
-        if (current.Length > 0)
+        if (prepared)
         {
-            var label = $"{TaskStatusPresentation.Text(PreparationStatus.Prepared)} · {references}";
-            return (label, label, true);
+            return (references, references, true);
         }
 
         return linked.Length > 0 ? (Localization.Tasks.SourceChanged, Localization.Tasks.SourceChanged, false) : ("", null, false);

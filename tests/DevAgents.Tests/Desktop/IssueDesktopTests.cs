@@ -1113,7 +1113,7 @@ internal sealed class IssueDesktopTests
                 var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
                 await Assert.That(check.IsEffectivelyEnabled).IsFalse();
                 var prepared = list.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Name == "IssuePreparationLabel");
-                await Assert.That(prepared.Text).Contains(task.DisplayReference);
+                await Assert.That(prepared.Text).IsEqualTo(task.DisplayReference);
                 model.Browser.PreparationQueue = new(0, 0, [], [new(Guid.NewGuid(), "repo", PreparationStatus.NeedsInput, 1,
                     "Choose an output", DateTimeOffset.UtcNow, project, [observation.Reference,]),]);
                 Dispatcher.UIThread.RunJobs();

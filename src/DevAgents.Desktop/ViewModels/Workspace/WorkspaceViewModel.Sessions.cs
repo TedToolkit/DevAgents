@@ -279,9 +279,10 @@ internal sealed partial class WorkspaceViewModel
         var items = new List<ActiveAgentWorkItem>();
         foreach (var prep in Browser.PreparationQueue.Items)
         {
+            var issueLabel = prep.Sources.Count == 1 ? Localization.Chat.Issue : Localization.Issues.Tab;
             items.Add(new ActiveAgentWorkItem(
                 AgentActivityPresentation.ShortProjectName(prep.ProjectName),
-                $"{prep.Sources.Count.ToString(CultureInfo.CurrentCulture)} {Localization.Issues.Tab}",
+                $"{prep.Sources.Count.ToString(CultureInfo.CurrentCulture)} {issueLabel}",
                 prep.IsRunning ? Localization.StatusBar.WorkRunning : Localization.StatusBar.WorkQueued,
                 MaterialIconKind.FormatListChecks,
                 prep.IsRunning,

@@ -649,7 +649,7 @@
         </Style>
         <Style Selector="CheckBox.issueCheck:disabled">
             <Setter Property="Cursor" Value="Arrow" />
-            <Setter Property="Opacity" Value="1" />
+            <Setter Property="Opacity" Value="0.55" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Background="Transparent" Width="24" Height="24">

@@ -272,6 +272,7 @@ internal sealed class WorkspaceNavigationTests
                 var locked = selection.GetVisualDescendants().OfType<MaterialIcon>()
                     .Any(icon => icon.Kind == MaterialIconKind.LockOutline && icon.IsEffectivelyVisible);
                 await Assert.That(locked).IsTrue();
+                await Assert.That(selection.Opacity is > 0 and < 1).IsTrue();
                 await Assert.That(ToolTip.GetTip(selection)).IsEqualTo(model.PreparationFor(source).Detail);
                 model.SetIssueChecked(source, true);
                 await Assert.That(model.CanPrepareIssues).IsFalse();
@@ -280,6 +281,7 @@ internal sealed class WorkspaceNavigationTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(progress.Text).Contains("Agent returned invalid JSON");
                 await Assert.That(selection.IsEffectivelyEnabled).IsTrue();
+                await Assert.That(selection.Opacity).IsEqualTo(1d);
                 window.UpdateLayout();
                 await Assert.That(selection.GetVisualDescendants().OfType<MaterialIcon>()
                     .Any(icon => icon.Kind == MaterialIconKind.LockOutline && icon.IsEffectivelyVisible)).IsFalse();
