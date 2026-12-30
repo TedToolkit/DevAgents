@@ -332,6 +332,41 @@ internal sealed class DesktopChatExperienceTests
     }
 
     [Test]
+    public async Task QueuedChatFailureAfterTabSwitchRemovesActivityAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture() { DelayedResult = new(), WaitForCapacity = true, };
+            using var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                fixture.Service,
+                appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            model.Browser.SelectedProjectTab = 1;
+            Dispatcher.UIThread.RunJobs();
+            model.Prompt = "Analyze task queue";
+            var sendRun = model.SendChatCommand.ExecuteAsync(null);
+            await chat.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+
+            model.Browser.SelectedProjectTab = 3;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ActiveAgentWorkItems.Single().IsRunning).IsFalse();
+            chat.DelayedResult.SetException(new InvalidOperationException("Chat unavailable"));
+            await sendRun.ConfigureAwait(true);
+            await Assert.That(model.ActiveAgentWorkItems).IsEmpty();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task InFlightChatSurvivesTabSwitchTracksWaitingAndUnreadAndNavigatesBackAsync()
     {
         using var fixture = new WorkspaceFixture();

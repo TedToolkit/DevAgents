@@ -365,10 +365,12 @@ internal sealed partial class WorkspaceViewModel
             var context = summary.Context;
             var key = ChatConversationKey.FromProject(context);
             seen.Add(key);
-            var isLiveBusy = _chatStore.InFlight.ContainsKey(key);
+            var isLiveBusy = _chatStore.InFlight.TryGetValue(key, out var live);
             var hasPending = summary.PendingDecisionCount > 0;
             var hasUnread = _unreadChatKeys.Contains(key);
-            var statusLabel = ResolveSessionStatusLabel(isLiveBusy, hasPending, hasUnread);
+            var statusLabel = live?.IsQueued == true
+                ? Localization.StatusBar.WorkQueued
+                : ResolveSessionStatusLabel(isLiveBusy, hasPending, hasUnread);
             var timestampLabel = summary.LastMessageAt != DateTimeOffset.MinValue
                 ? AgentActivityPresentation.FormatTimestamp(summary.LastMessageAt, now)
                 : "";
@@ -397,7 +399,7 @@ internal sealed partial class WorkspaceViewModel
                 entry.Key.Project ?? _aggregatePlaceholderContext,
                 request.ScopeTitle,
                 request.ProjectLabel,
-                Localization.StatusBar.WorkReplying,
+                request.IsQueued ? Localization.StatusBar.WorkQueued : Localization.StatusBar.WorkReplying,
                 AgentActivityPresentation.FormatTimestamp(request.StartedAt, now),
                 request.OptimisticOwnerMessage.Text,
                 request.Icon,

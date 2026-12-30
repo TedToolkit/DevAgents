@@ -53,6 +53,17 @@ internal sealed class ConnectionService(
         return await ClaimWhileGatedAsync(true, cancellationToken).ConfigureAwait(false);
     }
 
+    private async Task<IConnectionCatalogClaim> ClaimForUpdateAsync(CancellationToken cancellationToken)
+    {
+        // Connection edits may hold the workspace gate that an active reader needs for its final authority check.
+        if (!await _catalogGate.WaitAsync(_fileLockOptions.LockTimeout, cancellationToken).ConfigureAwait(false))
+        {
+            throw new IOException(BUSY_MESSAGE);
+        }
+
+        return await ClaimWhileGatedAsync(true, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<IConnectionCatalogClaim> ClaimWhileGatedAsync(bool retry, CancellationToken cancellationToken)
     {
         try
@@ -98,7 +109,7 @@ internal sealed class ConnectionService(
     {
         var token = credential.Token;
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimForUpdateAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var previous = reconnect is { } id ? Find(claim.Catalog, id) : null;
         provider = previous?.Provider ?? provider;
@@ -121,7 +132,7 @@ internal sealed class ConnectionService(
 
     public async Task ImportLegacyAsync(ProviderConnection legacy, CancellationToken cancellationToken)
     {
-        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimForUpdateAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         if (claim.Catalog.Connections.Any(item => item.Id == legacy.Id)
             || claim.Catalog.RemovedConnectionIds.Contains(legacy.Id)
@@ -223,7 +234,7 @@ internal sealed class ConnectionService(
     public async Task RenameAsync(Guid id, string displayName, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
-        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimForUpdateAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var connection = Find(claim.Catalog, id);
         await claim.WriteAsync(claim.Catalog with
@@ -235,7 +246,7 @@ internal sealed class ConnectionService(
 
     public async Task RemoveAsync(Guid id, CancellationToken cancellationToken)
     {
-        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimForUpdateAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var connection = Find(claim.Catalog, id);
         await claim.WriteAsync(claim.Catalog with
