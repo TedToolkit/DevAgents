@@ -644,6 +644,22 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
         </Style>
+        <Style Selector="CheckBox.issueCheck">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="CheckBox.issueCheck:disabled">
+            <Setter Property="Cursor" Value="Arrow" />
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent" Width="24" Height="24">
+                        <icons:MaterialIcon Kind="LockOutline" Width="18" Height="18"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            Foreground="{DynamicResource TextMutedBrush}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
         <Style Selector="Button.issueTitle">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />

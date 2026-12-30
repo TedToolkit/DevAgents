@@ -268,6 +268,11 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(progress.IsEffectivelyVisible).IsTrue();
                 await Assert.That(progress.Text).IsEqualTo(model.PreparationFor(source).Text);
                 await Assert.That(selection.IsEffectivelyEnabled).IsFalse();
+                window.UpdateLayout();
+                var locked = selection.GetVisualDescendants().OfType<MaterialIcon>()
+                    .Any(icon => icon.Kind == MaterialIconKind.LockOutline && icon.IsEffectivelyVisible);
+                await Assert.That(locked).IsTrue();
+                await Assert.That(ToolTip.GetTip(selection)).IsEqualTo(model.PreparationFor(source).Detail);
                 model.SetIssueChecked(source, true);
                 await Assert.That(model.CanPrepareIssues).IsFalse();
                 model.PreparationQueue = new(0, 0, [], [new(requestId, "repo", PreparationStatus.Failed, 0,
@@ -275,6 +280,9 @@ internal sealed class WorkspaceNavigationTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(progress.Text).Contains("Agent returned invalid JSON");
                 await Assert.That(selection.IsEffectivelyEnabled).IsTrue();
+                window.UpdateLayout();
+                await Assert.That(selection.GetVisualDescendants().OfType<MaterialIcon>()
+                    .Any(icon => icon.Kind == MaterialIconKind.LockOutline && icon.IsEffectivelyVisible)).IsFalse();
                 model.PreparationQueue = PreparationQueueSnapshot.Empty;
                 model.SetIssueChecked(source, true);
                 await Assert.That(model.CanPrepareIssues).IsTrue();
