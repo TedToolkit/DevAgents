@@ -15,19 +15,14 @@
                     CommandParameter="{Binding StatusKey}">
                 <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
                     <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15"
-                                        VerticalAlignment="Top" Margin="0,2,0,0" />
-                    <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Label}" FontSize="12.5"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding Description}" FontSize="11" Classes="muted"
-                                   TextWrapping="Wrap"
-                                   IsVisible="{Binding $parent[controls:StatusSummaryFlyoutContent].ShowDescriptions}" />
-                    </StackPanel>
+                                        VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="12.5" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Opacity="{Binding CountOpacity}"
-                               HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Top" />
+                               HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" />
                 </Grid>
             </Button>
         </DataTemplate>

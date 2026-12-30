@@ -7,7 +7,6 @@
 
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Controls;
@@ -20,26 +19,13 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class ReviewStatusDiagramView : UserControl
 {
-    public static readonly StyledProperty<ReviewExecutionStatus> CurrentStatusProperty =
-        AvaloniaProperty.Register<ReviewStatusDiagramView, ReviewExecutionStatus>(
-            nameof(CurrentStatus),
-            defaultValue: ReviewExecutionStatus.Idle);
+    public static readonly StyledProperty<ReviewExecutionStatus?> CurrentStatusProperty =
+        AvaloniaProperty.Register<ReviewStatusDiagramView, ReviewExecutionStatus?>(nameof(CurrentStatus));
 
     public static readonly StyledProperty<IReadOnlyList<ReviewStatusChoice>?> StatusCountsProperty =
         AvaloniaProperty.Register<ReviewStatusDiagramView, IReadOnlyList<ReviewStatusChoice>?>(nameof(StatusCounts));
 
-    private static readonly ReviewExecutionStatus[] _statuses =
-    [
-        ReviewExecutionStatus.Idle,
-        ReviewExecutionStatus.Queued,
-        ReviewExecutionStatus.Running,
-        ReviewExecutionStatus.Paused,
-        ReviewExecutionStatus.ReadyForTriage,
-        ReviewExecutionStatus.Publishing,
-        ReviewExecutionStatus.Published,
-        ReviewExecutionStatus.Failed,
-        ReviewExecutionStatus.Cancelled,
-    ];
+    private static readonly ReviewExecutionStatus[] _statuses = Enum.GetValues<ReviewExecutionStatus>();
 
     private readonly StatusDiagramNodes<ReviewExecutionStatus> _nodes;
 
@@ -51,7 +37,7 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
         UpdateInspection();
     }
 
-    public ReviewExecutionStatus CurrentStatus
+    public ReviewExecutionStatus? CurrentStatus
     {
         get
         {
@@ -77,6 +63,14 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
         }
     }
 
+    internal ReviewExecutionStatus? InspectedStatus
+    {
+        get
+        {
+            return _nodes.InspectedStatus ?? CurrentStatus;
+        }
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -92,16 +86,21 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
 
     private static Button CreateButton(MaterialIcon icon, TextBlock label, Border badge)
     {
-        var row = new StackPanel()
+        label.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+        var row = new Grid()
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            ColumnDefinitions = new("Auto,*,Auto"),
+            ColumnSpacing = 5,
             Children = { icon, label, badge, },
         };
+        Grid.SetColumn(label, 1);
+        Grid.SetColumn(badge, 2);
+
         return new()
         {
+            Width = ReviewStatusDiagramEdges.NODE_WIDTH,
+            Height = ReviewStatusDiagramEdges.NODE_HEIGHT,
             Content = row,
-            Padding = new(10, 6),
         };
     }
 
@@ -109,7 +108,11 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
     {
         foreach (var status in _statuses)
         {
-            StatusNodesPanel.Children.Add(_nodes.Add(new ReviewStatusChoice(status, 0), CreateButton));
+            var button = _nodes.Add(new ReviewStatusChoice(status, 0), CreateButton);
+            var position = ReviewStatusDiagramEdges.PositionOf(status);
+            Canvas.SetLeft(button, position.X);
+            Canvas.SetTop(button, position.Y);
+            NodeCanvas.Children.Add(button);
         }
 
         _nodes.UpdateCounts(StatusCounts);
@@ -117,9 +120,12 @@ internal sealed partial class ReviewStatusDiagramView : UserControl
 
     private void UpdateInspection()
     {
-        var focus = _nodes.InspectedStatus ?? CurrentStatus;
-        _nodes.Highlight(focus);
+        var active = InspectedStatus;
+        var reachable = active is { } selected ? ReviewStatusDiagramEdges.OutgoingTargets(selected) : null;
+        DiagramEdges.HighlightedStatus = active;
+        _nodes.Highlight(active, reachable);
 
+        var focus = active ?? ReviewExecutionStatus.Idle;
         InspectedStatusIcon.Kind = ReviewStatusPresentation.Icon(focus);
         InspectedStatusIcon.Foreground = ReviewStatusPresentation.Brush(focus);
         InspectedStatusTitle.Text = ReviewStatusPresentation.Text(focus);

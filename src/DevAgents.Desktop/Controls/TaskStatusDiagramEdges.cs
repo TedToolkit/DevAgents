@@ -6,16 +6,14 @@
 // -----------------------------------------------------------------------
 
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Media;
 
 using DevAgents.Desktop.Models;
-using DevAgents.Desktop.Services;
 
 namespace DevAgents.Desktop.Controls;
 
 /// <summary>Renders state-transition edges for the Task status flow diagram.</summary>
-internal sealed class TaskStatusDiagramEdges : Control
+internal sealed class TaskStatusDiagramEdges : StatusDiagramEdges<TaskDisplayStatus>
 {
     internal const double CANVAS_WIDTH = 760;
 
@@ -24,9 +22,6 @@ internal sealed class TaskStatusDiagramEdges : Control
     internal const double NODE_WIDTH = 116;
 
     internal const double NODE_HEIGHT = 44;
-
-    public static readonly StyledProperty<TaskDisplayStatus?> HighlightedStatusProperty =
-        AvaloniaProperty.Register<TaskStatusDiagramEdges, TaskDisplayStatus?>(nameof(HighlightedStatus));
 
     private static readonly Dictionary<TaskDisplayStatus, Point> _positions = new()
     {
@@ -77,24 +72,6 @@ internal sealed class TaskStatusDiagramEdges : Control
         new(TaskDisplayStatus.Failed, TaskDisplayStatus.Cancelled, false),
     ];
 
-    static TaskStatusDiagramEdges()
-    {
-        AffectsRender<TaskStatusDiagramEdges>(HighlightedStatusProperty);
-    }
-
-    public TaskDisplayStatus? HighlightedStatus
-    {
-        get
-        {
-            return GetValue(HighlightedStatusProperty);
-        }
-
-        set
-        {
-            SetValue(HighlightedStatusProperty, value);
-        }
-    }
-
     internal static IReadOnlyList<(TaskDisplayStatus From, TaskDisplayStatus To)> AllTransitions { get; } =
         _transitions.Select(edge => (edge.From, edge.To)).ToArray();
 
@@ -111,88 +88,10 @@ internal sealed class TaskStatusDiagramEdges : Control
         return _positions[status];
     }
 
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnAttachedToVisualTree(e);
-        if (Avalonia.Application.Current is not { } app)
-        {
-            return;
-        }
-
-        app.ActualThemeVariantChanged += OnThemeVariantChanged;
-    }
-
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnDetachedFromVisualTree(e);
-        if (Avalonia.Application.Current is not { } app)
-        {
-            return;
-        }
-
-        app.ActualThemeVariantChanged -= OnThemeVariantChanged;
-    }
-
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        var selected = HighlightedStatus;
-        if (selected is null)
-        {
-            var corePen = new Pen(new SolidColorBrush(ThemeBrushes.GraphEdge.Color, 0.88), 1.6);
-            var secondaryPen = new Pen(new SolidColorBrush(ThemeBrushes.GraphEdge.Color, 0.36), 1.15);
-            foreach (var edge in _transitions)
-            {
-                if (!edge.Core)
-                {
-                    DrawTransition(context, edge, secondaryPen);
-                }
-            }
-
-            foreach (var edge in _transitions)
-            {
-                if (edge.Core)
-                {
-                    DrawTransition(context, edge, corePen);
-                }
-            }
-
-            return;
-        }
-
-        var dimmedPen = new Pen(new SolidColorBrush(ThemeBrushes.GraphEdge.Color, 0.16), 1.1);
-        var highlightPen = new Pen(ThemeBrushes.StatusInfo, 2.1);
-        foreach (var edge in _transitions)
-        {
-            if (edge.From != selected.Value)
-            {
-                DrawTransition(context, edge, dimmedPen);
-            }
-        }
-
-        foreach (var edge in _transitions)
-        {
-            if (edge.From == selected.Value)
-            {
-                DrawTransition(context, edge, highlightPen);
-            }
-        }
-    }
-
-    private void OnThemeVariantChanged(object? sender, EventArgs args)
-    {
-        InvalidateVisual();
-    }
-
-    private static void DrawTransition(DrawingContext context, Transition edge, Pen pen)
-    {
-        var points = Route(edge.From, edge.To);
-        for (var index = 0; index < points.Count - 1; index++)
-        {
-            context.DrawLine(pen, points[index], points[index + 1]);
-        }
-
-        DrawArrowhead(context, pen, points[^2], points[^1]);
+        DrawTransitions(context, _transitions, Route);
     }
 
     internal static IReadOnlyList<Point> Route(TaskDisplayStatus from, TaskDisplayStatus to)
@@ -262,26 +161,4 @@ internal sealed class TaskStatusDiagramEdges : Control
             _ => throw new ArgumentOutOfRangeException(nameof(from), (from, to), "Unsupported status transition."),
         };
     }
-
-    private static void DrawArrowhead(DrawingContext context, Pen pen, in Point start, in Point end)
-    {
-        var dx = end.X - start.X;
-        var dy = end.Y - start.Y;
-        var length = Math.Sqrt((dx * dx) + (dy * dy));
-        if (length < 0.01)
-        {
-            return;
-        }
-
-        var ux = dx / length;
-        var uy = dy / length;
-        const double size = 6.5;
-        const double spread = 3.5;
-        var baseX = end.X - (ux * size);
-        var baseY = end.Y - (uy * size);
-        context.DrawLine(pen, end, new Point(baseX - (uy * spread), baseY + (ux * spread)));
-        context.DrawLine(pen, end, new Point(baseX + (uy * spread), baseY - (ux * spread)));
-    }
-
-    private sealed record Transition(TaskDisplayStatus From, TaskDisplayStatus To, bool Core);
 }

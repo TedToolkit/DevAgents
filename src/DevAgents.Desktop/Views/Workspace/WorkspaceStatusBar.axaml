@@ -56,8 +56,7 @@
             <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
                 <controls:WorkspaceFlyout.DeferredContent>
                     <DataTemplate x:DataType="vm:WorkspaceViewModel">
-                        <controls:StatusSummaryFlyoutContent FlyoutWidth="340"
-                                                             ShowDescriptions="True"
+                        <controls:StatusSummaryFlyoutContent FlyoutWidth="310"
                                                              HeaderTitle="{DynamicResource Loc.Nav.Reviews}"
                                                              ActiveCardTitle="{DynamicResource Loc.Reviews.AllActive}"
                                                              ArchivedCardTitle="{DynamicResource Loc.Reviews.Archived}"

@@ -60,9 +60,6 @@ internal sealed partial class StatusSummaryFlyoutContent : StackPanel
     public static readonly StyledProperty<IEnumerable?> ArchivedItemsProperty =
         AvaloniaProperty.Register<StatusSummaryFlyoutContent, IEnumerable?>(nameof(ArchivedItems));
 
-    public static readonly StyledProperty<bool> ShowDescriptionsProperty =
-        AvaloniaProperty.Register<StatusSummaryFlyoutContent, bool>(nameof(ShowDescriptions), defaultValue: false);
-
     public static readonly StyledProperty<double> FlyoutWidthProperty =
         AvaloniaProperty.Register<StatusSummaryFlyoutContent, double>(nameof(FlyoutWidth), defaultValue: 320);
 
@@ -256,19 +253,6 @@ internal sealed partial class StatusSummaryFlyoutContent : StackPanel
         set
         {
             SetValue(ArchivedItemsProperty, value);
-        }
-    }
-
-    public bool ShowDescriptions
-    {
-        get
-        {
-            return GetValue(ShowDescriptionsProperty);
-        }
-
-        set
-        {
-            SetValue(ShowDescriptionsProperty, value);
         }
     }
 

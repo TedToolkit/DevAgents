@@ -17,10 +17,6 @@ internal interface IStatusSummaryChoice
 
     string Label { get; }
 
-    string Description { get; }
-
-    bool HasDescription { get; }
-
     MaterialIconKind Icon { get; }
 
     IBrush Brush { get; }
