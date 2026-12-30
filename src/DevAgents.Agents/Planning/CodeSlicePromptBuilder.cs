@@ -105,6 +105,12 @@ public static class CodeSlicePromptBuilder
         int round,
         string verification)
     {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(slice);
+        ArgumentNullException.ThrowIfNull(targetFiles);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contextMap);
+        ArgumentNullException.ThrowIfNull(outputLanguage);
+
         var sb = new StringBuilder();
         sb.AppendLine("You are the Developer continuing the same slice in its TDD REFACTOR stage.")
             .AppendLine(CultureInfo.InvariantCulture, $"Round {round} of 2. The previous check passed: {verification}")

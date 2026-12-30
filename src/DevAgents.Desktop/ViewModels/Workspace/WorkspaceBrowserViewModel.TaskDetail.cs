@@ -1077,10 +1077,15 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            var workflow = SelectedTask?.Task.WorkflowRevisions?.LastOrDefault();
-            return workflow?.Stages.Concat(workflow.Slices.SelectMany(item => item.Stages)).Any(stage =>
-                stage.Attempts.LastOrDefault() is { State: TaskWorkflowAttemptState.NeedsInput, } attempt
-                && attempt.Evidence.Any(item => item.RequiresExplicitRetry)) == true;
+            if (SelectedTask?.Task.WorkflowRevisions is not { Count: > 0, } revisions)
+            {
+                return false;
+            }
+
+            var workflow = revisions[^1];
+            return workflow.Stages.Concat(workflow.Slices.SelectMany(item => item.Stages)).Any(stage =>
+                stage.Attempts is { Count: > 0, } && stage.Attempts[^1].State == TaskWorkflowAttemptState.NeedsInput
+                && stage.Attempts[^1].Evidence.Any(item => item.RequiresExplicitRetry));
         }
     }
 

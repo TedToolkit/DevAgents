@@ -206,14 +206,14 @@ internal sealed class TaskWorkflowSliceExecutor(
         var session = developer ?? (ownerRework ? null : redSession);
         var checks = slice.Stages.Where(item => item.Kind == TaskWorkflowStageKind.Verification).ToArray();
         var refactor = slice.Stages.FirstOrDefault(item => item.Kind == TaskWorkflowStageKind.Refactoring);
-        var summary = greenStage.Attempts.LastOrDefault()?.Summary ?? redSummary ?? "";
+        var summary = (greenStage.Attempts.Count > 0 ? greenStage.Attempts[^1].Summary : null) ?? redSummary ?? "";
         var rerun = !TaskWorkflowStateStore.IsStagePassed(greenStage)
             || (checks.Length > 0 && !TaskWorkflowStateStore.IsStagePassed(checks[0]));
         if (rerun)
         {
             var prompt = CodeSlicePromptBuilder.BuildGreen(
                 task.Current, slice, targetFiles, contextMap, outputLanguage, redSummary, failureDigest);
-            var green = await RunRoundAsync(greenStage, checks.FirstOrDefault(), prompt).ConfigureAwait(false);
+            var green = await RunRoundAsync(greenStage, checks.Length == 0 ? null : checks[0], prompt).ConfigureAwait(false);
             if (!green.Passed)
             {
                 return (workflow, false, green.Summary);
