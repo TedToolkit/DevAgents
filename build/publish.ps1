@@ -168,6 +168,7 @@ try {
 
         Copy-Item -LiteralPath (Join-Path $publish 'DevAgents') -Destination (Join-Path $macOsDir 'DevAgents')
         Copy-Item -LiteralPath $licenses -Destination $resourcesDir
+        Copy-Item -LiteralPath (Join-Path $publish 'licenses') -Destination $resourcesDir -Recurse
         $executable = Join-Path $macOsDir 'DevAgents'
         chmod +x $executable
 
