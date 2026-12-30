@@ -199,10 +199,11 @@ internal sealed partial class WorkspaceStatusBar : Grid
         var previous = args.GetOldValue<Vector>().Y;
         if (_activityDistanceFromEnd is { } distance)
         {
-            _activityDistanceFromEnd = null;
+            // Setting Offset can raise the same range change again before Avalonia records its new maximum.
             scroll.Offset = new(0, scroll.ScrollBarMaximum.Y - distance);
+            _activityDistanceFromEnd = null;
         }
-        else if (scroll.Offset.Y >= previous - 1)
+        else if (Math.Abs(scroll.Offset.Y - previous) <= 1)
         {
             scroll.Offset = scroll.ScrollBarMaximum;
         }
