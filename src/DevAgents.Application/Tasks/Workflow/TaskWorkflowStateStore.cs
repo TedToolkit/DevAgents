@@ -285,6 +285,29 @@ internal sealed class TaskWorkflowStateStore(
         return data.Tasks.Single(item => item.Id == taskId);
     }
 
+    internal static async Task RecordStartupFailureAsync(ITaskUnitOfWork claim, PreparedTask snapshot,
+        DateTimeOffset now, string reason)
+    {
+        var current = claim.Data.Tasks.SingleOrDefault(item => item.Id == snapshot.Id);
+
+        // Validation can already have saved its own failed attempt, or the owner may have stopped this start.
+        if (current?.IsArchived != false || current.LastControlAction != TaskControlAction.Start
+            || current.ControlHistory![^1] != snapshot.ControlHistory?[^1]
+            || current.Current.Revision != snapshot.Current.Revision
+            || current.WorkflowRevisions?.Count != snapshot.WorkflowRevisions?.Count || HasRunningAttempt(current))
+        {
+            return;
+        }
+
+        var failure = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Failed, TaskWorkflowActor.Harness,
+            now, now, current.Current.PlanningRevision, reason, [], AttemptId: Guid.NewGuid());
+        var stage = new TaskWorkflowStage(1, "Task Completeness Validation", TaskWorkflowStageKind.Validation, [failure,]);
+        var revisions = current.WorkflowRevisions ?? [];
+        var workflow = new TaskWorkflowRevision(revisions.Count + 1, current.Current.Revision, [stage,], []);
+        await CommitTaskAsync(claim, current with { WorkflowRevisions = [.. revisions, workflow,], }, CancellationToken.None)
+            .ConfigureAwait(false);
+    }
+
     public async Task RecordExecutionFailureAsync(
         Guid projectStateId,
         RepositoryIdentity project,

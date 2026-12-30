@@ -14,6 +14,10 @@ Use **Backlog** when a Task is worth keeping and you have yet to decide when to 
 | Done | The Task finished execution and its verified delivery/outcome completed. | Viewed in **Archived** / **Done** history. |
 | Cancelled | The owner cancels a Task. Dependent active Tasks automatically become **Blocked** (and paused) until dependencies are updated and re-validated. | View the retained record through the **Archived** / **Cancelled** filter. This Task cannot be restarted. |
 
+When a Workspace reopens, DevAgents checks pending starts in each Project's saved queue order. A Task needs a Start for its current definition, no attempt since that Start, and satisfied prerequisites. Pause, cancellation, pending decisions and delivery state prevent automatic execution. A queue position alone does not authorize a run.
+
+If the target changed or startup validation fails, open **Workflow** to read the failure reason. Resolve it before selecting **Start** again. For a changed planning revision, use **Revise Task** in Task Chat and review the proposed definition against the current target.
+
 ```mermaid
 stateDiagram-v2
     [*] --> NeedsConfirmation : Prepare (incomplete) / Manual New Task
@@ -32,6 +36,7 @@ stateDiagram-v2
     Blocked --> Cancelled : Cancel
 
     Queued --> Running : Dispatch agent
+    Queued --> Failed : Startup validation failed
     Queued --> Paused : Pause
     Queued --> Cancelled : Cancel
 

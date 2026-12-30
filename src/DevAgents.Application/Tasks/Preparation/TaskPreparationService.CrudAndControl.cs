@@ -1113,8 +1113,13 @@ public sealed partial class TaskPreparationService
 
         foreach (var task in data.Tasks)
         {
+            if (workflowCoordinator?.IsRunning(location.ProjectStateId, task.Id) == true)
+            {
+                updatedTasks.Add(task);
+                continue;
+            }
+
             if (!task.IsArchived
-                && workflowCoordinator?.IsRunning(location.ProjectStateId, task.Id) != true
                 && task.Delivery is { } orphanedDelivery
                 && orphanedDelivery.DeliveryPhase is
                     TaskDeliveryPhases.QUEUED_FOR_INTEGRATION or TaskDeliveryPhases.INTEGRATING)
@@ -1198,11 +1203,15 @@ public sealed partial class TaskPreparationService
             var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
                 .ConfigureAwait(false);
             await using var lifetime = claim.ConfigureAwait(false);
-            await claim.CommitAsync(claim.Data with { Tasks = updatedTasks.ToArray(), }, cancellationToken).ConfigureAwait(false);
+            if (claim.Data.Revision == data.Revision)
+            {
+                await claim.CommitAsync(claim.Data with { Tasks = updatedTasks.ToArray(), }, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         if (workflowCoordinator is not null)
         {
+            await RecoverQueuedStartsAsync(state.Root, location, project, data, cancellationToken).ConfigureAwait(false);
             try
             {
                 await workflowCoordinator.ReconcileOpenPullRequestsAsync(
@@ -1238,6 +1247,83 @@ public sealed partial class TaskPreparationService
             .ToHashSet(StringComparer.Ordinal);
         await activity.ReconcileActiveAttentionAsync($"task-validation:{location.ProjectStateId}:", activeValidationKeys,
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RecoverQueuedStartsAsync(string root, (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
+        RepositoryIdentity project, TaskProjectData data, CancellationToken cancellationToken)
+    {
+        var executor = workflowCoordinator!;
+        var candidates = data.Tasks.Where(task => IsPendingStart(task, data.Tasks)
+            && !executor.IsRunning(location.ProjectStateId, task.Id)).OrderBy(task => task.QueueOrder).ToArray();
+        if (candidates.Length == 0)
+        {
+            return;
+        }
+
+        if (candidates.Any(task => task.Current.Sources.Count > 0)
+            && workspace.State.Projects.Any(item => item.Registration.ProjectStateId == location.ProjectStateId
+                && item.Issues.State != IssueSyncState.Fresh))
+        {
+            await workspace.RefreshAsync(project, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var task in candidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var overview = await OverviewAsync(location, project, task, data, null, null, null, cancellationToken)
+                .ConfigureAwait(false);
+
+            // Recheck the saved Start after remote reads. A concurrent pause, edit or dispatch takes precedence.
+            var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+                .ConfigureAwait(false);
+            await using (claim.ConfigureAwait(false))
+            {
+                if (!WorkspacePaths.SamePath(root, workspace.State.Root) || ProjectLocation(workspace.State, project) != location)
+                {
+                    return;
+                }
+
+                var current = claim.Data.Tasks.SingleOrDefault(item => item.Id == task.Id);
+                if (current is null || current.ControlHistory?[^1] != task.ControlHistory![^1]
+                    || !IsPendingStart(current, claim.Data.Tasks) || executor.IsRunning(location.ProjectStateId, task.Id))
+                {
+                    continue;
+                }
+
+                if (overview.Blocker is { } reason)
+                {
+                    await TaskWorkflowStateStore.RecordStartupFailureAsync(claim, current, time.GetUtcNow(), reason)
+                        .ConfigureAwait(false);
+                }
+            }
+
+            if (overview.Blocker is { } blocker)
+            {
+                executor.NotifyWorkflowChanged(location.ProjectStateId, project, task.Id, "Task Completeness Validation", blocker);
+            }
+            else if (overview.Status == PreparedTaskStatus.Ready)
+            {
+                await executor.StartOrResumeAsync(root, location.ProjectStateId, project, task.Id, ValidateTaskAsync,
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static bool IsPendingStart(PreparedTask task, IReadOnlyList<PreparedTask> tasks)
+    {
+        if (task.IsArchived || task.QueueOrder is null || task.Delivery is not null
+            || task.Current.ConfirmationItems is { Count: > 0, }
+            || task.ControlHistory is not [.., { Action: TaskControlAction.Start, } start,]
+            || start.DefinitionRevision != task.Current.Revision
+            || TaskPrerequisiteState.Evaluate(task, tasks).HasBlockingPrerequisites)
+        {
+            return false;
+        }
+
+        // Only recover a start that never reached an attempt. Interrupted work and retries require explicit control.
+        return task.WorkflowRevisions?.Where(item => item.DefinitionRevision == start.DefinitionRevision)
+            .SelectMany(AllStages).SelectMany(stage => stage.Attempts)
+            .Any(attempt => attempt.FinishedAt is null || attempt.FinishedAt >= start.At) != true;
     }
 
     private static IEnumerable<TaskWorkflowStage> AllStages(TaskWorkflowRevision revision)

@@ -479,6 +479,34 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         _taskGate.NotifyLimitChanged();
     }
 
+    private async Task<TaskValidationResult> ValidateForDispatchAsync(string root, Guid projectStateId,
+        RepositoryIdentity project, string checkout, PreparedTask task, TaskValidationHandler validateTask,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (task.Current.Sources.Count > 0 && WorkspacePaths.SamePath(root, _workspace.State.Root)
+                && _workspace.State.Projects.Any(item => item.Registration.ProjectStateId == projectStateId
+                    && item.Issues.State != IssueSyncState.Fresh))
+            {
+                // Join a refresh that started between Start and validation, outside the task writer.
+                await _workspace.RefreshAsync(project, cancellationToken).ConfigureAwait(false);
+            }
+
+            return await validateTask(root, projectStateId, project, task.Id, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or WorkflowAttemptException)
+            && !cancellationToken.IsCancellationRequested)
+        {
+            var claim = await _store.BeginUnitOfWorkAsync(projectStateId, project, checkout, CancellationToken.None)
+                .ConfigureAwait(false);
+            await using var lifetime = claim.ConfigureAwait(false);
+            await TaskWorkflowStateStore.RecordStartupFailureAsync(claim, task, _time.GetUtcNow(), exception.Message)
+                .ConfigureAwait(false);
+            throw;
+        }
+    }
+
     private async Task RunTaskLoopAsync(
         (Guid ProjectStateId, int TaskId) key,
         string root,
@@ -522,7 +550,8 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             // 1. Mandatory Validation Gate (0-token reuse when current DefinitionRevision is already validated).
             if (!TaskWorkflowStateStore.HasPassedValidationForCurrentDefinition(task))
             {
-                var validation = await validateTask(root, projectStateId, project, taskId, token).ConfigureAwait(false);
+                var validation = await ValidateForDispatchAsync(root, projectStateId, project, checkout, task, validateTask, token)
+                    .ConfigureAwait(false);
                 if (!validation.IsComplete)
                 {
                     return;
@@ -851,6 +880,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             _active.TryRemove(key, out _);
             entry.Dispose();
             completion.TrySetResult();
+            RaiseWorkflowChanged(projectStateId, project, taskId);
         }
     }
 

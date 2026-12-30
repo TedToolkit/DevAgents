@@ -157,6 +157,12 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
         _activityClockTimer.Start();
 
         _browser.PropertyChanged += OnBrowserPropertyChanged;
+        if (!_browser.IsOpen || _browser.IsDiscovering)
+        {
+            return;
+        }
+
+        _backgroundScope.Run(_ => ReconcileOpenWorkspaceAfterRestartAsync());
     }
 
     internal void Detach()
@@ -307,7 +313,7 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
 
     private void OnBrowserPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is not (nameof(_browser.RootDirectory) or nameof(_browser.IsOpen)) || !_browser.IsOpen)
+        if (args.PropertyName != nameof(_browser.OpenProjectRegistrations))
         {
             return;
         }
@@ -507,8 +513,14 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
 
     private async Task ReconcileOpenWorkspaceAfterRestartAsync()
     {
+        var root = _browser.RootDirectory;
         foreach (var registration in _browser.OpenProjectRegistrations)
         {
+            if (root != _browser.RootDirectory)
+            {
+                return;
+            }
+
             if (!_reconciledRestartProjects.Add((registration.ProjectStateId, registration.Identity)))
             {
                 continue;

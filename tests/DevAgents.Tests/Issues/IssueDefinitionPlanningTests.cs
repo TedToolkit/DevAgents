@@ -19,6 +19,113 @@ namespace DevAgents.Tests;
 internal sealed class IssueDefinitionPlanningTests
 {
     [Test]
+    public async Task StartupFailureBeforeFirstAttemptIsVisibleAfterReopeningAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var stateId = observation.Registration.ProjectStateId;
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, tasks) = Services(fixture, agent, runtime);
+        var prepared = await tasks.PrepareAsync(project, [observation.Issues.Issues.Single().Reference,], true,
+            CancellationToken.None).ConfigureAwait(false);
+        var id = prepared.TaskIds.Single();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(fixture.Service,
+            new FileTaskRepository(Path.Combine(fixture.Root, "task-state")), agent.CreateWorkflow(runtime),
+            new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
+        const string reason = "Refresh the native Issues before preparing Tasks.";
+        await coordinator.StartOrResumeAsync(fixture.Root, stateId, project, id,
+            (_, _, _, _, _) => throw new InvalidOperationException(reason), CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(stateId, id, CancellationToken.None).ConfigureAwait(false);
+
+        var executor = new RecordingExecutor();
+        var (_, reopened) = Services(fixture, agent, runtime, executor);
+        await reopened.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var row = (await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(row)).IsEqualTo(Desktop.Models.TaskDisplayStatus.Failed);
+        var stage = row.Task.WorkflowRevisions!.Single().Stages.Single();
+        await Assert.That(stage.Attempts.Single().Summary).IsEqualTo(reason);
+        await Assert.That(new Desktop.ViewModels.TaskWorkflowStageItem(stage).LatestSummaryText).IsEqualTo(reason);
+        await Assert.That(row.CanQueue).IsTrue();
+        await Assert.That(executor.Started).IsEmpty();
+        await reopened.QueueAsync(project, id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(executor.Started.Single()).IsEqualTo(id);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task StartupRecoveryChecksTargetAndDispatchesOnlyPendingStartsOnceAsync(bool changedTarget)
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selection = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, tasks) = Services(fixture, agent, runtime);
+        var prepared = await tasks.PrepareAsync(project, [selection,], true, CancellationToken.None).ConfigureAwait(false);
+        var id = prepared.TaskIds.Single();
+        if (changedTarget)
+        {
+            fixture.TargetRevisionOverride = new('c', 40);
+        }
+
+        var executor = new RecordingExecutor();
+        var (_, reopened) = Services(fixture, agent, runtime, executor);
+        await reopened.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await reopened.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var row = (await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(row.Task.ControlHistory!.Count).IsEqualTo(1);
+        if (changedTarget)
+        {
+            await Assert.That(executor.Started).IsEmpty();
+            await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(row)).IsEqualTo(Desktop.Models.TaskDisplayStatus.Failed);
+            await Assert.That(row.Task.WorkflowRevisions!.Single().Stages.Single().Attempts.Single().Summary!)
+                .Contains("target planning revision changed");
+            return;
+        }
+
+        await Assert.That(executor.Started.Single()).IsEqualTo(id);
+        await tasks.ControlAsync(project, id, TaskControlAction.Pause, CancellationToken.None).ConfigureAwait(false);
+        var nextExecutor = new RecordingExecutor();
+        var (_, paused) = Services(fixture, agent, runtime, nextExecutor);
+        await paused.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(nextExecutor.Started).IsEmpty();
+    }
+
+    [Test]
+    public async Task StartupRecoveryUsesSavedQueueOrderAndSkipsCancelledTasksAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, tasks) = Services(fixture, agent, runtime);
+        var ids = new List<int>();
+        for (var i = 0; i < 4; i++)
+        {
+            var created = await tasks.CreateManualTaskAsync(fixture.Root, stateId, project,
+                new TaskCreateRequest($"Write guide {i}", "Documentation", "Create guide", "Documentation update",
+                    [$"docs/guide{i}.md",], [], [new TaskCriterion("c1", "Guide exists", "Check links", TaskCriterionKind.Outcome),],
+                    "main", "Updated guide"), CancellationToken.None).ConfigureAwait(false);
+            ids.Add(created.Id);
+        }
+
+        foreach (var id in ids.Skip(1).Reverse())
+        {
+            await tasks.QueueAsync(project, id, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        await tasks.ControlAsync(project, ids[2], TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+        var executor = new RecordingExecutor();
+        var (_, reopened) = Services(fixture, agent, runtime, executor);
+        await reopened.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(executor.Started.SequenceEqual([ids[3], ids[1],])).IsTrue();
+    }
+
+    [Test]
     public async Task PrepareSelectedIssuesBatchesByTargetBranchAsync()
     {
         using var fixture = new WorkspaceFixture();
