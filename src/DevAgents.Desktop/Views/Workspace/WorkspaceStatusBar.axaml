@@ -439,7 +439,7 @@
                                                                            IsVisible="{Binding HasPrimaryText}"
                                                                            VerticalAlignment="Center" />
                                                                 <Border Classes="activityCodePill" IsVisible="{Binding HasCodeDetail}">
-                                                                    <TextBlock Text="{Binding CodeDetail}" FontSize="11"
+                                                                    <TextBlock Text="{Binding CodeDetail}" FontSize="11" TextWrapping="Wrap"
                                                                                FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                                                Foreground="{DynamicResource TextSecondaryBrush}" />
                                                                 </Border>

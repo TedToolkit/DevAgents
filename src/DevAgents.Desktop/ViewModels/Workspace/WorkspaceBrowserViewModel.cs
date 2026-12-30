@@ -881,8 +881,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
             if (SelectedProject is null)
             {
-                IssueStatus = SelectedEntry?.Checkout?.Diagnostic
-                    ?? (Remotes.Count == 0 ? Localization.Issues.NoProjectSelected : Localization.Workspace.ConnectProviderToSync);
+                IssueStatus = Remotes.Count == 0 ? Localization.Issues.NoProjectSelected : Localization.Workspace.ConnectProviderToSync;
             }
             else
             {
@@ -1479,8 +1478,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             return;
         }
 
-        IssueStatus = value?.Checkout?.Diagnostic
-            ?? (Remotes.Count == 0 ? "" : Localization.Workspace.ConnectProviderToSync);
+        IssueStatus = Remotes.Count == 0 ? "" : Localization.Workspace.ConnectProviderToSync;
     }
 
     partial void OnSelectedProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)

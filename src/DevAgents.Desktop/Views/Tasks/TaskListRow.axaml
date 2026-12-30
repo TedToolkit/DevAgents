@@ -9,7 +9,7 @@
         <services:IssuePreparingConverter x:Key="SourceChange" />
         <services:TaskDownstreamCountConverter x:Key="TaskDownstreamCount" />
     </UserControl.Resources>
-    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
         <Button x:Name="TaskTitleButton" Classes="issueTitle" Command="{Binding #Row.OpenCommand}"
                 CommandParameter="{Binding #Row.DataContext}" HorizontalAlignment="Stretch" FontWeight="Bold"
                 ToolTip.Tip="{Binding #Row.Task.Current.Title}" services:TrimmedTextTooltip.Enabled="True"
@@ -18,7 +18,7 @@
                                  TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                  services:TrimmedTextTooltip.AutoText="False" />
         </Button>
-        <WrapPanel Grid.Row="1" ItemSpacing="7" LineSpacing="4">
+        <WrapPanel Grid.Row="1" ItemSpacing="6" LineSpacing="3">
             <Button x:Name="TaskAttentionLink" Classes="breadcrumb issueMetadata" Padding="3,1"
                     IsVisible="{Binding #Row.DataContext, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=NeedsAttention}"
                     Command="{Binding #Row.OpenCommand}" CommandParameter="{Binding #Row.DataContext}">

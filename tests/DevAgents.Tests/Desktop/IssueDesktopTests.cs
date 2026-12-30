@@ -1128,21 +1128,27 @@ internal sealed class IssueDesktopTests
                 var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
                 await Assert.That(check.IsEffectivelyEnabled).IsFalse();
                 var prepared = list.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Name == "IssuePreparationLabel");
-                await Assert.That(prepared.Text).IsEqualTo(task.DisplayReference);
+                await Assert.That(prepared.IsVisible).IsFalse();
+                await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
                 model.Browser.PreparationQueue = new(0, 0, [], [new(Guid.NewGuid(), "repo", PreparationStatus.NeedsInput, 1,
                     "Choose an output", DateTimeOffset.UtcNow, project, [observation.Reference,]),]);
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(prepared.Text).Contains("Choose an output");
-                await Assert.That(prepared.Text).Contains(task.DisplayReference);
+                await Assert.That(prepared.Text).IsEmpty();
+                await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
                 await Assert.That(check.IsEffectivelyEnabled).IsFalse();
                 model.Browser.PreparationQueue = PreparationQueueSnapshot.Empty;
                 var batch = new TaskPreparation(Guid.NewGuid(), [observation.Reference, new(902, "r1"),], "main", false,
                     PreparationStatus.NeedsInput, [], [], [new(observation.Issue.Id, "", "Choose an output"),], null, null);
+                model.Browser.PreparationRequests = [new(batch, "Batch"),];
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(prepared.Text).IsEmpty();
+                await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
                 var retry = new TaskPreparation(Guid.NewGuid(), [observation.Reference,], "main", false,
                     PreparationStatus.Prepared, [], [task.Id,], [], null, null);
                 model.Browser.PreparationRequests = [new(batch, "Batch"), new(retry, "Retry"),];
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(prepared.Text).IsEqualTo(task.DisplayReference);
+                await Assert.That(prepared.IsVisible).IsFalse();
+                await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
                 model.Browser.PreparationRequests = [];
                 model.Browser.SetIssueChecked(observation, true);
                 await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(0);

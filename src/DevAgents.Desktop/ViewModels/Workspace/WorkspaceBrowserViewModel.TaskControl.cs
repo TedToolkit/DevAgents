@@ -298,6 +298,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         var scope = CurrentSettingsScope();
         _controllingTasks.Add(key);
         TaskActionError = "";
+        if (IsTaskDetailOpen && SelectedTask is { } selected && SelectionKey(selected) == key)
+        {
+            DefinitionEditMessage = "";
+        }
+
         if (action == TaskControlAction.Start)
         {
             _optimisticStartingTasks.Add(key);
@@ -320,7 +325,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (CurrentSettingsScope() == scope)
             {
-                TaskActionError = exception.Message;
+                if (IsTaskDetailOpen && SelectedTask is { } current && SelectionKey(current) == key)
+                {
+                    DefinitionEditMessage = exception.Message;
+                }
+                else
+                {
+                    TaskActionError = exception.Message;
+                }
             }
         }
         finally

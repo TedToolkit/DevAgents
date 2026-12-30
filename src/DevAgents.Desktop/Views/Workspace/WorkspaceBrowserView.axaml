@@ -310,7 +310,7 @@
                                                 </CheckBox.IsChecked>
                                             </CheckBox>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Margin="0,10">
+                                        <StackPanel Grid.Column="1" Margin="0,6">
                                             <Grid ColumnDefinitions="*,Auto,Auto">
                                             <Button x:Name="IssueTitleButton" Classes="issueTitle" Click="OpenIssueTitle" HorizontalAlignment="Stretch" FontWeight="Bold"
                                                     ToolTip.Tip="{Binding Issue.Title}" services:TrimmedTextTooltip.Enabled="True"
@@ -336,8 +336,8 @@
                                                     AutomationProperties.Name="{Binding Issue.Url}" Content="{Binding Issue.Number, StringFormat='\#{0}'}" />
                                             </Grid>
                                             <StackPanel x:Name="IssueDetails" ClipToBounds="True">
-                                            <WrapPanel Margin="0,4,0,0" Orientation="Horizontal" ItemSpacing="7" LineSpacing="4">
-                                                <TextBlock x:Name="IssuePreparationLabel" FontWeight="SemiBold" VerticalAlignment="Center"
+                                            <WrapPanel Margin="0,2,0,0" Orientation="Horizontal" ItemSpacing="6" LineSpacing="3">
+                                                <TextBlock x:Name="IssuePreparationLabel" Classes="muted" FontSize="12" VerticalAlignment="Center"
                                                            MaxWidth="360" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #IssuePreparationLabel.Text}"
                                                            IsVisible="{Binding #IssuePreparationLabel.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                                     <TextBlock.Text>
@@ -524,12 +524,12 @@
                                                                 <Border x:Name="IssueFieldBadge" Classes="issueBadge" CornerRadius="4" BorderThickness="1"
                                                                         Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}" Padding="0">
                                                                     <StackPanel Orientation="Horizontal">
-                                                                        <Border Background="{DynamicResource SurfaceInsetBrush}" Padding="5,2" CornerRadius="3,0,0,3"
+                                                                        <Border Background="{DynamicResource SurfaceInsetBrush}" Padding="5,1" CornerRadius="3,0,0,3"
                                                                                 BorderThickness="0,0,1,0" BorderBrush="{DynamicResource BorderOutlineBrush}">
                                                                             <TextBlock Text="{Binding Name}" FontWeight="Normal" MaxWidth="100" TextTrimming="CharacterEllipsis"
                                                                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                                                                         </Border>
-                                                                        <StackPanel Orientation="Horizontal" Spacing="5" Margin="5,2,6,2">
+                                                                        <StackPanel Orientation="Horizontal" Spacing="5" Margin="5,1,6,1">
                                                                             <Ellipse x:Name="FieldColorDot" Width="8" Height="8" VerticalAlignment="Center"
                                                                                      IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                                                                      Fill="{Binding Color, Converter={StaticResource IssueLabelBrush}}"
@@ -558,14 +558,9 @@
                                       ItemTemplate="{Binding #IssueList.ItemTemplate}" />
                         </Grid>
                         <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" MinHeight="36">
-                            <StackPanel VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextTrimming="CharacterEllipsis"
-                                           IsVisible="{Binding IssueStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                           ToolTip.Tip="{Binding IssueStatus}" services:TrimmedTextTooltip.Enabled="True" />
-                                <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap" MaxLines="3"
-                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PreparationMessage}"
-                                           IsVisible="{Binding PreparationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                            </StackPanel>
+                            <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                       IsVisible="{Binding IssueStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                       ToolTip.Tip="{Binding IssueStatus}" services:TrimmedTextTooltip.Enabled="True" />
                             <TextBlock Grid.Column="1" Text="{Binding PreparationSelectionText}" Classes="muted" VerticalAlignment="Center" />
                             <ComboBox Grid.Column="2" x:Name="PrepareGranularitySelector" Classes="actionBar"
                                       ItemsSource="{Binding PreparationGranularityOptions}"
@@ -589,7 +584,7 @@
                             </Border>
                         </StackPanel>
                     </TabItem.Header>
-                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
+                    <Grid RowDefinitions="Auto,*" RowSpacing="9" Margin="0,9,0,0">
                         <controls:SearchFilterComposer ClearButtonName="ClearTaskSearchButton"
                                                        HasClearableQuery="{Binding HasTaskSearch}"
                                                        ClearCommand="{Binding ClearTaskSearchCommand}"
@@ -743,7 +738,7 @@
                                                      Classes="recyclingRows" ItemsPanel="{x:Static controls:ProjectRowList.RecyclingPanel}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:AggregateTaskItem">
-                                        <Border BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,10">
+                                        <Border BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6">
                                             <Border.BorderThickness>
                                                 <MultiBinding Converter="{StaticResource ListDivider}">
                                                     <Binding Path="." />
@@ -769,7 +764,7 @@
                                                  Classes="recyclingRows" ItemsPanel="{x:Static controls:ProjectRowList.RecyclingPanel}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="dto:TaskOverview">
-                                    <Border BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,10">
+                                    <Border BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6">
                                         <Border.BorderThickness>
                                             <MultiBinding Converter="{StaticResource ListDivider}">
                                                 <Binding Path="." />
@@ -807,9 +802,6 @@
                         </TextBlock>
                         </Grid>
                         <views:TaskDependencyCanvas Grid.Row="1" IsVisible="{Binding ShowTaskCanvas}" />
-                        <TextBlock Grid.Row="2" Text="{Binding TaskActionError}" Classes="muted" TextTrimming="CharacterEllipsis"
-                                   ToolTip.Tip="{Binding TaskActionError}"
-                                   IsVisible="{Binding TaskActionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </Grid>
                 </TabItem>
                 <TabItem IsEnabled="{Binding CanBrowseScope}">

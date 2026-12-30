@@ -664,7 +664,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Padding" Value="4,0" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -696,9 +696,10 @@
             <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
         </Style>
         <Style Selector="Border.issueBadge">
-            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Padding" Value="6,1" />
         </Style>
         <Style Selector="Border.issueBadge TextBlock">
+            <Setter Property="LineHeight" Value="18" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>

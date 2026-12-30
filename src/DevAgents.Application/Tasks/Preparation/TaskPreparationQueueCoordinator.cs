@@ -17,7 +17,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
     ILogger? logger,
     Func<string?, Guid?, RepositoryIdentity, IReadOnlyList<TaskIssueSelection>, bool, TaskPreparationGranularity,
         Action<PreparationStage>, CancellationToken, Task<IReadOnlyList<TaskPreparation>>> executeAsync,
-    Func<string?, Guid?, RepositoryIdentity, string, int, Task> publishCanceledAsync)
+    Func<string?, Guid?, RepositoryIdentity, string, int, string?, Task> publishQueueExitAsync)
 {
     private const int MAX_RECENT_OUTCOMES = 10;
 
@@ -124,7 +124,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         }
 
         PreparationQueueChanged?.Invoke(this, new(snapshot));
-        _ = publishCanceledAsync(target.Root, target.ProjectStateId, target.Project, target.ProjectName, target.Sources.Count);
+        _ = publishQueueExitAsync(target.Root, target.ProjectStateId, target.Project, target.ProjectName, target.Sources.Count, null);
         return true;
     }
 
@@ -218,11 +218,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                         LogPrepareBackgroundEnded(logger, exception, next.RequestId, next.ProjectName, status, exception.Message);
                     }
 
-                    if (exception is OperationCanceledException)
-                    {
-                        await publishCanceledAsync(next.Root, next.ProjectStateId, next.Project, next.ProjectName,
-                            next.Sources.Count).ConfigureAwait(false);
-                    }
+                    await publishQueueExitAsync(next.Root, next.ProjectStateId, next.Project, next.ProjectName,
+                        next.Sources.Count, status == PreparationStatus.Failed ? exception.Message : null).ConfigureAwait(false);
                 }
                 finally
                 {

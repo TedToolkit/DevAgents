@@ -755,6 +755,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        SetPreparationMessage("", DiagnosticSeverity.Info);
         if (IsAggregateScope)
         {
             try
@@ -809,25 +810,21 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             PreparationSelection = [];
-            SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
             _backgroundScope.Run(_ => ObserveSinglePreparationAsync(
-                waiter.Task, page, authority, root, project.Registration, enqueuedId));
+                waiter.Task, page, authority, root, project.Registration));
             return;
         }
 
         TaskBusy = true;
-        SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
         try
         {
-            var results = await _taskService.PrepareGroupedAsync(project.Registration.Identity, selection, queue,
+            await _taskService.PrepareGroupedAsync(project.Registration.Identity, selection, queue,
                 PreparationGranularity, cancellationToken).ConfigureAwait(true);
             if (!IsCurrentProjectPage(page, authority, root, project.Registration))
             {
                 return;
             }
 
-            var failed = results.FirstOrDefault(item => item.Status == PreparationStatus.Failed);
-            SetPreparationMessage(failed?.Diagnostic ?? "", failed is null ? DiagnosticSeverity.Info : DiagnosticSeverity.Error);
             await LoadTaskDataAsync().ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
@@ -846,7 +843,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private async Task ObserveSinglePreparationAsync(Task waitTask, ProjectPageViewModel? page, long? authority,
-        string? root, ProjectRegistration registration, Guid requestId)
+        string? root, ProjectRegistration registration)
     {
         try
         {
@@ -862,16 +859,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 await LoadTaskDataAsync(reuse: true).ConfigureAwait(true);
             }
 
-            if (IsCurrentProjectPage(page, authority, root, registration))
+            if (IsCurrentProjectPage(page, authority, root, registration) && page!.Tasks.Value is { } currentData)
             {
-                if (page!.Tasks.Value is { } currentData)
-                {
-                    ApplyTaskData(currentData);
-                }
-
-                var outcome = _taskService?.PreparationQueue.RecentOutcomes?.FirstOrDefault(item => item.RequestId == requestId);
-                var failed = outcome?.Status == PreparationStatus.Failed;
-                SetPreparationMessage(failed ? outcome!.Diagnostic ?? "" : "", failed ? DiagnosticSeverity.Error : DiagnosticSeverity.Info);
+                ApplyTaskData(currentData);
             }
         }
         catch (OperationCanceledException)
@@ -885,11 +875,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         try
         {
             await Task.WhenAll(waiters).ConfigureAwait(true);
-            if (IsAggregateScope && PreparationMessage == Localization.Tasks.PreparingMessage)
-            {
-                PreparationMessage = "";
-            }
-
             foreach (var node in WorkspaceNodes.Where(node => roots.Any(root => SameWorkspacePath(root, node.Path))))
             {
                 node.NextSynchronizationAt = null;
@@ -938,16 +923,13 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (waiters.Count > 0)
         {
             PreparationSelection = [];
-            SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
             _backgroundScope.Run(_ => ObserveAggregatePreparationsAsync(
                 waiters, batches.Select(batch => batch.Root).Distinct().ToArray()));
             return;
         }
 
         TaskBusy = true;
-        SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
         var messages = new List<string>(batches.Length);
-        var severity = DiagnosticSeverity.Info;
         try
         {
             foreach (var batch in batches)
@@ -955,25 +937,18 @@ internal sealed partial class WorkspaceBrowserViewModel
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    var results = await _taskService.PrepareGroupedInWorkspaceAsync(batch.Root, batch.Registration.ProjectStateId,
+                    await _taskService.PrepareGroupedInWorkspaceAsync(batch.Root, batch.Registration.ProjectStateId,
                         batch.Registration.Identity, batch.Issues, queue, PreparationGranularity, cancellationToken)
                         .ConfigureAwait(true);
-                    foreach (var result in results.Where(item => item.Status == PreparationStatus.Failed))
-                    {
-                        messages.Add($"{batch.Path}: {PreparationSummary(result)}");
-                        severity = (DiagnosticSeverity)Math.Min((int)severity, (int)PreparationSeverity(result.Status));
-                    }
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
                     or ArgumentException or UnauthorizedAccessException or JsonException)
                 {
                     messages.Add($"{batch.Path}: {exception.Message}");
-                    severity = DiagnosticSeverity.Error;
-                }
-
-                if (CurrentSettingsScope() == scope)
-                {
-                    SetPreparationMessage(string.Join(Environment.NewLine, messages), severity);
+                    if (CurrentSettingsScope() == scope)
+                    {
+                        SetPreparationMessage(string.Join(Environment.NewLine, messages), DiagnosticSeverity.Error);
+                    }
                 }
             }
         }
@@ -991,15 +966,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             RequestCatalogRefresh();
         }
-    }
-
-    private static string PreparationSummary(TaskPreparation result)
-    {
-        var summary = $"{result.EffectiveTarget} · {TaskStatusPresentation.Text(result.Status)} · "
-            + $"{result.TaskIds.Count} {Localization.Tasks.CountLabel}";
-        return string.IsNullOrWhiteSpace(result.Diagnostic)
-            ? summary
-            : $"{summary} · {result.Diagnostic}";
     }
 
     private bool SamePresentationScope(string? root, ProjectRegistration registration)

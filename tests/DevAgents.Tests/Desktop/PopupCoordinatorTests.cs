@@ -143,6 +143,10 @@ internal sealed class PopupCoordinatorTests
                 model.Status = "Connection error";
                 model.ObjectReferenceDiagnostic = "Reference warning";
                 model.PreparationMessage = "Preparation information";
+                model.TaskActionError = "Task control error";
+                await Assert.That(model.ScopeDiagnostics.Any(item => item.IsError && item.Message == "Task control error")).IsTrue();
+                model.TaskActionError = "";
+                await Assert.That(model.ScopeDiagnostics.Any(item => item.Message == "Task control error")).IsFalse();
                 var indicator = view.FindControl<ScopeDiagnosticsButton>("ProjectDiagnosticsIndicator")!;
                 var diagnostics = indicator.FindControl<Button>("DiagnosticsButton")!;
                 await Assert.That(diagnostics.Flyout is WorkspaceFlyout { IsCompact: true, }).IsTrue();

@@ -299,7 +299,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void UpdateIssueStatus(ProjectObservation project)
     {
-        IssueStatus = project.Issues.Diagnostic ?? project.Issues.State switch
+        IssueStatus = project.Issues.State switch
         {
             IssueSyncState.Stale => Localization.Issues.SyncStale,
             IssueSyncState.Pending when VisibleIssues.Count == 0 => Localization.Issues.SyncPending,

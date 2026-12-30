@@ -230,6 +230,7 @@ internal sealed class IssueDefinitionPlanningTests
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = new List<TaskIssueSelection>();
         var stages = new List<PreparationStage>();
+        var errors = new List<string?>();
         var coordinator = new TaskPreparationQueueCoordinator(TimeProvider.System, null,
             async (_, _, _, selection, _, _, progress, token) =>
             {
@@ -242,7 +243,11 @@ internal sealed class IssueDefinitionPlanningTests
                 }
 
                 return [new(Guid.NewGuid(), selection, "main", false, PreparationStatus.Prepared, [], [1,], [], null, null),];
-            }, (_, _, _, _, _) => Task.CompletedTask);
+            }, (_, _, _, _, _, error) =>
+            {
+                errors.Add(error);
+                return Task.CompletedTask;
+            });
         coordinator.PreparationQueueChanged += (_, args) =>
         {
             stages.AddRange(args.Snapshot.Items.Select(item => item.Stage));
@@ -266,6 +271,7 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(stages).Contains(PreparationStage.Waiting);
         await Assert.That(stages).Contains(PreparationStage.Generating);
         var outcomes = coordinator.PreparationQueue.RecentOutcomes!;
+        await Assert.That(errors.Single()).IsEqualTo("Malformed response");
         await Assert.That(outcomes.Count).IsEqualTo(2);
         await Assert.That(outcomes[0].Status).IsEqualTo(PreparationStatus.Prepared);
         await Assert.That(outcomes[1].Diagnostic).IsEqualTo("Malformed response");

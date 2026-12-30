@@ -63,7 +63,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         base.OnPropertyChanged(e);
         if (e.PropertyName is not (nameof(Status) or nameof(IsBusy) or nameof(SelectedProject) or nameof(SelectedEntry)
             or nameof(SelectedGroup) or nameof(IsAtRoot)
-            or nameof(IssueStatus) or nameof(GuidanceStatus) or nameof(PreparationMessage) or nameof(ReviewDiagnostic)
+            or nameof(IssueStatus) or nameof(GuidanceStatus) or nameof(PreparationMessage) or nameof(ReviewDiagnostic) or nameof(TaskActionError)
             or nameof(ObjectReferenceDiagnostic) or nameof(IssueAnnotationDiagnostic) or nameof(DetailIssue) or nameof(IsIssueDetailOpen)))
         {
             return;
@@ -79,16 +79,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         PreparationMessage = message;
         RecordScopeAction(nameof(PreparationMessage));
         RefreshScopeDiagnostics();
-    }
-
-    private static DiagnosticSeverity PreparationSeverity(PreparationStatus status)
-    {
-        return status switch
-        {
-            PreparationStatus.Failed => DiagnosticSeverity.Error,
-            PreparationStatus.NeedsInput or PreparationStatus.Interrupted => DiagnosticSeverity.Warning,
-            _ => DiagnosticSeverity.Info,
-        };
     }
 
     private void RefreshScopeDiagnostics()
@@ -107,6 +97,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         if (!string.IsNullOrWhiteSpace(IssueStatus) && SelectedProject?.Issues.Diagnostic is null)
         {
             messages.Add(new(DiagnosticSeverity.Info, IssueStatus));
+        }
+
+        if (!string.IsNullOrWhiteSpace(TaskActionError))
+        {
+            messages.Add(new(DiagnosticSeverity.Error, TaskActionError));
         }
 
         if (IsIssueDetailOpen && DetailIssue?.Diagnostic is { Length: > 0, } detailDiagnostic)

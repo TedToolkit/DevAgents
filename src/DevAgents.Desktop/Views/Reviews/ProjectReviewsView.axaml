@@ -23,7 +23,7 @@
                                      Classes="recyclingRows" ItemsPanel="{x:Static controls:ProjectRowList.RecyclingPanel}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="dto:ObservedReview">
-                        <Border x:Name="ReviewRowBorder" BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,10" HorizontalAlignment="Stretch">
+                        <Border x:Name="ReviewRowBorder" BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6" HorizontalAlignment="Stretch">
                             <Border.CacheMode>
                                 <BitmapCache SnapsToDevicePixels="True" />
                             </Border.CacheMode>
@@ -58,14 +58,14 @@
                                         </MultiBinding>
                                     </ToolTip.Tip>
                                 </icons:MaterialIcon>
-                                <StackPanel Grid.Column="1" Spacing="4">
+                                <StackPanel Grid.Column="1" Spacing="2">
                                 <Button x:Name="ReviewTitleButton" Classes="issueTitle" Click="OpenReviewTitle" HorizontalAlignment="Stretch" FontWeight="Bold"
                                         ToolTip.Tip="{Binding PullRequest.Title}" services:TrimmedTextTooltip.Enabled="True"
                                         AutomationProperties.Name="{Binding PullRequest.Title}">
                                     <views:MarkdownTitle x:Name="ReviewListTitle" Markdown="{Binding PullRequest.Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="Bold"
                                                          services:TrimmedTextTooltip.AutoText="False" />
                                 </Button>
-                                <WrapPanel Orientation="Horizontal" ItemSpacing="7" LineSpacing="4">
+                                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="3">
                                     <Button Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="project" Click="FilterReviewMetadata"
                                             IsVisible="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IsAggregateScope}">
                                         <Button.CommandParameter>
@@ -295,12 +295,8 @@
                 </ItemsControl.ItemTemplate>
             </controls:ProjectRowList>
         </ScrollViewer>
-        <StackPanel Grid.Row="2" VerticalAlignment="Center" Spacing="2">
-            <TextBlock Text="{Binding ReviewStatus}" Classes="muted" TextTrimming="CharacterEllipsis"
-                       IsVisible="{Binding ReviewStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                       ToolTip.Tip="{Binding ReviewStatus}" services:TrimmedTextTooltip.Enabled="True" />
-            <TextBlock Text="{Binding ReviewDiagnostic}" Classes="muted" TextWrapping="Wrap"
-                       IsVisible="{Binding ReviewDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
+        <TextBlock Grid.Row="2" Text="{Binding ReviewStatus}" Classes="muted" TextTrimming="CharacterEllipsis"
+                   IsVisible="{Binding ReviewStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   ToolTip.Tip="{Binding ReviewStatus}" services:TrimmedTextTooltip.Enabled="True" />
     </Grid>
 </UserControl>

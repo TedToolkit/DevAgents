@@ -493,7 +493,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        ReviewStatus = observation.Diagnostic ?? observation.State switch
+        ReviewStatus = observation.State switch
         {
             IssueSyncState.Stale => Localization.Reviews.SyncStale,
             IssueSyncState.Pending when VisibleObservedReviews.Count == 0 => Localization.Reviews.SyncPending,

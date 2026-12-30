@@ -40,7 +40,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         get
         {
             return LazyInitializer.EnsureInitialized(ref _queue, () =>
-                new(time, logger, ExecuteQueuedPreparationAsync, PublishPreparationCanceledAsync));
+                new(time, logger, ExecuteQueuedPreparationAsync, _activityPublisher.PublishQueueExitAsync));
         }
     }
 
@@ -117,13 +117,6 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         int taskId, in CancellationToken cancellationToken)
     {
         return _activityPublisher.ResolveTaskPreparationAttentionAsync(projectStateId, preparations, taskId, cancellationToken);
-    }
-
-    private Task PublishPreparationCanceledAsync(string? root, Guid? projectStateId, RepositoryIdentity project,
-        string projectName, int sourceCount)
-    {
-        return _activityPublisher.PublishPreparationCanceledAsync(
-            root, projectStateId, project, projectName, sourceCount, CancellationToken.None);
     }
 
     private Task PublishTaskControlActivityAsync(in Guid projectStateId, RepositoryIdentity project, PreparedTask task,
@@ -260,7 +253,10 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             await claim.CommitAsync(claim.Data.WithPreparation(request), cancellationToken).ConfigureAwait(false);
         }
 
-        return await PrepareClaimedAsync(claim, context, request.Queue, request, cancellationToken).ConfigureAwait(false);
+        var result = await PrepareClaimedAsync(claim, context, request.Queue, request, cancellationToken).ConfigureAwait(false);
+        await PublishPreparationActivityAsync(context.Registration.ProjectStateId, scope.Project, result, claim.Data.Tasks,
+            cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     internal async Task<TaskRevisionDraft> ProposeRevisionAsync(ChatContext scope, string guidance, CancellationToken cancellationToken)
