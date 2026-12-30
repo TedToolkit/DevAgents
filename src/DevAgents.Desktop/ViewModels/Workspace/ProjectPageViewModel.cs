@@ -54,7 +54,7 @@ internal sealed class ProjectPageViewModel
 
     public string? ReviewFilterLogin { get; set; }
 
-    public bool HasReviewFilterResult { get; set; }
+    public int OpenReviewCount { get; set; }
 
     public QueryOptionCache<IssueObservation> IssueOptions { get; } = new(IssueQuery.Options);
 
@@ -70,7 +70,7 @@ internal sealed class ProjectPageViewModel
 
     public string? FilterLogin { get; set; }
 
-    public bool HasFilterResult { get; set; }
+    public int? OpenIssueCount { get; set; }
 
     public Task RefreshWork { get; set; } = Task.CompletedTask;
 
@@ -128,7 +128,7 @@ internal sealed class ProjectPageViewModel
         FilterManaged = null;
         FilterQuery = null;
         FilterLogin = null;
-        HasFilterResult = false;
+        OpenIssueCount = null;
         FilterWork = Task.CompletedTask;
         ReviewFilterVersion++;
         ReviewOptions.Invalidate();
@@ -137,7 +137,7 @@ internal sealed class ProjectPageViewModel
         ReviewFilterManaged = null;
         ReviewFilterQuery = null;
         ReviewFilterLogin = null;
-        HasReviewFilterResult = false;
+        OpenReviewCount = 0;
         ReviewFilterWork = Task.CompletedTask;
         RefreshWork = Task.CompletedTask;
         IsRefreshing = false;

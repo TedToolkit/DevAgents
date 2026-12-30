@@ -42,8 +42,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        IssueStatus = page.HasFilterResult ? "" : Localization.Issues.SyncPending;
-        if (!page.HasFilterResult)
+        IssueStatus = page.OpenIssueCount.HasValue ? "" : Localization.Issues.SyncPending;
+        if (!page.OpenIssueCount.HasValue)
         {
             return;
         }

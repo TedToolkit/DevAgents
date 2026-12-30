@@ -23,6 +23,20 @@
         <services:IssueProjectConverter x:Key="IssueProject" />
         <services:ConnectionOverrideChoiceConverter x:Key="ConnectionOverrideChoice" />
     </UserControl.Resources>
+    <UserControl.Styles>
+        <Style Selector="Border.tabCount">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="MinWidth" Value="20" />
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.tabCount TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
     <Panel>
     <Grid x:Name="ProjectOverview" IsVisible="{Binding ShowProjectOverview}" RowDefinitions="Auto,*" RowSpacing="12" Margin="20,20,20,15">
         <StackPanel Spacing="4" IsVisible="{Binding ShowScopeHeader}">
@@ -219,7 +233,15 @@
             </Border>
             <TabControl x:Name="ProjectTabs" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" IsVisible="{Binding HasScopeTabs}"
                         SelectedIndex="{Binding SelectedProjectTab}">
-                <TabItem Header="{DynamicResource Loc.Issues.Tab}" IsEnabled="{Binding CanBrowseScope}">
+                <TabItem IsEnabled="{Binding CanBrowseScope}">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <TextBlock Text="{DynamicResource Loc.Issues.Tab}" VerticalAlignment="Center" />
+                            <Border Classes="tabCount">
+                                <TextBlock x:Name="IssueTabCount" Text="{Binding OpenIssueCount}" />
+                            </Border>
+                        </StackPanel>
+                    </TabItem.Header>
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
                         <views:IssueQueryEditor />
                         <Grid Grid.Row="1" x:Name="IssueViewport">
@@ -558,7 +580,15 @@
                         </Grid>
                     </Grid>
                 </TabItem>
-                <TabItem Header="{DynamicResource Loc.Nav.Tasks}" IsEnabled="{Binding CanBrowseScope}">
+                <TabItem IsEnabled="{Binding CanBrowseScope}">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" VerticalAlignment="Center" />
+                            <Border Classes="tabCount">
+                                <TextBlock x:Name="TaskTabCount" Text="{Binding TaskSummary.ActiveTotal}" />
+                            </Border>
+                        </StackPanel>
+                    </TabItem.Header>
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
                         <controls:SearchFilterComposer ClearButtonName="ClearTaskSearchButton"
                                                        HasClearableQuery="{Binding HasTaskSearch}"
@@ -782,7 +812,15 @@
                                    IsVisible="{Binding TaskActionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </Grid>
                 </TabItem>
-                <TabItem Header="{DynamicResource Loc.Nav.Reviews}" IsEnabled="{Binding CanBrowseScope}">
+                <TabItem IsEnabled="{Binding CanBrowseScope}">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <TextBlock Text="{DynamicResource Loc.Nav.Reviews}" VerticalAlignment="Center" />
+                            <Border Classes="tabCount">
+                                <TextBlock x:Name="ReviewTabCount" Text="{Binding OpenReviewCount}" />
+                            </Border>
+                        </StackPanel>
+                    </TabItem.Header>
                     <views:ProjectReviewsView />
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.ProjectSettings.Tab}">

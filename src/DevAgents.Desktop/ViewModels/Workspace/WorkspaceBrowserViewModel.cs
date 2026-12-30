@@ -1558,6 +1558,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
                 PreparationMessage = "";
                 TaskActionError = "";
+                OpenIssueCount = _activeProjectPage?.OpenIssueCount ?? 0;
+                OpenReviewCount = _activeProjectPage?.OpenReviewCount ?? 0;
                 PublishCachedProjectContent();
                 OnPropertyChanged(nameof(IssueBranches));
                 OnPropertyChanged(nameof(VisibleIssues));

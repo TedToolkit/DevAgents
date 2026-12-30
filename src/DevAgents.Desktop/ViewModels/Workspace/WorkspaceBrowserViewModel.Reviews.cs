@@ -30,6 +30,9 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private Task _reviewFilterWork = Task.CompletedTask;
 
+    [ObservableProperty]
+    public partial int OpenReviewCount { get; private set; }
+
     public IReadOnlyList<ManagedReview> Reviews
     {
         get
@@ -413,7 +416,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (page is not null)
             {
-                page.HasReviewFilterResult = true;
+                page.OpenReviewCount = result.OpenCount;
                 if (!ReferenceEquals(page, _activeProjectPage))
                 {
                     page.StoreInactiveReviewRows(result.Reviews);
@@ -421,6 +424,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 }
             }
 
+            OpenReviewCount = result.OpenCount;
             ApplyFilteredReviews(result.OpenCount, result.Reviews);
         }
 
