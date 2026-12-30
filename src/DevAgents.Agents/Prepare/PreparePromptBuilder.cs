@@ -64,7 +64,11 @@ public static class PreparePromptBuilder
             Use the native issueId from planningSources and the requirement ID from its definition as requirementKey.
             The host supplies target, context, constraints and acceptance criteria. Cover each actionable requirement exactly once.
             Use unresolvedRequirements for work blocked by a missing product decision. Only include confirmationItems
-            for genuine owner choices. Never ask the user to design the implementation or supply verification steps.
+            for genuine owner choices that change the requested outcome. An explicit Issue requirement supersedes
+            conflicting descriptions of the old behavior. Leave implementation, test design and optional probes to Planning.
+            Do not request permission for optional checks or treat them as required evidence. Never assume authorization.
+            For each unavoidable decision, ask one short question. Provide two concrete, selectable answers in the output
+            language: defaultAssumption (safe recommended choice) and alternative. Do not pre-authorize any restricted action.
             Use prerequisites only for real dependencies on active Tasks or explicit Issue links.
             Do not create Tasks for sources excluded from planningSources. Never produce an empty placeholder.
 

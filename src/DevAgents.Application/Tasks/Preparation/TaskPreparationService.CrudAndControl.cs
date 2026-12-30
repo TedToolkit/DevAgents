@@ -286,6 +286,11 @@ public sealed partial class TaskPreparationService
         var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
 
+        if (edit.ConfirmationAnswers is { } answers)
+        {
+            await workspace.CheckAggregateChatTextAsync(string.Join("\n", answers), cancellationToken).ConfigureAwait(false);
+        }
+
         var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);

@@ -9,6 +9,7 @@ using DevAgents.Agents;
 using DevAgents.Agents.Evaluators;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
+using DevAgents.Desktop.Services;
 
 namespace DevAgents.Tests;
 
@@ -141,8 +142,25 @@ internal sealed class ScopeAgentSettingsTests
         await Assert.That(admitted.Current.ConfirmationItems).IsNotNull();
         await Assert.That(admitted.Current.ConfirmationItems!.Count).IsEqualTo(1);
 
+        var legacy = admitted with { QueueOrder = 1, Revisions = [admitted.Current with { ConfirmationItems = null, },], };
+        var preview = TaskPreviewPresentation.Create(legacy, [legacy,], Guid.NewGuid(), null);
+        await Assert.That(preview.Status).IsEqualTo(PreparedTaskStatus.Backlog);
+        await Assert.That(preview.CanQueue).IsTrue();
+
         var layer1 = TaskCompletenessEvaluator.EvaluateDeterministic(admitted.Current);
         await Assert.That(layer1.IsComplete).IsFalse();
+
+        var definition = admitted.Current;
+        var answers = new TaskDefinitionEdit(definition.Title, definition.Objective, definition.Context,
+            definition.Scope, definition.Constraints, definition.AcceptanceCriteria, definition.Deliverable,
+            ConfirmationItems: definition.ConfirmationItems, ConfirmationAnswers: ["Use the Issue wording.",]);
+        var answered = TaskDefinitionEditing.Apply(admitted, definition.Revision, answers);
+        await Assert.That(answered.Context).Contains("Owner answer: Use the Issue wording.");
+        await Assert.That(answered.ConfirmationItems).IsNotNull();
+        await Assert.That(() => TaskDefinitionEditing.Apply(admitted, definition.Revision, answers with { ConfirmationAnswers = [], }))
+            .Throws<InvalidOperationException>();
+        await Assert.That(() => TaskDefinitionEditing.Apply(admitted, definition.Revision + 1, answers))
+            .Throws<InvalidOperationException>();
 
         var edited = TaskDefinitionEditing.Apply(
             admitted,

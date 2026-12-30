@@ -64,7 +64,7 @@ internal static class TaskDefinitionEditing
             Kind = kind,
             Title = edit.Title,
             Objective = edit.Objective,
-            Context = edit.Context,
+            Context = WithOwnerAnswers(current, edit),
             Scope = edit.Scope.ToArray(),
             Constraints = edit.Constraints.ToArray(),
             AcceptanceCriteria = criteria.ToArray(),
@@ -84,6 +84,26 @@ internal static class TaskDefinitionEditing
         TaskProjectData.ValidateDefinition(definition);
         ValidateHumanRevision(current, definition, preserveRevision);
         return definition;
+    }
+
+    private static string WithOwnerAnswers(TaskDefinition current, TaskDefinitionEdit edit)
+    {
+        if (edit.ConfirmationAnswers is not { } answers)
+        {
+            return edit.Context;
+        }
+
+        if (current.ConfirmationItems is not { Count: > 0, } questions || edit.ConfirmationItems is null
+            || !questions.SequenceEqual(edit.ConfirmationItems) || edit.ClearConfirmationItems
+            || answers.Count != questions.Count || answers.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new InvalidOperationException("Answer all current Task questions before validating.");
+        }
+
+        var decisions = string.Join("\n", questions.Select((question, i) =>
+            $"- {question.Question.Trim()}\n  Owner answer: {answers[i].Trim()}"));
+        var section = $"Owner decisions\n{decisions}";
+        return edit.Context.EndsWith(section, StringComparison.Ordinal) ? edit.Context : $"{edit.Context}\n\n{section}".Trim();
     }
 
     private static TaskConfirmationItem[]? ResolveConfirmationItems(

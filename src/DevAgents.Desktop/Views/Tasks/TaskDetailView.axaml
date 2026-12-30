@@ -69,6 +69,14 @@
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="0,12,8,4">
                     <StackPanel Classes="taskFields" Spacing="18" x:DataType="vm:TaskDefinitionEditor"
                         DataContext="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).DefinitionEditor}">
+                        <StackPanel Spacing="6" x:Name="TaskConfirmationPanel"
+                                    IsVisible="{Binding ConfirmationCard, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                    IsEnabled="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanValidateTask}">
+                            <TextBlock Text="{DynamicResource Loc.Tasks.NeedsConfirmation}" Classes="section" />
+                            <views:ChatQuestionCard x:Name="TaskConfirmationQuestions"
+                                                    DataContext="{Binding ConfirmationCard}"
+                                                    SubmitCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SubmitTaskAnswersCommand}" />
+                        </StackPanel>
                         <StackPanel Spacing="5">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Text="{DynamicResource Loc.Tasks.Title}" Classes="section" TextWrapping="Wrap" VerticalAlignment="Center" />

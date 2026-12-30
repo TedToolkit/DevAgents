@@ -684,6 +684,44 @@ internal sealed class WorkspaceDesktopTests
     }
 
     [Test]
+    public async Task OverviewAnswersAllConfirmationQuestionsThenValidatesTheSameTaskAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var task = new PreparedTask(1,
+            [new(1, "Development", "Draft Task", "Choose behavior", "Context", ["src/A.cs",], [],
+                [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "main", "commit", [], [], "Delivery",
+                ConfirmationItems: [new("Which label?", "Feedback", "Objective", Alternative: "Send"),
+                    new("Which audience?", "Everyone", "Scope"),], IsManual: true),]);
+        var tasks = new DesktopTasks(new([new(task, PreparedTaskStatus.NeedsConfirmation, null),], [], [], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            using var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance, tasks);
+            var browser = model.Browser;
+            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            browser.OpenTaskDetail(browser.ProjectTasks.Single());
+            var detail = new TaskDetailView() { DataContext = browser, };
+            var control = detail.FindControl<ChatQuestionCard>("TaskConfirmationQuestions")!;
+            var card = (ChatQuestionCardViewModel)control.DataContext!;
+            await Assert.That(control.SubmitCommand).IsSameReferenceAs(browser.SubmitTaskAnswersCommand);
+            var first = card.Questions[0];
+            first.ToggleChoiceCommand.Execute(first.Choices[1]);
+            await browser.SubmitTaskAnswersCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(tasks.LastEdit).IsNull();
+            card.Questions[1].CustomAnswer = "Maintainers";
+            await browser.SubmitTaskAnswersCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(tasks.LastEdit!.ConfirmationAnswers).IsEquivalentTo(["Send", "Maintainers",]);
+            await Assert.That(tasks.LastEdit.ClearConfirmationItems).IsFalse();
+            await Assert.That(tasks.ValidatedTaskId).IsEqualTo(task.Id);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task ChatRoutesActionsByScopeAndHandlesTaskFieldSuggestionCardsAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -941,9 +979,21 @@ internal sealed class WorkspaceDesktopTests
             return Task.FromResult(view);
         }
 
+        public TaskDefinitionEdit? LastEdit { get; private set; }
+
+        public int? ValidatedTaskId { get; private set; }
+
+        public Task<TaskValidationResult> ValidateTaskAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+            CancellationToken cancellationToken)
+        {
+            ValidatedTaskId = id;
+            return Task.FromResult(new TaskValidationResult(true, "Validated", [], true));
+        }
+
         public Task EditDefinitionAsync(string root, Guid projectStateId, RepositoryIdentity project, int id, int expectedRevision,
             TaskDefinitionEdit edit, CancellationToken cancellationToken)
         {
+            LastEdit = edit;
             return Task.CompletedTask;
         }
 

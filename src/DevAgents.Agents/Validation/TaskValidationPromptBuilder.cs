@@ -30,20 +30,21 @@ public static class TaskValidationPromptBuilder
             consistent, and ready for autonomous TDD execution.
 
             Output language requirement:
-            - Write `summary` and every item in `issues` (`question`, `defaultAssumption`, `affectedArea`)
+            - Write `summary` and every item in `issues` (`question`, `defaultAssumption`, `alternative`, `affectedArea`)
               in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).
 
-            Judge the requested outcome. Planning owns implementation details, files and test procedures.
-            Scope, constraints and a separate deliverable can be absent for Issue-derived Tasks.
-            1. Consistency between objective, acceptance criteria and any explicit constraints.
-            2. Verifiable Acceptance Criteria (concrete, testable Outcome and Proof obligation).
-            3. Grounding in `{definition.TargetBranch}` (referenced files/behaviors exist or are clearly new).
-            4. Missing decisions or ambiguities that would force an implementing agent to guess.
-
-            If the Task is complete and ready for execution, return `isComplete: true` with an empty `issues` list.
-            If any issue, ambiguity, or missing detail is found, return `isComplete: false` and list each concrete item in `issues`:
-            - Set `affectedArea` to one of: `Title`, `Objective`, `Context`, `TargetBranch`, `Scope`, `Constraints`, `Deliverable`, `AcceptanceCriteria`.
-            - Write a clear question or problem description in `question`, and concrete fix guidance in `defaultAssumption`.
+            Validate the requested outcome, not an implementation plan. Pass when the outcome is clear and verifiable.
+            Planning owns file choices, architecture, test design, investigation and other reversible decisions.
+            Scope, constraints and a separate deliverable can be absent for Issue-derived Tasks. A requested change can
+            intentionally supersede existing behavior or documentation. Optional native checks are not mandatory evidence.
+            Never assume permission. Ask about authorization only if the requested outcome itself requires it.
+            Treat explicit Owner answers in Context as clarifications to the corresponding questions, newest answer first.
+            Do not ask an answered question again, introduce unrelated requirements, or waive repository policy.
+            Return `isComplete: true` with empty `issues` unless a missing owner decision, contradiction or unverifiable
+            acceptance outcome actually prevents safe execution. Otherwise return false and only the blocking decisions.
+            - Set `affectedArea` to Title, Objective, Context, TargetBranch, Scope, Constraints, Deliverable or AcceptanceCriteria.
+            - Ask one concise question per decision. Supply two direct answers the owner can select, not instructions:
+              `defaultAssumption` (safe recommended answer) and `alternative` (a distinct viable answer).
             - Do NOT modify any repository or Task files; this is a read-only review.
 
             Task Definition (Revision {definition.Revision}):

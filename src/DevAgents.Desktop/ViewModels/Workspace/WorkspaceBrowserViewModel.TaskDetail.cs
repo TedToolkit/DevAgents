@@ -437,7 +437,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _taskService is not null && IsTaskScopeOperational() && DefinitionEditor is not null
-                && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
+                && !IsViewingHistoricalDefinition && !IsSubmittingTaskAnswers && SelectedTask is { Task: { } task, }
                 && !task.IsArchived
                 && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
                     || task.Current.Prerequisites.Count > 0 || task.Current.ConfirmationItems is { Count: > 0, });
@@ -505,6 +505,62 @@ internal sealed partial class WorkspaceBrowserViewModel
             _creatingManualTask = false;
             OnPropertyChanged(nameof(CanCreateManualTask));
             OnPropertyChanged(nameof(CreateManualTaskTooltip));
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditTaskDefinition))]
+    public partial bool IsSubmittingTaskAnswers { get; set; }
+
+    [RelayCommand]
+    private async Task SubmitTaskAnswersAsync(CancellationToken cancellationToken)
+    {
+        if (_taskService is null || !CanEditTaskDefinition || !CanValidateTask || TaskBusy || IsAutoSavingTask
+            || DefinitionEditor is not { ConfirmationCard: { CanSubmit: true, } card, } editor
+            || SelectedTask is not { } selected || SelectionKey(selected) != editor.Key
+            || selected.Task.Current.Revision != editor.ExpectedRevision)
+        {
+            return;
+        }
+
+        var key = editor.Key;
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
+        var edit = editor.CreateEdit() with
+        {
+            ConfirmationAnswers = card.Questions.Select(question => question.BuildAnswerLine(includePrompt: false)).ToArray(),
+        };
+        using var observation = BeginValidation(key);
+        IsSubmittingTaskAnswers = true;
+        TaskBusy = true;
+        DefinitionEditMessage = "";
+        try
+        {
+            await _taskService.EditDefinitionAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId,
+                editor.ExpectedRevision, edit, cancellationToken).ConfigureAwait(true);
+            _definitionDrafts.Remove(key);
+            var validation = await _taskService.ValidateTaskAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId,
+                cancellationToken).ConfigureAwait(true);
+            if (DefinitionEditor?.Key == key)
+            {
+                DefinitionEditMessage = validation.Summary;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
+        {
+            if (DefinitionEditor?.Key == key)
+            {
+                DefinitionEditMessage = exception.Message;
+            }
+        }
+        finally
+        {
+            EndValidation(key);
+            IsSubmittingTaskAnswers = false;
+            TaskBusy = false;
+            await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+            RefreshTaskControlAvailability();
         }
     }
 
