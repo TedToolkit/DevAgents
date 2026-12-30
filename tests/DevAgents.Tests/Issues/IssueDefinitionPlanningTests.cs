@@ -153,6 +153,15 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     [Test]
+    public async Task PlannedPathsCannotWidenExplicitScopeAsync()
+    {
+        string[] planned = ["README.md", "Extra.md",];
+        var constrained = TaskWorkflowExecutionCoordinator.ResolveTargetFiles(["README.md",], planned);
+        await Assert.That(constrained.Single()).IsEqualTo("README.md");
+        await Assert.That(TaskWorkflowExecutionCoordinator.ResolveTargetFiles([], planned)).IsEquivalentTo(planned);
+    }
+
+    [Test]
     public async Task QueueIsolatesFailuresAndPublishesProgressPerIssueAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -189,6 +198,8 @@ internal sealed class IssueDefinitionPlanningTests
         };
         var id = coordinator.Enqueue(null, null, project, "test", [first, second,], false, TaskPreparationGranularity.Auto);
         var duplicate = coordinator.Enqueue(null, null, project, "test", [second,], false, TaskPreparationGranularity.Auto);
+        await Assert.That(() => coordinator.Enqueue(null, null, project, "test", [first, first with { IssueId = 700, },],
+            false, TaskPreparationGranularity.MergeIntoOne)).Throws<InvalidOperationException>();
         release.SetResult();
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         await Assert.That(duplicate).IsEqualTo(id);
@@ -401,6 +412,32 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     [Test]
+    public async Task MergedBriefSharesMatchingAcceptanceAcrossBothIssuesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.Issues = [fixture.Issues[0], fixture.Issues[0] with
+        {
+            Id = 92,
+            Number = 2,
+            Title = "Related work",
+            Url = new("https://github.com/owner/repo/issues/2"),
+        },];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selected = fixture.Service.State.Projects.Single().Issues.Issues.Select(item => item.Reference).ToArray();
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, tasks) = Services(fixture, agent, runtime);
+        var results = await tasks.PrepareGroupedAsync(project, selected, false, TaskPreparationGranularity.MergeIntoOne,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(results.Single().Status).IsEqualTo(PreparationStatus.Prepared);
+        var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var task = view.Tasks.Single().Task.Current;
+        await Assert.That(task.Sources.Count).IsEqualTo(2);
+        await Assert.That(task.AcceptanceCriteria.Count).IsEqualTo(2);
+        await Assert.That(task.Sources[0].Coverage[0].CriterionIds).IsEquivalentTo(task.Sources[1].Coverage[0].CriterionIds);
+    }
+
+    [Test]
     public async Task AdmitsIndependentIssueWhileAnotherDefinitionNeedsInputAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -475,6 +512,11 @@ internal sealed class IssueDefinitionPlanningTests
                     $"delivery-{item.IssueId}", "development", item.Title, item.Objective,
                     item.Requirements.Select(requirement => new BatchPlannerProposal.Requirement(item.Source.IssueId,
                         tamper ? "unknown" : requirement.Id)).ToArray(), [])).ToArray();
+                if (request.Prompt.Contains("Granularity mode: MERGE_INTO_ONE", StringComparison.Ordinal))
+                {
+                    briefs = [briefs[0] with { Requirements = briefs.SelectMany(item => item.Requirements).ToArray(), },];
+                }
+
                 return Task.FromResult(runtime.Result with
                 {
                     FinalResponse = JsonSerializer.Serialize(new BatchPlannerProposal(drafts, briefs, [], "Independent deliverables."),

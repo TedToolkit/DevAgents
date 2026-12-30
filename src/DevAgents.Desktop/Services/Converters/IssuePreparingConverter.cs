@@ -18,14 +18,14 @@ internal sealed class IssuePreparingConverter : IMultiValueConverter
 {
     public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (values is not [var row, WorkspaceBrowserViewModel browser, int,])
+        if (parameter is "SourceChange")
         {
-            return null;
+            return values is [var task, WorkspaceBrowserViewModel owner, int,] ? owner.SourceChangeText(task) : "";
         }
 
-        if (row is not ObservedIssue issue)
+        if (values is not [ObservedIssue issue, WorkspaceBrowserViewModel browser, int,])
         {
-            return browser.SourceChangeText(row);
+            return parameter is "NotPreparing" ? false : null;
         }
 
         var state = browser.PreparationFor(issue);

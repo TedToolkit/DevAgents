@@ -307,7 +307,10 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
                 cancellationToken)
             .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
-        var data = ImportHistory(claim.Data, taskData, time.GetUtcNow()).ObserveIssues(context.Sources);
+
+        // Observe fresh sources before importing the snapshot just saved by Prepare. Otherwise two edits
+        // in the same provider timestamp tick make the second revision look like historical data.
+        var data = ImportHistory(claim.Data.ObserveIssues(context.Sources), taskData, time.GetUtcNow());
         var discussions = await workspace.ReadTaskDiscussionsAsync(context, cancellationToken).ConfigureAwait(false);
         foreach (var source in context.Sources)
         {
@@ -337,7 +340,7 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
             var issue = claim.Data.Issues.Single(item => item.Source.Issue.Id == source.Issue.Id);
             if (issue.Source.Reference != source.Reference)
             {
-                continue;
+                throw new InvalidOperationException($"Issue #{source.Issue.Number} has a newer revision. Refresh and prepare it again.");
             }
 
             var ownerGuidance = RelevantGuidance(clarifications, source.Issue.Id);

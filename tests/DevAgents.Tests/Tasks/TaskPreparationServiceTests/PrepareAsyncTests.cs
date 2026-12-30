@@ -168,7 +168,7 @@ internal sealed class PrepareAsyncTests
         using var runtime = runtimeFixture.CreateService();
         var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
         var service = new TaskPreparationService(fixture.Service, store, runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
-        var failed = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        var failed = await service.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(failed.Status).IsEqualTo(PreparationStatus.Failed);
         await Assert.That(failed.Attempts.Single().StructuredProposal).IsNull();
         await Assert.That(failed.TaskIds.Count).IsEqualTo(0);
@@ -182,6 +182,8 @@ internal sealed class PrepareAsyncTests
             .IsEqualTo(VerifiedTaskAdmission.AttemptDigest(failed.Attempts[0]));
         await Assert.That(retried.Receipts!.Single().AttemptDigest).IsEqualTo(VerifiedTaskAdmission.AttemptDigest(retried.Attempts[1]));
         await Assert.That(retried.TaskIds.Count).IsEqualTo(1);
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNull();
     }
 
     /// <summary>

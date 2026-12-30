@@ -70,7 +70,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var sliceProfile = slice.Profile ?? profile;
-                var targetFiles = slice.TargetFiles ?? ExtractScopePaths(task.Current.Scope);
+                var targetFiles = ResolveTargetFiles(task.Current.Scope, slice.TargetFiles ?? []);
 
                 // Review feedback reopens only the last slice. Passed TDD slices must not consume its guidance.
                 var images = slice.Id == workflow.Slices[^1].Id ? feedbackImages : null;

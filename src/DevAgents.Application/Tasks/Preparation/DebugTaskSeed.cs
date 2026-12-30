@@ -63,7 +63,7 @@ public static class DebugTaskSeed
             cancellationToken).ConfigureAwait(false);
         await using var issueLifetime = issueClaim.ConfigureAwait(false);
         var data = issueClaim.Data.ObserveIssues(context.Sources);
-        foreach (var issue in data.Issues)
+        foreach (var issue in data.Issues.Where(item => sources.Contains(item.Source.Reference)))
         {
             var source = issue.Source;
             var comments = preview.ManagedIssues.Single(item => item.Source.Reference == source.Reference).Discussion!.Comments;

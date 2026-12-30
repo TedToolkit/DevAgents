@@ -63,7 +63,12 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                 .ToArray();
             var distinct = selection.Distinct().ToArray();
             var pending = distinct.Where(source => !outstanding.Any(item => item.Sources.Contains(source))).ToArray();
-            if (pending.Length == 0 || (granularity == TaskPreparationGranularity.MergeIntoOne && pending.Length != distinct.Length))
+            if (granularity == TaskPreparationGranularity.MergeIntoOne && pending.Length != distinct.Length)
+            {
+                throw new InvalidOperationException("Cannot merge while a selected Issue is being prepared. Wait for it to finish.");
+            }
+
+            if (pending.Length == 0)
             {
                 return outstanding.Last(item => item.Sources.Any(selection.Contains)).RequestId;
             }

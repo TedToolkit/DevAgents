@@ -885,8 +885,13 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
     private static string[] WorkflowPaths(PreparedTask task, TaskWorkflowRevision workflow)
     {
-        return ExtractScopePaths(task.Current.Scope).Concat(workflow.Slices.SelectMany(slice => slice.TargetFiles ?? []))
-            .Distinct(StringComparer.Ordinal).ToArray();
+        return ResolveTargetFiles(task.Current.Scope, workflow.Slices.SelectMany(slice => slice.TargetFiles ?? []));
+    }
+
+    internal static string[] ResolveTargetFiles(IReadOnlyList<string> scope, IEnumerable<string> planned)
+    {
+        var explicitPaths = ExtractScopePaths(scope);
+        return explicitPaths.Length > 0 ? explicitPaths : planned.Distinct(StringComparer.Ordinal).ToArray();
     }
 
     private static string[] ExtractScopePaths(IReadOnlyList<string> scope)

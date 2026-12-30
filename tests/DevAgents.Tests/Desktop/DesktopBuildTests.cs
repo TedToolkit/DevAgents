@@ -295,6 +295,29 @@ internal sealed class DesktopBuildTests
     }
 
     [Test]
+    public async Task SampleNotebookSupportsPreparationWithoutPlaceholderTasksAsync()
+    {
+        var fixture = new RuntimeFixture();
+        fixture.Result = fixture.Result with { FinalResponse = "malformed", };
+        using var runtime = fixture.CreateService();
+        var services = SampleDesktop.Create(items => items.AddSingleton<IAgentExecutionGateway>(fixture.CreateWorkflow(runtime)));
+        await using var lifetime = services.ConfigureAwait(false);
+        var workspace = services.GetRequiredService<IWorkspaceService>();
+        var tasks = services.GetRequiredService<ITaskService>();
+        var project = workspace.State.Projects.Single(item => item.Registration.LastKnownFullName == "Sample/Notebook");
+        var identity = project.Registration.Identity;
+        var before = await tasks.ReadAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        var available = project.Issues.Issues.Where(issue => !before.Tasks.Any(task =>
+            task.Task.Current.Sources.Any(item => item.Source == issue.Reference))).ToArray();
+        await Assert.That(available.Length).IsEqualTo(2);
+        var result = await tasks.PrepareAsync(identity, [available[0].Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(PreparationStatus.Failed);
+        await Assert.That(result.Diagnostic).Contains("JSON");
+        var after = await tasks.ReadAsync(identity, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(after.Tasks.Count).IsEqualTo(before.Tasks.Count);
+    }
+
+    [Test]
     public async Task SampleChatUsesInteractiveRuntimeAndScopesHistoryAsync()
     {
         var runtime = new RuntimeFixture();

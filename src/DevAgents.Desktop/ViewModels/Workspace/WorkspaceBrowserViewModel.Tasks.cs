@@ -739,6 +739,12 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
+        if (PreparationGranularity == TaskPreparationGranularity.MergeIntoOne && selected.Any(item => PreparationFor(item).Disabled))
+        {
+            SetPreparationMessage(Localization.Tasks.PrepareRefreshIssues, DiagnosticSeverity.Warning);
+            return;
+        }
+
         selected = selected.Where(item => !PreparationFor(item).Disabled).ToArray();
         if (selected.Count == 0)
         {
@@ -747,7 +753,15 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (IsAggregateScope)
         {
-            await PrepareAggregateIssuesAsync(queue, selected, cancellationToken).ConfigureAwait(true);
+            try
+            {
+                await PrepareAggregateIssuesAsync(queue, selected, cancellationToken).ConfigureAwait(true);
+            }
+            catch (InvalidOperationException exception)
+            {
+                SetPreparationMessage(exception.Message, DiagnosticSeverity.Warning);
+            }
+
             return;
         }
 
@@ -768,12 +782,22 @@ internal sealed partial class WorkspaceBrowserViewModel
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
         var selection = selected.Select(source => new TaskIssueSelection(source.Issue.Id, source.Revision)).ToArray();
-        var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var enqueuedId = _taskService.EnqueuePreparation(root, project.Registration.ProjectStateId,
-            project.Registration.Identity, project.Registration.LastKnownFullName, selection, queue, PreparationGranularity);
+        Guid enqueuedId;
+        try
+        {
+            enqueuedId = _taskService.EnqueuePreparation(root, project.Registration.ProjectStateId,
+                project.Registration.Identity, project.Registration.LastKnownFullName, selection, queue, PreparationGranularity);
+        }
+        catch (InvalidOperationException exception)
+        {
+            SetPreparationMessage(exception.Message, DiagnosticSeverity.Warning);
+            return;
+        }
+
         if (enqueuedId != Guid.Empty)
         {
-            _pendingPreparationWaiters[enqueuedId] = waiter;
+            var waiter = _pendingPreparationWaiters.GetOrAdd(enqueuedId,
+                static _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
             if (!_taskService.PreparationQueue.Items.Any(item => item.RequestId == enqueuedId)
                 && _pendingPreparationWaiters.TryRemove(enqueuedId, out _))
             {
@@ -917,12 +941,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         var waiters = new List<Task>();
         foreach (var batch in batches)
         {
-            var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var id = _taskService.EnqueuePreparation(batch.Root, batch.Registration.ProjectStateId,
                 batch.Registration.Identity, batch.Path, batch.Issues, queue, PreparationGranularity);
             if (id != Guid.Empty)
             {
-                _pendingPreparationWaiters[id] = waiter;
+                var waiter = _pendingPreparationWaiters.GetOrAdd(id,
+                    static _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
                 if (!_taskService.PreparationQueue.Items.Any(item => item.RequestId == id)
                     && _pendingPreparationWaiters.TryRemove(id, out _))
                 {

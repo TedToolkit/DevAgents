@@ -572,7 +572,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 [], [], [], null, null, Granularity: granularity, OutputLanguage: outputLanguage.CultureTag)
             : prior with
             {
-                Queue = prior.Queue || queue,
+                Queue = queue,
                 Status = PreparationStatus.Preparing,
                 Diagnostic = null,
                 Granularity = granularity,
@@ -679,8 +679,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 LogPrepareFailed(logger, exception, context.Registration.LastKnownFullName, exception.Message);
             }
 
+            var reason = exception is JsonException json
+                ? $"Invalid JSON at {json.Path ?? "$"} (line {json.LineNumber}, byte {json.BytePositionInLine}). {json.Message}"
+                : exception.Message;
             return await RecordFailureAsync(claim, preparation, context.Sources, PreparationStatus.Failed,
-                exception.Message, CancellationToken.None)
+                reason, CancellationToken.None)
                 .ConfigureAwait(false);
         }
     }
@@ -1010,7 +1013,9 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var message = result.Status != AgentRunStatus.Completed
                 ? $"{stageLabel} failed ({result.Status})."
                 : $"{stageLabel} returned an incomplete response.";
-            throw new InvalidDataException(string.IsNullOrWhiteSpace(result.Diagnostic) ? message : result.Diagnostic);
+            var runtime = $"{result.Runtime} ({result.ModelId ?? "default"})";
+            throw new InvalidDataException(string.IsNullOrWhiteSpace(result.Diagnostic)
+                ? $"{runtime} · {message}" : $"{runtime} · {message} {result.Diagnostic}");
         }
 
         throw new InvalidDataException(

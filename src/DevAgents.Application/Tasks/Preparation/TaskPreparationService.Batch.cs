@@ -139,7 +139,7 @@ public sealed partial class TaskPreparationService
         {
             var criteria = new List<PlannerProposal.Criterion>();
             var coverage = new List<PlannerProposal.Allocation>();
-            var constraints = new HashSet<string>(StringComparer.Ordinal);
+            var constraints = new List<string>();
             var context = new List<string>();
             foreach (var reference in brief.Requirements)
             {
@@ -149,21 +149,40 @@ public sealed partial class TaskPreparationService
                 }
 
                 var id = Map(reference.IssueId, source.Source.Revision, reference.RequirementKey);
-                var mapped = new List<string>();
+                var mapped = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var criterion in source.AcceptanceCriteria.Where(item => item.RequirementId == id))
                 {
-                    var key = FormattableString.Invariant($"ac-{criteria.Count + 1}");
-                    criteria.Add(new(key, criterion.Outcome, criterion.Proof, criterion.Kind));
-                    mapped.Add(key);
+                    var outcome = TaskAdmission.Normalize(criterion.Outcome);
+                    var index = criteria.FindIndex(item => TaskAdmission.Normalize(item.Outcome) == outcome);
+                    if (index < 0)
+                    {
+                        var key = FormattableString.Invariant($"ac-{criteria.Count + 1}");
+                        criteria.Add(new(key, criterion.Outcome, criterion.Proof, criterion.Kind));
+                        mapped.Add(key);
+                        continue;
+                    }
+
+                    var existing = criteria[index];
+                    if (existing.Kind != criterion.Kind)
+                    {
+                        throw new InvalidDataException($"Conflicting acceptance kinds for '{criterion.Outcome}'. Prepare separately.");
+                    }
+
+                    mapped.Add(existing.Key);
+                    if (existing.Proof != criterion.Proof)
+                    {
+                        criteria[index] = existing with { Proof = existing.Proof + Environment.NewLine + criterion.Proof, };
+                    }
                 }
 
-                coverage.Add(new(reference.IssueId, source.Source.Revision, id, mapped));
-                constraints.UnionWith(source.Constraints);
+                coverage.Add(new(reference.IssueId, source.Source.Revision, id, mapped.ToArray()));
+                constraints.AddRange(source.Constraints);
                 context.Add(source.Title);
             }
 
             return new(brief.Key, brief.Kind, brief.Title, brief.Objective, string.Join(Environment.NewLine, context.Distinct()),
-                [], constraints.ToArray(), criteria, target, coverage, brief.Prerequisites.Select(MapDependency).ToArray(), "",
+                [], constraints.DistinctBy(TaskAdmission.Normalize).ToArray(), criteria, target, coverage,
+                brief.Prerequisites.Select(MapDependency).ToArray(), "",
                 brief.ConfirmationItems);
         }
 

@@ -21,7 +21,7 @@
             <TextBlock x:Name="SourceWarning" FontWeight="SemiBold" Foreground="{DynamicResource StatusWarningBrush}"
                        IsVisible="{Binding #SourceWarning.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                 <TextBlock.Text>
-                    <MultiBinding Converter="{StaticResource SourceChange}">
+                    <MultiBinding Converter="{StaticResource SourceChange}" ConverterParameter="SourceChange">
                         <Binding Path="#Row.DataContext" />
                         <Binding Path="#Row.Browser" />
                         <Binding Path="#Row.Browser.PreparationDisplayVersion" />
