@@ -901,12 +901,18 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         if (hit.Kind == TaskWorkflowStageKind.Planning)
         {
             var decisions = hit.Attempts.Zip(hit.Attempts.Skip(1))
-                .Where(pair => pair.First.State == TaskWorkflowAttemptState.NeedsInput && pair.Second.Actor == TaskWorkflowActor.Human)
+                .Where(pair => pair.First.State == TaskWorkflowAttemptState.NeedsInput && pair.Second.Actor == TaskWorkflowActor.Human
+                    && !pair.First.Evidence.Any(item => item.RequiresExplicitRetry))
                 .Select(pair => $"Planner question: {pair.First.Summary}\nOwner answer: {pair.Second.Summary}").ToArray();
             if (decisions.Length > 0)
             {
                 return (hit.Kind, string.Join("\n", decisions));
             }
+        }
+
+        if (hit.Attempts.Count > 1 && hit.Attempts[^2].Evidence.Any(item => item.RequiresExplicitRetry))
+        {
+            return (null, null);
         }
 
         var summary = hit.Attempts[^1].Summary?.Trim();

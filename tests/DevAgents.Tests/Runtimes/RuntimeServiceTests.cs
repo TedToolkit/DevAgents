@@ -13,6 +13,37 @@ namespace DevAgents.Tests;
 
 internal sealed class RuntimeServiceTests
 {
+    [Test]
+    public async Task UnassignedAgentUsesTheActiveModelBeforeItReturnsAsync()
+    {
+        var fixture = new RuntimeFixture() { Preference = new(RuntimeKind.Codex, "model-a", "high"), };
+        using var service = fixture.CreateService();
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var workflow = fixture.CreateWorkflow(service);
+        var executor = workflow.PreviewExecutor(null);
+        await Assert.That(executor.Runtime).IsEqualTo(RuntimeKind.Codex);
+        await Assert.That(executor.ModelId).IsEqualTo("model-a");
+        await Assert.That(executor.ReasoningEffort).IsEqualTo("high");
+        await Assert.That(fixture.RunCalls).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task MissingRoleModelRefreshesTheCatalogBeforeRejectingTheTaskAsync()
+    {
+        var fixture = new RuntimeFixture();
+        var available = fixture.Snapshot;
+        fixture.Snapshot = available with { Models = [], };
+        using var service = fixture.CreateService();
+        await service.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var inspections = fixture.InspectCalls;
+        fixture.Snapshot = available;
+        var role = new AgentRoleAssignment(AgentRole.Planning, Runtime: RuntimeKind.Codex, ModelId: "model-a");
+        var request = await service.PrepareRunAsync(Environment.CurrentDirectory, "Plan", null, null,
+            CancellationToken.None, role).ConfigureAwait(false);
+        await Assert.That(fixture.InspectCalls).IsEqualTo(inspections + 1);
+        await Assert.That(request.Preference.ModelId).IsEqualTo("model-a");
+    }
+
     /// <summary>Preserves a saved explicit model after its removal and refuses new dispatch.</summary>
     [Test]
     public async Task MissingSavedModelIsRetainedAsync()

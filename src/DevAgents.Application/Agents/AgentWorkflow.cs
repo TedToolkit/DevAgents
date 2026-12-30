@@ -68,10 +68,23 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
 
     public (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(AgentRoleAssignment? assignment)
     {
-        var choice = assignment is null ? null : _settings.PreviewAssignment(assignment)?.Selection;
-        return choice is null
-            ? (assignment?.Runtime, assignment?.ModelId, assignment?.ReasoningEffort)
-            : (choice.Runtime, choice.ModelId, choice.ReasoningEffort);
+        var state = _settings.State;
+        if (assignment is null)
+        {
+            var preference = RuntimeDispatchPolicy.NormalizePreference(state.Snapshot, state.Preference);
+            var model = preference.ModelId ?? state.Snapshot.Models.FirstOrDefault(item => item.IsDefault)?.Id;
+            return (preference.Runtime, model, preference.ReasoningEffort);
+        }
+
+        var choice = _settings.PreviewAssignment(assignment)?.Selection;
+        var profileId = choice?.ProfileId ?? assignment.ProfileId;
+        var runtime = choice?.Runtime ?? assignment.Runtime
+            ?? state.AllRuntimes.FirstOrDefault(item => item.ProfileId == profileId)?.Runtime ?? state.Preference.Runtime;
+        var snapshot = state.AllRuntimes.FirstOrDefault(item => item.Runtime == runtime
+            && (profileId is null || item.ProfileId == profileId));
+        var modelId = choice is null ? assignment.ModelId : choice.ModelId;
+        return (runtime, modelId ?? snapshot?.Models.FirstOrDefault(item => item.IsDefault)?.Id,
+            choice is null ? assignment.ReasoningEffort : choice.ReasoningEffort);
     }
 
     public Task ArchiveSessionAsync(

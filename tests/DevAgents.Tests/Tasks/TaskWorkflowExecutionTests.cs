@@ -162,31 +162,53 @@ internal sealed partial class TaskWorkflowExecutionTests
             edit with { ConfirmationAnswers = ["Users",], }, CancellationToken.None).ConfigureAwait(false);
         var validationCalls = 0;
         var planningPrompts = new List<string>();
+        var reviewCalls = 0;
         runtimeFixture.RunHook = (req, _) =>
         {
             if (req.Prompt.Contains("Task Completeness Validation agent", StringComparison.OrdinalIgnoreCase))
             {
                 validationCalls++;
+                if (repair && validationCalls == 1)
+                {
+                    return Task.FromResult(CompletedResult("Validation follows."));
+                }
+
                 return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
             }
 
             if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
             {
+                reviewCalls++;
+                if (repair && reviewCalls == 1)
+                {
+                    return Task.FromResult(CompletedResult("Checking..."));
+                }
+
                 return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
             }
 
             planningPrompts.Add(req.Prompt);
-            if (repair && planningPrompts.Count == 1)
+            if (repair && planningPrompts.Count <= 4)
             {
                 return Task.FromResult(CompletedResult("I have a question before I can plan."));
             }
 
-            if (repair && planningPrompts.Count == 2)
+            if (repair && planningPrompts.Count == 5)
+            {
+                return Task.FromResult(CompletedResult("Here is the plan."));
+            }
+
+            if (repair && planningPrompts.Count == 6)
+            {
+                return Task.FromResult(CompletedResult("""{"profile":"Invalid","slices":[]}"""));
+            }
+
+            if (repair && planningPrompts.Count == 7)
             {
                 return Task.FromResult(CompletedResult("""{"ownerQuestion":"Which edition should the guide cover?"}"""));
             }
 
-            if (repair && planningPrompts.Count == 3)
+            if (repair && planningPrompts.Count == 8)
             {
                 return Task.FromResult(CompletedResult("""{"ownerQuestion":"Include public examples?"}"""));
             }
@@ -198,7 +220,7 @@ internal sealed partial class TaskWorkflowExecutionTests
                 ["docs/guide.md",],
                 [new TaskWorkflowSlicePlanPayload("Author guide", "Write docs/guide.md", ["c1",], ["docs/guide.md",]),]);
             var planJson = JsonSerializer.Serialize(plan, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload);
-            return Task.FromResult(CompletedResult(planJson));
+            return Task.FromResult(CompletedResult(repair ? $"Plan follows.\n```json\n{planJson}\n```\nDone." : planJson));
         };
 
         var validation = await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None)
@@ -215,13 +237,25 @@ internal sealed partial class TaskWorkflowExecutionTests
         if (repair)
         {
             await Assert.That(writeCalls).IsEqualTo(0);
-            await Assert.That(planningPrompts.Count).IsEqualTo(2);
+            await Assert.That(planningPrompts.Count).IsEqualTo(4);
             await Assert.That(planningPrompts[1]).Contains("Cannot parse JSON at $, line 0, byte 0");
             await Assert.That(planningPrompts[1]).Contains("ownerQuestion");
             var waiting = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
             var stage = waiting.Tasks.Single().WorkflowRevisions![^1].Stages.Single(item => item.Kind == TaskWorkflowStageKind.Planning);
             await Assert.That(stage.Attempts.Single().State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
-            await Assert.That(stage.Attempts.Single().Summary).Contains("Which edition");
+            await Assert.That(stage.Attempts.Single().Summary).Contains("Retry Planning");
+            await Assert.That(stage.Attempts.Single().Evidence.Single().RequiresExplicitRetry).IsTrue();
+            await Assert.That(() => tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Do not retry",
+                CancellationToken.None)).Throws<InvalidOperationException>();
+            await Assert.That(planningPrompts.Count).IsEqualTo(4);
+            await Assert.That(planningPrompts[3]).Contains("I have a question before I can plan.");
+            await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Retry",
+                CancellationToken.None).ConfigureAwait(false);
+            await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(planningPrompts.Count).IsEqualTo(7);
+            await Assert.That(planningPrompts[5]).Contains("Here is the plan.");
+            await Assert.That(planningPrompts[6]).Contains("Set $.profile");
+            await Assert.That(writeCalls).IsEqualTo(0);
             await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Community edition",
                 CancellationToken.None).ConfigureAwait(false);
             await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
@@ -242,7 +276,8 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(lastAttempt?.Summary ?? "").IsNotEqualTo("");
         await Assert.That(lastAttempt?.State).IsEqualTo(TaskWorkflowAttemptState.Passed);
 
-        await Assert.That(validationCalls).IsEqualTo(1);
+        await Assert.That(validationCalls).IsEqualTo(repair ? 2 : 1);
+        await Assert.That(reviewCalls).IsEqualTo(repair ? 2 : 1);
         await Assert.That(planCalls).IsEqualTo(1);
         await Assert.That(writeCalls).IsEqualTo(1);
         await Assert.That(latestRev.Profile).IsEqualTo(TaskWorkflowProfile.Documentation);
@@ -849,6 +884,19 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    [Arguments(2, "Windows sandbox initialization failure", false)]
+    [Arguments(2, "Failed: 1", false)]
+    [Arguments(1, "Build FAILED error CS1002: AssertionException", false)]
+    [Arguments(0, "AssertionException: Expected to be false", false)]
+    [Arguments(2, "OtherTests.cs: AssertionException: Expected to be false", false)]
+    [Arguments(2, "CalcTests.cs: TUnit.Engine.Exceptions.TestFailedException: [Test Failure] AssertionException", true)]
+    public async Task OnlyBehavioralAssertionFailuresCanProveRedAsync(int exitCode, string output, bool expected)
+    {
+        var result = DeterministicTaskVerificationRunner.ConfirmsBehavioralFailure(exitCode, output, "", ["tests/CalcTests.cs",]);
+        await Assert.That(result).IsEqualTo(expected);
+    }
+
+    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(bool ownerRework)
@@ -890,8 +938,35 @@ internal sealed partial class TaskWorkflowExecutionTests
         };
 
         var writeStep = 0;
+        var simulateStartupFailure = !ownerRework;
+        var refactorRounds = 0;
         runtimeFixture.WriteRunHook = async (request, ct) =>
         {
+            if (request.Prompt.Contains("TDD REFACTOR", StringComparison.Ordinal))
+            {
+                refactorRounds++;
+                await Assert.That(request.ResumeSessionId).IsEqualTo($"developer-{writeStep}");
+                if (!ownerRework && refactorRounds == 1)
+                {
+                    var implementation = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
+                    await File.AppendAllTextAsync(implementation, "// simplified\n", ct).ConfigureAwait(false);
+                    return CompletedResult("Simplified.") with { SessionId = request.ResumeSessionId, };
+                }
+
+                return CompletedResult("No further changes.") with { SessionId = request.ResumeSessionId, };
+            }
+
+            if (simulateStartupFailure)
+            {
+                simulateStartupFailure = false;
+                return CompletedResult("Blocked by a Windows sandbox initialization failure. No files were changed.");
+            }
+
+            if (!ownerRework && writeStep == 0)
+            {
+                await Assert.That(request.Prompt).Contains("Retry with the same permissions");
+            }
+
             writeStep++;
             if (writeStep is 1 or 2 or 4)
             {
@@ -955,10 +1030,11 @@ internal sealed partial class TaskWorkflowExecutionTests
         var firstRed = afterFirstRun.Tasks.Single(t => t.Id == created.Id).WorkflowRevisions![^1].Slices[0].Stages
             .Single(s => s.Kind == TaskWorkflowStageKind.Test);
         await Assert.That(firstRed.Attempts.Count).IsEqualTo(1);
-        await Assert.That(firstRed.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.Failed);
+        await Assert.That(firstRed.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
 
-        // Resume after fixing Red test: second attempt fails behaviorally -> Red passes, then Green + Verification + Review + Delivery pass.
-        await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        // Only retry after explicit input. The second test fails on behavior and permits Green.
+        await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Retry", CancellationToken.None)
+            .ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
 
@@ -967,10 +1043,19 @@ internal sealed partial class TaskWorkflowExecutionTests
         var slice = finalTask.WorkflowRevisions![^1].Slices[0];
         var redStage = slice.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Test);
         var greenStage = slice.Stages.Single(s => s.Kind == TaskWorkflowStageKind.Implementation);
-        await Assert.That(redStage.Attempts.Count).IsEqualTo(2);
-        await Assert.That(redStage.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.Failed);
-        await Assert.That(redStage.Attempts[1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
+        await Assert.That(redStage.Attempts.Count).IsEqualTo(3);
+        await Assert.That(redStage.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
+        await Assert.That(redStage.Attempts[1].Actor).IsEqualTo(TaskWorkflowActor.Human);
+        await Assert.That(redStage.Attempts[2].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
         await Assert.That(greenStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
+        var verificationStages = slice.Stages.Where(stage => stage.Kind == TaskWorkflowStageKind.Verification).ToArray();
+        await Assert.That(verificationStages.Length).IsEqualTo(2);
+        await Assert.That(verificationStages[0].Attempts.Single().State).IsEqualTo(TaskWorkflowAttemptState.Passed);
+        var refactor = slice.Stages.Single(stage => stage.Kind == TaskWorkflowStageKind.Refactoring);
+        await Assert.That(refactor.Attempts.Count).IsEqualTo(ownerRework ? 1 : 2);
+        await Assert.That(verificationStages[1].Attempts.Count).IsEqualTo(refactor.Attempts.Count);
+        await Assert.That(verificationStages[1].Attempts.All(item => item.State == TaskWorkflowAttemptState.Passed)).IsTrue();
+        await Assert.That(refactorRounds).IsEqualTo(2);
         if (!ownerRework)
         {
             await Assert.That(finalTask.IsDone).IsTrue();

@@ -207,8 +207,8 @@ internal sealed class PrepareAsyncTests
         var failed = await service.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(failed.Status).IsEqualTo(PreparationStatus.Failed);
         await Assert.That(failed.Attempts.Single().StructuredProposal).IsNull();
-        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(2);
-        await Assert.That(failed.Diagnostic).Contains("after correction");
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(4);
+        await Assert.That(failed.Diagnostic).Contains("after 3 corrections");
         await Assert.That(failed.TaskIds.Count).IsEqualTo(0);
 
         runtimeFixture.Result = valid;

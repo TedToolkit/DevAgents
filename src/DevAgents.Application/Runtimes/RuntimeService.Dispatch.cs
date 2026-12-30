@@ -47,9 +47,10 @@ public sealed partial class RuntimeService
                 isFresh = IsProfileDispatchFreshLocked(targetProfile.Id);
             }
 
-            if (!isFresh)
+            if (!isFresh || RuntimeDispatchPolicy.IsSelectionError(state.DispatchDiagnostic))
             {
-                state = await EnsureProfileFreshAsync(targetProfile, directory, credentialVariable, cancellationToken)
+                state = await EnsureProfileFreshAsync(targetProfile, directory, credentialVariable, cancellationToken,
+                    forceInspect: isFresh)
                     .ConfigureAwait(false);
             }
 
@@ -99,15 +100,22 @@ public sealed partial class RuntimeService
             ranked = RankCandidates(roleAssignment, currentState, priority, excludedCandidateIndices);
         }
 
+        var refreshedCatalogs = new HashSet<Guid>();
         var resolved = new List<RoleCandidate>(ranked.Length);
         var diagnostics = new List<string>(ranked.Length);
         foreach (var entry in ranked)
         {
             var candidate = entry;
-            if (!compareUsage && !IsProfileDispatchFreshThreadSafe(entry.Profile.Id))
+            var stale = !compareUsage && !IsProfileDispatchFreshThreadSafe(entry.Profile.Id);
+            var missingModel = RuntimeDispatchPolicy.IsSelectionError(entry.Check(currentState.PreferenceError, false));
+            if (stale || missingModel || refreshedCatalogs.Contains(entry.Profile.Id))
             {
-                currentState = await EnsureProfileFreshAsync(entry.Profile, directory, credentialVariable, cancellationToken)
-                    .ConfigureAwait(false);
+                if (refreshedCatalogs.Add(entry.Profile.Id))
+                {
+                    currentState = await EnsureProfileFreshAsync(entry.Profile, directory, credentialVariable, cancellationToken,
+                        forceInspect: !stale).ConfigureAwait(false);
+                }
+
                 var refreshed = currentState.AllRuntimes.FirstOrDefault(item => item.ProfileId == entry.Profile.Id);
                 if (refreshed is null)
                 {

@@ -987,6 +987,12 @@ public sealed partial class TaskPreparationService
                 .OrderByDescending(stage => stage.Attempts[^1].FinishedAt ?? stage.Attempts[^1].StartedAt)
                 .FirstOrDefault();
 
+            if (needsInputStage?.Attempts[^1].Evidence.Any(item => item.RequiresExplicitRetry) == true
+                && !string.Equals(trimmedGuidance, "Retry", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Use Retry when you are ready to resume this stage.");
+            }
+
             var deliveryOnlyNeedsInput = needsInputStage is null
                 && task.Delivery?.DeliveryPhase is TaskDeliveryPhases.MERGE_BLOCKED or TaskDeliveryPhases.CLOSED_UNMERGED;
 

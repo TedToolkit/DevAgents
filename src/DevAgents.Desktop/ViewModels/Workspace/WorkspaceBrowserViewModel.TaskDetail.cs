@@ -1073,6 +1073,17 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public bool ShowWorkflowRetry
+    {
+        get
+        {
+            var workflow = SelectedTask?.Task.WorkflowRevisions?.LastOrDefault();
+            return workflow?.Stages.Concat(workflow.Slices.SelectMany(item => item.Stages)).Any(stage =>
+                stage.Attempts.LastOrDefault() is { State: TaskWorkflowAttemptState.NeedsInput, } attempt
+                && attempt.Evidence.Any(item => item.RequiresExplicitRetry)) == true;
+        }
+    }
+
     public bool CanSubmitWorkflowNeedsInput
     {
         get
@@ -1080,7 +1091,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return CanRespondToWorkflowNeedsInput
                 && !IsSubmittingWorkflowNeedsInput
                 && !IsDictatingWorkflowInput
-                && !string.IsNullOrWhiteSpace(WorkflowNeedsInputText);
+                && (ShowWorkflowRetry || !string.IsNullOrWhiteSpace(WorkflowNeedsInputText));
         }
     }
 
@@ -1093,7 +1104,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        var guidance = WorkflowNeedsInputText.Trim();
+        var guidance = ShowWorkflowRetry ? "Retry" : WorkflowNeedsInputText.Trim();
         IsSubmittingWorkflowNeedsInput = true;
         try
         {

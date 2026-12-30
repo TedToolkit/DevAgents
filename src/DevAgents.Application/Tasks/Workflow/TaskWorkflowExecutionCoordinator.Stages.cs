@@ -16,6 +16,7 @@ using DevAgents.Application.Authorization;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Diagnostics;
 using DevAgents.Application.Projects;
+using DevAgents.Application.Runtimes;
 
 namespace DevAgents.Application.Tasks;
 
@@ -89,7 +90,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 if (sliceProfile == TaskWorkflowProfile.CodeTdd)
                 {
                     var (afterCodeWorkflow, codeOk, codeSummary) = await _sliceExecutor.ExecuteCodeTddSliceAsync(
-                        workspaceId, projectStateId, project, checkout, worktree.WorktreePath, worktree.BaseCommitSha,
+                        workspaceId, projectStateId, project, checkout, worktree,
                         task, workflow, slice, targetFiles, setup, contextMap, outputLanguage,
                         passedSummaries, pendingFailureDigest, sessionScope, ownerRework, developer, cancellationToken, images)
                         .ConfigureAwait(false);
@@ -208,6 +209,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         }
     }
 
+    private static string? ValidateReview(TaskReviewPayload review)
+    {
+        return string.IsNullOrWhiteSpace(review.Verdict) || review.Findings?.Any(item => item is null) == true
+            ? "Provide $.verdict and use an array of objects for $.findings." : null;
+    }
+
     private static string? ValidatePlan(TaskWorkflowPlanPayload plan)
     {
         if (!string.IsNullOrWhiteSpace(plan.OwnerQuestion))
@@ -267,13 +274,29 @@ public sealed partial class TaskWorkflowExecutionCoordinator
 
         var diagnostic = new AgentDiagnosticContext(Source: "TaskWorkflow", ProjectStateId: projectStateId,
             ObjectKind: "Task", ObjectId: task.Id, Stage: planningStage.Title, Role: nameof(AgentRole.Planning));
+        var planningCalls = 0;
         var (result, plan) = await ReadOnlyAgentReply.RequestAsync(
             prompt, schema, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload,
             async request =>
             {
                 await _stateStore.RequireRunningAsync(planningStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
-                return await _agents.ExecuteStageAsync(permit, request, progress, schema, null, roleAssignment, cancellationToken,
-                    diagnosticContext: diagnostic).ConfigureAwait(false);
+                if (planningCalls++ > 0)
+                {
+                    RaiseWorkflowChanged(projectStateId, project, task.Id, planningStage.Title,
+                        $"Correcting the plan format (retry {planningCalls - 1})...");
+                }
+
+                try
+                {
+                    return await _agents.ExecuteStageAsync(permit, request, progress, schema, null, roleAssignment, cancellationToken,
+                        diagnosticContext: diagnostic).ConfigureAwait(false);
+                }
+                catch (InvalidOperationException error) when (RuntimeDispatchPolicy.IsSelectionError(error.Message))
+                {
+                    var (runtime, model, effort) = _agents.PreviewExecutor(roleAssignment);
+                    return new(runtime ?? RuntimeKind.Codex, model, effort, null, null,
+                        AgentRunStatus.Failed, false, null, [], error.Message);
+                }
             }, ValidatePlan, cancellationToken).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled)
@@ -284,9 +307,19 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         if (plan is null || !string.IsNullOrWhiteSpace(plan.OwnerQuestion))
         {
             var reason = plan?.OwnerQuestion?.Trim() ?? result.Diagnostic ?? $"Planning returned no complete plan ({result.Status}).";
-            var state = plan is null ? TaskWorkflowAttemptState.Failed : TaskWorkflowAttemptState.NeedsInput;
+            var selectionError = RuntimeDispatchPolicy.IsSelectionError(result.Diagnostic);
+            var recoverable = !result.IsPartial && (result.InvalidStructuredOutput || selectionError);
+            if (recoverable)
+            {
+                reason = selectionError
+                    ? $"{result.Diagnostic} Check the Planner in Settings, then retry."
+                    : $"The Planner could not format the plan after {planningCalls} attempts. Retry Planning when ready.";
+            }
+
+            var state = plan is not null || recoverable ? TaskWorkflowAttemptState.NeedsInput : TaskWorkflowAttemptState.Failed;
             _ = await _stateStore.CompleteAndAdvanceAsync(planningStageAttempt, checkout, state, reason,
-                [new(TaskWorkflowEvidenceKind.Assessed, reason, result.RunId ?? result.SessionId, baseCommitSha),],
+                [new(TaskWorkflowEvidenceKind.Assessed, recoverable ? result.Diagnostic ?? reason : reason,
+                    result.RunId ?? result.SessionId, baseCommitSha, RequiresExplicitRetry: recoverable),],
                 result, baseCommitSha, cancellationToken).ConfigureAwait(false);
             await PublishActivityAsync(projectStateId, project, task, AgentActivityRole.Planner,
                 AgentActivityEventKind.TaskRecoveryNeedsAttention, AgentActivityAttention.ActionRequired,
@@ -330,6 +363,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             {
                 sliceStages.Add(new TaskWorkflowStage(nextStageId++, "Slice Red test", TaskWorkflowStageKind.Test, []));
                 sliceStages.Add(new TaskWorkflowStage(nextStageId++, "Implement", TaskWorkflowStageKind.Implementation, []));
+                sliceStages.Add(new TaskWorkflowStage(nextStageId++, "Test implementation", TaskWorkflowStageKind.Verification, []));
+                sliceStages.Add(new TaskWorkflowStage(nextStageId++, "Refactor", TaskWorkflowStageKind.Refactoring, []));
+                sliceStages.Add(new TaskWorkflowStage(nextStageId++, "Test refactoring", TaskWorkflowStageKind.Verification, []));
             }
             else if (sliceProfile == TaskWorkflowProfile.Investigation)
             {
@@ -418,25 +454,25 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             workspaceId, projectStateId, project, task.Id, task.Current.Revision, task.Current.TargetBranch,
             worktreePath, effects, readOnlyFrame: true,
             _time.GetUtcNow());
-        var result = await _agents.ExecuteStageAsync(
-            permit, prompt, null, schema, null, roleAssignment, cancellationToken,
-            resumeSessionId: resumeSessionId,
-            archiveSessionAfterCompletion: false,
-            diagnosticContext: new AgentDiagnosticContext(
-                Source: "TaskWorkflow",
-                ProjectStateId: projectStateId,
-                ObjectKind: "Task",
-                ObjectId: task.Id,
-                Stage: reviewStage.Title,
-                Role: nameof(AgentRole.Reviewer))).ConfigureAwait(false);
-        sessionScope.Track(result, worktreePath);
+        var diagnostic = new AgentDiagnosticContext(Source: "TaskWorkflow", ProjectStateId: projectStateId,
+            ObjectKind: "Task", ObjectId: task.Id, Stage: reviewStage.Title, Role: nameof(AgentRole.Reviewer));
+        var (result, payload) = await ReadOnlyAgentReply.RequestAsync(prompt, schema, AgentReviewJsonContext.Default.TaskReviewPayload,
+            async request =>
+            {
+                await _stateStore.RequireRunningAsync(reviewStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
+                var run = await _agents.ExecuteStageAsync(permit, request, null, schema, null, roleAssignment, cancellationToken,
+                    resumeSessionId: resumeSessionId, archiveSessionAfterCompletion: false, diagnosticContext: diagnostic)
+                    .ConfigureAwait(false);
+                sessionScope.Track(run, worktreePath);
+                return run;
+            }, ValidateReview, cancellationToken).ConfigureAwait(false);
 
         if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
 
-        if (result.Status != AgentRunStatus.Completed || string.IsNullOrWhiteSpace(result.FinalResponse))
+        if (payload is null)
         {
             var reason = result.Diagnostic ?? $"Review ended with status {result.Status}.";
             workflow = await _stateStore.CompleteAndAdvanceAsync(
@@ -444,9 +480,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 TaskWorkflowAttemptState.Failed, reason, [], result, candidateSha, cancellationToken).ConfigureAwait(false);
             return (workflow, new(ReviewRouteAction.Failed, reason), result.SessionId);
         }
-
-        var payload = JsonSerializer.Deserialize(result.FinalResponse, AgentReviewJsonContext.Default.TaskReviewPayload)
-            ?? throw new InvalidDataException("Reviewer returned an empty review payload.");
 
         var findingsText = ReviewPayloadFormatter.FormatFindingsMarkdown(payload);
 
@@ -788,15 +821,20 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 projectStateId, project, task.Id, reviewStage.Title,
                 "Reviewing conflict resolution...");
 
-            var reviewResult = await _agents.ExecuteStageAsync(
-                reviewPermit, reviewPrompt, null, reviewSchema, null, reviewRole, cancellationToken)
-                .ConfigureAwait(false);
+            var (reviewResult, reviewPayload) = await ReadOnlyAgentReply.RequestAsync(
+                reviewPrompt, reviewSchema, AgentReviewJsonContext.Default.TaskReviewPayload,
+                async request =>
+                {
+                    await _stateStore.RequireRunningAsync(reviewStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
+                    return await _agents.ExecuteStageAsync(reviewPermit, request, null, reviewSchema, null, reviewRole, cancellationToken)
+                        .ConfigureAwait(false);
+                }, ValidateReview, cancellationToken).ConfigureAwait(false);
             if (reviewResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
             {
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            if (reviewResult.Status != AgentRunStatus.Completed || string.IsNullOrWhiteSpace(reviewResult.FinalResponse))
+            if (reviewPayload is null)
             {
                 var err = reviewResult.Diagnostic ?? $"Conflict review ended with status {reviewResult.Status}.";
                 _ = await _stateStore.CompleteAndAdvanceAsync(
@@ -808,9 +846,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator
 
             sessionScope.Track(reviewResult, worktree.WorktreePath);
 
-            var reviewPayload = JsonSerializer.Deserialize(
-                reviewResult.FinalResponse, AgentReviewJsonContext.Default.TaskReviewPayload)
-                ?? throw new InvalidDataException("Reviewer returned an empty conflict review payload.");
             var verdict = reviewPayload.Verdict.Trim().ToUpperInvariant();
             if (verdict == "APPROVED")
             {

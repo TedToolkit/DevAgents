@@ -48,6 +48,10 @@ Prepare turns actionable Issues into Tasks. Planning chooses the implementation.
 
 Recover locally when a response has an unambiguous wrapper. When a read-only response cannot be parsed, tell the agent which field or position failed, supply the expected structure and request a complete corrected answer within a bounded retry budget. Validate the corrected answer against the original scope and constraints. Never repeat writes or remote actions to repair a response.
 
+For Planning, send the parser diagnostic and the latest bounded response back to the agent for up to three corrections. Keep the same Task, definition, and read-only authority. If the format still cannot be recovered, retain the diagnostic as evidence and offer a resumable retry. Never ask the owner to write JSON or advance to implementation without a validated plan.
+
+A Red checkpoint requires a real test change and evidence of a behavioral assertion failure. A nonzero exit code alone is insufficient. Stop before Green on build, sandbox or verification errors. Only retry sandbox startup automatically once, in the original permission scope, after checking that the worktree stayed clean, HEAD did not move and no tool calls were recorded. Preserve unfinished edits. Offer an explicit Retry action for recoverable stage errors.
+
 When progress requires a product choice or authorization, ask the owner one concrete question, retain completed work and resume from the answer. Keep format repair and implementation choices with the agent. Reserve failure for an unrecoverable error or exhausted recovery. Report the cause and the next action. Preserve cancellation, authorization, verification and history throughout.
 
 ## Govern AI through a harness

@@ -14,6 +14,7 @@ using System.Text.RegularExpressions;
 using DevAgents.Agents.Evaluators;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 
 using TedToolkit.DependencyInjection;
 
@@ -42,6 +43,25 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
         TaskVerificationRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        if (request.ExpectBehavioralFailure)
+        {
+            if (!request.RunScript || string.IsNullOrWhiteSpace(request.VerificationScriptPath))
+            {
+                return new(false, "Configure a verification script before running the Red test.", "red-no-script");
+            }
+
+            var changes = await GitTaskWorktreeManager.ListWorkingTreeChangesAsync(request.WorktreePath, cancellationToken)
+                .ConfigureAwait(false);
+            if (changes.Count == 0 || changes.Any(path => !IsTestPath(path) || !File.Exists(Path.Combine(request.WorktreePath, path))
+                || string.Equals(path, request.VerificationScriptPath, StringComparison.OrdinalIgnoreCase)))
+            {
+                return new(false, "Red requires test source changes only. Green has not started.", "red-no-tests");
+            }
+
+            var result = await RunScriptAsync(request, cancellationToken, changes).ConfigureAwait(false);
+            return result with { VerifiedTestPaths = changes, };
+        }
 
         var scriptDigest = $"{request.VerificationScriptPath ?? ""}:{request.VerificationScriptBlobSha ?? ""}";
         var cacheKey = (request.ProjectStateId, request.CandidateCommitSha, scriptDigest);
@@ -203,7 +223,7 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
     }
 
     private static async Task<TaskVerificationOutcome> RunScriptAsync(
-        TaskVerificationRequest request, CancellationToken cancellationToken)
+        TaskVerificationRequest request, CancellationToken cancellationToken, IReadOnlyList<string>? testPaths = null)
     {
         var scriptRelative = request.VerificationScriptPath!.Replace('\\', '/').TrimStart('/');
         var scriptFull = Path.GetFullPath(Path.Combine(request.WorktreePath, scriptRelative));
@@ -216,6 +236,16 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             return new(false, $"Configured verification script `{scriptRelative}` was not found.",
                 $"script-missing-{ShortSha(request.CandidateCommitSha)}",
                 $"Verification script not found: {scriptRelative}");
+        }
+
+        if (testPaths is not null && !string.IsNullOrWhiteSpace(request.VerificationScriptBlobSha))
+        {
+            var hash = await GitWorktreeUtilities.RunGitAsync(request.WorktreePath,
+                ["hash-object", "--", scriptRelative,], cancellationToken).ConfigureAwait(false);
+            if (hash.ExitCode != 0 || !string.Equals(hash.Stdout.Trim(), request.VerificationScriptBlobSha, StringComparison.Ordinal))
+            {
+                return new(false, "The verification script no longer matches the configured revision.", "red-script-changed");
+            }
         }
 
         var isPowerShell = scriptFull.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase);
@@ -279,18 +309,14 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
         var artifactRef = $"script-verify-{ShortSha(request.CandidateCommitSha)}";
         if (request.ExpectBehavioralFailure)
         {
-            var combined = $"{stderr}\n{stdout}";
-            var isBuildError = combined.Contains("error CS", StringComparison.OrdinalIgnoreCase)
-                || combined.Contains("error MSB", StringComparison.OrdinalIgnoreCase)
-                || combined.Contains("Build FAILED", StringComparison.OrdinalIgnoreCase);
-            if (process.ExitCode != 0 && !isBuildError)
+            if (ConfirmsBehavioralFailure(process.ExitCode, stdout, stderr, testPaths ?? []))
             {
                 return new(true, $"Behavioral Red failure confirmed (exit code {process.ExitCode}).", artifactRef);
             }
 
             var redReason = process.ExitCode == 0
-                ? "Red stage failed: tests passed unexpectedly instead of failing on behavioral assertions."
-                : "Red stage failed: compilation or infrastructure error is not a valid behavioral Red proof.";
+                ? "Red tests passed unexpectedly. They must fail on a behavioral assertion before Green."
+                : $"Verification exited with code {process.ExitCode} without reliable evidence of a failed assertion.";
             return new(false, redReason, artifactRef, FailureDigestExtractor.Extract(stdout, stderr));
         }
 
@@ -376,6 +402,45 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
+
+    private static bool IsTestPath(string path)
+    {
+        if (Path.GetExtension(path).ToLowerInvariant() is not (".cs" or ".fs" or ".vb" or ".ts" or ".js" or ".tsx" or ".jsx"
+            or ".py" or ".ps1" or ".sh" or ".kt" or ".java" or ".cpp" or ".cc" or ".c" or ".rs" or ".go" or ".rb" or ".swift"))
+        {
+            return false;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(path);
+        return path.Split('/').Any(segment => segment.Equals("tests", StringComparison.OrdinalIgnoreCase)
+                || segment.Equals("test", StringComparison.OrdinalIgnoreCase)
+                || segment.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase))
+            || name.EndsWith("Test", StringComparison.Ordinal) || name.EndsWith("Tests", StringComparison.Ordinal)
+            || name.StartsWith("test_", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith("_test", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(".test", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(".spec", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool ConfirmsBehavioralFailure(int exitCode, string stdout, string stderr, IReadOnlyList<string> testPaths)
+    {
+        if (exitCode == 0)
+        {
+            return false;
+        }
+
+        var output = $"{stderr}\n{stdout}";
+        return !InfrastructureFailure().IsMatch(output) && AssertionFailure().IsMatch(output)
+            && testPaths.Any(path => output.Contains(Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [GeneratedRegex(@"error (CS|MSB|NU)\d+|build failed|sandbox initialization|access (is )?denied|testhost.*crash|no tests found",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex InfrastructureFailure();
+
+    [GeneratedRegex(@"\b(Assertion(Error|Exception|FailedError)|AssertFailedException|assertion failed|Assert\.[A-Za-z]+\(\) Failure)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AssertionFailure();
 
     private static string ShortSha(string sha)
     {

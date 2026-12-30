@@ -153,7 +153,7 @@ internal static class GeminiUsageMapping
         }
 
         var trimmed = stdout.Trim();
-        var models = new List<RuntimeModel>();
+        var rawEntries = new List<(string Id, string DisplayName, bool IsDefault)>();
         if (trimmed[0] is '[' or '{')
         {
             try
@@ -186,10 +186,10 @@ internal static class GeminiUsageMapping
                             : id;
                         var isDefault = item.ValueKind == JsonValueKind.Object
                             && TryProperty(item, "isDefault", out var def) && def.ValueKind == JsonValueKind.True;
-                        models.Add(new(id, displayName, [], null, isDefault));
+                        rawEntries.Add((id, displayName, isDefault));
                     }
 
-                    return models;
+                    return GroupAgyEffortModels(rawEntries);
                 }
             }
             catch (JsonException)
@@ -198,7 +198,6 @@ internal static class GeminiUsageMapping
             }
         }
 
-        var rawEntries = new List<(string Id, string DisplayName, bool IsDefault)>();
         foreach (var rawLine in trimmed.Split(['\r', '\n',], StringSplitOptions.RemoveEmptyEntries))
         {
             var line = rawLine.Trim();

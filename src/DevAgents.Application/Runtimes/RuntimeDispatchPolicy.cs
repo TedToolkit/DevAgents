@@ -11,6 +11,17 @@ namespace DevAgents.Application.Runtimes;
 
 public static class RuntimeDispatchPolicy
 {
+    private const string MODEL_UNAVAILABLE = "The saved model is unavailable. Choose an available model or Runtime default.";
+
+    private const string EFFORT_UNAVAILABLE = "The saved reasoning effort is unavailable for the selected model.";
+
+    private const string CATALOG_UNAVAILABLE = "The saved model or reasoning effort cannot be verified against the current catalog.";
+
+    internal static bool IsSelectionError(string? diagnostic)
+    {
+        return diagnostic is MODEL_UNAVAILABLE or EFFORT_UNAVAILABLE or CATALOG_UNAVAILABLE;
+    }
+
     public static string? Evaluate(
         RuntimeSnapshot snapshot, RuntimePreference preference, bool isInteractive, string? preferenceError = null,
         RuntimeAccountProfile? profile = null)
@@ -152,7 +163,7 @@ public static class RuntimeDispatchPolicy
 
         if (snapshot.CatalogState != ObservationState.Current)
         {
-            return "The saved model or reasoning effort cannot be verified against the current catalog.";
+            return CATALOG_UNAVAILABLE;
         }
 
         var model = preference.ModelId is null
@@ -160,12 +171,12 @@ public static class RuntimeDispatchPolicy
             : snapshot.Models.FirstOrDefault(item => item.Id == preference.ModelId);
         if (model is null)
         {
-            return "The saved model is unavailable. Choose an available model or Runtime default.";
+            return MODEL_UNAVAILABLE;
         }
 
         return preference.ReasoningEffort is not null
             && !model.ReasoningEfforts.Contains(preference.ReasoningEffort, StringComparer.Ordinal)
-            ? "The saved reasoning effort is unavailable for the selected model."
+            ? EFFORT_UNAVAILABLE
             : null;
     }
 }

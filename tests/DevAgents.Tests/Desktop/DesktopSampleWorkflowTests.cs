@@ -150,10 +150,17 @@ internal sealed class DesktopSampleWorkflowTests
         };
         runtime.WriteRunHook = async (request, ct) =>
         {
+            if (request.Prompt.Contains("TDD REFACTOR", StringComparison.Ordinal))
+            {
+                await Assert.That(request.ResumeSessionId).IsEqualTo(runtime.Result.SessionId);
+                return runtime.Result with { FinalResponse = "No simplification needed.", };
+            }
+
             var red = runtime.WriteRunCalls == 1;
             var file = red ? "tests/Items.Tests.ps1" : "src/Items.ps1";
             var change = red
                 ? """
+                  if (-not (Get-Command ConvertTo-NoteList -ErrorAction SilentlyContinue)) { throw 'Assertion failed: missing export' }
                   if ((@(ConvertTo-NoteList -Items $items) -join ',') -cne '- First note,- Another note') { throw 'List' }
                   if (@(ConvertTo-NoteList -Items @()).Count -ne 0) { throw 'Empty list' }
                   """
@@ -197,12 +204,17 @@ internal sealed class DesktopSampleWorkflowTests
         await Assert.That(last.State).IsEqualTo(TaskWorkflowAttemptState.Passed).Because(last.Summary ?? "Local delivery");
         await Assert.That(result.Delivery?.DeliveryPhase).IsEqualTo(TaskDeliveryPhases.DELIVERED_LOCAL);
         await Assert.That(result.IsDone).IsTrue();
-        await Assert.That(runtime.WriteRunCalls).IsEqualTo(2);
+        await Assert.That(runtime.WriteRunCalls).IsEqualTo(3);
         var stages = result.WorkflowRevisions[^1].Slices.Single().Stages;
         var red = stages.Single(stage => stage.Kind == TaskWorkflowStageKind.Test).Attempts[^1];
         var green = stages.Single(stage => stage.Kind == TaskWorkflowStageKind.Implementation).Attempts[^1];
         await Assert.That(red.Evidence.Single().Summary).Contains("Behavioral Red failure confirmed");
-        await Assert.That(green.Evidence.Single().Summary).Contains("build/verify.ps1");
+        var checks = stages.Where(stage => stage.Kind == TaskWorkflowStageKind.Verification).ToArray();
+        await Assert.That(checks.Length).IsEqualTo(2);
+        foreach (var check in checks)
+        {
+            await Assert.That(check.Attempts.Single().Evidence.Single().Summary).Contains("build/verify.ps1");
+        }
         await Assert.That(red.CandidateRevision).IsNotEqualTo(green.CandidateRevision);
         var head = await GitWorktreeUtilities.RunGitAsync(checkout, ["rev-parse", result.Delivery!.BranchName,], token)
             .ConfigureAwait(false);
