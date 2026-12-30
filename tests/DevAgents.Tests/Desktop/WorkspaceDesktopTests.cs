@@ -711,6 +711,10 @@ internal sealed class WorkspaceDesktopTests
             var control = detail.FindControl<ChatQuestionCard>("TaskConfirmationQuestions")!;
             var card = (ChatQuestionCardViewModel)control.DataContext!;
             await Assert.That(control.SubmitCommand).IsSameReferenceAs(browser.SubmitTaskAnswersCommand);
+            var alert = detail.FindControl<Expander>("TaskAttention")!;
+            await Assert.That(alert.IsVisible && alert.IsExpanded).IsTrue();
+            browser.TaskDetailTab = TaskDetailTabIndex.WORKFLOW;
+            await Assert.That(alert.IsVisible && alert.IsExpanded).IsTrue();
             var first = card.Questions[0];
             first.ToggleChoiceCommand.Execute(first.Choices[1]);
             await browser.SubmitTaskAnswersCommand.ExecuteAsync(null).ConfigureAwait(true);
@@ -722,6 +726,7 @@ internal sealed class WorkspaceDesktopTests
             await Assert.That(tasks.ValidatedTaskId).IsEqualTo(task.Id);
             await Assert.That(browser.DefinitionEditor).IsNotNull();
             await Assert.That(browser.DefinitionEditor!.ConfirmationCard).IsNull();
+            await Assert.That(alert.IsVisible).IsFalse();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

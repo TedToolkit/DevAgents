@@ -169,11 +169,9 @@
                 <MultiBinding Converter="{x:Static BoolConverters.Or}">
                     <Binding Path="SelectedWorkflowStage" Converter="{x:Static ObjectConverters.IsNotNull}" />
                     <Binding Path="SelectedWorkflowGroup" Converter="{x:Static ObjectConverters.IsNotNull}" />
-                    <Binding Path="CanRespondToWorkflowNeedsInput" />
                 </MultiBinding>
             </Border.IsVisible>
-        <Grid RowDefinitions="*,Auto" RowSpacing="10">
-        <ScrollViewer x:Name="WorkflowStageDetailScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="WorkflowStageDetailScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="10">
                 <StackPanel IsVisible="{Binding SelectedWorkflowGroup, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="8">
                     <TextBlock Text="{Binding SelectedWorkflowGroup.Title}" Classes="section" TextWrapping="Wrap" />
@@ -382,33 +380,8 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
-                <Border Classes="chatAgentCard" Padding="11,8"
-                        IsVisible="{Binding WorkflowNeedsInputReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                    <SelectableTextBlock Text="{Binding WorkflowNeedsInputReason}" TextWrapping="Wrap" />
-                </Border>
             </StackPanel>
         </ScrollViewer>
-        <Border x:Name="WorkflowNeedsInputComposer" Grid.Row="1" IsVisible="{Binding CanRespondToWorkflowNeedsInput}">
-                <Panel>
-                    <Button x:Name="RetryPlanningButton" HorizontalAlignment="Right" Classes="primary"
-                            Content="{DynamicResource Loc.Tasks.Retry}" IsVisible="{Binding ShowWorkflowRetry}"
-                            Command="{Binding SubmitWorkflowNeedsInputCommand}" />
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" IsVisible="{Binding !ShowWorkflowRetry}">
-                        <controls:MarkdownEditableField x:Name="WorkflowNeedsInputBox" UsePreview="False"
-                                 Text="{Binding WorkflowNeedsInputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 EditorMaxHeight="96" IsReadOnly="{Binding IsSubmittingWorkflowNeedsInput}"
-                                 PlaceholderText="{DynamicResource Loc.Tasks.NeedsInputPlaceholder}" />
-                        <Button x:Name="WorkflowNeedsInputSendButton" Grid.Column="1" Classes="primary"
-                                VerticalAlignment="Bottom" Padding="10,7" CornerRadius="16"
-                                Command="{Binding SubmitWorkflowNeedsInputCommand}"
-                                ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}"
-                                AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
-                            <icons:MaterialIcon Kind="Send" Width="15" Height="15" />
-                        </Button>
-                    </Grid>
-                </Panel>
-        </Border>
-        </Grid>
         </Border>
     </Grid>
 </UserControl>

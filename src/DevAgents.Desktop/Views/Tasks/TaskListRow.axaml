@@ -5,6 +5,7 @@
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskListRow" x:Name="Row">
     <UserControl.Resources>
+        <services:TaskDisplayStatusConverter x:Key="TaskDisplayStatus" />
         <services:IssuePreparingConverter x:Key="SourceChange" />
         <services:TaskDownstreamCountConverter x:Key="TaskDownstreamCount" />
     </UserControl.Resources>
@@ -18,6 +19,15 @@
                                  services:TrimmedTextTooltip.AutoText="False" />
         </Button>
         <WrapPanel Grid.Row="1" ItemSpacing="7" LineSpacing="4">
+            <Button x:Name="TaskAttentionLink" Classes="breadcrumb issueMetadata" Padding="3,1"
+                    IsVisible="{Binding #Row.DataContext, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=NeedsAttention}"
+                    Command="{Binding #Row.OpenCommand}" CommandParameter="{Binding #Row.DataContext}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <icons:MaterialIcon Kind="AccountAlertOutline" Width="15" Height="15" Foreground="{DynamicResource StatusWarningBrush}" />
+                    <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource StatusWarningBrush}"
+                               Text="{Binding #Row.DataContext, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Text}" />
+                </StackPanel>
+            </Button>
             <TextBlock x:Name="SourceWarning" FontWeight="SemiBold" Foreground="{DynamicResource StatusWarningBrush}"
                        IsVisible="{Binding #SourceWarning.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                 <TextBlock.Text>

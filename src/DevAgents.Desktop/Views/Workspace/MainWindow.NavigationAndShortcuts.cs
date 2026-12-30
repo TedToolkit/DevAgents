@@ -185,6 +185,26 @@ internal sealed partial class MainWindow
             && (ReferenceEquals(sourceControl, ChatPromptBox)
                 || (sourceControl.FindAncestorOfType<TextBox>() is { } box && ReferenceEquals(box, ChatPromptBox)));
 
+        // Handle Enter before the multiline TextBox consumes it. Shift+Enter stays with the editor.
+        if (isChatPromptInput && args.Key == Key.Enter && args.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+        {
+            if (args.KeyModifiers == KeyModifiers.None)
+            {
+                args.Handled = true;
+                SendChat();
+            }
+
+            return;
+        }
+
+        void SendChat()
+        {
+            if (viewModel.CanSendChat && viewModel.SendChatCommand.CanExecute(null))
+            {
+                viewModel.SendChatCommand.Execute(null);
+            }
+        }
+
         var actions = new DesktopShortcutActions(
             NavigateBack: () =>
             {
@@ -221,15 +241,7 @@ internal sealed partial class MainWindow
             },
             ToggleNavigation: () => viewModel.ToggleNavigationCommand.Execute(null),
             ToggleChat: () => viewModel.ToggleChatCommand.Execute(null),
-            SendChat: () =>
-            {
-                if (!viewModel.SendChatCommand.CanExecute(null))
-                {
-                    return;
-                }
-
-                viewModel.SendChatCommand.Execute(null);
-            },
+            SendChat: SendChat,
             OpenSettings: () => ShowSettings(viewModel, RuntimeSettingsSection.General),
             ToggleShortcuts: ToggleShortcutsOverlay,
             CloseWindow: Close,

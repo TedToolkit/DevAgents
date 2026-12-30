@@ -24,6 +24,46 @@ namespace DevAgents.Tests;
 internal sealed class DesktopChatExperienceTests
 {
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ChatEnterSendsAndShiftEnterInsertsANewLineAsync(bool expanded)
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            using var model = new WorkspaceViewModel(chat, runtime, fixture.Service, appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.Ask).ConfigureAwait(true);
+            var window = new MainWindow() { DataContext = model, };
+            var box = window.FindControl<TextBox>("ChatPromptBox")!;
+            window.SetChatEditorExpanded(expanded);
+            PressEnter(KeyModifiers.None);
+            await Assert.That(string.IsNullOrEmpty(box.Text)).IsTrue();
+            await Assert.That(chat.SentText).IsNull();
+            model.Prompt = "First";
+            box.CaretIndex = model.Prompt.Length;
+            PressEnter(KeyModifiers.Shift);
+            await Assert.That(model.Prompt.ReplaceLineEndings("\n")).IsEqualTo("First\n");
+            await Assert.That(chat.SentText).IsNull();
+            box.SelectedText = "Second";
+            PressEnter(KeyModifiers.None);
+            await (model.SendChatCommand.ExecutionTask ?? Task.CompletedTask).ConfigureAwait(true);
+            await Assert.That(chat.SentText?.ReplaceLineEndings("\n")).IsEqualTo("First\nSecond");
+            return true;
+
+            void PressEnter(KeyModifiers modifiers)
+            {
+                box.RaiseEvent(new KeyEventArgs() { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, KeyModifiers = modifiers, });
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task ChatInputOffersDictationAttachmentsAndFullPageEditingAsync()
     {
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>

@@ -219,11 +219,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             return;
         }
 
-        if (args.PropertyName == nameof(SelectedWorkflowStage))
-        {
-            OnPropertyChanged(nameof(WorkflowNeedsInputReason));
-        }
-
         OnPropertyChanged(args.PropertyName);
     }
 

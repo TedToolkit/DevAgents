@@ -1027,6 +1027,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyCanExecuteChangedFor(nameof(SubmitWorkflowNeedsInputCommand))]
     public partial bool IsDictatingWorkflowInput { get; internal set; }
 
+    [ObservableProperty]
+    public partial bool IsTaskAttentionExpanded { get; set; } = true;
+
     public bool CanRespondToWorkflowNeedsInput
     {
         get
@@ -1051,7 +1054,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             if (task.NeedsDeliveryInput && !string.IsNullOrWhiteSpace(task.Delivery?.StatusMessage))
             {
-                return MissingQuestion(task.Delivery.StatusMessage);
+                return task.Delivery.StatusMessage.Trim();
             }
 
             var latestRev = task.WorkflowRevisions is { Count: > 0, } revs
@@ -1063,13 +1066,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 .OrderByDescending(s => s.Attempts[^1].FinishedAt ?? s.Attempts[^1].StartedAt)
                 .Select(s => s.Attempts[^1].Summary)
                 .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
-            return string.IsNullOrWhiteSpace(reason) ? Localization.Tasks.NeedsInputDefaultHint : MissingQuestion(reason);
-
-            string MissingQuestion(string question)
-            {
-                var text = question.Trim();
-                return SelectedWorkflowStage?.Latest?.Summary?.Trim() == text ? "" : text;
-            }
+            return string.IsNullOrWhiteSpace(reason) ? Localization.Tasks.NeedsInputDefaultHint : reason.Trim();
         }
     }
 
@@ -1331,7 +1328,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(AwaitingDeliveryApproval));
         OnPropertyChanged(nameof(CanEditApproval));
         OnPropertyChanged(nameof(DeliveryApprovalSummary));
-        if (oldValue?.Task.Delivery?.ApprovalRequestId != newValue?.Task.Delivery?.ApprovalRequestId)
+        if (oldValue?.Task.Id != newValue?.Task.Id || oldValue?.Task.Current.Revision != newValue?.Task.Current.Revision
+            || oldValue?.Status != newValue?.Status)
+        {
+            IsTaskAttentionExpanded = true;
+        }
+
+        if (oldValue?.Task.Id != newValue?.Task.Id
+            || oldValue?.Task.Delivery?.ApprovalRequestId != newValue?.Task.Delivery?.ApprovalRequestId)
         {
             WorkflowNeedsInputText = "";
             DecisionError = "";

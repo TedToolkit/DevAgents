@@ -30,6 +30,7 @@ internal sealed class TaskDisplayStatusConverter : IValueConverter
         };
         return parameter switch
         {
+            "NeedsAttention" => state is TaskDisplayStatus.NeedsConfirmation or TaskDisplayStatus.NeedsInput,
             "Active" => state is not null && state is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done),
             "ShowValidateInMenu" => state is not null
                 && state is not (TaskDisplayStatus.Cancelled or TaskDisplayStatus.Done or TaskDisplayStatus.NeedsConfirmation),

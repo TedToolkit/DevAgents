@@ -1092,7 +1092,7 @@
                                      IsEnabled="{Binding !HasPendingChatInteraction}"
                                      TextWrapping="Wrap" MinHeight="70" VerticalContentAlignment="Top" TextAlignment="Left"
                                      PlaceholderText="{Binding ActiveChatPromptPlaceholder}"
-                                     KeyDown="ChatPromptBoxKeyDown" PastingFromClipboard="PasteChatImage" />
+                                     PastingFromClipboard="PasteChatImage" />
                             <Button x:Name="ExitFeedbackButton" Grid.Column="1" Classes="breadcrumb" VerticalAlignment="Top"
                                     Padding="3" MinHeight="0" Command="{Binding ExitFeedbackCommand}" IsVisible="{Binding IsComposingFeedback}"
                                     ToolTip.Tip="{DynamicResource Loc.Chat.Cancel}" AutomationProperties.Name="{DynamicResource Loc.Chat.Cancel}">
