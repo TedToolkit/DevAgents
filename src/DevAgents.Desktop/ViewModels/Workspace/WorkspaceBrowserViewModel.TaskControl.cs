@@ -316,10 +316,10 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         // Cancel takes ownership before interrupting Start. The old completion must not unlock or overwrite Cancel.
-        CancellationTokenSource? interrupted = null;
-        if (action == TaskControlAction.Cancel)
+        var interrupted = action == TaskControlAction.Cancel ? _pendingStarts.GetValueOrDefault(key) : null;
+        if (interrupted is not null)
         {
-            _pendingStarts.Remove(key, out interrupted);
+            _pendingStarts.Remove(key);
         }
 
         RefreshTaskControlAvailability();
@@ -355,7 +355,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (start is null || (_pendingStarts.TryGetValue(key, out var owner) && owner == start))
             {
-                _pendingStarts.Remove(key);
+                // Once Start is committed, a slow refresh must not keep the queued row locked.
+                if (start is not null)
+                {
+                    _pendingStarts.Remove(key);
+                    _controllingTasks.Remove(key);
+                    RefreshTaskControlAvailability();
+                }
+
                 try
                 {
                     if (aggregate)
@@ -376,8 +383,11 @@ internal sealed partial class WorkspaceBrowserViewModel
                 }
                 finally
                 {
-                    _controllingTasks.Remove(key);
-                    RefreshTaskControlAvailability();
+                    if (start is null)
+                    {
+                        _controllingTasks.Remove(key);
+                        RefreshTaskControlAvailability();
+                    }
                 }
             }
         }

@@ -166,23 +166,28 @@ internal sealed partial class WorkspaceStatusBar : Grid
 
     private void ActivitySearchChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(AgentActivityFeedViewModel.ActivitySearchQuery))
+        if (args.PropertyName != nameof(AgentActivityFeedViewModel.ActivitySearchQuery))
         {
-            _activityDistanceFromEnd = null;
-            AgentActivityScrollViewer.ScrollToEnd();
+            return;
         }
+
+        _activityDistanceFromEnd = null;
+        var scroll = AgentActivityScrollViewer;
+        scroll.Offset = scroll.ScrollBarMaximum;
     }
 
     private void ActivityScrolled(object? sender, ScrollChangedEventArgs args)
     {
-        if (_activityDistanceFromEnd is null && args.OffsetDelta.Y < 0 && args.ExtentDelta.Y == 0
-            && sender is ScrollViewer { Offset.Y: <= 64, } scroll && DataContext is WorkspaceViewModel model)
+        if (_activityDistanceFromEnd is not null || args.OffsetDelta.Y >= 0 || args.ExtentDelta.Y != 0
+            || sender is not ScrollViewer { Offset.Y: <= 64, } scroll || DataContext is not WorkspaceViewModel model)
         {
-            var distance = scroll.ScrollBarMaximum.Y - scroll.Offset.Y;
-            if (model.ActivityFeed.LoadEarlierMessages())
-            {
-                _activityDistanceFromEnd = distance;
-            }
+            return;
+        }
+
+        var distance = scroll.ScrollBarMaximum.Y - scroll.Offset.Y;
+        if (model.ActivityFeed.LoadEarlierMessages())
+        {
+            _activityDistanceFromEnd = distance;
         }
     }
 
@@ -198,7 +203,7 @@ internal sealed partial class WorkspaceStatusBar : Grid
         if (_activityDistanceFromEnd is { } distance)
         {
             _activityDistanceFromEnd = null;
-            scroll.Offset = new Vector(0, scroll.ScrollBarMaximum.Y - distance);
+            scroll.Offset = new(0, scroll.ScrollBarMaximum.Y - distance);
         }
         else if (scroll.Offset.Y >= previous - 1)
         {
