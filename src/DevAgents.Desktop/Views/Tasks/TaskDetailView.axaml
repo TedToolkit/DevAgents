@@ -72,7 +72,8 @@
                         <StackPanel Spacing="6" x:Name="TaskConfirmationPanel"
                                     IsVisible="{Binding ConfirmationCard, Converter={x:Static ObjectConverters.IsNotNull}}"
                                     IsEnabled="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanValidateTask}">
-                            <TextBlock Text="{DynamicResource Loc.Tasks.NeedsConfirmation}" Classes="section" />
+                            <TextBlock Classes="section"
+                                       Text="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).TaskConfirmationLabel}" />
                             <views:ChatQuestionCard x:Name="TaskConfirmationQuestions"
                                                     DataContext="{Binding ConfirmationCard}"
                                                     SubmitCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SubmitTaskAnswersCommand}" />

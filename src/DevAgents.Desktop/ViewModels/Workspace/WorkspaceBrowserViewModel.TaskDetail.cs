@@ -284,7 +284,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         if (_taskService is null || TaskBusy || !IsTaskScopeOperational()
-            || DefinitionEditor is not { IsDirty: true, } editor
+            || DefinitionEditor is not { IsDirty: true, } editor || _validatingTasks.ContainsKey(editor.Key)
             || SelectedTask is not { } selected || SelectionKey(selected) != editor.Key)
         {
             return;
@@ -437,7 +437,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _taskService is not null && IsTaskScopeOperational() && DefinitionEditor is not null
-                && !IsViewingHistoricalDefinition && !IsSubmittingTaskAnswers && SelectedTask is { Task: { } task, }
+                && !IsViewingHistoricalDefinition && !_validatingTasks.ContainsKey(DefinitionEditor.Key)
+                && SelectedTask is { Task: { } task, }
                 && !task.IsArchived
                 && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
                     || task.Current.Prerequisites.Count > 0 || task.Current.ConfirmationItems is { Count: > 0, });
@@ -508,21 +509,28 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEditTaskDefinition))]
-    public partial bool IsSubmittingTaskAnswers { get; set; }
-
-    [RelayCommand]
-    private async Task SubmitTaskAnswersAsync(CancellationToken cancellationToken)
+    [RelayCommand(CanExecute = nameof(CanValidateTask), AllowConcurrentExecutions = true)]
+    private async Task SubmitTaskAnswersAsync()
     {
-        if (_taskService is null || !CanEditTaskDefinition || !CanValidateTask || TaskBusy || IsAutoSavingTask
-            || DefinitionEditor is not { ConfirmationCard: { CanSubmit: true, } card, } editor
+        if (DefinitionEditor is not { ConfirmationCard: { CanSubmit: true, } card, } editor)
+        {
+            return;
+        }
+
+        if (editor.IsDirty && _autoSaveTask is { IsCompleted: false, } saving)
+        {
+            await saving.ConfigureAwait(true);
+        }
+
+        if (_taskService is null || !CanEditTaskDefinition || !CanValidateTask
+            || DefinitionEditor != editor || editor.ConfirmationCard != card || !card.CanSubmit
             || SelectedTask is not { } selected || SelectionKey(selected) != editor.Key
             || selected.Task.Current.Revision != editor.ExpectedRevision)
         {
             return;
         }
 
+        var cancellationToken = _backgroundScope.Token;
         var key = editor.Key;
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
@@ -531,8 +539,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             ConfirmationAnswers = card.Questions.Select(question => question.BuildAnswerLine(includePrompt: false)).ToArray(),
         };
         using var observation = BeginValidation(key);
-        IsSubmittingTaskAnswers = true;
-        TaskBusy = true;
+        RefreshTaskControlAvailability();
         DefinitionEditMessage = "";
         try
         {
@@ -556,23 +563,27 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
-            EndValidation(key);
-            IsSubmittingTaskAnswers = false;
-            TaskBusy = false;
-            await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
-            if (DefinitionEditor == editor && !_definitionDrafts.ContainsKey(key)
-                && ViewedTaskDefinition?.Revision != editor.ExpectedRevision)
+            try
             {
-                RebuildDefinitionEditor();
+                await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+                if (DefinitionEditor == editor && !_definitionDrafts.ContainsKey(key)
+                    && ViewedTaskDefinition?.Revision != editor.ExpectedRevision)
+                {
+                    RebuildDefinitionEditor();
+                }
             }
-
-            RefreshTaskControlAvailability();
+            finally
+            {
+                EndValidation(key);
+                RefreshTaskControlAvailability();
+            }
         }
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task ValidateTaskAsync(CancellationToken cancellationToken)
+    private async Task ValidateTaskAsync()
     {
+        var cancellationToken = _backgroundScope.Token;
         if (!CanValidateTask || _taskService is null || SelectedProject is not { } project || RootDirectory is not { } root
             || SelectedTask is not { Task: { } task, })
         {

@@ -36,6 +36,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    public string TaskConfirmationLabel
+    {
+        get
+        {
+            return DefinitionEditor is { } editor && _validatingTasks.TryGetValue(editor.Key, out var item)
+                ? item.StatusLabel : Localization.Tasks.NeedsConfirmation;
+        }
+    }
+
     private AgentQueueObservation BeginValidation(TaskSelectionKey key)
     {
         var item = new ActiveAgentWorkItem(FindTask(key)?.Current.Title ?? Localization.Tasks.ValidateTask,
@@ -59,6 +68,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             };
             _validatingTasks[key] = item;
             OnPropertyChanged(nameof(ValidationWork));
+            OnPropertyChanged(nameof(TaskConfirmationLabel));
         }));
     }
 
@@ -98,15 +108,12 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [RelayCommand(CanExecute = nameof(CanApplyPrimaryTaskAction), AllowConcurrentExecutions = true)]
-    private async Task ApplyPrimaryTaskActionAsync(object? row, CancellationToken cancellationToken)
+    private Task ApplyPrimaryTaskActionAsync(object? row)
     {
-        if (TaskStatusPresentation.IsValidationPrimary(row))
-        {
-            await ValidateTaskRowAsync(row, cancellationToken).ConfigureAwait(true);
-            return;
-        }
-
-        await ControlTaskAsync(row, TaskStatusPresentation.PrimaryAction(row), cancellationToken).ConfigureAwait(true);
+        // Token-taking AsyncRelayCommands cancel the previous row even with concurrent executions enabled.
+        return TaskStatusPresentation.IsValidationPrimary(row)
+            ? ValidateTaskRowAsync(row)
+            : ControlTaskAsync(row, TaskStatusPresentation.PrimaryAction(row), _backgroundScope.Token);
     }
 
     private bool CanApplyPrimaryTaskAction(object? row)
@@ -161,8 +168,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [RelayCommand(CanExecute = nameof(CanValidateRow), AllowConcurrentExecutions = true)]
-    private async Task ValidateTaskRowAsync(object? row, CancellationToken cancellationToken)
+    private async Task ValidateTaskRowAsync(object? row)
     {
+        var cancellationToken = _backgroundScope.Token;
         if (row is null || !CanValidateRow(row) || _taskService is null || SelectionKey(row) is not { } key)
         {
             return;
@@ -216,9 +224,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [RelayCommand(CanExecute = nameof(CanCancelTask), AllowConcurrentExecutions = true)]
-    private async Task CancelTaskAsync(object? row, CancellationToken cancellationToken)
+    private Task CancelTaskAsync(object? row)
     {
-        await ControlTaskAsync(row, TaskControlAction.Cancel, cancellationToken).ConfigureAwait(true);
+        return ControlTaskAsync(row, TaskControlAction.Cancel, _backgroundScope.Token);
     }
 
     private bool CanCancelTask(object? row)
@@ -289,10 +297,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         var aggregate = IsAggregateScope;
         var scope = CurrentSettingsScope();
         _controllingTasks.Add(key);
-        if (action == TaskControlAction.Start && CurrentSettingsScope() == scope)
+        TaskActionError = "";
+        if (action == TaskControlAction.Start)
         {
             _optimisticStartingTasks.Add(key);
-            MarkTaskStartedLocally(key, isRunning: false);
+            MarkTaskQueuedLocally(key);
             if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
             {
                 TaskDetailTab = TaskDetailTabIndex.WORKFLOW;
@@ -305,19 +314,6 @@ internal sealed partial class WorkspaceBrowserViewModel
             await Task.Run(() => _taskService.ControlInWorkspaceAsync(
                 key.Root, key.ProjectStateId, key.Project, key.TaskId, action, cancellationToken), cancellationToken)
                 .ConfigureAwait(true);
-
-            if (CurrentSettingsScope() == scope)
-            {
-                TaskActionError = "";
-                if (action == TaskControlAction.Start)
-                {
-                    MarkTaskStartedLocally(key, isRunning: true);
-                    if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
-                    {
-                        TaskDetailTab = TaskDetailTabIndex.WORKFLOW;
-                    }
-                }
-            }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
@@ -396,7 +392,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    private void MarkTaskStartedLocally(TaskSelectionKey key, bool isRunning)
+    private void MarkTaskQueuedLocally(TaskSelectionKey key)
     {
         var now = DateTimeOffset.UtcNow;
         if (IsAggregateScope)
@@ -417,7 +413,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                         new(TaskControlAction.Start, now, item.Task.Current.Revision),
                     ],
                 };
-                return item with { Task = updatedTask, IsRunning = isRunning, };
+                return item with { Task = updatedTask, IsRunning = false, };
             }).ToArray();
             RefreshAggregateTaskFilter();
             RefreshTaskStatusSummary();
@@ -450,7 +446,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 CanQueue = false,
                 CanPause = true,
                 CanCancel = true,
-                IsRunning = isRunning,
+                IsRunning = false,
             };
         }).ToArray();
         if (!changed)
@@ -602,6 +598,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         ApplyPrimaryTaskActionCommand.NotifyCanExecuteChanged();
         ValidateTaskRowCommand.NotifyCanExecuteChanged();
+        SubmitTaskAnswersCommand.NotifyCanExecuteChanged();
         CancelTaskCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanEditTaskDefinition));
         OnPropertyChanged(nameof(TaskDefinitionEditDisabledReason));
@@ -609,6 +606,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(CanCreateManualTask));
         OnPropertyChanged(nameof(CreateManualTaskTooltip));
         OnPropertyChanged(nameof(CanValidateTask));
+        OnPropertyChanged(nameof(TaskConfirmationLabel));
         OnPropertyChanged(nameof(ValidateTaskButtonTooltip));
     }
 }
