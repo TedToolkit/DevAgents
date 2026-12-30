@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -40,25 +41,37 @@ internal sealed class DesktopChatExperienceTests
             model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
             await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.Ask).ConfigureAwait(true);
             var window = new MainWindow() { DataContext = model, };
-            var box = window.FindControl<TextBox>("ChatPromptBox")!;
-            window.SetChatEditorExpanded(expanded);
-            PressEnter(KeyModifiers.None);
-            await Assert.That(string.IsNullOrEmpty(box.Text)).IsTrue();
-            await Assert.That(chat.SentText).IsNull();
-            model.Prompt = "First";
-            box.CaretIndex = model.Prompt.Length;
-            PressEnter(KeyModifiers.Shift);
-            await Assert.That(model.Prompt.ReplaceLineEndings("\n")).IsEqualTo("First\n");
-            await Assert.That(chat.SentText).IsNull();
-            box.SelectedText = "Second";
-            PressEnter(KeyModifiers.None);
-            await (model.SendChatCommand.ExecutionTask ?? Task.CompletedTask).ConfigureAwait(true);
-            await Assert.That(chat.SentText?.ReplaceLineEndings("\n")).IsEqualTo("First\nSecond");
-            return true;
-
-            void PressEnter(KeyModifiers modifiers)
+            model.ShowChat = true;
+            window.Show();
+            try
             {
-                box.RaiseEvent(new KeyEventArgs() { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, KeyModifiers = modifiers, });
+                window.SetChatEditorExpanded(expanded);
+                var box = window.FindControl<TextBox>("ChatPromptBox")!;
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                box.Focus();
+                PressEnter(RawInputModifiers.None);
+                await Assert.That(string.IsNullOrEmpty(box.Text)).IsTrue();
+                await Assert.That(chat.SentText).IsNull();
+                model.Prompt = "First";
+                box.CaretIndex = model.Prompt.Length;
+                PressEnter(RawInputModifiers.Shift);
+                await Assert.That(model.Prompt.ReplaceLineEndings("\n")).IsEqualTo("First\n");
+                await Assert.That(chat.SentText).IsNull();
+                box.SelectedText = "Second";
+                PressEnter(RawInputModifiers.None);
+                await (model.SendChatCommand.ExecutionTask ?? Task.CompletedTask).ConfigureAwait(true);
+                await Assert.That(chat.SentText?.ReplaceLineEndings("\n")).IsEqualTo("First\nSecond");
+                return true;
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            void PressEnter(RawInputModifiers modifiers)
+            {
+                window.KeyPressQwerty(PhysicalKey.Enter, modifiers);
+                window.KeyReleaseQwerty(PhysicalKey.Enter, modifiers);
             }
         }, CancellationToken.None).ConfigureAwait(false);
     }
