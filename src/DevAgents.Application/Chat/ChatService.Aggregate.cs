@@ -213,8 +213,9 @@ internal sealed partial class ChatService
             }
             catch (Exception exception) when (IsExpectedFailure(exception))
             {
-                await AppendAggregateAsync(claim, Message("Harness", "The Chat operation could not complete. Check the runtime.",
-                        actionEvent: new(ChatEventKind.Failure, "Chat operation failed"), modeId: mode),
+                var reason = DescribeFailure(exception, mode, images is { Count: > 0, });
+                await AppendAggregateAsync(claim, Message("Harness", reason,
+                        actionEvent: new(ChatEventKind.Failure, reason), modeId: mode),
                     CancellationToken.None).ConfigureAwait(false);
                 throw;
             }

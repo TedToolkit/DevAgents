@@ -27,13 +27,29 @@ internal sealed class TaskWorkflowSliceExecutor(
     Func<Guid, RepositoryIdentity, int, string, SynchronousProgress<AgentRunEvent>> createProgress,
     Action<Guid, RepositoryIdentity, int, string?, string?> raiseStateChanged)
 {
+    private static bool SandboxStartupBlocked(AgentRunResult result)
+    {
+        var diagnostic = $"{result.Diagnostic}\n{result.FinalResponse}";
+        return result.Runtime == RuntimeKind.Codex
+            && (diagnostic.Contains("sandbox initialization fail", StringComparison.OrdinalIgnoreCase)
+                || diagnostic.Contains("sandbox setup failed", StringComparison.OrdinalIgnoreCase)
+                || diagnostic.Contains("failed to initialize the sandbox", StringComparison.OrdinalIgnoreCase));
+    }
+
+    internal static bool HasCurrentCheck(TaskWorkflowStage writing, TaskWorkflowStage check)
+    {
+        return TaskWorkflowStateStore.IsStagePassed(writing) && TaskWorkflowStateStore.IsStagePassed(check)
+            && writing.Attempts[^1].AttemptId is { } id
+            && writing.Attempts[^1].CandidateRevision == check.Attempts[^1].CandidateRevision
+            && check.Attempts[^1].Evidence.Any(item => item.VerifiedAttemptId == id);
+    }
+
     public async Task<(TaskWorkflowRevision Workflow, bool Succeeded, string Summary)> ExecuteCodeTddSliceAsync(
         Guid workspaceId,
         Guid projectStateId,
         RepositoryIdentity project,
         string checkout,
-        string worktreePath,
-        string baseCommitSha,
+        TaskWorktreeHandle worktree,
         PreparedTask task,
         TaskWorkflowRevision workflow,
         TaskImplementationSlice slice,
@@ -49,6 +65,8 @@ internal sealed class TaskWorkflowSliceExecutor(
         CancellationToken cancellationToken,
         IReadOnlyList<ChatImage>? images = null)
     {
+        var worktreePath = worktree.WorktreePath;
+        var baseCommitSha = worktree.BaseCommitSha;
         var redStage = slice.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Test);
         var greenStage = slice.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Implementation);
         var keepDeveloper = task.DeliveryApprovalRequired == true && slice.Id == workflow.Slices[^1].Id;
@@ -69,33 +87,51 @@ internal sealed class TaskWorkflowSliceExecutor(
                 time.GetUtcNow());
 
             var redStartedAt = time.GetUtcNow();
-            var redRole = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.TestEngineer)
-                ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
+            var redRole = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
             var redStageAttempt = await stateStore.BeginAttemptAsync(
                 projectStateId, project, checkout, task.Id, workflow, redStage,
                 TaskWorkflowActor.Agent, baseCommitSha, $"Writing Red tests for {slice.Title}.", redRole, cancellationToken)
                 .ConfigureAwait(false);
             raiseStateChanged(projectStateId, project, task.Id, redStage.Title, "Writing failing tests...");
 
-            var redResult = await agents.ExecuteStageAsync(
-                redPermit, redPrompt, null, null, null,
-                redRole,
-                cancellationToken,
-                archiveSessionAfterCompletion: false,
-                diagnosticContext: new AgentDiagnosticContext(
-                    Source: "TaskWorkflow",
-                    ProjectStateId: projectStateId,
-                    ObjectKind: "Task",
-                    ObjectId: task.Id,
-                    Stage: redStage.Title,
-                    Role: nameof(AgentRole.TestEngineer))).ConfigureAwait(false);
+            var before = await worktrees.InspectWipAsync(worktree, cancellationToken).ConfigureAwait(false);
+            var originalHead = await worktrees.ResolveHeadShaAsync(worktreePath, "", cancellationToken).ConfigureAwait(false);
+            var diagnostic = new AgentDiagnosticContext(Source: "TaskWorkflow", ProjectStateId: projectStateId,
+                ObjectKind: "Task", ObjectId: task.Id, Stage: redStage.Title, Role: nameof(AgentRole.TestEngineer));
+            var redResult = await agents.ExecuteStageAsync(redPermit, redPrompt, null, null, null,
+                redRole, cancellationToken, archiveSessionAfterCompletion: false, diagnosticContext: diagnostic).ConfigureAwait(false);
             sliceScope.Track(redResult, worktreePath);
+            if (SandboxStartupBlocked(redResult) && redResult.Status == AgentRunStatus.Completed && !redResult.IsPartial
+                && redResult.ToolCalls.Count == 0 && before.StatusEntryCount == 0 && !before.HasConflicts
+                && !string.IsNullOrWhiteSpace(originalHead))
+            {
+                await stateStore.RequireRunningAsync(redStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
+                var after = await worktrees.InspectWipAsync(worktree, cancellationToken).ConfigureAwait(false);
+                if (after is { StatusEntryCount: 0, HasConflicts: false, }
+                    && await worktrees.ResolveHeadShaAsync(worktreePath, "", cancellationToken)
+                        .ConfigureAwait(false) == originalHead)
+                {
+                    raiseStateChanged(projectStateId, project, task.Id, redStage.Title, "Retrying sandbox startup in a fresh session...");
+                    var retry = redPrompt + "\nThe previous sandbox failed to start. Retry with the same permissions. "
+                        + "If still blocked, stop immediately and report the error. Do not request broader access.";
+                    redResult = await agents.ExecuteStageAsync(redPermit, retry, null, null, null, redRole, cancellationToken,
+                        archiveSessionAfterCompletion: false, diagnosticContext: diagnostic).ConfigureAwait(false);
+                    sliceScope.Track(redResult, worktreePath);
+                }
+            }
+
             if (redResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
             {
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            if (redResult.Status != AgentRunStatus.Completed)
+            if (SandboxStartupBlocked(redResult))
+            {
+                return await AwaitRetryAsync(redStageAttempt, redResult,
+                    "The sandbox could not start. Check the Windows sandbox and retry. Green has not started.").ConfigureAwait(false);
+            }
+
+            if (redResult.Status != AgentRunStatus.Completed || redResult.IsPartial)
             {
                 var err = redResult.Diagnostic ?? $"Red test authoring ended with {redResult.Status}.";
                 workflow = await stateStore.CompleteAndAdvanceAsync(
@@ -115,12 +151,14 @@ internal sealed class TaskWorkflowSliceExecutor(
                 cancellationToken).ConfigureAwait(false);
             if (!redVerify.Passed)
             {
+                var message = string.IsNullOrWhiteSpace(redResult.FinalResponse)
+                    ? redVerify.Summary : $"{redVerify.Summary}\n{redResult.FinalResponse}";
                 workflow = await stateStore.CompleteAndAdvanceAsync(
-                    redStageAttempt, checkout,
-                    TaskWorkflowAttemptState.Failed, redVerify.FailureDigest ?? redVerify.Summary,
-                    [new(TaskWorkflowEvidenceKind.Verified, redVerify.Summary, redVerify.ArtifactReference, baseCommitSha),],
+                    redStageAttempt, checkout, TaskWorkflowAttemptState.NeedsInput, message,
+                    [new(TaskWorkflowEvidenceKind.Assessed, redVerify.FailureDigest ?? redVerify.Summary,
+                        redVerify.ArtifactReference, baseCommitSha, RequiresExplicitRetry: true),],
                     redResult, baseCommitSha, cancellationToken).ConfigureAwait(false);
-                return (workflow, false, redVerify.FailureDigest ?? redVerify.Summary);
+                return (workflow, false, message);
             }
 
             var redFallback = string.Create(CultureInfo.InvariantCulture, $"test(task-&{task.Id}): {slice.Title}");
@@ -133,10 +171,16 @@ internal sealed class TaskWorkflowSliceExecutor(
             var redCommit = await worktrees.CommitCheckpointAsync(
                 worktreePath,
                 redCommitMessage,
-                null,
+                redVerify.VerifiedTestPaths,
                 documentationOnly: false,
                 cancellationToken,
                 redIdentity).ConfigureAwait(false);
+            if (redCommit.FrameViolation is null && !redCommit.HasChanges)
+            {
+                return await AwaitRetryAsync(redStageAttempt, redResult,
+                    "The Red test produced no checkpoint changes. Retry before starting Green.").ConfigureAwait(false);
+            }
+
             if (redCommit.FrameViolation is not null)
             {
                 workflow = await stateStore.CompleteAndAdvanceAsync(
@@ -161,115 +205,174 @@ internal sealed class TaskWorkflowSliceExecutor(
             redSummary = redStage.Attempts[^1].Summary;
         }
 
-        if (greenStage is null || TaskWorkflowStateStore.IsStagePassed(greenStage))
+        if (greenStage is null)
         {
-            var existingGreenSummary = greenStage is { Attempts.Count: > 0, } ? greenStage.Attempts[^1].Summary : null;
-            return (workflow, true, existingGreenSummary ?? redSummary ?? "Completed.");
+            throw new InvalidOperationException("The slice has no implementation stage. Replan before continuing.");
         }
 
-        var greenPrompt = CodeSlicePromptBuilder.BuildGreen(
-            task.Current, slice, targetFiles, contextMap, outputLanguage, redSummary, failureDigest);
-        var greenPermit = new DispatchPermit(
-            workspaceId, projectStateId, project, task.Id, task.Current.Revision, task.Current.TargetBranch,
-            worktreePath,
-            AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode | AgentEffect.WriteWorktreeCode
-                | AgentEffect.WriteWorktreeTests,
-            readOnlyFrame: false,
-            time.GetUtcNow());
-
-        var greenStartedAt = time.GetUtcNow();
-        var greenRole = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
-        var greenStageAttempt = await stateStore.BeginAttemptAsync(
-            projectStateId, project, checkout, task.Id, workflow, greenStage,
-            TaskWorkflowActor.Agent, baseCommitSha, $"Implementing Green code for {slice.Title}.", greenRole, cancellationToken)
-            .ConfigureAwait(false);
-        raiseStateChanged(projectStateId, project, task.Id, greenStage.Title, "Implementing code...");
-
-        var greenResult = await agents.ExecuteStageAsync(
-            greenPermit, greenPrompt, null, null, null,
-            greenRole,
-            cancellationToken,
-            archiveSessionAfterCompletion: false,
-            diagnosticContext: new AgentDiagnosticContext(
-                Source: "TaskWorkflow",
-                ProjectStateId: projectStateId,
-                ObjectKind: "Task",
-                ObjectId: task.Id,
-                Stage: greenStage.Title,
-                Role: nameof(AgentRole.Developer)),
-            images: images, developerSession: developer ?? (ownerRework ? null : redSession))
-            .ConfigureAwait(false);
-        if (keepDeveloper && AgentSessionRef.TryCreate(greenResult, worktreePath) is { } retained)
+        var role = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
+        var session = developer ?? (ownerRework ? null : redSession);
+        var checks = slice.Stages.Where(item => item.Kind == TaskWorkflowStageKind.Verification).ToArray();
+        var refactor = slice.Stages.FirstOrDefault(item => item.Kind == TaskWorkflowStageKind.Refactoring);
+        var summary = (greenStage.Attempts.Count > 0 ? greenStage.Attempts[^1].Summary : null) ?? redSummary ?? "";
+        var rerun = !TaskWorkflowStateStore.IsStagePassed(greenStage)
+            || (checks.Length > 0 && !HasCurrentCheck(greenStage, checks[0]));
+        if (rerun)
         {
-            sliceScope.KeepForResume(retained);
-            sessionScope.Track(greenResult, worktreePath);
-        }
-        else
-        {
-            sliceScope.Track(greenResult, worktreePath);
+            var prompt = CodeSlicePromptBuilder.BuildGreen(
+                task.Current, slice, targetFiles, contextMap, outputLanguage, redSummary, failureDigest);
+            var green = await RunRoundAsync(greenStage, checks.Length == 0 ? null : checks[0], prompt,
+                resumeCheck: TaskWorkflowStateStore.IsStagePassed(greenStage)).ConfigureAwait(false);
+            if (!green.Passed)
+            {
+                return (workflow, false, green.Summary);
+            }
+
+            summary = green.Summary;
         }
 
-        if (greenResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
+        // A stored two-stage slice retains the inline Green verification used when it was planned.
+        if (refactor is not null && checks.Length == 2 && (rerun || !HasCurrentCheck(refactor, checks[1])
+            || refactor.Attempts[^1].StartedAt < checks[0].Attempts[^1].FinishedAt))
         {
-            throw new OperationCanceledException(cancellationToken);
+            var checkPending = !rerun && TaskWorkflowStateStore.IsStagePassed(refactor) && !HasCurrentCheck(refactor, checks[1]);
+            for (var round = 1; round <= 2; round++)
+            {
+                var prompt = CodeSlicePromptBuilder.BuildRefactor(
+                    task.Current, slice, targetFiles, contextMap, outputLanguage, round, summary);
+                var result = await RunRoundAsync(refactor, checks[1], prompt, checkPending).ConfigureAwait(false);
+                checkPending = false;
+                if (!result.Passed)
+                {
+                    return (workflow, false, result.Summary);
+                }
+
+                summary = result.Summary;
+                if (!result.Changed)
+                {
+                    break;
+                }
+            }
         }
 
-        if (greenResult.Status != AgentRunStatus.Completed)
+        return (workflow, true, summary);
+
+        async Task<(bool Passed, bool Changed, string Summary)> RunRoundAsync(
+            TaskWorkflowStage stage, TaskWorkflowStage? check, string prompt, bool resumeCheck)
         {
-            var err = greenResult.Diagnostic ?? $"Green implementation ended with {greenResult.Status}.";
-            workflow = await stateStore.CompleteAndAdvanceAsync(
-                greenStageAttempt, checkout,
-                TaskWorkflowAttemptState.Failed, err, [], greenResult, baseCommitSha, cancellationToken).ConfigureAwait(false);
-            return (workflow, false, err);
+            if (resumeCheck && check is not null && stage.Attempts[^1] is { CandidateRevision: { } sha, } prior
+                && (check.Attempts.Count == 0 || check.Attempts[^1].Actor != TaskWorkflowActor.Human))
+            {
+                var resumed = await CheckAsync(check, prior.AttemptId, sha).ConfigureAwait(false);
+                return (resumed.Passed, false, resumed.Summary);
+            }
+
+            var refactoring = stage.Kind == TaskWorkflowStageKind.Refactoring;
+            var label = refactoring ? "Refactoring" : "Implementing";
+            var permit = new DispatchPermit(
+                workspaceId, projectStateId, project, task.Id, task.Current.Revision, task.Current.TargetBranch,
+                worktreePath, AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode | AgentEffect.WriteWorktreeCode,
+                readOnlyFrame: false, time.GetUtcNow());
+            var started = time.GetUtcNow();
+            var handle = await stateStore.BeginAttemptAsync(projectStateId, project, checkout, task.Id, workflow, stage,
+                TaskWorkflowActor.Agent, baseCommitSha, $"{label} {slice.Title}.", role, cancellationToken).ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, stage.Title, $"{label} code...");
+            var run = await agents.ExecuteStageAsync(permit, prompt, null, null, null, role, cancellationToken,
+                archiveSessionAfterCompletion: false,
+                diagnosticContext: new AgentDiagnosticContext(Source: "TaskWorkflow", ProjectStateId: projectStateId,
+                    ObjectKind: "Task", ObjectId: task.Id, Stage: stage.Title, Role: nameof(AgentRole.Developer)),
+                images: refactoring ? null : images, developerSession: session).ConfigureAwait(false);
+            session = AgentSessionRef.TryCreate(run, worktreePath) ?? session;
+            if (keepDeveloper && session is { } retained)
+            {
+                sliceScope.KeepForResume(retained);
+                sessionScope.Track(run, worktreePath);
+            }
+            else
+            {
+                sliceScope.Track(run, worktreePath);
+            }
+
+            if (run.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
+
+            if (SandboxStartupBlocked(run) || run.Status != AgentRunStatus.Completed || run.IsPartial)
+            {
+                var error = SandboxStartupBlocked(run)
+                    ? "The sandbox could not start. Check the Windows sandbox and retry."
+                    : run.Diagnostic ?? $"{label} code did not complete ({run.Status}).";
+                var wait = await AwaitRetryAsync(handle, run, error).ConfigureAwait(false);
+                workflow = wait.Workflow;
+                return (false, false, error);
+            }
+
+            var prefix = refactoring ? "refactor" : "feat";
+            var fallback = string.Create(CultureInfo.InvariantCulture, $"{prefix}(task-&{task.Id}): {slice.Title}");
+            var (message, cleanSummary) = TaskGitCommitFormatter.FormatCommit(
+                run.FinalResponse, fallback, stage.Title, stage.Attempts.Count,
+                AgentRole.Developer, run, (time.GetUtcNow() - started).TotalSeconds);
+            await stateStore.RequireRunningAsync(handle, checkout, cancellationToken).ConfigureAwait(false);
+            var commit = await worktrees.CommitCheckpointAsync(
+                worktreePath, message, null, documentationOnly: false, cancellationToken,
+                TaskGitCommitFormatter.CreateIdentity(AgentRole.Developer, run)).ConfigureAwait(false);
+            if (commit.FrameViolation is not null)
+            {
+                var wait = await AwaitRetryAsync(handle, run, commit.FrameViolation).ConfigureAwait(false);
+                workflow = wait.Workflow;
+                return (false, false, wait.Summary);
+            }
+
+            var checkpoint = string.IsNullOrWhiteSpace(cleanSummary) ? $"{label} {slice.Title}." : cleanSummary;
+            if (check is not null)
+            {
+                workflow = await stateStore.CompleteAndAdvanceAsync(handle, checkout, TaskWorkflowAttemptState.Passed,
+                    checkpoint, [new(TaskWorkflowEvidenceKind.Assessed, checkpoint, commit.CommitSha, commit.CommitSha),],
+                    run, commit.CommitSha, cancellationToken).ConfigureAwait(false);
+                var verified = await CheckAsync(check, handle.Started.AttemptId, commit.CommitSha).ConfigureAwait(false);
+                return (verified.Passed, commit.HasChanges, $"{checkpoint}\n{verified.Summary}");
+            }
+
+            var legacy = await VerifyAsync(handle, commit.CommitSha, run, null).ConfigureAwait(false);
+            return (legacy.Passed, commit.HasChanges, $"{checkpoint}\n{legacy.Summary}");
         }
 
-        await stateStore.RequireRunningAsync(greenStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
-        var greenVerify = await verifier.VerifyAsync(
-            new TaskVerificationRequest(
-                projectStateId, worktreePath, baseCommitSha, baseCommitSha, TaskWorkflowProfile.CodeTdd,
-                targetFiles, setup?.Configuration.VerificationScript, setup?.VerificationScriptBlobSha,
-                RunScript: !string.IsNullOrWhiteSpace(setup?.Configuration.VerificationScript)),
-            cancellationToken).ConfigureAwait(false);
-        if (!greenVerify.Passed)
+        async Task<(bool Passed, string Summary)> CheckAsync(TaskWorkflowStage check, Guid? attemptId, string sha)
         {
-            workflow = await stateStore.CompleteAndAdvanceAsync(
-                greenStageAttempt, checkout,
-                TaskWorkflowAttemptState.Failed, greenVerify.FailureDigest ?? greenVerify.Summary,
-                [new(TaskWorkflowEvidenceKind.Verified, greenVerify.Summary, greenVerify.ArtifactReference, baseCommitSha),],
-                greenResult, baseCommitSha, cancellationToken).ConfigureAwait(false);
-            return (workflow, false, greenVerify.FailureDigest ?? greenVerify.Summary);
+            var handle = await stateStore.BeginAttemptAsync(projectStateId, project, checkout, task.Id, workflow, check,
+                TaskWorkflowActor.Harness, sha, check.Title, null, cancellationToken).ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, check.Title, "Running slice tests...");
+            return await VerifyAsync(handle, sha, null, attemptId).ConfigureAwait(false);
         }
 
-        var greenFallback = string.Create(CultureInfo.InvariantCulture, $"feat(task-&{task.Id}): {slice.Title}");
-        var greenElapsed = (time.GetUtcNow() - greenStartedAt).TotalSeconds;
-        var (greenCommitMessage, greenCleanSummary) = TaskGitCommitFormatter.FormatCommit(
-            greenResult.FinalResponse, greenFallback, greenStage.Title, greenStage.Attempts.Count,
-            AgentRole.Developer, greenResult, greenElapsed);
-        var greenIdentity = TaskGitCommitFormatter.CreateIdentity(AgentRole.Developer, greenResult);
-        await stateStore.RequireRunningAsync(greenStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
-        var greenCommit = await worktrees.CommitCheckpointAsync(
-            worktreePath,
-            greenCommitMessage,
-            null,
-            documentationOnly: false,
-            cancellationToken,
-            greenIdentity).ConfigureAwait(false);
-        if (greenCommit.FrameViolation is not null)
+        async Task<(bool Passed, string Summary)> VerifyAsync(
+            WorkflowAttemptHandle handle, string sha, AgentRunResult? run, Guid? attemptId)
         {
-            workflow = await stateStore.CompleteAndAdvanceAsync(
-                greenStageAttempt, checkout,
-                TaskWorkflowAttemptState.Failed, greenCommit.FrameViolation, [], greenResult, baseCommitSha, cancellationToken)
-                .ConfigureAwait(false);
-            return (workflow, false, greenCommit.FrameViolation);
+            await stateStore.RequireRunningAsync(handle, checkout, cancellationToken).ConfigureAwait(false);
+            var verification = await verifier.VerifyAsync(
+                new TaskVerificationRequest(projectStateId, worktreePath, baseCommitSha, sha, TaskWorkflowProfile.CodeTdd,
+                    targetFiles, setup?.Configuration.VerificationScript, setup?.VerificationScriptBlobSha,
+                    RunScript: !string.IsNullOrWhiteSpace(setup?.Configuration.VerificationScript), IsSliceCheck: true),
+                cancellationToken).ConfigureAwait(false);
+            var outcome = verification.Passed ? verification.Summary : verification.FailureDigest ?? verification.Summary;
+            workflow = await stateStore.CompleteAndAdvanceAsync(handle, checkout,
+                verification.Passed ? TaskWorkflowAttemptState.Passed : TaskWorkflowAttemptState.NeedsInput,
+                outcome, [new(TaskWorkflowEvidenceKind.Verified, outcome, verification.ArtifactReference, sha,
+                    RequiresExplicitRetry: !verification.Passed, VerifiedAttemptId: attemptId),],
+                run, sha, cancellationToken).ConfigureAwait(false);
+            return (verification.Passed, outcome);
         }
 
-        var greenSummary = string.IsNullOrWhiteSpace(greenCleanSummary) ? greenVerify.Summary : greenCleanSummary;
-        workflow = await stateStore.CompleteAndAdvanceAsync(
-            greenStageAttempt, checkout,
-            TaskWorkflowAttemptState.Passed, greenSummary,
-            [new(TaskWorkflowEvidenceKind.Verified, greenVerify.Summary, greenCommit.CommitSha, greenCommit.CommitSha),],
-            greenResult, greenCommit.CommitSha, cancellationToken).ConfigureAwait(false);
-        return (workflow, true, greenSummary);
+        async Task<(TaskWorkflowRevision Workflow, bool Succeeded, string Summary)> AwaitRetryAsync(
+            WorkflowAttemptHandle handle, AgentRunResult run, string message)
+        {
+            var updated = await stateStore.CompleteAndAdvanceAsync(
+                handle, checkout, TaskWorkflowAttemptState.NeedsInput, message,
+                [new(TaskWorkflowEvidenceKind.Assessed, run.Diagnostic ?? run.FinalResponse ?? message, null, baseCommitSha,
+                    RequiresExplicitRetry: true),], run, baseCommitSha, cancellationToken).ConfigureAwait(false);
+            return (updated, false, message);
+        }
     }
 
     public async Task<(TaskWorkflowRevision Workflow, bool Succeeded, string Summary)> ExecuteInvestigationSliceAsync(

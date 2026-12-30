@@ -16,4 +16,5 @@ public sealed record TaskDefinitionEdit(string Title, string Objective, string C
     IReadOnlyList<TaskIssueSelection>? LinkedIssues = null, bool UpdateLinkedIssues = false,
     IReadOnlyList<TaskPrerequisite>? Prerequisites = null, bool UpdatePrerequisites = false,
     string? WorktreeBranch = null, bool UpdateWorktreeBranch = false,
-    bool? RequireDeliveryApproval = null, bool UpdateDeliveryApproval = false);
+    bool? RequireDeliveryApproval = null, bool UpdateDeliveryApproval = false,
+    IReadOnlyList<string>? ConfirmationAnswers = null);

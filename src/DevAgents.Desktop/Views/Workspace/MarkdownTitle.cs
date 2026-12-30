@@ -8,6 +8,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 
 using Markdig;
@@ -83,8 +84,6 @@ internal sealed class MarkdownTitle : TextBlock
     /// <summary>Reuses attached text runs and spans as a row changes its title.</summary>
     private sealed class TitleWriter(InlineCollection target, FontWeight weight)
     {
-        private static readonly FontFamily _codeFont = FontFamily.Parse("Consolas, monospace");
-
         private int _index;
 
         public bool HasContent
@@ -101,9 +100,9 @@ internal sealed class MarkdownTitle : TextBlock
             run.FontWeight = weight;
             if (code)
             {
-                run.FontFamily = _codeFont;
+                run.Bind(FontFamilyProperty, new DynamicResourceExtension("MarkdownCodeFontFamily"));
             }
-            else if (run.IsSet(FontFamilyProperty))
+            else
             {
                 run.ClearValue(FontFamilyProperty);
             }

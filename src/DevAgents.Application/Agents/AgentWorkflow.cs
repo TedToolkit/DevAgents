@@ -37,7 +37,7 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
 
     private readonly Channel<bool> _userActionSlots = CreateSlots(4);
 
-    private readonly DynamicConcurrencyGate _backgroundGate;
+    private readonly DynamicConcurrencyGate _agentGate;
 
     public AgentWorkflow(
         IEnumerable<IAgentRuntime> runtimes,
@@ -54,7 +54,7 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
         _logger = logger;
         _diagnosticStore = diagnosticStore;
         _time = time ?? TimeProvider.System;
-        _backgroundGate = new(() => Math.Max(4, _settings.State.Preference.EffectiveMaxConcurrentTasks));
+        _agentGate = new(() => _settings.State.Preference.EffectiveMaxConcurrentAgents);
         _settings.Changed += OnSettingsChanged;
     }
 
@@ -68,10 +68,23 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
 
     public (RuntimeKind? Runtime, string? ModelId, string? ReasoningEffort) PreviewExecutor(AgentRoleAssignment? assignment)
     {
-        var choice = assignment is null ? null : _settings.PreviewAssignment(assignment)?.Selection;
-        return choice is null
-            ? (assignment?.Runtime, assignment?.ModelId, assignment?.ReasoningEffort)
-            : (choice.Runtime, choice.ModelId, choice.ReasoningEffort);
+        var state = _settings.State;
+        if (assignment is null)
+        {
+            var preference = RuntimeDispatchPolicy.NormalizePreference(state.Snapshot, state.Preference);
+            var model = preference.ModelId ?? state.Snapshot.Models.FirstOrDefault(item => item.IsDefault)?.Id;
+            return (preference.Runtime, model, preference.ReasoningEffort);
+        }
+
+        var choice = _settings.PreviewAssignment(assignment)?.Selection;
+        var profileId = choice?.ProfileId ?? assignment.ProfileId;
+        var runtime = choice?.Runtime ?? assignment.Runtime
+            ?? state.AllRuntimes.FirstOrDefault(item => item.ProfileId == profileId)?.Runtime ?? state.Preference.Runtime;
+        var snapshot = state.AllRuntimes.FirstOrDefault(item => item.Runtime == runtime
+            && (profileId is null || item.ProfileId == profileId));
+        var modelId = choice is null ? assignment.ModelId : choice.ModelId;
+        return (runtime, modelId ?? snapshot?.Models.FirstOrDefault(item => item.IsDefault)?.Id,
+            choice is null ? assignment.ReasoningEffort : choice.ReasoningEffort);
     }
 
     public Task ArchiveSessionAsync(
@@ -124,48 +137,85 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
                 : "The selected workspace does not exist.");
         }
 
-        if (request.Priority is AgentExecutionPriority.Interactive or AgentExecutionPriority.UserAction)
+        var lane = request.Priority switch
         {
-            var slotChannel = request.Priority == AgentExecutionPriority.Interactive ? _interactiveSlot : _userActionSlots;
-            try
-            {
-                await slotChannel.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                LogAnalysisCanceled();
-                throw;
-            }
-
-            try
-            {
-                return await ExecuteInSlotAsync(fullPath, request, cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                slotChannel.Writer.TryWrite(true);
-            }
-        }
-
+            AgentExecutionPriority.Interactive => _interactiveSlot,
+            AgentExecutionPriority.UserAction => _userActionSlots,
+            _ => null,
+        };
+        var ownsLane = false;
+        var admitted = false;
+        var waiting = false;
         try
         {
-            await _backgroundGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+            // Reserve the narrower lane first so a second chat never occupies a global slot while waiting.
+            if (lane is not null)
+            {
+                var turn = lane.Reader.ReadAsync(cancellationToken);
+                if (!turn.IsCompleted)
+                {
+                    waiting = true;
+                    ReportWait(true);
+                }
+
+                ownsLane = await turn.ConfigureAwait(false);
+            }
+
+            var admission = _agentGate.AcquireAsync(cancellationToken);
+            if (!waiting && !admission.IsCompleted)
+            {
+                waiting = true;
+                ReportWait(true);
+            }
+
+            admitted = await admission.ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (waiting)
+            {
+                waiting = false;
+                ReportWait(false);
+            }
+
+            return await ExecuteInSlotAsync(fullPath, request, cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!admitted && cancellationToken.IsCancellationRequested)
         {
             LogAnalysisCanceled();
             throw;
         }
-
-        try
-        {
-            return await ExecuteInSlotAsync(fullPath, request, cancellationToken).ConfigureAwait(false);
-        }
         finally
         {
-            _backgroundGate.Release();
+            if (admitted)
+            {
+                _agentGate.Release();
+            }
+
+            if (ownsLane)
+            {
+                lane!.Writer.TryWrite(true);
+            }
+
+            if (waiting)
+            {
+                ReportWait(false);
+            }
         }
     }
+
+    private void ReportWait(bool waiting)
+    {
+        try
+        {
+            AgentQueueObservation.Report(waiting);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LogObserverFailure(exception.GetType().Name);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Agent queue observer failed ({ExceptionType}).")]
+    private partial void LogObserverFailure(string exceptionType);
 
     private async Task<AgentRunResult> ExecuteInSlotAsync(
         string fullPath, AgentExecutionRequest request, CancellationToken cancellationToken)
@@ -389,7 +439,7 @@ public sealed partial class AgentWorkflow : IAgentService, IAgentExecutionGatewa
 
     private void OnSettingsChanged(object? sender, RuntimeStateChangedEventArgs args)
     {
-        _backgroundGate.NotifyLimitChanged();
+        _agentGate.NotifyLimitChanged();
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Analysis rejected because the workspace does not exist.")]

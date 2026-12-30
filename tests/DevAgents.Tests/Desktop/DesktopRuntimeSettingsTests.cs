@@ -555,8 +555,12 @@ internal sealed class DesktopRuntimeSettingsTests
                 var content = (Control)popup.Content!;
                 var field = content.GetVisualDescendants().OfType<ComboBox>().Single(item => item.Name == "ProviderModel");
                 await Assert.That(field.SelectedIndex).IsEqualTo(-1);
+                await Assert.That(field.Bounds.Height).IsEqualTo(32);
                 field.SelectedIndex = 1;
                 Dispatcher.UIThread.RunJobs();
+                await Assert.That(field.Bounds.Height).IsEqualTo(32);
+                await Assert.That(content.GetVisualDescendants().OfType<ComboBox>()
+                    .Where(box => box.IsEffectivelyVisible).All(box => box.Bounds.Height == 32)).IsTrue();
                 await Assert.That(first.CanClear).IsTrue();
                 var clear = content.GetVisualDescendants().OfType<Button>().Single(item => item.Command == second.ClearCommand);
                 await Assert.That(clear.IsEffectivelyVisible).IsTrue();

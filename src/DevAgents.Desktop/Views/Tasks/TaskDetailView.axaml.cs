@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 
 using DevAgents.Desktop.ViewModels;
@@ -17,6 +18,19 @@ internal sealed partial class TaskDetailView : UserControl
     public TaskDetailView()
     {
         InitializeComponent();
+        WorkflowNeedsInputBox.AddHandler(KeyDownEvent, OnWorkflowNeedsInputKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    private void OnWorkflowNeedsInputKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || (args.KeyModifiers & KeyModifiers.Shift) != 0
+            || DataContext is not WorkspaceBrowserViewModel browser || !browser.SubmitWorkflowNeedsInputCommand.CanExecute(null))
+        {
+            return;
+        }
+
+        args.Handled = true;
+        browser.SubmitWorkflowNeedsInputCommand.Execute(null);
     }
 
     private void TaskFieldEditingFinished(object? sender, EventArgs args)

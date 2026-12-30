@@ -253,11 +253,13 @@ internal sealed class DesktopBuildTests
                 await Assert.That(model.Browser.TaskDetailTab).IsEqualTo(TaskDetailTabIndex.WORKFLOW);
                 await Assert.That(model.Browser.SelectedWorkflowStage?.Latest?.State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
                 var workflow = window.GetVisualDescendants().OfType<TaskWorkflowView>().Single(item => item.IsEffectivelyVisible);
-                var composer = workflow.FindControl<Border>("WorkflowNeedsInputComposer")!;
+                var taskDetail = workflow.FindAncestorOfType<TaskDetailView>()!;
+                var composer = taskDetail.FindControl<Border>("WorkflowNeedsInputComposer")!;
                 await Assert.That(composer.IsEffectivelyVisible).IsTrue();
-                await Assert.That(model.Browser.WorkflowNeedsInputReason).IsEmpty();
-                await Assert.That(((Grid)composer.Child!).Children.Count).IsEqualTo(2);
-                await Assert.That(workflow.FindControl<Button>("WorkflowNeedsInputSendButton")!.IsEffectivelyVisible).IsTrue();
+                await Assert.That(model.Browser.WorkflowNeedsInputReason)
+                    .IsEqualTo(model.Browser.SelectedWorkflowStage!.Latest!.Summary!.Trim());
+                await Assert.That(taskDetail.FindControl<Expander>("TaskAttention")!.IsExpanded).IsTrue();
+                await Assert.That(taskDetail.FindControl<Button>("WorkflowNeedsInputSendButton")!.IsEffectivelyVisible).IsTrue();
                 var conversation = workflow.FindControl<Border>("WorkflowConversation")!;
                 await Assert.That(conversation.IsEffectivelyVisible).IsTrue();
                 model.Browser.OpenTaskDetailCommand.Execute(model.Browser.ProjectTasks.Single(row => row.Task.Id == 2));

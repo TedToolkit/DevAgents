@@ -4,7 +4,7 @@
         xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI">
         <Style Selector="TabControl.taskDetailTabs TabItem">
             <Setter Property="ClipToBounds" Value="False" />
-            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Padding" Value="10,3" />
             <Setter Property="MinHeight" Value="34" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Template">
@@ -177,8 +177,9 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Margin" Value="0" />
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="9,2" />
+            <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -251,7 +252,7 @@
         </Style>
         <Style Selector="ComboBoxItem">
             <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="Padding" Value="8,3" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
@@ -261,7 +262,7 @@
         <Style Selector="ComboBoxItem:selected">
             <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Normal" />
         </Style>
         <Style Selector="NumericUpDown">
             <Setter Property="Background" Value="{DynamicResource InputSurfaceBrush}" />

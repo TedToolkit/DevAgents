@@ -169,11 +169,9 @@
                 <MultiBinding Converter="{x:Static BoolConverters.Or}">
                     <Binding Path="SelectedWorkflowStage" Converter="{x:Static ObjectConverters.IsNotNull}" />
                     <Binding Path="SelectedWorkflowGroup" Converter="{x:Static ObjectConverters.IsNotNull}" />
-                    <Binding Path="CanRespondToWorkflowNeedsInput" />
                 </MultiBinding>
             </Border.IsVisible>
-        <Grid RowDefinitions="*,Auto" RowSpacing="10">
-        <ScrollViewer x:Name="WorkflowStageDetailScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="WorkflowStageDetailScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="10">
                 <StackPanel IsVisible="{Binding SelectedWorkflowGroup, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="8">
                     <TextBlock Text="{Binding SelectedWorkflowGroup.Title}" Classes="section" TextWrapping="Wrap" />
@@ -296,7 +294,7 @@
                                                                 IsVisible="{Binding HasRevision}">
                                                             <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                                                                 <icons:MaterialIcon Kind="SourceCommit" Width="11" Height="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                                                <TextBlock Text="{Binding RevisionText}" Classes="muted" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="10.5" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding RevisionText}" Classes="muted" FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="10.5" VerticalAlignment="Center" />
                                                             </StackPanel>
                                                         </Border>
                                                     </WrapPanel>
@@ -382,28 +380,8 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
-                <Border Classes="chatAgentCard" Padding="11,8"
-                        IsVisible="{Binding WorkflowNeedsInputReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                    <SelectableTextBlock Text="{Binding WorkflowNeedsInputReason}" TextWrapping="Wrap" />
-                </Border>
             </StackPanel>
         </ScrollViewer>
-        <Border x:Name="WorkflowNeedsInputComposer" Grid.Row="1" IsVisible="{Binding CanRespondToWorkflowNeedsInput}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <controls:MarkdownEditableField x:Name="WorkflowNeedsInputBox" UsePreview="False"
-                             Text="{Binding WorkflowNeedsInputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             EditorMaxHeight="96" IsReadOnly="{Binding IsSubmittingWorkflowNeedsInput}"
-                             PlaceholderText="{DynamicResource Loc.Tasks.NeedsInputPlaceholder}" />
-                    <Button x:Name="WorkflowNeedsInputSendButton" Grid.Column="1" Classes="primary"
-                            VerticalAlignment="Bottom" Padding="10,7" CornerRadius="16"
-                            Command="{Binding SubmitWorkflowNeedsInputCommand}"
-                            ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}"
-                            AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
-                        <icons:MaterialIcon Kind="Send" Width="15" Height="15" />
-                    </Button>
-                </Grid>
-        </Border>
-        </Grid>
         </Border>
     </Grid>
 </UserControl>

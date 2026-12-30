@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 
 using Microsoft.Extensions.Logging;
 
@@ -16,7 +17,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
     ILogger? logger,
     Func<string?, Guid?, RepositoryIdentity, IReadOnlyList<TaskIssueSelection>, bool, TaskPreparationGranularity,
         Action<PreparationStage>, CancellationToken, Task<IReadOnlyList<TaskPreparation>>> executeAsync,
-    Func<string?, Guid?, RepositoryIdentity, string, int, Task> publishCanceledAsync)
+    Func<string?, Guid?, RepositoryIdentity, string, int, string?, Task> publishQueueExitAsync)
 {
     private const int MAX_RECENT_OUTCOMES = 10;
 
@@ -73,14 +74,10 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                 return outstanding.Last(item => item.Sources.Any(selection.Contains)).RequestId;
             }
 
-            // Only an explicit merge shares a model turn and its failure boundary.
-            foreach (var group in granularity == TaskPreparationGranularity.MergeIntoOne ? [pending,] : pending.Chunk(1))
-            {
-                _queuedEntries.Add(new(Guid.NewGuid(), root, projectStateId, project, name,
-                    group, queue, granularity, time.GetUtcNow()));
-            }
-
-            requestId = _queuedEntries[^1].RequestId;
+            // Granularity controls the proposed Tasks. The planner needs the whole selection to assign coverage.
+            requestId = Guid.NewGuid();
+            _queuedEntries.Add(new(requestId, root, projectStateId, project, name,
+                pending, queue, granularity, time.GetUtcNow()));
             startWorker = !_queueWorkerActive;
             _queueWorkerActive = true;
             snapshot = BuildQueueSnapshotLocked();
@@ -127,7 +124,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         }
 
         PreparationQueueChanged?.Invoke(this, new(snapshot));
-        _ = publishCanceledAsync(target.Root, target.ProjectStateId, target.Project, target.ProjectName, target.Sources.Count);
+        _ = publishQueueExitAsync(target.Root, target.ProjectStateId, target.Project, target.ProjectName, target.Sources.Count, null);
         return true;
     }
 
@@ -175,6 +172,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                 PreparationQueueOutcome? outcome = null;
                 try
                 {
+                    using var observer = new AgentQueueObservation(waiting => ReportCapacityWait(next, waiting));
                     var results = await executeAsync(
                         next.Root,
                         next.ProjectStateId,
@@ -186,6 +184,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                         next.Cancellation.Token).ConfigureAwait(false);
 
                     var primary = results.FirstOrDefault(item => item.Status is PreparationStatus.Failed or PreparationStatus.Interrupted)
+                        ?? results.FirstOrDefault(item => item.Status == PreparationStatus.NeedsInput)
                         ?? (results.Count > 0 ? results[0] : null);
                     var totalTasks = results.Sum(item => item.TaskIds.Count);
                     var effectiveStatus = primary?.Status ?? PreparationStatus.Prepared;
@@ -200,7 +199,9 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                         effectiveStatus,
                         totalTasks,
                         primary?.Diagnostic ?? (primary?.Questions is [var first, ..] ? first.Question : null),
-                        time.GetUtcNow(), next.Project, next.Sources, next.ProjectStateId);
+                        time.GetUtcNow(), next.Project, next.Sources, next.ProjectStateId,
+                        results.SelectMany(result => result.Sources.Select(source => PreparationSourceOutcome.From(result, source)))
+                            .ToArray());
                     if (logger is not null)
                     {
                         LogPrepareCompleted(logger, next.RequestId, next.ProjectName, outcome.Status, totalTasks,
@@ -217,11 +218,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                         LogPrepareBackgroundEnded(logger, exception, next.RequestId, next.ProjectName, status, exception.Message);
                     }
 
-                    if (exception is OperationCanceledException)
-                    {
-                        await publishCanceledAsync(next.Root, next.ProjectStateId, next.Project, next.ProjectName,
-                            next.Sources.Count).ConfigureAwait(false);
-                    }
+                    await publishQueueExitAsync(next.Root, next.ProjectStateId, next.Project, next.ProjectName,
+                        next.Sources.Count, status == PreparationStatus.Failed ? exception.Message : null).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -265,6 +263,18 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         }
     }
 
+    private void ReportCapacityWait(QueuedPreparationEntry entry, bool waiting)
+    {
+        PreparationQueueSnapshot snapshot;
+        lock (_queueGate)
+        {
+            entry.WaitingForAgent = waiting;
+            snapshot = BuildQueueSnapshotLocked();
+        }
+
+        PreparationQueueChanged?.Invoke(this, new(snapshot));
+    }
+
     private void ReportStage(QueuedPreparationEntry entry, PreparationStage stage)
     {
         PreparationQueueSnapshot snapshot;
@@ -286,10 +296,10 @@ internal sealed partial class TaskPreparationQueueCoordinator(
             item.Sources,
             item.Queue,
             item.Granularity,
-            item.IsRunning,
+            item.IsRunning && !item.WaitingForAgent,
             item.EnqueuedAt,
             item.StartedAt,
-            item.Stage,
+            item.WaitingForAgent ? PreparationStage.Waiting : item.Stage,
             item.ProjectStateId)).ToArray();
         var running = items.Count(item => item.IsRunning);
         return new(running, items.Length - running, items, _recentOutcomes.ToArray());
@@ -325,6 +335,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         public DateTimeOffset EnqueuedAt { get; } = enqueuedAt;
 
         public bool IsRunning { get; set; }
+
+        public bool WaitingForAgent { get; set; }
 
         public PreparationStage Stage { get; set; }
 

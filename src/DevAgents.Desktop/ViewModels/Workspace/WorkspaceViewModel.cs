@@ -150,7 +150,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             }
 
             if (args.PropertyName is nameof(Browser.PreparationQueue)
-                or nameof(Browser.IsValidatingTask)
+                or nameof(Browser.ValidationWork)
                 or nameof(Browser.IsSuggestingFieldFix))
             {
                 RefreshActiveAgentWork();
@@ -821,6 +821,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
                 };
             }
 
+            ApplyFontSelections(state.Preference);
             SelectedLanguage = LanguageOptions.FirstOrDefault(item => item.Value == state.Preference.Language);
             SelectedTheme = ThemeOptions.FirstOrDefault(item => item.Value == state.Preference.Theme);
 
@@ -1146,7 +1147,9 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
         var saveVersion = ++_appearanceSaveVersion;
         var previous = _appearanceSave;
-        var preference = new AppearancePreference(language, theme, palette, customTheme);
+        var preference = new AppearancePreference(language, theme, palette, customTheme,
+            SelectedTextFont == App.TextFont.Name ? null : SelectedTextFont,
+            SelectedCodeFont == App.CodeFont.Name ? null : SelectedCodeFont);
         _pendingPreference = preference;
         try
         {

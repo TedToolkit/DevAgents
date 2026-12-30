@@ -13,6 +13,39 @@ namespace DevAgents.Tests.ConnectionCatalogStoreTests;
 
 internal sealed class ClaimTests
 {
+    [Test]
+    public async Task LocalReadersQueueAcrossServicesWithoutSpendingTheExternalLockTimeoutAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        var options = new Application.Contracts.Options.FileLockOptions() { LockTimeout = TimeSpan.Zero, };
+        var prepare = new ConnectionService(workspace.CatalogStore, workspace, [], null, fileLockOptions: options);
+        var chat = new ConnectionService(workspace.CatalogStore, workspace, [], null, fileLockOptions: options);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Task<IConnectionCatalogClaim> pending;
+        var first = await prepare.ClaimAsync(timeout.Token).ConfigureAwait(false);
+        await using (first.ConfigureAwait(false))
+        {
+            using var cancel = new CancellationTokenSource();
+            var cancelled = chat.ClaimAsync(cancel.Token);
+            await cancel.CancelAsync().ConfigureAwait(false);
+            await Assert.That(() => cancelled).Throws<OperationCanceledException>();
+            pending = chat.ClaimAsync(timeout.Token);
+            await Assert.That(pending.IsCompleted).IsFalse();
+            await Assert.That(await chat.TryClaimAsync(timeout.Token).ConfigureAwait(false)).IsNull();
+        }
+
+        var second = await pending.ConfigureAwait(false);
+        await second.DisposeAsync().ConfigureAwait(false);
+        var external = await new ConnectionCatalogStore(workspace.CatalogPath).ClaimAsync(timeout.Token).ConfigureAwait(false);
+        await using (external.ConfigureAwait(false))
+        {
+            await Assert.That(() => chat.ClaimAsync(timeout.Token)).Throws<IOException>();
+        }
+
+        var recovered = await chat.ClaimAsync(timeout.Token).ConfigureAwait(false);
+        await recovered.DisposeAsync().ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Competing store instances cannot overwrite a catalog while another process owns its write claim.
     /// </summary>

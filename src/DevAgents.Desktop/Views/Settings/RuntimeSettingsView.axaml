@@ -32,7 +32,7 @@
                              MinHeight="28"
                              Padding="6,3"
                              FontSize="11.5"
-                             FontFamily="Cascadia Mono, Consolas, monospace"
+                             FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                              LostFocus="CustomColorHexLostFocus"
                              KeyDown="CustomColorHexKeyDown" />
                 </Grid>
@@ -328,6 +328,31 @@
                                                       AutomationProperties.Name="{DynamicResource Loc.Appearance.Theme}" />
                                         </views:SettingRow.Editor>
                                     </views:SettingRow>
+                                    <views:SettingRow Label="{DynamicResource Loc.Appearance.TextFont}" EditorWidth="246">
+                                        <views:SettingRow.Editor>
+                                            <ComboBox x:Name="TextFontSelector" ItemsSource="{Binding FontOptions}"
+                                                      SelectedItem="{Binding SelectedTextFont, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                                                      AutomationProperties.Name="{DynamicResource Loc.Appearance.TextFont}" />
+                                        </views:SettingRow.Editor>
+                                    </views:SettingRow>
+                                    <views:SettingRow Label="{DynamicResource Loc.Appearance.CodeFont}" EditorWidth="246">
+                                        <views:SettingRow.Editor>
+                                            <ComboBox x:Name="CodeFontSelector" ItemsSource="{Binding FontOptions}"
+                                                      SelectedItem="{Binding SelectedCodeFont, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                                                      AutomationProperties.Name="{DynamicResource Loc.Appearance.CodeFont}" />
+                                        </views:SettingRow.Editor>
+                                    </views:SettingRow>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TextFontPreview" Text="DevAgents · 中文 · 0123456789"
+                                                       FontFamily="{DynamicResource DefaultFontFamily}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="CodeFontPreview" Text="x => x.Id != 0"
+                                                       FontFamily="{DynamicResource MarkdownCodeFontFamily}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding ResetFontsCommand}"
+                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.OperationInProgress}"
+                                                Content="{DynamicResource Loc.Appearance.ResetFonts}" />
+                                    </Grid>
                                 </StackPanel>
                                 <StackPanel Spacing="8" Margin="0,4,0,0">
                                     <StackPanel Spacing="2">
@@ -494,7 +519,7 @@
                                                                                 <TextBlock Grid.Column="2"
                                                                                            Text="{Binding HexText}"
                                                                                            FontSize="11"
-                                                                                           FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                           FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                                                            Foreground="{DynamicResource TextMutedBrush}"
                                                                                            VerticalAlignment="Center" />
                                                                             </Grid>
@@ -915,6 +940,13 @@
                                 </views:SettingRow.Editor>
                             </views:SettingRow>
 
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.MaxConcurrentAgents}">
+                                <views:SettingRow.Editor>
+                                    <TextBox x:Name="MaxConcurrentAgentsInput"
+                                             Text="{Binding MaxConcurrentAgentsText, UpdateSourceTrigger=LostFocus}"
+                                             AutomationProperties.Name="{DynamicResource Loc.Agents.MaxConcurrentAgents}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
                             <views:SettingRow Label="{DynamicResource Loc.Agents.MaxConcurrentTasks}"
                                               Description="{DynamicResource Loc.Agents.MaxConcurrentTasksDescription}">
                                 <views:SettingRow.Editor>

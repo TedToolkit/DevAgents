@@ -22,6 +22,8 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class WorkspaceStatusBar : Grid
 {
+    private double? _activityDistanceFromEnd;
+
     public WorkspaceStatusBar()
     {
         InitializeComponent();
@@ -40,7 +42,9 @@ internal sealed partial class WorkspaceStatusBar : Grid
         flyout.UseInlineHost(RuntimeUsageButton, host);
         RuntimeUsageButton.Loaded += (_, _) => Dispatcher.UIThread.Post(() =>
         {
-            if (host.IsVisible || !RuntimeUsageButton.IsEffectivelyVisible)
+            // The window can close before this idle measurement runs.
+            if (host.IsVisible || !RuntimeUsageButton.IsLoaded || !RuntimeUsageButton.IsEffectivelyVisible
+                || TopLevel.GetTopLevel(RuntimeUsageButton) is not { IsVisible: true, })
             {
                 return;
             }
@@ -152,40 +156,57 @@ internal sealed partial class WorkspaceStatusBar : Grid
             return;
         }
 
-        viewModel.VisibleActivityMessages.CollectionChanged -= OnVisibleActivityMessagesChanged;
-        viewModel.VisibleActivityMessages.CollectionChanged += OnVisibleActivityMessagesChanged;
+        var scroll = AgentActivityScrollViewer;
+        scroll.PropertyChanged += ActivityScrollRangeChanged;
+        scroll.ScrollChanged += ActivityScrolled;
+        viewModel.ActivityFeed.PropertyChanged += ActivitySearchChanged;
         viewModel.OpenActivityPopup();
-        Dispatcher.UIThread.Post(() => AgentActivityScrollViewer.ScrollToEnd(), DispatcherPriority.Loaded);
+        scroll.Offset = scroll.ScrollBarMaximum;
     }
 
-    private void OnVisibleActivityMessagesChanged(
-        object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs notifyArgs)
+    private void ActivitySearchChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (notifyArgs.Action != System.Collections.Specialized.NotifyCollectionChangedAction.Add
-            || notifyArgs.NewStartingIndex != 0)
+        if (args.PropertyName != nameof(AgentActivityFeedViewModel.ActivitySearchQuery))
         {
             return;
         }
 
-        var priorExtent = AgentActivityScrollViewer.Extent.Height;
-        var priorOffset = AgentActivityScrollViewer.Offset.Y;
-        var wasAtBottom = priorOffset >= Math.Max(0, priorExtent - AgentActivityScrollViewer.Viewport.Height - 24);
-        Dispatcher.UIThread.Post(() =>
+        _activityDistanceFromEnd = null;
+        var scroll = AgentActivityScrollViewer;
+        scroll.Offset = scroll.ScrollBarMaximum;
+    }
+
+    private void ActivityScrolled(object? sender, ScrollChangedEventArgs args)
+    {
+        if (_activityDistanceFromEnd is not null || args.OffsetDelta.Y >= 0 || args.ExtentDelta.Y != 0
+            || sender is not ScrollViewer { Offset.Y: <= 64, } scroll || DataContext is not WorkspaceViewModel model)
         {
-            if (wasAtBottom)
-            {
-                AgentActivityScrollViewer.ScrollToEnd();
-                return;
-            }
+            return;
+        }
 
-            var delta = AgentActivityScrollViewer.Extent.Height - priorExtent;
-            if (delta <= 0)
-            {
-                return;
-            }
+        var distance = scroll.ScrollBarMaximum.Y - scroll.Offset.Y;
+        _activityDistanceFromEnd = model.ActivityFeed.LoadEarlierMessages() ? distance : null;
+    }
 
-            AgentActivityScrollViewer.Offset = new(AgentActivityScrollViewer.Offset.X, priorOffset + delta);
-        }, DispatcherPriority.Loaded);
+    private void ActivityScrollRangeChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (sender is not ScrollViewer scroll || args.Property != ScrollViewer.ScrollBarMaximumProperty)
+        {
+            return;
+        }
+
+        // Adjust in the layout pass, before painting. Older rows must not move the message being read.
+        var previous = args.GetOldValue<Vector>().Y;
+        if (_activityDistanceFromEnd is { } distance)
+        {
+            // Setting Offset can raise the same range change again before Avalonia records its new maximum.
+            scroll.Offset = new(0, scroll.ScrollBarMaximum.Y - distance);
+            _activityDistanceFromEnd = null;
+        }
+        else if (Math.Abs(scroll.Offset.Y - previous) <= 1)
+        {
+            scroll.Offset = scroll.ScrollBarMaximum;
+        }
     }
 
     private void AgentSessionsFlyoutOpening(object? sender, EventArgs args)
@@ -229,7 +250,11 @@ internal sealed partial class WorkspaceStatusBar : Grid
             return;
         }
 
-        viewModel.VisibleActivityMessages.CollectionChanged -= OnVisibleActivityMessagesChanged;
+        var scroll = AgentActivityScrollViewer;
+        scroll.PropertyChanged -= ActivityScrollRangeChanged;
+        scroll.ScrollChanged -= ActivityScrolled;
+        viewModel.ActivityFeed.PropertyChanged -= ActivitySearchChanged;
+        _activityDistanceFromEnd = null;
         viewModel.CloseActivityPopup();
     }
 

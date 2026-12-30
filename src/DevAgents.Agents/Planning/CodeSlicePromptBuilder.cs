@@ -96,6 +96,36 @@ public static class CodeSlicePromptBuilder
         return sb.ToString().TrimEnd();
     }
 
+    public static string BuildRefactor(
+        TaskDefinition definition,
+        TaskImplementationSlice slice,
+        IReadOnlyList<string> targetFiles,
+        string contextMap,
+        ResolvedOutputLanguage outputLanguage,
+        int round,
+        string verification)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(slice);
+        ArgumentNullException.ThrowIfNull(targetFiles);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contextMap);
+        ArgumentNullException.ThrowIfNull(outputLanguage);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("You are the Developer continuing the same slice in its TDD REFACTOR stage.")
+            .AppendLine(CultureInfo.InvariantCulture, $"Round {round} of 2. The previous check passed: {verification}")
+            .AppendLine("Review the implementation for needless complexity, duplication and unclear naming.")
+            .AppendLine("Make only worthwhile, behavior-preserving improvements within this slice.")
+            .AppendLine("Do not change tests, verification scripts, public behavior or unrelated files.")
+            .AppendLine("If the code is already clear, leave it unchanged and explain why. The harness runs the tests.")
+            .AppendLine("If changed, end with COMMIT_MESSAGE: refactor(<scope>): <concise subject>.")
+            .AppendLine(CultureInfo.InvariantCulture, $"Write the summary in {outputLanguage.InstructionName}.")
+            .AppendLine(contextMap.Trim())
+            .AppendLine(CultureInfo.InvariantCulture, $"Task: {definition.Title}. Slice #{slice.Id}: {slice.Title} — {slice.Objective}");
+        AppendTargetFilesAndCriteria(sb, definition, slice, targetFiles);
+        return sb.ToString().TrimEnd();
+    }
+
     private static void AppendTargetFilesAndCriteria(
         StringBuilder sb, TaskDefinition definition, TaskImplementationSlice slice, IReadOnlyList<string> targetFiles)
     {

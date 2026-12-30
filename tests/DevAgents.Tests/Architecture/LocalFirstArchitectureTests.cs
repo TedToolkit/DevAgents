@@ -890,7 +890,7 @@ internal sealed class LocalFirstArchitectureTests
                 executed.TrySetResult(sources.Count);
                 return Task.FromResult<IReadOnlyList<TaskPreparation>>([]);
             },
-            (_, _, _, _, _) => Task.CompletedTask);
+            (_, _, _, _, _, _) => Task.CompletedTask);
 
         var selection = new TaskIssueSelection[] { new(1, "rev-1"), };
         var id = coordinator.Enqueue(null, null, project, "owner/repo", selection, queue: false, TaskPreparationGranularity.OnePerIssue);

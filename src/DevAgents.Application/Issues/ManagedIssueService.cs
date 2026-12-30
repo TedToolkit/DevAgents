@@ -354,6 +354,7 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
             if (issue.Current is { } current && current.Source == source.Reference && issue.Diagnostic is null
                 && current.Provenance.Annotation == issue.CurrentAnnotation
                 && SameDiscussion(current.Provenance.Discussion, discussion)
+                && (analyzeBatch is null || current.Requirements.Count > 0 || current.NoTaskReason is not null)
                 && (current.OpenQuestions.Count == 0 || ownerGuidance is null || current.Provenance.Guidance == ownerGuidance)
                 && (analyzeBatch is null || current.Requirements.All(requirement => requirement.TargetBranch == context.Target.Branch))
                 && (current.Provenance.Imported || (current.Provenance.Branch == context.Target.Branch

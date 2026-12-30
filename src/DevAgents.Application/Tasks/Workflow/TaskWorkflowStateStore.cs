@@ -483,7 +483,7 @@ internal sealed class TaskWorkflowStateStore(
             throw new WorkflowAttemptException($"Task {taskId} stage {stage.Id} changed before rework.");
         }
 
-        var (runtime, modelId, effort) = agents.PreviewExecutor(roleAssignment);
+        var (runtime, modelId, effort) = actor == TaskWorkflowActor.Agent ? agents.PreviewExecutor(roleAssignment) : default;
         var now = time.GetUtcNow();
         var attempt = new TaskWorkflowAttempt(stage.Attempts.Count + 1, state, actor, now,
             state == TaskWorkflowAttemptState.Running ? null : now, candidateRevision, summary, [],

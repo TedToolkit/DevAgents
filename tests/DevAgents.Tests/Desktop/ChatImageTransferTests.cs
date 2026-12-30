@@ -134,6 +134,13 @@ internal sealed class ChatImageTransferTests
                 window.FinishChatTransition();
                 await Assert.That(window.FindControl<StackPanel>("TitleBarNavigation")!.Opacity).IsEqualTo(1d);
                 await Assert.That(window.FindControl<StackPanel>("TitleBarActions")!.Opacity).IsEqualTo(1d);
+                const string ownerText = "First line\n原始消息 **text**";
+                chat.Messages = [new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", ownerText),];
+                await model.RefreshChatCommand.ExecuteAsync(null).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                var copy = scroll.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "CopyOwnerMessageButton");
+                copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Assert.That(await window.Clipboard!.TryGetTextAsync().ConfigureAwait(true)).IsEqualTo(ownerText);
                 await model.Browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
             }
             finally

@@ -171,6 +171,7 @@ internal sealed partial class TaskWorkflowStageItem : ObservableObject
                     => Localization.Tasks.WorkflowNodeInvestigation,
                 TaskWorkflowStageKind.Implementation => Localization.Tasks.WorkflowNodeSliceImplement,
                 TaskWorkflowStageKind.Refactoring => Localization.Tasks.WorkflowNodeSliceRefactor,
+                TaskWorkflowStageKind.Verification when HasSliceContext => Stage.Title,
                 TaskWorkflowStageKind.Verification => Localization.Tasks.WorkflowNodeVerification,
                 TaskWorkflowStageKind.Review => Localization.Tasks.WorkflowNodeReview,
                 TaskWorkflowStageKind.Delivery => Localization.Tasks.Delivery,

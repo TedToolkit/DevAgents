@@ -7,21 +7,77 @@
 
 using System.Text.Json;
 
+using Avalonia.Threading;
+
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
+
+using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private readonly HashSet<TaskSelectionKey> _validatingTasks = [];
+    private readonly Dictionary<TaskSelectionKey, ActiveAgentWorkItem> _validatingTasks = [];
 
     private readonly HashSet<TaskSelectionKey> _controllingTasks = [];
 
-    private readonly HashSet<TaskSelectionKey> _optimisticStartingTasks = [];
+    private readonly Dictionary<TaskSelectionKey, CancellationTokenSource> _pendingStarts = [];
+
+    public IReadOnlyCollection<ActiveAgentWorkItem> ValidationWork
+    {
+        get
+        {
+            return _validatingTasks.Values;
+        }
+    }
+
+    public string TaskConfirmationLabel
+    {
+        get
+        {
+            return DefinitionEditor is { } editor && _validatingTasks.TryGetValue(editor.Key, out var item)
+                ? item.StatusLabel : Localization.Tasks.NeedsConfirmation;
+        }
+    }
+
+    private AgentQueueObservation BeginValidation(TaskSelectionKey key)
+    {
+        var item = new ActiveAgentWorkItem(FindTask(key)?.Current.Title ?? Localization.Tasks.ValidateTask,
+            AgentActivityPresentation.ShortProjectName(ChatProjectName(key.Project)),
+            Localization.StatusBar.WorkValidating, MaterialIconKind.ClipboardCheckOutline,
+            IsRunning: true, CanCancel: false, PreparationRequestId: null, NavigationChatContext: null, OpenChat: false);
+        _validatingTasks.Add(key, item);
+        IsValidatingTask = true;
+        OnPropertyChanged(nameof(ValidationWork));
+        return new(waiting => Dispatcher.UIThread.Post(() =>
+        {
+            if (!_validatingTasks.TryGetValue(key, out var current) || !ReferenceEquals(current, item))
+            {
+                return;
+            }
+
+            item = item with
+            {
+                IsRunning = !waiting,
+                StatusLabel = waiting ? Localization.StatusBar.WorkQueued : Localization.StatusBar.WorkValidating,
+            };
+            _validatingTasks[key] = item;
+            OnPropertyChanged(nameof(ValidationWork));
+            OnPropertyChanged(nameof(TaskConfirmationLabel));
+        }));
+    }
+
+    private void EndValidation(TaskSelectionKey key)
+    {
+        _validatingTasks.Remove(key);
+        IsValidatingTask = _validatingTasks.Count > 0;
+        OnPropertyChanged(nameof(ValidationWork));
+    }
 
     internal TaskSelectionKey? SelectionKey(object row)
     {
@@ -43,7 +99,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return row is not null && _taskService is not null && IsTaskScopeOperational()
             && SelectionKey(row) is { } key
-            && !_controllingTasks.Contains(key) && !_validatingTasks.Contains(key)
+            && !_validatingTasks.ContainsKey(key)
+            && (!_controllingTasks.Contains(key) || (action == TaskControlAction.Cancel && _pendingStarts.ContainsKey(key)))
             && (IsAggregateScope
                 ? AggregateTasks.Any(item => item.Selection == key)
                 : ProjectTasks.Any(item => SelectionKey(item) == key)
@@ -52,15 +109,12 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     [RelayCommand(CanExecute = nameof(CanApplyPrimaryTaskAction), AllowConcurrentExecutions = true)]
-    private async Task ApplyPrimaryTaskActionAsync(object? row, CancellationToken cancellationToken)
+    private Task ApplyPrimaryTaskActionAsync(object? row)
     {
-        if (TaskStatusPresentation.IsValidationPrimary(row))
-        {
-            await ValidateTaskRowAsync(row, cancellationToken).ConfigureAwait(true);
-            return;
-        }
-
-        await ControlTaskAsync(row, TaskStatusPresentation.PrimaryAction(row), cancellationToken).ConfigureAwait(true);
+        // Token-taking AsyncRelayCommands cancel the previous row even with concurrent executions enabled.
+        return TaskStatusPresentation.IsValidationPrimary(row)
+            ? ValidateTaskRowAsync(row)
+            : ControlTaskAsync(row, TaskStatusPresentation.PrimaryAction(row), _backgroundScope.Token);
     }
 
     private bool CanApplyPrimaryTaskAction(object? row)
@@ -99,24 +153,23 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     internal bool CanOpenTaskActionsMenu(object? row)
     {
-        return row is not null && _taskService is not null && IsTaskScopeOperational()
-            && SelectionKey(row) is { } key
-            && !_controllingTasks.Contains(key) && !_validatingTasks.Contains(key);
+        return CanCancelTask(row) || CanValidateRow(row);
     }
 
     internal bool CanValidateRow(object? row)
     {
         return row is not null && _taskService is not null && IsTaskScopeOperational()
             && SelectionKey(row) is { TaskId: > 0, } key
-            && !_validatingTasks.Contains(key) && !_controllingTasks.Contains(key)
+            && !_validatingTasks.ContainsKey(key) && !_controllingTasks.Contains(key)
             && FindTask(key) is { } task
             && task.LastControlAction != TaskControlAction.Cancel
             && !task.IsDone;
     }
 
     [RelayCommand(CanExecute = nameof(CanValidateRow), AllowConcurrentExecutions = true)]
-    private async Task ValidateTaskRowAsync(object? row, CancellationToken cancellationToken)
+    private async Task ValidateTaskRowAsync(object? row)
     {
+        var cancellationToken = _backgroundScope.Token;
         if (row is null || !CanValidateRow(row) || _taskService is null || SelectionKey(row) is not { } key)
         {
             return;
@@ -133,8 +186,12 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
-        _validatingTasks.Add(key);
-        IsValidatingTask = _validatingTasks.Count > 0;
+        if (_validatingTasks.ContainsKey(key))
+        {
+            return;
+        }
+
+        using var observation = BeginValidation(key);
         RefreshTaskControlAvailability();
         DefinitionEditMessage = "";
         try
@@ -160,16 +217,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
-            _validatingTasks.Remove(key);
-            IsValidatingTask = _validatingTasks.Count > 0;
+            EndValidation(key);
             RefreshTaskControlAvailability();
         }
     }
 
     [RelayCommand(CanExecute = nameof(CanCancelTask), AllowConcurrentExecutions = true)]
-    private async Task CancelTaskAsync(object? row, CancellationToken cancellationToken)
+    private Task CancelTaskAsync(object? row)
     {
-        await ControlTaskAsync(row, TaskControlAction.Cancel, cancellationToken).ConfigureAwait(true);
+        return ControlTaskAsync(row, TaskControlAction.Cancel, _backgroundScope.Token);
     }
 
     private bool CanCancelTask(object? row)
@@ -204,7 +260,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return action switch
             {
                 TaskControlAction.Start => !hasCancelledPrerequisite && status != TaskDisplayStatus.NeedsConfirmation
-                    && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
+                    && (task.QueueOrder is null || task.HasUnstartedQueueEntry || task.LastControlAction == TaskControlAction.Pause
                         || status == TaskDisplayStatus.Failed),
                 TaskControlAction.Pause => task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
                     && !hasPendingPrerequisite,
@@ -239,115 +295,150 @@ internal sealed partial class WorkspaceBrowserViewModel
         var page = _activeProjectPage;
         var aggregate = IsAggregateScope;
         var scope = CurrentSettingsScope();
+        using var start = action == TaskControlAction.Start
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
         _controllingTasks.Add(key);
-        if (action == TaskControlAction.Start && CurrentSettingsScope() == scope)
+        TaskActionError = "";
+        if (IsTaskDetailOpen && SelectedTask is { } selected && SelectionKey(selected) == key)
         {
-            _optimisticStartingTasks.Add(key);
-            MarkTaskStartedLocally(key, isRunning: false);
+            DefinitionEditMessage = "";
+        }
+
+        if (start is not null)
+        {
+            _pendingStarts.Add(key, start);
+            cancellationToken = start.Token;
+            MarkTaskQueuedLocally(key);
             if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
             {
                 TaskDetailTab = TaskDetailTabIndex.WORKFLOW;
             }
         }
 
+        // Cancel takes ownership before interrupting Start. The old completion must not unlock or overwrite Cancel.
+        var interrupted = action == TaskControlAction.Cancel ? _pendingStarts.GetValueOrDefault(key) : null;
+        if (interrupted is not null)
+        {
+            _pendingStarts.Remove(key);
+        }
+
         RefreshTaskControlAvailability();
+        var succeeded = false;
         try
         {
+            if (interrupted is not null)
+            {
+                await interrupted.CancelAsync().ConfigureAwait(true);
+            }
+
             await Task.Run(() => _taskService.ControlInWorkspaceAsync(
                 key.Root, key.ProjectStateId, key.Project, key.TaskId, action, cancellationToken), cancellationToken)
                 .ConfigureAwait(true);
-
-            if (CurrentSettingsScope() == scope)
-            {
-                SetPreparationMessage(Localization.Tasks.ActionsApplied, DiagnosticSeverity.Info);
-                if (action == TaskControlAction.Start)
-                {
-                    MarkTaskStartedLocally(key, isRunning: true);
-                    if (IsTaskDetailOpen && SelectedTask is { } sel && SelectionKey(sel) == key)
-                    {
-                        TaskDetailTab = TaskDetailTabIndex.WORKFLOW;
-                    }
-                }
-            }
+            succeeded = true;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
-            if (CurrentSettingsScope() == scope)
+            if (start?.IsCancellationRequested != true && CurrentSettingsScope() == scope)
             {
-                SetPreparationMessage(exception.Message, DiagnosticSeverity.Error);
+                if (IsTaskDetailOpen && SelectedTask is { } current && SelectionKey(current) == key)
+                {
+                    DefinitionEditMessage = exception.Message;
+                }
+                else
+                {
+                    TaskActionError = exception.Message;
+                }
             }
         }
         finally
         {
-            _optimisticStartingTasks.Remove(key);
-            try
+            if (start is null || (_pendingStarts.TryGetValue(key, out var owner) && owner == start))
             {
-                if (aggregate)
+                // Once Start is committed, a slow refresh must not keep the queued row locked.
+                if (start is not null)
                 {
-                    if (action == TaskControlAction.Cancel)
+                    _pendingStarts.Remove(key);
+                    _controllingTasks.Remove(key);
+                    RefreshTaskControlAvailability();
+                }
+
+                try
+                {
+                    if (aggregate)
                     {
-                        var now = DateTimeOffset.UtcNow;
-                        AggregateTasks = AggregateTasks.Select(item =>
+                        if (succeeded && action == TaskControlAction.Cancel)
                         {
-                            if (item.Selection == key)
-                            {
-                                return item with
-                                {
-                                    Task = item.Task with
-                                    {
-                                        ControlHistory =
-                                        [
-                                            .. item.Task.ControlHistory ?? [],
-                                            new(action, now, item.Task.Current.Revision),
-                                        ],
-                                    },
-                                };
-                            }
+                            ApplyAggregateCancellation(key);
+                        }
 
-                            if (item.Selection.ProjectStateId == key.ProjectStateId
-                                && !item.Task.IsArchived
-                                && item.Task.QueueOrder is not null
-                                && item.Task.LastControlAction != TaskControlAction.Pause
-                                && item.Task.Current.Prerequisites.Any(prereq => prereq.TaskId == key.TaskId))
-                            {
-                                return item with
-                                {
-                                    Task = item.Task with
-                                    {
-                                        ControlHistory =
-                                        [
-                                            .. item.Task.ControlHistory ?? [],
-                                            new(TaskControlAction.Pause, now, item.Task.Current.Revision),
-                                        ],
-                                    },
-                                };
-                            }
-
-                            return item;
-                        }).ToArray();
-                        RefreshAggregateTaskFilter();
-                        RefreshTaskStatusSummary();
+                        _backgroundScope.Run(ct => RefreshCatalogProjectTasksAsync(key.Root, key.ProjectStateId, key.Project, ct));
                     }
-
-                    _backgroundScope.Run(ct => RefreshCatalogProjectTasksAsync(key.Root, key.ProjectStateId, key.Project, ct));
+                    else if (ReferenceEquals(_activeProjectPage, page)
+                        || (SelectedProject?.Registration is { } current && SameWorkspacePath(RootDirectory, key.Root)
+                            && current.ProjectStateId == key.ProjectStateId && current.Identity == key.Project))
+                    {
+                        await LoadTaskDataAsync().ConfigureAwait(true);
+                    }
                 }
-                else if (ReferenceEquals(_activeProjectPage, page)
-                    || (SelectedProject?.Registration is { } current && SameWorkspacePath(RootDirectory, key.Root)
-                        && current.ProjectStateId == key.ProjectStateId && current.Identity == key.Project))
+                finally
                 {
-                    await LoadTaskDataAsync().ConfigureAwait(true);
+                    if (start is null)
+                    {
+                        _controllingTasks.Remove(key);
+                        RefreshTaskControlAvailability();
+                    }
                 }
-            }
-            finally
-            {
-                _controllingTasks.Remove(key);
-                RefreshTaskControlAvailability();
             }
         }
     }
 
-    private void MarkTaskStartedLocally(TaskSelectionKey key, bool isRunning)
+    private void ApplyAggregateCancellation(TaskSelectionKey key)
+    {
+        var now = DateTimeOffset.UtcNow;
+        AggregateTasks = AggregateTasks.Select(item =>
+        {
+            if (item.Selection == key)
+            {
+                return item with
+                {
+                    Task = item.Task with
+                    {
+                        ControlHistory =
+                        [
+                            .. item.Task.ControlHistory ?? [],
+                            new(TaskControlAction.Cancel, now, item.Task.Current.Revision),
+                        ],
+                    },
+                };
+            }
+
+            if (item.Selection.ProjectStateId == key.ProjectStateId
+                && !item.Task.IsArchived
+                && item.Task.QueueOrder is not null
+                && item.Task.LastControlAction != TaskControlAction.Pause
+                && item.Task.Current.Prerequisites.Any(prereq => prereq.TaskId == key.TaskId))
+            {
+                return item with
+                {
+                    Task = item.Task with
+                    {
+                        ControlHistory =
+                        [
+                            .. item.Task.ControlHistory ?? [],
+                            new(TaskControlAction.Pause, now, item.Task.Current.Revision),
+                        ],
+                    },
+                };
+            }
+
+            return item;
+        }).ToArray();
+        RefreshAggregateTaskFilter();
+        RefreshTaskStatusSummary();
+    }
+
+    private void MarkTaskQueuedLocally(TaskSelectionKey key)
     {
         var now = DateTimeOffset.UtcNow;
         if (IsAggregateScope)
@@ -368,7 +459,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                         new(TaskControlAction.Start, now, item.Task.Current.Revision),
                     ],
                 };
-                return item with { Task = updatedTask, IsRunning = isRunning, };
+                return item with { Task = updatedTask, IsRunning = false, };
             }).ToArray();
             RefreshAggregateTaskFilter();
             RefreshTaskStatusSummary();
@@ -401,7 +492,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 CanQueue = false,
                 CanPause = true,
                 CanCancel = true,
-                IsRunning = isRunning,
+                IsRunning = false,
             };
         }).ToArray();
         if (!changed)
@@ -440,7 +531,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             if (SelectedTask is { } selected && SelectionKey(selected) is { } key)
             {
-                if (_validatingTasks.Contains(key))
+                if (_validatingTasks.ContainsKey(key))
                 {
                     return Localization.Disabled.TaskValidating;
                 }
@@ -472,7 +563,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return Localization.Disabled.TaskActionUnavailable;
         }
 
-        if (_validatingTasks.Contains(key))
+        if (_validatingTasks.ContainsKey(key))
         {
             return Localization.Disabled.TaskValidating;
         }
@@ -553,6 +644,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         ApplyPrimaryTaskActionCommand.NotifyCanExecuteChanged();
         ValidateTaskRowCommand.NotifyCanExecuteChanged();
+        SubmitTaskAnswersCommand.NotifyCanExecuteChanged();
         CancelTaskCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanEditTaskDefinition));
         OnPropertyChanged(nameof(TaskDefinitionEditDisabledReason));
@@ -560,6 +652,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(CanCreateManualTask));
         OnPropertyChanged(nameof(CreateManualTaskTooltip));
         OnPropertyChanged(nameof(CanValidateTask));
+        OnPropertyChanged(nameof(TaskConfirmationLabel));
         OnPropertyChanged(nameof(ValidateTaskButtonTooltip));
     }
 }

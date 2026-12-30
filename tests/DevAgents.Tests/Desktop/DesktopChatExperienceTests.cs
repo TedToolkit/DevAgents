@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -23,6 +24,58 @@ namespace DevAgents.Tests;
 
 internal sealed class DesktopChatExperienceTests
 {
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ChatEnterSendsAndShiftEnterInsertsANewLineAsync(bool expanded)
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture();
+            using var model = new WorkspaceViewModel(chat, runtime, fixture.Service, appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await model.StartChatSessionCommand.ExecuteAsync(ChatModeId.Ask).ConfigureAwait(true);
+            var window = new MainWindow() { DataContext = model, };
+            model.ShowChat = true;
+            window.Show();
+            try
+            {
+                window.SetChatEditorExpanded(expanded);
+                var box = window.FindControl<TextBox>("ChatPromptBox")!;
+                await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+                box.Focus();
+                PressEnter(RawInputModifiers.None);
+                await Assert.That(string.IsNullOrEmpty(box.Text)).IsTrue();
+                await Assert.That(chat.SentText).IsNull();
+                model.Prompt = "First";
+                box.CaretIndex = model.Prompt.Length;
+                PressEnter(RawInputModifiers.Shift);
+                await Assert.That(model.Prompt.ReplaceLineEndings("\n")).IsEqualTo("First\n");
+                await Assert.That(chat.SentText).IsNull();
+                box.SelectedText = "Second";
+                PressEnter(RawInputModifiers.None);
+                await (model.SendChatCommand.ExecutionTask ?? Task.CompletedTask).ConfigureAwait(true);
+                await Assert.That(chat.SentText?.ReplaceLineEndings("\n")).IsEqualTo("First\nSecond");
+                return true;
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            void PressEnter(RawInputModifiers modifiers)
+            {
+                window.KeyPressQwerty(PhysicalKey.Enter, modifiers);
+                window.KeyReleaseQwerty(PhysicalKey.Enter, modifiers);
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task ChatInputOffersDictationAttachmentsAndFullPageEditingAsync()
     {
@@ -332,6 +385,41 @@ internal sealed class DesktopChatExperienceTests
     }
 
     [Test]
+    public async Task QueuedChatFailureAfterTabSwitchRemovesActivityAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var runtimeFixture = new RuntimeFixture();
+            using var runtime = runtimeFixture.CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            var chat = new DesktopChatFixture() { DelayedResult = new(), WaitForCapacity = true, };
+            using var model = new WorkspaceViewModel(
+                chat,
+                runtime,
+                fixture.Service,
+                appearance);
+            await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            model.Browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+
+            model.Browser.SelectedProjectTab = 1;
+            Dispatcher.UIThread.RunJobs();
+            model.Prompt = "Analyze task queue";
+            var sendRun = model.SendChatCommand.ExecuteAsync(null);
+            await chat.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+
+            model.Browser.SelectedProjectTab = 3;
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(model.ActiveAgentWorkItems.Single().IsRunning).IsFalse();
+            chat.DelayedResult.SetException(new InvalidOperationException("Chat unavailable"));
+            await sendRun.ConfigureAwait(true);
+            await Assert.That(model.ActiveAgentWorkItems).IsEmpty();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task InFlightChatSurvivesTabSwitchTracksWaitingAndUnreadAndNavigatesBackAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -341,7 +429,7 @@ internal sealed class DesktopChatExperienceTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var chat = new DesktopChatFixture() { DelayedResult = new(), };
+            var chat = new DesktopChatFixture() { DelayedResult = new(), WaitForCapacity = true, };
             using var model = new WorkspaceViewModel(
                 chat,
                 runtime,
@@ -368,6 +456,8 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.IsCurrentConversationWaiting).IsFalse();
             await Assert.That(model.WaitingChatCount).IsEqualTo(1);
             await Assert.That(model.ActiveAgentWorkItems.Count).IsEqualTo(1);
+            await Assert.That(model.ActiveAgentWorkItems[0].IsRunning).IsFalse();
+            await Assert.That(model.ActiveAgentWorkItems[0].CanCancel).IsTrue();
 
             chat.DelayedResult.SetResult(new(
                 tasksScope,

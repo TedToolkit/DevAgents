@@ -44,14 +44,6 @@ internal sealed class ReviewStatusChoice(ReviewExecutionStatus status, int count
         }
     }
 
-    public bool HasDescription
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(Description);
-        }
-    }
-
     public MaterialIconKind Icon
     {
         get

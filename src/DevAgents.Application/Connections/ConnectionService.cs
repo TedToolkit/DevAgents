@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
@@ -21,6 +22,13 @@ internal sealed class ConnectionService(
     ProviderClientOptions? providerOptions = null,
     FileLockOptions? fileLockOptions = null)
 {
+    internal const string BUSY_MESSAGE = "Connections are being updated by another DevAgents process. Try again shortly.";
+
+    /// <summary>Local work queues before the timeout for competing processes begins.</summary>
+    private static readonly ConditionalWeakTable<IConnectionCatalogStore, SemaphoreSlim> _catalogGates = [];
+
+    private readonly SemaphoreSlim _catalogGate = _catalogGates.GetValue(store, static _ => new(1, 1));
+
     private readonly ProviderClientOptions _providerOptions = providerOptions ?? new();
 
     private readonly FileLockOptions _fileLockOptions = fileLockOptions ?? new();
@@ -41,6 +49,39 @@ internal sealed class ConnectionService(
 
     public async Task<IConnectionCatalogClaim> ClaimAsync(CancellationToken cancellationToken)
     {
+        await _catalogGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return await ClaimWhileGatedAsync(true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IConnectionCatalogClaim> ClaimForUpdateAsync(CancellationToken cancellationToken)
+    {
+        // Connection edits may hold the workspace gate that an active reader needs for its final authority check.
+        if (!await _catalogGate.WaitAsync(_fileLockOptions.LockTimeout, cancellationToken).ConfigureAwait(false))
+        {
+            throw new IOException(BUSY_MESSAGE);
+        }
+
+        return await ClaimWhileGatedAsync(true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IConnectionCatalogClaim> ClaimWhileGatedAsync(bool retry, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var claim = retry
+                ? await ClaimWithRetryAsync(cancellationToken).ConfigureAwait(false)
+                : await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+            return new LocalClaim(claim, _catalogGate);
+        }
+        catch
+        {
+            _catalogGate.Release();
+            throw;
+        }
+    }
+
+    private async Task<IConnectionCatalogClaim> ClaimWithRetryAsync(CancellationToken cancellationToken)
+    {
         var deadline = DateTimeOffset.UtcNow.Add(_fileLockOptions.LockTimeout);
         while (true)
         {
@@ -54,7 +95,7 @@ internal sealed class ConnectionService(
                 _ = await store.ReadAsync(cancellationToken).ConfigureAwait(false);
                 if (DateTimeOffset.UtcNow >= deadline)
                 {
-                    throw new IOException("Connections are being updated by another DevAgents process. Try again shortly.", exception);
+                    throw new IOException(BUSY_MESSAGE, exception);
                 }
 
                 await Task.Delay(_fileLockOptions.LockRetryDelay, cancellationToken).ConfigureAwait(false);
@@ -68,7 +109,7 @@ internal sealed class ConnectionService(
     {
         var token = credential.Token;
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimForUpdateAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var previous = reconnect is { } id ? Find(claim.Catalog, id) : null;
         provider = previous?.Provider ?? provider;
@@ -91,7 +132,7 @@ internal sealed class ConnectionService(
 
     public async Task ImportLegacyAsync(ProviderConnection legacy, CancellationToken cancellationToken)
     {
-        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimForUpdateAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         if (claim.Catalog.Connections.Any(item => item.Id == legacy.Id)
             || claim.Catalog.RemovedConnectionIds.Contains(legacy.Id)
@@ -193,7 +234,7 @@ internal sealed class ConnectionService(
     public async Task RenameAsync(Guid id, string displayName, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
-        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimForUpdateAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var connection = Find(claim.Catalog, id);
         await claim.WriteAsync(claim.Catalog with
@@ -205,7 +246,7 @@ internal sealed class ConnectionService(
 
     public async Task RemoveAsync(Guid id, CancellationToken cancellationToken)
     {
-        var claim = await ClaimAsync(cancellationToken).ConfigureAwait(false);
+        var claim = await ClaimForUpdateAsync(cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var connection = Find(claim.Catalog, id);
         await claim.WriteAsync(claim.Catalog with
@@ -250,9 +291,14 @@ internal sealed class ConnectionService(
 
     public async Task<IConnectionCatalogClaim?> TryClaimAsync(CancellationToken cancellationToken)
     {
+        if (!await _catalogGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
         try
         {
-            return await store.ClaimAsync(cancellationToken).ConfigureAwait(false);
+            return await ClaimWhileGatedAsync(false, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -424,5 +470,40 @@ internal sealed class ConnectionService(
     private static string Name(string? displayName, string fallback)
     {
         return string.IsNullOrWhiteSpace(displayName) ? fallback : displayName.Trim();
+    }
+
+    private sealed class LocalClaim(IConnectionCatalogClaim inner, SemaphoreSlim gate) : IConnectionCatalogClaim
+    {
+        private int _disposed;
+
+        public ConnectionCatalog Catalog
+        {
+            get
+            {
+                return inner.Catalog;
+            }
+        }
+
+        public Task WriteAsync(ConnectionCatalog catalog, CancellationToken cancellationToken)
+        {
+            return inner.WriteAsync(catalog, cancellationToken);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                await inner.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
     }
 }

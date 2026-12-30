@@ -13,6 +13,7 @@ using DevAgents.Agents.Chat;
 using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
+using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Issues;
@@ -295,6 +296,38 @@ internal sealed partial class ChatService(WorkspaceService workspace, IChatProje
             },
         }, cancellationToken);
     }
+
+    private string DescribeFailure(Exception error, ChatModeId? mode, bool images = false)
+    {
+        // Neither provider exception messages nor model output are safe to persist verbatim.
+        var reason = error switch
+        {
+            IOException { Message: ConnectionService.BUSY_MESSAGE, } => "Connections are busy in another process. Retry shortly.",
+            HostCredentialUnavailableException => "The repository credential is unavailable. Reconnect and retry.",
+            InvalidOperationException { Message: "The Issue authoring context changed. Retry the request.", } =>
+                "The Issue context changed during drafting. Refresh and retry.",
+            InvalidDataException { Message: "Chat content contains a host credential.", } =>
+                "Chat blocked content containing a credential. Remove it and retry.",
+            InvalidDataException { Message: "Issue authoring requires a complete structured result.", } =>
+                "The agent returned no complete Issue draft. Check the AI run and retry.",
+            TimeoutException => "The request timed out. Check the connection and retry.",
+            HttpRequestException => "Network request failed. Check connectivity and retry.",
+            UnauthorizedAccessException => "Access denied. Check workspace permissions.",
+            IOException => "File access failed. Check the workspace and retry.",
+            InvalidDataException or JsonException or FormatException => "Invalid data or agent response. Check diagnostics and retry.",
+            _ when images => "Image request failed. Check the runtime connection and choose a model that supports images.",
+            _ => "Chat could not complete. Check the project and runtime.",
+        };
+        if (logger is not null)
+        {
+            LogChatFailure(logger, mode, error.GetType().Name, reason);
+        }
+
+        return reason;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Chat {Mode} failed ({ExceptionType}). {Reason}")]
+    private static partial void LogChatFailure(ILogger logger, ChatModeId? mode, string exceptionType, string reason);
 
     private static bool IsExpectedFailure(Exception exception)
     {

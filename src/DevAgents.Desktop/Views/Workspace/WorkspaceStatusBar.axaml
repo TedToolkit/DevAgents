@@ -56,8 +56,7 @@
             <controls:WorkspaceFlyout Placement="TopEdgeAlignedLeft">
                 <controls:WorkspaceFlyout.DeferredContent>
                     <DataTemplate x:DataType="vm:WorkspaceViewModel">
-                        <controls:StatusSummaryFlyoutContent FlyoutWidth="340"
-                                                             ShowDescriptions="True"
+                        <controls:StatusSummaryFlyoutContent FlyoutWidth="310"
                                                              HeaderTitle="{DynamicResource Loc.Nav.Reviews}"
                                                              ActiveCardTitle="{DynamicResource Loc.Reviews.AllActive}"
                                                              ArchivedCardTitle="{DynamicResource Loc.Reviews.Archived}"
@@ -156,7 +155,8 @@
                                                                             IsIndeterminate="True"
                                                                             IsVisible="{Binding IsRunning}"
                                                                             VerticalAlignment="Center" />
-                                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14"
+                                                    <icons:MaterialIcon Kind="ClockOutline" Width="14" Height="14"
+                                                                        ToolTip.Tip="{Binding StatusLabel}"
                                                                         Foreground="{DynamicResource TextMutedBrush}"
                                                                         IsVisible="{Binding !IsRunning}"
                                                                         VerticalAlignment="Center" />
@@ -265,7 +265,7 @@
                                                 IsVisible="{Binding !CurrentActivityTicker.HasProjectAvatar, FallbackValue=True}" />
                             <TextBlock Text="{Binding CurrentActivityTicker.ObjectReference, FallbackValue=''}"
                                        FontSize="10.5" FontWeight="SemiBold"
-                                       FontFamily="Cascadia Mono, Consolas, monospace"
+                                       FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                        Foreground="{DynamicResource LinkBrush}"
                                        VerticalAlignment="Center"
                                        IsVisible="{Binding CurrentActivityTicker.HasObjectReference, FallbackValue=False}" />
@@ -357,7 +357,7 @@
                                     <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding VisibleActivityMessages}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <VirtualizingStackPanel />
+                                                <StackPanel />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
@@ -385,7 +385,7 @@
                                                                                        Foreground="{DynamicResource TextHeadingBrush}"
                                                                                        VerticalAlignment="Center" />
                                                                             <TextBlock Text="{Binding ObjectReference}" FontSize="10.5" FontWeight="SemiBold"
-                                                                                       FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                                       FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                                                        Foreground="{DynamicResource LinkBrush}"
                                                                                        VerticalAlignment="Center"
                                                                                        IsVisible="{Binding HasObjectReference}" />
@@ -439,8 +439,8 @@
                                                                            IsVisible="{Binding HasPrimaryText}"
                                                                            VerticalAlignment="Center" />
                                                                 <Border Classes="activityCodePill" IsVisible="{Binding HasCodeDetail}">
-                                                                    <TextBlock Text="{Binding CodeDetail}" FontSize="11"
-                                                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                    <TextBlock Text="{Binding CodeDetail}" FontSize="11" TextWrapping="Wrap"
+                                                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                                                Foreground="{DynamicResource TextSecondaryBrush}" />
                                                                 </Border>
                                                             </WrapPanel>
@@ -492,13 +492,13 @@
             </MultiBinding>
         </Border.IsVisible>
     </Border>
-    <!-- Use the existing bottom padding for the marker, keeping the rings and the footer at their original positions. -->
+    <!-- Span the footer padding so the rings stay centered and the marker follows the bottom edge at any font height. -->
     <Button x:Name="RuntimeUsageButton" Grid.Column="4" Classes="breadcrumb usageIndicator"
-            Padding="6,2,6,0" Margin="0,0,0,-2"
+            Padding="6,0" Margin="0,-2" VerticalContentAlignment="Stretch"
             IsVisible="{Binding HasConnectedRuntimeIndicators}"
             AutomationProperties.Name="{DynamicResource Loc.StatusBar.SubscriptionUsage}"
-            VerticalAlignment="Center">
-        <ItemsControl x:Name="RuntimeUsageBar" Height="28" VerticalAlignment="Center"
+            VerticalAlignment="Stretch">
+        <ItemsControl x:Name="RuntimeUsageBar" MinHeight="32"
                       ItemsSource="{Binding RuntimeUsageIndicatorGroups}">
             <ItemsControl.Styles>
                 <Style Selector="Border.usageGroup.preferred">
@@ -547,9 +547,9 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="models:RuntimeStatusGroup">
-                    <Border Classes="usageGroup" Classes.preferred="{Binding IsPreferred}" Classes.multi="{Binding IsMultiRing}" Height="28">
+                    <Border Classes="usageGroup" Classes.preferred="{Binding IsPreferred}" Classes.multi="{Binding IsMultiRing}">
                         <Panel>
-                            <Border Classes="usageRings" VerticalAlignment="Center" Margin="0,0,0,4">
+                            <Border Classes="usageRings" VerticalAlignment="Center">
                                 <ItemsControl ItemsSource="{Binding Rings}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>

@@ -30,7 +30,7 @@
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
     </UserControl.Styles>
-    <Grid Margin="20,20,20,15" RowDefinitions="Auto,*,Auto">
+    <Grid Margin="20,20,20,15" RowDefinitions="Auto,Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Spacing="8">
                 <views:MarkdownTitle Markdown="{Binding SelectedTask.Task.Current.Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -56,7 +56,56 @@
                 <views:TaskActionButton Browser="{Binding .}" Row="{Binding SelectedTask}" />
             </StackPanel>
         </Grid>
-        <TabControl Grid.Row="1" Margin="0,12,0,0" x:Name="TaskDetailTabs" Classes="taskDetailTabs" SelectedIndex="{Binding TaskDetailTab}" VerticalContentAlignment="Stretch">
+        <Expander x:Name="TaskAttention" Grid.Row="1" Margin="0,12,0,0" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch" BorderBrush="{DynamicResource StatusWarningBrush}"
+                  BorderThickness="1" CornerRadius="8" IsExpanded="{Binding IsTaskAttentionExpanded, Mode=TwoWay}">
+            <Expander.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                    <Binding Path="DefinitionEditor.ConfirmationCard" Converter="{x:Static ObjectConverters.IsNotNull}" FallbackValue="False" />
+                    <Binding Path="CanRespondToWorkflowNeedsInput" />
+                </MultiBinding>
+            </Expander.IsVisible>
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <icons:MaterialIcon Kind="AccountAlertOutline" Width="17" Height="17" Foreground="{DynamicResource StatusWarningBrush}" />
+                    <TextBlock Text="{Binding TaskConfirmationLabel}" FontWeight="SemiBold" IsVisible="{Binding !CanRespondToWorkflowNeedsInput}" />
+                    <TextBlock Text="{DynamicResource Loc.Tasks.WaitingForHuman}" FontWeight="SemiBold" IsVisible="{Binding CanRespondToWorkflowNeedsInput}" />
+                </StackPanel>
+            </Expander.Header>
+            <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <Panel Margin="8,4,8,8">
+                    <views:ChatQuestionCard x:Name="TaskConfirmationQuestions"
+                                            DataContext="{Binding DefinitionEditor.ConfirmationCard}"
+                                            IsVisible="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanRespondToWorkflowNeedsInput}"
+                                            IsEnabled="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanValidateTask}"
+                                            SubmitCommand="{Binding $parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SubmitTaskAnswersCommand}" />
+                    <Border x:Name="WorkflowNeedsInputComposer" IsVisible="{Binding CanRespondToWorkflowNeedsInput}">
+                        <StackPanel Spacing="8">
+                            <SelectableTextBlock Text="{Binding WorkflowNeedsInputReason}" TextWrapping="Wrap" />
+                            <Panel>
+                                <Button x:Name="RetryPlanningButton" HorizontalAlignment="Right" Classes="primary"
+                                        Content="{DynamicResource Loc.Tasks.Retry}" IsVisible="{Binding ShowWorkflowRetry}"
+                                        Command="{Binding SubmitWorkflowNeedsInputCommand}" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" IsVisible="{Binding !ShowWorkflowRetry}">
+                                    <controls:MarkdownEditableField x:Name="WorkflowNeedsInputBox" UsePreview="False"
+                                             Text="{Binding WorkflowNeedsInputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             EditorMaxHeight="96" IsReadOnly="{Binding IsSubmittingWorkflowNeedsInput}"
+                                             PlaceholderText="{DynamicResource Loc.Tasks.NeedsInputPlaceholder}" />
+                                    <Button x:Name="WorkflowNeedsInputSendButton" Grid.Column="1" Classes="primary"
+                                            VerticalAlignment="Bottom" Padding="10,7" CornerRadius="16"
+                                            Command="{Binding SubmitWorkflowNeedsInputCommand}"
+                                            ToolTip.Tip="{DynamicResource Loc.Chat.SendMessageTip}"
+                                            AutomationProperties.Name="{DynamicResource Loc.Chat.SendMessage}">
+                                        <icons:MaterialIcon Kind="Send" Width="15" Height="15" />
+                                    </Button>
+                                </Grid>
+                            </Panel>
+                        </StackPanel>
+                    </Border>
+                </Panel>
+            </ScrollViewer>
+        </Expander>
+        <TabControl Grid.Row="2" Margin="0,12,0,0" x:Name="TaskDetailTabs" Classes="taskDetailTabs" SelectedIndex="{Binding TaskDetailTab}" VerticalContentAlignment="Stretch">
             <TabItem>
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal" Spacing="5">
@@ -483,7 +532,7 @@
                 <views:TaskDeliveryView />
             </TabItem>
         </TabControl>
-        <Panel Grid.Row="2" Margin="0,12,0,0" IsVisible="{Binding !#DeliveryTab.IsSelected}">
+        <Panel Grid.Row="3" Margin="0,12,0,0" IsVisible="{Binding !#DeliveryTab.IsSelected}">
             <TextBlock Text="{Binding DefinitionEditMessage}" Foreground="{DynamicResource StatusWarningBrush}"
                        TextWrapping="Wrap" VerticalAlignment="Center"
                        IsVisible="{Binding DefinitionEditMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

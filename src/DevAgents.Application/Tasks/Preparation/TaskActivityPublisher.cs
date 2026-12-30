@@ -65,10 +65,21 @@ internal sealed class TaskActivityPublisher(WorkspaceService workspace, IAgentAc
             return;
         }
 
-        if (preparation.Status == PreparationStatus.Prepared)
+        if (preparation.Status is PreparationStatus.Prepared or PreparationStatus.NoAction)
         {
             await AgentActivityPublisher.TryResolveAsync(activity, key, AgentActivityAttention.Resolved, cancellationToken)
                 .ConfigureAwait(false);
+            await AgentActivityPublisher.TryPublishAsync(
+                activity,
+                AgentActivityRole.Planner,
+                AgentActivityEventKind.TasksPrepared,
+                AgentActivityAttention.Informational,
+                AgentActivityPublisher.CreateTarget(workspace.State, project, projectStateId),
+                time,
+                count: 0,
+                detail: preparation.Diagnostic,
+                isSample: preparation.IsSample,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -92,7 +103,7 @@ internal sealed class TaskActivityPublisher(WorkspaceService workspace, IAgentAc
                 time,
                 replacementKey: key,
                 count: preparation.Questions.Count,
-                detail: preparation.Diagnostic,
+                detail: preparation.Diagnostic ?? (preparation.Questions is [var first, ..] ? first.Question : null),
                 isSample: preparation.IsSample,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
         }
@@ -120,8 +131,8 @@ internal sealed class TaskActivityPublisher(WorkspaceService workspace, IAgentAc
         }
     }
 
-    internal async Task PublishPreparationCanceledAsync(string? root, Guid? projectStateId, RepositoryIdentity project,
-        string projectName, int sourceCount, CancellationToken cancellationToken)
+    internal async Task PublishQueueExitAsync(string? root, Guid? projectStateId, RepositoryIdentity project,
+        string projectName, int sourceCount, string? error)
     {
         if (activity is null)
         {
@@ -135,12 +146,13 @@ internal sealed class TaskActivityPublisher(WorkspaceService workspace, IAgentAc
         await AgentActivityPublisher.TryPublishAsync(
             activity,
             AgentActivityRole.Planner,
-            AgentActivityEventKind.TaskPreparationCanceled,
+            error is null ? AgentActivityEventKind.TaskPreparationCanceled : AgentActivityEventKind.TaskPreparationFailed,
             AgentActivityAttention.Informational,
             target,
             time,
             count: sourceCount,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            detail: error,
+            cancellationToken: CancellationToken.None).ConfigureAwait(false);
     }
 
     internal async Task PublishTaskControlActivityAsync(Guid projectStateId, RepositoryIdentity project, PreparedTask task,

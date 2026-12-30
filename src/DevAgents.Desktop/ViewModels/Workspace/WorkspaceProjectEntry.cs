@@ -141,6 +141,12 @@ internal sealed partial class WorkspaceProjectEntry : ObservableObject
             }
 
             Add(diagnostic, severity);
+            if (project.Reviews is { Diagnostic: { Length: > 0, } reviewDiagnostic, } reviews)
+            {
+                Add(reviewDiagnostic, reviews.State is IssueSyncState.Disconnected or IssueSyncState.Unavailable
+                    ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning);
+            }
+
             Add(project.Diagnostic, DiagnosticSeverity.Warning);
         }
 

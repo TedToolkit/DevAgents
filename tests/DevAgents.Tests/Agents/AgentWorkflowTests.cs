@@ -7,6 +7,7 @@
 
 using DevAgents.Application.Agents;
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Runtimes;
 
 namespace DevAgents.Tests;
@@ -121,6 +122,58 @@ internal sealed class AgentWorkflowTests
             .ConfigureAwait(false);
         await Assert.That(runtime.LastRequest?.IsInteractive).IsTrue();
         await Assert.That(runtime.LastRequest?.ArchiveSessionAfterCompletion).IsTrue();
+    }
+
+    [Test]
+    public async Task GlobalLimitQueuesAcrossLanesAndAppliesChangesWithoutInterruptingActiveRunsAsync()
+    {
+        var runtime = new RuntimeFixture() { Preference = new(MaxConcurrentAgents: 1), };
+        using var settings = runtime.CreateService();
+        await settings.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        var workflow = runtime.CreateWorkflow(settings);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        runtime.RunHook = async (request, token) =>
+        {
+            if (request.Prompt == "background")
+            {
+                entered.TrySetResult();
+                await release.Task.WaitAsync(token).ConfigureAwait(false);
+            }
+
+            return runtime.Result;
+        };
+
+        var background = workflow.AnalyzeAsync(Environment.CurrentDirectory, "background", null, null, null,
+            timeout.Token, usesInteractiveSlot: false);
+        await entered.Task.WaitAsync(timeout.Token).ConfigureAwait(false);
+        var updates = new List<bool>();
+        using var observer = new AgentQueueObservation(updates.Add);
+        var chat = workflow.AnalyzeAsync(Environment.CurrentDirectory, "chat", null, timeout.Token);
+        await Assert.That(chat.IsCompleted).IsFalse();
+        await Assert.That(runtime.RunCalls).IsEqualTo(1);
+        await Assert.That(updates.Single()).IsTrue();
+        await settings.SetPreferenceAsync(settings.State.Preference with { MaxConcurrentAgents = 2, }, timeout.Token)
+            .ConfigureAwait(false);
+        await chat.ConfigureAwait(false);
+        await Assert.That(updates[^1]).IsFalse();
+        await Assert.That(background.IsCompleted).IsFalse();
+
+        await settings.SetPreferenceAsync(settings.State.Preference with { MaxConcurrentAgents = 1, }, timeout.Token)
+            .ConfigureAwait(false);
+        using var cancel = new CancellationTokenSource();
+        var cancelled = workflow.AnalyzeAsync(Environment.CurrentDirectory, "cancel", null, cancel.Token);
+        await cancel.CancelAsync().ConfigureAwait(false);
+        await Assert.That(() => cancelled).Throws<OperationCanceledException>();
+        await Assert.That(workflow.InteractiveBusy).IsFalse();
+        var prepare = workflow.AnalyzeAsync(Environment.CurrentDirectory, "prepare", null, null, null, timeout.Token,
+            usesInteractiveSlot: false, priority: AgentExecutionPriority.UserAction);
+        await Assert.That(prepare.IsCompleted).IsFalse();
+        release.TrySetResult();
+        await Task.WhenAll(prepare, background).ConfigureAwait(false);
+        await Assert.That(runtime.RunCalls).IsEqualTo(3);
+        await Assert.That(updates[^1]).IsFalse();
     }
 
     [Test]

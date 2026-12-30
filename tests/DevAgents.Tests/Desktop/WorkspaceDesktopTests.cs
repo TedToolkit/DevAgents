@@ -14,11 +14,14 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using DevAgents.Application.Agents;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop;
 using DevAgents.Desktop.Controls;
+using DevAgents.Desktop.Models;
+using DevAgents.Desktop.Services;
 using DevAgents.Desktop.ViewModels;
 using DevAgents.Desktop.Views;
 
@@ -298,9 +301,16 @@ internal sealed class WorkspaceDesktopTests
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(1);
                 await Assert.That(model.VisibleIssues[0].Issue.Title).IsEqualTo("Work");
                 await Assert.That(browser.FindControl<TabControl>("ProjectTabs")!.Items.Count).IsEqualTo(5);
+                var issueCount = browser.FindControl<TextBlock>("IssueTabCount")!;
+                await Assert.That(issueCount.Text).IsEqualTo("1");
+                var font = new Typeface(issueCount.FontFamily, FontStyle.Normal, issueCount.FontWeight);
+                await Assert.That(font.GlyphTypeface.FamilyName).IsEqualTo("IBM Plex Sans SC");
+                await Assert.That(browser.FindControl<TextBlock>("TaskTabCount")!.Text).IsEqualTo("0");
+                await Assert.That(browser.FindControl<TextBlock>("ReviewTabCount")!.Text).IsEqualTo("0");
                 await Assert.That(browser.FindControl<ItemsControl>("IssueList")!.ItemCount).IsEqualTo(1);
                 model.Search = "missing";
                 await Assert.That(model.VisibleIssues.Count).IsEqualTo(0);
+                await Assert.That(issueCount.Text).IsEqualTo("1");
             }
             finally
             {
@@ -684,6 +694,264 @@ internal sealed class WorkspaceDesktopTests
     }
 
     [Test]
+    public async Task OverviewAnswersAllConfirmationQuestionsThenValidatesTheSameTaskAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var task = new PreparedTask(1,
+            [new(1, "Development", "Draft Task", "Choose behavior", "Context", ["src/A.cs",], [],
+                [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "main", "commit", [], [], "Delivery",
+                ConfirmationItems: [new("Which label?", "Feedback", "Objective", Alternative: "Send"),
+                    new("Which audience?", "Everyone", "Scope"),], IsManual: true),]);
+        var tasks = new DesktopTasks(new([new(task, PreparedTaskStatus.NeedsConfirmation, null),], [], [], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            using var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance, tasks);
+            var browser = model.Browser;
+            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            browser.OpenTaskDetail(browser.ProjectTasks.Single());
+            var detail = new TaskDetailView() { DataContext = browser, };
+            var control = detail.FindControl<ChatQuestionCard>("TaskConfirmationQuestions")!;
+            var card = (ChatQuestionCardViewModel)control.DataContext!;
+            await Assert.That(control.SubmitCommand).IsSameReferenceAs(browser.SubmitTaskAnswersCommand);
+            var alert = detail.FindControl<Expander>("TaskAttention")!;
+            await Assert.That(alert.IsVisible && alert.IsExpanded).IsTrue();
+            browser.TaskDetailTab = TaskDetailTabIndex.WORKFLOW;
+            await Assert.That(alert.IsVisible && alert.IsExpanded).IsTrue();
+            var first = card.Questions[0];
+            first.ToggleChoiceCommand.Execute(first.Choices[1]);
+            await browser.SubmitTaskAnswersCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(tasks.LastEdit).IsNull();
+            card.Questions[1].CustomAnswer = "Maintainers";
+            await browser.SubmitTaskAnswersCommand.ExecuteAsync(null).ConfigureAwait(true);
+            await Assert.That(tasks.LastEdit!.ConfirmationAnswers).IsEquivalentTo(["Send", "Maintainers",]);
+            await Assert.That(tasks.LastEdit.ClearConfirmationItems).IsFalse();
+            await Assert.That(tasks.ValidatedTaskId).IsEqualTo(task.Id);
+            await Assert.That(browser.DefinitionEditor).IsNotNull();
+            await Assert.That(browser.DefinitionEditor!.ConfirmationCard).IsNull();
+            await Assert.That(alert.IsVisible).IsFalse();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task QueuedTaskCanBeCancelledWhileStartIsStillPendingAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var definition = new TaskDefinition(1, "Development", "Draft", "Choose behavior", "Context", ["src/A.cs",], [],
+            [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "main", "commit", [], [], "Delivery", IsManual: true);
+        var tasks = new DesktopTasks(new([
+            new(new(20, [definition,]), PreparedTaskStatus.Backlog, null, CanQueue: true),
+        ], [], [], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            using var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance, tasks);
+            var browser = model.Browser;
+            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            tasks.StartHook = async (_, token) =>
+            {
+                entered.TrySetResult(token);
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
+            };
+
+            var row = browser.ProjectTasks.Single();
+            browser.OpenTaskDetail(row);
+            var start = browser.ApplyPrimaryTaskActionCommand.ExecuteAsync(row);
+            try
+            {
+                var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                var queued = browser.SelectedTask!;
+                await Assert.That(TaskStatusPresentation.Resolve(queued)).IsEqualTo(TaskDisplayStatus.Queued);
+                await Assert.That(browser.CanOpenTaskActionsMenu(queued)).IsTrue();
+                await Assert.That(browser.CanValidateRow(queued)).IsFalse();
+                await Assert.That(browser.CancelTaskCommand.CanExecute(queued)).IsTrue();
+                await browser.CancelTaskCommand.ExecuteAsync(queued).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await Assert.That(token.IsCancellationRequested).IsTrue();
+            }
+            finally
+            {
+                release.TrySetResult();
+                await start.ConfigureAwait(true);
+            }
+
+            var cancelled = browser.ProjectTasks.Single();
+            await Assert.That(TaskStatusPresentation.Resolve(cancelled)).IsEqualTo(TaskDisplayStatus.Cancelled);
+            await Assert.That(browser.CancelTaskCommand.CanExecute(cancelled)).IsFalse();
+            await Assert.That(browser.ApplyPrimaryTaskActionCommand.CanExecute(cancelled)).IsFalse();
+            await Assert.That(browser.TaskActionError).IsEmpty();
+            await Assert.That(browser.DefinitionEditMessage).IsEmpty();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task StartingAnotherTaskDoesNotCancelAnEarlierPendingStartAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var definition = new TaskDefinition(1, "Development", "Draft", "Choose behavior", "Context", ["src/A.cs",], [],
+            [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "main", "commit", [], [], "Delivery", IsManual: true);
+        var tasks = new DesktopTasks(new([
+            new(new(20, [definition,]), PreparedTaskStatus.Backlog, null, CanQueue: true),
+            new(new(21, [definition with { Title = "Second", },]), PreparedTaskStatus.Backlog, null, CanQueue: true),
+        ], [], [], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            using var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance, tasks);
+            var browser = model.Browser;
+            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var starts = new System.Collections.Concurrent.ConcurrentQueue<int>();
+            tasks.StartHook = async (id, token) =>
+            {
+                starts.Enqueue(id);
+                if (id != 20)
+                {
+                    return;
+                }
+
+                entered.TrySetResult(token);
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
+            };
+
+            var command = browser.ApplyPrimaryTaskActionCommand;
+            var row = browser.ProjectTasks.Single(item => item.Task.Id == 20);
+            var first = command.ExecuteAsync(row);
+            try
+            {
+                var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await Assert.That(command.CanExecute(row)).IsFalse();
+                var second = browser.ProjectTasks.Single(item => item.Task.Id == 21);
+                await Assert.That(command.CanExecute(second)).IsTrue();
+                await command.ExecuteAsync(second).ConfigureAwait(true);
+                await Assert.That(token.IsCancellationRequested).IsFalse();
+                await Assert.That(starts.ToArray()).IsEquivalentTo([20, 21,]);
+                await Assert.That(browser.ProjectTasks.All(item => TaskStatusPresentation.Resolve(item) == TaskDisplayStatus.Queued))
+                    .IsTrue();
+            }
+            finally
+            {
+                release.TrySetResult();
+                await first.ConfigureAwait(true);
+            }
+
+            await Assert.That(browser.TaskActionError).IsEmpty();
+            await Assert.That(browser.ProjectTasks.All(item => TaskStatusPresentation.Resolve(item) == TaskDisplayStatus.Queued))
+                .IsTrue();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task OverviewCanSubmitAnotherTaskWhileValidationUsesTheOnlyAgentSlotAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var definition = new TaskDefinition(1, "Development", "Draft", "Choose behavior", "Context", ["src/A.cs",], [],
+            [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "main", "commit", [], [], "Delivery",
+            ConfirmationItems: [new("Which label?", "Feedback"), new("Which audience?", "Everyone"),], IsManual: true);
+        var tasks = new DesktopTasks(new([
+            new(new(20, [definition,]), PreparedTaskStatus.NeedsConfirmation, null),
+            new(new(21, [definition with { Title = "Second", },]), PreparedTaskStatus.NeedsConfirmation, null),
+        ], [], [], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var agent = new RuntimeFixture() { Preference = new(MaxConcurrentAgents: 1), };
+            using var runtime = agent.CreateService();
+            await runtime.RefreshAsync(CancellationToken.None).ConfigureAwait(true);
+            var workflow = agent.CreateWorkflow(runtime);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            agent.RunHook = async (request, token) =>
+            {
+                if (request.Prompt == "first")
+                {
+                    entered.TrySetResult();
+                    await release.Task.WaitAsync(TimeSpan.FromSeconds(15), token).ConfigureAwait(false);
+                }
+
+                return agent.Result;
+            };
+            tasks.ValidationHook = (id, token) => workflow.AnalyzeAsync(Environment.CurrentDirectory, id == 20 ? "first" : "second",
+                null, null, null, token, usesInteractiveSlot: false, priority: AgentExecutionPriority.UserAction);
+            using var appearance = new AppearanceFixture().CreateService();
+            using var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance, tasks);
+            var browser = model.Browser;
+            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            var detail = new TaskDetailView() { DataContext = browser, };
+            var control = detail.FindControl<ChatQuestionCard>("TaskConfirmationQuestions")!;
+            var submit = control.FindControl<Button>("SubmitChatQuestionsButton")!;
+            void Answer(int id)
+            {
+                browser.OpenTaskDetail(browser.ProjectTasks.Single(row => row.Task.Id == id));
+                var card = (ChatQuestionCardViewModel)control.DataContext!;
+                foreach (var question in card.Questions)
+                {
+                    question.ToggleChoiceCommand.Execute(question.Choices[0]);
+                }
+
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            var window = new Window() { Content = detail, };
+            window.Show();
+            Answer(20);
+            var first = browser.SubmitTaskAnswersCommand.ExecuteAsync(null);
+            Task second;
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+                await Assert.That(submit.IsEffectivelyEnabled).IsFalse();
+                Answer(21);
+                await Assert.That(submit.IsEffectivelyEnabled).IsTrue();
+                await Assert.That(submit.Command!.CanExecute(null)).IsTrue();
+                second = browser.SubmitTaskAnswersCommand.ExecuteAsync(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(tasks.ValidatedTaskId).IsEqualTo(21);
+                await Assert.That(tasks.LastEdit!.ConfirmationAnswers).IsEquivalentTo(["Feedback", "Everyone",]);
+                await Assert.That(submit.IsEffectivelyEnabled).IsFalse();
+                await Assert.That(browser.TaskConfirmationLabel).IsEqualTo(Localization.StatusBar.WorkQueued);
+                await browser.SubmitTaskAnswersCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await Assert.That(browser.ValidationWork.Count).IsEqualTo(2);
+                await Assert.That(browser.ValidationWork.Count(item => !item.IsRunning)).IsEqualTo(1);
+                await Assert.That(agent.RunCalls).IsEqualTo(1);
+                await Assert.That(first.IsCompleted).IsFalse();
+                await Assert.That(second.IsCompleted).IsFalse();
+            }
+            finally
+            {
+                release.TrySetResult();
+                window.Close();
+            }
+
+            await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+            await Assert.That(agent.RunCalls).IsEqualTo(2);
+            await Assert.That(browser.ValidationWork).IsEmpty();
+            await Assert.That(browser.SelectedTask!.Task.Id).IsEqualTo(21);
+            await Assert.That(browser.DefinitionEditor!.ConfirmationCard).IsNull();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task ChatRoutesActionsByScopeAndHandlesTaskFieldSuggestionCardsAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -941,9 +1209,39 @@ internal sealed class WorkspaceDesktopTests
             return Task.FromResult(view);
         }
 
+        public TaskDefinitionEdit? LastEdit { get; private set; }
+
+        public int? ValidatedTaskId { get; private set; }
+
+        public Func<int, CancellationToken, Task>? ValidationHook { get; set; }
+
+        public async Task<TaskValidationResult> ValidateTaskAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+            CancellationToken cancellationToken)
+        {
+            ValidatedTaskId = id;
+            if (ValidationHook is not null)
+            {
+                await ValidationHook(id, cancellationToken).ConfigureAwait(true);
+            }
+
+            if (LastEdit?.ConfirmationAnswers is not null)
+            {
+                var task = view.Tasks.Single(item => item.Task.Id == id).Task;
+                var cleaned = task.Current with { Revision = task.Current.Revision + 1, ConfirmationItems = null, };
+                task = task with { Revisions = [.. task.Revisions, cleaned,], };
+                view = view with
+                {
+                    Tasks = view.Tasks.Select(row => row.Task.Id == id ? new(task, PreparedTaskStatus.Ready, null) : row).ToArray(),
+                };
+            }
+
+            return new(true, "Validated", [], true);
+        }
+
         public Task EditDefinitionAsync(string root, Guid projectStateId, RepositoryIdentity project, int id, int expectedRevision,
             TaskDefinitionEdit edit, CancellationToken cancellationToken)
         {
+            LastEdit = edit;
             return Task.CompletedTask;
         }
 
@@ -976,10 +1274,47 @@ internal sealed class WorkspaceDesktopTests
             throw new NotSupportedException();
         }
 
-        public Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
+        public Func<int, CancellationToken, Task>? StartHook { get; set; }
+
+        public async Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
             TaskControlAction action, CancellationToken cancellationToken)
         {
-            throw new NotSupportedException();
+            if (action == TaskControlAction.Cancel)
+            {
+                view = view with
+                {
+                    Tasks = view.Tasks.Select(row => row.Task.Id != id ? row : row with
+                    {
+                        Task = row.Task with { ControlHistory = [new(action, DateTimeOffset.UtcNow, row.Task.Current.Revision),], },
+                        Status = PreparedTaskStatus.Cancelled,
+                        CanQueue = false,
+                        CanPause = false,
+                        CanCancel = false,
+                    }).ToArray(),
+                };
+                return;
+            }
+
+            if (action != TaskControlAction.Start || StartHook is null)
+            {
+                throw new NotSupportedException();
+            }
+
+            await StartHook(id, cancellationToken).ConfigureAwait(false);
+            view = view with
+            {
+                Tasks = view.Tasks.Select(row => row.Task.Id != id ? row : row with
+                {
+                    Task = row.Task with
+                    {
+                        QueueOrder = id,
+                        ControlHistory = [new(action, DateTimeOffset.UtcNow, row.Task.Current.Revision),],
+                    },
+                    Status = PreparedTaskStatus.Ready,
+                    CanQueue = false,
+                    CanPause = true,
+                }).ToArray(),
+            };
         }
 
         public Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)

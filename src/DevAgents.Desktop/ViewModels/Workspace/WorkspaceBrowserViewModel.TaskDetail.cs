@@ -145,7 +145,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return _taskService is not null && IsTaskScopeOperational()
                 && SelectedTask is { Task: { Id: > 0, } task, }
                 && SelectionKey(SelectedTask) is { } key
-                && !_validatingTasks.Contains(key) && !_controllingTasks.Contains(key)
+                && !_validatingTasks.ContainsKey(key) && !_controllingTasks.Contains(key)
                 && task.LastControlAction != TaskControlAction.Cancel
                 && !task.IsDone;
         }
@@ -166,7 +166,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             if (SelectedTask is { } selected && SelectionKey(selected) is { } selectedKey
-                && _validatingTasks.Contains(selectedKey))
+                && _validatingTasks.ContainsKey(selectedKey))
             {
                 return Localization.Tasks.ValidateTaskValidating;
             }
@@ -284,7 +284,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
 
         if (_taskService is null || TaskBusy || !IsTaskScopeOperational()
-            || DefinitionEditor is not { IsDirty: true, } editor
+            || DefinitionEditor is not { IsDirty: true, } editor || _validatingTasks.ContainsKey(editor.Key)
             || SelectedTask is not { } selected || SelectionKey(selected) != editor.Key)
         {
             return;
@@ -388,7 +388,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnViewedTaskDefinitionChanged(TaskDefinition? value)
     {
-        if (IsRestoringTaskSelection && value is not null && DefinitionEditor is { } existing
+        if (IsRestoringTaskSelection && value is not null && DefinitionEditor is { } existing && value.Revision == existing.ExpectedRevision
             && SelectedTask is { } selectedTask && SelectionKey(selectedTask) == existing.Key)
         {
             RefreshWorkflowPresentation();
@@ -437,7 +437,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _taskService is not null && IsTaskScopeOperational() && DefinitionEditor is not null
-                && !IsViewingHistoricalDefinition && SelectedTask is { Task: { } task, }
+                && !IsViewingHistoricalDefinition && !_validatingTasks.ContainsKey(DefinitionEditor.Key)
+                && SelectedTask is { Task: { } task, }
                 && !task.IsArchived
                 && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
                     || task.Current.Prerequisites.Count > 0 || task.Current.ConfirmationItems is { Count: > 0, });
@@ -508,9 +509,81 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task ValidateTaskAsync(CancellationToken cancellationToken)
+    [RelayCommand(CanExecute = nameof(CanValidateTask), AllowConcurrentExecutions = true)]
+    private async Task SubmitTaskAnswersAsync()
     {
+        if (DefinitionEditor is not { ConfirmationCard: { CanSubmit: true, } card, } editor)
+        {
+            return;
+        }
+
+        if (editor.IsDirty && _autoSaveTask is { IsCompleted: false, } saving)
+        {
+            await saving.ConfigureAwait(true);
+        }
+
+        if (_taskService is null || !CanEditTaskDefinition || !CanValidateTask
+            || DefinitionEditor != editor || editor.ConfirmationCard != card || !card.CanSubmit
+            || SelectedTask is not { } selected || SelectionKey(selected) != editor.Key
+            || selected.Task.Current.Revision != editor.ExpectedRevision)
+        {
+            return;
+        }
+
+        var cancellationToken = _backgroundScope.Token;
+        var key = editor.Key;
+        var page = _activeProjectPage;
+        var authority = page?.AuthorityVersion;
+        var edit = editor.CreateEdit() with
+        {
+            ConfirmationAnswers = card.Questions.Select(question => question.BuildAnswerLine(includePrompt: false)).ToArray(),
+        };
+        using var observation = BeginValidation(key);
+        RefreshTaskControlAvailability();
+        DefinitionEditMessage = "";
+        try
+        {
+            await _taskService.EditDefinitionAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId,
+                editor.ExpectedRevision, edit, cancellationToken).ConfigureAwait(true);
+            _definitionDrafts.Remove(key);
+            var validation = await _taskService.ValidateTaskAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId,
+                cancellationToken).ConfigureAwait(true);
+            if (DefinitionEditor?.Key == key)
+            {
+                DefinitionEditMessage = validation.Summary;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
+        {
+            if (DefinitionEditor?.Key == key)
+            {
+                DefinitionEditMessage = exception.Message;
+            }
+        }
+        finally
+        {
+            try
+            {
+                await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+                if (DefinitionEditor == editor && !_definitionDrafts.ContainsKey(key)
+                    && ViewedTaskDefinition?.Revision != editor.ExpectedRevision)
+                {
+                    RebuildDefinitionEditor();
+                }
+            }
+            finally
+            {
+                EndValidation(key);
+                RefreshTaskControlAvailability();
+            }
+        }
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task ValidateTaskAsync()
+    {
+        var cancellationToken = _backgroundScope.Token;
         if (!CanValidateTask || _taskService is null || SelectedProject is not { } project || RootDirectory is not { } root
             || SelectedTask is not { Task: { } task, })
         {
@@ -528,13 +601,13 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
-        var key = SelectionKey(SelectedTask);
-        if (key is { } activeKey)
+        var key = new TaskSelectionKey(root, project.Registration.ProjectStateId, project.Registration.Identity, task.Id);
+        if (_validatingTasks.ContainsKey(key))
         {
-            _validatingTasks.Add(activeKey);
+            return;
         }
 
-        IsValidatingTask = _validatingTasks.Count > 0;
+        using var observation = BeginValidation(key);
         RefreshTaskControlAvailability();
         DefinitionEditMessage = "";
         try
@@ -552,12 +625,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
-            if (key is { } completedKey)
-            {
-                _validatingTasks.Remove(completedKey);
-            }
-
-            IsValidatingTask = _validatingTasks.Count > 0;
+            EndValidation(key);
             RefreshTaskControlAvailability();
         }
     }
@@ -959,6 +1027,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     [NotifyCanExecuteChangedFor(nameof(SubmitWorkflowNeedsInputCommand))]
     public partial bool IsDictatingWorkflowInput { get; internal set; }
 
+    [ObservableProperty]
+    public partial bool IsTaskAttentionExpanded { get; set; } = true;
+
     public bool CanRespondToWorkflowNeedsInput
     {
         get
@@ -983,7 +1054,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             if (task.NeedsDeliveryInput && !string.IsNullOrWhiteSpace(task.Delivery?.StatusMessage))
             {
-                return MissingQuestion(task.Delivery.StatusMessage);
+                return task.Delivery.StatusMessage.Trim();
             }
 
             var latestRev = task.WorkflowRevisions is { Count: > 0, } revs
@@ -995,13 +1066,23 @@ internal sealed partial class WorkspaceBrowserViewModel
                 .OrderByDescending(s => s.Attempts[^1].FinishedAt ?? s.Attempts[^1].StartedAt)
                 .Select(s => s.Attempts[^1].Summary)
                 .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
-            return string.IsNullOrWhiteSpace(reason) ? Localization.Tasks.NeedsInputDefaultHint : MissingQuestion(reason);
+            return string.IsNullOrWhiteSpace(reason) ? Localization.Tasks.NeedsInputDefaultHint : reason.Trim();
+        }
+    }
 
-            string MissingQuestion(string question)
+    public bool ShowWorkflowRetry
+    {
+        get
+        {
+            if (SelectedTask?.Task.WorkflowRevisions is not { Count: > 0, } revisions)
             {
-                var text = question.Trim();
-                return SelectedWorkflowStage?.Latest?.Summary?.Trim() == text ? "" : text;
+                return false;
             }
+
+            var workflow = revisions[^1];
+            return workflow.Stages.Concat(workflow.Slices.SelectMany(item => item.Stages)).Any(stage =>
+                stage.Attempts is { Count: > 0, } && stage.Attempts[^1].State == TaskWorkflowAttemptState.NeedsInput
+                && stage.Attempts[^1].Evidence.Any(item => item.RequiresExplicitRetry));
         }
     }
 
@@ -1012,7 +1093,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return CanRespondToWorkflowNeedsInput
                 && !IsSubmittingWorkflowNeedsInput
                 && !IsDictatingWorkflowInput
-                && !string.IsNullOrWhiteSpace(WorkflowNeedsInputText);
+                && (ShowWorkflowRetry || !string.IsNullOrWhiteSpace(WorkflowNeedsInputText));
         }
     }
 
@@ -1025,7 +1106,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        var guidance = WorkflowNeedsInputText.Trim();
+        var guidance = ShowWorkflowRetry ? "Retry" : WorkflowNeedsInputText.Trim();
         IsSubmittingWorkflowNeedsInput = true;
         try
         {
@@ -1247,7 +1328,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(AwaitingDeliveryApproval));
         OnPropertyChanged(nameof(CanEditApproval));
         OnPropertyChanged(nameof(DeliveryApprovalSummary));
-        if (oldValue?.Task.Delivery?.ApprovalRequestId != newValue?.Task.Delivery?.ApprovalRequestId)
+        if (oldValue?.Task.Id != newValue?.Task.Id || oldValue?.Task.Current.Revision != newValue?.Task.Current.Revision
+            || oldValue?.Status != newValue?.Status)
+        {
+            IsTaskAttentionExpanded = true;
+        }
+
+        if (oldValue?.Task.Id != newValue?.Task.Id
+            || oldValue?.Task.Delivery?.ApprovalRequestId != newValue?.Task.Delivery?.ApprovalRequestId)
         {
             WorkflowNeedsInputText = "";
             DecisionError = "";

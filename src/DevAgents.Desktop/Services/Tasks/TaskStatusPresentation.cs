@@ -106,7 +106,7 @@ internal static class TaskStatusPresentation
         {
             _ when task.Current.ConfirmationItems is { Count: > 0, } => TaskDisplayStatus.NeedsConfirmation,
             TaskControlAction.Pause => TaskDisplayStatus.Paused,
-            _ when task.QueueOrder is null => TaskDisplayStatus.Backlog,
+            _ when task.QueueOrder is null || task.HasUnstartedQueueEntry => TaskDisplayStatus.Backlog,
             _ when HasPendingPrerequisite(task, projectTasks) => TaskDisplayStatus.Blocked,
             _ => ResolveQueued(task),
         };
@@ -207,6 +207,7 @@ internal static class TaskStatusPresentation
         {
             PreparationStatus.Preparing => Localization.Tasks.Preparing,
             PreparationStatus.Prepared => Localization.Tasks.Prepared,
+            PreparationStatus.NoAction => Localization.Tasks.NoTasks,
             PreparationStatus.NeedsInput => Localization.Tasks.NeedsInput,
             PreparationStatus.Interrupted => Localization.Tasks.Interrupted,
             _ => Localization.Tasks.Failed,

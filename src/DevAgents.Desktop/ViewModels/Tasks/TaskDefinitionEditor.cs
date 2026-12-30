@@ -41,6 +41,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         RequireDeliveryApproval = definition.RequireDeliveryApproval;
         _inheritedDeliveryMode = inheritedDeliveryMode;
         _confirmationItems = (definition.ConfirmationItems ?? []).ToList();
+        ConfirmationCard = CreateConfirmationCard();
         Key = key;
         ExpectedRevision = definition.Revision;
         IsManual = definition.IsManual;
@@ -69,6 +70,28 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         WatchCollection(Scope);
         WatchCollection(Constraints);
         WatchCollection(Criteria, () => OnPropertyChanged(nameof(CanRemoveCriterion)));
+    }
+
+    public ChatQuestionCardViewModel? ConfirmationCard { get; private set; }
+
+    private ChatQuestionCardViewModel? CreateConfirmationCard()
+    {
+        var questions = _confirmationItems.Where(TaskFieldCorrections.IsOwnerDecision).Select((item, index) =>
+        {
+            var choices = new List<ChatQuestionOption>();
+            if (!string.IsNullOrWhiteSpace(item.DefaultAssumption))
+            {
+                choices.Add(new(item.DefaultAssumption, IsRecommended: true));
+            }
+
+            if (!string.IsNullOrWhiteSpace(item.Alternative) && item.Alternative != item.DefaultAssumption)
+            {
+                choices.Add(new(item.Alternative));
+            }
+
+            return new ChatQuestion(FormattableString.Invariant($"task-{index}"), item.Question, choices);
+        }).ToArray();
+        return questions.Length == 0 ? null : new(Guid.NewGuid(), questions, false);
     }
 
     public event EventHandler? Changed;
@@ -406,10 +429,17 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
         try
         {
             ExpectedRevision = saved.Revision;
+            var changedQuestions = !_confirmationItems.SequenceEqual(saved.ConfirmationItems ?? []);
             _confirmationItems.Clear();
             if (saved.ConfirmationItems is { Count: > 0, } items)
             {
                 _confirmationItems.AddRange(items);
+            }
+
+            if (changedQuestions)
+            {
+                ConfirmationCard = CreateConfirmationCard();
+                OnPropertyChanged(nameof(ConfirmationCard));
             }
 
             TitleIssues = IssuesForArea(nameof(saved.Title));

@@ -97,34 +97,9 @@ internal sealed partial class WorkspaceBrowserViewModel
         var tasks = IsAggregateScope
             ? AggregateTasks.Where(item => item.Selection.ProjectStateId == registration.ProjectStateId).Select(item => item.Task)
             : ProjectTasks.Where(item => !item.IsSample).Select(item => item.Task);
-        var linked = tasks.Where(task => task.Current.Sources.Any(item => item.Source.IssueId == source.IssueId)).ToArray();
-        var references = string.Join(", ", linked.Where(task => task.Current.Sources.Any(item => item.Source == source))
-            .Select(task => task.DisplayReference));
-        var prepared = references.Length > 0;
-        var recent = PreparationQueue.RecentOutcomes?.FirstOrDefault(item => Matches(item.Project, item.ProjectStateId, item.Sources));
-        var saved = IsAggregateScope ? null : PreparationRequests.FirstOrDefault(item => item.Request.Sources.Contains(source))?.Request;
-        if (recent is not null && ((saved?.Attempts is [.., var last,] && last.StartedAt > recent.FinishedAt)
-            || (saved?.Receipts is [.., var receipt,] && receipt.VerifiedAt > recent.FinishedAt)))
-        {
-            recent = null;
-        }
-
-        var status = recent?.Status ?? saved?.Status;
-        if (status is PreparationStatus.Failed or PreparationStatus.Interrupted or PreparationStatus.NeedsInput)
-        {
-            var label = TaskStatusPresentation.Text(status.Value);
-            var reason = recent?.Diagnostic ?? saved?.Diagnostic ?? (saved?.Questions is [var first, ..] ? first.Question : null);
-            var title = prepared ? $"{label} · {references}" : label;
-            var message = string.IsNullOrWhiteSpace(reason) ? title : $"{title} · {reason}";
-            return (message, message, prepared);
-        }
-
-        if (prepared)
-        {
-            return (references, references, true);
-        }
-
-        return linked.Length > 0 ? (Localization.Tasks.SourceChanged, Localization.Tasks.SourceChanged, false) : ("", null, false);
+        var references = string.Join(", ", tasks.Where(task => task.RetainsIssueCoverage
+            && task.Current.Sources.Any(item => item.Source == source)).Select(task => task.DisplayReference));
+        return references.Length > 0 ? ("", references, true) : ("", null, false);
     }
 
     private void RefreshPreparationDisplay()

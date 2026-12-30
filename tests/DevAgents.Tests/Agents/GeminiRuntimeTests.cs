@@ -197,6 +197,16 @@ internal sealed class GeminiRuntimeTests
     }
 
     [Test]
+    public async Task ParseAgyJsonMatchesTheSavedGeminiModelAndEffortAsync()
+    {
+        var models = GeminiUsageMapping.ParseAgyModels(
+            """{"models":[{"id":"gemini-helium-medium","isDefault":true},{"id":"gemini-helium-high"}]}""");
+        await Assert.That(models.Single().Id).IsEqualTo("gemini-helium");
+        await Assert.That(models.Single().IsDefault).IsTrue();
+        await Assert.That(models.Single().ReasoningEfforts).IsEquivalentTo(["medium", "high",]);
+    }
+
+    [Test]
     public async Task ParseAgyModelsGroupsEffortSuffixesIntoSingleModelsAsync()
     {
         var sampleOutput = string.Join(Environment.NewLine,
@@ -340,6 +350,7 @@ internal sealed class GeminiRuntimeTests
         await Assert.That(readOnlyArgs[readOnlyArgs.IndexOf("-p") + 1]).StartsWith("[DevAgents] Analysis");
         var gemini = runtime.BuildRunArguments(false, readOnlyRequest, false, ref schemaPath);
         await Assert.That(gemini[gemini.IndexOf("-p") + 1]).StartsWith("[DevAgents] Analysis");
+        await Assert.That(gemini[gemini.IndexOf("-p") + 1]).Contains(schemaDoc.RootElement.GetRawText());
         var readOnlySettings = readOnlyArgs[readOnlyArgs.IndexOf("--settings") + 1];
         await Assert.That(readOnlySettings).Contains("\"deny\":[\"command(*)\"]");
 

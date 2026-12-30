@@ -165,6 +165,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         return _active.ContainsKey((projectStateId, taskId));
     }
 
+    public bool IsExecuting(in Guid projectStateId, int taskId)
+    {
+        return _active.TryGetValue((projectStateId, taskId), out var entry) && entry.Executing;
+    }
+
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
     public Task StartOrResumeAsync(
         string root,
@@ -440,6 +445,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 using var scope = _logger?.BeginScope($"Task:&{item.TaskId}");
                 try
                 {
+                    using var queueObservation = new AgentQueueObservation(waiting =>
+                    {
+                        item.Entry.Executing = !waiting;
+                        RaiseWorkflowChanged(item.ProjectStateId, item.Project, item.TaskId);
+                    });
                     await RunTaskLoopAsync(
                         item.Key,
                         item.Root,
@@ -486,6 +496,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         try
         {
             var token = cts.Token;
+            token.ThrowIfCancellationRequested();
+            entry.Executing = true;
+            RaiseWorkflowChanged(projectStateId, project, taskId);
             var location = await ResolveProjectLocationAsync(root, projectStateId, project, token).ConfigureAwait(false);
             if (location is null || location.Value.ProjectStateId != projectStateId)
             {
@@ -579,10 +592,16 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     var planningStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Planning);
                     if (planningStage is not null && !TaskWorkflowStateStore.IsStagePassed(planningStage))
                     {
-                        (task, workflow) = await ExecutePlanningStageAsync(
+                        var planned = await ExecutePlanningStageAsync(
                             location.Value.WorkspaceId, projectStateId, project, checkout, checkout,
                             baseCommitSha, task, workflow, planningStage, contextMap, outputLanguage,
                             replanReviewFindings, replanDiffStat, token).ConfigureAwait(false);
+                        if (planned is null)
+                        {
+                            return;
+                        }
+
+                        (task, workflow) = planned.Value;
                         replanReviewFindings = null;
                         replanDiffStat = null;
                     }
@@ -879,6 +898,23 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             return (null, null);
         }
 
+        if (hit.Kind == TaskWorkflowStageKind.Planning)
+        {
+            var decisions = hit.Attempts.Zip(hit.Attempts.Skip(1))
+                .Where(pair => pair.First.State == TaskWorkflowAttemptState.NeedsInput && pair.Second.Actor == TaskWorkflowActor.Human
+                    && !pair.First.Evidence.Any(item => item.RequiresExplicitRetry))
+                .Select(pair => $"Planner question: {pair.First.Summary}\nOwner answer: {pair.Second.Summary}").ToArray();
+            if (decisions.Length > 0)
+            {
+                return (hit.Kind, string.Join("\n", decisions));
+            }
+        }
+
+        if (hit.Attempts.Count > 1 && hit.Attempts[^2].Evidence.Any(item => item.RequiresExplicitRetry))
+        {
+            return (null, null);
+        }
+
         var summary = hit.Attempts[^1].Summary?.Trim();
         return string.IsNullOrWhiteSpace(summary) ? (null, null) : (hit.Kind, summary);
     }
@@ -1038,6 +1074,21 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         public CancellationTokenSource Cancellation { get; } = new();
 
         public Task Completion { get; } = completion;
+
+        private int _executing;
+
+        public bool Executing
+        {
+            get
+            {
+                return Volatile.Read(ref _executing) != 0;
+            }
+
+            set
+            {
+                Volatile.Write(ref _executing, value ? 1 : 0);
+            }
+        }
 
         public string? InterruptionError { get; set; }
 

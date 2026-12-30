@@ -14,6 +14,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
 
@@ -328,6 +329,11 @@ internal sealed partial class WorkspaceViewModel
 
         try
         {
+            using var observer = new AgentQueueObservation(waiting => Dispatcher.UIThread.Post(() =>
+            {
+                card.IsQueued = waiting;
+                RefreshActiveAgentWork();
+            }));
             var suggestion = await _tasks.SuggestTaskFieldFixAsync(
                 key.Root, key.ProjectStateId, key.Project, key.TaskId, affectedArea, CancellationToken.None)
                 .ConfigureAwait(true);
@@ -665,7 +671,7 @@ internal sealed partial class WorkspaceViewModel
         RefreshActiveAgentWork();
         RebuildActiveChatSessionItems();
 
-        var completed = false;
+        using var queueObservation = ObserveChatQueue(key, cts);
         var targetBranch = mode is ChatModeId.AuditBranch or ChatModeId.DraftIssue
             && !string.IsNullOrWhiteSpace(SelectedAuditBranch)
             ? SelectedAuditBranch.Trim()
@@ -681,7 +687,6 @@ internal sealed partial class WorkspaceViewModel
                 ClearChatImages(key);
             }
 
-            completed = true;
             if (CurrentConversationKey == key)
             {
                 ApplyChatSnapshot(snapshot);
@@ -733,19 +738,26 @@ internal sealed partial class WorkspaceViewModel
             {
                 SyncCurrentConversationBusyState();
                 RefreshConversationPresentation();
-                if (!completed && !_stopping)
-                {
-                    RefreshActiveAgentWork();
-                }
             }
 
-            if (completed || _stopping)
-            {
-                RefreshActiveAgentWork();
-            }
-
+            RefreshActiveAgentWork();
             RebuildActiveChatSessionItems();
         }
+    }
+
+    private AgentQueueObservation ObserveChatQueue(ChatConversationKey key, CancellationTokenSource source)
+    {
+        return new(waiting => Dispatcher.UIThread.Post(() =>
+        {
+            if (!_chatStore.InFlight.TryGetValue(key, out var request) || request.CancellationSource != source)
+            {
+                return;
+            }
+
+            _chatStore.InFlight[key] = request with { IsQueued = waiting, };
+            RefreshActiveAgentWork();
+            RebuildActiveChatSessionItems();
+        }));
     }
 
     private void RestoreUnsentPromptOnFailure(in ChatConversationKey key, string text)

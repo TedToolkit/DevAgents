@@ -153,6 +153,42 @@ internal sealed class PrepareAsyncTests
         }
     }
 
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task CorrectsOnlyRuntimeSchemaFailuresAsync(bool schemaError)
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var agent = CreateRuntime(source);
+        var prompts = new List<string>();
+        agent.RunHook = (request, _) =>
+        {
+            prompts.Add(request.Prompt);
+            return Task.FromResult(prompts.Count == 1 ? agent.Result with
+            {
+                Status = AgentRunStatus.Failed,
+                InvalidStructuredOutput = schemaError,
+                FinalResponse = null,
+                Diagnostic = schemaError ? "Missing required property tasks." : "Permission denied.",
+            } : agent.Result);
+        };
+        using var runtime = agent.CreateService();
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var service = new TaskPreparationService(fixture.Service, store, agent.CreateWorkflow(runtime), TimeProvider.System);
+        var result = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(prompts.Count).IsEqualTo(schemaError ? 2 : 1);
+        await Assert.That(result.Status).IsEqualTo(schemaError ? PreparationStatus.Prepared : PreparationStatus.Failed);
+        if (!schemaError)
+        {
+            return;
+        }
+
+        await Assert.That(prompts[1]).Contains("Missing required property tasks.");
+        await Assert.That(result.TaskIds.Count).IsEqualTo(1);
+    }
+
     /// <summary>
     /// An unparseable Planner result retains its attempt and can be retried without duplicating work or evidence.
     /// </summary>
@@ -171,6 +207,8 @@ internal sealed class PrepareAsyncTests
         var failed = await service.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(failed.Status).IsEqualTo(PreparationStatus.Failed);
         await Assert.That(failed.Attempts.Single().StructuredProposal).IsNull();
+        await Assert.That(runtimeFixture.RunCalls).IsEqualTo(4);
+        await Assert.That(failed.Diagnostic).Contains("after 3 corrections");
         await Assert.That(failed.TaskIds.Count).IsEqualTo(0);
 
         runtimeFixture.Result = valid;

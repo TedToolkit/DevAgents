@@ -101,6 +101,11 @@ public static partial class LanguageComplianceEvaluator
                 {
                     yield return item.DefaultAssumption;
                 }
+
+                if (!string.IsNullOrWhiteSpace(item.Alternative))
+                {
+                    yield return item.Alternative;
+                }
             }
         }
     }

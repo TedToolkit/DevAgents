@@ -64,7 +64,7 @@ internal static class TaskDefinitionEditing
             Kind = kind,
             Title = edit.Title,
             Objective = edit.Objective,
-            Context = edit.Context,
+            Context = WithOwnerAnswers(current, edit),
             Scope = edit.Scope.ToArray(),
             Constraints = edit.Constraints.ToArray(),
             AcceptanceCriteria = criteria.ToArray(),
@@ -86,6 +86,31 @@ internal static class TaskDefinitionEditing
         return definition;
     }
 
+    private static string WithOwnerAnswers(TaskDefinition current, TaskDefinitionEdit edit)
+    {
+        if (edit.ConfirmationAnswers is not { } answers)
+        {
+            return edit.Context;
+        }
+
+        if (current.ConfirmationItems is not { Count: > 0, } items || edit.ConfirmationItems is null
+            || !items.SequenceEqual(edit.ConfirmationItems) || edit.ClearConfirmationItems)
+        {
+            throw new InvalidOperationException("The Task questions have changed. Refresh before answering.");
+        }
+
+        var questions = items.Where(TaskFieldCorrections.IsOwnerDecision).ToArray();
+        if (questions.Length == 0 || answers.Count != questions.Length || answers.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new InvalidOperationException("Answer all current Task questions before validating.");
+        }
+
+        var decisions = string.Join("\n", questions.Select((question, i) =>
+            $"- {question.Question.Trim()}\n  Owner answer: {answers[i].Trim()}"));
+        var section = $"Owner decisions\n{decisions}";
+        return edit.Context.EndsWith(section, StringComparison.Ordinal) ? edit.Context : $"{edit.Context}\n\n{section}".Trim();
+    }
+
     private static TaskConfirmationItem[]? ResolveConfirmationItems(
         TaskDefinition current,
         TaskDefinitionEdit edit,
@@ -103,11 +128,6 @@ internal static class TaskDefinitionEditing
 
         var deterministic = TaskCompletenessEvaluator.EvaluateDeterministic(candidateWithoutConfirmations).Issues;
         var deterministicQuestions = deterministic.Select(item => item.Question).ToHashSet(StringComparer.Ordinal);
-        var templateQuestions = TaskCompletenessEvaluator.EvaluateDeterministic(
-            new TaskDefinition(1, "Development", "", "", "", [], [], [], "", "", [], [], "", IsManual: true)).Issues
-            .Select(item => item.Question)
-            .ToHashSet(StringComparer.Ordinal);
-        templateQuestions.Add("Every acceptance criterion requires both an observable outcome and a proof obligation.");
 
         var merged = new List<TaskConfirmationItem>();
         var seen = new HashSet<(string Area, string Question)>();
@@ -118,7 +138,7 @@ internal static class TaskDefinitionEditing
                 continue;
             }
 
-            if (templateQuestions.Contains(item.Question) && !deterministicQuestions.Contains(item.Question))
+            if (TaskFieldCorrections.IsMissingContent(item) && !deterministicQuestions.Contains(item.Question))
             {
                 continue;
             }

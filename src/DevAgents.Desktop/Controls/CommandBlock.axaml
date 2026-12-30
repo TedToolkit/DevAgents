@@ -20,7 +20,7 @@
             </Border>
             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="11,8">
                 <SelectableTextBlock Text="{Binding Command, RelativeSource={RelativeSource AncestorType=controls:CommandBlock}}"
-                                     FontFamily="Cascadia Mono, Consolas, Courier New, monospace" FontSize="12.5" VerticalAlignment="Center" />
+                                     FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="12.5" VerticalAlignment="Center" />
             </ScrollViewer>
         </Grid>
     </Border>

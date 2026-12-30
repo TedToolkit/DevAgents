@@ -834,6 +834,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             SelectedObservedReview = null;
             IssueStatus = "";
             ReviewStatus = "";
+            OpenIssueCount = 0;
+            OpenReviewCount = 0;
             VisibleIssues.Clear();
             VisibleObservedReviews.Clear();
             ManagedIssues = [];

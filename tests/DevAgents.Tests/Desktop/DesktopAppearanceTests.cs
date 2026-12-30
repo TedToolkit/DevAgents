@@ -87,6 +87,27 @@ internal sealed class DesktopAppearanceTests
                         .ToArray();
                     await Assert.That(appearanceTexts).DoesNotContain("Unavailable");
 
+                    var textFont = settings.FindControl<ComboBox>("TextFontSelector")!;
+                    var codeFont = settings.FindControl<ComboBox>("CodeFontSelector")!;
+                    var textPreview = settings.FindControl<TextBlock>("TextFontPreview")!;
+                    var codePreview = settings.FindControl<TextBlock>("CodeFontPreview")!;
+                    await Assert.That(textPreview.FontFamily.Name).IsEqualTo("IBM Plex Sans SC");
+                    await Assert.That(codePreview.FontFamily.Name).IsEqualTo("Maple Mono Normal NL CN");
+                    textFont.SelectedItem = "Maple Mono Normal NL CN";
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+                    await Assert.That(textPreview.FontFamily.Name).IsEqualTo("Maple Mono Normal NL CN");
+                    codeFont.SelectedItem = "IBM Plex Sans SC";
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+                    await Assert.That(codePreview.FontFamily.Name).IsEqualTo("IBM Plex Sans SC");
+                    await Assert.That(store.Read().TextFont).IsEqualTo("Maple Mono Normal NL CN");
+                    await Assert.That(store.Read().CodeFont).IsEqualTo("IBM Plex Sans SC");
+                    model.ResetFontsCommand.Execute(null);
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+                    await Assert.That(textPreview.FontFamily.Name).IsEqualTo("IBM Plex Sans SC");
+                    await Assert.That(codePreview.FontFamily.Name).IsEqualTo("Maple Mono Normal NL CN");
+                    await Assert.That(store.Read().TextFont).IsNull();
+                    await Assert.That(store.Read().CodeFont).IsNull();
+
                     themeSelector.SelectedIndex = 2;
                     await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Dark);
@@ -826,6 +847,23 @@ internal sealed class DesktopAppearanceTests
     [NotInParallel("DesktopHeadless")]
     public async Task ReviewDiagramUpdatesCountsAndResetsPinnedStatusWhenCurrentChangesAsync()
     {
+        await Assert.That(ReviewStatusDiagramEdges.OutgoingTargets(ReviewExecutionStatus.Running))
+            .IsEquivalentTo([ReviewExecutionStatus.ReadyForTriage, ReviewExecutionStatus.Paused,
+                ReviewExecutionStatus.Failed, ReviewExecutionStatus.Cancelled,]);
+        await Assert.That(ReviewStatusDiagramEdges.OutgoingTargets(ReviewExecutionStatus.ReadyForTriage))
+            .IsEquivalentTo([ReviewExecutionStatus.Publishing, ReviewExecutionStatus.Queued, ReviewExecutionStatus.Cancelled,]);
+        await Assert.That(ReviewStatusDiagramEdges.OutgoingTargets(ReviewExecutionStatus.Publishing))
+            .IsEquivalentTo([ReviewExecutionStatus.Published,]);
+        AssertNoOverlappingSegments(ReviewStatusDiagramEdges.CoreTransitions
+            .Select(edge => ReviewStatusDiagramEdges.Route(edge.From, edge.To)).ToArray());
+        foreach (var status in Enum.GetValues<ReviewExecutionStatus>())
+        {
+            var outgoing = ReviewStatusDiagramEdges.OutgoingTargets(status)
+                .Select(target => ReviewStatusDiagramEdges.Route(status, target)).ToArray();
+            await Assert.That(outgoing).IsNotEmpty();
+            AssertNoOverlappingSegments(outgoing);
+        }
+
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var diagram = new ReviewStatusDiagramView()
@@ -833,14 +871,18 @@ internal sealed class DesktopAppearanceTests
                 CurrentStatus = ReviewExecutionStatus.Queued,
                 StatusCounts = [new(ReviewExecutionStatus.Failed, 3),],
             };
-            var buttons = diagram.FindControl<WrapPanel>("StatusNodesPanel")!.Children.OfType<Button>()
+            var buttons = diagram.FindControl<Canvas>("NodeCanvas")!.Children.OfType<Button>()
                 .ToDictionary(button => (ReviewExecutionStatus)button.Tag!);
             var failed = buttons[ReviewExecutionStatus.Failed];
-            var badge = ((StackPanel)failed.Content!).Children.OfType<Border>().Single();
+            var badge = ((Grid)failed.Content!).Children.OfType<Border>().Single();
             await Assert.That(badge.IsVisible).IsTrue();
             await Assert.That(((TextBlock)badge.Child!).Text).IsEqualTo("3");
             failed.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             await Assert.That(failed.Classes.Contains("active")).IsTrue();
+            var edges = diagram.FindControl<ReviewStatusDiagramEdges>("DiagramEdges")!;
+            await Assert.That(edges.HighlightedStatus).IsEqualTo(ReviewExecutionStatus.Failed);
+            await Assert.That(buttons[ReviewExecutionStatus.Queued].Classes.Contains("reachable")).IsTrue();
+            await Assert.That(buttons[ReviewExecutionStatus.Publishing].Classes.Contains("reachable")).IsFalse();
 
             diagram.StatusCounts = [];
             await Assert.That(badge.IsVisible).IsFalse();

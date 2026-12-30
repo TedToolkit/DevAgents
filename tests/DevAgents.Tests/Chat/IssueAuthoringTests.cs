@@ -275,6 +275,26 @@ internal sealed class IssueAuthoringTests
     }
 
     [Test]
+    public async Task IncompleteIssueReplyExplainsFailureWithoutRecordingRawOutputAsync()
+    {
+        using var workspace = new WorkspaceFixture();
+        await workspace.Service.OpenAsync(workspace.Root, CancellationToken.None).ConfigureAwait(false);
+        var project = await workspace.RegisterAsync().ConfigureAwait(false);
+        var fixture = new RuntimeFixture();
+        fixture.Result = fixture.Result with { FinalResponse = "private partial data", IsPartial = true, };
+        using var runtime = fixture.CreateService();
+        var chat = CreateChat(workspace, fixture, runtime, new StubPlatformPublisher(RepositoryPlatform.GitHub));
+        var context = new ChatContext(workspace.Service.State.Projects.Single().Registration.ProjectStateId, project);
+        await Assert.That(() => chat.SendModeAsync(context, ChatModeId.DraftIssue, "Fix release check", null, null,
+            CancellationToken.None)).Throws<InvalidOperationException>();
+        var snapshot = await chat.ReadAsync(context, CancellationToken.None).ConfigureAwait(false);
+        var failure = snapshot.Messages[^1];
+        await Assert.That(failure.ActionEvent?.Summary).Contains("no complete Issue draft");
+        await Assert.That(failure.Text).DoesNotContain("private partial data");
+        await Assert.That(snapshot.Pending.Count).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task DraftIssueFiltersVerifiedLabelsAndForwardsTargetBranchAsync()
     {
         using var workspace = new WorkspaceFixture();

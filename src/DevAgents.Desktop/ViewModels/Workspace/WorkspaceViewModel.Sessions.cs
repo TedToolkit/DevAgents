@@ -298,9 +298,9 @@ internal sealed partial class WorkspaceViewModel
             items.Add(new ActiveAgentWorkItem(
                 string.IsNullOrWhiteSpace(request.ScopeTitle) ? Localization.Chat.Title : request.ScopeTitle,
                 request.ProjectLabel,
-                Localization.StatusBar.WorkReplying,
+                request.IsQueued ? Localization.StatusBar.WorkQueued : Localization.StatusBar.WorkReplying,
                 MaterialIconKind.ChatProcessingOutline,
-                IsRunning: true,
+                IsRunning: !request.IsQueued,
                 CanCancel: true,
                 PreparationRequestId: null,
                 entry.Key.Project,
@@ -309,20 +309,7 @@ internal sealed partial class WorkspaceViewModel
                 entry.Key));
         }
 
-        if (Browser.IsValidatingTask)
-        {
-            var taskTitle = Browser.SelectedTask?.Task.Current.Title ?? Browser.TaskDetailReference;
-            items.Add(new ActiveAgentWorkItem(
-                string.IsNullOrWhiteSpace(taskTitle) ? Localization.Tasks.ValidateTask : taskTitle,
-                Browser.Title,
-                Localization.StatusBar.WorkValidating,
-                MaterialIconKind.ClipboardCheckOutline,
-                IsRunning: true,
-                CanCancel: false,
-                PreparationRequestId: null,
-                NavigationChatContext: null,
-                OpenChat: false));
-        }
+        items.AddRange(Browser.ValidationWork);
 
         foreach (var card in _chatStore.FieldSuggestions.Values.SelectMany(list => list))
         {
@@ -334,9 +321,9 @@ internal sealed partial class WorkspaceViewModel
             items.Add(new ActiveAgentWorkItem(
                 card.AffectedArea,
                 AgentActivityPresentation.ShortProjectName(Browser.ChatProjectName(card.Context.Project)),
-                Localization.StatusBar.WorkSuggesting,
+                card.IsQueued ? Localization.StatusBar.WorkQueued : Localization.StatusBar.WorkSuggesting,
                 MaterialIconKind.Creation,
-                IsRunning: true,
+                IsRunning: !card.IsQueued,
                 CanCancel: false,
                 PreparationRequestId: null,
                 card.Context,
@@ -378,10 +365,12 @@ internal sealed partial class WorkspaceViewModel
             var context = summary.Context;
             var key = ChatConversationKey.FromProject(context);
             seen.Add(key);
-            var isLiveBusy = _chatStore.InFlight.ContainsKey(key);
+            var isLiveBusy = _chatStore.InFlight.TryGetValue(key, out var live);
             var hasPending = summary.PendingDecisionCount > 0;
             var hasUnread = _unreadChatKeys.Contains(key);
-            var statusLabel = ResolveSessionStatusLabel(isLiveBusy, hasPending, hasUnread);
+            var statusLabel = live?.IsQueued == true
+                ? Localization.StatusBar.WorkQueued
+                : ResolveSessionStatusLabel(isLiveBusy, hasPending, hasUnread);
             var timestampLabel = summary.LastMessageAt != DateTimeOffset.MinValue
                 ? AgentActivityPresentation.FormatTimestamp(summary.LastMessageAt, now)
                 : "";
@@ -410,7 +399,7 @@ internal sealed partial class WorkspaceViewModel
                 entry.Key.Project ?? _aggregatePlaceholderContext,
                 request.ScopeTitle,
                 request.ProjectLabel,
-                Localization.StatusBar.WorkReplying,
+                request.IsQueued ? Localization.StatusBar.WorkQueued : Localization.StatusBar.WorkReplying,
                 AgentActivityPresentation.FormatTimestamp(request.StartedAt, now),
                 request.OptimisticOwnerMessage.Text,
                 request.Icon,

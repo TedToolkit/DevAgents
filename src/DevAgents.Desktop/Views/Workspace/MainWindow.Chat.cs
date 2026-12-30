@@ -28,6 +28,31 @@ namespace DevAgents.Desktop.Views;
 
 internal sealed partial class MainWindow
 {
+    private async void CopyOwnerMessageClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatMessageItem { IsOwner: true, } message, } button || Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        try
+        {
+            await clipboard.SetTextAsync(message.Text).ConfigureAwait(true);
+            if (button.Content is Material.Icons.Avalonia.MaterialIcon icon)
+            {
+                icon.Kind = Material.Icons.MaterialIconKind.Check;
+                await Task.Delay(1200).ConfigureAwait(true);
+                icon.Kind = Material.Icons.MaterialIconKind.ContentCopy;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException
+            or System.Runtime.InteropServices.COMException)
+        {
+            ToolTip.SetTip(button, exception.Message);
+        }
+    }
+
     private void OnChatChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (sender is not WorkspaceViewModel model)
@@ -109,19 +134,6 @@ internal sealed partial class MainWindow
         }
 
         ScrollChatToBottom();
-    }
-
-    private void ChatPromptBoxKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (DataContext is not WorkspaceViewModel model
-            || args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None
-            || !model.SendChatCommand.CanExecute(null) || !model.CanSendChat)
-        {
-            return;
-        }
-
-        model.SendChatCommand.Execute(null);
-        args.Handled = true;
     }
 
     private void ScrollChatToBottom()

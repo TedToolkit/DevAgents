@@ -52,22 +52,17 @@ public sealed partial class TaskPreparationService
         var checkout = await workspace.OpenPlanningCheckoutAsync(context, cancellationToken).ConfigureAwait(false);
         await using var lifetime = checkout.ConfigureAwait(false);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(context.Registration.Identity, AgentRole.Prepare);
-        var result = await agents.AnalyzeAsync(checkout.Directory, prompt, null, schema, null,
-            cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment).ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(result.FinalResponse))
+        var (result, proposal) = await ReadOnlyAgentReply.RequestAsync(prompt, schema, PlannerJsonContext.Default.BatchPlannerProposal,
+            request => AnalyzePreparationAsync(scope, checkout.Directory, request, schema, roleAssignment, cancellationToken),
+            static plan => plan.Definitions is null || plan.Tasks is null || plan.UnresolvedRequirements is null
+                || plan.Definitions.Any(item => item?.Definition is null || item.Source is null)
+                || plan.Tasks.Any(item => item?.Requirements is null || item.Prerequisites is null)
+                ? "Supply definitions, tasks with requirements and prerequisites, and unresolvedRequirements. Use [] for empty lists."
+                : null, cancellationToken).ConfigureAwait(false);
+        if (proposal is null)
         {
-            await workspace.CheckChatTextAsync(scope, result.FinalResponse, cancellationToken).ConfigureAwait(false);
-        }
-
-        var response = RequireStructuredResponse(result);
-        var proposal = JsonSerializer.Deserialize(response, PlannerJsonContext.Default.BatchPlannerProposal)
-            ?? throw new InvalidDataException("The Prepare agent returned no structured batch proposal.");
-        if (proposal.Definitions is null || proposal.Tasks is null || proposal.UnresolvedRequirements is null
-            || proposal.Definitions.Any(item => item?.Definition is null || item.Source is null)
-            || proposal.Tasks.Any(item => item?.Requirements is null || item.Prerequisites is null))
-        {
-            throw new InvalidDataException("Invalid Prepare response. Expected definitions, Tasks with requirements and prerequisites,"
-                + " and unresolved requirements. Use empty arrays for optional lists.");
+            _ = RequireStructuredResponse(result);
+            throw new InvalidDataException("The Prepare agent returned no structured batch proposal.");
         }
 
         return new(started, result, proposal);
@@ -86,14 +81,15 @@ public sealed partial class TaskPreparationService
             IssueDefinitions: definitions.Select(IssueDefinitionPlanning.Reference).ToArray(), BatchProposal: result.FinalResponse);
         await PersistAttemptAsync(claim, preparation with { Attempts = [.. preparation.Attempts, attempt,], }, cancellationToken)
             .ConfigureAwait(false);
-        var proposal = NormalizeBatchPlan(execution.Proposal, definitions, preparation.EffectiveTarget);
+        var actionable = definitions.Where(item => item.NoTaskReason is null).ToArray();
+        var proposal = NormalizeBatchPlan(execution.Proposal, actionable, preparation.EffectiveTarget);
         var accepted = attempt with
         {
             StructuredProposal = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
         };
         preparation = preparation with { Attempts = [.. preparation.Attempts, accepted,], };
         await PersistAttemptAsync(claim, preparation, cancellationToken).ConfigureAwait(false);
-        return TaskAdmission.Apply(claim.Data, preparation, proposal, Revisions(targets), definitions);
+        return TaskAdmission.Apply(claim.Data, preparation, proposal, Revisions(targets), actionable);
     }
 
     private static PlannerProposal NormalizeBatchPlan(BatchPlannerProposal batch, IReadOnlyList<IssueDefinition> definitions, string target)

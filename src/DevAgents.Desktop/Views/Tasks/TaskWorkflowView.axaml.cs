@@ -8,8 +8,6 @@
 using System.ComponentModel;
 
 using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Threading;
 
 using DevAgents.Desktop.ViewModels;
@@ -23,7 +21,6 @@ internal sealed partial class TaskWorkflowView : UserControl
     public TaskWorkflowView()
     {
         InitializeComponent();
-        WorkflowNeedsInputBox.AddHandler(KeyDownEvent, OnWorkflowNeedsInputKeyDown, RoutingStrategies.Tunnel);
         DataContextChanged += OnDataContextChanged;
     }
 
@@ -52,17 +49,5 @@ internal sealed partial class TaskWorkflowView : UserControl
         }
 
         Dispatcher.UIThread.Post(() => WorkflowStageDetailScrollViewer.ScrollToEnd(), DispatcherPriority.Loaded);
-    }
-
-    private void OnWorkflowNeedsInputKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (args.Key != Key.Enter || (args.KeyModifiers & KeyModifiers.Shift) != 0
-            || _attachedBrowser?.SubmitWorkflowNeedsInputCommand.CanExecute(null) != true)
-        {
-            return;
-        }
-
-        args.Handled = true;
-        _attachedBrowser.SubmitWorkflowNeedsInputCommand.Execute(null);
     }
 }

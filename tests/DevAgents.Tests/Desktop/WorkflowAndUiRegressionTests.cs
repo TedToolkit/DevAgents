@@ -707,7 +707,7 @@ internal sealed class WorkflowAndUiRegressionTests
     }
 
     [Test]
-    public async Task WorkflowViewRendersHumanReplyBubbleAndNeedsInputComposerAsync()
+    public async Task TaskDetailRendersHumanReplyBubbleAndNeedsInputComposerAsync()
     {
         var now = DateTimeOffset.UtcNow;
         var humanAttempt = new TaskWorkflowAttempt(
@@ -727,7 +727,7 @@ internal sealed class WorkflowAndUiRegressionTests
 
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            var view = new DevAgents.Desktop.Views.TaskWorkflowView();
+            var view = new DevAgents.Desktop.Views.TaskDetailView();
             var composer = Avalonia.Controls.NameScopeExtensions.Find<Avalonia.Controls.Border>(
                 view, "WorkflowNeedsInputComposer");
             var inputBox = Avalonia.Controls.NameScopeExtensions.Find<DevAgents.Desktop.Controls.MarkdownEditableField>(
@@ -877,6 +877,8 @@ internal sealed class WorkflowAndUiRegressionTests
 
         await Task.Delay(250).ConfigureAwait(false);
         await Assert.That(secondEntered.Task.IsCompleted).IsFalse();
+        await Assert.That(tasks.IsTaskRunning(projectStateId, t1.Id)).IsTrue();
+        await Assert.That(tasks.IsTaskRunning(projectStateId, t2.Id)).IsFalse();
         await Assert.That(maxObservedConcurrent).IsEqualTo(1);
 
         await runtime.SetPreferenceAsync(

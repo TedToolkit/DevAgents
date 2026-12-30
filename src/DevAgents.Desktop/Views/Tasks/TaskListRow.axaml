@@ -5,19 +5,29 @@
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskListRow" x:Name="Row">
     <UserControl.Resources>
+        <services:TaskDisplayStatusConverter x:Key="TaskDisplayStatus" />
         <services:IssuePreparingConverter x:Key="SourceChange" />
         <services:TaskDownstreamCountConverter x:Key="TaskDownstreamCount" />
     </UserControl.Resources>
-    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
         <Button x:Name="TaskTitleButton" Classes="issueTitle" Command="{Binding #Row.OpenCommand}"
-                CommandParameter="{Binding #Row.DataContext}" HorizontalAlignment="Stretch" FontWeight="Bold"
+                CommandParameter="{Binding #Row.DataContext}" HorizontalAlignment="Stretch"
                 ToolTip.Tip="{Binding #Row.Task.Current.Title}" services:TrimmedTextTooltip.Enabled="True"
                 AutomationProperties.Name="{Binding #Row.Task.Current.Title}">
-            <views:MarkdownTitle x:Name="TaskListTitle" Markdown="{Binding #Row.Task.Current.Title}" FontWeight="Bold"
+            <views:MarkdownTitle x:Name="TaskListTitle" Markdown="{Binding #Row.Task.Current.Title}"
                                  TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                  services:TrimmedTextTooltip.AutoText="False" />
         </Button>
-        <WrapPanel Grid.Row="1" ItemSpacing="7" LineSpacing="4">
+        <WrapPanel Grid.Row="1" ItemSpacing="6" LineSpacing="3">
+            <Button x:Name="TaskAttentionLink" Classes="breadcrumb issueMetadata" Padding="3,1"
+                    IsVisible="{Binding #Row.DataContext, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=NeedsAttention}"
+                    Command="{Binding #Row.OpenCommand}" CommandParameter="{Binding #Row.DataContext}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <icons:MaterialIcon Kind="AccountAlertOutline" Width="15" Height="15" Foreground="{DynamicResource StatusWarningBrush}" />
+                    <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource StatusWarningBrush}"
+                               Text="{Binding #Row.DataContext, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Text}" />
+                </StackPanel>
+            </Button>
             <TextBlock x:Name="SourceWarning" FontWeight="SemiBold" Foreground="{DynamicResource StatusWarningBrush}"
                        IsVisible="{Binding #SourceWarning.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                 <TextBlock.Text>
@@ -33,7 +43,7 @@
                     IsVisible="{Binding #Row.Project, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <TextBlock x:Name="TaskProjectLabel" Text="{Binding #Row.Project.ProjectName}" FontWeight="SemiBold" />
             </Button>
-            <TextBlock Text="{Binding #Row.Task.DisplayReference}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
+            <TextBlock Text="{Binding #Row.Task.DisplayReference}" FontWeight="Normal" Foreground="{DynamicResource TextPrimaryBrush}"
                        VerticalAlignment="Center" />
             <Button x:Name="TaskRowBranchButton" Classes="breadcrumb issueMetadata" Padding="3,1" Command="{Binding #Row.Browser.FilterTaskBranchCommand}"
                     CommandParameter="{Binding #Row.Task.Current.TargetBranch}" ToolTip.Tip="{Binding #Row.Task.Current.TargetBranch}"

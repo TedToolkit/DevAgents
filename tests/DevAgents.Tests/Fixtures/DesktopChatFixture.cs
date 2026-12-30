@@ -12,6 +12,8 @@ namespace DevAgents.Tests;
 
 internal sealed class DesktopChatFixture : IChatService
 {
+    public bool WaitForCapacity { get; set; }
+
     public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public TaskCompletionSource<ChatSnapshot>? DelayedResult { get; set; }
@@ -212,6 +214,11 @@ internal sealed class DesktopChatFixture : IChatService
         SentRevision = expectedRevision;
         var display = string.IsNullOrWhiteSpace(text) ? mode.ToString() : text;
         Messages = [.. Messages, new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Owner", display, ModeId: mode),];
+        if (WaitForCapacity)
+        {
+            AgentQueueObservation.Report(true);
+        }
+
         Started.TrySetResult();
         return DelayedResult?.Task ?? Task.FromResult(Snapshot(context));
     }

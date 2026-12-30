@@ -90,6 +90,10 @@ internal sealed partial class RuntimeSettingsView : UserControl
         if (section != RuntimeSettingsSection.Shortcuts && DataContext is WorkspaceViewModel viewModel)
         {
             viewModel.CancelShortcutRecording();
+            if (section == RuntimeSettingsSection.Appearance)
+            {
+                viewModel.LoadFontsCommand.Execute(null);
+            }
         }
 
         foreach (var (panel, navigation) in _sections)

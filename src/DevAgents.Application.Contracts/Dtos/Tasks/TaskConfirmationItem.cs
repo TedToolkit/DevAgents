@@ -5,10 +5,13 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record TaskConfirmationItem(
     string Question,
     string? DefaultAssumption = null,
     string? AffectedArea = null,
-    long? SourceIssueId = null);
+    long? SourceIssueId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Alternative = null);

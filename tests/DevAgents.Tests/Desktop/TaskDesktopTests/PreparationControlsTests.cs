@@ -124,7 +124,7 @@ internal sealed class PreparationControlsTests
                 prepareMenu.Hide();
                 await Assert.That(model.ProjectTasks).IsEmpty();
                 var prepareCommand = (IAsyncRelayCommand)prepareButton.Command!;
-                model.PreparationGranularity = TaskPreparationGranularity.MergeIntoOne;
+                await Assert.That(model.PreparationGranularity).IsEqualTo(TaskPreparationGranularity.Auto);
                 await prepareCommand.ExecuteAsync(null).ConfigureAwait(true);
                 for (var attempt = 0;
                     attempt < 200
@@ -136,6 +136,9 @@ internal sealed class PreparationControlsTests
                 }
 
                 await Assert.That(model.ProjectTasks.Count).IsEqualTo(1);
+                await Assert.That(model.SelectedPreparation).IsNull();
+                await Assert.That(model.PreparationMessage).IsEmpty();
+                model.SelectedPreparation = model.PreparationRequests.Single();
                 await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.VerifiedByHarness, StringComparison.Ordinal))
                     .IsTrue();
                 await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.AssessedByPlanner, StringComparison.Ordinal))

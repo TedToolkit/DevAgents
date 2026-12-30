@@ -5,9 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Text.Json;
-using System.Text.Json.Schema;
-
 using DevAgents.Agents;
 using DevAgents.Agents.Evaluators;
 using DevAgents.Agents.Validation;
@@ -117,13 +114,19 @@ public sealed partial class TaskPreparationService
             var schema = StrictJsonSchemaBuilder.Build(AgentValidationJsonContext.Default.TaskValidationResponse);
             var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
                 ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
-            result = await agents.AnalyzeAsync(
-                workingDirectory, prompt, null, schema, null,
-                cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment,
-                priority: AgentExecutionPriority.UserAction).ConfigureAwait(false);
-            var response = RequireStructuredResponse(result, stageLabel: "Task completeness validation");
-            var parsed = JsonSerializer.Deserialize(response, AgentValidationJsonContext.Default.TaskValidationResponse)
-                ?? throw new InvalidDataException("The Validation agent returned no structured validation response.");
+            var (run, parsed) = await ReadOnlyAgentReply.RequestAsync(
+                prompt, schema, AgentValidationJsonContext.Default.TaskValidationResponse,
+                request => agents.AnalyzeAsync(workingDirectory, request, null, schema, null,
+                    cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment,
+                    priority: AgentExecutionPriority.UserAction),
+                static response => string.IsNullOrWhiteSpace(response.Summary)
+                    ? "Supply $.isComplete, $.summary and $.issues." : null, cancellationToken).ConfigureAwait(false);
+            result = run;
+            if (parsed is null)
+            {
+                _ = RequireStructuredResponse(result, stageLabel: "Task completeness validation");
+                throw new InvalidDataException("The Validation agent returned no structured validation response.");
+            }
 
             var issues = parsed.Issues?.Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Question)).ToArray()
                 ?? Array.Empty<TaskConfirmationItem>();
@@ -281,6 +284,11 @@ public sealed partial class TaskPreparationService
 
         await TaskWorkflowStateStore.CommitTaskAsync(claim, updatedTask, cancellationToken).ConfigureAwait(false);
 
+        if (validation.IsComplete)
+        {
+            return;
+        }
+
         await ApplyValidationConfirmationsAsync(claim, location, task.Id, validation, cancellationToken).ConfigureAwait(false);
     }
 
@@ -371,6 +379,18 @@ public sealed partial class TaskPreparationService
             contextDigest,
             time.GetUtcNow(),
             inPlaceDraft: coalesce), cancellationToken).ConfigureAwait(false);
+
+        if (!validation.IsComplete || nextDef.Revision == refreshedTask.Current.Revision)
+        {
+            return;
+        }
+
+        // Only the resolved questions changed. Preserve the original agent attempt and attest the cleaned revision for Start.
+        var cleaned = claim.Data.Tasks.Single(item => item.Id == taskId);
+        var proof = new TaskValidationResult(true, $"Reused validation of revision {refreshedTask.Current.Revision}.",
+            [], UsedAiReview: false, ReusedCachedProof: true);
+        await RecordValidationAttemptAsync(claim, location, cleaned, proof, time.GetUtcNow(), null, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task<string> CaptureContextDigestAsync(
@@ -413,12 +433,17 @@ public sealed partial class TaskPreparationService
         var schema = TaskFieldSuggestionSchema.CreateSchema();
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
             ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
-        var result = await agents.AnalyzeAsync(context.WorkingDirectory, prompt, null, schema, null,
-            cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment,
-            priority: AgentExecutionPriority.UserAction).ConfigureAwait(false);
-        var response = RequireStructuredResponse(result, stageLabel: "Field suggestion");
-        var parsed = JsonSerializer.Deserialize(response, PlannerJsonContext.Default.TaskFieldSuggestionPayload)
-            ?? throw new InvalidDataException("The assistant returned no structured field suggestion.");
+        var (result, parsed) = await ReadOnlyAgentReply.RequestAsync(prompt, schema, PlannerJsonContext.Default.TaskFieldSuggestionPayload,
+            request => agents.AnalyzeAsync(context.WorkingDirectory, request, null, schema, null,
+                cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment,
+                priority: AgentExecutionPriority.UserAction),
+            static response => response.Options is null ? "Supply $.options as an array." : null, cancellationToken).ConfigureAwait(false);
+        if (parsed is null)
+        {
+            _ = RequireStructuredResponse(result, stageLabel: "Field suggestion");
+            throw new InvalidDataException("The assistant returned no structured field suggestion.");
+        }
+
         var options = (parsed.Options ?? [])
             .Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Label))
             .Select(item => new TaskFieldSuggestionOption(

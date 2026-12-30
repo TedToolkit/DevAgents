@@ -60,6 +60,8 @@ internal sealed class CatalogRefreshTests
                     && browser.VisibleObservedReviews.Count == count).ConfigureAwait(true);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
+                await Assert.That(view.FindControl<TextBlock>("TaskTabCount")!.Text).IsEqualTo("16");
+                await Assert.That(view.FindControl<TextBlock>("ReviewTabCount")!.Text).IsEqualTo("16");
                 var isTasks = tab == ProjectTabIndex.TASKS;
                 var scroll = view.GetVisualDescendants().OfType<ScrollViewer>()
                     .Single(item => item.Name == (isTasks ? "AggregateTasksScrollViewer" : "ReviewsScrollViewer"));

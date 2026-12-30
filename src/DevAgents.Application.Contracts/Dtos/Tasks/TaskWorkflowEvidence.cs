@@ -5,7 +5,11 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Text.Json.Serialization;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record TaskWorkflowEvidence(TaskWorkflowEvidenceKind Kind, string Summary, string? ArtifactReference,
-    string? CandidateRevision);
+    string? CandidateRevision,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RequiresExplicitRetry = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? VerifiedAttemptId = null);

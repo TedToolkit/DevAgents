@@ -35,9 +35,9 @@ public static class PreparePromptBuilder
                 """,
             _ => """
                 Granularity mode: AUTO.
-                - Default anchor: 1 independently deliverable and verifiable PR = 1 Task (prefer 1:1 unless merging or splitting has clear engineering value).
-                - Merge multiple Issues into one Task only when they modify the same cohesive module/workflow and splitting them would cause duplicate edits or unverified partial states.
-                - Split a single Issue into multiple Tasks only when it contains distinct vertical deliverables that can be implemented, verified, and merged independently (connected via explicit DAG prerequisites). If a feature is large but must ship together, keep it as 1 Task.
+                - Plan the entire selection together. Use one Task per independently deliverable and verifiable change.
+                - A Task can cover requirements from several Issues. An Issue can contribute distinct requirements
+                  to several Tasks. Keep inseparable work together and express dependencies as prerequisites.
                 - Always honor explicit grouping or splitting instructions written in the Issue's local annotations.
                 """,
         };
@@ -58,13 +58,20 @@ public static class PreparePromptBuilder
             For each pendingDefinitions entry return one definition with the exact source ID and revision. Extract only
             stated constraints and concise requirements. Each criterion identifies one requirement and an observable
             outcome with brief evidence of success. Preserve existing Issue definitions. Use [] for unspecified scope.
-            For a tracking-only Issue, return no requirements or Tasks and explain why in openQuestions.
+            For a tracking-only Issue or work fully satisfied by the verified target, state why in noTaskReason.
+            Return empty requirements, acceptanceCriteria, openQuestions and no Tasks for that source only.
+            Otherwise set noTaskReason to null. Reserve openQuestions for actual blocking owner decisions.
+            Continue preparing every independent actionable outcome in this selection.
 
             Each Task needs a concise title, kind, objective and references to the requirements it delivers.
-            Copy issueId and requirementKey from the corresponding Issue and definition. The host supplies target,
-            context, constraints and acceptance criteria. Cover each actionable requirement exactly once.
+            Use the native issueId from planningSources and the requirement ID from its definition as requirementKey.
+            The host supplies target, context, constraints and acceptance criteria. Cover each actionable requirement exactly once.
             Use unresolvedRequirements for work blocked by a missing product decision. Only include confirmationItems
-            for genuine owner choices. Never ask the user to design the implementation or supply verification steps.
+            for genuine owner choices that change the requested outcome. An explicit Issue requirement supersedes
+            conflicting descriptions of the old behavior. Leave implementation, test design and optional probes to Planning.
+            Do not request permission for optional checks or treat them as required evidence. Never assume authorization.
+            For each unavoidable decision, ask one short question. Provide two concrete, selectable answers in the output
+            language: defaultAssumption (safe recommended choice) and alternative. Do not pre-authorize any restricted action.
             Use prerequisites only for real dependencies on active Tasks or explicit Issue links.
             Do not create Tasks for sources excluded from planningSources. Never produce an empty placeholder.
 

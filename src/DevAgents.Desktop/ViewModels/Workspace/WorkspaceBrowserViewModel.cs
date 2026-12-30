@@ -219,11 +219,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             return;
         }
 
-        if (args.PropertyName == nameof(SelectedWorkflowStage))
-        {
-            OnPropertyChanged(nameof(WorkflowNeedsInputReason));
-        }
-
         OnPropertyChanged(args.PropertyName);
     }
 
@@ -886,8 +881,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
             if (SelectedProject is null)
             {
-                IssueStatus = SelectedEntry?.Checkout?.Diagnostic
-                    ?? (Remotes.Count == 0 ? Localization.Issues.NoProjectSelected : Localization.Workspace.ConnectProviderToSync);
+                IssueStatus = Remotes.Count == 0 ? Localization.Issues.NoProjectSelected : Localization.Workspace.ConnectProviderToSync;
             }
             else
             {
@@ -1484,8 +1478,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             return;
         }
 
-        IssueStatus = value?.Checkout?.Diagnostic
-            ?? (Remotes.Count == 0 ? "" : Localization.Workspace.ConnectProviderToSync);
+        IssueStatus = Remotes.Count == 0 ? "" : Localization.Workspace.ConnectProviderToSync;
     }
 
     partial void OnSelectedProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)
@@ -1562,6 +1555,9 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 }
 
                 PreparationMessage = "";
+                TaskActionError = "";
+                OpenIssueCount = _activeProjectPage?.OpenIssueCount ?? 0;
+                OpenReviewCount = _activeProjectPage?.OpenReviewCount ?? 0;
                 PublishCachedProjectContent();
                 OnPropertyChanged(nameof(IssueBranches));
                 OnPropertyChanged(nameof(VisibleIssues));

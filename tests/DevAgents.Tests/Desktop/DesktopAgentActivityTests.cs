@@ -25,6 +25,95 @@ internal sealed class DesktopAgentActivityTests
 {
     [Test]
     [NotInParallel("DesktopHeadless")]
+    public async Task ActivityPopupStartsAtTheNewestPageAndPreservesTheReadingPositionAsync()
+    {
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var workspace = new WorkspaceFixture();
+            var clock = new RuntimeTestClock(new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero));
+            var store = new AgentActivityStore(new AgentActivityStoreOptions(Path.Combine(workspace.Root, "activity.json")));
+            using var activity = new AgentActivityService(store, clock);
+            using var appearance = new AppearanceService(
+                new AppearancePreferenceStore(new AppearancePreferenceStoreOptions(Path.Combine(workspace.Root, "appearance.json"))),
+                new AppearanceFixture());
+            using var runtime = new RuntimeFixture().CreateService();
+            var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new Uri("https://api.github.com/"), 99);
+            var target = new AgentActivityTarget(workspace.Root, Guid.NewGuid(), project, "owner/repo");
+
+            async Task PublishAsync(int index)
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                await activity.PublishAsync(new AgentActivityMessage(Guid.NewGuid(), default, AgentActivityRole.Planner,
+                    AgentActivityEventKind.TasksPrepared, AgentActivityAttention.Informational, target,
+                    SubjectTitle: $"Update {index}", Detail: index % 3 == 0 ? "More detail\non a second line" : null),
+                    CancellationToken.None).ConfigureAwait(true);
+            }
+
+            for (var index = 1; index <= 30; index++)
+            {
+                await PublishAsync(index).ConfigureAwait(true);
+            }
+
+            var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, workspace.Service, appearance, activity: activity);
+            var window = new MainWindow() { DataContext = model, };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            try
+            {
+                var button = window.StatusBar.FindControl<Button>("AgentActivityButton")!;
+                var popup = (Flyout)button.Flyout!;
+                popup.ShowAt(button);
+                var rows = model.VisibleActivityMessages;
+                await Assert.That(rows.Count).IsEqualTo(12);
+                await Assert.That(rows[^1].Message.SubjectTitle).IsEqualTo("Update 30");
+                var scroll = ((Control)popup.Content!).GetLogicalDescendants().OfType<ScrollViewer>()
+                    .Single(viewer => viewer.Name == "AgentActivityScrollViewer");
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(scroll.ScrollBarMaximum.Y).IsGreaterThan(0);
+                await Assert.That(scroll.Offset.Y).IsEqualTo(scroll.ScrollBarMaximum.Y);
+                await Assert.That(rows.Count).IsEqualTo(12);
+
+                await PublishAsync(31).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(rows[^1].Message.SubjectTitle).IsEqualTo("Update 31");
+                await Assert.That(scroll.Offset.Y).IsEqualTo(scroll.ScrollBarMaximum.Y);
+                var previousHeight = scroll.Extent.Height;
+                scroll.ScrollToHome();
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(rows.Count).IsEqualTo(25);
+                await Assert.That(scroll.Offset.Y).IsEqualTo(scroll.Extent.Height - previousHeight);
+                var reading = scroll.Offset.Y;
+                await PublishAsync(32).ConfigureAwait(true);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(scroll.Offset.Y).IsEqualTo(reading);
+                model.ActivitySearchQuery = "Update 1";
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(rows.Count).IsEqualTo(11);
+                await Assert.That(scroll.Offset.Y).IsEqualTo(scroll.ScrollBarMaximum.Y);
+                model.ClearActivitySearchCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(rows.Count).IsEqualTo(12);
+                scroll.ScrollToHome();
+                Dispatcher.UIThread.RunJobs();
+                popup.Hide();
+                popup.ShowAt(button);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(rows.Count).IsEqualTo(12);
+                await Assert.That(rows[^1].Message.SubjectTitle).IsEqualTo("Update 32");
+                await Assert.That(scroll.Offset.Y).IsEqualTo(scroll.ScrollBarMaximum.Y);
+                popup.Hide();
+            }
+            finally
+            {
+                await DesktopHeadlessAppBuilder.CloseMainWindowAsync(window).ConfigureAwait(true);
+            }
+
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
+    [NotInParallel("DesktopHeadless")]
     public async Task StatusBarDisplaysTickerPersistentBadgeFiltersNavigationAndLocalizationAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-desktop-activity-{Guid.NewGuid():N}");
@@ -123,7 +212,8 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(2);
                     await Assert.That(model.FilteredActivityMessages[0].TooltipText).Contains("Geometry");
 
-                    model.Browser.PreparationQueue = new(1, 0, [new(Guid.NewGuid(), "Notebook", project, [new(1, "r1"),],
+                    var selected = Enumerable.Range(1, 7).Select(number => new TaskIssueSelection(number, "r1")).ToArray();
+                    model.Browser.PreparationQueue = new(1, 0, [new(Guid.NewGuid(), "Notebook", project, selected,
                         false, TaskPreparationGranularity.Auto, true, clock.GetUtcNow()),]);
                     var sessions = (Flyout)sessionsButton.Flyout!;
                     sessions.ShowAt(sessionsButton);
@@ -131,6 +221,8 @@ internal sealed class DesktopAgentActivityTests
                     var content = (Control)sessions.Content!;
                     content.UpdateLayout();
                     var work = model.ActiveAgentWorkItems.Single();
+                    await Assert.That(model.ActiveWorkCount).IsEqualTo(1);
+                    await Assert.That(work.Subtitle).IsEqualTo($"7 {DevAgents.Desktop.Localization.Issues.Tab}");
                     var labels = content.GetVisualDescendants().OfType<TextBlock>()
                         .Where(text => ReferenceEquals(text.DataContext, work)).ToArray();
                     var title = labels.Single(text => text.Text == work.Title);

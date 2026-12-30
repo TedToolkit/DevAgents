@@ -270,7 +270,7 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         return path.Replace('\\', '/').Trim().TrimStart('.', '/');
     }
 
-    private static async Task<IReadOnlyList<string>> ListWorkingTreeChangesAsync(
+    internal static async Task<IReadOnlyList<string>> ListWorkingTreeChangesAsync(
         string worktreePath, CancellationToken cancellationToken)
     {
         var status = await RunGitAsync(worktreePath, ["status", "--porcelain=v1", "-z", "-uall",], cancellationToken)

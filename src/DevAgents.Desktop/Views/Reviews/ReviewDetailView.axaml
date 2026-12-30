@@ -145,9 +145,9 @@
                             <Border Classes="metaBadge" Padding="6,2">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <TextBlock Text="{DynamicResource Loc.Reviews.BaseHeadSha}" Classes="muted" FontSize="11" />
-                                    <TextBlock Text="{Binding ReviewDetail.BaseShaText}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" />
+                                    <TextBlock Text="{Binding ReviewDetail.BaseShaText}" FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11" />
                                     <TextBlock Text=".." Classes="muted" FontSize="11" />
-                                    <TextBlock Text="{Binding ReviewDetail.LatestHeadShaText}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" />
+                                    <TextBlock Text="{Binding ReviewDetail.LatestHeadShaText}" FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11" />
                                 </StackPanel>
                             </Border>
                             <ItemsControl ItemsSource="{Binding ReviewDetailSource.PullRequest.Labels}" VerticalAlignment="Center">
@@ -185,7 +185,7 @@
                                                 <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
                                                     <TextBlock Text="{Binding Label}" FontWeight="Bold" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="1" Text="{Binding ShortHeadSha}"
-                                                               FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11.5"
+                                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11.5"
                                                                Classes="muted" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="2" Text="{Binding SummaryLine}" Classes="muted" FontSize="12"
                                                                VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -408,7 +408,7 @@
                                                                 </Border>
                                                                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" />
                                                                 <TextBlock Text="{Binding LocationText}" Classes="muted"
-                                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11.5" VerticalAlignment="Center" />
+                                                                           FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11.5" VerticalAlignment="Center" />
                                                             </WrapPanel>
                                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                                                                 <Button Classes="breadcrumb" Padding="6,2"
@@ -428,7 +428,7 @@
                                                                  IsReadOnly="{Binding !$parent[views:ReviewDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewDetail.CanEditSelectedRound}" />
                                                         <Border Background="{DynamicResource SurfacePanelBrush}" CornerRadius="4" Padding="8,5"
                                                                 IsVisible="{Binding HasSuggestedFix}">
-                                                            <TextBlock Text="{Binding SuggestedFix}" FontFamily="Cascadia Mono, Consolas, monospace"
+                                                            <TextBlock Text="{Binding SuggestedFix}" FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                                        FontSize="11.5" TextWrapping="Wrap" />
                                                         </Border>
                                                     </StackPanel>
@@ -469,7 +469,7 @@
                                                                 </Border>
                                                                 <TextBlock Text="{Binding AuthorText}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
                                                                 <TextBlock Text="{Binding LocationText}" Classes="muted"
-                                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11.5" VerticalAlignment="Center" />
+                                                                           FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11.5" VerticalAlignment="Center" />
                                                             </WrapPanel>
                                                             <Button Grid.Column="1" Classes="breadcrumb" Padding="6,2"
                                                                     Command="{Binding $parent[views:ReviewDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewDetail.JumpToThreadInDiffCommand}"

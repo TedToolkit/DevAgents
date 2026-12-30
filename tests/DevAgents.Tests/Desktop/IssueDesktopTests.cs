@@ -40,35 +40,46 @@ internal sealed class IssueDesktopTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var title = new MarkdownTitle() { Markdown = "**Old** with `code` and [one](https://example.org)", };
-            var first = (Span)title.Inlines![0];
-            var run = (Run)first.Inlines[0];
-            title.Markdown = "**New** with `value` and [two](https://example.org)";
-            await Assert.That(title.Inlines[0]).IsSameReferenceAs(first);
-            await Assert.That(first.Inlines[0]).IsSameReferenceAs(run);
-            await Assert.That(run.Text).IsEqualTo("New");
-            await Assert.That(title.Inlines.Text).IsEqualTo("New with value and two");
-            title.Markdown = "*Italic* &amp; ~~removed~~";
-            await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Italic);
-            await Assert.That(title.Inlines[0].FontWeight).IsEqualTo(FontWeight.Normal);
-            await Assert.That(title.Inlines.Text).IsEqualTo("Italic & removed");
-            await Assert.That(title.Inlines[^1].TextDecorations).IsSameReferenceAs(TextDecorations.Strikethrough);
-            title.Markdown = "[link](https://example.org)";
-            await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Normal);
-            await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
-            title.Markdown = "**bold**";
-            await Assert.That(title.Inlines[0].TextDecorations).IsNull();
-            title.Markdown = "`code`";
-            await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsTrue();
-            title.Markdown = "<https://example.org>";
-            await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsFalse();
-            await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
-            title.Markdown = "plain";
-            await Assert.That(title.Inlines[0].IsSet(Run.TextDecorationsProperty)).IsFalse();
-            await Assert.That(title.Inlines.Count).IsEqualTo(1);
-            await Assert.That(((Run)title.Inlines[0]).Text).IsEqualTo("plain");
-            title.Markdown = null;
-            await Assert.That(title.Inlines.Text).IsEqualTo("");
-            return true;
+            var window = new Window() { Content = title, };
+            window.Show();
+            try
+            {
+                var first = (Span)title.Inlines![0];
+                var run = (Run)first.Inlines[0];
+                title.Markdown = "**New** with `value` and [two](https://example.org)";
+                await Assert.That(title.Inlines[0]).IsSameReferenceAs(first);
+                await Assert.That(first.Inlines[0]).IsSameReferenceAs(run);
+                await Assert.That(run.Text).IsEqualTo("New");
+                await Assert.That(title.Inlines.Text).IsEqualTo("New with value and two");
+                title.Markdown = "*Italic* &amp; ~~removed~~";
+                await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Italic);
+                await Assert.That(title.Inlines[0].FontWeight).IsEqualTo(FontWeight.Normal);
+                await Assert.That(title.Inlines.Text).IsEqualTo("Italic & removed");
+                await Assert.That(title.Inlines[^1].TextDecorations).IsSameReferenceAs(TextDecorations.Strikethrough);
+                title.Markdown = "[link](https://example.org)";
+                await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Normal);
+                await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
+                title.Markdown = "**bold**";
+                await Assert.That(title.Inlines[0].TextDecorations).IsNull();
+                title.Markdown = "`code`";
+                await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsTrue();
+                var code = new Typeface(title.Inlines[0].FontFamily);
+                await Assert.That(code.GlyphTypeface.FamilyName).IsEqualTo("Maple Mono Normal NL CN");
+                title.Markdown = "<https://example.org>";
+                await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsFalse();
+                await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
+                title.Markdown = "plain";
+                await Assert.That(title.Inlines[0].IsSet(Run.TextDecorationsProperty)).IsFalse();
+                await Assert.That(title.Inlines.Count).IsEqualTo(1);
+                await Assert.That(((Run)title.Inlines[0]).Text).IsEqualTo("plain");
+                title.Markdown = null;
+                await Assert.That(title.Inlines.Text).IsEqualTo("");
+                return true;
+            }
+            finally
+            {
+                window.Close();
+            }
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -401,6 +412,10 @@ internal sealed class IssueDesktopTests
                 await Assert.That(badge.CommandParameter).IsEqualTo(label);
                 await Assert.That(pinnedTitle.DataContext is ObservedIssue { Issue.Number: 79, }).IsTrue();
                 await Assert.That(pinnedCheck.IsChecked).IsTrue();
+
+                // Reserve enough room for two compact parents and one full child at the current font metrics.
+                window.Height += Math.Max(0, parentHeight + (3 * compactHeight) - scroll.Bounds.Height);
+                window.UpdateLayout();
                 scroll.Offset = new(0, parentHeight * 14);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
@@ -748,8 +763,14 @@ internal sealed class IssueDesktopTests
                 var typeBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueTypeBadge");
                 var labelBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueLabelBadge");
                 var fieldBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueFieldBadge");
-                var dot = fieldBadge.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single();
-                var fieldColor = ((ISolidColorBrush)dot.Fill!).Color;
+                var valueBorder = fieldBadge.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueFieldValue");
+                var fieldColor = ((ISolidColorBrush)valueBorder.Background!).Color;
+                await Assert.That(fieldBadge.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Any()).IsFalse();
+                await Assert.That(((ISolidColorBrush)((TextBlock)valueBorder.Child!).Foreground!).Color).IsEqualTo(Colors.Black);
+                await Assert.That(valueBorder.Bounds.Height).IsEqualTo(fieldBadge.Bounds.Height - 2);
+                var labelText = (TextBlock)labelBadge.Child!;
+                var labelCenter = labelText.TranslatePoint(new Point(0, labelText.Bounds.Height / 2), labelBadge)!.Value.Y;
+                await Assert.That(Math.Abs(labelCenter - (labelBadge.Bounds.Height / 2))).IsLessThan(1);
                 await Assert.That(fieldColor.G > Color.Parse("#FFDA70").G).IsTrue();
                 await Assert.That(fieldBadge.CornerRadius.TopLeft < labelBadge.CornerRadius.TopLeft).IsTrue();
                 await Assert.That(fieldBadge.GetVisualDescendants().OfType<TextBlock>()
@@ -853,8 +874,8 @@ internal sealed class IssueDesktopTests
                 var title = list.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
                 window.UpdateLayout();
                 var listTitle = (MarkdownTitle)title.Content!;
-                await Assert.That(listTitle.FontWeight).IsEqualTo(FontWeight.Bold);
-                await Assert.That(listTitle.Inlines!.OfType<Run>().All(run => run.FontWeight == FontWeight.Bold)).IsTrue();
+                await Assert.That(listTitle.FontWeight).IsEqualTo(FontWeight.Normal);
+                await Assert.That(listTitle.Inlines!.OfType<Run>().All(run => run.FontWeight == FontWeight.Normal)).IsTrue();
                 await Assert.That(listTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
                 await Assert.That(listTitle.TextLayout.TextLines.Count).IsEqualTo(1);
                 await Assert.That(listTitle.TextLayout.TextLines[0].HasCollapsed).IsTrue();
@@ -1113,14 +1134,28 @@ internal sealed class IssueDesktopTests
                 var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
                 await Assert.That(check.IsEffectivelyEnabled).IsFalse();
                 var prepared = list.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Name == "IssuePreparationLabel");
-                await Assert.That(prepared.Text).IsEqualTo(task.DisplayReference);
+                await Assert.That(prepared.IsVisible).IsFalse();
+                await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
                 model.Browser.PreparationQueue = new(0, 0, [], [new(Guid.NewGuid(), "repo", PreparationStatus.NeedsInput, 1,
                     "Choose an output", DateTimeOffset.UtcNow, project, [observation.Reference,]),]);
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(prepared.Text).Contains("Choose an output");
-                await Assert.That(prepared.Text).Contains(task.DisplayReference);
+                await Assert.That(prepared.Text).IsEmpty();
+                await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
                 await Assert.That(check.IsEffectivelyEnabled).IsFalse();
                 model.Browser.PreparationQueue = PreparationQueueSnapshot.Empty;
+                var batch = new TaskPreparation(Guid.NewGuid(), [observation.Reference, new(902, "r1"),], "main", false,
+                    PreparationStatus.NeedsInput, [], [], [new(observation.Issue.Id, "", "Choose an output"),], null, null);
+                model.Browser.PreparationRequests = [new(batch, "Batch"),];
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(prepared.Text).IsEmpty();
+                await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
+                var retry = new TaskPreparation(Guid.NewGuid(), [observation.Reference,], "main", false,
+                    PreparationStatus.Prepared, [], [task.Id,], [], null, null);
+                model.Browser.PreparationRequests = [new(batch, "Batch"), new(retry, "Retry"),];
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(prepared.IsVisible).IsFalse();
+                await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
+                model.Browser.PreparationRequests = [];
                 model.Browser.SetIssueChecked(observation, true);
                 await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(0);
                 var outdated = task with

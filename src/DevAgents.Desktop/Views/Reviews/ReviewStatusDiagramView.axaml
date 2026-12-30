@@ -1,8 +1,9 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ReviewStatusDiagramView"
-             Width="560">
+             Width="604">
     <StackPanel Spacing="10">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Text="{DynamicResource Loc.Reviews.StatusFlow}" FontWeight="SemiBold"
@@ -10,9 +11,10 @@
             <TextBlock Grid.Column="1" Text="{DynamicResource Loc.Reviews.StatusFlowHint}" Classes="muted"
                        VerticalAlignment="Center" />
         </Grid>
-
-        <WrapPanel x:Name="StatusNodesPanel" Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" />
-
+        <Grid Width="604" Height="292">
+            <controls:ReviewStatusDiagramEdges x:Name="DiagramEdges" IsHitTestVisible="False" />
+            <Canvas x:Name="NodeCanvas" Width="604" Height="292" />
+        </Grid>
         <Border Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}"
                 BorderThickness="1" CornerRadius="8" Padding="10,8">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">

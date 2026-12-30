@@ -279,7 +279,19 @@ internal sealed class WorkspaceNavigationTests
                 model.PreparationQueue = new(0, 0, [], [new(requestId, "repo", PreparationStatus.Failed, 0,
                     "Agent returned invalid JSON", DateTimeOffset.UtcNow, identity, [source.Reference,]),]);
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(progress.Text).Contains("Agent returned invalid JSON");
+                await Assert.That(progress.IsVisible).IsFalse();
+                await Assert.That(progress.Text).IsEmpty();
+                await Assert.That(ToolTip.GetTip(selection)).IsNull();
+                await Assert.That(selection.IsEffectivelyEnabled).IsTrue();
+                var other = source.Reference with { IssueId = source.Issue.Id + 1, };
+                model.PreparationQueue = new(0, 0, [], [new(requestId, "repo", PreparationStatus.NeedsInput, 1,
+                    "Which result?", DateTimeOffset.UtcNow, identity, [source.Reference, other,], SourceOutcomes:
+                    [
+                        new(source.Reference, PreparationStatus.Prepared, null),
+                        new(other, PreparationStatus.NeedsInput, "Which result?"),
+                    ]),]);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(progress.Text).IsEqualTo("");
                 await Assert.That(selection.IsEffectivelyEnabled).IsTrue();
                 await Assert.That(selection.Opacity).IsEqualTo(1d);
                 window.UpdateLayout();
@@ -298,6 +310,16 @@ internal sealed class WorkspaceNavigationTests
 
                 await model.OpenScopeIssueAsync(source).ConfigureAwait(true);
                 await Assert.That(model.SelectedProject?.Registration.Identity).IsEqualTo(identity);
+                var linked = new PreparedTask(55, [new(1, "Development", "Task", "Goal", "Context", [], [], [], "main", "sha",
+                    [new(source.Reference, []),], [], "Delivery"),]);
+                model.ProjectTasks = [new(linked, PreparedTaskStatus.Backlog, null),];
+                await Assert.That(model.PreparationFor(source).Disabled).IsTrue();
+                var cancelled = linked with { ControlHistory = [new(TaskControlAction.Cancel, DateTimeOffset.UtcNow, 1),], };
+                model.ProjectTasks = [new(cancelled, PreparedTaskStatus.Cancelled, null),];
+                await Assert.That(model.PreparationFor(source).Disabled).IsFalse();
+                model.ProjectTasks = [.. model.ProjectTasks, new(linked with { Id = 56, }, PreparedTaskStatus.Paused, null),];
+                await Assert.That(model.PreparationFor(source).Disabled).IsTrue();
+                await Assert.That(model.PreparationFor(source).Text).DoesNotContain("&55");
                 await Assert.That(model.IssueDetailSource?.Issue.Url).IsEqualTo(source.Issue.Url);
                 await Assert.That(model.IsIssueDetailOpen).IsTrue();
             }

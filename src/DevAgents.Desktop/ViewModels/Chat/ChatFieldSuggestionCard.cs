@@ -25,6 +25,8 @@ internal sealed partial class ChatFieldSuggestionCard(
 {
     public Guid Id { get; } = id;
 
+    public bool IsQueued { get; set; }
+
     public ChatContext Context { get; } = context;
 
     public TaskSelectionKey TaskKey { get; } = taskKey;

@@ -71,7 +71,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         }
 
         ValidateRevisionReceipts(data);
-        ValidateCurrentCoverage(data.Tasks);
+        ValidateCurrentCoverage(data.Tasks.Where(task => task.RetainsIssueCoverage));
         ValidatePreparations(data.Preparations, targets.Keys.ToHashSet(), snapshots);
         ValidateReceipts(data, snapshots, inventories, revised);
         TaskAdmission.ValidateGraph(data.Tasks);
@@ -439,7 +439,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 && coverage.CriterionIds.SequenceEqual(item.CriterionIds)));
     }
 
-    private static void ValidateCurrentCoverage(IReadOnlyList<PreparedTask> tasks)
+    private static void ValidateCurrentCoverage(IEnumerable<PreparedTask> tasks)
     {
         var allocations = new HashSet<(TaskIssueSelection Source, string RequirementId)>();
         var intents = new Dictionary<(string Target, string Change), List<TaskDefinition>>();
@@ -692,7 +692,10 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
         var definitions = preparation.Receipts[^1].TaskRevisions.Select(reference => tasks[reference.TaskId].Revisions
             .Single(item => item.Revision == reference.DefinitionRevision));
-        if (CoversRequirements(preparation.Sources, definitions, inventories))
+        var actionable = preparation.Receipts[^1].Sources
+            .Where(source => source.Definition?.NoTaskRequired != true || source.InventoryDigest is not null)
+            .Select(source => source.Source).ToArray();
+        if (actionable.Length > 0 && CoversRequirements(actionable, definitions, inventories))
         {
             return;
         }

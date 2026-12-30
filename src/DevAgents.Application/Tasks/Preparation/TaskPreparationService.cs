@@ -40,7 +40,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         get
         {
             return LazyInitializer.EnsureInitialized(ref _queue, () =>
-                new(time, logger, ExecuteQueuedPreparationAsync, PublishPreparationCanceledAsync));
+                new(time, logger, ExecuteQueuedPreparationAsync, _activityPublisher.PublishQueueExitAsync));
         }
     }
 
@@ -119,13 +119,6 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         return _activityPublisher.ResolveTaskPreparationAttentionAsync(projectStateId, preparations, taskId, cancellationToken);
     }
 
-    private Task PublishPreparationCanceledAsync(string? root, Guid? projectStateId, RepositoryIdentity project,
-        string projectName, int sourceCount)
-    {
-        return _activityPublisher.PublishPreparationCanceledAsync(
-            root, projectStateId, project, projectName, sourceCount, CancellationToken.None);
-    }
-
     private Task PublishTaskControlActivityAsync(in Guid projectStateId, RepositoryIdentity project, PreparedTask task,
         TaskControlAction action, in CancellationToken cancellationToken)
     {
@@ -197,7 +190,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
     public bool IsTaskRunning(in Guid projectStateId, int taskId)
     {
-        return workflowCoordinator?.IsRunning(projectStateId, taskId) == true;
+        return workflowCoordinator?.IsExecuting(projectStateId, taskId) == true;
     }
 
     internal async Task<TaskPreparation> ClarifyAsync(ChatContext scope, Guid messageId, string text, CancellationToken cancellationToken)
@@ -211,9 +204,14 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         var location = ProjectLocation(workspace.State, scope.Project);
-        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, scope.Project, location.Checkout, cancellationToken)
+        return await WithPreparationClaimAsync(scope.Project, location,
+            claim => ClarifyClaimedAsync(claim, scope, messageId, text, requestId, cancellationToken), this, cancellationToken)
             .ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
+    }
+
+    private async Task<TaskPreparation> ClarifyClaimedAsync(ITaskUnitOfWork claim, ChatContext scope, Guid messageId,
+        string text, Guid requestId, CancellationToken cancellationToken)
+    {
         var request = claim.Data.Preparations.SingleOrDefault(item => item.Id == requestId)
             ?? throw new InvalidOperationException("The selected preparation no longer exists.");
         var prior = request.Clarifications?.SingleOrDefault(item => item.MessageId == messageId);
@@ -255,7 +253,10 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             await claim.CommitAsync(claim.Data.WithPreparation(request), cancellationToken).ConfigureAwait(false);
         }
 
-        return await PrepareClaimedAsync(claim, context, request.Queue, request, cancellationToken).ConfigureAwait(false);
+        var result = await PrepareClaimedAsync(claim, context, request.Queue, request, cancellationToken).ConfigureAwait(false);
+        await PublishPreparationActivityAsync(context.Registration.ProjectStateId, scope.Project, result, claim.Data.Tasks,
+            cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     internal async Task<TaskRevisionDraft> ProposeRevisionAsync(ChatContext scope, string guidance, CancellationToken cancellationToken)
@@ -439,17 +440,70 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             project, location, selection, queue, allowMultiple, TaskPreparationGranularity.Auto, cancellationToken);
     }
 
-    private async Task<IReadOnlyList<TaskPreparation>> PrepareAtLocationAsync(RepositoryIdentity project,
+    private Task<IReadOnlyList<TaskPreparation>> PrepareAtLocationAsync(RepositoryIdentity project,
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
-        bool queue, bool allowMultiple, TaskPreparationGranularity granularity, CancellationToken cancellationToken,
-        Action<PreparationStage>? progress = null)
+        bool queue, bool allowMultiple, TaskPreparationGranularity granularity, in CancellationToken cancellationToken,
+        Action<PreparationStage>? progress = null, TaskPreparationService? workflowOwner = null)
     {
+        var token = cancellationToken;
+        return WithPreparationClaimAsync(project, location,
+            claim => PrepareSelectionAsync(claim, project, location, selection, queue, allowMultiple, granularity, progress, token),
+            workflowOwner ?? this, token);
+    }
+
+    private async Task<T> WithPreparationClaimAsync<T>(RepositoryIdentity project,
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, Func<ITaskUnitOfWork, Task<T>> prepare,
+        TaskPreparationService owner, CancellationToken cancellationToken)
+    {
+        var root = workspace.State.Root ?? throw new InvalidOperationException("Open a workspace before preparing Issues.");
         var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
+        var before = claim.Data.TaskHighWater;
+        try
+        {
+            return await prepare(claim).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Dispatch only committed starts, after releasing the project writer. A later branch may have been cancelled.
+            var committed = claim.Data.Tasks;
+            await claim.DisposeAsync().ConfigureAwait(false);
+            await owner.DispatchPreparedAsync(root, location.ProjectStateId, project, committed, before).ConfigureAwait(false);
+        }
+    }
 
+    private async Task DispatchPreparedAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        IReadOnlyList<PreparedTask> tasks, int previousHighWater)
+    {
+        if (workflowCoordinator is null)
+        {
+            return;
+        }
+
+        foreach (var task in tasks.Where(item => item.Id > previousHighWater && item.LastControlAction == TaskControlAction.Start)
+            .OrderBy(item => item.QueueOrder))
+        {
+            if (!TaskPrerequisiteState.Evaluate(task, tasks).HasBlockingPrerequisites)
+            {
+                await workflowCoordinator.StartOrResumeAsync(root, projectStateId, project, task.Id, ValidateTaskAsync,
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static HashSet<TaskIssueSelection> CoveredSources(TaskProjectData data)
+    {
+        return data.Tasks.Where(task => task.RetainsIssueCoverage).SelectMany(task => task.Current.Sources)
+            .Select(source => source.Source).ToHashSet();
+    }
+
+    private async Task<IReadOnlyList<TaskPreparation>> PrepareSelectionAsync(ITaskUnitOfWork claim, RepositoryIdentity project,
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
+        bool queue, bool allowMultiple, TaskPreparationGranularity granularity, Action<PreparationStage>? progress,
+        CancellationToken cancellationToken)
+    {
         // Check under the project writer lock, including work admitted since the UI was last refreshed.
-        var linked = claim.Data.Tasks.SelectMany(task => task.Current.Sources).Select(source => source.Source).ToHashSet();
+        var linked = CoveredSources(claim.Data);
         var pending = selection.Where(source => !linked.Contains(source)).ToArray();
         if (pending.Length < selection.Count)
         {
@@ -535,7 +589,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var service = new TaskPreparationService(
                 catalog, store, agents, time, managedIssues?.ForWorkspace(catalog), appearance, logger, activity);
             return await service.PrepareAtLocationAsync(project, ProjectLocation(catalog.State, project), selection, queue, allowMultiple,
-                granularity, cancellationToken, progress).ConfigureAwait(false);
+                granularity, cancellationToken, progress, this).ConfigureAwait(false);
         }
         finally
         {
@@ -554,7 +608,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         await workspace.CheckChatTextAsync(scope, sourceInput, cancellationToken).ConfigureAwait(false);
         var snapshots = claim.Data.WithIssueSnapshots(context.Sources);
         var selected = context.Sources.Select(item => item.Reference).ToArray();
-        var prior = existing ?? snapshots.Preparations.FirstOrDefault(item => item.EffectiveTarget == context.Target.Branch
+        var prior = existing ?? snapshots.Preparations.LastOrDefault(item => item.EffectiveTarget == context.Target.Branch
+            && !item.TaskIds.Any(id => snapshots.Tasks.Any(task => task.Id == id && !task.RetainsIssueCoverage))
             && item.Sources.ToHashSet().SetEquals(selected));
         await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
         var outputLanguage = ResolveProjectOutputLanguage(context.Registration.Identity);
@@ -618,9 +673,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var (questionsBeforePlanning, blocked) = DefinitionQuestions(claim.Data, preparation.Sources, definitions);
             var eligible = preparation.Sources.Where(source => !blocked.Contains(source.IssueId)).ToArray();
             var scoped = preparation with { Sources = eligible, };
+            var verifiedDefinitions = definitions?.Where(item => eligible.Contains(item.Source) || item.NoTaskReason is not null)
+                .ToArray();
             var selectedDefinitions = definitions?.Where(item => eligible.Contains(item.Source)).ToArray();
             if (batch is null && selectedDefinitions is { Length: > 0, }
-                && !claim.Data.Tasks.Any(task => task.Current.Sources.Any(source => eligible.Contains(source.Source))))
+                && !CoveredSources(claim.Data).Overlaps(eligible))
             {
                 progress?.Invoke(PreparationStage.Generating);
                 batch = await RunBatchPlannerAsync(context, claim.Data, preparation, [], selectedDefinitions, cancellationToken)
@@ -634,20 +691,34 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             progress?.Invoke(batch is null ? PreparationStage.Generating : PreparationStage.Validating);
             var data = batch is null || eligible.Length == 0
                 ? await PrepareCoreAsync(context, claim, scoped, targets, selectedDefinitions, cancellationToken).ConfigureAwait(false)
-                : await AdmitBatchPlanAsync(claim, scoped, targets, selectedDefinitions!, batch, cancellationToken).ConfigureAwait(false);
+                : await AdmitBatchPlanAsync(claim, scoped, targets, verifiedDefinitions!, batch, cancellationToken).ConfigureAwait(false);
             var stored = data.Preparations.Single(item => item.Id == preparation.Id);
             var questions = stored.Questions.Concat(questionsBeforePlanning).ToArray();
             var result = stored with
             {
                 Sources = preparation.Sources,
-                Status = questions.Length == 0 ? PreparationStatus.Prepared : PreparationStatus.NeedsInput,
+                Status = questions.Length switch
+                {
+                    0 when eligible.Length == 0 => PreparationStatus.NoAction,
+                    0 => PreparationStatus.Prepared,
+                    _ => PreparationStatus.NeedsInput,
+                },
                 Questions = questions,
             };
             data = data.WithPreparation(result);
+            if (queue)
+            {
+                data = data with
+                {
+                    Tasks = data.Tasks.Select(task => task.Id > claim.Data.TaskHighWater && task.QueueOrder is not null
+                        ? StartTask(task, context.Registration.Identity) : task).ToArray(),
+                };
+            }
+
             progress?.Invoke(PreparationStage.Saving);
             var targetRevisions = Revisions(targets);
-            var definitionLease = managedIssues is null || selectedDefinitions is null ? Stream.Null
-                : await managedIssues.ClaimCurrentAsync(context, selectedDefinitions, cancellationToken).ConfigureAwait(false);
+            var definitionLease = managedIssues is null || verifiedDefinitions is null ? Stream.Null
+                : await managedIssues.ClaimCurrentAsync(context, verifiedDefinitions, cancellationToken).ConfigureAwait(false);
             await using var definitionLifetime = definitionLease.ConfigureAwait(false);
             await workspace.CommitTaskContextAsync(context, targetRevisions, cancellation =>
             {
@@ -659,9 +730,9 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 }
 
                 var admission = VerifiedTaskAdmission.Create(claim.Data, data, result, context, targetRevisions, plannerResult,
-                    time.GetUtcNow(), selectedDefinitions);
+                    time.GetUtcNow(), verifiedDefinitions);
                 return claim.AdmitAsync(admission, cancellation);
-            }, cancellationToken, Discussions(selectedDefinitions)).ConfigureAwait(false);
+            }, cancellationToken, Discussions(verifiedDefinitions)).ConfigureAwait(false);
             return claim.Data.Preparations.Single(item => item.Id == result.Id);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -712,7 +783,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var reference = IssueDefinitionPlanning.Reference(definition);
             var inventory = data.Inventories.SingleOrDefault(item => item.Source == source);
             if ((inventory is not null && !IssueDefinitionPlanning.SameRequirements(inventory, definition))
-                || data.Tasks.SelectMany(task => task.Current.Sources).Any(item => item.Source == source
+                || data.Tasks.Where(task => task.RetainsIssueCoverage).SelectMany(task => task.Current.Sources)
+                    .Any(item => item.Source == source
                     && item.Definition is not null && item.Definition != reference))
             {
                 questions.Add(new(source.IssueId, "", "The Issue Definition changed. Reconcile the existing Task coverage."));
@@ -721,7 +793,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             else
             {
                 questions.AddRange(definition.OpenQuestions.Select(question => new PreparationQuestion(source.IssueId, "", question)));
-                if (definition.Requirements.Count == 0 && definition.OpenQuestions.Count == 0)
+                if (definition.Requirements.Count == 0 && definition.OpenQuestions.Count == 0 && definition.NoTaskReason is null)
                 {
                     questions.Add(new(source.IssueId, "", "The Issue Definition has no actionable requirements."));
                 }
@@ -741,7 +813,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         CancellationToken cancellationToken)
     {
         var data = claim.Data;
-        if (TaskProjectData.CoversRequirements(preparation.Sources, data.Tasks.Select(task => task.Current),
+        if (TaskProjectData.CoversRequirements(preparation.Sources,
+                data.Tasks.Where(task => task.RetainsIssueCoverage).Select(task => task.Current),
                 data.Inventories.ToDictionary(item => item.Source)))
         {
             var linked = TaskAdmission.LinkedTasks(data.Tasks, preparation.Sources);
@@ -803,11 +876,12 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         return TaskAdmission.Apply(claim.Data, preparation, proposal, Revisions(targets), definitions);
     }
 
-    private async Task<AgentRunResult> RunPlannerAsync(TaskWorkspaceContext context, TaskProjectData data, TaskPreparation preparation,
+    private async Task<(AgentRunResult Run, PlannerProposal? Payload)> RunPlannerAsync(
+        TaskWorkspaceContext context, TaskProjectData data, TaskPreparation preparation,
         Dictionary<string, TaskBranchContext> targets, List<string> unavailable, IReadOnlyList<IssueDefinition>? definitions,
         CancellationToken cancellationToken)
     {
-        var existingCoverage = data.Tasks.SelectMany(task => task.Current.Sources).Select(source => source.Source).ToHashSet();
+        var existingCoverage = CoveredSources(data);
         var inventories = data.Inventories.Where(item => preparation.Sources.Contains(item.Source)
             || existingCoverage.Contains(item.Source))
             .ToDictionary(item => item.Source);
@@ -819,7 +893,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var input = new PlannerInput(context.Registration.Identity,
             data.IssueSnapshots.Where(item => preparation.Sources.Contains(item.Reference)).ToArray(),
             inventories.Values.ToArray(),
-            data.Tasks.Select(task => new PlannerExistingTask(task.Id, task.Current, ExistingTaskStatus(task))).ToArray(),
+            data.Tasks.Where(task => task.RetainsIssueCoverage)
+                .Select(task => new PlannerExistingTask(task.Id, task.Current, ExistingTaskStatus(task))).ToArray(),
             targets.Values.ToArray(), context.Target.Branch,
             unavailable.ToArray(), preparation.Clarifications, definitions);
         var targetRule = context.RepositoryDefaultBranch is null ? ""
@@ -868,9 +943,19 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         await workspace.CheckChatTextAsync(scope, prompt, cancellationToken).ConfigureAwait(false);
         var checkout = await workspace.OpenPlanningCheckoutAsync(context, cancellationToken).ConfigureAwait(false);
         await using var lifetime = checkout.ConfigureAwait(false);
-        var result = await agents.AnalyzeAsync(checkout.Directory, prompt, null, schema, null, cancellationToken,
-                usesInteractiveSlot: false)
-            .ConfigureAwait(false);
+        return await ReadOnlyAgentReply.RequestAsync(prompt, schema, PlannerJsonContext.Default.PlannerProposal,
+            request => AnalyzePreparationAsync(scope, checkout.Directory, request, schema, null, cancellationToken),
+            static plan => plan.Tasks?.Any(item => item is null || string.IsNullOrWhiteSpace(item.TargetBranch)) != false
+                || plan.ReuseTasks?.Any(item => item is null) != false || plan.Inventories is null || plan.UnresolvedRequirements is null
+                ? "Supply inventories, tasks with targetBranch, reuseTasks and unresolvedRequirements as arrays." : null,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<AgentRunResult> AnalyzePreparationAsync(ChatContext scope, string directory, string prompt,
+        JsonElement schema, AgentRoleAssignment? role, CancellationToken cancellationToken)
+    {
+        var result = await agents.AnalyzeAsync(directory, prompt, null, schema, null, cancellationToken, usesInteractiveSlot: false,
+            roleAssignment: role).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(result.FinalResponse))
         {
             await workspace.CheckChatTextAsync(scope, result.FinalResponse, cancellationToken).ConfigureAwait(false);
@@ -879,27 +964,13 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         return result;
     }
 
-    private static PlannerProposal Parse(AgentRunResult result)
-    {
-        var response = RequireStructuredResponse(result);
-        var proposal = JsonSerializer.Deserialize(response, PlannerJsonContext.Default.PlannerProposal)
-            ?? throw new InvalidDataException("The Planner returned no preparation proposal.");
-        if (proposal.Tasks?.Any(item => item is null || string.IsNullOrWhiteSpace(item.TargetBranch)) != false
-            || proposal.ReuseTasks?.Any(item => item is null) != false)
-        {
-            throw new InvalidDataException("The Planner returned malformed Task or reuse records.");
-        }
-
-        return proposal;
-    }
-
     private async Task<(TaskPreparation Preparation, PlannerProposal Proposal)> RequestProposalAsync(TaskWorkspaceContext context,
         ITaskUnitOfWork claim, TaskPreparation preparation, Dictionary<string, TaskBranchContext> targets,
         List<string> unavailable, IReadOnlyList<IssueDefinition>? definitions, CancellationToken cancellationToken)
     {
         var started = time.GetUtcNow();
-        var result = await RunPlannerAsync(context, claim.Data, preparation, targets, unavailable, definitions, cancellationToken)
-            .ConfigureAwait(false);
+        var (result, proposal) = await RunPlannerAsync(context, claim.Data, preparation, targets, unavailable, definitions,
+            cancellationToken).ConfigureAwait(false);
         var attempt = new PreparationAttempt(started, result.Runtime, result.ModelId, result.SessionId, result.RunId,
             result.Status == AgentRunStatus.Completed ? null : result.Status.ToString(), result.ReasoningEffort,
             result.ToolCalls, targets.Values.Select(target => new PreparationTarget(target.Branch, target.Revision)).ToArray(),
@@ -908,7 +979,12 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             IssueDefinitions: definitions?.Select(IssueDefinitionPlanning.Reference).ToArray());
         await PersistAttemptAsync(claim, preparation with { Attempts = [.. preparation.Attempts, attempt,], }, cancellationToken)
             .ConfigureAwait(false);
-        var proposal = Parse(result);
+        if (proposal is null)
+        {
+            _ = RequireStructuredResponse(result);
+            throw new InvalidDataException("The Planner returned no preparation proposal.");
+        }
+
         var accepted = attempt with
         {
             StructuredProposal = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
@@ -986,11 +1062,6 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
     private static string ExistingTaskStatus(PreparedTask task)
     {
-        if (task.LastControlAction == TaskControlAction.Cancel)
-        {
-            return "Cancelled";
-        }
-
         if (task.IsDone)
         {
             return "Done";

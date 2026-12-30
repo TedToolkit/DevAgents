@@ -140,6 +140,7 @@ internal sealed partial class IssueAnnotationHighlightLayer
 
         var characters = StringInfo.ParseCombiningCharacters(text[start..limit]);
         var fallback = -1;
+        var middle = start + ((limit - start) / 2);
         for (var i = characters.Length - 1; i >= 0; i--)
         {
             var offset = characters[i] + start;
@@ -154,7 +155,8 @@ internal sealed partial class IssueAnnotationHighlightLayer
                 return offset;
             }
 
-            if (fallback < 0)
+            // Keep the inline box away from a soft wrap. At the line edge it can change CJK break opportunities.
+            if (fallback < 0 || Math.Abs(offset - middle) < Math.Abs(fallback - middle))
             {
                 fallback = offset;
             }

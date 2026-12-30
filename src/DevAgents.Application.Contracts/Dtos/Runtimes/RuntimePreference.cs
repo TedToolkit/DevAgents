@@ -17,9 +17,12 @@ public sealed record RuntimePreference(
     int? MaxConcurrentTasks = null,
     bool AllowCreditsOverage = false,
     int? MaxConcurrentReviews = null,
-    ProviderPriority? Priority = null)
+    ProviderPriority? Priority = null,
+    int? MaxConcurrentAgents = null)
 {
     public const int DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS = 60;
+
+    public const int DEFAULT_MAX_CONCURRENT_AGENTS = 4;
 
     public const int DEFAULT_MAX_CONCURRENT_TASKS = 4;
 
@@ -30,6 +33,14 @@ public sealed record RuntimePreference(
         get
         {
             return UsageRefreshIntervalSeconds ?? DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS;
+        }
+    }
+
+    public int EffectiveMaxConcurrentAgents
+    {
+        get
+        {
+            return Math.Max(1, MaxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS);
         }
     }
 

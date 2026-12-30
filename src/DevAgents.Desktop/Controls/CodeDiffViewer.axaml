@@ -88,11 +88,11 @@
                                 IsVisible="{Binding #RootControl.HasFiles}">
                         <TextBlock Text="{Binding #RootControl.TotalInsertionsText}"
                                    Foreground="{DynamicResource StatusSuccessBrush}"
-                                   FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12"
+                                   FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontWeight="SemiBold" FontSize="12"
                                    IsVisible="{Binding #RootControl.TotalInsertionsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         <TextBlock Text="{Binding #RootControl.TotalDeletionsText}"
                                    Foreground="{DynamicResource StatusDangerBrush}"
-                                   FontFamily="Cascadia Mono, Consolas, monospace" FontWeight="SemiBold" FontSize="12"
+                                   FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontWeight="SemiBold" FontSize="12"
                                    IsVisible="{Binding #RootControl.TotalDeletionsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
 
@@ -191,7 +191,7 @@
                                     </Button>
 
                                     <TextBlock Grid.Column="1" Text="{Binding StatusBadge}" FontSize="11" FontWeight="Bold"
-                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                Foreground="{Binding StatusBrush}" VerticalAlignment="Center" />
 
                                     <TextBlock Grid.Column="2" Text="{Binding Name}" FontSize="12"
@@ -203,16 +203,16 @@
                                                 VerticalAlignment="Center" ToolTip.Tip="{Binding StatsText}">
                                         <TextBlock Text="{Binding InsertionsText}"
                                                    Foreground="{DynamicResource StatusSuccessBrush}"
-                                                   FontFamily="Cascadia Mono, Consolas, monospace"
+                                                   FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                    FontSize="10.5" FontWeight="SemiBold"
                                                    IsVisible="{Binding HasInsertions}" />
                                         <TextBlock Text="{Binding DeletionsText}"
                                                    Foreground="{DynamicResource StatusDangerBrush}"
-                                                   FontFamily="Cascadia Mono, Consolas, monospace"
+                                                   FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                    FontSize="10.5" FontWeight="SemiBold"
                                                    IsVisible="{Binding HasDeletions}" />
                                         <TextBlock Text="bin" Classes="muted"
-                                                   FontFamily="Cascadia Mono, Consolas, monospace"
+                                                   FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                    FontSize="10"
                                                    IsVisible="{Binding IsBinary}" />
                                     </StackPanel>
@@ -252,13 +252,13 @@
                                             VerticalAlignment="Top" Margin="0,1,0,0">
                                         <TextBlock Text="{Binding #RootControl.SelectedFile.StatusBadge, FallbackValue=''}"
                                                    Foreground="{Binding #RootControl.SelectedFile.StatusBrush, FallbackValue={x:Static Brushes.Gray}}"
-                                                   FontWeight="Bold" FontFamily="Cascadia Mono, Consolas, monospace"
+                                                   FontWeight="Bold" FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                    FontSize="11" ToolTip.Tip="{Binding #RootControl.SelectedFile.StatusLabel}" />
                                     </Border>
                                     <TextBlock Grid.Column="1"
                                                Text="{Binding #RootControl.SelectedFile.DisplayPath, FallbackValue=''}"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
-                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"
                                                ToolTip.Tip="{Binding #RootControl.SelectedFile.DisplayPath}" VerticalAlignment="Center" />
                                 </Grid>
@@ -267,12 +267,12 @@
                                             ToolTip.Tip="{Binding #RootControl.SelectedFile.StatsText}">
                                     <TextBlock Text="{Binding #RootControl.SelectedFile.InsertionsText, FallbackValue=''}"
                                                Foreground="{DynamicResource StatusSuccessBrush}"
-                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                FontWeight="SemiBold" FontSize="11.5"
                                                IsVisible="{Binding #RootControl.SelectedFile.HasInsertions, FallbackValue=False}" />
                                     <TextBlock Text="{Binding #RootControl.SelectedFile.DeletionsText, FallbackValue=''}"
                                                Foreground="{DynamicResource StatusDangerBrush}"
-                                               FontFamily="Cascadia Mono, Consolas, monospace"
+                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                FontWeight="SemiBold" FontSize="11.5"
                                                IsVisible="{Binding #RootControl.SelectedFile.HasDeletions, FallbackValue=False}" />
                                     <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
@@ -373,23 +373,23 @@
                                                     BorderBrush="{DynamicResource BorderDividerBrush}"
                                                     BorderThickness="0,0,1,0" Padding="4,1">
                                                 <TextBlock Text="{Binding OldLineNumberText}" Classes="muted"
-                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
+                                                           FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11"
                                                            HorizontalAlignment="Right" VerticalAlignment="Center" />
                                             </Border>
                                             <Border Grid.Column="1" Background="{Binding GutterBackgroundBrush}"
                                                     BorderBrush="{DynamicResource BorderDividerBrush}"
                                                     BorderThickness="0,0,1,0" Padding="4,1">
                                                 <TextBlock Text="{Binding NewLineNumberText}" Classes="muted"
-                                                           FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11"
+                                                           FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11"
                                                            HorizontalAlignment="Right" VerticalAlignment="Center" />
                                             </Border>
                                             <TextBlock Grid.Column="2" Text="{Binding Prefix}"
                                                        Foreground="{Binding ForegroundBrush}"
-                                                       FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12"
+                                                       FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="12"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="3" Text="{Binding CodeText}"
                                                        Foreground="{Binding ForegroundBrush}"
-                                                       FontFamily="Cascadia Mono, Consolas, monospace"
+                                                       FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                        FontSize="12" Padding="4,1"
                                                        TextWrapping="{Binding #RootControl.CodeLineTextWrapping}" />
                                         </Grid>
@@ -427,7 +427,7 @@
                                                                 BorderThickness="1" CornerRadius="4" Padding="8,5"
                                                                 IsVisible="{Binding HasSuggestedFix}">
                                                             <TextBlock Text="{Binding SuggestedFix}"
-                                                                       FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                       FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                                        FontSize="11.5" TextWrapping="Wrap" />
                                                         </Border>
                                                     </StackPanel>

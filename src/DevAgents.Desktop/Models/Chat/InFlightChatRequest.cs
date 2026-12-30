@@ -20,4 +20,5 @@ internal sealed record InFlightChatRequest(
     MaterialIconKind Icon,
     RuntimeKind? Runtime = null,
     string? AvatarTooltip = null,
-    string? ModelDisplayText = null);
+    string? ModelDisplayText = null,
+    bool IsQueued = false);

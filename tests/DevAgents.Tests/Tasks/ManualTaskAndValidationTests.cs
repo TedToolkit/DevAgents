@@ -43,6 +43,10 @@ internal sealed class ManualTaskAndValidationTests
         await Assert.That(created.Current.ConfirmationItems).IsNotNull();
         await Assert.That(created.Current.ConfirmationItems!.Any(item => item.AffectedArea == "Objective")).IsTrue();
 
+        var editor = new TaskDefinitionEditor(new(fixture.Root, stateId, project, created.Id), created.Current, []);
+        await Assert.That(editor.ConfirmationCard).IsNull();
+        await Assert.That(editor.HasObjectiveIssues).IsTrue();
+
         var itemFile = Path.Combine(fixture.Checkout, ".devagents", "tasks", "items", "task-1.json");
         await Assert.That(File.Exists(itemFile)).IsTrue();
 
@@ -720,6 +724,7 @@ internal sealed class ManualTaskAndValidationTests
         var readyB = (await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false))
             .Tasks.Single(item => item.Task.Id == downstream.Id);
         await Assert.That(readyB.Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(TaskWorkflowStateStore.HasPassedValidationForCurrentDefinition(readyB.Task)).IsTrue();
 
         // Done prerequisite unblocks downstream task.
         var doneTask = await service.CreateManualTaskAsync(fixture.Root, stateId, project,

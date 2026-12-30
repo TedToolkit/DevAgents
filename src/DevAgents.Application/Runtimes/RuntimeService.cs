@@ -471,6 +471,11 @@ public sealed partial class RuntimeService : IRuntimeService, IDisposable
             {
                 published = CreateState(_state.Preference, "The preferred provider is not valid.");
             }
+            else if (preference.MaxConcurrentAgents is < 1)
+            {
+                published = CreateState(_state.Preference,
+                    "Maximum concurrent Agents must be at least 1.");
+            }
             else if (preference.MaxConcurrentTasks is < 1)
             {
                 published = CreateState(_state.Preference,

@@ -39,14 +39,6 @@ internal sealed record TaskStatusChoice(TaskDisplayStatus Status, int Count) : I
         }
     }
 
-    public bool HasDescription
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(Description);
-        }
-    }
-
     public MaterialIconKind Icon
     {
         get

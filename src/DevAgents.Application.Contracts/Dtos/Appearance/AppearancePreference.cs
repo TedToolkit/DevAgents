@@ -11,4 +11,6 @@ public sealed record AppearancePreference(
     AppearanceLanguage Language = AppearanceLanguage.System,
     AppearanceTheme Theme = AppearanceTheme.System,
     AppearancePalette Palette = AppearancePalette.Slate,
-    CustomThemePalette? CustomTheme = null);
+    CustomThemePalette? CustomTheme = null,
+    string? TextFont = null,
+    string? CodeFont = null);

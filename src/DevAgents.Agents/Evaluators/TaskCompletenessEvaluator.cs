@@ -21,7 +21,7 @@ public static class TaskCompletenessEvaluator
         if (string.IsNullOrWhiteSpace(definition.Title))
         {
             issues.Add(new(
-                "Task title is empty.",
+                TaskFieldCorrections.EMPTY_TITLE,
                 "Provide a concise, specific title summarizing the change.",
                 nameof(definition.Title)));
         }
@@ -29,7 +29,7 @@ public static class TaskCompletenessEvaluator
         if (string.IsNullOrWhiteSpace(definition.Objective))
         {
             issues.Add(new(
-                "Task objective is empty.",
+                TaskFieldCorrections.EMPTY_OBJECTIVE,
                 "Describe the concrete goal and expected behavior change.",
                 nameof(definition.Objective)));
         }
@@ -37,7 +37,7 @@ public static class TaskCompletenessEvaluator
         if (string.IsNullOrWhiteSpace(definition.Context))
         {
             issues.Add(new(
-                "Task context is empty.",
+                TaskFieldCorrections.EMPTY_CONTEXT,
                 "Summarize the background, affected components, and why this change is needed.",
                 nameof(definition.Context)));
         }
@@ -45,7 +45,7 @@ public static class TaskCompletenessEvaluator
         if (string.IsNullOrWhiteSpace(definition.TargetBranch))
         {
             issues.Add(new(
-                "Target branch is not specified.",
+                TaskFieldCorrections.MISSING_BRANCH,
                 "Specify the target Git branch (for example, main or development).",
                 nameof(definition.TargetBranch)));
         }
@@ -53,7 +53,7 @@ public static class TaskCompletenessEvaluator
         if (definition.IsManual && string.IsNullOrWhiteSpace(definition.Deliverable))
         {
             issues.Add(new(
-                "Expected deliverable is empty.",
+                TaskFieldCorrections.EMPTY_DELIVERABLE,
                 "Describe the concrete artifacts, tests, or behavior to deliver.",
                 nameof(definition.Deliverable)));
         }
@@ -61,7 +61,7 @@ public static class TaskCompletenessEvaluator
         if (definition.IsManual && definition.Scope.All(string.IsNullOrWhiteSpace))
         {
             issues.Add(new(
-                "Task scope has no concrete items.",
+                TaskFieldCorrections.EMPTY_SCOPE,
                 "Add at least one concrete file, module, or behavior change in Scope.",
                 nameof(definition.Scope)));
         }
@@ -69,14 +69,14 @@ public static class TaskCompletenessEvaluator
         if (definition.AcceptanceCriteria.Count == 0)
         {
             issues.Add(new(
-                "At least one verifiable acceptance criterion is required.",
+                TaskFieldCorrections.MISSING_CRITERIA,
                 "Add at least one Acceptance Criterion with an observable Outcome and Proof obligation.",
                 nameof(definition.AcceptanceCriteria)));
         }
         else if (definition.AcceptanceCriteria.Any(c => string.IsNullOrWhiteSpace(c.Outcome) || string.IsNullOrWhiteSpace(c.Proof)))
         {
             issues.Add(new(
-                "Every acceptance criterion requires both an observable outcome and a proof obligation.",
+                TaskFieldCorrections.INCOMPLETE_CRITERION,
                 "Fill in both Outcome and Proof for every Acceptance Criterion.",
                 nameof(definition.AcceptanceCriteria)));
         }

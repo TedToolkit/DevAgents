@@ -162,6 +162,32 @@ internal sealed class AgentActivityServiceTests
     }
 
     [Test]
+    public async Task PreparationReportsTheQueueErrorAndTheClarificationInTheActivityFeedAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var stateId = observation.Registration.ProjectStateId;
+        var source = observation.Issues.Issues.Single().Reference;
+        var path = Path.Combine(fixture.Root, "activity.json");
+        using var activity = new AgentActivityService(new AgentActivityStore(new AgentActivityStoreOptions(path)), TimeProvider.System);
+        var publisher = new TaskActivityPublisher(fixture.Service, activity, TimeProvider.System);
+        const string error = "The saved model is unavailable.";
+        await publisher.PublishQueueExitAsync(fixture.Root, stateId, project, "repo", 1, error).ConfigureAwait(false);
+        var failure = activity.State.Messages.Single();
+        await Assert.That(failure.EventKind).IsEqualTo(AgentActivityEventKind.TaskPreparationFailed);
+        await Assert.That(failure.Detail).IsEqualTo(error);
+        await Assert.That(failure.Target.ProjectStateId).IsEqualTo(stateId);
+
+        var request = new TaskPreparation(Guid.NewGuid(), [source,], "main", false, PreparationStatus.NeedsInput,
+            [], [], [new(source.IssueId, "", "Which result?"),], null, null);
+        await publisher.PublishPreparationActivityAsync(stateId, project, request, [], CancellationToken.None).ConfigureAwait(false);
+        var question = activity.State.Messages.Single(item => item.EventKind == AgentActivityEventKind.TaskPreparationNeedsInput);
+        await Assert.That(question.Detail).IsEqualTo("Which result?");
+        await Assert.That(question.Target.PreparationId).IsEqualTo(request.Id);
+    }
+
+    [Test]
     public async Task RestartReconciliationResumesInterruptedStageAndPublishesBroadcastAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-restart-rec-{Guid.NewGuid():N}");
