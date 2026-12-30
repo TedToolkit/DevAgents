@@ -93,9 +93,14 @@ internal static class TaskDefinitionEditing
             return edit.Context;
         }
 
-        if (current.ConfirmationItems is not { Count: > 0, } questions || edit.ConfirmationItems is null
-            || !questions.SequenceEqual(edit.ConfirmationItems) || edit.ClearConfirmationItems
-            || answers.Count != questions.Count || answers.Any(string.IsNullOrWhiteSpace))
+        if (current.ConfirmationItems is not { Count: > 0, } items || edit.ConfirmationItems is null
+            || !items.SequenceEqual(edit.ConfirmationItems) || edit.ClearConfirmationItems)
+        {
+            throw new InvalidOperationException("The Task questions have changed. Refresh before answering.");
+        }
+
+        var questions = items.Where(TaskFieldCorrections.IsOwnerDecision).ToArray();
+        if (questions.Length == 0 || answers.Count != questions.Length || answers.Any(string.IsNullOrWhiteSpace))
         {
             throw new InvalidOperationException("Answer all current Task questions before validating.");
         }
@@ -123,11 +128,6 @@ internal static class TaskDefinitionEditing
 
         var deterministic = TaskCompletenessEvaluator.EvaluateDeterministic(candidateWithoutConfirmations).Issues;
         var deterministicQuestions = deterministic.Select(item => item.Question).ToHashSet(StringComparer.Ordinal);
-        var templateQuestions = TaskCompletenessEvaluator.EvaluateDeterministic(
-            new TaskDefinition(1, "Development", "", "", "", [], [], [], "", "", [], [], "", IsManual: true)).Issues
-            .Select(item => item.Question)
-            .ToHashSet(StringComparer.Ordinal);
-        templateQuestions.Add("Every acceptance criterion requires both an observable outcome and a proof obligation.");
 
         var merged = new List<TaskConfirmationItem>();
         var seen = new HashSet<(string Area, string Question)>();
@@ -138,7 +138,7 @@ internal static class TaskDefinitionEditing
                 continue;
             }
 
-            if (templateQuestions.Contains(item.Question) && !deterministicQuestions.Contains(item.Question))
+            if (TaskFieldCorrections.IsMissingContent(item) && !deterministicQuestions.Contains(item.Question))
             {
                 continue;
             }

@@ -717,6 +717,8 @@ internal sealed class WorkspaceDesktopTests
             await Assert.That(tasks.LastEdit!.ConfirmationAnswers).IsEquivalentTo(["Send", "Maintainers",]);
             await Assert.That(tasks.LastEdit.ClearConfirmationItems).IsFalse();
             await Assert.That(tasks.ValidatedTaskId).IsEqualTo(task.Id);
+            await Assert.That(browser.DefinitionEditor).IsNotNull();
+            await Assert.That(browser.DefinitionEditor!.ConfirmationCard).IsNull();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }
@@ -987,6 +989,14 @@ internal sealed class WorkspaceDesktopTests
             CancellationToken cancellationToken)
         {
             ValidatedTaskId = id;
+            if (LastEdit?.ConfirmationAnswers is not null)
+            {
+                var task = view.Tasks.Single().Task;
+                var cleaned = task.Current with { Revision = task.Current.Revision + 1, ConfirmationItems = null, };
+                task = task with { Revisions = [.. task.Revisions, cleaned,], };
+                view = view with { Tasks = [new(task, PreparedTaskStatus.Ready, null),], };
+            }
+
             return Task.FromResult(new TaskValidationResult(true, "Validated", [], true));
         }
 

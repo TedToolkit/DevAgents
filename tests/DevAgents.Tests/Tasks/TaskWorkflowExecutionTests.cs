@@ -148,13 +148,22 @@ internal sealed partial class TaskWorkflowExecutionTests
                 "Updated docs/guide.md"),
             CancellationToken.None).ConfigureAwait(false);
 
-        // Incomplete/manual task must first pass Validation (NeedsConfirmation -> blocks if missing, or passes if complete).
-        // Make it validated via ValidateTaskAsync so it has a Passed validation attempt.
+        var definition = created.Current;
+        var question = new TaskConfirmationItem("Who is the guide for?", "Maintainers", "Objective", Alternative: "Users");
+        var edit = new TaskDefinitionEdit(definition.Title, definition.Objective, definition.Context, definition.Scope,
+            definition.Constraints, definition.AcceptanceCriteria, definition.Deliverable, ConfirmationItems: [question,],
+            UpdateConfirmationItems: true);
+        await tasks.EditDefinitionAsync(fixture.Root, projectStateId, project, created.Id, definition.Revision, edit,
+            CancellationToken.None).ConfigureAwait(false);
+        var pending = (await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single().Task;
+        await tasks.EditDefinitionAsync(fixture.Root, projectStateId, project, created.Id, pending.Current.Revision,
+            edit with { ConfirmationAnswers = ["Users",], }, CancellationToken.None).ConfigureAwait(false);
+        var validationCalls = 0;
         runtimeFixture.RunHook = (req, _) =>
         {
-            if (req.Prompt.Contains("Task Completeness", StringComparison.OrdinalIgnoreCase)
-                || req.Prompt.Contains("Validate", StringComparison.OrdinalIgnoreCase))
+            if (req.Prompt.Contains("Task Completeness Validation agent", StringComparison.OrdinalIgnoreCase))
             {
+                validationCalls++;
                 return Task.FromResult(CompletedResult("{\"isComplete\":true,\"summary\":\"Complete\",\"issues\":[]}"));
             }
 
@@ -176,6 +185,10 @@ internal sealed partial class TaskWorkflowExecutionTests
         var validation = await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None)
             .ConfigureAwait(false);
         await Assert.That(validation.IsComplete).IsTrue();
+        var validated = (await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single().Task;
+        await Assert.That(validated.Current.ConfirmationItems).IsNull();
+        await Assert.That(validated.Current.Context).Contains("Owner answer: Users");
+        await Assert.That(TaskWorkflowStateStore.HasPassedValidationForCurrentDefinition(validated)).IsTrue();
 
         await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
@@ -189,6 +202,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(lastAttempt?.Summary ?? "").IsNotEqualTo("");
         await Assert.That(lastAttempt?.State).IsEqualTo(TaskWorkflowAttemptState.Passed);
 
+        await Assert.That(validationCalls).IsEqualTo(1);
         await Assert.That(planCalls).IsEqualTo(1);
         await Assert.That(writeCalls).IsEqualTo(1);
         await Assert.That(latestRev.Profile).IsEqualTo(TaskWorkflowProfile.Documentation);

@@ -281,6 +281,11 @@ public sealed partial class TaskPreparationService
 
         await TaskWorkflowStateStore.CommitTaskAsync(claim, updatedTask, cancellationToken).ConfigureAwait(false);
 
+        if (validation.IsComplete)
+        {
+            return;
+        }
+
         await ApplyValidationConfirmationsAsync(claim, location, task.Id, validation, cancellationToken).ConfigureAwait(false);
     }
 
@@ -371,6 +376,18 @@ public sealed partial class TaskPreparationService
             contextDigest,
             time.GetUtcNow(),
             inPlaceDraft: coalesce), cancellationToken).ConfigureAwait(false);
+
+        if (!validation.IsComplete || nextDef.Revision == refreshedTask.Current.Revision)
+        {
+            return;
+        }
+
+        // Only the resolved questions changed. Preserve the original agent attempt and attest the cleaned revision for Start.
+        var cleaned = claim.Data.Tasks.Single(item => item.Id == taskId);
+        var proof = new TaskValidationResult(true, $"Reused validation of revision {refreshedTask.Current.Revision}.",
+            [], UsedAiReview: false, ReusedCachedProof: true);
+        await RecordValidationAttemptAsync(claim, location, cleaned, proof, time.GetUtcNow(), null, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task<string> CaptureContextDigestAsync(

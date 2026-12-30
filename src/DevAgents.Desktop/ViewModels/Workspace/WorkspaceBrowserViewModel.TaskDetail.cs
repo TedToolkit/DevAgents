@@ -388,7 +388,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnViewedTaskDefinitionChanged(TaskDefinition? value)
     {
-        if (IsRestoringTaskSelection && value is not null && DefinitionEditor is { } existing
+        if (IsRestoringTaskSelection && value is not null && DefinitionEditor is { } existing && value.Revision == existing.ExpectedRevision
             && SelectedTask is { } selectedTask && SelectionKey(selectedTask) == existing.Key)
         {
             RefreshWorkflowPresentation();
@@ -560,6 +560,12 @@ internal sealed partial class WorkspaceBrowserViewModel
             IsSubmittingTaskAnswers = false;
             TaskBusy = false;
             await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
+            if (DefinitionEditor == editor && !_definitionDrafts.ContainsKey(key)
+                && ViewedTaskDefinition?.Revision != editor.ExpectedRevision)
+            {
+                RebuildDefinitionEditor();
+            }
+
             RefreshTaskControlAvailability();
         }
     }

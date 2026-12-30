@@ -76,12 +76,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 
     private ChatQuestionCardViewModel? CreateConfirmationCard()
     {
-        if (_confirmationItems.Count == 0)
-        {
-            return null;
-        }
-
-        var questions = _confirmationItems.Select((item, index) =>
+        var questions = _confirmationItems.Where(TaskFieldCorrections.IsOwnerDecision).Select((item, index) =>
         {
             var choices = new List<ChatQuestionOption>();
             if (!string.IsNullOrWhiteSpace(item.DefaultAssumption))
@@ -96,7 +91,7 @@ internal sealed partial class TaskDefinitionEditor : ObservableObject
 
             return new ChatQuestion(FormattableString.Invariant($"task-{index}"), item.Question, choices);
         }).ToArray();
-        return new(Guid.NewGuid(), questions, false);
+        return questions.Length == 0 ? null : new(Guid.NewGuid(), questions, false);
     }
 
     public event EventHandler? Changed;
