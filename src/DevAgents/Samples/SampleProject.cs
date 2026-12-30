@@ -139,7 +139,8 @@ internal sealed partial record SampleProject(WorkspaceProjectPreview Preview, Ta
             })
             {
                 var native = new NativeIssue((id * 1000) + number, number, title, body, new Uri(repo, $"issues/{number}"),
-                    "open", null, [me,], [feature,], milestone, now, teammate) { IssueType = "Feature", CreatedAt = now, };
+                    "open", null, [me,], [feature,], milestone, now, teammate)
+                { IssueType = "Feature", CreatedAt = now, };
                 var issue = new ObservedIssue(native, IssueIntake.Revision(native, id), true);
                 issues.Add(issue);
                 managed.Add(new(managed.Count + 1, [issue,], [], Discussion: new(issue.Reference, [], issue.Revision, null, teammate)));

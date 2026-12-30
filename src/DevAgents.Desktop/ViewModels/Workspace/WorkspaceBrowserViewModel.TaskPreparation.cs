@@ -102,6 +102,12 @@ internal sealed partial class WorkspaceBrowserViewModel
         var references = string.Join(", ", current.Select(task => task.DisplayReference));
         var recent = PreparationQueue.RecentOutcomes?.FirstOrDefault(item => Matches(item.Project, item.ProjectStateId, item.Sources));
         var saved = IsAggregateScope ? null : PreparationRequests.FirstOrDefault(item => item.Request.Sources.Contains(source))?.Request;
+        if (recent is not null && ((saved?.Attempts is [.., var last,] && last.StartedAt > recent.FinishedAt)
+            || (saved?.Receipts is [.., var receipt,] && receipt.VerifiedAt > recent.FinishedAt)))
+        {
+            recent = null;
+        }
+
         if ((recent?.Status ?? saved?.Status) is PreparationStatus.Failed or PreparationStatus.Interrupted or PreparationStatus.NeedsInput)
         {
             var status = TaskStatusPresentation.Text(recent?.Status ?? saved!.Status);

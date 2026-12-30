@@ -511,10 +511,12 @@ internal sealed class IssueDefinitionPlanningTests
                 var briefs = definitions.Select(item => new BatchPlannerProposal.Brief(
                     $"delivery-{item.IssueId}", "development", item.Title, item.Objective,
                     item.Requirements.Select(requirement => new BatchPlannerProposal.Requirement(item.Source.IssueId,
-                        tamper ? "unknown" : requirement.Id)).ToArray(), [])).ToArray();
+                        tamper ? "unknown" : requirement.Id)).ToArray(), [])).ToList();
                 if (request.Prompt.Contains("Granularity mode: MERGE_INTO_ONE", StringComparison.Ordinal))
                 {
-                    briefs = [briefs[0] with { Requirements = briefs.SelectMany(item => item.Requirements).ToArray(), },];
+                    var combined = briefs[0] with { Requirements = briefs.SelectMany(item => item.Requirements).ToArray(), };
+                    briefs.Clear();
+                    briefs.Add(combined);
                 }
 
                 return Task.FromResult(runtime.Result with
