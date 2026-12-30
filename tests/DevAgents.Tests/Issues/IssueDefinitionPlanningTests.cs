@@ -178,7 +178,8 @@ internal sealed class IssueDefinitionPlanningTests
         var selected = observation.Issues.Issues.Select(item => item.Reference).ToArray();
         var agent = CreateRuntime(groupByRequirement: true);
         using var runtime = agent.CreateService();
-        var (_, service) = Services(fixture, agent, runtime);
+        var executor = new RecordingExecutor();
+        var (_, service) = Services(fixture, agent, runtime, executor);
         var completed = new TaskCompletionSource<PreparationQueueSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
         var snapshots = new List<PreparationQueueSnapshot>();
         service.PreparationQueueChanged += (_, args) =>
@@ -208,8 +209,11 @@ internal sealed class IssueDefinitionPlanningTests
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(view.Preparations.Single().Sources).IsEquivalentTo(selected);
         await Assert.That(view.Tasks.Count).IsEqualTo(2);
+        await Assert.That(executor.Started).IsEquivalentTo(view.Tasks.Select(item => item.Task.Id));
         foreach (var row in view.Tasks)
         {
+            await Assert.That(row.Task.LastControlAction).IsEqualTo(TaskControlAction.Start);
+            await Assert.That(row.Task.DeliveryApprovalRequired).IsNotNull();
             await Assert.That(row.Task.QueueOrder).IsNotNull();
             await Assert.That(row.Task.Current.Sources.Select(source => source.Source)).IsEquivalentTo(selected);
         }
@@ -713,11 +717,65 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     private static (ManagedIssueService Issues, TaskPreparationService Tasks) Services(WorkspaceFixture fixture,
-        RuntimeFixture runtimeFixture, RuntimeService runtime)
+        RuntimeFixture runtimeFixture, RuntimeService runtime, ITaskWorkflowExecutor? executor = null)
     {
         var workflow = runtimeFixture.CreateWorkflow(runtime);
         var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
         var issues = new ManagedIssueService(fixture.Service, new FileManagedIssueRepository(), store, workflow, TimeProvider.System);
-        return (issues, new TaskPreparationService(fixture.Service, store, workflow, TimeProvider.System, issues));
+        return (issues, new TaskPreparationService(fixture.Service, store, workflow, TimeProvider.System, issues,
+            workflowCoordinator: executor));
+    }
+
+    private sealed class RecordingExecutor : ITaskWorkflowExecutor
+    {
+        public List<int> Started { get; } = [];
+
+        public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged;
+
+        public void NotifyWorkflowChanged(in Guid projectStateId, RepositoryIdentity project, int taskId, string? stageTitle = null,
+            string? message = null, TaskWorkflowChangeKind kind = TaskWorkflowChangeKind.StateChanged)
+        {
+            WorkflowChanged?.Invoke(this, new(projectStateId, project, taskId, stageTitle, message, kind));
+        }
+
+        public bool IsRunning(in Guid projectStateId, int taskId)
+        {
+            return Started.Contains(taskId);
+        }
+
+        public Task StartOrResumeAsync(string root, Guid projectStateId, RepositoryIdentity project, int taskId,
+            TaskValidationHandler validateTask, CancellationToken cancellationToken)
+        {
+            Started.Add(taskId);
+            return Task.CompletedTask;
+        }
+
+        public Task ReconcileOrphanedRunsAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+            CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task PauseAsync(Guid projectStateId, int taskId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task CancelAsync(Guid projectStateId, RepositoryIdentity project, string checkout, int taskId, string? branchName,
+            CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ReconcileOpenPullRequestsAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+            CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task WaitForIdleAsync(Guid projectStateId, int taskId, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
     }
 }

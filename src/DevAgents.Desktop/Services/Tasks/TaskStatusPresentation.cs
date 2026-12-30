@@ -106,7 +106,7 @@ internal static class TaskStatusPresentation
         {
             _ when task.Current.ConfirmationItems is { Count: > 0, } => TaskDisplayStatus.NeedsConfirmation,
             TaskControlAction.Pause => TaskDisplayStatus.Paused,
-            _ when task.QueueOrder is null => TaskDisplayStatus.Backlog,
+            _ when task.QueueOrder is null || task.HasUnstartedQueueEntry => TaskDisplayStatus.Backlog,
             _ when HasPendingPrerequisite(task, projectTasks) => TaskDisplayStatus.Blocked,
             _ => ResolveQueued(task),
         };

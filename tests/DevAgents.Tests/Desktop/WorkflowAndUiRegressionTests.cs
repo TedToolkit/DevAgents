@@ -877,6 +877,8 @@ internal sealed class WorkflowAndUiRegressionTests
 
         await Task.Delay(250).ConfigureAwait(false);
         await Assert.That(secondEntered.Task.IsCompleted).IsFalse();
+        await Assert.That(tasks.IsTaskRunning(projectStateId, t1.Id)).IsTrue();
+        await Assert.That(tasks.IsTaskRunning(projectStateId, t2.Id)).IsFalse();
         await Assert.That(maxObservedConcurrent).IsEqualTo(1);
 
         await runtime.SetPreferenceAsync(

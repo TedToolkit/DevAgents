@@ -17,6 +17,17 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskDeliveryRecord? Delivery = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DeliveryApprovalRequired = null)
 {
+    /// <summary>Older Prepare builds assigned an order without issuing a workflow start.</summary>
+    [JsonIgnore]
+    public bool HasUnstartedQueueEntry
+    {
+        get
+        {
+            return QueueOrder is not null && LastControlAction is null && WorkflowRevisions is not { Count: > 0, }
+                && !Current.IsManual && Current.Sources.Count > 0;
+        }
+    }
+
     [JsonIgnore]
     public bool? FrozenDeliveryApproval
     {

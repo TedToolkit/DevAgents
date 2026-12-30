@@ -253,7 +253,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return action switch
             {
                 TaskControlAction.Start => !hasCancelledPrerequisite && status != TaskDisplayStatus.NeedsConfirmation
-                    && (task.QueueOrder is null || task.LastControlAction == TaskControlAction.Pause
+                    && (task.QueueOrder is null || task.HasUnstartedQueueEntry || task.LastControlAction == TaskControlAction.Pause
                         || status == TaskDisplayStatus.Failed),
                 TaskControlAction.Pause => task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
                     && !hasPendingPrerequisite,

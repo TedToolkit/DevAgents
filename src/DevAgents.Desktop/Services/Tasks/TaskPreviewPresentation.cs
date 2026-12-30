@@ -44,7 +44,7 @@ internal static class TaskPreviewPresentation
         }
 
         var isRunning = tasks?.IsTaskRunning(projectStateId, task.Id) == true;
-        if (task.QueueOrder is null)
+        if (task.QueueOrder is null || task.HasUnstartedQueueEntry)
         {
             return new(task, PreparedTaskStatus.Backlog, null, CanQueue: true, CanCancel: true, IsSample: isSample, IsRunning: isRunning);
         }

@@ -19,6 +19,11 @@ public interface ITaskWorkflowExecutor
 
     bool IsRunning(in Guid projectStateId, int taskId);
 
+    bool IsExecuting(in Guid projectStateId, int taskId)
+    {
+        return IsRunning(projectStateId, taskId);
+    }
+
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
     Task StartOrResumeAsync(
         string root,

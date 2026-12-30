@@ -146,8 +146,8 @@ public sealed partial class TaskPreparationService
             return new(task, PreparedTaskStatus.NeedsConfirmation, confirmationSummary, CanQueue: false, CanPause: false, CanCancel: true);
         }
 
-        var isRunning = workflowCoordinator?.IsRunning(location.ProjectStateId, task.Id) == true;
-        if (task.QueueOrder is null)
+        var isRunning = workflowCoordinator?.IsExecuting(location.ProjectStateId, task.Id) == true;
+        if (task.QueueOrder is null || task.HasUnstartedQueueEntry)
         {
             return new(task, PreparedTaskStatus.Backlog, null, CanQueue: true, CanCancel: true, IsRunning: isRunning);
         }
@@ -217,7 +217,7 @@ public sealed partial class TaskPreparationService
                     $"Task {task.Reference} is incomplete and cannot enter the workflow: {completeness.Summary}");
             }
 
-            if (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
+            if (task.QueueOrder is not null && !task.HasUnstartedQueueEntry && task.LastControlAction != TaskControlAction.Pause
                 && !TaskWorkflowValidation.HasFailedAttempt(task))
             {
                 started = task;
@@ -594,7 +594,7 @@ public sealed partial class TaskPreparationService
                     $"Task {task.Reference} is incomplete and cannot enter the workflow: {completeness.Summary}");
             }
 
-            if (task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
+            if (task.QueueOrder is not null && !task.HasUnstartedQueueEntry && task.LastControlAction != TaskControlAction.Pause
                 && !TaskWorkflowValidation.HasFailedAttempt(task))
             {
                 started = task;
@@ -687,7 +687,7 @@ public sealed partial class TaskPreparationService
             return new(task, PreparedTaskStatus.NeedsConfirmation, confirmationSummary, CanQueue: false, CanPause: false, CanCancel: true);
         }
 
-        var isRunning = workflowCoordinator?.IsRunning(location.ProjectStateId, task.Id) == true;
+        var isRunning = workflowCoordinator?.IsExecuting(location.ProjectStateId, task.Id) == true;
         string? blocker = null;
         try
         {
@@ -698,7 +698,7 @@ public sealed partial class TaskPreparationService
 
             if (task.Current.IsManual && task.Current.Sources.Count == 0)
             {
-                if (task.QueueOrder is null)
+                if (task.QueueOrder is null || task.HasUnstartedQueueEntry)
                 {
                     return new(task, PreparedTaskStatus.Backlog, null, true, CanCancel: true, IsRunning: isRunning);
                 }
@@ -766,7 +766,7 @@ public sealed partial class TaskPreparationService
             blocker = exception.Message;
         }
 
-        if (task.QueueOrder is null)
+        if (task.QueueOrder is null || task.HasUnstartedQueueEntry)
         {
             return new(task, PreparedTaskStatus.Backlog, blocker, blocker is null, CanCancel: true, IsRunning: isRunning);
         }

@@ -197,7 +197,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
     public bool IsTaskRunning(in Guid projectStateId, int taskId)
     {
-        return workflowCoordinator?.IsRunning(projectStateId, taskId) == true;
+        return workflowCoordinator?.IsExecuting(projectStateId, taskId) == true;
     }
 
     internal async Task<TaskPreparation> ClarifyAsync(ChatContext scope, Guid messageId, string text, CancellationToken cancellationToken)
@@ -211,9 +211,14 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         var location = ProjectLocation(workspace.State, scope.Project);
-        var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, scope.Project, location.Checkout, cancellationToken)
+        return await WithPreparationClaimAsync(scope.Project, location,
+            claim => ClarifyClaimedAsync(claim, scope, messageId, text, requestId, cancellationToken), this, cancellationToken)
             .ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
+    }
+
+    private async Task<TaskPreparation> ClarifyClaimedAsync(ITaskUnitOfWork claim, ChatContext scope, Guid messageId,
+        string text, Guid requestId, CancellationToken cancellationToken)
+    {
         var request = claim.Data.Preparations.SingleOrDefault(item => item.Id == requestId)
             ?? throw new InvalidOperationException("The selected preparation no longer exists.");
         var prior = request.Clarifications?.SingleOrDefault(item => item.MessageId == messageId);
@@ -439,15 +444,62 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             project, location, selection, queue, allowMultiple, TaskPreparationGranularity.Auto, cancellationToken);
     }
 
-    private async Task<IReadOnlyList<TaskPreparation>> PrepareAtLocationAsync(RepositoryIdentity project,
+    private Task<IReadOnlyList<TaskPreparation>> PrepareAtLocationAsync(RepositoryIdentity project,
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
-        bool queue, bool allowMultiple, TaskPreparationGranularity granularity, CancellationToken cancellationToken,
-        Action<PreparationStage>? progress = null)
+        bool queue, bool allowMultiple, TaskPreparationGranularity granularity, in CancellationToken cancellationToken,
+        Action<PreparationStage>? progress = null, TaskPreparationService? workflowOwner = null)
     {
+        var token = cancellationToken;
+        return WithPreparationClaimAsync(project, location,
+            claim => PrepareSelectionAsync(claim, project, location, selection, queue, allowMultiple, granularity, progress, token),
+            workflowOwner ?? this, token);
+    }
+
+    private async Task<T> WithPreparationClaimAsync<T>(RepositoryIdentity project,
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, Func<ITaskUnitOfWork, Task<T>> prepare,
+        TaskPreparationService owner, CancellationToken cancellationToken)
+    {
+        var root = workspace.State.Root ?? throw new InvalidOperationException("Open a workspace before preparing Issues.");
         var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
-        await using var lifetime = claim.ConfigureAwait(false);
+        var before = claim.Data.TaskHighWater;
+        try
+        {
+            return await prepare(claim).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Dispatch only committed starts, after releasing the project writer. A later branch may have been cancelled.
+            var committed = claim.Data.Tasks;
+            await claim.DisposeAsync().ConfigureAwait(false);
+            await owner.DispatchPreparedAsync(root, location.ProjectStateId, project, committed, before).ConfigureAwait(false);
+        }
+    }
 
+    private async Task DispatchPreparedAsync(string root, Guid projectStateId, RepositoryIdentity project,
+        IReadOnlyList<PreparedTask> tasks, int previousHighWater)
+    {
+        if (workflowCoordinator is null)
+        {
+            return;
+        }
+
+        foreach (var task in tasks.Where(item => item.Id > previousHighWater && item.LastControlAction == TaskControlAction.Start)
+            .OrderBy(item => item.QueueOrder))
+        {
+            if (!TaskPrerequisiteState.Evaluate(task, tasks).HasBlockingPrerequisites)
+            {
+                await workflowCoordinator.StartOrResumeAsync(root, projectStateId, project, task.Id, ValidateTaskAsync,
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task<IReadOnlyList<TaskPreparation>> PrepareSelectionAsync(ITaskUnitOfWork claim, RepositoryIdentity project,
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
+        bool queue, bool allowMultiple, TaskPreparationGranularity granularity, Action<PreparationStage>? progress,
+        CancellationToken cancellationToken)
+    {
         // Check under the project writer lock, including work admitted since the UI was last refreshed.
         var linked = claim.Data.Tasks.SelectMany(task => task.Current.Sources).Select(source => source.Source).ToHashSet();
         var pending = selection.Where(source => !linked.Contains(source)).ToArray();
@@ -535,7 +587,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var service = new TaskPreparationService(
                 catalog, store, agents, time, managedIssues?.ForWorkspace(catalog), appearance, logger, activity);
             return await service.PrepareAtLocationAsync(project, ProjectLocation(catalog.State, project), selection, queue, allowMultiple,
-                granularity, cancellationToken, progress).ConfigureAwait(false);
+                granularity, cancellationToken, progress, this).ConfigureAwait(false);
         }
         finally
         {
@@ -644,6 +696,15 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 Questions = questions,
             };
             data = data.WithPreparation(result);
+            if (queue)
+            {
+                data = data with
+                {
+                    Tasks = data.Tasks.Select(task => task.Id > claim.Data.TaskHighWater && task.QueueOrder is not null
+                        ? StartTask(task, context.Registration.Identity) : task).ToArray(),
+                };
+            }
+
             progress?.Invoke(PreparationStage.Saving);
             var targetRevisions = Revisions(targets);
             var definitionLease = managedIssues is null || selectedDefinitions is null ? Stream.Null

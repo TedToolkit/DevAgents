@@ -165,6 +165,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         return _active.ContainsKey((projectStateId, taskId));
     }
 
+    public bool IsExecuting(in Guid projectStateId, int taskId)
+    {
+        return _active.TryGetValue((projectStateId, taskId), out var entry) && entry.Executing;
+    }
+
 #pragma warning disable RCS1231 // Async method cannot take an in parameter.
     public Task StartOrResumeAsync(
         string root,
@@ -440,6 +445,11 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 using var scope = _logger?.BeginScope($"Task:&{item.TaskId}");
                 try
                 {
+                    using var queueObservation = new AgentQueueObservation(waiting =>
+                    {
+                        item.Entry.Executing = !waiting;
+                        RaiseWorkflowChanged(item.ProjectStateId, item.Project, item.TaskId);
+                    });
                     await RunTaskLoopAsync(
                         item.Key,
                         item.Root,
@@ -486,6 +496,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         try
         {
             var token = cts.Token;
+            token.ThrowIfCancellationRequested();
+            entry.Executing = true;
+            RaiseWorkflowChanged(projectStateId, project, taskId);
             var location = await ResolveProjectLocationAsync(root, projectStateId, project, token).ConfigureAwait(false);
             if (location is null || location.Value.ProjectStateId != projectStateId)
             {
@@ -1038,6 +1051,21 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         public CancellationTokenSource Cancellation { get; } = new();
 
         public Task Completion { get; } = completion;
+
+        private int _executing;
+
+        public bool Executing
+        {
+            get
+            {
+                return Volatile.Read(ref _executing) != 0;
+            }
+
+            set
+            {
+                Volatile.Write(ref _executing, value ? 1 : 0);
+            }
+        }
 
         public string? InterruptionError { get; set; }
 
