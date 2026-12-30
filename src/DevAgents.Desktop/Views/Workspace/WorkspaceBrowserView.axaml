@@ -331,7 +331,7 @@
                                                     </TextBlock.Text>
                                                 </TextBlock>
                                             </StackPanel>
-                                            <Button Grid.Column="2" x:Name="PinnedIssueLink" Classes="breadcrumb issueMetadata link" Margin="8,0,0,0" Padding="3,1" FontSize="12"
+                                            <Button Grid.Column="2" x:Name="PinnedIssueLink" Classes="breadcrumb issueMetadata link" Margin="8,0,0,0" Padding="3,0" FontSize="12"
                                                     IsVisible="False" Transitions="{x:Null}" Click="OpenIssue" ToolTip.Tip="{Binding Issue.Url}"
                                                     AutomationProperties.Name="{Binding Issue.Url}" Content="{Binding Issue.Number, StringFormat='\#{0}'}" />
                                             </Grid>
