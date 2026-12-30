@@ -8,6 +8,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 
 using Markdig;
@@ -99,7 +100,7 @@ internal sealed class MarkdownTitle : TextBlock
             run.FontWeight = weight;
             if (code)
             {
-                run.FontFamily = App.CodeFont;
+                run.Bind(FontFamilyProperty, new DynamicResourceExtension("MarkdownCodeFontFamily"));
             }
             else if (run.IsSet(FontFamilyProperty))
             {

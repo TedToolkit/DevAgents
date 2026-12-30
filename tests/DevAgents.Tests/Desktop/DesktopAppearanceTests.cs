@@ -87,6 +87,27 @@ internal sealed class DesktopAppearanceTests
                         .ToArray();
                     await Assert.That(appearanceTexts).DoesNotContain("Unavailable");
 
+                    var textFont = settings.FindControl<ComboBox>("TextFontSelector")!;
+                    var codeFont = settings.FindControl<ComboBox>("CodeFontSelector")!;
+                    var textPreview = settings.FindControl<TextBlock>("TextFontPreview")!;
+                    var codePreview = settings.FindControl<TextBlock>("CodeFontPreview")!;
+                    await Assert.That(textPreview.FontFamily.Name).IsEqualTo("IBM Plex Sans SC");
+                    await Assert.That(codePreview.FontFamily.Name).IsEqualTo("Maple Mono Normal NL CN");
+                    textFont.SelectedItem = "Maple Mono Normal NL CN";
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+                    await Assert.That(textPreview.FontFamily.Name).IsEqualTo("Maple Mono Normal NL CN");
+                    codeFont.SelectedItem = "IBM Plex Sans SC";
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+                    await Assert.That(codePreview.FontFamily.Name).IsEqualTo("IBM Plex Sans SC");
+                    await Assert.That(store.Read().TextFont).IsEqualTo("Maple Mono Normal NL CN");
+                    await Assert.That(store.Read().CodeFont).IsEqualTo("IBM Plex Sans SC");
+                    model.ResetFontsCommand.Execute(null);
+                    await WaitForAppearanceAsync().ConfigureAwait(true);
+                    await Assert.That(textPreview.FontFamily.Name).IsEqualTo("IBM Plex Sans SC");
+                    await Assert.That(codePreview.FontFamily.Name).IsEqualTo("Maple Mono Normal NL CN");
+                    await Assert.That(store.Read().TextFont).IsNull();
+                    await Assert.That(store.Read().CodeFont).IsNull();
+
                     themeSelector.SelectedIndex = 2;
                     await WaitForAppearanceAsync().ConfigureAwait(true);
                     await Assert.That(Avalonia.Application.Current!.RequestedThemeVariant).IsEqualTo(ThemeVariant.Dark);

@@ -18,6 +18,8 @@ namespace DevAgents.Desktop;
 
 internal sealed class App : Avalonia.Application
 {
+    internal static FontFamily TextFont { get; } = new("avares://DevAgents.Desktop/Assets/Fonts/IBMPlexSansSC#IBM Plex Sans SC");
+
     internal static FontFamily CodeFont { get; } = new("fonts:DevAgents#Maple Mono Normal NL CN");
 
     public override void Initialize()
@@ -26,7 +28,7 @@ internal sealed class App : Avalonia.Application
         FontManager.Current.AddFontCollection(new CodeFontCollection());
 #pragma warning restore CA2000
         AvaloniaXamlLoader.Load(this);
-        Resources["DefaultFontFamily"] = new FontFamily("avares://DevAgents.Desktop/Assets/Fonts/IBMPlexSansSC#IBM Plex Sans SC");
+        Resources["DefaultFontFamily"] = TextFont;
         Resources["MarkdownCodeFontFamily"] = CodeFont;
         ThemeBrushes.Attach(this);
         DesktopLocalizationResources.Apply(this);
