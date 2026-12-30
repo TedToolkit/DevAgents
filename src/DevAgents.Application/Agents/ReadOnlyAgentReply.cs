@@ -30,7 +30,8 @@ internal static class ReadOnlyAgentReply
             cancellationToken.ThrowIfCancellationRequested();
             var run = await send(next).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            if (run.Status != AgentRunStatus.Completed || run.IsPartial)
+            if (run.IsPartial || (run.Status != AgentRunStatus.Completed
+                && !(run.Status == AgentRunStatus.Failed && run.InvalidStructuredOutput)))
             {
                 return (run, null);
             }
@@ -38,9 +39,9 @@ internal static class ReadOnlyAgentReply
             string? problem;
             try
             {
-                var response = Unwrap(run.FinalResponse);
+                var response = run.InvalidStructuredOutput ? "" : Unwrap(run.FinalResponse);
                 var value = response.Length == 0 ? null : JsonSerializer.Deserialize(response, type);
-                problem = value is null ? "The response was empty. A JSON object is required." : validate(value);
+                problem = value is null ? run.Diagnostic ?? "The response was empty. A JSON object is required." : validate(value);
                 if (problem is null)
                 {
                     return (run with { FinalResponse = response, }, value);

@@ -186,6 +186,11 @@ internal sealed partial class TaskWorkflowExecutionTests
                 return Task.FromResult(CompletedResult("""{"ownerQuestion":"Which edition should the guide cover?"}"""));
             }
 
+            if (repair && planningPrompts.Count == 3)
+            {
+                return Task.FromResult(CompletedResult("""{"ownerQuestion":"Include public examples?"}"""));
+            }
+
             planCalls++;
             var plan = new TaskWorkflowPlanPayload(
                 "Documentation",
@@ -220,7 +225,13 @@ internal sealed partial class TaskWorkflowExecutionTests
             await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Community edition",
                 CancellationToken.None).ConfigureAwait(false);
             await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
-            await Assert.That(planningPrompts[^1]).Contains("Community edition");
+            await Assert.That(planningPrompts[^1]).Contains("Which edition should the guide cover?");
+            await Assert.That(writeCalls).IsEqualTo(0);
+            await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Yes",
+                CancellationToken.None).ConfigureAwait(false);
+            await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(planningPrompts[^1]).Contains("Which edition should the guide cover?\nOwner answer: Community edition");
+            await Assert.That(planningPrompts[^1]).Contains("Include public examples?\nOwner answer: Yes");
         }
 
         var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);

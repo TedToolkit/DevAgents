@@ -278,7 +278,10 @@ public sealed class AcpAgentRuntime(
                     {
                         return CreateRunResult(
                             request, sessionId, AgentRunStatus.Failed, false, null, toolCalls,
-                            schemaError ?? "Invalid structured output.");
+                            schemaError ?? "Invalid structured output.") with
+                        {
+                            InvalidStructuredOutput = observedDenial is null,
+                        };
                     }
 
                     finalText = normalizedJson;
