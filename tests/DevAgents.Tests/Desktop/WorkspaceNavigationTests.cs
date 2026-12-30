@@ -307,6 +307,16 @@ internal sealed class WorkspaceNavigationTests
 
                 await model.OpenScopeIssueAsync(source).ConfigureAwait(true);
                 await Assert.That(model.SelectedProject?.Registration.Identity).IsEqualTo(identity);
+                var linked = new PreparedTask(55, [new(1, "Development", "Task", "Goal", "Context", [], [], [], "main", "sha",
+                    [new(source.Reference, []),], [], "Delivery"),]);
+                model.ProjectTasks = [new(linked, PreparedTaskStatus.Backlog, null),];
+                await Assert.That(model.PreparationFor(source).Disabled).IsTrue();
+                var cancelled = linked with { ControlHistory = [new(TaskControlAction.Cancel, DateTimeOffset.UtcNow, 1),], };
+                model.ProjectTasks = [new(cancelled, PreparedTaskStatus.Cancelled, null),];
+                await Assert.That(model.PreparationFor(source).Disabled).IsFalse();
+                model.ProjectTasks = [.. model.ProjectTasks, new(linked with { Id = 56, }, PreparedTaskStatus.Paused, null),];
+                await Assert.That(model.PreparationFor(source).Disabled).IsTrue();
+                await Assert.That(model.PreparationFor(source).Text).DoesNotContain("&55");
                 await Assert.That(model.IssueDetailSource?.Issue.Url).IsEqualTo(source.Issue.Url);
                 await Assert.That(model.IsIssueDetailOpen).IsTrue();
             }

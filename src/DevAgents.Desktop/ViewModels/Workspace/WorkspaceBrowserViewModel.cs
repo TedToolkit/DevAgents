@@ -1562,6 +1562,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 }
 
                 PreparationMessage = "";
+                TaskActionError = "";
                 PublishCachedProjectContent();
                 OnPropertyChanged(nameof(IssueBranches));
                 OnPropertyChanged(nameof(VisibleIssues));

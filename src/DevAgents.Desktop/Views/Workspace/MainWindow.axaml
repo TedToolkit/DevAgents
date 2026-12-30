@@ -593,11 +593,11 @@
                                                           HorizontalAlignment="Right"
                                                           Margin="28,0,0,0">
                                                         <StackPanel Grid.Column="0" Spacing="2">
-                                                            <Border Classes="chatOwnerBubble">
+                                                            <Border Classes="chatOwnerBubble conversation">
                                                                 <Panel>
                                                                     <SelectableTextBlock Text="{Binding Text}"
                                                                                          TextWrapping="Wrap"
-                                                                                         Foreground="{DynamicResource ActionForegroundBrush}"
+                                                                                         Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                          IsVisible="{Binding !HasStructuredAnswers}" />
                                                                     <ItemsControl ItemsSource="{Binding Answers}"
                                                                                   IsVisible="{Binding HasStructuredAnswers}">
@@ -605,18 +605,18 @@
                                                                             <DataTemplate x:DataType="models:ChatQuestionAnswerItem">
                                                                                 <StackPanel Spacing="2">
                                                                                     <Border Height="1"
-                                                                                            Background="{DynamicResource PrimarySplitDividerBrush}"
+                                                                                            Background="{DynamicResource BorderSelectionBrush}"
                                                                                             Margin="0,5,0,6"
                                                                                             IsVisible="{Binding ShowDivider}" />
-                                                                                    <TextBlock Text="{Binding Question}"
+                                                                                    <SelectableTextBlock Text="{Binding Question}"
                                                                                                FontSize="11"
-                                                                                               Foreground="{DynamicResource ActionForegroundBrush}"
+                                                                                               Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                                Opacity="0.78"
                                                                                                TextWrapping="Wrap" />
                                                                                     <SelectableTextBlock Text="{Binding Answer}"
                                                                                                          FontSize="12.5"
                                                                                                          FontWeight="SemiBold"
-                                                                                                         Foreground="{DynamicResource ActionForegroundBrush}"
+                                                                                                         Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                                          TextWrapping="Wrap" />
                                                                                 </StackPanel>
                                                                             </DataTemplate>
@@ -624,10 +624,17 @@
                                                                     </ItemsControl>
                                                                 </Panel>
                                                             </Border>
-                                                            <TextBlock Classes="chatHoverMeta"
-                                                                       Text="{Binding HoverMetaLabel}"
-                                                                       HorizontalAlignment="Right"
-                                                                       Margin="0,0,4,0" />
+                                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                                                        Spacing="4" Margin="0,0,4,0">
+                                                                <Button x:Name="CopyOwnerMessageButton" Classes="chatOwnerCopy"
+                                                                        ToolTip.Tip="{DynamicResource Loc.Chat.CopyMessage}"
+                                                                        AutomationProperties.Name="{DynamicResource Loc.Chat.CopyMessage}"
+                                                                        Click="CopyOwnerMessageClicked">
+                                                                    <icons:MaterialIcon Kind="ContentCopy" Width="12" Height="12" />
+                                                                </Button>
+                                                                <TextBlock Classes="chatHoverMeta" VerticalAlignment="Center"
+                                                                           Text="{Binding HoverMetaLabel}" />
+                                                            </StackPanel>
                                                         </StackPanel>
                                                         <Border Grid.Column="1"
                                                                 Classes="chatAvatar owner"

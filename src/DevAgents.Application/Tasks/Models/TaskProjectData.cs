@@ -71,7 +71,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
         }
 
         ValidateRevisionReceipts(data);
-        ValidateCurrentCoverage(data.Tasks);
+        ValidateCurrentCoverage(data.Tasks.Where(task => task.RetainsIssueCoverage));
         ValidatePreparations(data.Preparations, targets.Keys.ToHashSet(), snapshots);
         ValidateReceipts(data, snapshots, inventories, revised);
         TaskAdmission.ValidateGraph(data.Tasks);
@@ -439,7 +439,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
                 && coverage.CriterionIds.SequenceEqual(item.CriterionIds)));
     }
 
-    private static void ValidateCurrentCoverage(IReadOnlyList<PreparedTask> tasks)
+    private static void ValidateCurrentCoverage(IEnumerable<PreparedTask> tasks)
     {
         var allocations = new HashSet<(TaskIssueSelection Source, string RequirementId)>();
         var intents = new Dictionary<(string Target, string Change), List<TaskDefinition>>();

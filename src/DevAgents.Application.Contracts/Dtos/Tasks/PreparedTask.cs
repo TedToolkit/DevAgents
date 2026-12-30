@@ -57,6 +57,16 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
         }
     }
 
+    /// <summary>Cancellation keeps the historical definition but releases its Issue requirements. Done work still counts.</summary>
+    [JsonIgnore]
+    public bool RetainsIssueCoverage
+    {
+        get
+        {
+            return LastControlAction != TaskControlAction.Cancel;
+        }
+    }
+
     [JsonIgnore]
     public bool IsDone
     {

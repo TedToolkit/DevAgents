@@ -97,7 +97,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         var tasks = IsAggregateScope
             ? AggregateTasks.Where(item => item.Selection.ProjectStateId == registration.ProjectStateId).Select(item => item.Task)
             : ProjectTasks.Where(item => !item.IsSample).Select(item => item.Task);
-        var linked = tasks.Where(task => task.Current.Sources.Any(item => item.Source.IssueId == source.IssueId)).ToArray();
+        var linked = tasks.Where(task => task.RetainsIssueCoverage
+            && task.Current.Sources.Any(item => item.Source.IssueId == source.IssueId)).ToArray();
         var references = string.Join(", ", linked.Where(task => task.Current.Sources.Any(item => item.Source == source))
             .Select(task => task.DisplayReference));
         var prepared = references.Length > 0;

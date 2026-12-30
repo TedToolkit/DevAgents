@@ -777,8 +777,9 @@
                         </TextBlock>
                         </Grid>
                         <views:TaskDependencyCanvas Grid.Row="1" IsVisible="{Binding ShowTaskCanvas}" />
-                        <TextBlock Grid.Row="2" Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap"
-                                   IsVisible="{Binding PreparationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Grid.Row="2" Text="{Binding TaskActionError}" Classes="muted" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding TaskActionError}"
+                                   IsVisible="{Binding TaskActionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </Grid>
                 </TabItem>
                 <TabItem Header="{DynamicResource Loc.Nav.Reviews}" IsEnabled="{Binding CanBrowseScope}">

@@ -495,13 +495,19 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
     }
 
+    private static HashSet<TaskIssueSelection> CoveredSources(TaskProjectData data)
+    {
+        return data.Tasks.Where(task => task.RetainsIssueCoverage).SelectMany(task => task.Current.Sources)
+            .Select(source => source.Source).ToHashSet();
+    }
+
     private async Task<IReadOnlyList<TaskPreparation>> PrepareSelectionAsync(ITaskUnitOfWork claim, RepositoryIdentity project,
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
         bool queue, bool allowMultiple, TaskPreparationGranularity granularity, Action<PreparationStage>? progress,
         CancellationToken cancellationToken)
     {
         // Check under the project writer lock, including work admitted since the UI was last refreshed.
-        var linked = claim.Data.Tasks.SelectMany(task => task.Current.Sources).Select(source => source.Source).ToHashSet();
+        var linked = CoveredSources(claim.Data);
         var pending = selection.Where(source => !linked.Contains(source)).ToArray();
         if (pending.Length < selection.Count)
         {
@@ -606,7 +612,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         await workspace.CheckChatTextAsync(scope, sourceInput, cancellationToken).ConfigureAwait(false);
         var snapshots = claim.Data.WithIssueSnapshots(context.Sources);
         var selected = context.Sources.Select(item => item.Reference).ToArray();
-        var prior = existing ?? snapshots.Preparations.FirstOrDefault(item => item.EffectiveTarget == context.Target.Branch
+        var prior = existing ?? snapshots.Preparations.LastOrDefault(item => item.EffectiveTarget == context.Target.Branch
+            && !item.TaskIds.Any(id => snapshots.Tasks.Any(task => task.Id == id && !task.RetainsIssueCoverage))
             && item.Sources.ToHashSet().SetEquals(selected));
         await workspace.ReloadScopeOverridesAsync(cancellationToken).ConfigureAwait(false);
         var outputLanguage = ResolveProjectOutputLanguage(context.Registration.Identity);
@@ -672,7 +679,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var scoped = preparation with { Sources = eligible, };
             var selectedDefinitions = definitions?.Where(item => eligible.Contains(item.Source)).ToArray();
             if (batch is null && selectedDefinitions is { Length: > 0, }
-                && !claim.Data.Tasks.Any(task => task.Current.Sources.Any(source => eligible.Contains(source.Source))))
+                && !CoveredSources(claim.Data).Overlaps(eligible))
             {
                 progress?.Invoke(PreparationStage.Generating);
                 batch = await RunBatchPlannerAsync(context, claim.Data, preparation, [], selectedDefinitions, cancellationToken)
@@ -773,7 +780,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var reference = IssueDefinitionPlanning.Reference(definition);
             var inventory = data.Inventories.SingleOrDefault(item => item.Source == source);
             if ((inventory is not null && !IssueDefinitionPlanning.SameRequirements(inventory, definition))
-                || data.Tasks.SelectMany(task => task.Current.Sources).Any(item => item.Source == source
+                || data.Tasks.Where(task => task.RetainsIssueCoverage).SelectMany(task => task.Current.Sources)
+                    .Any(item => item.Source == source
                     && item.Definition is not null && item.Definition != reference))
             {
                 questions.Add(new(source.IssueId, "", "The Issue Definition changed. Reconcile the existing Task coverage."));
@@ -802,7 +810,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         CancellationToken cancellationToken)
     {
         var data = claim.Data;
-        if (TaskProjectData.CoversRequirements(preparation.Sources, data.Tasks.Select(task => task.Current),
+        if (TaskProjectData.CoversRequirements(preparation.Sources,
+                data.Tasks.Where(task => task.RetainsIssueCoverage).Select(task => task.Current),
                 data.Inventories.ToDictionary(item => item.Source)))
         {
             var linked = TaskAdmission.LinkedTasks(data.Tasks, preparation.Sources);
@@ -868,7 +877,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         Dictionary<string, TaskBranchContext> targets, List<string> unavailable, IReadOnlyList<IssueDefinition>? definitions,
         CancellationToken cancellationToken)
     {
-        var existingCoverage = data.Tasks.SelectMany(task => task.Current.Sources).Select(source => source.Source).ToHashSet();
+        var existingCoverage = CoveredSources(data);
         var inventories = data.Inventories.Where(item => preparation.Sources.Contains(item.Source)
             || existingCoverage.Contains(item.Source))
             .ToDictionary(item => item.Source);
@@ -880,7 +889,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         var input = new PlannerInput(context.Registration.Identity,
             data.IssueSnapshots.Where(item => preparation.Sources.Contains(item.Reference)).ToArray(),
             inventories.Values.ToArray(),
-            data.Tasks.Select(task => new PlannerExistingTask(task.Id, task.Current, ExistingTaskStatus(task))).ToArray(),
+            data.Tasks.Where(task => task.RetainsIssueCoverage)
+                .Select(task => new PlannerExistingTask(task.Id, task.Current, ExistingTaskStatus(task))).ToArray(),
             targets.Values.ToArray(), context.Target.Branch,
             unavailable.ToArray(), preparation.Clarifications, definitions);
         var targetRule = context.RepositoryDefaultBranch is null ? ""
@@ -1047,11 +1057,6 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
     private static string ExistingTaskStatus(PreparedTask task)
     {
-        if (task.LastControlAction == TaskControlAction.Cancel)
-        {
-            return "Cancelled";
-        }
-
         if (task.IsDone)
         {
             return "Done";

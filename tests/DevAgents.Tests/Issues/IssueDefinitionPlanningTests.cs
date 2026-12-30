@@ -405,9 +405,19 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(cancelled.Task.Current.Sources.Single().Definition).IsEqualTo(started.Task.Current.Sources.Single().Definition);
         await Assert.That(async () => await reopened.QueueAsync(project, id, CancellationToken.None).ConfigureAwait(false))
             .Throws<InvalidOperationException>();
-        await Assert.That(() => reopened.PrepareAsync(project, [selection,], true, CancellationToken.None))
+        var retry = await reopened.PrepareAsync(project, [selection,], true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(retry.Id).IsNotEqualTo(prepared.Id);
+        var replacementId = retry.TaskIds.Single();
+        await Assert.That(replacementId).IsGreaterThan(id);
+        var (_, reloaded) = Services(fixture, runtimeFixture, runtime);
+        var history = await reloaded.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(history.Tasks.Single(item => item.Task.Id == id).Status).IsEqualTo(PreparedTaskStatus.Cancelled);
+        await Assert.That(history.Tasks.Single(item => item.Task.Id == replacementId).Task.LastControlAction)
+            .IsEqualTo(TaskControlAction.Start);
+        await Assert.That(history.Preparations.Single(item => item.Id == prepared.Id).TaskIds.Single()).IsEqualTo(id);
+        await Assert.That(() => reloaded.PrepareAsync(project, [selection,], false, CancellationToken.None))
             .Throws<InvalidOperationException>();
-        await Assert.That((await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Count).IsEqualTo(1);
     }
 
     /// <summary>Verifies that a Task owns revision-bound workflow stages and nested implementation slices.</summary>

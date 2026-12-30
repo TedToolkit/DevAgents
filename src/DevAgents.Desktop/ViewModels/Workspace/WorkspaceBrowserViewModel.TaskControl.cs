@@ -308,7 +308,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             if (CurrentSettingsScope() == scope)
             {
-                SetPreparationMessage(Localization.Tasks.ActionsApplied, DiagnosticSeverity.Info);
+                TaskActionError = "";
                 if (action == TaskControlAction.Start)
                 {
                     MarkTaskStartedLocally(key, isRunning: true);
@@ -324,7 +324,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (CurrentSettingsScope() == scope)
             {
-                SetPreparationMessage(exception.Message, DiagnosticSeverity.Error);
+                TaskActionError = exception.Message;
             }
         }
         finally

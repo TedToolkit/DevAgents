@@ -248,6 +248,9 @@ internal sealed partial class WorkspaceBrowserViewModel
     public partial string PreparationMessage { get; set; } = "";
 
     [ObservableProperty]
+    public partial string TaskActionError { get; set; } = "";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LinkedTasks))]
     [NotifyPropertyChangedFor(nameof(IssueLinkedTasks))]
     [NotifyPropertyChangedFor(nameof(IssueLinkedTaskText))]
@@ -807,7 +810,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             PreparationSelection = [];
             SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
             _backgroundScope.Run(_ => ObserveSinglePreparationAsync(
-                waiter.Task, page, authority, root, project.Registration, enqueuedId, selection));
+                waiter.Task, page, authority, root, project.Registration, enqueuedId));
             return;
         }
 
@@ -822,13 +825,9 @@ internal sealed partial class WorkspaceBrowserViewModel
                 return;
             }
 
-            SetPreparationMessage(string.Join(Environment.NewLine, results.Select(PreparationSummary)),
-                results.Select(item => PreparationSeverity(item.Status)).DefaultIfEmpty(DiagnosticSeverity.Info).Min());
+            var failed = results.FirstOrDefault(item => item.Status == PreparationStatus.Failed);
+            SetPreparationMessage(failed?.Diagnostic ?? "", failed is null ? DiagnosticSeverity.Info : DiagnosticSeverity.Error);
             await LoadTaskDataAsync().ConfigureAwait(true);
-            if (IsCurrentProjectPage(page, authority, root, project.Registration))
-            {
-                SelectedPreparation = PreparationRequests.FirstOrDefault(item => results.Any(result => result.Id == item.Request.Id));
-            }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or JsonException)
@@ -846,7 +845,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private async Task ObserveSinglePreparationAsync(Task waitTask, ProjectPageViewModel? page, long? authority,
-        string? root, ProjectRegistration registration, Guid requestId, TaskIssueSelection[] selection)
+        string? root, ProjectRegistration registration, Guid requestId)
     {
         try
         {
@@ -869,33 +868,15 @@ internal sealed partial class WorkspaceBrowserViewModel
                     ApplyTaskData(currentData);
                 }
 
-                var latest = PreparationRequests.LastOrDefault(item => item.Request.Sources.Any(selection.Contains));
-                if (latest is not null)
-                {
-                    SelectedPreparation = latest;
-                }
-
                 var outcome = _taskService?.PreparationQueue.RecentOutcomes?.FirstOrDefault(item => item.RequestId == requestId);
-                if (outcome is not null)
-                {
-                    SetPreparationMessage(OutcomeText(outcome), PreparationSeverity(outcome.Status));
-                }
-                else
-                {
-                    PreparationMessage = latest is null ? "" : PreparationSummary(latest.Request);
-                }
+                var failed = outcome?.Status == PreparationStatus.Failed;
+                SetPreparationMessage(failed ? outcome!.Diagnostic ?? "" : "", failed ? DiagnosticSeverity.Error : DiagnosticSeverity.Info);
             }
         }
         catch (OperationCanceledException)
         {
             // Ignore cancellation while observing background preparation.
         }
-    }
-
-    private static string OutcomeText(PreparationQueueOutcome item)
-    {
-        var status = TaskStatusPresentation.Text(item.Status);
-        return string.IsNullOrWhiteSpace(item.Diagnostic) ? status : $"{status} · {item.Diagnostic}";
     }
 
     private async Task ObserveAggregatePreparationsAsync(IReadOnlyList<Task> waiters, IReadOnlyList<string> roots)
@@ -976,7 +957,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                     var results = await _taskService.PrepareGroupedInWorkspaceAsync(batch.Root, batch.Registration.ProjectStateId,
                         batch.Registration.Identity, batch.Issues, queue, PreparationGranularity, cancellationToken)
                         .ConfigureAwait(true);
-                    foreach (var result in results)
+                    foreach (var result in results.Where(item => item.Status == PreparationStatus.Failed))
                     {
                         messages.Add($"{batch.Path}: {PreparationSummary(result)}");
                         severity = (DiagnosticSeverity)Math.Min((int)severity, (int)PreparationSeverity(result.Status));

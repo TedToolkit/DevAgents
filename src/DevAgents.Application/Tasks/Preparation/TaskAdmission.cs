@@ -41,7 +41,7 @@ internal sealed class TaskAdmission
     {
         _sources = data.IssueSnapshots.Where(source => preparation.Sources.Contains(source.Reference))
             .ToDictionary(source => source.Reference);
-        _covered = TaskProjectData.Allocations(data.Tasks.Select(task => task.Current));
+        _covered = TaskProjectData.Allocations(data.Tasks.Where(task => task.RetainsIssueCoverage).Select(task => task.Current));
         _inventories = [.. data.Inventories,];
         _tasks = [.. data.Tasks,];
         _preparation = preparation;
@@ -162,7 +162,7 @@ internal sealed class TaskAdmission
     public static int[] LinkedTasks(IEnumerable<PreparedTask> tasks, IReadOnlyList<TaskIssueSelection> sources)
     {
         var selected = sources.ToHashSet();
-        return tasks.Where(task => task.Current.Sources.Any(source =>
+        return tasks.Where(task => task.RetainsIssueCoverage && task.Current.Sources.Any(source =>
                 selected.Contains(source.Source)))
             .Select(task => task.Id).ToArray();
     }
@@ -189,7 +189,7 @@ internal sealed class TaskAdmission
         IReadOnlyList<TaskIssueSelection> sources, IReadOnlyDictionary<string, string> targets)
     {
         var selected = sources.ToHashSet();
-        return tasks.Where(task => !TaskProjectData.MatchesTarget(task.Current, targets))
+        return tasks.Where(task => task.RetainsIssueCoverage && !TaskProjectData.MatchesTarget(task.Current, targets))
             .SelectMany(task => task.Current.Sources.Where(source =>
                     selected.Contains(source.Source))
                 .Select(source => new PreparationQuestion(source.Source.IssueId, "",
@@ -278,7 +278,7 @@ internal sealed class TaskAdmission
             ConfirmationItems: confirmationItems is { Length: > 0, } ? confirmationItems : null);
         TaskProjectData.ValidateDefinition(definition);
         var intent = Intent(definition);
-        if (_tasks.Any(task => Intent(task.Current) == intent && !RevisitsIssue(task.Current, definition)))
+        if (_tasks.Any(task => task.RetainsIssueCoverage && Intent(task.Current) == intent && !RevisitsIssue(task.Current, definition)))
         {
             throw new InvalidDataException("A matching Task already exists. Reuse its acceptance criteria.");
         }
@@ -409,7 +409,7 @@ internal sealed class TaskAdmission
         }
         else if (taskId is { } existingId)
         {
-            var task = _tasks.FirstOrDefault(item => item.Id == existingId)
+            var task = _tasks.FirstOrDefault(item => item.Id == existingId && item.RetainsIssueCoverage)
                 ?? throw new InvalidDataException("The prerequisite refers to an unknown Task.");
             target = RequireCompatibleTarget(target, task.Current.TargetBranch);
         }
@@ -486,7 +486,7 @@ internal sealed class TaskAdmission
 
     private void ReuseDelivery(PlannerProposal.Reuse reuse)
     {
-        var index = _tasks.FindIndex(item => item.Id == reuse.TaskId);
+        var index = _tasks.FindIndex(item => item.Id == reuse.TaskId && item.RetainsIssueCoverage);
         if (index < 0)
         {
             throw new InvalidDataException("The proposal refers to an unknown existing Task.");

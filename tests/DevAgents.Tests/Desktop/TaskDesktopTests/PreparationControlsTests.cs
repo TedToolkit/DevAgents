@@ -136,6 +136,9 @@ internal sealed class PreparationControlsTests
                 }
 
                 await Assert.That(model.ProjectTasks.Count).IsEqualTo(1);
+                await Assert.That(model.SelectedPreparation).IsNull();
+                await Assert.That(model.PreparationMessage).IsEmpty();
+                model.SelectedPreparation = model.PreparationRequests.Single();
                 await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.VerifiedByHarness, StringComparison.Ordinal))
                     .IsTrue();
                 await Assert.That(model.PreparationDetail.Contains(Localization.Tasks.AssessedByPlanner, StringComparison.Ordinal))
