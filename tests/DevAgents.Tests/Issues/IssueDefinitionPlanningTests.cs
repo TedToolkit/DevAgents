@@ -152,7 +152,7 @@ internal sealed class IssueDefinitionPlanningTests
 
         await tasks.ControlAsync(project, ids[2], TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
-        var executor = new RecordingExecutor();
+        var executor = new RecordingExecutor(expectedStarts: 2);
         var (_, reopened) = Services(fixture, agent, runtime, executor);
         await DesktopHeadlessAppBuilder.DispatchAsync(async () =>
         {
@@ -162,7 +162,7 @@ internal sealed class IssueDefinitionPlanningTests
             try
             {
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
-                await executor.Reconciled.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(true);
+                await executor.Dispatched.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(true);
                 return true;
             }
             finally
@@ -935,11 +935,11 @@ internal sealed class IssueDefinitionPlanningTests
             workflowCoordinator: executor));
     }
 
-    private sealed class RecordingExecutor : ITaskWorkflowExecutor
+    private sealed class RecordingExecutor(int expectedStarts = 1) : ITaskWorkflowExecutor
     {
-        public TaskCompletionSource Reconciled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Dispatched { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public List<int> Started { get; } = [];
+        public System.Collections.Concurrent.ConcurrentQueue<int> Started { get; } = [];
 
         public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged;
 
@@ -957,7 +957,12 @@ internal sealed class IssueDefinitionPlanningTests
         public Task StartOrResumeAsync(string root, Guid projectStateId, RepositoryIdentity project, int taskId,
             TaskValidationHandler validateTask, CancellationToken cancellationToken)
         {
-            Started.Add(taskId);
+            Started.Enqueue(taskId);
+            if (Started.Count == expectedStarts)
+            {
+                Dispatched.TrySetResult();
+            }
+
             return Task.CompletedTask;
         }
 
@@ -981,7 +986,6 @@ internal sealed class IssueDefinitionPlanningTests
         public Task ReconcileOpenPullRequestsAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
             CancellationToken cancellationToken)
         {
-            Reconciled.TrySetResult();
             return Task.CompletedTask;
         }
 
