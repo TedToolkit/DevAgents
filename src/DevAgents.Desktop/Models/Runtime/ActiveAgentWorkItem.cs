@@ -24,14 +24,6 @@ internal sealed record ActiveAgentWorkItem(
     AggregateChatScope? NavigationAggregateScope = null,
     ChatConversationKey? InFlightChatKey = null)
 {
-    public bool HasSubtitle
-    {
-        get
-        {
-            return !string.IsNullOrWhiteSpace(Subtitle);
-        }
-    }
-
     public bool CanNavigate
     {
         get

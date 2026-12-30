@@ -14,8 +14,8 @@ namespace DevAgents.Application.Tasks;
 internal sealed partial class TaskPreparationQueueCoordinator(
     TimeProvider time,
     ILogger? logger,
-    Func<string?, Guid?, RepositoryIdentity, IReadOnlyList<TaskIssueSelection>, bool, TaskPreparationGranularity, CancellationToken,
-        Task<IReadOnlyList<TaskPreparation>>> executeAsync,
+    Func<string?, Guid?, RepositoryIdentity, IReadOnlyList<TaskIssueSelection>, bool, TaskPreparationGranularity,
+        Action<PreparationStage>, CancellationToken, Task<IReadOnlyList<TaskPreparation>>> executeAsync,
     Func<string?, Guid?, RepositoryIdentity, string, int, Task> publishCanceledAsync)
 {
     private const int MAX_RECENT_OUTCOMES = 10;
@@ -52,21 +52,35 @@ internal sealed partial class TaskPreparationQueueCoordinator(
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(selection);
-        var entry = new QueuedPreparationEntry(
-            Guid.NewGuid(),
-            root,
-            projectStateId,
-            project,
-            string.IsNullOrWhiteSpace(projectName) ? $"#{project.RepositoryId}" : projectName,
-            selection.ToArray(),
-            queue,
-            granularity,
-            time.GetUtcNow());
+        ArgumentOutOfRangeException.ThrowIfZero(selection.Count);
+        var name = string.IsNullOrWhiteSpace(projectName) ? $"#{project.RepositoryId}" : projectName;
         PreparationQueueSnapshot snapshot;
         bool startWorker;
+        Guid requestId;
         lock (_queueGate)
         {
-            _queuedEntries.Add(entry);
+            var outstanding = _queuedEntries.Where(item => item.Project == project && item.ProjectStateId == projectStateId)
+                .ToArray();
+            var distinct = selection.Distinct().ToArray();
+            var pending = distinct.Where(source => !outstanding.Any(item => item.Sources.Contains(source))).ToArray();
+            if (granularity == TaskPreparationGranularity.MergeIntoOne && pending.Length != distinct.Length)
+            {
+                throw new InvalidOperationException("Cannot merge while a selected Issue is being prepared. Wait for it to finish.");
+            }
+
+            if (pending.Length == 0)
+            {
+                return outstanding.Last(item => item.Sources.Any(selection.Contains)).RequestId;
+            }
+
+            // Only an explicit merge shares a model turn and its failure boundary.
+            foreach (var group in granularity == TaskPreparationGranularity.MergeIntoOne ? [pending,] : pending.Chunk(1))
+            {
+                _queuedEntries.Add(new(Guid.NewGuid(), root, projectStateId, project, name,
+                    group, queue, granularity, time.GetUtcNow()));
+            }
+
+            requestId = _queuedEntries[^1].RequestId;
             startWorker = !_queueWorkerActive;
             _queueWorkerActive = true;
             snapshot = BuildQueueSnapshotLocked();
@@ -75,7 +89,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         PreparationQueueChanged?.Invoke(this, new(snapshot));
         if (logger is not null)
         {
-            LogPrepareEnqueued(logger, entry.RequestId, entry.ProjectName, entry.Sources.Count, queue, granularity);
+            LogPrepareEnqueued(logger, requestId, name, selection.Count, queue, granularity);
         }
 
         if (startWorker)
@@ -83,7 +97,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
             _ = ProcessQueueAsync();
         }
 
-        return entry.RequestId;
+        return requestId;
     }
 
     public bool Cancel(in Guid requestId)
@@ -148,14 +162,11 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                     next = _queuedEntries.FirstOrDefault(item => !item.Cancellation.IsCancellationRequested);
                     if (next is null)
                     {
-                        _queuedEntries.Clear();
-                        _queueWorkerActive = false;
-                        snapshot = BuildQueueSnapshotLocked();
-                        PreparationQueueChanged?.Invoke(this, new(snapshot));
                         return;
                     }
 
                     next.IsRunning = true;
+                    next.Stage = PreparationStage.CheckingIssues;
                     next.StartedAt = time.GetUtcNow();
                     snapshot = BuildQueueSnapshotLocked();
                 }
@@ -171,6 +182,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                         next.Sources,
                         next.Queue,
                         next.Granularity,
+                        stage => ReportStage(next, stage),
                         next.Cancellation.Token).ConfigureAwait(false);
 
                     var primary = results.FirstOrDefault(item => item.Status is PreparationStatus.Failed or PreparationStatus.Interrupted)
@@ -187,8 +199,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                         next.ProjectName,
                         effectiveStatus,
                         totalTasks,
-                        primary?.Diagnostic,
-                        time.GetUtcNow());
+                        primary?.Diagnostic ?? (primary?.Questions is [var first, ..] ? first.Question : null),
+                        time.GetUtcNow(), next.Project, next.Sources, next.ProjectStateId);
                     if (logger is not null)
                     {
                         LogPrepareCompleted(logger, next.RequestId, next.ProjectName, outcome.Status, totalTasks,
@@ -198,7 +210,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
                     var status = exception is OperationCanceledException ? PreparationStatus.Interrupted : PreparationStatus.Failed;
-                    outcome = new(next.RequestId, next.ProjectName, status, 0, exception.Message, time.GetUtcNow());
+                    outcome = new(next.RequestId, next.ProjectName, status, 0, exception.Message, time.GetUtcNow(),
+                        next.Project, next.Sources, next.ProjectStateId);
                     if (logger is not null)
                     {
                         LogPrepareBackgroundEnded(logger, exception, next.RequestId, next.ProjectName, status, exception.Message);
@@ -252,6 +265,18 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         }
     }
 
+    private void ReportStage(QueuedPreparationEntry entry, PreparationStage stage)
+    {
+        PreparationQueueSnapshot snapshot;
+        lock (_queueGate)
+        {
+            entry.Stage = stage;
+            snapshot = BuildQueueSnapshotLocked();
+        }
+
+        PreparationQueueChanged?.Invoke(this, new(snapshot));
+    }
+
     private PreparationQueueSnapshot BuildQueueSnapshotLocked()
     {
         var items = _queuedEntries.Select(item => new PreparationQueueItem(
@@ -263,7 +288,9 @@ internal sealed partial class TaskPreparationQueueCoordinator(
             item.Granularity,
             item.IsRunning,
             item.EnqueuedAt,
-            item.StartedAt)).ToArray();
+            item.StartedAt,
+            item.Stage,
+            item.ProjectStateId)).ToArray();
         var running = items.Count(item => item.IsRunning);
         return new(running, items.Length - running, items, _recentOutcomes.ToArray());
     }
@@ -298,6 +325,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         public DateTimeOffset EnqueuedAt { get; } = enqueuedAt;
 
         public bool IsRunning { get; set; }
+
+        public PreparationStage Stage { get; set; }
 
         public DateTimeOffset? StartedAt { get; set; }
 

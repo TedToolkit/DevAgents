@@ -124,6 +124,7 @@ internal sealed class PreparationControlsTests
                 prepareMenu.Hide();
                 await Assert.That(model.ProjectTasks).IsEmpty();
                 var prepareCommand = (IAsyncRelayCommand)prepareButton.Command!;
+                model.PreparationGranularity = TaskPreparationGranularity.MergeIntoOne;
                 await prepareCommand.ExecuteAsync(null).ConfigureAwait(true);
                 for (var attempt = 0;
                     attempt < 200
@@ -143,19 +144,9 @@ internal sealed class PreparationControlsTests
                 await Assert.That(task.Current.Sources.Count).IsEqualTo(2);
                 await Assert.That(task.QueueOrder).IsNull();
 
-                checks[1].IsChecked = false;
-                checks[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
-                prepareMenu.ShowAt(prepareButton);
-                Dispatcher.UIThread.RunJobs();
-                var prepareAndQueue = prepareMenu.Items.OfType<MenuItem>()
-                    .Single(item => Equals(item.Header, Localization.Tasks.PrepareAndQueue));
-                prepareAndQueue.Command!.Execute(null);
-                prepareMenu.Hide();
-                await Assert.That(model.QueuePreparedTasks).IsTrue();
-                await Assert.That(prepareButton.Content).IsEqualTo(Localization.Tasks.PrepareAndQueue);
-                await Assert.That(prepareAndQueue.Icon is MaterialIcon { Kind: MaterialIconKind.Check, Opacity: 1, }).IsTrue();
-                await Assert.That(prepare.Icon is MaterialIcon { Opacity: 0, }).IsTrue();
+                await Assert.That(checks.All(check => !check.IsEffectivelyEnabled)).IsTrue();
+                await Assert.That(prepareButton.IsEnabled).IsFalse();
                 await Assert.That(model.ProjectTasks.Single().Task.QueueOrder).IsNull();
 
                 browser.FindControl<TabControl>("ProjectTabs")!.SelectedIndex = 1;

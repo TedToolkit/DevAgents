@@ -306,10 +306,10 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
         if (!string.IsNullOrWhiteSpace(definition.Kind) && !string.IsNullOrWhiteSpace(definition.Title)
             && !string.IsNullOrWhiteSpace(definition.Objective) && !string.IsNullOrWhiteSpace(definition.Context)
-            && !string.IsNullOrWhiteSpace(definition.Deliverable) && !string.IsNullOrWhiteSpace(definition.TargetBranch)
+            && definition.Deliverable is not null && !string.IsNullOrWhiteSpace(definition.TargetBranch)
             && !string.IsNullOrWhiteSpace(definition.PlanningRevision)
-            && TaskAdmission.HasUniqueText(definition.Scope)
-            && TaskAdmission.HasUniqueText(definition.Constraints)
+            && (definition.Scope is { Count: 0, } || TaskAdmission.HasUniqueText(definition.Scope))
+            && (definition.Constraints is { Count: 0, } || TaskAdmission.HasUniqueText(definition.Constraints))
             && definition.AcceptanceCriteria is { Count: > 0, }
             && definition.AcceptanceCriteria.All(criterion => criterion is not null && !string.IsNullOrWhiteSpace(criterion.Id)
                 && !string.IsNullOrWhiteSpace(criterion.Outcome) && !string.IsNullOrWhiteSpace(criterion.Proof)
@@ -321,7 +321,7 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
             return;
         }
 
-        throw new InvalidDataException("A Task definition requires a concrete change scope, target, and verifiable acceptance criteria.");
+        throw new InvalidDataException("A Task requires a title, objective, source, target, and verifiable acceptance criteria.");
     }
 
     private static void ValidateSources(TaskDefinition definition, Dictionary<TaskIssueSelection, RequirementInventory> inventories,
@@ -442,24 +442,31 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
     private static void ValidateCurrentCoverage(IReadOnlyList<PreparedTask> tasks)
     {
         var allocations = new HashSet<(TaskIssueSelection Source, string RequirementId)>();
-        var sourceRevisions = new Dictionary<long, string>();
-        var intents = new HashSet<(string Target, string Change)>();
+        var intents = new Dictionary<(string Target, string Change), List<TaskDefinition>>();
         foreach (var task in tasks)
         {
-            if (!(task.Current.IsManual && string.IsNullOrWhiteSpace(task.Current.Objective))
-                && !intents.Add(TaskAdmission.Intent(task.Current)))
+            if (!(task.Current.IsManual && string.IsNullOrWhiteSpace(task.Current.Objective)))
             {
-                throw new InvalidDataException("Persisted Tasks repeat the same normalized delivery intent.");
+                var intent = TaskAdmission.Intent(task.Current);
+                if (!intents.TryGetValue(intent, out var previous))
+                {
+                    previous = [];
+                    intents.Add(intent, previous);
+                }
+
+                if (previous.Any(item => !TaskAdmission.RevisitsIssue(item, task.Current)))
+                {
+                    throw new InvalidDataException("Persisted Tasks repeat the same normalized delivery intent.");
+                }
+
+                previous.Add(task.Current);
             }
 
             foreach (var source in task.Current.Sources)
             {
-                var issueId = source.Source.IssueId;
-                var revision = source.Source.Revision;
-                if ((!sourceRevisions.TryAdd(issueId, revision) && sourceRevisions[issueId] != revision)
-                    || source.Coverage.Any(item => !allocations.Add((source.Source, item.RequirementId))))
+                if (source.Coverage.Any(item => !allocations.Add((source.Source, item.RequirementId))))
                 {
-                    throw new InvalidDataException("Persisted source revisions or requirement coverage are duplicated.");
+                    throw new InvalidDataException("Persisted requirement coverage is duplicated.");
                 }
             }
         }

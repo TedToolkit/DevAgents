@@ -25,6 +25,10 @@ The script resolves the repository root from its own location, including when ca
 
 ## Native desktop UI checks
 
+**Optional, by explicit user request only.** Use headless Avalonia tests for routine UI changes, including layout and responsiveness fixes. The native probes open real windows, can take focus and may interrupt other work. Keep them out of routine local checks, CI and automatic retries. The standard Full run skips these TUnit `[Explicit]` tests.
+
+When the user requests native measurements, choose the relevant probe below or the paired comparison in `build/measure-desktop.ps1`. Run it separately on an available interactive desktop.
+
 See the [desktop responsiveness audit](responsiveness/README.md) for the cross-window checklist, timing boundaries, paired Release runs and remaining coverage gaps.
 
 Use the usage popup as a worked example. Run this explicit test alone on an interactive Windows desktop. Avalonia's native and headless backends need separate processes.

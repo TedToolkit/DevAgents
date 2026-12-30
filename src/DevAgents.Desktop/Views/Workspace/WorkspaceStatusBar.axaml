@@ -164,14 +164,14 @@
                                                             IsEnabled="{Binding CanNavigate}"
                                                             services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.SessionNotNavigable}"
                                                             Click="ActiveAgentWorkClicked">
-                                                        <StackPanel Spacing="1">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                                             <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
                                                                        Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="11"
-                                                                       TextTrimming="CharacterEllipsis"
-                                                                       IsVisible="{Binding HasSubtitle}" />
-                                                        </StackPanel>
+                                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Subtitle}" Classes="muted" FontSize="11.5"
+                                                                       MaxWidth="100" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                                       IsVisible="{Binding Subtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                        </Grid>
                                                     </Button>
                                                     <Panel Grid.Column="2" VerticalAlignment="Center">
                                                         <Button Classes="breadcrumb danger" Padding="5,1" FontSize="11.5"

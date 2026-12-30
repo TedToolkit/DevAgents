@@ -1110,33 +1110,28 @@ internal sealed class IssueDesktopTests
                 await Assert.That(annotationCount.Text).IsEqualTo("2");
                 PopupCoordinator.CloseActive();
 
-                // Let the returning list finish layout and hit testing before sending a single click.
-                var pointerDeadline = DateTimeOffset.UtcNow.AddSeconds(5);
-                Point center;
-                CheckBox check;
-                do
-                {
-                    Dispatcher.UIThread.RunJobs();
-                    window.UpdateLayout();
-                    check = list.GetVisualDescendants().OfType<CheckBox>().Single();
-                    center = check.TranslatePoint(new Point(check.Bounds.Width / 2, check.Bounds.Height / 2), window)!.Value;
-                    window.MouseMove(center);
-                    if (check.IsPointerOver && check.IsEffectivelyEnabled)
-                    {
-                        break;
-                    }
-
-                    await Task.Delay(10).ConfigureAwait(true);
-                }
-                while (DateTimeOffset.UtcNow < pointerDeadline);
-
-                await Assert.That(check.IsPointerOver).IsTrue();
-                await Assert.That(check.IsEffectivelyEnabled).IsTrue();
-                window.MouseDown(center, MouseButton.Left);
-                window.MouseUp(center, MouseButton.Left);
-                window.MouseMove(new Point(1, 1));
+                var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
+                await Assert.That(check.IsEffectivelyEnabled).IsFalse();
+                var prepared = list.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Name == "IssuePreparationLabel");
+                await Assert.That(prepared.Text).IsEqualTo(task.DisplayReference);
+                model.Browser.PreparationQueue = new(0, 0, [], [new(Guid.NewGuid(), "repo", PreparationStatus.NeedsInput, 1,
+                    "Choose an output", DateTimeOffset.UtcNow, project, [observation.Reference,]),]);
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(1);
+                await Assert.That(prepared.Text).Contains("Choose an output");
+                await Assert.That(prepared.Text).Contains(task.DisplayReference);
+                await Assert.That(check.IsEffectivelyEnabled).IsFalse();
+                model.Browser.PreparationQueue = PreparationQueueSnapshot.Empty;
+                model.Browser.SetIssueChecked(observation, true);
+                await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(0);
+                var outdated = task with
+                {
+                    Revisions = [task.Current with
+                    {
+                        Sources = [task.Current.Sources.Single() with { Source = earlier.Reference, },],
+                    },],
+                };
+                var changed = new TaskOverview(outdated, PreparedTaskStatus.Backlog, null);
+                await Assert.That(model.Browser.SourceChangeText(changed)).Contains($"#{observation.Issue.Number}");
                 await Assert.That(await model.Browser.NavigateToChatContextAsync(expected).ConfigureAwait(true)).IsTrue();
                 await Assert.That(model.Browser.IsIssueDetailOpen).IsTrue();
                 Dispatcher.UIThread.RunJobs();

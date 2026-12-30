@@ -269,13 +269,15 @@
                                                 <CheckBox.IsEnabled>
                                                     <MultiBinding Converter="{StaticResource IssuePreparing}" ConverterParameter="NotPreparing">
                                                         <Binding Path="." />
-                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparingIssueIds" />
+                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparationDisplayVersion" />
                                                     </MultiBinding>
                                                 </CheckBox.IsEnabled>
                                                 <ToolTip.Tip>
                                                     <MultiBinding Converter="{StaticResource IssuePreparing}" ConverterParameter="Tooltip">
                                                         <Binding Path="." />
-                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparingIssueIds" />
+                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparationDisplayVersion" />
                                                     </MultiBinding>
                                                 </ToolTip.Tip>
                                                 <CheckBox.IsChecked>
@@ -313,6 +315,17 @@
                                             </Grid>
                                             <StackPanel x:Name="IssueDetails" ClipToBounds="True">
                                             <WrapPanel Margin="0,4,0,0" Orientation="Horizontal" ItemSpacing="7" LineSpacing="4">
+                                                <TextBlock x:Name="IssuePreparationLabel" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                           MaxWidth="360" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #IssuePreparationLabel.Text}"
+                                                           IsVisible="{Binding #IssuePreparationLabel.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding Converter="{StaticResource IssuePreparing}">
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[ItemsControl].DataContext" />
+                                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparationDisplayVersion" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
                                                 <Button Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="project" Click="FilterIssueMetadata"
                                                         IsVisible="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IsAggregateScope}">
                                                     <Button.CommandParameter>
@@ -523,11 +536,12 @@
                                       ItemTemplate="{Binding #IssueList.ItemTemplate}" />
                         </Grid>
                         <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" MinHeight="36">
-                            <StackPanel VerticalAlignment="Center" Spacing="2" IsVisible="{Binding !ShowScopeHeader}">
+                            <StackPanel VerticalAlignment="Center" Spacing="2">
                                 <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextTrimming="CharacterEllipsis"
                                            IsVisible="{Binding IssueStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                            ToolTip.Tip="{Binding IssueStatus}" services:TrimmedTextTooltip.Enabled="True" />
-                                <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap"
+                                <TextBlock Text="{Binding PreparationMessage}" Classes="muted" TextWrapping="Wrap" MaxLines="3"
+                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PreparationMessage}"
                                            IsVisible="{Binding PreparationMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
                             <TextBlock Grid.Column="1" Text="{Binding PreparationSelectionText}" Classes="muted" VerticalAlignment="Center" />

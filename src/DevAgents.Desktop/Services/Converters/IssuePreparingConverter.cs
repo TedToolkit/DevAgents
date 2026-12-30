@@ -10,7 +10,7 @@ using System.Globalization;
 using Avalonia.Data.Converters;
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Desktop.Services;
+using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Services;
 
@@ -18,13 +18,22 @@ internal sealed class IssuePreparingConverter : IMultiValueConverter
 {
     public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
-        var isPreparing = values is [ObservedIssue issue, IReadOnlySet<long> preparingIds,]
-            && preparingIds.Contains(issue.Issue.Id);
+        if (parameter is "SourceChange")
+        {
+            return values is [var task, WorkspaceBrowserViewModel owner, int,] ? owner.SourceChangeText(task) : "";
+        }
+
+        if (values is not [ObservedIssue issue, WorkspaceBrowserViewModel browser, int,])
+        {
+            return parameter is "NotPreparing" ? false : null;
+        }
+
+        var state = browser.PreparationFor(issue);
         return parameter switch
         {
-            "NotPreparing" => !isPreparing,
-            "Tooltip" => isPreparing ? Localization.Tasks.PreparingIssueDisabledHint : null,
-            _ => isPreparing,
+            "NotPreparing" => !state.Disabled,
+            "Tooltip" => state.Detail,
+            _ => state.Text,
         };
     }
 }

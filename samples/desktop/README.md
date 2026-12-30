@@ -1,6 +1,6 @@
 # Shared desktop samples
 
-Edit a project JSON file here, then rebuild Debug to try the same scenario in the app and in automated tests. The four projects cover 26 Issues, 26 Tasks and four Reviews. Release tests load the JSON independently. The Release app excludes both sample directories.
+Edit a project JSON file here, then rebuild Debug to try the same scenario in the app and in automated tests. The four JSON files cover 26 linked Issues, 26 Tasks and four Reviews. Debug adds two unprepared Issues to Notebook for testing Prepare. Release tests load the JSON independently. The Release app excludes both sample directories.
 
 - Give each project a unique positive `id`, a `name` such as `Sample/Notebook` and an `area`. Group and project names accept ASCII letters, digits, hyphens and underscores. Each checkout uses the project name as its directory.
 - Each entry in `examples` defines a linked Issue and Task. Set `title`, `outcome`, `state` and an optional `note`. The array order determines local Issue and Task numbers. The last ordinary example belongs to a teammate so the default assignee filter has a useful contrast.

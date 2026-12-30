@@ -11,4 +11,5 @@ namespace DevAgents.Application.Contracts.Dtos;
 
 public sealed record TaskImplementationSlice(int Id, string Title, string Objective, IReadOnlyList<string> CriterionIds,
     IReadOnlyList<TaskWorkflowStage> Stages,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskWorkflowProfile? Profile = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskWorkflowProfile? Profile = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? TargetFiles = null);

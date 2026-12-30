@@ -1237,6 +1237,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnSelectedTaskChanged(TaskOverview? oldValue, TaskOverview? newValue)
     {
+        OnPropertyChanged(nameof(SelectedSourceChangeText));
         if (IsRestoringTaskSelection && newValue is null)
         {
             return;

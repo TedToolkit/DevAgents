@@ -70,9 +70,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var sliceProfile = slice.Profile ?? profile;
-                var targetFiles = _sliceTargetFiles.TryGetValue((projectStateId, task.Id, slice.Id), out var mappedFiles)
-                    ? mappedFiles
-                    : ExtractScopePaths(task.Current.Scope);
+                var targetFiles = ResolveTargetFiles(task.Current.Scope, slice.TargetFiles ?? []);
 
                 // Review feedback reopens only the last slice. Passed TDD slices must not consume its guidance.
                 var images = slice.Id == workflow.Slices[^1].Id ? feedbackImages : null;
@@ -178,7 +176,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 worktree.BaseCommitSha,
                 candidateSha,
                 profile,
-                ExtractScopePaths(task.Current.Scope),
+                WorkflowPaths(task, workflow),
                 setup?.Configuration.VerificationScript,
                 setup?.VerificationScriptBlobSha,
                 RunScript: profile == TaskWorkflowProfile.CodeTdd
@@ -290,7 +288,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator
             .DefaultIfEmpty(0)
             .Max() + 1;
         var slices = new List<TaskImplementationSlice>();
-        var targets = new Dictionary<int, IReadOnlyList<string>>();
         var rawSlices = plan.Slices is { Count: > 0, }
             ? plan.Slices
             : [new TaskWorkflowSlicePlanPayload(task.Current.Title, task.Current.Objective, defaultCriteria, plan.TargetFiles),];
@@ -326,16 +323,10 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 sliceStages.Add(new TaskWorkflowStage(nextStageId++, "Author docs", TaskWorkflowStageKind.Implementation, []));
             }
 
+            var files = slicePlan.TargetFiles is { Count: > 0, } ? slicePlan.TargetFiles : plan.TargetFiles;
             slices.Add(new TaskImplementationSlice(
-                sliceId, slicePlan.Title, slicePlan.Objective, criterionIds, sliceStages, sliceProfile));
-            if (slicePlan.TargetFiles is { Count: > 0, })
-            {
-                targets[sliceId] = slicePlan.TargetFiles;
-            }
-            else if (plan.TargetFiles is { Count: > 0, })
-            {
-                targets[sliceId] = plan.TargetFiles;
-            }
+                sliceId, slicePlan.Title, slicePlan.Objective, criterionIds, sliceStages, sliceProfile,
+                files is { Count: > 0, } ? files : null));
         }
 
         var stagesAfterPlanning = new List<TaskWorkflowStage>();
@@ -367,10 +358,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 Slices = slices,
             },
             resolvedBranch).ConfigureAwait(false) ?? throw planningStageAttempt.Rejected("Plan already processed");
-        foreach (var (sliceId, files) in targets)
-        {
-            _sliceTargetFiles[(projectStateId, task.Id, sliceId)] = files;
-        }
 
         return (updatedTask, updatedTask.WorkflowRevisions![^1]);
     }
@@ -580,7 +567,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
 
         var devRole = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Developer);
         var reviewRole = _workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Reviewer);
-        var scopePaths = ExtractScopePaths(task.Current.Scope);
+        var scopePaths = WorkflowPaths(task, workflow);
 
         var lastSlice = workflow.Slices.Count > 0 ? workflow.Slices[^1] : null;
         var implStage = lastSlice?.Stages.FirstOrDefault(s => s.Kind == TaskWorkflowStageKind.Implementation)

@@ -16,4 +16,6 @@ public sealed record PreparationQueueItem(
     TaskPreparationGranularity Granularity,
     bool IsRunning,
     DateTimeOffset EnqueuedAt,
-    DateTimeOffset? StartedAt = null);
+    DateTimeOffset? StartedAt = null,
+    PreparationStage Stage = PreparationStage.Waiting,
+    Guid? ProjectStateId = null);

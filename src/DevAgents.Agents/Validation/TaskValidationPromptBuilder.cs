@@ -33,8 +33,9 @@ public static class TaskValidationPromptBuilder
             - Write `summary` and every item in `issues` (`question`, `defaultAssumption`, `affectedArea`)
               in {outputLanguage.InstructionName} (`{outputLanguage.CultureTag}`).
 
-            Check for:
-            1. Internal consistency between Objective, Scope, Constraints, and Acceptance Criteria.
+            Judge the requested outcome. Planning owns implementation details, files and test procedures.
+            Scope, constraints and a separate deliverable can be absent for Issue-derived Tasks.
+            1. Consistency between objective, acceptance criteria and any explicit constraints.
             2. Verifiable Acceptance Criteria (concrete, testable Outcome and Proof obligation).
             3. Grounding in `{definition.TargetBranch}` (referenced files/behaviors exist or are clearly new).
             4. Missing decisions or ambiguities that would force an implementing agent to guess.

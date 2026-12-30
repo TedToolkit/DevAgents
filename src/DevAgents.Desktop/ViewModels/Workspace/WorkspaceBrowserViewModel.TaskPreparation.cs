@@ -27,21 +27,123 @@ internal sealed partial class WorkspaceBrowserViewModel
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreparingRunningCount), nameof(PreparingWaitingCount),
-        nameof(HasActivePreparations), nameof(ShowPreparingStatusIndicator), nameof(PreparationQueueSummaryText),
-        nameof(PreparingIssueIds))]
+        nameof(HasActivePreparations), nameof(ShowPreparingStatusIndicator), nameof(PreparationQueueSummaryText))]
     public partial PreparationQueueSnapshot PreparationQueue { get; set; } = PreparationQueueSnapshot.Empty;
 
-    public IReadOnlySet<long> PreparingIssueIds
+    public int PreparationDisplayVersion { get; private set; }
+
+    public string SelectedSourceChangeText
     {
         get
         {
-            return PreparationQueue.Items.SelectMany(item => item.Sources).Select(item => item.IssueId).ToHashSet();
+            return SourceChangeText(SelectedTask);
         }
     }
 
-    internal bool IsIssuePreparing(ObservedIssue issue)
+    internal string SourceChangeText(object? row)
     {
-        return PreparingIssueIds.Contains(issue.Issue.Id);
+        return row switch
+        {
+            AggregateTaskItem aggregate => SourceChangeText(aggregate.Task, aggregate.Selection.ProjectStateId),
+            TaskOverview overview => SourceChangeText(overview.Task, SelectedProject?.Registration.ProjectStateId),
+            _ => "",
+        };
+    }
+
+    private string SourceChangeText(PreparedTask task, Guid? projectStateId)
+    {
+        var project = IsAggregateScope
+            ? _scopeProjects.FirstOrDefault(item => item.Registration.ProjectStateId == projectStateId)?.Observation
+            : SelectedProject;
+        if (project is null || task.Current.Sources.Count == 0)
+        {
+            return "";
+        }
+
+        var changed = project.Issues.Issues.Where(issue => task.Current.Sources.Any(source =>
+            source.Source.IssueId == issue.Issue.Id && source.Source.Revision != issue.Revision))
+            .Select(issue => $"#{issue.Issue.Number}").ToArray();
+        return changed.Length == 0 ? "" : $"{Localization.Tasks.SourceChanged} · {string.Join(", ", changed)}";
+    }
+
+    internal (string Text, string? Detail, bool Disabled) PreparationFor(ObservedIssue issue)
+    {
+        if (IssueProject(issue)?.Registration is not { } registration)
+        {
+            return ("", null, false);
+        }
+
+        var source = issue.Reference;
+        bool Matches(RepositoryIdentity? project, Guid? stateId, IReadOnlyList<TaskIssueSelection>? sources)
+        {
+            return project == registration.Identity && (stateId is null || stateId == registration.ProjectStateId)
+                && sources?.Contains(source) == true;
+        }
+
+        if (PreparationQueue.Items.FirstOrDefault(item => Matches(item.Project, item.ProjectStateId, item.Sources)) is { } active)
+        {
+            var stage = active.Stage switch
+            {
+                PreparationStage.CheckingIssues => Localization.Tasks.PrepareChecking,
+                PreparationStage.ReadingContext => Localization.Tasks.PrepareReading,
+                PreparationStage.Generating => Localization.Tasks.PrepareGenerating,
+                PreparationStage.Validating => Localization.Tasks.PrepareValidating,
+                PreparationStage.Saving => Localization.Tasks.PrepareSaving,
+                _ => Localization.Tasks.PrepareWaiting,
+            };
+            return (stage, Localization.Tasks.PreparingIssueDisabledHint, true);
+        }
+
+        var tasks = IsAggregateScope
+            ? AggregateTasks.Where(item => item.Selection.ProjectStateId == registration.ProjectStateId).Select(item => item.Task)
+            : ProjectTasks.Where(item => !item.IsSample).Select(item => item.Task);
+        var linked = tasks.Where(task => task.Current.Sources.Any(item => item.Source.IssueId == source.IssueId)).ToArray();
+        var references = string.Join(", ", linked.Where(task => task.Current.Sources.Any(item => item.Source == source))
+            .Select(task => task.DisplayReference));
+        var prepared = references.Length > 0;
+        var recent = PreparationQueue.RecentOutcomes?.FirstOrDefault(item => Matches(item.Project, item.ProjectStateId, item.Sources));
+        var saved = IsAggregateScope ? null : PreparationRequests.FirstOrDefault(item => item.Request.Sources.Contains(source))?.Request;
+        if (recent is not null && ((saved?.Attempts is [.., var last,] && last.StartedAt > recent.FinishedAt)
+            || (saved?.Receipts is [.., var receipt,] && receipt.VerifiedAt > recent.FinishedAt)))
+        {
+            recent = null;
+        }
+
+        var status = recent?.Status ?? saved?.Status;
+        if (status is PreparationStatus.Failed or PreparationStatus.Interrupted or PreparationStatus.NeedsInput)
+        {
+            var label = TaskStatusPresentation.Text(status.Value);
+            var reason = recent?.Diagnostic ?? saved?.Diagnostic ?? (saved?.Questions is [var first, ..] ? first.Question : null);
+            var title = prepared ? $"{label} · {references}" : label;
+            var message = string.IsNullOrWhiteSpace(reason) ? title : $"{title} · {reason}";
+            return (message, message, prepared);
+        }
+
+        if (prepared)
+        {
+            return (references, references, true);
+        }
+
+        return linked.Length > 0 ? (Localization.Tasks.SourceChanged, Localization.Tasks.SourceChanged, false) : ("", null, false);
+    }
+
+    private void RefreshPreparationDisplay()
+    {
+        PreparationDisplayVersion++;
+        OnPropertyChanged(nameof(PreparationDisplayVersion));
+        OnPropertyChanged(nameof(SelectedSourceChangeText));
+        OnPropertyChanged(nameof(CanPrepareIssues));
+        OnPropertyChanged(nameof(CanRetryPreparation));
+    }
+
+    partial void OnPreparationQueueChanged(PreparationQueueSnapshot value)
+    {
+        RefreshPreparationDisplay();
+    }
+
+    partial void OnPreparationRequestsChanged(IReadOnlyList<TaskPreparationItem> value)
+    {
+        RefreshPreparationDisplay();
     }
 
     public int PreparingRunningCount
@@ -115,7 +217,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             PreparationQueue = args.Snapshot;
             if (PreparationSelection.Count > 0)
             {
-                var pruned = PreparationSelection.Where(item => !IsIssuePreparing(item)).ToArray();
+                var pruned = PreparationSelection.Where(item => !PreparationFor(item).Disabled).ToArray();
                 if (pruned.Length != PreparationSelection.Count)
                 {
                     PreparationSelection = pruned;
@@ -148,7 +250,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     public void SetIssueChecked(ObservedIssue issue, bool isChecked)
     {
         var remaining = PreparationSelection.Where(item => ProjectRows.IssueIdentity(item) != ProjectRows.IssueIdentity(issue));
-        PreparationSelection = isChecked && !IsIssuePreparing(issue)
+        PreparationSelection = isChecked && !PreparationFor(issue).Disabled
             && VisibleIssues.Any(item => ProjectRows.IssueIdentity(item) == ProjectRows.IssueIdentity(issue))
             ? remaining.Append(issue).ToArray() : remaining.ToArray();
     }
@@ -240,6 +342,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void RefreshTaskLocalization()
     {
+        RefreshPreparationDisplay();
         PreparationChoices = [new(Localization.Tasks.PrepareAndQueue, true), new(Localization.Tasks.PrepareOnly, false),];
         OnPropertyChanged(nameof(PreparationSelectionText));
         OnPropertyChanged(nameof(PrepareButtonTooltip));

@@ -123,6 +123,23 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(2);
                     await Assert.That(model.FilteredActivityMessages[0].TooltipText).Contains("Geometry");
 
+                    model.Browser.PreparationQueue = new(1, 0, [new(Guid.NewGuid(), "Notebook", project, [new(1, "r1"),],
+                        false, TaskPreparationGranularity.Auto, true, clock.GetUtcNow()),]);
+                    var sessions = (Flyout)sessionsButton.Flyout!;
+                    sessions.ShowAt(sessionsButton);
+                    Dispatcher.UIThread.RunJobs();
+                    var content = (Control)sessions.Content!;
+                    content.UpdateLayout();
+                    var work = model.ActiveAgentWorkItems.Single();
+                    var labels = content.GetVisualDescendants().OfType<TextBlock>()
+                        .Where(text => ReferenceEquals(text.DataContext, work)).ToArray();
+                    var title = labels.Single(text => text.Text == work.Title);
+                    var count = labels.Single(text => text.Text == work.Subtitle);
+                    await Assert.That(count.Bounds.X >= title.Bounds.Right && title.Bounds.Width > 0).IsTrue();
+                    await Assert.That(Math.Abs(title.Bounds.Center.Y - count.Bounds.Center.Y) <= 1).IsTrue();
+                    sessions.Hide();
+                    model.Browser.PreparationQueue = PreparationQueueSnapshot.Empty;
+
                     model.OpenAgentSessionsPopup();
                     Dispatcher.UIThread.RunJobs();
                     await Assert.That(model.ActiveChatSessions.Count).IsEqualTo(1);

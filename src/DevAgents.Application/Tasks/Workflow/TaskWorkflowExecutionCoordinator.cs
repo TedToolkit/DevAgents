@@ -72,8 +72,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
     private readonly ConcurrentDictionary<(Guid ProjectStateId, int TaskId), ActiveExecution> _active = [];
 
-    private readonly ConcurrentDictionary<(Guid ProjectStateId, int TaskId, int SliceId), IReadOnlyList<string>> _sliceTargetFiles = [];
-
     private readonly ConcurrentDictionary<(Guid ProjectStateId, string Checkout), byte> _reconciledProjects = [];
 
     private readonly Channel<WorkflowDispatchItem> _dispatchChannel = Channel.CreateUnbounded<WorkflowDispatchItem>(
@@ -727,7 +725,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     {
                         var integration = await _deliveryExecutor.ExecuteDeliveryAsync(
                             projectStateId, project, checkout, worktree, task, workflow,
-                            branchName, profile, setup, ExtractScopePaths(task.Current.Scope), token)
+                            branchName, profile, setup, WorkflowPaths(task, workflow), token)
                             .ConfigureAwait(false);
                         if (integration.AwaitingOwner && LastDeveloperSession(workflow, worktree.WorktreePath) is { } developer)
                         {
@@ -883,6 +881,17 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
 
         var summary = hit.Attempts[^1].Summary?.Trim();
         return string.IsNullOrWhiteSpace(summary) ? (null, null) : (hit.Kind, summary);
+    }
+
+    private static string[] WorkflowPaths(PreparedTask task, TaskWorkflowRevision workflow)
+    {
+        return ResolveTargetFiles(task.Current.Scope, workflow.Slices.SelectMany(slice => slice.TargetFiles ?? []));
+    }
+
+    internal static string[] ResolveTargetFiles(IReadOnlyList<string> scope, IEnumerable<string> planned)
+    {
+        var explicitPaths = ExtractScopePaths(scope);
+        return explicitPaths.Length > 0 ? explicitPaths : planned.Distinct(StringComparer.Ordinal).ToArray();
     }
 
     private static string[] ExtractScopePaths(IReadOnlyList<string> scope)

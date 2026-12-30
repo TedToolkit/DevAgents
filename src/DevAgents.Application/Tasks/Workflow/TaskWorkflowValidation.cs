@@ -73,7 +73,8 @@ internal static class TaskWorkflowValidation
     {
         if (!slices.Any(slice => slice is null || slice.Id <= 0 || string.IsNullOrWhiteSpace(slice.Title)
                 || string.IsNullOrWhiteSpace(slice.Objective) || slice.CriterionIds is not { Count: > 0, }
-                || slice.CriterionIds.Any(id => !criteria.Contains(id)) || slice.Stages is null)
+                || slice.CriterionIds.Any(id => !criteria.Contains(id)) || slice.Stages is null
+                || slice.TargetFiles?.Any(string.IsNullOrWhiteSpace) == true)
             && slices.Select(slice => slice.Id).Distinct().Count() == slices.Count)
         {
             return;

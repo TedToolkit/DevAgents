@@ -129,6 +129,24 @@ internal sealed partial record SampleProject(WorkspaceProjectPreview Preview, Ta
             tasks.Add(CreateTask(index + 1, issue, example, area, updated));
         }
 
+        // Leave two Issues unprepared in Notebook so both individual and merged preparation can be exercised.
+        if (examples.Any(example => example.State == Scenario.Trial))
+        {
+            foreach (var (number, title, body) in new[]
+            {
+                (101, "Skip blank note titles", "Get-ItemTitles should omit null, empty and whitespace-only titles. Keep input order."),
+                (102, "Trim note titles", "Get-ItemTitles should remove surrounding spaces and preserve spaces inside a title."),
+            })
+            {
+                var native = new NativeIssue((id * 1000) + number, number, title, body, new Uri(repo, $"issues/{number}"),
+                    "open", null, [me,], [feature,], milestone, now, teammate)
+                { IssueType = "Feature", CreatedAt = now, };
+                var issue = new ObservedIssue(native, IssueIntake.Revision(native, id), true);
+                issues.Add(issue);
+                managed.Add(new(managed.Count + 1, [issue,], [], Discussion: new(issue.Reference, [], issue.Revision, null, teammate)));
+            }
+        }
+
         var reviewNumber = (10 * id) + 9;
         var review = new NativePullRequest((id * 1000) + 99, reviewNumber, $"Improve keyboard navigation in {area}",
             $"Check tab order and focus after reopening {area}.", new Uri(repo, $"pull/{reviewNumber}"), "open",

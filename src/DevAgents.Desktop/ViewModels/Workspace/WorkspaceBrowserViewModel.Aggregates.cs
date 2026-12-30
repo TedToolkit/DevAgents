@@ -121,6 +121,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnAggregateTasksChanged(IReadOnlyList<AggregateTaskItem> value)
     {
+        RefreshPreparationDisplay();
         _aggregateDownstreamCounts = CountDownstreamTasks(value.Select(item => ((TaskSelectionKey?)item.Selection, item.Task)));
         OnPropertyChanged(nameof(TaskDownstreamCounts));
         RefreshAggregateTaskFilter();
@@ -722,6 +723,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             .All(pair => SameOwner(pair.First, pair.Second) && pair.First.Path == pair.Second.Path);
         _scopeProjects = projection.Projects;
         _issueOwners = projection.Owners;
+        RefreshPreparationDisplay();
         _reviewOwners = projection.ReviewOwners;
         if (PreparationSelection.Count > 0)
         {

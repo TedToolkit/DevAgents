@@ -178,7 +178,7 @@ internal sealed class TaskAdmission
             if (task.QueueOrder is null && task.LastControlAction != TaskControlAction.Cancel
                 && task.Current.ConfirmationItems is not { Count: > 0, }
                 && TaskProjectData.MatchesTarget(task.Current, targets)
-                && task.Current.Sources.All(source => selected.Contains(source.Source)))
+                && task.Current.Sources.Count > 0 && task.Current.Sources.All(source => selected.Contains(source.Source)))
             {
                 tasks[index] = task with { QueueOrder = ++order, };
             }
@@ -206,11 +206,6 @@ internal sealed class TaskAdmission
                 || inventory.Requirements.Any(item => item is null))
             {
                 throw new InvalidDataException("Every selected Issue revision requires one nonempty requirement inventory.");
-            }
-
-            if (_covered.Any(item => item.Source.IssueId == key.IssueId && item.Source.Revision != key.Revision))
-            {
-                throw new InvalidDataException("An admitted Issue revision changed. Reconcile its existing Tasks before preparing it.");
             }
 
             ReadInventory(source, inventory.Requirements);
@@ -283,7 +278,7 @@ internal sealed class TaskAdmission
             ConfirmationItems: confirmationItems is { Length: > 0, } ? confirmationItems : null);
         TaskProjectData.ValidateDefinition(definition);
         var intent = Intent(definition);
-        if (_tasks.Any(task => Intent(task.Current) == intent))
+        if (_tasks.Any(task => Intent(task.Current) == intent && !RevisitsIssue(task.Current, definition)))
         {
             throw new InvalidDataException("A matching Task already exists. Reuse its acceptance criteria.");
         }
@@ -585,6 +580,14 @@ internal sealed class TaskAdmission
                 dependencies.ExceptWith(ready);
             }
         }
+    }
+
+    /// <summary>A later source revision can describe the same outcome while retaining the old evidence.</summary>
+    internal static bool RevisitsIssue(TaskDefinition prior, TaskDefinition next)
+    {
+        return prior.Sources.Any(old => next.Sources.Any(item => old.Source.IssueId == item.Source.IssueId
+            && old.Source.Revision != item.Source.Revision))
+            && !prior.Sources.Any(old => next.Sources.Any(item => old.Source == item.Source));
     }
 
     internal static (string Target, string Change) Intent(TaskDefinition definition)

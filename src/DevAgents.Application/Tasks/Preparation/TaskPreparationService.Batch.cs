@@ -20,13 +20,9 @@ public sealed partial class TaskPreparationService
 {
     private async Task<BatchPlannerExecution> RunBatchPlannerAsync(TaskWorkspaceContext context, TaskProjectData data,
         TaskPreparation preparation, IReadOnlyList<BatchDefinitionRequest> pending, IReadOnlyList<IssueDefinition> current,
-        CancellationToken cancellationToken, Action<string>? captureRawResponse = null)
+        CancellationToken cancellationToken)
     {
-        var (_, blocked) = DefinitionQuestions(data, preparation.Sources, null);
-        var (_, blockedCurrent) = DefinitionQuestions(data, current.Select(item => item.Source).ToArray(), current);
-        blocked.UnionWith(blockedCurrent);
-        var admittedSources = data.Tasks.SelectMany(task => task.Current.Sources).Select(source => source.Source.IssueId).ToHashSet();
-        blocked.UnionWith(pending.Where(item => admittedSources.Contains(item.Source.Issue.Id)).Select(item => item.Source.Issue.Id));
+        var (_, blocked) = DefinitionQuestions(data, current.Select(item => item.Source).ToArray(), current);
         var eligible = pending.Select(item => item.Source.Reference).Concat(current.Select(item => item.Source))
             .Where(source => !blocked.Contains(source.IssueId)).ToArray();
         var inventories = data.Inventories.ToDictionary(item => item.Source);
@@ -35,8 +31,12 @@ public sealed partial class TaskPreparationService
             inventories[definition.Source] = definition.Inventory;
         }
 
-        var planning = new PlannerInput(context.Registration.Identity, context.Sources, inventories.Values.ToArray(),
-            data.Tasks.Select(task => new PlannerExistingTask(task.Id, task.Current, ExistingTaskStatus(task))).ToArray(),
+        var planning = new PlannerInput(context.Registration.Identity,
+            context.Sources.Where(source => pending.All(item => item.Source.Reference != source.Reference)).ToArray(),
+            inventories.Values.Where(item => eligible.Contains(item.Source)).ToArray(),
+            data.Tasks.Where(task => !task.IsArchived && !task.Current.Sources.Any(source =>
+                    eligible.Any(item => item.IssueId == source.Source.IssueId && item != source.Source)))
+                .Select(task => new PlannerExistingTask(task.Id, task.Current, ExistingTaskStatus(task))).ToArray(),
             [context.Target,], context.Target.Branch, [], preparation.Clarifications, current);
         var input = new BatchPlannerInput(planning, pending, eligible);
         var outputLanguage = ResolveProjectOutputLanguage(context.Registration.Identity);
@@ -57,12 +57,19 @@ public sealed partial class TaskPreparationService
         if (!string.IsNullOrWhiteSpace(result.FinalResponse))
         {
             await workspace.CheckChatTextAsync(scope, result.FinalResponse, cancellationToken).ConfigureAwait(false);
-            captureRawResponse?.Invoke(result.FinalResponse);
         }
 
         var response = RequireStructuredResponse(result);
         var proposal = JsonSerializer.Deserialize(response, PlannerJsonContext.Default.BatchPlannerProposal)
             ?? throw new InvalidDataException("The Prepare agent returned no structured batch proposal.");
+        if (proposal.Definitions is null || proposal.Tasks is null || proposal.UnresolvedRequirements is null
+            || proposal.Definitions.Any(item => item?.Definition is null || item.Source is null)
+            || proposal.Tasks.Any(item => item?.Requirements is null || item.Prerequisites is null))
+        {
+            throw new InvalidDataException("Invalid Prepare response. Expected definitions, Tasks with requirements and prerequisites,"
+                + " and unresolved requirements. Use empty arrays for optional lists.");
+        }
+
         return new(started, result, proposal);
     }
 
@@ -113,11 +120,6 @@ public sealed partial class TaskPreparationService
                 : throw new InvalidDataException("The Prepare agent referenced a requirement outside the selected planning scope.");
         }
 
-        PlannerProposal.Allocation MapAllocation(PlannerProposal.Allocation allocation)
-        {
-            return allocation with { RequirementKey = Map(allocation.IssueId, allocation.Revision, allocation.RequirementKey), };
-        }
-
         PlannerProposal.Dependency MapDependency(PlannerProposal.Dependency dependency)
         {
             return dependency.UnresolvedIssueId is { } id && dependency.UnresolvedRevision is { } revision
@@ -125,44 +127,72 @@ public sealed partial class TaskPreparationService
                 ? dependency with { UnresolvedRequirementKey = Map(id, revision, key), } : dependency;
         }
 
-        var plan = batch.Plan ?? throw new InvalidDataException("The Prepare agent omitted the Task plan.");
-        if (plan.Inventories?.Any(item => item?.Requirements is null || item.Requirements.Any(requirement => requirement is null)) != false
-            || plan.Tasks?.Any(item => item?.Coverage is null || item.Prerequisites is null
-                || item.Coverage.Any(allocation => allocation is null)
-                || item.Prerequisites.Any(dependency => dependency is null)) != false
-            || plan.ReuseTasks?.Any(item => item?.Coverage is null || item.Coverage.Any(allocation => allocation is null)) != false
-            || plan.UnresolvedRequirements?.Any(item => item is null) != false)
+        if (batch.Tasks.Any(task => task?.Requirements is not { Count: > 0, }
+                || task.Requirements.Any(item => item is null) || task.Prerequisites.Any(item => item is null))
+            || batch.UnresolvedRequirements.Any(item => item is null))
         {
-            throw new InvalidDataException("The Prepare agent returned a malformed Task plan.");
+            throw new InvalidDataException("Each Task must identify the Issue requirements it delivers.");
         }
 
-        if (plan.Tasks.Any(task => task.TargetBranch != target))
+        var byId = definitions.ToDictionary(item => item.Source.IssueId);
+        PlannerProposal.Delivery Expand(BatchPlannerProposal.Brief brief)
         {
-            throw new InvalidDataException("A Prepare agent cannot assign work to a different target branch.");
-        }
-
-        return plan with
-        {
-            Inventories = plan.Inventories.Select(inventory => inventory with
+            var criteria = new List<PlannerProposal.Criterion>();
+            var coverage = new List<PlannerProposal.Allocation>();
+            var constraints = new List<string>();
+            var context = new List<string>();
+            foreach (var reference in brief.Requirements)
             {
-                Requirements = inventory.Requirements.Select(requirement => requirement with
+                if (!byId.TryGetValue(reference.IssueId, out var source))
                 {
-                    Id = Map(inventory.IssueId, inventory.Revision, requirement.Id),
-                    TargetBranch = requirement.TargetBranch ?? target,
-                }).ToArray(),
-            }).ToArray(),
-            Tasks = plan.Tasks.Select(task => task with
-            {
-                Coverage = task.Coverage.Select(MapAllocation).ToArray(),
-                Prerequisites = task.Prerequisites.Select(MapDependency).ToArray(),
-            }).ToArray(),
-            ReuseTasks = plan.ReuseTasks.Select(reuse => reuse with { Coverage = reuse.Coverage.Select(MapAllocation).ToArray(), })
-                .ToArray(),
-            UnresolvedRequirements = plan.UnresolvedRequirements.Select(item => item with
+                    throw new InvalidDataException("The Task references an Issue outside the selection.");
+                }
+
+                var id = Map(reference.IssueId, source.Source.Revision, reference.RequirementKey);
+                var mapped = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var criterion in source.AcceptanceCriteria.Where(item => item.RequirementId == id))
+                {
+                    var outcome = TaskAdmission.Normalize(criterion.Outcome);
+                    var index = criteria.FindIndex(item => TaskAdmission.Normalize(item.Outcome) == outcome);
+                    if (index < 0)
+                    {
+                        var key = FormattableString.Invariant($"ac-{criteria.Count + 1}");
+                        criteria.Add(new(key, criterion.Outcome, criterion.Proof, criterion.Kind));
+                        mapped.Add(key);
+                        continue;
+                    }
+
+                    var existing = criteria[index];
+                    if (existing.Kind != criterion.Kind)
+                    {
+                        throw new InvalidDataException($"Conflicting acceptance kinds for '{criterion.Outcome}'. Prepare separately.");
+                    }
+
+                    mapped.Add(existing.Key);
+                    if (existing.Proof != criterion.Proof)
+                    {
+                        criteria[index] = existing with { Proof = existing.Proof + Environment.NewLine + criterion.Proof, };
+                    }
+                }
+
+                coverage.Add(new(reference.IssueId, source.Source.Revision, id, mapped.ToArray()));
+                constraints.AddRange(source.Constraints);
+                context.Add(source.Title);
+            }
+
+            return new(brief.Key, brief.Kind, brief.Title, brief.Objective, string.Join(Environment.NewLine, context.Distinct()),
+                [], constraints.DistinctBy(TaskAdmission.Normalize).ToArray(), criteria, target, coverage,
+                brief.Prerequisites.Select(MapDependency).ToArray(), "",
+                brief.ConfirmationItems);
+        }
+
+        var inventories = definitions.Select(item =>
+            new PlannerProposal.Inventory(item.Source.IssueId, item.Source.Revision, item.Requirements)).ToArray();
+        return new(inventories, batch.Tasks.Select(Expand).ToArray(), [],
+            batch.UnresolvedRequirements.Select(item => item with
             {
                 RequirementKey = Map(item.IssueId, item.Revision, item.RequirementKey),
-            }).ToArray(),
-        };
+            }).ToArray(), batch.Rationale);
     }
 
     private sealed record BatchPlannerExecution(DateTimeOffset StartedAt, AgentRunResult Result, BatchPlannerProposal Proposal);

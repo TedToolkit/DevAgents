@@ -118,7 +118,7 @@ internal sealed class ManualTaskAndValidationTests
     }
 
     [Test]
-    public async Task EnqueuedPrepareNeverFailsAndEmitsInvalidDraftTaskWithFieldBadgesAsync()
+    public async Task FailedPrepareReportsCauseWithoutCreatingDraftTasksAsync()
     {
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
@@ -148,24 +148,18 @@ internal sealed class ManualTaskAndValidationTests
             observation.Registration.LastKnownFullName, [source.Reference,], false, TaskPreparationGranularity.Auto);
 
         var snapshot = await completedTcs.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-        await Assert.That(snapshot.RecentFailureCount).IsEqualTo(0);
-        await Assert.That(snapshot.RecentOutcomes![0].Status).IsEqualTo(PreparationStatus.NeedsInput);
-        await Assert.That(snapshot.RecentOutcomes![0].TaskCount).IsEqualTo(1);
-
+        await Assert.That(snapshot.RecentFailureCount).IsEqualTo(1);
+        var outcome = snapshot.RecentOutcomes!.Single();
+        await Assert.That(outcome.Status).IsEqualTo(PreparationStatus.Failed);
+        await Assert.That(outcome.TaskCount).IsEqualTo(0);
+        await Assert.That(outcome.Diagnostic).Contains("Simulated runtime failure");
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(view.Tasks.Count).IsEqualTo(1);
-        var task = view.Tasks.Single();
-        await Assert.That(task.Status).IsEqualTo(PreparedTaskStatus.NeedsConfirmation);
-        await Assert.That(task.Task.Current.IsManual).IsTrue();
-        await Assert.That(task.Task.Current.ConfirmationItems).IsNotNull();
-        await Assert.That(task.Task.Current.ConfirmationItems!.Any(item => item.AffectedArea == "Objective")).IsTrue();
-
-        await Assert.That(() => service.QueueAsync(project, task.Task.Id, CancellationToken.None))
-            .Throws<InvalidOperationException>();
+        await Assert.That(view.Tasks.Count).IsEqualTo(0);
+        await Assert.That(view.Preparations.Single().Status).IsEqualTo(PreparationStatus.Failed);
     }
 
     [Test]
-    public async Task EnqueuedPrepareSalvagesPartialAiJsonIntoInvalidDraftTaskAsync()
+    public async Task PartialResponseNeverCreatesAnUnlinkedTaskAsync()
     {
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
@@ -209,13 +203,8 @@ internal sealed class ManualTaskAndValidationTests
 
         await completedTcs.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
-        var task = view.Tasks.Single();
-        await Assert.That(task.Status).IsEqualTo(PreparedTaskStatus.NeedsConfirmation);
-        await Assert.That(task.Task.Current.Title).IsEqualTo("Salvaged partial task title");
-        await Assert.That(task.Task.Current.Objective).IsEqualTo("Salvaged objective from partial AI output");
-        await Assert.That(task.Task.Current.Scope.Single()).IsEqualTo("src/DevAgents/Program.cs");
-        await Assert.That(task.Task.Current.ConfirmationItems!.Any(item => item.AffectedArea == "Deliverable")).IsTrue();
-        await Assert.That(task.Task.Current.ConfirmationItems!.Any(item => item.AffectedArea == "AcceptanceCriteria")).IsTrue();
+        await Assert.That(view.Tasks.Count).IsEqualTo(0);
+        await Assert.That(view.Preparations.Single().Diagnostic).Contains("Incomplete output");
     }
 
     [Test]

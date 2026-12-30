@@ -5,6 +5,7 @@
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.TaskListRow" x:Name="Row">
     <UserControl.Resources>
+        <services:IssuePreparingConverter x:Key="SourceChange" />
         <services:TaskDownstreamCountConverter x:Key="TaskDownstreamCount" />
     </UserControl.Resources>
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
@@ -17,6 +18,16 @@
                                  services:TrimmedTextTooltip.AutoText="False" />
         </Button>
         <WrapPanel Grid.Row="1" ItemSpacing="7" LineSpacing="4">
+            <TextBlock x:Name="SourceWarning" FontWeight="SemiBold" Foreground="{DynamicResource StatusWarningBrush}"
+                       IsVisible="{Binding #SourceWarning.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <TextBlock.Text>
+                    <MultiBinding Converter="{StaticResource SourceChange}" ConverterParameter="SourceChange">
+                        <Binding Path="#Row.DataContext" />
+                        <Binding Path="#Row.Browser" />
+                        <Binding Path="#Row.Browser.PreparationDisplayVersion" />
+                    </MultiBinding>
+                </TextBlock.Text>
+            </TextBlock>
             <Button Classes="breadcrumb issueMetadata link" Padding="3,1" ToolTip.Tip="{Binding #Row.Project.FullName}"
                     Command="{Binding #Row.Browser.FilterTaskProjectCommand}" CommandParameter="{Binding #Row.Project.ProjectPath}"
                     IsVisible="{Binding #Row.Project, Converter={x:Static ObjectConverters.IsNotNull}}">

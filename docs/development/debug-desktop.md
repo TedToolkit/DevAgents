@@ -13,6 +13,8 @@ dotnet run --project src/DevAgents -c Debug
 
 The optional title belongs to the launch environment. Use a dedicated terminal or clear it with `Remove-Item Env:DEVAGENTS_DEBUG_TITLE` after exit. Keep personal test descriptions out of source files, launch profiles and localization resources. With no description the warning reads **Debug**.
 
+In **Sample/Notebook**, select **Skip blank note titles** or **Trim note titles** and choose **Prepare only** to try Issue preparation without starting execution. The other sample Issues already have Tasks. Select both new Issues to compare independent preparation with **Merge into one**. Restart Debug for fresh sample data.
+
 ## What must stay the same
 
 Keep the Release title, breadcrumbs, back and forward navigation, commands, filters, AI connection and usage indicators. Reuse the same application services for Chat, Issue preparation, Task execution, review and verification. Check UI changes against the shared views. Do not add a separate mock Chat or a second Task executor.

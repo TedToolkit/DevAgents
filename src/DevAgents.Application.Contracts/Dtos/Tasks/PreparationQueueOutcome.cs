@@ -13,4 +13,7 @@ public sealed record PreparationQueueOutcome(
     PreparationStatus Status,
     int TaskCount,
     string? Diagnostic,
-    DateTimeOffset FinishedAt);
+    DateTimeOffset FinishedAt,
+    RepositoryIdentity? Project = null,
+    IReadOnlyList<TaskIssueSelection>? Sources = null,
+    Guid? ProjectStateId = null);

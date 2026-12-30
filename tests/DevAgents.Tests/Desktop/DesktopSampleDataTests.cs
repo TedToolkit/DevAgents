@@ -27,7 +27,8 @@ internal sealed class DesktopSampleDataTests
         {
             var project = sample.Preview.Project;
             await Assert.That(project.Issues.FinishedAt).IsEqualTo(RuntimeFixture.ObservedAt);
-            await Assert.That(project.Issues.Issues.Count).IsEqualTo(sample.Tasks.Tasks.Count);
+            var unprepared = project.Registration.LastKnownFullName == "Sample/Notebook" ? 2 : 0;
+            await Assert.That(project.Issues.Issues.Count).IsEqualTo(sample.Tasks.Tasks.Count + unprepared);
             await Assert.That(project.Issues.Issues.Any(item => item.Issue.Assignees.Contains(new NativeAccount(1, "alex")))).IsTrue();
             foreach (var row in sample.Tasks.Tasks)
             {
