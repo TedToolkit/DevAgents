@@ -199,10 +199,12 @@ internal sealed partial class MainWindow
 
         void SendChat()
         {
-            if (viewModel.CanSendChat && viewModel.SendChatCommand.CanExecute(null))
+            if (!viewModel.CanSendChat || !viewModel.SendChatCommand.CanExecute(null))
             {
-                viewModel.SendChatCommand.Execute(null);
+                return;
             }
+
+            viewModel.SendChatCommand.Execute(null);
         }
 
         var actions = new DesktopShortcutActions(
