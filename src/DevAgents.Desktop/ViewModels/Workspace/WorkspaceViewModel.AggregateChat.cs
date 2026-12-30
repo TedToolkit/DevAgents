@@ -138,6 +138,7 @@ internal sealed partial class WorkspaceViewModel
         RefreshActiveAgentWork();
         RebuildActiveChatSessionItems();
 
+        using var queueObservation = ObserveChatQueue(key, cts);
         var completed = false;
         try
         {

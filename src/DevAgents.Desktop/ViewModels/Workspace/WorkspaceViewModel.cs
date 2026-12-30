@@ -150,7 +150,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             }
 
             if (args.PropertyName is nameof(Browser.PreparationQueue)
-                or nameof(Browser.IsValidatingTask)
+                or nameof(Browser.ValidationWork)
                 or nameof(Browser.IsSuggestingFieldFix))
             {
                 RefreshActiveAgentWork();

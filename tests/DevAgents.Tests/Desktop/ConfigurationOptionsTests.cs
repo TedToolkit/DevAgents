@@ -85,13 +85,19 @@ internal sealed class ConfigurationOptionsTests
         await Assert.That(invalid.PreferenceError).Contains("at least 1");
 
         var updated = await service.SetPreferenceAsync(
-            new RuntimePreference(RuntimeKind.Codex, MaxConcurrentTasks: 4, MaxConcurrentReviews: 3),
+            new RuntimePreference(RuntimeKind.Codex, MaxConcurrentTasks: 4, MaxConcurrentReviews: 3, MaxConcurrentAgents: 2),
             CancellationToken.None).ConfigureAwait(false);
         await Assert.That(updated.PreferenceError).IsNull();
         await Assert.That(updated.Preference.EffectiveMaxConcurrentTasks).IsEqualTo(4);
         await Assert.That(updated.Preference.EffectiveMaxConcurrentReviews).IsEqualTo(3);
         await Assert.That(fixture.Read().EffectiveMaxConcurrentTasks).IsEqualTo(4);
         await Assert.That(fixture.Read().EffectiveMaxConcurrentReviews).IsEqualTo(3);
+
+        await Assert.That(fixture.Read().EffectiveMaxConcurrentAgents).IsEqualTo(2);
+        var invalidAgents = await service.SetPreferenceAsync(
+            updated.Preference with { MaxConcurrentAgents = 0, }, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(invalidAgents.PreferenceError).Contains("at least 1");
+        await Assert.That(fixture.Read().EffectiveMaxConcurrentAgents).IsEqualTo(2);
 
         var invalidReviews = await service.SetPreferenceAsync(
             new RuntimePreference(RuntimeKind.Codex, MaxConcurrentReviews: 0),

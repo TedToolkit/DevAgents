@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 
 using Microsoft.Extensions.Logging;
 
@@ -171,6 +172,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                 PreparationQueueOutcome? outcome = null;
                 try
                 {
+                    using var observer = new AgentQueueObservation(waiting => ReportCapacityWait(next, waiting));
                     var results = await executeAsync(
                         next.Root,
                         next.ProjectStateId,
@@ -264,6 +266,18 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         }
     }
 
+    private void ReportCapacityWait(QueuedPreparationEntry entry, bool waiting)
+    {
+        PreparationQueueSnapshot snapshot;
+        lock (_queueGate)
+        {
+            entry.WaitingForAgent = waiting;
+            snapshot = BuildQueueSnapshotLocked();
+        }
+
+        PreparationQueueChanged?.Invoke(this, new(snapshot));
+    }
+
     private void ReportStage(QueuedPreparationEntry entry, PreparationStage stage)
     {
         PreparationQueueSnapshot snapshot;
@@ -285,10 +299,10 @@ internal sealed partial class TaskPreparationQueueCoordinator(
             item.Sources,
             item.Queue,
             item.Granularity,
-            item.IsRunning,
+            item.IsRunning && !item.WaitingForAgent,
             item.EnqueuedAt,
             item.StartedAt,
-            item.Stage,
+            item.WaitingForAgent ? PreparationStage.Waiting : item.Stage,
             item.ProjectStateId)).ToArray();
         var running = items.Count(item => item.IsRunning);
         return new(running, items.Length - running, items, _recentOutcomes.ToArray());
@@ -324,6 +338,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         public DateTimeOffset EnqueuedAt { get; } = enqueuedAt;
 
         public bool IsRunning { get; set; }
+
+        public bool WaitingForAgent { get; set; }
 
         public PreparationStage Stage { get; set; }
 

@@ -70,6 +70,10 @@ internal sealed partial class WorkspaceViewModel
         .ToString(CultureInfo.InvariantCulture);
 
     [ObservableProperty]
+    public partial string MaxConcurrentAgentsText { get; set; } = RuntimePreference.DEFAULT_MAX_CONCURRENT_AGENTS
+        .ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
     public partial string MaxConcurrentTasksText { get; set; } = RuntimePreference.DEFAULT_MAX_CONCURRENT_TASKS
         .ToString(CultureInfo.InvariantCulture);
 
@@ -353,58 +357,47 @@ internal sealed partial class WorkspaceViewModel
         _preferenceSave = SaveUsageRefreshIntervalAsync(parsed);
     }
 
+    partial void OnMaxConcurrentAgentsTextChanged(string value)
+    {
+        UpdateLimit(value, _runtime.State.Preference.EffectiveMaxConcurrentAgents, RuntimePreference.DEFAULT_MAX_CONCURRENT_AGENTS,
+            text => MaxConcurrentAgentsText = text, (current, limit) => current with { MaxConcurrentAgents = limit, });
+    }
+
     partial void OnMaxConcurrentTasksTextChanged(string value)
     {
-        if (_applyingState)
-        {
-            return;
-        }
-
-        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
-            || parsed < 1)
-        {
-            _applyingState = true;
-            try
-            {
-                MaxConcurrentTasksText = _runtime.State.Preference.EffectiveMaxConcurrentTasks
-                    .ToString(CultureInfo.InvariantCulture);
-            }
-            finally
-            {
-                _applyingState = false;
-            }
-
-            return;
-        }
-
-        _preferenceSave = SaveMaxConcurrentTasksAsync(parsed);
+        UpdateLimit(value, _runtime.State.Preference.EffectiveMaxConcurrentTasks, RuntimePreference.DEFAULT_MAX_CONCURRENT_TASKS,
+            text => MaxConcurrentTasksText = text, (current, limit) => current with { MaxConcurrentTasks = limit, });
     }
 
     partial void OnMaxConcurrentReviewsTextChanged(string value)
     {
+        UpdateLimit(value, _runtime.State.Preference.EffectiveMaxConcurrentReviews, RuntimePreference.DEFAULT_MAX_CONCURRENT_REVIEWS,
+            text => MaxConcurrentReviewsText = text, (current, limit) => current with { MaxConcurrentReviews = limit, });
+    }
+
+    private void UpdateLimit(string text, int current, int fallback, Action<string> restore,
+        Func<RuntimePreference, int?, RuntimePreference> update)
+    {
         if (_applyingState)
         {
             return;
         }
 
-        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
-            || parsed < 1)
+        if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) && count > 0)
         {
-            _applyingState = true;
-            try
-            {
-                MaxConcurrentReviewsText = _runtime.State.Preference.EffectiveMaxConcurrentReviews
-                    .ToString(CultureInfo.InvariantCulture);
-            }
-            finally
-            {
-                _applyingState = false;
-            }
-
+            _preferenceSave = UpdatePreferenceAsync(preference => update(preference, count == fallback ? null : count));
             return;
         }
 
-        _preferenceSave = SaveMaxConcurrentReviewsAsync(parsed);
+        _applyingState = true;
+        try
+        {
+            restore(current.ToString(CultureInfo.InvariantCulture));
+        }
+        finally
+        {
+            _applyingState = false;
+        }
     }
 
     private void RuntimeChanged(object? sender, RuntimeStateChangedEventArgs args)
@@ -447,6 +440,8 @@ internal sealed partial class WorkspaceViewModel
 
             AllowCreditsOverage = state.Preference.AllowCreditsOverage;
             UsageRefreshIntervalText = state.Preference.EffectiveUsageRefreshIntervalSeconds
+                .ToString(CultureInfo.InvariantCulture);
+            MaxConcurrentAgentsText = state.Preference.EffectiveMaxConcurrentAgents
                 .ToString(CultureInfo.InvariantCulture);
             MaxConcurrentTasksText = state.Preference.EffectiveMaxConcurrentTasks
                 .ToString(CultureInfo.InvariantCulture);
@@ -702,18 +697,6 @@ internal sealed partial class WorkspaceViewModel
     {
         var storedValue = seconds == RuntimePreference.DEFAULT_USAGE_REFRESH_INTERVAL_SECONDS ? (int?)null : seconds;
         return UpdatePreferenceAsync(current => current with { UsageRefreshIntervalSeconds = storedValue, });
-    }
-
-    private Task SaveMaxConcurrentTasksAsync(int count)
-    {
-        var storedValue = count == RuntimePreference.DEFAULT_MAX_CONCURRENT_TASKS ? (int?)null : count;
-        return UpdatePreferenceAsync(current => current with { MaxConcurrentTasks = storedValue, });
-    }
-
-    private Task SaveMaxConcurrentReviewsAsync(int count)
-    {
-        var storedValue = count == RuntimePreference.DEFAULT_MAX_CONCURRENT_REVIEWS ? (int?)null : count;
-        return UpdatePreferenceAsync(current => current with { MaxConcurrentReviews = storedValue, });
     }
 
     private async Task UpdatePreferenceAsync(Func<RuntimePreference, RuntimePreference> transform)

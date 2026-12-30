@@ -145,7 +145,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return _taskService is not null && IsTaskScopeOperational()
                 && SelectedTask is { Task: { Id: > 0, } task, }
                 && SelectionKey(SelectedTask) is { } key
-                && !_validatingTasks.Contains(key) && !_controllingTasks.Contains(key)
+                && !_validatingTasks.ContainsKey(key) && !_controllingTasks.Contains(key)
                 && task.LastControlAction != TaskControlAction.Cancel
                 && !task.IsDone;
         }
@@ -166,7 +166,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             if (SelectedTask is { } selected && SelectionKey(selected) is { } selectedKey
-                && _validatingTasks.Contains(selectedKey))
+                && _validatingTasks.ContainsKey(selectedKey))
             {
                 return Localization.Tasks.ValidateTaskValidating;
             }
@@ -528,13 +528,13 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
-        var key = SelectionKey(SelectedTask);
-        if (key is { } activeKey)
+        var key = new TaskSelectionKey(root, project.Registration.ProjectStateId, project.Registration.Identity, task.Id);
+        if (_validatingTasks.ContainsKey(key))
         {
-            _validatingTasks.Add(activeKey);
+            return;
         }
 
-        IsValidatingTask = _validatingTasks.Count > 0;
+        using var observation = BeginValidation(key);
         RefreshTaskControlAvailability();
         DefinitionEditMessage = "";
         try
@@ -552,12 +552,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
-            if (key is { } completedKey)
-            {
-                _validatingTasks.Remove(completedKey);
-            }
-
-            IsValidatingTask = _validatingTasks.Count > 0;
+            EndValidation(key);
             RefreshTaskControlAvailability();
         }
     }

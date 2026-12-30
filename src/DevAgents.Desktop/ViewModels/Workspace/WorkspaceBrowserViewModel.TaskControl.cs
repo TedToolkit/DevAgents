@@ -7,21 +7,67 @@
 
 using System.Text.Json;
 
+using Avalonia.Threading;
+
 using CommunityToolkit.Mvvm.Input;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Contracts.Services;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;
+
+using Material.Icons;
 
 namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class WorkspaceBrowserViewModel
 {
-    private readonly HashSet<TaskSelectionKey> _validatingTasks = [];
+    private readonly Dictionary<TaskSelectionKey, ActiveAgentWorkItem> _validatingTasks = [];
 
     private readonly HashSet<TaskSelectionKey> _controllingTasks = [];
 
     private readonly HashSet<TaskSelectionKey> _optimisticStartingTasks = [];
+
+    public IReadOnlyCollection<ActiveAgentWorkItem> ValidationWork
+    {
+        get
+        {
+            return _validatingTasks.Values;
+        }
+    }
+
+    private AgentQueueObservation BeginValidation(TaskSelectionKey key)
+    {
+        var item = new ActiveAgentWorkItem(FindTask(key)?.Current.Title ?? Localization.Tasks.ValidateTask,
+            AgentActivityPresentation.ShortProjectName(ChatProjectName(key.Project)),
+            Localization.StatusBar.WorkValidating, MaterialIconKind.ClipboardCheckOutline,
+            IsRunning: true, CanCancel: false, PreparationRequestId: null, NavigationChatContext: null, OpenChat: false);
+        _validatingTasks.Add(key, item);
+        IsValidatingTask = true;
+        OnPropertyChanged(nameof(ValidationWork));
+        return new(waiting => Dispatcher.UIThread.Post(() =>
+        {
+            if (!_validatingTasks.TryGetValue(key, out var current) || !ReferenceEquals(current, item))
+            {
+                return;
+            }
+
+            item = item with
+            {
+                IsRunning = !waiting,
+                StatusLabel = waiting ? Localization.StatusBar.WorkQueued : Localization.StatusBar.WorkValidating,
+            };
+            _validatingTasks[key] = item;
+            OnPropertyChanged(nameof(ValidationWork));
+        }));
+    }
+
+    private void EndValidation(TaskSelectionKey key)
+    {
+        _validatingTasks.Remove(key);
+        IsValidatingTask = _validatingTasks.Count > 0;
+        OnPropertyChanged(nameof(ValidationWork));
+    }
 
     internal TaskSelectionKey? SelectionKey(object row)
     {
@@ -43,7 +89,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return row is not null && _taskService is not null && IsTaskScopeOperational()
             && SelectionKey(row) is { } key
-            && !_controllingTasks.Contains(key) && !_validatingTasks.Contains(key)
+            && !_controllingTasks.Contains(key) && !_validatingTasks.ContainsKey(key)
             && (IsAggregateScope
                 ? AggregateTasks.Any(item => item.Selection == key)
                 : ProjectTasks.Any(item => SelectionKey(item) == key)
@@ -101,14 +147,14 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         return row is not null && _taskService is not null && IsTaskScopeOperational()
             && SelectionKey(row) is { } key
-            && !_controllingTasks.Contains(key) && !_validatingTasks.Contains(key);
+            && !_controllingTasks.Contains(key) && !_validatingTasks.ContainsKey(key);
     }
 
     internal bool CanValidateRow(object? row)
     {
         return row is not null && _taskService is not null && IsTaskScopeOperational()
             && SelectionKey(row) is { TaskId: > 0, } key
-            && !_validatingTasks.Contains(key) && !_controllingTasks.Contains(key)
+            && !_validatingTasks.ContainsKey(key) && !_controllingTasks.Contains(key)
             && FindTask(key) is { } task
             && task.LastControlAction != TaskControlAction.Cancel
             && !task.IsDone;
@@ -133,8 +179,12 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         var page = _activeProjectPage;
         var authority = page?.AuthorityVersion;
-        _validatingTasks.Add(key);
-        IsValidatingTask = _validatingTasks.Count > 0;
+        if (_validatingTasks.ContainsKey(key))
+        {
+            return;
+        }
+
+        using var observation = BeginValidation(key);
         RefreshTaskControlAvailability();
         DefinitionEditMessage = "";
         try
@@ -160,8 +210,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
         finally
         {
-            _validatingTasks.Remove(key);
-            IsValidatingTask = _validatingTasks.Count > 0;
+            EndValidation(key);
             RefreshTaskControlAvailability();
         }
     }
@@ -440,7 +489,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
             if (SelectedTask is { } selected && SelectionKey(selected) is { } key)
             {
-                if (_validatingTasks.Contains(key))
+                if (_validatingTasks.ContainsKey(key))
                 {
                     return Localization.Disabled.TaskValidating;
                 }
@@ -472,7 +521,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return Localization.Disabled.TaskActionUnavailable;
         }
 
-        if (_validatingTasks.Contains(key))
+        if (_validatingTasks.ContainsKey(key))
         {
             return Localization.Disabled.TaskValidating;
         }

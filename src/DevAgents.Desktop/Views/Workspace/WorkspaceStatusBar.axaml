@@ -156,7 +156,8 @@
                                                                             IsIndeterminate="True"
                                                                             IsVisible="{Binding IsRunning}"
                                                                             VerticalAlignment="Center" />
-                                                    <icons:MaterialIcon Kind="{Binding Icon}" Width="14" Height="14"
+                                                    <icons:MaterialIcon Kind="ClockOutline" Width="14" Height="14"
+                                                                        ToolTip.Tip="{Binding StatusLabel}"
                                                                         Foreground="{DynamicResource TextMutedBrush}"
                                                                         IsVisible="{Binding !IsRunning}"
                                                                         VerticalAlignment="Center" />

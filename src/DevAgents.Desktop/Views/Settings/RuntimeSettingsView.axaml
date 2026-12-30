@@ -915,6 +915,13 @@
                                 </views:SettingRow.Editor>
                             </views:SettingRow>
 
+                            <views:SettingRow Label="{DynamicResource Loc.Agents.MaxConcurrentAgents}">
+                                <views:SettingRow.Editor>
+                                    <TextBox x:Name="MaxConcurrentAgentsInput"
+                                             Text="{Binding MaxConcurrentAgentsText, UpdateSourceTrigger=LostFocus}"
+                                             AutomationProperties.Name="{DynamicResource Loc.Agents.MaxConcurrentAgents}" />
+                                </views:SettingRow.Editor>
+                            </views:SettingRow>
                             <views:SettingRow Label="{DynamicResource Loc.Agents.MaxConcurrentTasks}"
                                               Description="{DynamicResource Loc.Agents.MaxConcurrentTasksDescription}">
                                 <views:SettingRow.Editor>

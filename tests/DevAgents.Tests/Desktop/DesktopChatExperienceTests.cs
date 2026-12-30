@@ -341,7 +341,7 @@ internal sealed class DesktopChatExperienceTests
             var runtimeFixture = new RuntimeFixture();
             using var runtime = runtimeFixture.CreateService();
             using var appearance = new AppearanceFixture().CreateService();
-            var chat = new DesktopChatFixture() { DelayedResult = new(), };
+            var chat = new DesktopChatFixture() { DelayedResult = new(), WaitForCapacity = true, };
             using var model = new WorkspaceViewModel(
                 chat,
                 runtime,
@@ -368,6 +368,8 @@ internal sealed class DesktopChatExperienceTests
             await Assert.That(model.IsCurrentConversationWaiting).IsFalse();
             await Assert.That(model.WaitingChatCount).IsEqualTo(1);
             await Assert.That(model.ActiveAgentWorkItems.Count).IsEqualTo(1);
+            await Assert.That(model.ActiveAgentWorkItems[0].IsRunning).IsFalse();
+            await Assert.That(model.ActiveAgentWorkItems[0].CanCancel).IsTrue();
 
             chat.DelayedResult.SetResult(new(
                 tasksScope,
