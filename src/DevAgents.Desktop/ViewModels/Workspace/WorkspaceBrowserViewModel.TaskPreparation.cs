@@ -102,7 +102,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             .Select(task => task.DisplayReference));
         var prepared = references.Length > 0;
         var recent = PreparationQueue.RecentOutcomes?.FirstOrDefault(item => Matches(item.Project, item.ProjectStateId, item.Sources));
-        var saved = IsAggregateScope ? null : PreparationRequests.FirstOrDefault(item => item.Request.Sources.Contains(source))?.Request;
+        var saved = IsAggregateScope ? null : PreparationRequests.LastOrDefault(item => item.Request.Sources.Contains(source))?.Request;
         if (recent is not null && ((saved?.Attempts is [.., var last,] && last.StartedAt > recent.FinishedAt)
             || (saved?.Receipts is [.., var receipt,] && receipt.VerifiedAt > recent.FinishedAt)))
         {

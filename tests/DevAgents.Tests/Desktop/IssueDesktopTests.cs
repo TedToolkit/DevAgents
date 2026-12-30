@@ -1121,6 +1121,14 @@ internal sealed class IssueDesktopTests
                 await Assert.That(prepared.Text).Contains(task.DisplayReference);
                 await Assert.That(check.IsEffectivelyEnabled).IsFalse();
                 model.Browser.PreparationQueue = PreparationQueueSnapshot.Empty;
+                var batch = new TaskPreparation(Guid.NewGuid(), [observation.Reference, new(902, "r1"),], "main", false,
+                    PreparationStatus.NeedsInput, [], [], [new(observation.Issue.Id, "", "Choose an output"),], null, null);
+                var retry = new TaskPreparation(Guid.NewGuid(), [observation.Reference,], "main", false,
+                    PreparationStatus.Prepared, [], [task.Id,], [], null, null);
+                model.Browser.PreparationRequests = [new(batch, "Batch"), new(retry, "Retry"),];
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(prepared.Text).IsEqualTo(task.DisplayReference);
+                model.Browser.PreparationRequests = [];
                 model.Browser.SetIssueChecked(observation, true);
                 await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(0);
                 var outdated = task with

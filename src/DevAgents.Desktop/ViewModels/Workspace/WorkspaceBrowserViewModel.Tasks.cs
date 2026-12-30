@@ -869,7 +869,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                     ApplyTaskData(currentData);
                 }
 
-                var latest = PreparationRequests.FirstOrDefault(item => item.Request.Sources.Any(selection.Contains));
+                var latest = PreparationRequests.LastOrDefault(item => item.Request.Sources.Any(selection.Contains));
                 if (latest is not null)
                 {
                     SelectedPreparation = latest;
