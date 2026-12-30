@@ -160,13 +160,11 @@ internal sealed partial class ChatService
             }
             catch (Exception exception) when (IsExpectedFailure(exception))
             {
-                await AppendAsync(claim, context,
-                    Message("Harness", "The Chat operation could not complete. Check the current Project and runtime.",
-                        actionEvent: new(ChatEventKind.Failure, "Chat operation failed"), modeId: mode),
+                var reason = DescribeFailure(exception, mode, images is { Count: > 0, });
+                await AppendAsync(claim, context, Message("Harness", reason,
+                        actionEvent: new(ChatEventKind.Failure, reason), modeId: mode),
                     CancellationToken.None).ConfigureAwait(false);
-                throw new InvalidOperationException(images is not { Count: > 0, }
-                    ? "The Chat operation could not complete. Check the current Project and runtime."
-                    : "Image request failed. Check the runtime connection and choose a model that supports images.");
+                throw new InvalidOperationException(reason);
             }
         }
 
