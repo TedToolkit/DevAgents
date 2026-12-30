@@ -46,7 +46,10 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(row)).IsEqualTo(Desktop.Models.TaskDisplayStatus.Failed);
         var stage = row.Task.WorkflowRevisions!.Single().Stages.Single();
         await Assert.That(stage.Attempts.Single().Summary).IsEqualTo(reason);
-        await Assert.That(new Desktop.ViewModels.TaskWorkflowStageItem(stage).LatestSummaryText).IsEqualTo(reason);
+        var displayed = await DesktopHeadlessAppBuilder.DispatchAsync(
+            () => Task.FromResult(new Desktop.ViewModels.TaskWorkflowStageItem(stage).LatestSummaryText), CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(displayed).IsEqualTo(reason);
         await Assert.That(row.CanQueue).IsTrue();
         await Assert.That(executor.Started).IsEmpty();
         await reopened.QueueAsync(project, id, CancellationToken.None).ConfigureAwait(false);
@@ -95,6 +98,35 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     [Test]
+    public async Task StartupIssueSyncFailurePreservesProviderReasonAndAllowsManualWorkAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, tasks) = Services(fixture, agent, runtime);
+        var prepared = await tasks.PrepareAsync(project, [observation.Issues.Issues.Single().Reference,], true,
+            CancellationToken.None).ConfigureAwait(false);
+        var manual = await tasks.CreateManualTaskAsync(fixture.Root, observation.Registration.ProjectStateId, project,
+            new TaskCreateRequest("Write guide", "Documentation", "Create guide", "Documentation update",
+                ["docs/guide.md",], [], [new TaskCriterion("c1", "Guide exists", "Check links", TaskCriterionKind.Outcome),],
+                "main", "Updated guide"), CancellationToken.None).ConfigureAwait(false);
+        await tasks.QueueAsync(project, manual.Id, CancellationToken.None).ConfigureAwait(false);
+        const string reason = "Temporary failure reading Issue metadata.";
+        fixture.Failure = new(reason, false, true);
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+
+        var executor = new RecordingExecutor();
+        var (_, reopened) = Services(fixture, agent, runtime, executor);
+        await reopened.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var view = await reopened.ReadLocalAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var row = view.Tasks.Single(item => item.Task.Id == prepared.TaskIds.Single());
+        await Assert.That(row.Task.WorkflowRevisions!.Single().Stages.Single().Attempts.Single().Summary).IsEqualTo(reason);
+        await Assert.That(executor.Started.Single()).IsEqualTo(manual.Id);
+    }
+
+    [Test]
     public async Task StartupRecoveryUsesSavedQueueOrderAndSkipsCancelledTasksAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -119,9 +151,25 @@ internal sealed class IssueDefinitionPlanningTests
         }
 
         await tasks.ControlAsync(project, ids[2], TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
         var executor = new RecordingExecutor();
         var (_, reopened) = Services(fixture, agent, runtime, executor);
-        await reopened.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync(async () =>
+        {
+            using var appearance = new AppearanceFixture().CreateService();
+            var model = new Desktop.ViewModels.WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service,
+                appearance, reopened);
+            try
+            {
+                await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+                await executor.Reconciled.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(true);
+                return true;
+            }
+            finally
+            {
+                await model.StopAsync().ConfigureAwait(true);
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(executor.Started.SequenceEqual([ids[3], ids[1],])).IsTrue();
     }
 
@@ -889,6 +937,8 @@ internal sealed class IssueDefinitionPlanningTests
 
     private sealed class RecordingExecutor : ITaskWorkflowExecutor
     {
+        public TaskCompletionSource Reconciled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public List<int> Started { get; } = [];
 
         public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged;
@@ -931,6 +981,7 @@ internal sealed class IssueDefinitionPlanningTests
         public Task ReconcileOpenPullRequestsAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
             CancellationToken cancellationToken)
         {
+            Reconciled.TrySetResult();
             return Task.CompletedTask;
         }
 

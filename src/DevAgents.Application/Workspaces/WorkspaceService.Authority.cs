@@ -127,6 +127,32 @@ public sealed partial class WorkspaceService
         return string.IsNullOrWhiteSpace(credential?.Token) ? null : credential.Token;
     }
 
+    internal async Task EnsureTaskIssuesFreshAsync(Guid projectStateId, RepositoryIdentity project, CancellationToken cancellationToken)
+    {
+        IssueObservation CurrentIssues()
+        {
+            return State.Projects.SingleOrDefault(item => item.Registration.ProjectStateId == projectStateId
+                    && item.Registration.Identity == project)?.Issues
+                ?? throw new InvalidOperationException("The selected Project changed. Reopen the Task to retry.");
+        }
+
+        if (CurrentIssues().State == IssueSyncState.Fresh)
+        {
+            return;
+        }
+
+        // Join an in-flight synchronization outside the task writer.
+        await RefreshAsync(project, cancellationToken).ConfigureAwait(false);
+        var issues = CurrentIssues();
+        if (issues.State == IssueSyncState.Fresh)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(string.IsNullOrWhiteSpace(issues.Diagnostic)
+            ? "Refresh the native Issues before preparing Tasks." : issues.Diagnostic);
+    }
+
     internal async Task<TaskWorkspaceContext> CaptureTaskContextAsync(RepositoryIdentity identity,
         IReadOnlyList<TaskIssueSelection> selection, CancellationToken cancellationToken, string? expectedTarget = null)
     {

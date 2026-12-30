@@ -521,24 +521,20 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
                 return;
             }
 
-            if (!_reconciledRestartProjects.Add((registration.ProjectStateId, registration.Identity)))
+            var key = (registration.ProjectStateId, registration.Identity);
+            if (!_reconciledRestartProjects.Add(key))
             {
                 continue;
             }
 
             try
             {
-                await _browser.ReconcileProjectAfterRestartAsync(registration.Identity, CancellationToken.None)
+                await _browser.ReconcileProjectAfterRestartAsync(registration.Identity, _backgroundScope.Token)
                     .ConfigureAwait(true);
             }
-            catch (OperationCanceledException)
+            catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException or IOException)
             {
-            }
-            catch (InvalidOperationException)
-            {
-            }
-            catch (IOException)
-            {
+                _reconciledRestartProjects.Remove(key);
             }
         }
     }

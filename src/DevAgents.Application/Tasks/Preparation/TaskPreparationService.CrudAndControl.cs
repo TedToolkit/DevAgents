@@ -1108,105 +1108,89 @@ public sealed partial class TaskPreparationService
 
         var now = time.GetUtcNow();
         var activeRecoveryKeys = new HashSet<string>(StringComparer.Ordinal);
-        var updatedTasks = new List<PreparedTask>(data.Tasks.Count);
-        var changed = false;
-
-        foreach (var task in data.Tasks)
+        var notifications = new List<(PreparedTask Task, string Stage, bool NeedsAttention)>();
+        var recovery = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
+            .ConfigureAwait(false);
+        await using (recovery.ConfigureAwait(false))
         {
-            if (workflowCoordinator?.IsRunning(location.ProjectStateId, task.Id) == true)
-            {
-                updatedTasks.Add(task);
-                continue;
-            }
+            data = recovery.Data;
+            var updatedTasks = new List<PreparedTask>(data.Tasks.Count);
+            var changed = false;
 
-            if (!task.IsArchived
-                && task.Delivery is { } orphanedDelivery
-                && orphanedDelivery.DeliveryPhase is
-                    TaskDeliveryPhases.QUEUED_FOR_INTEGRATION or TaskDeliveryPhases.INTEGRATING)
+            foreach (var task in data.Tasks)
             {
-                var interruptedDeliveryTask = task with
+                if (workflowCoordinator?.IsRunning(location.ProjectStateId, task.Id) == true)
                 {
-                    Delivery = orphanedDelivery with
+                    updatedTasks.Add(task);
+                    continue;
+                }
+
+                if (!task.IsArchived
+                    && task.Delivery is { } orphanedDelivery
+                    && orphanedDelivery.DeliveryPhase is
+                        TaskDeliveryPhases.QUEUED_FOR_INTEGRATION or TaskDeliveryPhases.INTEGRATING)
+                {
+                    var interruptedDeliveryTask = task with
                     {
-                        DeliveryPhase = TaskDeliveryPhases.MERGE_BLOCKED,
-                        StatusMessage = "Delivery was interrupted when DevAgents restarted. Reply in Workflow to retry delivery.",
-                        UpdatedAt = now,
-                    },
-                };
-                updatedTasks.Add(interruptedDeliveryTask);
+                        Delivery = orphanedDelivery with
+                        {
+                            DeliveryPhase = TaskDeliveryPhases.MERGE_BLOCKED,
+                            StatusMessage = "Delivery was interrupted when DevAgents restarted. Reply in Workflow to retry delivery.",
+                            UpdatedAt = now,
+                        },
+                    };
+                    updatedTasks.Add(interruptedDeliveryTask);
+                    changed = true;
+                    continue;
+                }
+
+                var latestRevision = task.WorkflowRevisions is { Count: > 0, } revisions ? revisions[^1] : null;
+                var runningStage = latestRevision is null ? null
+                    : AllStages(latestRevision).FirstOrDefault(stage =>
+                        stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running);
+                if (runningStage is null)
+                {
+                    updatedTasks.Add(task);
+                    continue;
+                }
+
+                var interruptedCount = runningStage.Attempts.Count(attempt =>
+                    attempt.State is TaskWorkflowAttemptState.Interrupted or TaskWorkflowAttemptState.Failed);
+                var needsAttention = task.LastControlAction == TaskControlAction.Pause || interruptedCount >= 2;
+                updatedTasks.Add(MarkRunningAttemptInterrupted(task, runningStage.Id, now, needsAttention
+                    ? "Interrupted by application restart after exceeding automatic recovery retries."
+                    : "Interrupted by application restart; stage checkpoint ready to resume."));
+                notifications.Add((task, runningStage.Title, needsAttention));
                 changed = true;
-                continue;
             }
 
-            var latestRevision = task.WorkflowRevisions is { Count: > 0, } revisions ? revisions[^1] : null;
-            var runningStage = latestRevision is null ? null
-                : AllStages(latestRevision).FirstOrDefault(stage =>
-                    stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running);
-            if (runningStage is null)
+            if (changed)
             {
-                updatedTasks.Add(task);
-                continue;
+                await recovery.CommitAsync(data with { Tasks = updatedTasks.ToArray(), }, cancellationToken).ConfigureAwait(false);
             }
+        }
 
-            var interruptedCount = runningStage.Attempts.Count(attempt =>
-                attempt.State is TaskWorkflowAttemptState.Interrupted or TaskWorkflowAttemptState.Failed);
+        foreach (var (task, stage, needsAttention) in notifications)
+        {
             var key = $"restart-recovery:{location.ProjectStateId}:{task.Id}";
-            var target = AgentActivityPublisher.CreateTarget(
-                workspace.State,
-                project,
-                location.ProjectStateId,
-                ProjectObjectKind.Task,
-                task.Id,
-                openChat: interruptedCount >= 2);
-
-            if (task.LastControlAction == TaskControlAction.Pause || interruptedCount >= 2)
+            if (needsAttention)
             {
-                // Mark the in-flight attempt Interrupted so it will not loop on repeated crashes.
-                var reconciledTask = MarkRunningAttemptInterrupted(task, runningStage.Id, now,
-                    "Interrupted by application restart after exceeding automatic recovery retries.");
-                updatedTasks.Add(reconciledTask);
-                changed = true;
                 activeRecoveryKeys.Add(key);
-                await AgentActivityPublisher.TryPublishAsync(
-                    activity,
-                    AgentActivityRole.Coordinator,
-                    AgentActivityEventKind.TaskRecoveryNeedsAttention,
-                    AgentActivityAttention.ActionRequired,
-                    target,
-                    time,
-                    replacementKey: key,
-                    subjectTitle: task.Current.Title,
-                    detail: runningStage.Title,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
-                continue;
             }
 
-            var resumedTask = MarkRunningAttemptInterrupted(task, runningStage.Id, now,
-                "Interrupted by application restart; stage checkpoint ready to resume.");
-            updatedTasks.Add(resumedTask);
-            changed = true;
+            var target = AgentActivityPublisher.CreateTarget(state, project, location.ProjectStateId,
+                ProjectObjectKind.Task, task.Id, openChat: needsAttention);
             await AgentActivityPublisher.TryPublishAsync(
                 activity,
                 AgentActivityRole.Coordinator,
-                AgentActivityEventKind.TaskResumedAfterRestart,
-                AgentActivityAttention.Informational,
+                needsAttention ? AgentActivityEventKind.TaskRecoveryNeedsAttention : AgentActivityEventKind.TaskResumedAfterRestart,
+                needsAttention ? AgentActivityAttention.ActionRequired : AgentActivityAttention.Informational,
                 target,
                 time,
                 replacementKey: key,
                 subjectTitle: task.Current.Title,
-                detail: runningStage.Title,
+                detail: stage,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
-        }
-
-        if (changed)
-        {
-            var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
-                .ConfigureAwait(false);
-            await using var lifetime = claim.ConfigureAwait(false);
-            if (claim.Data.Revision == data.Revision)
-            {
-                await claim.CommitAsync(claim.Data with { Tasks = updatedTasks.ToArray(), }, cancellationToken).ConfigureAwait(false);
-            }
         }
 
         if (workflowCoordinator is not null)
@@ -1260,18 +1244,33 @@ public sealed partial class TaskPreparationService
             return;
         }
 
-        if (candidates.Any(task => task.Current.Sources.Count > 0)
-            && workspace.State.Projects.Any(item => item.Registration.ProjectStateId == location.ProjectStateId
-                && item.Issues.State != IssueSyncState.Fresh))
+        string? issueError = null;
+        if (candidates.Any(task => task.Current.Sources.Count > 0))
         {
-            await workspace.RefreshAsync(project, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await workspace.EnsureTaskIssuesFreshAsync(location.ProjectStateId, project, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
+            {
+                issueError = exception.Message;
+            }
         }
 
         foreach (var task in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var overview = await OverviewAsync(location, project, task, data, null, null, null, cancellationToken)
-                .ConfigureAwait(false);
+            TaskOverview overview;
+            try
+            {
+                overview = await OverviewAsync(location, project, task, data, null,
+                    task.Current.Sources.Count > 0 ? issueError : null, null, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException && !cancellationToken.IsCancellationRequested)
+            {
+                overview = new(task, PreparedTaskStatus.Blocked, exception.Message);
+            }
 
             // Recheck the saved Start after remote reads. A concurrent pause, edit or dispatch takes precedence.
             var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)

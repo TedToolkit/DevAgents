@@ -485,12 +485,9 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
     {
         try
         {
-            if (task.Current.Sources.Count > 0 && WorkspacePaths.SamePath(root, _workspace.State.Root)
-                && _workspace.State.Projects.Any(item => item.Registration.ProjectStateId == projectStateId
-                    && item.Issues.State != IssueSyncState.Fresh))
+            if (task.Current.Sources.Count > 0 && WorkspacePaths.SamePath(root, _workspace.State.Root))
             {
-                // Join a refresh that started between Start and validation, outside the task writer.
-                await _workspace.RefreshAsync(project, cancellationToken).ConfigureAwait(false);
+                await _workspace.EnsureTaskIssuesFreshAsync(projectStateId, project, cancellationToken).ConfigureAwait(false);
             }
 
             return await validateTask(root, projectStateId, project, task.Id, cancellationToken).ConfigureAwait(false);
