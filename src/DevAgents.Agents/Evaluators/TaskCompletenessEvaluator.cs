@@ -50,7 +50,7 @@ public static class TaskCompletenessEvaluator
                 nameof(definition.TargetBranch)));
         }
 
-        if (string.IsNullOrWhiteSpace(definition.Deliverable))
+        if (definition.IsManual && string.IsNullOrWhiteSpace(definition.Deliverable))
         {
             issues.Add(new(
                 "Expected deliverable is empty.",
@@ -58,7 +58,7 @@ public static class TaskCompletenessEvaluator
                 nameof(definition.Deliverable)));
         }
 
-        if (definition.Scope.Count == 0 || definition.Scope.All(string.IsNullOrWhiteSpace))
+        if (definition.IsManual && definition.Scope.All(string.IsNullOrWhiteSpace))
         {
             issues.Add(new(
                 "Task scope has no concrete items.",

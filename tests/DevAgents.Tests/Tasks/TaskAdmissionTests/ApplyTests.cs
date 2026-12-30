@@ -158,7 +158,7 @@ internal sealed class ApplyTests
     /// A delivery must describe the intended change and how its acceptance result will be verified.
     /// </summary>
     [Test]
-    [Arguments("scope")]
+    [Arguments("title")]
     [Arguments("objective")]
     [Arguments("proof")]
     public async Task RejectsIncompleteChangeContractAsync(string field)
@@ -167,7 +167,7 @@ internal sealed class ApplyTests
         var delivery = Delivery("a", source, "r1", "One");
         delivery = field switch
         {
-            "scope" => delivery with { Scope = [], },
+            "title" => delivery with { Title = "", },
             "objective" => delivery with { Objective = "", },
             _ => delivery with { AcceptanceCriteria = [new("criterion", "One", ""),], },
         };

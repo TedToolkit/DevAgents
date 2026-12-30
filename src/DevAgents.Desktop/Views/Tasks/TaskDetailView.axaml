@@ -34,6 +34,9 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Spacing="8">
                 <views:MarkdownTitle Markdown="{Binding SelectedTask.Task.Current.Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding SelectedSourceChangeText}" Foreground="{DynamicResource StatusWarningBrush}"
+                           FontWeight="SemiBold" TextWrapping="Wrap"
+                           IsVisible="{Binding SelectedSourceChangeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <TextBlock Text="{Binding SelectedTask.Blocker}" Classes="muted" TextWrapping="Wrap"
                     IsVisible="{Binding SelectedTask.Blocker, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <TextBlock Text="{DynamicResource Loc.Tasks.HistoricalDefinition}" Classes="muted" IsVisible="{Binding IsViewingHistoricalDefinition}" />
@@ -109,6 +112,17 @@
                             <controls:MarkdownEditableField Text="{Binding Objective, Mode=TwoWay}"
                                 EditingFinished="TaskFieldEditingFinished"
                                 IsReadOnly="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditTaskDefinition}" />
+                        </StackPanel>
+                        <StackPanel Spacing="5" IsVisible="{Binding !$parent[views:TaskDetailView].((vm:WorkspaceBrowserViewModel)DataContext).SelectedTask.Task.Current.IsManual}">
+                            <TextBlock Text="{DynamicResource Loc.Tasks.AcceptanceCriteria}" Classes="section" />
+                            <ItemsControl ItemsSource="{Binding Criteria}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:TaskCriterionEditor">
+                                        <TextBlock Text="{Binding Outcome, StringFormat='• {0}'}" TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{DynamicResource Loc.Tasks.PlanningHint}" Classes="muted" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Spacing="5">
                             <StackPanel Orientation="Horizontal" Spacing="6">

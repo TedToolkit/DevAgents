@@ -49,30 +49,24 @@ public static class PreparePromptBuilder
 
             Output language requirement (MANDATORY):
             - Write ALL human-readable fields in {outputLanguage.InstructionName} (culture `{outputLanguage.CultureTag}`).
-            - This applies to: Task `title`, `objective`, `context`, `scope`, `constraints`, `acceptanceCriteria` (`outcome` and `proof`), `deliverable`, `confirmationItems` (`question`, `defaultAssumption`, `affectedArea`), `rationale`, and Issue definition text.
+            - This applies to: Task `title`, `objective`, `confirmationItems` (`question`, `defaultAssumption`, `affectedArea`), `rationale`, and Issue definition text.
             - Keep JSON property names, enum values, Git branch names, and code/symbol identifiers unchanged.
 
             {granularityGuidance.Trim()}
 
-            Imperfect / Partial Task rule (IMPORTANT):
-            - You are allowed and expected to produce a best-effort structured Task even when an Issue or its annotations are incomplete, ambiguous, or contain minor conflicts.
-            - When any requirement needs human confirmation, clarification, or relies on an assumption, STILL emit the Task and populate `confirmationItems` on that Task with concise, actionable entries (`question`, `defaultAssumption`, `affectedArea`, `sourceIssueId`).
-            - Only use `unresolvedRequirements` when a requirement is completely impossible to formulate into any candidate Task. Otherwise, prefer emitting the Task with `confirmationItems` so the maintainer can review and refine it directly.
+            Describe the desired behavior. Leave implementation strategy, files, test commands and work slices to Planning.
+            For each pendingDefinitions entry return one definition with the exact source ID and revision. Extract only
+            stated constraints and concise requirements. Each criterion identifies one requirement and an observable
+            outcome with brief evidence of success. Preserve existing Issue definitions. Use [] for unspecified scope.
+            For a tracking-only Issue, return no requirements or Tasks and explain why in openQuestions.
 
-            In one structured response, produce a definition for each pending Issue and a plan for the planningSources.
-            Use existing definitions and inventories unchanged. For a pending Issue, identify its concrete requirements,
-            Outcome or Frame criteria with future proof, scope, constraints and open questions using its original text,
-            discussion and local annotations. Use temporary requirement keys consistently in both the definition and plan.
-            All requirements and Tasks belong to the verified target branch. Preserve independently verifiable work.
-
-            Each Task needs a title, kind, objective, context, scope, constraints, measurable acceptance criteria and proof,
-            source allocations, prerequisites, expected deliverable, and optional confirmationItems. Use known Task IDs or
-            proposed Task keys for local dependencies. When designing `prerequisites`, inspect `existingTasks` on this same
-            target branch whose status is active (`ActiveQueuedOrRunning` or `ActiveBacklogOrDraft`) — NEVER add a
-            prerequisite on a `Done` or `Cancelled` Task, since `Done` work is already merged into the target branch.
-            Reuse existing coverage without modifying it. Include one inventory per planning source with actionable
-            requirements and allocate each uncovered requirement once. Do not create Tasks for sources excluded from
-            planningSources. Do not produce implementation work, commits or publication actions.
+            Each Task needs a concise title, kind, objective and references to the requirements it delivers.
+            Copy issueId and requirementKey from the corresponding Issue and definition. The host supplies target,
+            context, constraints and acceptance criteria. Cover each actionable requirement exactly once.
+            Use unresolvedRequirements for work blocked by a missing product decision. Only include confirmationItems
+            for genuine owner choices. Never ask the user to design the implementation or supply verification steps.
+            Use prerequisites only for real dependencies on active Tasks or explicit Issue links.
+            Do not create Tasks for sources excluded from planningSources. Never produce an empty placeholder.
 
             Authorized batch input (JSON):
             {serializedBatchInput}

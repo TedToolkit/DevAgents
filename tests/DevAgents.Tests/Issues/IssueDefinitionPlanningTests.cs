@@ -103,25 +103,103 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(task.Id).IsEqualTo(1);
         await Assert.That(task.Reference).IsEqualTo("&1");
         await Assert.That(task.LegacyId).IsNull();
+        await Assert.That(task.Current.Scope.Count).IsEqualTo(0);
+        await Assert.That(task.Current.Deliverable).IsEqualTo("");
+        await Assert.That(task.Current.AcceptanceCriteria.Select(item => item.Outcome))
+            .IsEquivalentTo(definition.AcceptanceCriteria.Select(item => item.Outcome));
         await Assert.That(task.Current.Sources.Single().Definition).IsEqualTo(expected);
         await Assert.That(task.Current.Sources.Single().Coverage.Select(item => item.RequirementId))
             .IsEquivalentTo(definition.Requirements.Select(item => item.Id));
         await Assert.That(result.Receipts!.Single().Sources.Single().Definition).IsEqualTo(expected);
 
         var (reopenedIssues, reopenedTasks) = Services(fixture, runtimeFixture, runtime);
-        var retry = await reopenedTasks.PrepareAsync(project, [source.Reference,], true, CancellationToken.None)
-            .ConfigureAwait(false);
-        await Assert.That(retry.Id).IsEqualTo(result.Id);
-        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.Prepared);
-        await Assert.That(retry.TaskIds.Single()).IsEqualTo(task.Id);
+        await Assert.That(() => reopenedTasks.PrepareAsync(project, [source.Reference,], true, CancellationToken.None))
+            .Throws<InvalidOperationException>();
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
         var reopened = (await reopenedIssues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Single();
         await Assert.That(reopened.Definitions.Count).IsEqualTo(1);
         await Assert.That(IssueDefinitionPlanning.Reference(reopened.Current!)).IsEqualTo(expected);
         var view = await reopenedTasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(view.Tasks.Single().Task.Current.Sources.Single().Definition).IsEqualTo(expected);
-        await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNotNull();
-        await Assert.That(retry.Receipts![^1].Sources.Single().Definition).IsEqualTo(expected);
+        await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNull();
+        await Assert.That(view.Preparations.Single().Receipts!.Single().Sources.Single().Definition).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task ChangedIssueCanBePreparedOnceWithoutReplacingHistoryAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, service) = Services(fixture, agent, runtime);
+        var original = await service.PrepareAsync(project, [source.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        fixture.Issues = [source.Issue with { Body = "Changed requirements", },];
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var changed = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var retry = await service.PrepareAsync(project, [changed.Reference,], false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(retry.Diagnostic).IsNull();
+        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.Prepared);
+        var (_, reopened) = Services(fixture, agent, runtime);
+        var result = await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Tasks.Count).IsEqualTo(2);
+        var old = result.Tasks.Single(item => item.Task.Id == original.TaskIds.Single());
+        await Assert.That(old.Task.Current.Sources.Single().Source).IsEqualTo(source.Reference);
+        await Assert.That(old.CanQueue).IsFalse();
+        await Assert.That(() => reopened.PrepareAsync(project, [changed.Reference,], false, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(agent.RunCalls).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task QueueIsolatesFailuresAndPublishesProgressPerIssueAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var first = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+        var second = first with { IssueId = first.IssueId + 1, };
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = new List<TaskIssueSelection>();
+        var stages = new List<PreparationStage>();
+        var coordinator = new TaskPreparationQueueCoordinator(TimeProvider.System, null,
+            async (_, _, _, selection, _, _, progress, token) =>
+            {
+                var source = selection.Single();
+                calls.Add(source);
+                progress(PreparationStage.Generating);
+                if (source == first)
+                {
+                    await release.Task.WaitAsync(token).ConfigureAwait(false);
+                    throw new InvalidDataException("Malformed response");
+                }
+
+                return [new(Guid.NewGuid(), selection, "main", false, PreparationStatus.Prepared, [], [1,], [], null, null),];
+            }, (_, _, _, _, _) => Task.CompletedTask);
+        coordinator.PreparationQueueChanged += (_, args) =>
+        {
+            stages.AddRange(args.Snapshot.Items.Select(item => item.Stage));
+            if (args.Snapshot.TotalCount != 0)
+            {
+                return;
+            }
+
+            finished.TrySetResult();
+        };
+        var id = coordinator.Enqueue(null, null, project, "test", [first, second,], false, TaskPreparationGranularity.Auto);
+        var duplicate = coordinator.Enqueue(null, null, project, "test", [second,], false, TaskPreparationGranularity.Auto);
+        release.SetResult();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(duplicate).IsEqualTo(id);
+        await Assert.That(calls).IsEquivalentTo([first, second,]);
+        await Assert.That(stages).Contains(PreparationStage.Waiting);
+        await Assert.That(stages).Contains(PreparationStage.Generating);
+        var outcomes = coordinator.PreparationQueue.RecentOutcomes!;
+        await Assert.That(outcomes.Count).IsEqualTo(2);
+        await Assert.That(outcomes[0].Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(outcomes[1].Diagnostic).IsEqualTo("Malformed response");
+        await Assert.That(outcomes[1].Sources!.Single()).IsEqualTo(first);
     }
 
     [Test]
@@ -215,12 +293,9 @@ internal sealed class IssueDefinitionPlanningTests
             .IsFalse();
         await Assert.That(async () => await reopenedTasks.QueueAsync(project, task.Task.Id, CancellationToken.None).ConfigureAwait(false))
             .Throws<InvalidOperationException>();
-        var retry = await reopenedTasks.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(retry.Id).IsEqualTo(result.Id);
-        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.NeedsInput);
-        await Assert.That(retry.InputAttempts!.Count).IsEqualTo(2);
-        await Assert.That(retry.InputAttempts[0].Sources.Single().Annotation).IsEqualTo(annotation);
-        await Assert.That(retry.InputAttempts[1].Sources.Single().Annotation).IsEqualTo(cleared.CurrentAnnotation);
+        await Assert.That(() => reopenedTasks.PrepareAsync(project, [source.Reference,], true, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(result.InputAttempts!.Single().Sources.Single().Annotation).IsEqualTo(annotation);
         var retained = (await reopenedTasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
         await Assert.That(retained.Task.Id).IsEqualTo(task.Task.Id);
         await Assert.That(retained.Task.Current.Sources.Single().Definition).IsEqualTo(IssueDefinitionPlanning.Reference(definition));
@@ -260,8 +335,8 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(cancelled.Task.Current.Sources.Single().Definition).IsEqualTo(started.Task.Current.Sources.Single().Definition);
         await Assert.That(async () => await reopened.QueueAsync(project, id, CancellationToken.None).ConfigureAwait(false))
             .Throws<InvalidOperationException>();
-        var retry = await reopened.PrepareAsync(project, [selection,], true, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(() => reopened.PrepareAsync(project, [selection,], true, CancellationToken.None))
+            .Throws<InvalidOperationException>();
         await Assert.That((await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Count).IsEqualTo(1);
     }
 
@@ -283,7 +358,7 @@ internal sealed class IssueDefinitionPlanningTests
             DateTimeOffset.UnixEpoch.AddSeconds(1), "candidate", "Passed", [evidence,]);
         var revision = new TaskWorkflowRevision(1, task.Current.Revision, [],
             [new(1, "Implement result", "Meet acceptance criteria", criteria,
-                [new(1, "Verify result", TaskWorkflowStageKind.Verification, [attempt,]),]),]);
+                [new(1, "Verify result", TaskWorkflowStageKind.Verification, [attempt,]),], TargetFiles: ["src/Value.cs",]),]);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
         var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
         var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, fixture.Checkout, CancellationToken.None)
@@ -301,12 +376,13 @@ internal sealed class IssueDefinitionPlanningTests
         var reopened = (await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single().Task;
         await Assert.That(reopened.Reference).IsEqualTo(task.Reference);
         var workflow = reopened.WorkflowRevisions!.Single();
+        await Assert.That(workflow.Slices.Single().TargetFiles!.Single()).IsEqualTo("src/Value.cs");
         await Assert.That(workflow.DefinitionRevision).IsEqualTo(task.Current.Revision);
         await Assert.That(workflow.Slices.Single().Stages.Single().Attempts.Single().Evidence.Single()).IsEqualTo(evidence);
     }
 
     [Test]
-    public async Task RejectsPlannerRewritingTheAnalyzedRequirementsAsync()
+    public async Task RejectsBriefReferencingUnknownRequirementsAsync()
     {
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
@@ -395,14 +471,13 @@ internal sealed class IssueDefinitionPlanningTests
                         null, null, [], true)));
                 var definitions = (batch.Planning.IssueDefinitions ?? []).Concat(provisional)
                     .Where(item => batch.PlanningSources.Contains(item.Source) && item.Requirements.Count > 0).ToArray();
-                var planInput = batch.Planning with
-                {
-                    IssueDefinitions = definitions,
-                    ExistingInventories = definitions.Select(item => item.Inventory).ToArray(),
-                };
+                var briefs = definitions.Select(item => new BatchPlannerProposal.Brief(
+                    $"delivery-{item.IssueId}", "development", item.Title, item.Objective,
+                    item.Requirements.Select(requirement => new BatchPlannerProposal.Requirement(item.Source.IssueId,
+                        tamper ? "unknown" : requirement.Id)).ToArray(), [])).ToArray();
                 return Task.FromResult(runtime.Result with
                 {
-                    FinalResponse = JsonSerializer.Serialize(new BatchPlannerProposal(drafts, Proposal(planInput, tamper)),
+                    FinalResponse = JsonSerializer.Serialize(new BatchPlannerProposal(drafts, briefs, [], "Independent deliverables."),
                         PlannerJsonContext.Default.BatchPlannerProposal),
                 });
             }

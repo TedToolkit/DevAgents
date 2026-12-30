@@ -74,16 +74,12 @@ internal sealed class PrepareAsyncTests
         await fixture.Service.OpenAsync(fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
         var reopened = new TaskPreparationService(fixture.Service, new FileTaskRepository(statePath), agents, TimeProvider.System);
-        var queued = await reopened.PrepareAsync(project, selection, true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(() => reopened.PrepareAsync(project, selection, true, CancellationToken.None))
+            .Throws<InvalidOperationException>();
         var restored = await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(queued.Id).IsEqualTo(result.Id);
-        await Assert.That(queued.Receipts!.Count).IsEqualTo(2);
-        await Assert.That(queued.Receipts![0].Id).IsEqualTo(initialReceipt.Id);
-        await Assert.That(queued.Receipts![1].Checks).Contains(PreparationCheck.ExistingCoverage);
-        await Assert.That(queued.Receipts![1].TaskRevisions.Single().DefinitionDigest)
-            .IsEqualTo(initialReceipt.TaskRevisions.Single().DefinitionDigest);
+        await Assert.That(restored.Preparations.Single().Receipts!.Single().Id).IsEqualTo(initialReceipt.Id);
         await Assert.That(restored.Tasks.Single().Task.Id).IsEqualTo(id);
-        await Assert.That(restored.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(restored.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Backlog);
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
         await Assert.That(restored.IssueSnapshots.Single().Issue.Body).IsEqualTo(source.Issue.Body);
         await Assert.That(restored.Tasks.Single().Task.Current.Sources.Single().Source).IsEqualTo(source.Reference);
@@ -102,7 +98,7 @@ internal sealed class PrepareAsyncTests
         await Assert.That(persistedTaskSource.TryGetProperty("snapshot", out _)).IsFalse();
         await Assert.That(persistedTaskSource.GetProperty("source").GetProperty("issueId").GetInt64()).IsEqualTo(source.Issue.Id);
         await Assert.That(persistedTaskSource.GetProperty("coverage")[0].TryGetProperty("requirement", out _)).IsFalse();
-        var prepFile = Path.Combine(tasksDirectory, "preparations", $"prep-{queued.Id:N}.json");
+        var prepFile = Path.Combine(tasksDirectory, "preparations", $"prep-{result.Id:N}.json");
         using var prepDocument = JsonDocument.Parse(await File.ReadAllTextAsync(prepFile, CancellationToken.None).ConfigureAwait(false));
         var persistedRequest = prepDocument.RootElement;
         await Assert.That(persistedRequest.GetProperty("sources")[0].TryGetProperty("issue", out _)).IsFalse();
@@ -242,12 +238,13 @@ internal sealed class PrepareAsyncTests
         var service = new TaskPreparationService(fixture.Service, new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
             runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         TaskIssueSelection[] selection = [new(source.Issue.Id, source.Revision),];
-        var results = await Task.WhenAll(service.PrepareAsync(project, selection, false, CancellationToken.None),
-            service.PrepareAsync(project, selection, true, CancellationToken.None)).ConfigureAwait(false);
-        await Assert.That(results.Select(item => item.Id).Distinct().Count()).IsEqualTo(1);
+        var first = service.PrepareAsync(project, selection, false, CancellationToken.None);
+        var second = service.PrepareAsync(project, selection, false, CancellationToken.None);
+        await Assert.That(() => Task.WhenAll(first, second)).Throws<InvalidOperationException>();
+        await Assert.That(first.IsCompletedSuccessfully != second.IsCompletedSuccessfully).IsTrue();
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(view.Tasks.Count).IsEqualTo(1);
-        await Assert.That(view.Tasks[0].Status).IsEqualTo(PreparedTaskStatus.Ready);
+        await Assert.That(view.Tasks[0].Status).IsEqualTo(PreparedTaskStatus.Backlog);
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
     }
 
@@ -309,24 +306,24 @@ internal sealed class PrepareAsyncTests
         fixture.Issues = [source.Issue with { Body = "Changed requirements", },];
         await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
         var updated = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        runtimeFixture.Result = CreateRuntime(updated).Result;
         var retry = await service.PrepareAsync(project, [new(updated.Issue.Id, updated.Revision),], true, CancellationToken.None)
             .ConfigureAwait(false);
-        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.NeedsInput);
-        await Assert.That(retry.Receipts).IsNull();
+        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(retry.TaskIds.Single()).IsNotEqualTo(prepared.TaskIds.Single());
         await Assert.That(() => service.QueueAsync(project, prepared.TaskIds.Single(), CancellationToken.None))
             .Throws<InvalidOperationException>();
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(view.Tasks.Single().Status).IsEqualTo(PreparedTaskStatus.Backlog);
-        await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNull();
+        await Assert.That(view.Tasks.Count).IsEqualTo(2);
+        var original = view.Tasks.Single(item => item.Task.Id == prepared.TaskIds.Single());
+        await Assert.That(original.Task.QueueOrder).IsNull();
+        await Assert.That(original.Task.Current.Sources.Single().Source).IsEqualTo(source.Reference);
         await Assert.That(view.IssueSnapshots.Count).IsEqualTo(2);
-        await Assert.That(view.IssueSnapshots.Single(item => item.Reference == source.Reference).Issue.Body).IsEqualTo(source.Issue.Body);
-        await Assert.That(view.IssueSnapshots.Single(item => item.Reference == updated.Reference).Issue.Body).IsEqualTo(updated.Issue.Body);
-        await Assert.That(view.Tasks.Single().Task.Current.Sources.Single().Source).IsEqualTo(source.Reference);
+        var current = view.Tasks.Single(item => item.Task.Id == retry.TaskIds.Single());
+        await Assert.That(current.Task.Current.Sources.Single().Source).IsEqualTo(updated.Reference);
+        await Assert.That(current.Status).IsEqualTo(PreparedTaskStatus.Ready);
     }
 
-    /// <summary>
-    /// An explicitly targeted Task uses branch-specific Planner evidence and blocks when that target becomes unavailable.
-    /// </summary>
     [Test]
     public async Task AlternateTargetReadinessTracksNativeBranchAsync()
     {
@@ -422,14 +419,10 @@ internal sealed class PrepareAsyncTests
         var service = new TaskPreparationService(fixture.Service, new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
             runtimeFixture.CreateWorkflow(runtime), TimeProvider.System);
         TaskIssueSelection[] selection = [new(source.Issue.Id, source.Revision),];
-        var first = await service.PrepareAsync(project, selection, false, CancellationToken.None).ConfigureAwait(false);
+        await service.PrepareAsync(project, selection, false, CancellationToken.None).ConfigureAwait(false);
         fixture.TargetRevisionOverride = new('c', 40);
-        var retry = await service.PrepareAsync(project, selection, true, CancellationToken.None).ConfigureAwait(false);
-        await Assert.That(retry.Status).IsEqualTo(PreparationStatus.NeedsInput);
-        await Assert.That(retry.TaskIds.Single()).IsEqualTo(first.TaskIds.Single());
-        await Assert.That(retry.Receipts!.Single().Id).IsEqualTo(first.Receipts!.Single().Id);
-        await Assert.That(retry.Questions.Single().Question.Contains("target planning revision changed", StringComparison.Ordinal))
-            .IsTrue();
+        await Assert.That(() => service.PrepareAsync(project, selection, true, CancellationToken.None))
+            .Throws<InvalidOperationException>();
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNull();
         await Assert.That(view.Tasks.Single().CanQueue).IsFalse();

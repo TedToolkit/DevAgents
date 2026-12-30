@@ -260,6 +260,22 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(selection.IsEffectivelyVisible).IsTrue();
                 await Assert.That(prepare.IsEffectivelyVisible).IsTrue();
                 var source = model.VisibleIssues.Single();
+                var requestId = Guid.NewGuid();
+                model.PreparationQueue = new(1, 0, [new(requestId, "repo", identity, [source.Reference,], false,
+                    TaskPreparationGranularity.Auto, true, DateTimeOffset.UtcNow, Stage: PreparationStage.Generating),]);
+                Dispatcher.UIThread.RunJobs();
+                var progress = issueList.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "IssuePreparationLabel");
+                await Assert.That(progress.IsEffectivelyVisible).IsTrue();
+                await Assert.That(progress.Text).IsEqualTo(model.PreparationFor(source).Text);
+                await Assert.That(selection.IsEffectivelyEnabled).IsFalse();
+                model.SetIssueChecked(source, true);
+                await Assert.That(model.CanPrepareIssues).IsFalse();
+                model.PreparationQueue = new(0, 0, [], [new(requestId, "repo", PreparationStatus.Failed, 0,
+                    "Agent returned invalid JSON", DateTimeOffset.UtcNow, identity, [source.Reference,]),]);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(progress.Text).Contains("Agent returned invalid JSON");
+                await Assert.That(selection.IsEffectivelyEnabled).IsTrue();
+                model.PreparationQueue = PreparationQueueSnapshot.Empty;
                 model.SetIssueChecked(source, true);
                 await Assert.That(model.CanPrepareIssues).IsTrue();
                 await model.PrepareAndQueueCommand.ExecuteAsync(null).ConfigureAwait(true);

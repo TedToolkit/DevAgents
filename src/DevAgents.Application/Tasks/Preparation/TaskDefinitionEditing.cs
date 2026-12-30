@@ -104,7 +104,7 @@ internal static class TaskDefinitionEditing
         var deterministic = TaskCompletenessEvaluator.EvaluateDeterministic(candidateWithoutConfirmations).Issues;
         var deterministicQuestions = deterministic.Select(item => item.Question).ToHashSet(StringComparer.Ordinal);
         var templateQuestions = TaskCompletenessEvaluator.EvaluateDeterministic(
-            new TaskDefinition(1, "Development", "", "", "", [], [], [], "", "", [], [], "")).Issues
+            new TaskDefinition(1, "Development", "", "", "", [], [], [], "", "", [], [], "", IsManual: true)).Issues
             .Select(item => item.Question)
             .ToHashSet(StringComparer.Ordinal);
         templateQuestions.Add("Every acceptance criterion requires both an observable outcome and a proof obligation.");

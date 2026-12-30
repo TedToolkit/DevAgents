@@ -256,6 +256,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnProjectTasksChanged(IReadOnlyList<TaskOverview> value)
     {
+        RefreshPreparationDisplay();
         _projectDownstreamCounts = CountDownstreamTasks(value.Select(item => (SelectionKey(item), item.Task)));
         OnPropertyChanged(nameof(TaskDownstreamCounts));
         NotifyRelatedWorkChanged();
@@ -622,7 +623,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && IsScopeReadyForPrepare && PreparationSelection.Count > 0;
+            return _taskService is not null && !TaskBusy && IsScopeReadyForPrepare
+                && PreparationSelection.Any(issue => !PreparationFor(issue).Disabled);
         }
     }
 
@@ -668,7 +670,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 && SelectedPreparation?.Request is { } request
                 && request.Status is PreparationStatus.NeedsInput or PreparationStatus.Failed or PreparationStatus.Interrupted
                 && request.Sources.All(previous => project.Issues.Issues.Any(source =>
-                    source.Issue.State == "open" && source.Issue.Id == previous.IssueId));
+                    source.Issue.State == "open" && source.Issue.Id == previous.IssueId && !PreparationFor(source).Disabled));
         }
     }
 
@@ -737,7 +739,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        selected = selected.Where(item => !IsIssuePreparing(item)).ToArray();
+        selected = selected.Where(item => !PreparationFor(item).Disabled).ToArray();
         if (selected.Count == 0)
         {
             return;
@@ -843,13 +845,25 @@ internal sealed partial class WorkspaceBrowserViewModel
                     ApplyTaskData(currentData);
                 }
 
-                var latest = PreparationRequests.FirstOrDefault(item => item.Request.Sources.ToHashSet().SetEquals(selection));
+                var latest = PreparationRequests.FirstOrDefault(item => item.Request.Sources.Any(selection.Contains));
                 if (latest is not null)
                 {
                     SelectedPreparation = latest;
                 }
 
-                PreparationMessage = "";
+                var outcomes = _taskService?.PreparationQueue.RecentOutcomes
+                    ?.Where(item => item.Project == registration.Identity && item.ProjectStateId == registration.ProjectStateId
+                        && item.Sources?.Any(selection.Contains) == true)
+                    .DistinctBy(item => item.Sources![0]).OrderBy(item => PreparationSeverity(item.Status)).ToArray();
+                if (outcomes is { Length: > 0, })
+                {
+                    SetPreparationMessage(string.Join(Environment.NewLine, outcomes.Select(OutcomeText)),
+                        PreparationSeverity(outcomes[0].Status));
+                }
+                else
+                {
+                    PreparationMessage = latest is null ? "" : PreparationSummary(latest.Request);
+                }
             }
         }
         catch (OperationCanceledException)
@@ -858,11 +872,22 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
+    private static string OutcomeText(PreparationQueueOutcome item)
+    {
+        var status = TaskStatusPresentation.Text(item.Status);
+        return string.IsNullOrWhiteSpace(item.Diagnostic) ? status : $"{status} · {item.Diagnostic}";
+    }
+
     private async Task ObserveAggregatePreparationsAsync(IReadOnlyList<Task> waiters, IReadOnlyList<string> roots)
     {
         try
         {
             await Task.WhenAll(waiters).ConfigureAwait(true);
+            if (IsAggregateScope && PreparationMessage == Localization.Tasks.PreparingMessage)
+            {
+                PreparationMessage = "";
+            }
+
             foreach (var node in WorkspaceNodes.Where(node => roots.Any(root => SameWorkspacePath(root, node.Path))))
             {
                 node.NextSynchronizationAt = null;

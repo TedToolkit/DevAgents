@@ -296,6 +296,31 @@ internal sealed class GeminiRuntimeTests
     }
 
     [Test]
+    public async Task LongPromptsUseOneStdinTurnAndOnlyConsumeTheFinalEnvelopeAsync()
+    {
+        var prompt = new string('x', 76807) + "\n\"second line\"";
+        var args = new List<string>() { "-p", prompt, "--output-format", "json", "--mode", "plan", };
+        var input = GeminiAgentRuntime.RedirectLongPrompt(args, true)!;
+        await Assert.That(args.Contains(prompt)).IsFalse();
+        await Assert.That(args.Contains("plan")).IsTrue();
+        await Assert.That(args.Contains("--input-format")).IsTrue();
+        await Assert.That(input.Trim().Contains('\n', StringComparison.Ordinal)).IsFalse();
+        using var message = JsonDocument.Parse(input);
+        await Assert.That(message.RootElement.GetProperty("message").GetProperty("content").GetString()).IsEqualTo(prompt);
+        const string output = """
+            {"event":"step_update","step_update":{"text_delta":"partial"}}
+            {"event":"result","result":{"status":"SUCCESS","response":"complete"}}
+            """;
+        var result = GeminiAgentRuntime.ReadStreamResult(output);
+        using var payload = JsonDocument.Parse(result);
+        await Assert.That(payload.RootElement.GetProperty("response").GetString()).IsEqualTo("complete");
+        await Assert.That(GeminiAgentRuntime.ReadStreamResult("""{"event":"init"}""")).IsEqualTo("");
+        var gemini = new List<string>() { "-p", prompt, };
+        await Assert.That(GeminiAgentRuntime.RedirectLongPrompt(gemini, false)).IsEqualTo(prompt);
+        await Assert.That(gemini.Contains(prompt)).IsFalse();
+    }
+
+    [Test]
     public async Task BuildRunArgumentsUsesAgyModeAndHeadlessPermissionsAsync()
     {
         var runtime = new GeminiAgentRuntime(

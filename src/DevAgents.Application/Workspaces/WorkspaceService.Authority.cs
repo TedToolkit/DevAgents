@@ -833,10 +833,18 @@ public sealed partial class WorkspaceService
 
     private static ObservedIssue[] SelectSources(IReadOnlyList<ObservedIssue> issues, IReadOnlyList<TaskIssueSelection> selection)
     {
-        return selection.OrderBy(item => item.IssueId).Select(item => issues.SingleOrDefault(source =>
-                source.Issue.Id == item.IssueId && source.Revision == item.Revision && source.Issue.State == "open")
-            ?? throw new InvalidOperationException("A selected Issue is stale, unknown or no longer eligible. Refresh and select again."))
-            .ToArray();
+        return selection.OrderBy(item => item.IssueId).Select(item =>
+        {
+            var source = issues.SingleOrDefault(issue => issue.Issue.Id == item.IssueId)
+                ?? throw new InvalidOperationException($"Issue ID {item.IssueId} is unavailable. Refresh Issues and check access.");
+            if (!source.Issue.IsOpen)
+            {
+                throw new InvalidOperationException($"Issue #{source.Issue.Number} is closed. Select an open Issue.");
+            }
+
+            return source.Revision == item.Revision ? source
+                : throw new InvalidOperationException($"Issue #{source.Issue.Number} changed. Refresh and select the updated Issue.");
+        }).ToArray();
     }
 
     private static string Fingerprint(string token)

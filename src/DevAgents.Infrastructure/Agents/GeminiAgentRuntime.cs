@@ -229,11 +229,14 @@ public sealed partial class GeminiAgentRuntime(
                             .ConfigureAwait(false);
                     }
 
+                    var input = RedirectLongPrompt(args, resolved.IsAntigravityCli);
                     var processResult = await RunProcessAsync(resolved.Path, args, currentRequest.WorkingDirectory,
-                        currentRequest.CredentialVariable, currentRequest.ProfileDirectory, cancellationToken)
+                        currentRequest.CredentialVariable, currentRequest.ProfileDirectory, cancellationToken, input)
                         .ConfigureAwait(false);
+                    var output = input is not null && resolved.IsAntigravityCli
+                        ? ReadStreamResult(processResult.Stdout) : processResult.Stdout;
                     var runResult = GeminiUsageMapping.ParseHeadlessResult(
-                        processResult.Stdout, processResult.Stderr, processResult.ExitCode, currentRequest.Preference);
+                        output, processResult.Stderr, processResult.ExitCode, currentRequest.Preference);
                     if (!string.IsNullOrWhiteSpace(runResult.SessionId))
                     {
                         activeSessionId = runResult.SessionId;
@@ -264,7 +267,15 @@ public sealed partial class GeminiAgentRuntime(
                 {
                     return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort,
                         activeSessionId, null, AgentRunStatus.Failed, true, null, [],
-                        "Gemini execution failed. Check the runtime and subscription state.");
+                        exception switch
+                        {
+                            Win32Exception { NativeErrorCode: 206, } => "Gemini CLI command line or executable path is too long.",
+                            Win32Exception native => $"Cannot launch Gemini CLI (OS error {native.NativeErrorCode}): {native.Message}",
+                            FileNotFoundException => "Gemini CLI was not found. Install agy or gemini and check its path.",
+                            TimeoutException => "Gemini CLI timed out. Retry this Issue.",
+                            UnauthorizedAccessException => "Access denied while starting Gemini or writing its schema.",
+                            _ => $"Gemini CLI execution failed ({exception.GetType().Name}): {exception.Message}",
+                        });
                 }
                 finally
                 {
@@ -614,20 +625,88 @@ public sealed partial class GeminiAgentRuntime(
         }
     }
 
+    internal static string? RedirectLongPrompt(List<string> args, bool isAntigravityCli)
+    {
+        // Leave room for Windows argument quoting, the executable path and the schema path.
+        if (args.Sum(item => item.Length + 3) < 14000)
+        {
+            return null;
+        }
+
+        var index = args.LastIndexOf("-p");
+        var prompt = args[index + 1];
+        if (!isAntigravityCli)
+        {
+            args[index + 1] = "Follow the request supplied on standard input.";
+            return prompt;
+        }
+
+        args.RemoveRange(index, 2);
+        args[args.LastIndexOf("--output-format") + 1] = "stream-json";
+        args.AddRange(["--input-format", "stream-json",]);
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("event", "user");
+            writer.WriteStartObject("message");
+            writer.WriteString("content", prompt);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray()) + "\n";
+    }
+
+    internal static string ReadStreamResult(string output)
+    {
+        using var reader = new StringReader(output);
+        while (reader.ReadLine() is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            using var document = JsonDocument.Parse(line);
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("event", out var kind)
+                && kind.GetString() == "result" && root.TryGetProperty("result", out var result)
+                && result.ValueKind == JsonValueKind.Object)
+            {
+                return result.GetRawText();
+            }
+        }
+
+        return "";
+    }
+
     private static async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessAsync(
         string executable, IReadOnlyList<string> args, string workingDirectory, string? credentialVariable,
-        string? profileDirectory, CancellationToken cancellationToken)
+        string? profileDirectory, CancellationToken cancellationToken, string? input = null)
     {
         var startInfo = CreateStartInfo(executable, args, workingDirectory, credentialVariable, profileDirectory);
+        if (input is not null)
+        {
+            startInfo.RedirectStandardInput = true;
+            startInfo.StandardInputEncoding = new UTF8Encoding(false);
+        }
+
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Could not start Gemini CLI.");
         var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
         try
         {
+            if (input is not null)
+            {
+                await process.StandardInput.WriteAsync(input.AsMemory(), cancellationToken).ConfigureAwait(false);
+                process.StandardInput.Close();
+            }
+
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception exception) when (exception is OperationCanceledException or IOException)
         {
             try
             {
@@ -677,7 +756,8 @@ public sealed partial class GeminiAgentRuntime(
 
     private static bool IsExecutionFailure(Exception exception)
     {
-        return exception is InvalidOperationException or IOException or Win32Exception or UnauthorizedAccessException or TimeoutException;
+        return exception is InvalidOperationException or IOException or Win32Exception or UnauthorizedAccessException or TimeoutException
+            or JsonException;
     }
 
     [GeneratedRegex(@"https://accounts\.google\.com/[^\s""'<>]+", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]

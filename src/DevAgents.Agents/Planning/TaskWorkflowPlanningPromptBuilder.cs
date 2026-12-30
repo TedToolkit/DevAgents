@@ -38,6 +38,8 @@ public static class TaskWorkflowPlanningPromptBuilder
                 $"- Write human-readable fields (`rationale`, slice `title`, slice `objective`) in {outputLanguage.InstructionName} (culture `{outputLanguage.CultureTag}`).")
             .AppendLine("- Keep `profile` (`CodeTdd`, `Documentation`, `Investigation`), `criterionIds`, and `targetFiles` paths exact.")
             .AppendLine()
+            .AppendLine("Derive the implementation approach, file scope and verification steps from the objective and criteria.")
+            .AppendLine("Preserve explicit product constraints. Do not expand the requested outcome.")
             .AppendLine("Planning & token-efficiency rules:")
             .AppendLine("- Select the minimal Workflow Profile: `Documentation` for doc/spec changes without runtime behavior;")
             .AppendLine("  `Investigation` for read-only analysis; `CodeTdd` for behavioral code changes.")

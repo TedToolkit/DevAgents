@@ -1490,6 +1490,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     partial void OnSelectedProjectChanged(ProjectObservation? oldValue, ProjectObservation? newValue)
     {
+        RefreshPreparationDisplay();
         var value = newValue;
         if (!_applying)
         {

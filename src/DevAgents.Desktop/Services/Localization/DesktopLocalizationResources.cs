@@ -165,6 +165,7 @@ internal static class DesktopLocalizationResources
             ["Loc.Tasks.ReadOnlyDetails"] = Localization.Tasks.ReadOnlyDetails,
             ["Loc.Tasks.TitleDescription"] = Localization.Tasks.TitleDescription,
             ["Loc.Tasks.ObjectiveDescription"] = Localization.Tasks.ObjectiveDescription,
+            ["Loc.Tasks.PlanningHint"] = Localization.Tasks.PlanningHint,
             ["Loc.Tasks.ContextDescription"] = Localization.Tasks.ContextDescription,
             ["Loc.Tasks.ScopeDescription"] = Localization.Tasks.ScopeDescription,
             ["Loc.Tasks.ConstraintsDescription"] = Localization.Tasks.ConstraintsDescription,
