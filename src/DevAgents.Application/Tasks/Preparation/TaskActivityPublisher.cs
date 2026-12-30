@@ -103,7 +103,7 @@ internal sealed class TaskActivityPublisher(WorkspaceService workspace, IAgentAc
                 time,
                 replacementKey: key,
                 count: preparation.Questions.Count,
-                detail: preparation.Diagnostic ?? preparation.Questions.FirstOrDefault()?.Question,
+                detail: preparation.Diagnostic ?? (preparation.Questions is [var first, ..] ? first.Question : null),
                 isSample: preparation.IsSample,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
         }

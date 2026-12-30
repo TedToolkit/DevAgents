@@ -63,7 +63,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         base.OnPropertyChanged(e);
         if (e.PropertyName is not (nameof(Status) or nameof(IsBusy) or nameof(SelectedProject) or nameof(SelectedEntry)
             or nameof(SelectedGroup) or nameof(IsAtRoot)
-            or nameof(IssueStatus) or nameof(GuidanceStatus) or nameof(PreparationMessage) or nameof(ReviewDiagnostic) or nameof(TaskActionError)
+            or nameof(IssueStatus) or nameof(GuidanceStatus) or nameof(PreparationMessage) or nameof(ReviewDiagnostic)
+            or nameof(TaskActionError)
             or nameof(ObjectReferenceDiagnostic) or nameof(IssueAnnotationDiagnostic) or nameof(DetailIssue) or nameof(IsIssueDetailOpen)))
         {
             return;
