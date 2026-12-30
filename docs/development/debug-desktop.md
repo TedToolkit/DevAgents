@@ -13,7 +13,7 @@ dotnet run --project src/DevAgents -c Debug
 
 The optional title belongs to the launch environment. Use a dedicated terminal or clear it with `Remove-Item Env:DEVAGENTS_DEBUG_TITLE` after exit. Keep personal test descriptions out of source files, launch profiles and localization resources. With no description the warning reads **Debug**.
 
-In **Sample/Notebook**, select **Skip blank note titles** or **Trim note titles** and choose **Prepare only** to try Issue preparation without starting execution. The other sample Issues already have Tasks. Select both new Issues to compare independent preparation with **Merge into one**. Restart Debug for fresh sample data.
+In **Sample/Notebook**, select **Skip blank note titles** or **Trim note titles** and choose **Prepare only** to try Issue preparation without starting execution. The other sample Issues already have Tasks. Select both new Issues together. The active work popup shows one preparation for two Issues. Compare **Auto**, **One per Issue** and **Merge into one** across fresh sessions. Restart Debug for fresh sample data.
 
 ## What must stay the same
 

@@ -16,4 +16,5 @@ public sealed record PreparationQueueOutcome(
     DateTimeOffset FinishedAt,
     RepositoryIdentity? Project = null,
     IReadOnlyList<TaskIssueSelection>? Sources = null,
-    Guid? ProjectStateId = null);
+    Guid? ProjectStateId = null,
+    IReadOnlyList<PreparationSourceOutcome>? SourceOutcomes = null);

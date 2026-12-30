@@ -280,6 +280,15 @@ internal sealed class WorkspaceNavigationTests
                     "Agent returned invalid JSON", DateTimeOffset.UtcNow, identity, [source.Reference,]),]);
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(progress.Text).Contains("Agent returned invalid JSON");
+                var other = source.Reference with { IssueId = source.Issue.Id + 1, };
+                model.PreparationQueue = new(0, 0, [], [new(requestId, "repo", PreparationStatus.NeedsInput, 1,
+                    "Which result?", DateTimeOffset.UtcNow, identity, [source.Reference, other,], SourceOutcomes:
+                    [
+                        new(source.Reference, PreparationStatus.Prepared, null),
+                        new(other, PreparationStatus.NeedsInput, "Which result?"),
+                    ]),]);
+                Dispatcher.UIThread.RunJobs();
+                await Assert.That(progress.Text).IsEqualTo("");
                 await Assert.That(selection.IsEffectivelyEnabled).IsTrue();
                 await Assert.That(selection.Opacity).IsEqualTo(1d);
                 window.UpdateLayout();

@@ -807,7 +807,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             PreparationSelection = [];
             SetPreparationMessage(Localization.Tasks.PreparingMessage, DiagnosticSeverity.Info);
             _backgroundScope.Run(_ => ObserveSinglePreparationAsync(
-                waiter.Task, page, authority, root, project.Registration, selection));
+                waiter.Task, page, authority, root, project.Registration, enqueuedId, selection));
             return;
         }
 
@@ -846,7 +846,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     }
 
     private async Task ObserveSinglePreparationAsync(Task waitTask, ProjectPageViewModel? page, long? authority,
-        string? root, ProjectRegistration registration, TaskIssueSelection[] selection)
+        string? root, ProjectRegistration registration, Guid requestId, TaskIssueSelection[] selection)
     {
         try
         {
@@ -875,14 +875,10 @@ internal sealed partial class WorkspaceBrowserViewModel
                     SelectedPreparation = latest;
                 }
 
-                var outcomes = _taskService?.PreparationQueue.RecentOutcomes
-                    ?.Where(item => item.Project == registration.Identity && item.ProjectStateId == registration.ProjectStateId
-                        && item.Sources?.Any(selection.Contains) == true)
-                    .DistinctBy(item => item.Sources![0]).OrderBy(item => PreparationSeverity(item.Status)).ToArray();
-                if (outcomes is { Length: > 0, })
+                var outcome = _taskService?.PreparationQueue.RecentOutcomes?.FirstOrDefault(item => item.RequestId == requestId);
+                if (outcome is not null)
                 {
-                    SetPreparationMessage(string.Join(Environment.NewLine, outcomes.Select(OutcomeText)),
-                        PreparationSeverity(outcomes[0].Status));
+                    SetPreparationMessage(OutcomeText(outcome), PreparationSeverity(outcome.Status));
                 }
                 else
                 {

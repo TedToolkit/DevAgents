@@ -35,9 +35,9 @@ public static class PreparePromptBuilder
                 """,
             _ => """
                 Granularity mode: AUTO.
-                - Default anchor: 1 independently deliverable and verifiable PR = 1 Task (prefer 1:1 unless merging or splitting has clear engineering value).
-                - Merge multiple Issues into one Task only when they modify the same cohesive module/workflow and splitting them would cause duplicate edits or unverified partial states.
-                - Split a single Issue into multiple Tasks only when it contains distinct vertical deliverables that can be implemented, verified, and merged independently (connected via explicit DAG prerequisites). If a feature is large but must ship together, keep it as 1 Task.
+                - Plan the entire selection together. Use one Task per independently deliverable and verifiable change.
+                - A Task can cover requirements from several Issues. An Issue can contribute distinct requirements
+                  to several Tasks. Keep inseparable work together and express dependencies as prerequisites.
                 - Always honor explicit grouping or splitting instructions written in the Issue's local annotations.
                 """,
         };
@@ -61,8 +61,8 @@ public static class PreparePromptBuilder
             For a tracking-only Issue, return no requirements or Tasks and explain why in openQuestions.
 
             Each Task needs a concise title, kind, objective and references to the requirements it delivers.
-            Copy issueId and requirementKey from the corresponding Issue and definition. The host supplies target,
-            context, constraints and acceptance criteria. Cover each actionable requirement exactly once.
+            Use the native issueId from planningSources and the requirement ID from its definition as requirementKey.
+            The host supplies target, context, constraints and acceptance criteria. Cover each actionable requirement exactly once.
             Use unresolvedRequirements for work blocked by a missing product decision. Only include confirmationItems
             for genuine owner choices. Never ask the user to design the implementation or supply verification steps.
             Use prerequisites only for real dependencies on active Tasks or explicit Issue links.

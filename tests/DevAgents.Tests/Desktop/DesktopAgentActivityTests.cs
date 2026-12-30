@@ -123,7 +123,8 @@ internal sealed class DesktopAgentActivityTests
                     await Assert.That(model.FilteredActivityMessages.Count).IsEqualTo(2);
                     await Assert.That(model.FilteredActivityMessages[0].TooltipText).Contains("Geometry");
 
-                    model.Browser.PreparationQueue = new(1, 0, [new(Guid.NewGuid(), "Notebook", project, [new(1, "r1"),],
+                    var selected = Enumerable.Range(1, 7).Select(number => new TaskIssueSelection(number, "r1")).ToArray();
+                    model.Browser.PreparationQueue = new(1, 0, [new(Guid.NewGuid(), "Notebook", project, selected,
                         false, TaskPreparationGranularity.Auto, true, clock.GetUtcNow()),]);
                     var sessions = (Flyout)sessionsButton.Flyout!;
                     sessions.ShowAt(sessionsButton);
@@ -131,6 +132,8 @@ internal sealed class DesktopAgentActivityTests
                     var content = (Control)sessions.Content!;
                     content.UpdateLayout();
                     var work = model.ActiveAgentWorkItems.Single();
+                    await Assert.That(model.ActiveWorkCount).IsEqualTo(1);
+                    await Assert.That(work.Subtitle).IsEqualTo($"7 {DevAgents.Desktop.Localization.Issues.Tab}");
                     var labels = content.GetVisualDescendants().OfType<TextBlock>()
                         .Where(text => ReferenceEquals(text.DataContext, work)).ToArray();
                     var title = labels.Single(text => text.Text == work.Title);

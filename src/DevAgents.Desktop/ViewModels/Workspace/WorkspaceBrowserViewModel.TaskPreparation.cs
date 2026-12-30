@@ -109,11 +109,17 @@ internal sealed partial class WorkspaceBrowserViewModel
             recent = null;
         }
 
-        var status = recent?.Status ?? saved?.Status;
+        var result = recent?.SourceOutcomes?.FirstOrDefault(item => item.Source == source);
+        if (recent is null && saved is not null)
+        {
+            result = PreparationSourceOutcome.From(saved, source);
+        }
+
+        var status = result?.Status ?? recent?.Status;
         if (status is PreparationStatus.Failed or PreparationStatus.Interrupted or PreparationStatus.NeedsInput)
         {
             var label = TaskStatusPresentation.Text(status.Value);
-            var reason = recent?.Diagnostic ?? saved?.Diagnostic ?? (saved?.Questions is [var first, ..] ? first.Question : null);
+            var reason = result?.Diagnostic ?? recent?.Diagnostic;
             var title = prepared ? $"{label} · {references}" : label;
             var message = string.IsNullOrWhiteSpace(reason) ? title : $"{title} · {reason}";
             return (message, message, prepared);

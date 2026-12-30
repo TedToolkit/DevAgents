@@ -124,7 +124,7 @@ internal sealed class PreparationControlsTests
                 prepareMenu.Hide();
                 await Assert.That(model.ProjectTasks).IsEmpty();
                 var prepareCommand = (IAsyncRelayCommand)prepareButton.Command!;
-                model.PreparationGranularity = TaskPreparationGranularity.MergeIntoOne;
+                await Assert.That(model.PreparationGranularity).IsEqualTo(TaskPreparationGranularity.Auto);
                 await prepareCommand.ExecuteAsync(null).ConfigureAwait(true);
                 for (var attempt = 0;
                     attempt < 200

@@ -73,14 +73,10 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                 return outstanding.Last(item => item.Sources.Any(selection.Contains)).RequestId;
             }
 
-            // Only an explicit merge shares a model turn and its failure boundary.
-            foreach (var group in granularity == TaskPreparationGranularity.MergeIntoOne ? [pending,] : pending.Chunk(1))
-            {
-                _queuedEntries.Add(new(Guid.NewGuid(), root, projectStateId, project, name,
-                    group, queue, granularity, time.GetUtcNow()));
-            }
-
-            requestId = _queuedEntries[^1].RequestId;
+            // Granularity controls the proposed Tasks. The planner needs the whole selection to assign coverage.
+            requestId = Guid.NewGuid();
+            _queuedEntries.Add(new(requestId, root, projectStateId, project, name,
+                pending, queue, granularity, time.GetUtcNow()));
             startWorker = !_queueWorkerActive;
             _queueWorkerActive = true;
             snapshot = BuildQueueSnapshotLocked();
@@ -186,6 +182,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                         next.Cancellation.Token).ConfigureAwait(false);
 
                     var primary = results.FirstOrDefault(item => item.Status is PreparationStatus.Failed or PreparationStatus.Interrupted)
+                        ?? results.FirstOrDefault(item => item.Status == PreparationStatus.NeedsInput)
                         ?? (results.Count > 0 ? results[0] : null);
                     var totalTasks = results.Sum(item => item.TaskIds.Count);
                     var effectiveStatus = primary?.Status ?? PreparationStatus.Prepared;
@@ -200,7 +197,9 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                         effectiveStatus,
                         totalTasks,
                         primary?.Diagnostic ?? (primary?.Questions is [var first, ..] ? first.Question : null),
-                        time.GetUtcNow(), next.Project, next.Sources, next.ProjectStateId);
+                        time.GetUtcNow(), next.Project, next.Sources, next.ProjectStateId,
+                        results.SelectMany(result => result.Sources.Select(source => PreparationSourceOutcome.From(result, source)))
+                            .ToArray());
                     if (logger is not null)
                     {
                         LogPrepareCompleted(logger, next.RequestId, next.ProjectName, outcome.Status, totalTasks,

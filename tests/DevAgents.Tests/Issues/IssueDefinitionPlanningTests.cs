@@ -162,7 +162,61 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     [Test]
-    public async Task QueueIsolatesFailuresAndPublishesProgressPerIssueAsync()
+    public async Task AutoPreparesSevenIssuesTogetherAndQueuesSharedTasksAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var template = fixture.Issues.Single();
+        fixture.Issues = Enumerable.Range(1, 7).Select(number => template with
+        {
+            Id = 90 + number,
+            Number = number,
+            Url = new($"https://github.com/owner/repo/issues/{number}"),
+            Title = $"Related change {number}",
+        }).ToArray();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var selected = observation.Issues.Issues.Select(item => item.Reference).ToArray();
+        var agent = CreateRuntime(groupByRequirement: true);
+        using var runtime = agent.CreateService();
+        var (_, service) = Services(fixture, agent, runtime);
+        var completed = new TaskCompletionSource<PreparationQueueSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var snapshots = new List<PreparationQueueSnapshot>();
+        service.PreparationQueueChanged += (_, args) =>
+        {
+            if (args.Snapshot.TotalCount > 0)
+            {
+                snapshots.Add(args.Snapshot);
+                return;
+            }
+
+            completed.TrySetResult(args.Snapshot);
+        };
+
+        var id = service.EnqueuePreparation(fixture.Root, observation.Registration.ProjectStateId, project,
+            observation.Registration.LastKnownFullName, selected, true, TaskPreparationGranularity.Auto);
+        var final = await completed.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+        await Assert.That(snapshots.Count).IsGreaterThan(0);
+        await Assert.That(snapshots.All(snapshot => snapshot.Items is [var entry,] && entry.RequestId == id
+            && entry.Sources.SequenceEqual(selected))).IsTrue();
+        await Assert.That(agent.RunCalls).IsEqualTo(1);
+        var outcome = final.RecentOutcomes!.Single();
+        await Assert.That(outcome.RequestId).IsEqualTo(id);
+        await Assert.That(outcome.Diagnostic).IsNull();
+        await Assert.That(outcome.Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(outcome.TaskCount).IsEqualTo(2);
+        await Assert.That(outcome.SourceOutcomes!.Select(item => item.Source)).IsEquivalentTo(selected);
+        var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Preparations.Single().Sources).IsEquivalentTo(selected);
+        await Assert.That(view.Tasks.Count).IsEqualTo(2);
+        foreach (var row in view.Tasks)
+        {
+            await Assert.That(row.Task.QueueOrder).IsNotNull();
+            await Assert.That(row.Task.Current.Sources.Select(source => source.Source)).IsEquivalentTo(selected);
+        }
+    }
+
+    [Test]
+    public async Task QueueIsolatesFailuresAcrossSeparateSelectionsAsync()
     {
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
@@ -175,10 +229,9 @@ internal sealed class IssueDefinitionPlanningTests
         var coordinator = new TaskPreparationQueueCoordinator(TimeProvider.System, null,
             async (_, _, _, selection, _, _, progress, token) =>
             {
-                var source = selection.Single();
-                calls.Add(source);
+                calls.AddRange(selection);
                 progress(PreparationStage.Generating);
-                if (source == first)
+                if (selection.Contains(first))
                 {
                     await release.Task.WaitAsync(token).ConfigureAwait(false);
                     throw new InvalidDataException("Malformed response");
@@ -196,21 +249,23 @@ internal sealed class IssueDefinitionPlanningTests
 
             finished.TrySetResult();
         };
-        var id = coordinator.Enqueue(null, null, project, "test", [first, second,], false, TaskPreparationGranularity.Auto);
+        var third = first with { IssueId = first.IssueId + 2, };
+        coordinator.Enqueue(null, null, project, "test", [first, first, third,], false, TaskPreparationGranularity.OnePerIssue);
+        var id = coordinator.Enqueue(null, null, project, "test", [second,], false, TaskPreparationGranularity.Auto);
         var duplicate = coordinator.Enqueue(null, null, project, "test", [second,], false, TaskPreparationGranularity.Auto);
         await Assert.That(() => coordinator.Enqueue(null, null, project, "test", [first, first with { IssueId = 700, },],
             false, TaskPreparationGranularity.MergeIntoOne)).Throws<InvalidOperationException>();
         release.SetResult();
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         await Assert.That(duplicate).IsEqualTo(id);
-        await Assert.That(calls).IsEquivalentTo([first, second,]);
+        await Assert.That(calls).IsEquivalentTo([first, third, second,]);
         await Assert.That(stages).Contains(PreparationStage.Waiting);
         await Assert.That(stages).Contains(PreparationStage.Generating);
         var outcomes = coordinator.PreparationQueue.RecentOutcomes!;
         await Assert.That(outcomes.Count).IsEqualTo(2);
         await Assert.That(outcomes[0].Status).IsEqualTo(PreparationStatus.Prepared);
         await Assert.That(outcomes[1].Diagnostic).IsEqualTo("Malformed response");
-        await Assert.That(outcomes[1].Sources!.Single()).IsEqualTo(first);
+        await Assert.That(outcomes[1].Sources).IsEquivalentTo([first, third,]);
     }
 
     [Test]
@@ -457,6 +512,12 @@ internal sealed class IssueDefinitionPlanningTests
         var result = await tasks.PrepareAsync(project, selected, true, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(result.Status).IsEqualTo(PreparationStatus.NeedsInput);
         await Assert.That(result.Questions.Single().IssueId).IsEqualTo(91);
+        var pending = PreparationSourceOutcome.From(result, selected.Single(item => item.IssueId == 91));
+        var completed = PreparationSourceOutcome.From(result, selected.Single(item => item.IssueId == 92));
+        await Assert.That(pending.Status).IsEqualTo(PreparationStatus.NeedsInput);
+        await Assert.That(pending.Diagnostic).IsEqualTo(result.Questions.Single().Question);
+        await Assert.That(completed.Status).IsEqualTo(PreparationStatus.Prepared);
+        await Assert.That(completed.Diagnostic).IsNull();
         var managed = await issues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         var blocked = managed.Single(item => item.Source.Issue.Id == 91);
         var ready = managed.Single(item => item.Source.Issue.Id == 92);
@@ -490,7 +551,8 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(admitted.Task.Current.Sources.Single().Coverage.Count).IsEqualTo(2);
     }
 
-    private static RuntimeFixture CreateRuntime(bool tamper = false, long? unresolvedIssue = null, bool noIdentifiedRequirements = false)
+    private static RuntimeFixture CreateRuntime(bool tamper = false, long? unresolvedIssue = null,
+        bool noIdentifiedRequirements = false, bool groupByRequirement = false)
     {
         var runtime = new RuntimeFixture();
         runtime.RunHook = (request, _) =>
@@ -512,6 +574,13 @@ internal sealed class IssueDefinitionPlanningTests
                     $"delivery-{item.IssueId}", "development", item.Title, item.Objective,
                     item.Requirements.Select(requirement => new BatchPlannerProposal.Requirement(item.Source.IssueId,
                         tamper ? "unknown" : requirement.Id)).ToArray(), [])).ToList();
+                if (groupByRequirement)
+                {
+                    briefs = briefs.SelectMany(item => item.Requirements).GroupBy(item => item.RequirementKey)
+                        .Select(group => new BatchPlannerProposal.Brief(group.Key, "development", $"Shared {group.Key}",
+                            $"Deliver {group.Key} across the selection.", group.ToArray(), [])).ToList();
+                }
+
                 if (request.Prompt.Contains("Granularity mode: MERGE_INTO_ONE", StringComparison.Ordinal))
                 {
                     var combined = briefs[0] with { Requirements = briefs.SelectMany(item => item.Requirements).ToArray(), };
