@@ -1,5 +1,7 @@
 # Desktop responsiveness audit
 
+These benchmarks open native windows. Run them only on explicit user request. Follow the [verification guide](../verification.md#native-desktop-ui-checks) for routine headless checks.
+
 [Issue #142](https://github.com/TedToolkit/DevAgents/issues/142) remains open. This is a local Windows comparison. The checklist below describes the transitions exercised. [Results](results.md) gives the timings by sample name. [Source inventory](surfaces.csv) indexes declarations under [DevAgents.Desktop](../../../src/DevAgents.Desktop). Lines are relative to the measured revision.
 
 The [large-list and launch follow-up](large-lists/README.md) covers longer project lists, recycled rows and process startup with a new or reopened profile.
