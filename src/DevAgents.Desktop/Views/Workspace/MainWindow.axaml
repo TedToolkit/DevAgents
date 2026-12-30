@@ -87,7 +87,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
-            <StackPanel x:Name="ExpandedChatTitleBar" Orientation="Horizontal" VerticalAlignment="Center"
+            <StackPanel x:Name="ExpandedChatTitleBar" Orientation="Horizontal" Height="44" VerticalAlignment="Center"
                         Margin="6,0" Spacing="6" IsVisible="False" Background="Transparent"
                         chrome:WindowDecorationProperties.ElementRole="TitleBar">
                 <StackPanel.Styles>

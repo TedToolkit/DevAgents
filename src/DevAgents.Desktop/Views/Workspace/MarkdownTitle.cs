@@ -102,7 +102,7 @@ internal sealed class MarkdownTitle : TextBlock
             {
                 run.Bind(FontFamilyProperty, new DynamicResourceExtension("MarkdownCodeFontFamily"));
             }
-            else if (run.IsSet(FontFamilyProperty))
+            else
             {
                 run.ClearValue(FontFamilyProperty);
             }

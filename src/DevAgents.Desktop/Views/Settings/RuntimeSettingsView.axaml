@@ -350,6 +350,7 @@
                                                        FontFamily="{DynamicResource MarkdownCodeFontFamily}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                         <Button Grid.Column="1" Classes="breadcrumb" Command="{Binding ResetFontsCommand}"
+                                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.OperationInProgress}"
                                                 Content="{DynamicResource Loc.Appearance.ResetFonts}" />
                                     </Grid>
                                 </StackPanel>

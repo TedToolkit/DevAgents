@@ -40,37 +40,46 @@ internal sealed class IssueDesktopTests
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
             var title = new MarkdownTitle() { Markdown = "**Old** with `code` and [one](https://example.org)", };
-            var first = (Span)title.Inlines![0];
-            var run = (Run)first.Inlines[0];
-            title.Markdown = "**New** with `value` and [two](https://example.org)";
-            await Assert.That(title.Inlines[0]).IsSameReferenceAs(first);
-            await Assert.That(first.Inlines[0]).IsSameReferenceAs(run);
-            await Assert.That(run.Text).IsEqualTo("New");
-            await Assert.That(title.Inlines.Text).IsEqualTo("New with value and two");
-            title.Markdown = "*Italic* &amp; ~~removed~~";
-            await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Italic);
-            await Assert.That(title.Inlines[0].FontWeight).IsEqualTo(FontWeight.Normal);
-            await Assert.That(title.Inlines.Text).IsEqualTo("Italic & removed");
-            await Assert.That(title.Inlines[^1].TextDecorations).IsSameReferenceAs(TextDecorations.Strikethrough);
-            title.Markdown = "[link](https://example.org)";
-            await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Normal);
-            await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
-            title.Markdown = "**bold**";
-            await Assert.That(title.Inlines[0].TextDecorations).IsNull();
-            title.Markdown = "`code`";
-            await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsTrue();
-            var code = new Typeface(title.Inlines[0].FontFamily);
-            await Assert.That(code.GlyphTypeface.FamilyName).IsEqualTo("Maple Mono Normal NL CN");
-            title.Markdown = "<https://example.org>";
-            await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsFalse();
-            await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
-            title.Markdown = "plain";
-            await Assert.That(title.Inlines[0].IsSet(Run.TextDecorationsProperty)).IsFalse();
-            await Assert.That(title.Inlines.Count).IsEqualTo(1);
-            await Assert.That(((Run)title.Inlines[0]).Text).IsEqualTo("plain");
-            title.Markdown = null;
-            await Assert.That(title.Inlines.Text).IsEqualTo("");
-            return true;
+            var window = new Window() { Content = title, };
+            window.Show();
+            try
+            {
+                var first = (Span)title.Inlines![0];
+                var run = (Run)first.Inlines[0];
+                title.Markdown = "**New** with `value` and [two](https://example.org)";
+                await Assert.That(title.Inlines[0]).IsSameReferenceAs(first);
+                await Assert.That(first.Inlines[0]).IsSameReferenceAs(run);
+                await Assert.That(run.Text).IsEqualTo("New");
+                await Assert.That(title.Inlines.Text).IsEqualTo("New with value and two");
+                title.Markdown = "*Italic* &amp; ~~removed~~";
+                await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Italic);
+                await Assert.That(title.Inlines[0].FontWeight).IsEqualTo(FontWeight.Normal);
+                await Assert.That(title.Inlines.Text).IsEqualTo("Italic & removed");
+                await Assert.That(title.Inlines[^1].TextDecorations).IsSameReferenceAs(TextDecorations.Strikethrough);
+                title.Markdown = "[link](https://example.org)";
+                await Assert.That(title.Inlines[0].FontStyle).IsEqualTo(FontStyle.Normal);
+                await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
+                title.Markdown = "**bold**";
+                await Assert.That(title.Inlines[0].TextDecorations).IsNull();
+                title.Markdown = "`code`";
+                await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsTrue();
+                var code = new Typeface(title.Inlines[0].FontFamily);
+                await Assert.That(code.GlyphTypeface.FamilyName).IsEqualTo("Maple Mono Normal NL CN");
+                title.Markdown = "<https://example.org>";
+                await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsFalse();
+                await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);
+                title.Markdown = "plain";
+                await Assert.That(title.Inlines[0].IsSet(Run.TextDecorationsProperty)).IsFalse();
+                await Assert.That(title.Inlines.Count).IsEqualTo(1);
+                await Assert.That(((Run)title.Inlines[0]).Text).IsEqualTo("plain");
+                title.Markdown = null;
+                await Assert.That(title.Inlines.Text).IsEqualTo("");
+                return true;
+            }
+            finally
+            {
+                window.Close();
+            }
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -403,6 +412,9 @@ internal sealed class IssueDesktopTests
                 await Assert.That(badge.CommandParameter).IsEqualTo(label);
                 await Assert.That(pinnedTitle.DataContext is ObservedIssue { Issue.Number: 79, }).IsTrue();
                 await Assert.That(pinnedCheck.IsChecked).IsTrue();
+                // Reserve enough room for two compact parents and one full child at the current font metrics.
+                window.Height += Math.Max(0, parentHeight + (3 * compactHeight) - scroll.Bounds.Height);
+                window.UpdateLayout();
                 scroll.Offset = new(0, parentHeight * 14);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
