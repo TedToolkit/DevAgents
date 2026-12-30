@@ -294,7 +294,7 @@
                                                                 IsVisible="{Binding HasRevision}">
                                                             <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                                                                 <icons:MaterialIcon Kind="SourceCommit" Width="11" Height="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                                                <TextBlock Text="{Binding RevisionText}" Classes="muted" FontFamily="{DynamicResource DefaultFontFamily}" FontSize="10.5" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding RevisionText}" Classes="muted" FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="10.5" VerticalAlignment="Center" />
                                                             </StackPanel>
                                                         </Border>
                                                     </WrapPanel>

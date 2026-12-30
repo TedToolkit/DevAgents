@@ -18,24 +18,24 @@ namespace DevAgents.Desktop;
 
 internal sealed class App : Avalonia.Application
 {
-    internal static FontFamily DesktopFont { get; } = new("fonts:DevAgents#Maple Mono Normal NL CN");
+    internal static FontFamily CodeFont { get; } = new("fonts:DevAgents#Maple Mono Normal NL CN");
 
     public override void Initialize()
     {
 #pragma warning disable CA2000 // FontManager owns registered collections and disposes them on replacement or shutdown.
-        FontManager.Current.AddFontCollection(new DesktopFontCollection());
+        FontManager.Current.AddFontCollection(new CodeFontCollection());
 #pragma warning restore CA2000
         AvaloniaXamlLoader.Load(this);
-        Resources["DefaultFontFamily"] = DesktopFont;
-        Resources["MarkdownCodeFontFamily"] = DesktopFont;
+        Resources["DefaultFontFamily"] = new FontFamily("avares://DevAgents.Desktop/Assets/Fonts/IBMPlexSansSC#IBM Plex Sans SC");
+        Resources["MarkdownCodeFontFamily"] = CodeFont;
         ThemeBrushes.Attach(this);
         DesktopLocalizationResources.Apply(this);
         PopupCoordinator.Initialize();
     }
 
-    private sealed class DesktopFontCollection : EmbeddedFontCollection
+    private sealed class CodeFontCollection : EmbeddedFontCollection
     {
-        public DesktopFontCollection()
+        public CodeFontCollection()
             : base(new Uri("fonts:DevAgents"), new Uri("avares://DevAgents.Desktop/Assets/Fonts/MapleMonoCN"))
         {
         }

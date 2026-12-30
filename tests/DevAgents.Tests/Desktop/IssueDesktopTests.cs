@@ -59,6 +59,8 @@ internal sealed class IssueDesktopTests
             await Assert.That(title.Inlines[0].TextDecorations).IsNull();
             title.Markdown = "`code`";
             await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsTrue();
+            var code = new Typeface(title.Inlines[0].FontFamily);
+            await Assert.That(code.GlyphTypeface.FamilyName).IsEqualTo("Maple Mono Normal NL CN");
             title.Markdown = "<https://example.org>";
             await Assert.That(title.Inlines[0].IsSet(Run.FontFamilyProperty)).IsFalse();
             await Assert.That(title.Inlines[0].TextDecorations).IsSameReferenceAs(TextDecorations.Underline);

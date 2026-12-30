@@ -7,7 +7,9 @@
   <ItemGroup>
     <AvaloniaResource Include="..\..\assets\$(DesktopIcon).ico" Link="Assets\icon.ico" />
     <AvaloniaResource Include="..\..\assets\$(DesktopIcon).png" Link="Assets\icon.png" />
-    <AvaloniaResource Include="Assets/Fonts/MapleMonoCN/*.ttf" />
+    <AvaloniaResource Include="Assets/Fonts/*/*.ttf" />
+    <None Update="Assets/Fonts/IBMPlexSansSC/LICENSE.txt" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" TargetPath="licenses/IBMPlexSansSC/LICENSE.txt" />
     <None Update="Assets/Fonts/MapleMonoCN/LICENSE.txt" CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" TargetPath="licenses/MapleMonoCN/LICENSE.txt" />
     <AdditionalFiles Include="Localizations\Localization*.json" />

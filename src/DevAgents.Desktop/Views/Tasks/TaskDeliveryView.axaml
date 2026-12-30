@@ -192,7 +192,7 @@
                                                     <icons:MaterialIcon Kind="SourceCommit" Width="14" Height="14"
                                                                         Foreground="{DynamicResource IconCategoryCodeBrush}" />
                                                     <TextBlock Text="{Binding Delivery.CommitShaShort}"
-                                                               FontFamily="{DynamicResource DefaultFontFamily}" FontWeight="SemiBold" FontSize="12" />
+                                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontWeight="SemiBold" FontSize="12" />
                                                     <icons:MaterialIcon Kind="OpenInNew" Width="11" Height="11" />
                                                 </StackPanel>
                                             </Button>
@@ -200,7 +200,7 @@
                                                 <icons:MaterialIcon Kind="SourceCommit" Width="14" Height="14"
                                                                     Foreground="{DynamicResource IconCategoryCodeBrush}" />
                                                 <SelectableTextBlock Text="{Binding Delivery.CommitShaShort}"
-                                                                     FontFamily="{DynamicResource DefaultFontFamily}" FontSize="12"
+                                                                     FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="12"
                                                                      ToolTip.Tip="{Binding Delivery.CommitShaFull}" />
                                             </StackPanel>
                                         </Panel>
@@ -258,12 +258,12 @@
                                                                FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                     <TextBlock Text="{Binding Delivery.SummaryDiffInsertionsText}"
                                                                Foreground="{DynamicResource StatusSuccessBrush}"
-                                                               FontFamily="{DynamicResource DefaultFontFamily}"
+                                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                                FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
                                                                IsVisible="{Binding Delivery.HasSummaryInsertions}" />
                                                     <TextBlock Text="{Binding Delivery.SummaryDiffDeletionsText}"
                                                                Foreground="{DynamicResource StatusDangerBrush}"
-                                                               FontFamily="{DynamicResource DefaultFontFamily}"
+                                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                                FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"
                                                                IsVisible="{Binding Delivery.HasSummaryDeletions}" />
                                                 </StackPanel>
@@ -407,7 +407,7 @@
                                 </StackPanel>
                                 <Border Classes="metaBadge" Padding="7,2" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding DeliveryTotalDurationText}"
-                                               FontFamily="{DynamicResource DefaultFontFamily}" FontSize="11.5" FontWeight="SemiBold" />
+                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11.5" FontWeight="SemiBold" />
                                 </Border>
                             </WrapPanel>
                         </Grid>
@@ -447,13 +447,13 @@
                                                                FontSize="12" FontWeight="SemiBold" />
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="3" Text="{Binding DurationText}"
-                                                           FontFamily="{DynamicResource DefaultFontFamily}"
+                                                           FontFamily="{DynamicResource MarkdownCodeFontFamily}"
                                                            FontSize="12" Classes="muted" VerticalAlignment="Center"
                                                            HorizontalAlignment="Right" />
                                                 <Panel Grid.Column="4" VerticalAlignment="Center" HorizontalAlignment="Right">
                                                     <Border Classes="metaBadge" Padding="6,1" IsVisible="{Binding HasLatestRevision}">
                                                         <TextBlock Text="{Binding LatestRevisionText}"
-                                                                   FontFamily="{DynamicResource DefaultFontFamily}" FontSize="11" />
+                                                                   FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11" />
                                                     </Border>
                                                 </Panel>
                                             </Grid>

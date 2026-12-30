@@ -99,7 +99,7 @@ internal sealed class MarkdownTitle : TextBlock
             run.FontWeight = weight;
             if (code)
             {
-                run.FontFamily = App.DesktopFont;
+                run.FontFamily = App.CodeFont;
             }
             else if (run.IsSet(FontFamilyProperty))
             {
