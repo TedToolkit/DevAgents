@@ -565,8 +565,42 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(admitted.Task.Current.Sources.Single().Coverage.Count).IsEqualTo(2);
     }
 
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TrackingOnlySourcesNeedNoOwnerReplyAndPreserveIndependentWorkAsync(bool mixed)
+    {
+        using var fixture = new WorkspaceFixture();
+        if (mixed)
+        {
+            fixture.Issues = [fixture.Issues[0], fixture.Issues[0] with
+            {
+                Id = 92, Number = 2, Title = "Independent work", Url = new("https://github.com/owner/repo/issues/2"),
+            },];
+        }
+
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var sources = fixture.Service.State.Projects.Single().Issues.Issues.Select(item => item.Reference).ToArray();
+        var agent = CreateRuntime(trackingOnly: 91);
+        using var runtime = agent.CreateService();
+        var (issues, tasks) = Services(fixture, agent, runtime);
+        var result = await tasks.PrepareAsync(project, sources, true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(mixed ? PreparationStatus.Prepared : PreparationStatus.NoAction);
+        await Assert.That(result.Questions).IsEmpty();
+        var tracking = sources.Single(item => item.IssueId == 91);
+        await Assert.That(PreparationSourceOutcome.From(result, tracking).Status).IsEqualTo(PreparationStatus.NoAction);
+        var managed = (await issues.ReadAsync(project, CancellationToken.None).ConfigureAwait(false))
+            .Single(item => item.Source.Reference == tracking);
+        await Assert.That(managed.AnalysisState).IsEqualTo(ManagedIssueAnalysisState.Ready);
+        await Assert.That(managed.Current!.NoTaskReason).IsEqualTo("Progress tracker.");
+        var (_, reopened) = Services(fixture, agent, runtime);
+        var view = await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(view.Tasks.Count).IsEqualTo(mixed ? 1 : 0);
+        await Assert.That(view.Tasks.SelectMany(item => item.Task.Current.Sources).Any(item => item.Source == tracking)).IsFalse();
+    }
+
     private static RuntimeFixture CreateRuntime(bool tamper = false, long? unresolvedIssue = null,
-        bool noIdentifiedRequirements = false, bool groupByRequirement = false)
+        bool noIdentifiedRequirements = false, bool groupByRequirement = false, long? trackingOnly = null)
     {
         var runtime = new RuntimeFixture();
         runtime.RunHook = (request, _) =>
@@ -577,6 +611,10 @@ internal sealed class IssueDefinitionPlanningTests
                     PlannerJsonContext.Default.BatchPlannerInput)!;
                 var drafts = batch.PendingDefinitions.Select(item => new BatchDefinitionDraft(item.Source.Reference,
                     Draft(item.Source, batch.Planning.DefaultTarget, unresolvedIssue, noIdentifiedRequirements))).ToArray();
+                drafts = drafts.Select(item => item.Source.IssueId != trackingOnly ? item : item with
+                {
+                    Definition = item.Definition with { Requirements = [], AcceptanceCriteria = [], NoTaskReason = "Progress tracker.", },
+                }).ToArray();
                 var provisional = drafts.Select(item => new IssueDefinition(checked((int)item.Source.IssueId), 1, item.Source,
                     item.Definition.Title, item.Definition.Objective, item.Definition.Background, item.Definition.Scope,
                     item.Definition.Constraints, item.Definition.Requirements, item.Definition.AcceptanceCriteria,

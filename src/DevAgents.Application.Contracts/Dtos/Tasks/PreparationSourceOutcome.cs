@@ -13,6 +13,13 @@ public sealed record PreparationSourceOutcome(TaskIssueSelection Source, Prepara
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(source);
+        if (request.Status is PreparationStatus.Prepared or PreparationStatus.NeedsInput
+            && request.Receipts is [.., var receipt,] && receipt.Sources.Any(item =>
+                item.Source == source && item.Definition?.NoTaskRequired == true))
+        {
+            return new(source, PreparationStatus.NoAction, null);
+        }
+
         if (request.Status != PreparationStatus.NeedsInput || request.Questions.Count == 0)
         {
             return new(source, request.Status, request.Diagnostic);

@@ -11,4 +11,5 @@ namespace DevAgents.Application.Issues;
 
 internal sealed record IssueDefinitionDraft(string Title, string Objective, string Background,
     IReadOnlyList<string> Scope, IReadOnlyList<string> Constraints, IReadOnlyList<SourceRequirement> Requirements,
-    IReadOnlyList<IssueDefinitionCriterion> AcceptanceCriteria, IReadOnlyList<string> OpenQuestions);
+    IReadOnlyList<IssueDefinitionCriterion> AcceptanceCriteria, IReadOnlyList<string> OpenQuestions,
+    string? NoTaskReason = null);

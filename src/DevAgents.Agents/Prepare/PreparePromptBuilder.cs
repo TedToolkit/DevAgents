@@ -58,7 +58,10 @@ public static class PreparePromptBuilder
             For each pendingDefinitions entry return one definition with the exact source ID and revision. Extract only
             stated constraints and concise requirements. Each criterion identifies one requirement and an observable
             outcome with brief evidence of success. Preserve existing Issue definitions. Use [] for unspecified scope.
-            For a tracking-only Issue, return no requirements or Tasks and explain why in openQuestions.
+            For a tracking-only Issue or work fully satisfied by the verified target, state why in noTaskReason.
+            Return empty requirements, acceptanceCriteria, openQuestions and no Tasks for that source only.
+            Otherwise set noTaskReason to null. Reserve openQuestions for actual blocking owner decisions.
+            Continue preparing every independent actionable outcome in this selection.
 
             Each Task needs a concise title, kind, objective and references to the requirements it delivers.
             Use the native issueId from planningSources and the requirement ID from its definition as requirementKey.

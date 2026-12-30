@@ -18,4 +18,6 @@ public enum PreparationStatus
     Failed = 3,
 
     Interrupted = 4,
+
+    NoAction = 5,
 }

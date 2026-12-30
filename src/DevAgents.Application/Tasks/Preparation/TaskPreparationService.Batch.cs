@@ -81,14 +81,15 @@ public sealed partial class TaskPreparationService
             IssueDefinitions: definitions.Select(IssueDefinitionPlanning.Reference).ToArray(), BatchProposal: result.FinalResponse);
         await PersistAttemptAsync(claim, preparation with { Attempts = [.. preparation.Attempts, attempt,], }, cancellationToken)
             .ConfigureAwait(false);
-        var proposal = NormalizeBatchPlan(execution.Proposal, definitions, preparation.EffectiveTarget);
+        var actionable = definitions.Where(item => item.NoTaskReason is null).ToArray();
+        var proposal = NormalizeBatchPlan(execution.Proposal, actionable, preparation.EffectiveTarget);
         var accepted = attempt with
         {
             StructuredProposal = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),
         };
         preparation = preparation with { Attempts = [.. preparation.Attempts, accepted,], };
         await PersistAttemptAsync(claim, preparation, cancellationToken).ConfigureAwait(false);
-        return TaskAdmission.Apply(claim.Data, preparation, proposal, Revisions(targets), definitions);
+        return TaskAdmission.Apply(claim.Data, preparation, proposal, Revisions(targets), actionable);
     }
 
     private static PlannerProposal NormalizeBatchPlan(BatchPlannerProposal batch, IReadOnlyList<IssueDefinition> definitions, string target)

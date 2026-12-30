@@ -61,7 +61,7 @@ internal static class IssueDefinitionAnalysis
         }).ToArray();
 
         var definition = new IssueDefinition(issue.Id, issue.Definitions.Count + 1, source.Reference, draft.Title, draft.Objective,
-            draft.Background, draft.Scope, draft.Constraints, requirements, criteria, draft.OpenQuestions, provenance);
+            draft.Background, draft.Scope, draft.Constraints, requirements, criteria, draft.OpenQuestions, provenance, draft.NoTaskReason);
         Validate(definition);
         return definition;
     }
@@ -89,7 +89,10 @@ internal static class IssueDefinitionAnalysis
             || string.IsNullOrWhiteSpace(definition.Objective) || definition.Background is null
             || !ValidText(definition.Scope) || !ValidText(definition.Constraints) || !ValidText(definition.OpenQuestions)
             || definition.Requirements is null || definition.AcceptanceCriteria is null
-            || (definition.Requirements.Count == 0 && definition.OpenQuestions.Count == 0)
+            || (definition.NoTaskReason is null
+                ? definition.Requirements.Count == 0 && definition.OpenQuestions.Count == 0
+                : string.IsNullOrWhiteSpace(definition.NoTaskReason) || definition.Requirements.Count > 0
+                    || definition.OpenQuestions.Count > 0 || definition.AcceptanceCriteria.Count > 0)
             || !ValidProvenance(definition.Provenance)
             || (definition.Provenance.Imported
                 && definition.Provenance.LegacyInventoryDigest != VerifiedTaskAdmission.InventoryDigest(definition.Inventory)))

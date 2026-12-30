@@ -677,6 +677,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var (questionsBeforePlanning, blocked) = DefinitionQuestions(claim.Data, preparation.Sources, definitions);
             var eligible = preparation.Sources.Where(source => !blocked.Contains(source.IssueId)).ToArray();
             var scoped = preparation with { Sources = eligible, };
+            var verifiedDefinitions = definitions?.Where(item => eligible.Contains(item.Source) || item.NoTaskReason is not null)
+                .ToArray();
             var selectedDefinitions = definitions?.Where(item => eligible.Contains(item.Source)).ToArray();
             if (batch is null && selectedDefinitions is { Length: > 0, }
                 && !CoveredSources(claim.Data).Overlaps(eligible))
@@ -693,13 +695,18 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             progress?.Invoke(batch is null ? PreparationStage.Generating : PreparationStage.Validating);
             var data = batch is null || eligible.Length == 0
                 ? await PrepareCoreAsync(context, claim, scoped, targets, selectedDefinitions, cancellationToken).ConfigureAwait(false)
-                : await AdmitBatchPlanAsync(claim, scoped, targets, selectedDefinitions!, batch, cancellationToken).ConfigureAwait(false);
+                : await AdmitBatchPlanAsync(claim, scoped, targets, verifiedDefinitions!, batch, cancellationToken).ConfigureAwait(false);
             var stored = data.Preparations.Single(item => item.Id == preparation.Id);
             var questions = stored.Questions.Concat(questionsBeforePlanning).ToArray();
             var result = stored with
             {
                 Sources = preparation.Sources,
-                Status = questions.Length == 0 ? PreparationStatus.Prepared : PreparationStatus.NeedsInput,
+                Status = (questions.Length, eligible.Length) switch
+                {
+                    (> 0, _) => PreparationStatus.NeedsInput,
+                    (_, 0) => PreparationStatus.NoAction,
+                    _ => PreparationStatus.Prepared,
+                },
                 Questions = questions,
             };
             data = data.WithPreparation(result);
@@ -714,8 +721,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
             progress?.Invoke(PreparationStage.Saving);
             var targetRevisions = Revisions(targets);
-            var definitionLease = managedIssues is null || selectedDefinitions is null ? Stream.Null
-                : await managedIssues.ClaimCurrentAsync(context, selectedDefinitions, cancellationToken).ConfigureAwait(false);
+            var definitionLease = managedIssues is null || verifiedDefinitions is null ? Stream.Null
+                : await managedIssues.ClaimCurrentAsync(context, verifiedDefinitions, cancellationToken).ConfigureAwait(false);
             await using var definitionLifetime = definitionLease.ConfigureAwait(false);
             await workspace.CommitTaskContextAsync(context, targetRevisions, cancellation =>
             {
@@ -727,9 +734,9 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
                 }
 
                 var admission = VerifiedTaskAdmission.Create(claim.Data, data, result, context, targetRevisions, plannerResult,
-                    time.GetUtcNow(), selectedDefinitions);
+                    time.GetUtcNow(), verifiedDefinitions);
                 return claim.AdmitAsync(admission, cancellation);
-            }, cancellationToken, Discussions(selectedDefinitions)).ConfigureAwait(false);
+            }, cancellationToken, Discussions(verifiedDefinitions)).ConfigureAwait(false);
             return claim.Data.Preparations.Single(item => item.Id == result.Id);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -790,7 +797,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             else
             {
                 questions.AddRange(definition.OpenQuestions.Select(question => new PreparationQuestion(source.IssueId, "", question)));
-                if (definition.Requirements.Count == 0 && definition.OpenQuestions.Count == 0)
+                if (definition.Requirements.Count == 0 && definition.OpenQuestions.Count == 0 && definition.NoTaskReason is null)
                 {
                     questions.Add(new(source.IssueId, "", "The Issue Definition has no actionable requirements."));
                 }

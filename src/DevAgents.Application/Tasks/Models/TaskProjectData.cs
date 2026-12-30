@@ -692,7 +692,10 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 
         var definitions = preparation.Receipts[^1].TaskRevisions.Select(reference => tasks[reference.TaskId].Revisions
             .Single(item => item.Revision == reference.DefinitionRevision));
-        if (CoversRequirements(preparation.Sources, definitions, inventories))
+        var actionable = preparation.Receipts[^1].Sources
+            .Where(source => source.Definition?.NoTaskRequired != true || source.InventoryDigest is not null)
+            .Select(source => source.Source).ToArray();
+        if (actionable.Length > 0 && CoversRequirements(actionable, definitions, inventories))
         {
             return;
         }

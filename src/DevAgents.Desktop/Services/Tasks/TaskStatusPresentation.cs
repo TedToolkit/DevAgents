@@ -207,6 +207,7 @@ internal static class TaskStatusPresentation
         {
             PreparationStatus.Preparing => Localization.Tasks.Preparing,
             PreparationStatus.Prepared => Localization.Tasks.Prepared,
+            PreparationStatus.NoAction => Localization.Tasks.NoTasks,
             PreparationStatus.NeedsInput => Localization.Tasks.NeedsInput,
             PreparationStatus.Interrupted => Localization.Tasks.Interrupted,
             _ => Localization.Tasks.Failed,

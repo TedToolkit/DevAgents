@@ -65,7 +65,7 @@ internal sealed class TaskActivityPublisher(WorkspaceService workspace, IAgentAc
             return;
         }
 
-        if (preparation.Status == PreparationStatus.Prepared)
+        if (preparation.Status is PreparationStatus.Prepared or PreparationStatus.NoAction)
         {
             await AgentActivityPublisher.TryResolveAsync(activity, key, AgentActivityAttention.Resolved, cancellationToken)
                 .ConfigureAwait(false);

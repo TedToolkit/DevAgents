@@ -14,7 +14,8 @@ internal static class IssueDefinitionPlanning
 {
     internal static IssueDefinitionReference Reference(IssueDefinition definition)
     {
-        return new(definition.IssueId, definition.Version, definition.Source, IssueDefinitionAnalysis.Digest(definition));
+        return new(definition.IssueId, definition.Version, definition.Source, IssueDefinitionAnalysis.Digest(definition),
+            definition.NoTaskReason is not null);
     }
 
     internal static bool ValidReference(IssueDefinitionReference definition, TaskIssueSelection source)
