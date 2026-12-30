@@ -235,12 +235,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private bool CanControlTask(TaskSelectionKey selection, TaskControlAction action)
     {
-        if (action == TaskControlAction.Start && FindTask(selection) is { } current
-            && SourceChangeText(current, selection.ProjectStateId).Length > 0)
-        {
-            return false;
-        }
-
         if (IsAggregateScope)
         {
             var projectTasks = ProjectTasksForSelection(selection);
@@ -341,14 +335,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (start?.IsCancellationRequested != true && CurrentSettingsScope() == scope)
             {
-                if (IsTaskDetailOpen && SelectedTask is { } current && SelectionKey(current) == key)
-                {
-                    DefinitionEditMessage = exception.Message;
-                }
-                else
-                {
-                    TaskActionError = exception.Message;
-                }
+                // Only definition editing owns the inline editor message. Uncommitted command errors go to Diagnostics.
+                TaskActionError = exception.Message;
             }
         }
         finally
@@ -599,11 +587,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private string ResolveStartDisabledReason(TaskSelectionKey key, PreparedTask task)
     {
-        if (SourceChangeText(task, key.ProjectStateId) is { Length: > 0, } changed)
-        {
-            return changed;
-        }
-
         var projectTasks = ProjectTasksForSelection(key);
         var hasCancelledPrerequisite = task.Current.Prerequisites.Any(prereq => prereq.TaskId is { } depId
             && projectTasks.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);

@@ -485,7 +485,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         {
             if (!TaskPrerequisiteState.Evaluate(task, tasks).HasBlockingPrerequisites)
             {
-                await workflowCoordinator.StartOrResumeAsync(root, projectStateId, project, task.Id, ValidateTaskAsync,
+                await workflowCoordinator.StartOrResumeAsync(root, projectStateId, project, task.Id, ValidateQueuedTaskAsync,
                     CancellationToken.None).ConfigureAwait(false);
             }
         }

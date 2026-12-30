@@ -19,15 +19,84 @@ namespace DevAgents.Application.Tasks;
 
 public sealed partial class TaskPreparationService
 {
-    public async Task<TaskValidationResult> ValidateTaskAsync(
-        string root,
-        Guid projectStateId,
-        RepositoryIdentity project,
-        int id,
+    public Task<TaskValidationResult> ValidateTaskAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, int id, CancellationToken cancellationToken)
+    {
+        return ValidateCoreAsync(root, projectStateId, project, id, null, null, cancellationToken);
+    }
+
+    private async Task<TaskValidationResult> ValidateQueuedTaskAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, PreparedTask task, Func<Task> enterExecution,
         CancellationToken cancellationToken)
+    {
+        if (WorkspacePaths.SamePath(root, workspace.State.Root) || task.Current.Sources.Count == 0)
+        {
+            return await ValidateCoreAsync(root, projectStateId, project, task.Id, task, enterExecution, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        using var catalog = workspace.CreateCatalogWorkspace();
+        try
+        {
+            await catalog.OpenCatalogAsync(root, cancellationToken, honorCachedInterval: true).ConfigureAwait(false);
+            var service = new TaskPreparationService(catalog, store, agents, time, managedIssues?.ForWorkspace(catalog),
+                appearance, logger, activity, workflowCoordinator);
+            return await service.ValidateCoreAsync(root, projectStateId, project, task.Id, task, enterExecution, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            await catalog.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<TaskValidationResult> ValidateCoreAsync(
+        string root, Guid projectStateId, RepositoryIdentity project, int id, PreparedTask? queued,
+        Func<Task>? enterExecution, CancellationToken cancellationToken)
     {
         var location = await ResolveValidationLocationAsync(root, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
+        TaskBranchContext? target = null;
+        if (queued is not null)
+        {
+            if (queued.Current.Sources.Count > 0)
+            {
+                await workspace.EnsureTaskIssuesFreshAsync(projectStateId, project, cancellationToken).ConfigureAwait(false);
+            }
+
+            await enterExecution!().ConfigureAwait(false);
+            var data = await store.ReadAsync(projectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+            var current = data.Tasks.Single(item => item.Id == id);
+            if (current.ControlHistory?[^1] != queued.ControlHistory?[^1] || !CanDispatch(current, data.Tasks))
+            {
+                return new(false, "The Task is no longer ready.", [], false);
+            }
+
+            if (queued.Current.Sources.Count > 0)
+            {
+                var context = await workspace.CaptureTaskContextAsync(project, queued.Current.Sources.Select(item => item.Source)
+                    .ToArray(), cancellationToken, dispatchTarget: queued.Current.TargetBranch).ConfigureAwait(false);
+                if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
+                {
+                    throw new InvalidOperationException("The selected Workspace changed.");
+                }
+
+                var branch = context.Target;
+                if (branch.Diagnostic is { } diagnostic)
+                {
+                    throw new InvalidOperationException(diagnostic);
+                }
+
+                var definitions = await CurrentTaskDefinitionsAsync(project, queued.Current, data, true, cancellationToken)
+                    .ConfigureAwait(false);
+                var lease = managedIssues is null || definitions is null ? Stream.Null
+                    : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
+                await using var lifetime = lease.ConfigureAwait(false);
+                await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
+                    static _ => Task.CompletedTask, cancellationToken, Discussions(definitions), dispatch: true).ConfigureAwait(false);
+                target = branch;
+            }
+        }
 
         var started = time.GetUtcNow();
         PreparedTask taskSnapshot;
@@ -43,6 +112,22 @@ public sealed partial class TaskPreparationService
             if (task.IsArchived)
             {
                 throw new InvalidOperationException("Archived Tasks cannot be validated.");
+            }
+
+            if (queued is not null)
+            {
+                if (queued.Current.Revision != task.Current.Revision || queued.ControlHistory?[^1] != task.ControlHistory?[^1]
+                    || !CanDispatch(task, startClaim.Data.Tasks))
+                {
+                    return new(false, "The Task was changed while waiting.", [], false);
+                }
+
+                var proof = TaskWorkflowStateStore.LatestValidation(task);
+                if (proof?.State == TaskWorkflowAttemptState.Passed
+                    && (target is null || proof.CandidateRevision == target.Revision || task.Delivery is not null))
+                {
+                    return new(true, "Reused current validation.", [], false, ReusedCachedProof: true);
+                }
             }
 
             var layer1 = TaskCompletenessEvaluator.EvaluateDeterministic(task.Current, includeExistingConfirmationItems: false);
@@ -75,10 +160,8 @@ public sealed partial class TaskPreparationService
                     == true;
                 if (!hasPriorValidationFailure)
                 {
-                    var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken)
-                        .ConfigureAwait(false);
-                    workingDirectory = context.WorkingDirectory;
-                    if (branch.Revision == task.Current.PlanningRevision)
+                    target ??= (await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false)).Branch;
+                    if (target.Revision == task.Current.PlanningRevision)
                     {
                         var cached = new TaskValidationResult(true, "Reused validated Prepare completeness proof.", [],
                             UsedAiReview: false, ReusedCachedProof: true);
@@ -98,7 +181,8 @@ public sealed partial class TaskPreparationService
                 ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
             var (expectedRuntime, expectedModel, expectedEffort) = agents.PreviewExecutor(roleAssignment);
             attempt = await AppendRunningValidationAttemptAsync(
-                startClaim, task, started, expectedRuntime, expectedModel, expectedEffort, cancellationToken).ConfigureAwait(false);
+                startClaim, task, target?.Revision ?? task.Current.PlanningRevision, started, expectedRuntime, expectedModel,
+                expectedEffort, cancellationToken).ConfigureAwait(false);
             taskSnapshot = startClaim.Data.Tasks.Single(item => item.Id == id);
         }
 
@@ -109,14 +193,18 @@ public sealed partial class TaskPreparationService
         {
             workflowCoordinator?.NotifyWorkflowChanged(
                 location.ProjectStateId, project, id, "Task Completeness Validation", "Validating Task definition...");
+            var validationCheckout = target is null ? null
+                : await workspace.OpenPlanningCheckoutAsync(workingDirectory, target.Revision, cancellationToken).ConfigureAwait(false);
+            await using var checkoutLifetime = ((IAsyncDisposable?)validationCheckout ?? Stream.Null).ConfigureAwait(false);
             var outputLanguage = ResolveProjectOutputLanguage(project);
-            var prompt = TaskValidationPromptBuilder.Build(taskSnapshot.Current, outputLanguage);
+            var prompt = TaskValidationPromptBuilder.Build(
+                taskSnapshot.Current with { PlanningRevision = attempt.Started.CandidateRevision!, }, outputLanguage);
             var schema = StrictJsonSchemaBuilder.Build(AgentValidationJsonContext.Default.TaskValidationResponse);
             var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
                 ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
             var (run, parsed) = await ReadOnlyAgentReply.RequestAsync(
                 prompt, schema, AgentValidationJsonContext.Default.TaskValidationResponse,
-                request => agents.AnalyzeAsync(workingDirectory, request, null, schema, null,
+                request => agents.AnalyzeAsync(validationCheckout?.Directory ?? workingDirectory, request, null, schema, null,
                     cancellationToken, usesInteractiveSlot: false, roleAssignment: roleAssignment,
                     priority: AgentExecutionPriority.UserAction),
                 static response => string.IsNullOrWhiteSpace(response.Summary)
@@ -180,6 +268,14 @@ public sealed partial class TaskPreparationService
         return validation;
     }
 
+    private static bool CanDispatch(PreparedTask task, IReadOnlyList<PreparedTask> tasks)
+    {
+        return !task.IsArchived && task.LastControlAction == TaskControlAction.Start
+            && task.ControlHistory![^1].DefinitionRevision == task.Current.Revision
+            && task.Current.ConfirmationItems is not { Count: > 0, }
+            && !TaskPrerequisiteState.Evaluate(task, tasks).HasBlockingPrerequisites;
+    }
+
     private async Task<(Guid WorkspaceId, Guid ProjectStateId, string Checkout)> ResolveValidationLocationAsync(
         string root, Guid projectStateId, RepositoryIdentity project, CancellationToken cancellationToken)
     {
@@ -196,6 +292,7 @@ public sealed partial class TaskPreparationService
     private static async Task<WorkflowAttemptHandle> AppendRunningValidationAttemptAsync(
         ITaskUnitOfWork claim,
         PreparedTask task,
+        string revision,
         DateTimeOffset startedAt,
         RuntimeKind? runtime,
         string? modelId,
@@ -209,7 +306,7 @@ public sealed partial class TaskPreparationService
             TaskWorkflowActor.Agent,
             startedAt,
             null,
-            task.Current.PlanningRevision,
+            revision,
             "Validating Task definition.",
             [],
             runtime,
@@ -308,9 +405,9 @@ public sealed partial class TaskPreparationService
 
         var artifactRef = runResult?.RunId ?? runResult?.SessionId ?? $"validation-r{task.Current.Revision}";
         var evidence = new TaskWorkflowEvidence(TaskWorkflowEvidenceKind.Assessed, validation.Summary, artifactRef,
-            task.Current.PlanningRevision);
+            handle.Started.CandidateRevision);
         var settled = TaskWorkflowStateStore.FinishAttempt(handle.Started, terminalState, validation.Summary, [evidence,],
-            runResult, task.Current.PlanningRevision, time.GetUtcNow());
+            runResult, handle.Started.CandidateRevision, time.GetUtcNow());
         var updated = TaskWorkflowStateStore.UpdateStageInRevision(workflow, stage.Id,
             s => TaskWorkflowStateStore.ReplaceLastAttempt(s, settled));
         var updatedTask = TaskWorkflowStateStore.ReplaceWorkflowRevision(task, updated);

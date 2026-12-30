@@ -285,8 +285,8 @@ internal sealed class TaskWorkflowStateStore(
         return data.Tasks.Single(item => item.Id == taskId);
     }
 
-    internal static async Task RecordStartupFailureAsync(ITaskUnitOfWork claim, PreparedTask snapshot,
-        DateTimeOffset now, string reason)
+    internal static async Task RecordStartupStopAsync(ITaskUnitOfWork claim, PreparedTask snapshot,
+        DateTimeOffset now, Exception exception)
     {
         var current = claim.Data.Tasks.SingleOrDefault(item => item.Id == snapshot.Id);
 
@@ -299,8 +299,9 @@ internal sealed class TaskWorkflowStateStore(
             return;
         }
 
-        var failure = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Failed, TaskWorkflowActor.Harness,
-            now, now, current.Current.PlanningRevision, reason, [], AttemptId: Guid.NewGuid());
+        var state = exception is TaskSourceChangedException ? TaskWorkflowAttemptState.NeedsInput : TaskWorkflowAttemptState.Failed;
+        var failure = new TaskWorkflowAttempt(1, state, TaskWorkflowActor.Harness,
+            now, now, current.Current.PlanningRevision, exception.Message, [], AttemptId: Guid.NewGuid());
         var stage = new TaskWorkflowStage(1, "Task Completeness Validation", TaskWorkflowStageKind.Validation, [failure,]);
         var revisions = current.WorkflowRevisions ?? [];
         var workflow = new TaskWorkflowRevision(revisions.Count + 1, current.Current.Revision, [stage,], []);
@@ -457,11 +458,14 @@ internal sealed class TaskWorkflowStateStore(
 
     public static bool HasPassedValidationForCurrentDefinition(PreparedTask task)
     {
-        return task.WorkflowRevisions?.Any(rev =>
-            rev.DefinitionRevision == task.Current.Revision
-            && rev.Stages.Any(stage =>
-                stage.Kind == TaskWorkflowStageKind.Validation
-                && stage.Attempts.Any(attempt => attempt.State == TaskWorkflowAttemptState.Passed))) == true;
+        return LatestValidation(task)?.State == TaskWorkflowAttemptState.Passed;
+    }
+
+    internal static TaskWorkflowAttempt? LatestValidation(PreparedTask task)
+    {
+        return task.WorkflowRevisions?.Where(revision => revision.DefinitionRevision == task.Current.Revision)
+            .SelectMany(revision => revision.Stages).Where(stage => stage.Kind == TaskWorkflowStageKind.Validation)
+            .SelectMany(stage => stage.Attempts).LastOrDefault();
     }
 
     public static bool IsStagePassed(TaskWorkflowStage stage)

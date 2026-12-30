@@ -781,6 +781,7 @@ internal sealed class ManualTaskAndValidationTests
             .Tasks.Single(item => item.Task.Id == unblockedTask.Id);
         await Assert.That(unblockedView.Status).IsEqualTo(PreparedTaskStatus.Ready);
         await Assert.That(unblockedView.CanPause).IsTrue();
+        await Assert.That(TaskStatusPresentation.Resolve(unblockedView)).IsEqualTo(TaskDisplayStatus.Queued);
     }
 
     private static async Task WaitForProjectTasksAsync(WorkspaceBrowserViewModel browser, int expectedCount)

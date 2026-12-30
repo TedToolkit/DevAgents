@@ -169,6 +169,8 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
 
     public string? TargetRevisionOverride { get; set; }
 
+    public string? TargetRevisionAfterFetch { get; set; }
+
     public string? GuidanceTextOverride { get; set; }
 
     public bool GuidanceRevisionAvailable { get; set; } = true;
@@ -831,6 +833,7 @@ internal sealed class WorkspaceFixture : IHostCredentialStore, IProjectProvider,
         if (FetchRevisionSucceeds)
         {
             GuidanceRevisionAvailable = true;
+            TargetRevisionOverride = TargetRevisionAfterFetch ?? TargetRevisionOverride;
         }
 
         return Task.FromResult(FetchRevisionSucceeds);

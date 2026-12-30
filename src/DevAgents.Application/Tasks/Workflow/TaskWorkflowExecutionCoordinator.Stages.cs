@@ -258,7 +258,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         RaiseWorkflowChanged(projectStateId, project, task.Id, planningStage.Title, "Planning slices...");
 
         var prompt = TaskWorkflowPlanningPromptBuilder.Build(
-            task.Current,
+            task.Current.Sources.Count == 0 ? task.Current : task.Current with { PlanningRevision = baseCommitSha, },
             contextMap,
             outputLanguage,
             workflow.Profile ?? TaskWorkflowProfileClassifier.InferDefault(task.Current),

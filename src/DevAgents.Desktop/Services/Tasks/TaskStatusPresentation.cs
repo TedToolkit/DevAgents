@@ -31,13 +31,13 @@ internal static class TaskStatusPresentation
             _ when overview.Task.NeedsDeliveryInput => TaskDisplayStatus.NeedsInput,
             PreparedTaskStatus.Delivering => TaskDisplayStatus.Delivering,
             _ when overview.Task.IsDelivering => TaskDisplayStatus.Delivering,
-            PreparedTaskStatus.Blocked when overview.Task.Current.Prerequisites.Count > 0 => TaskDisplayStatus.Blocked,
+            PreparedTaskStatus.Blocked when !overview.CanPause && overview.Task.Current.Prerequisites.Count > 0
+                => TaskDisplayStatus.Blocked,
             _ when overview.IsRunning => TaskDisplayStatus.Running,
             PreparedTaskStatus.NeedsConfirmation => TaskDisplayStatus.NeedsConfirmation,
             PreparedTaskStatus.Paused => TaskDisplayStatus.Paused,
             PreparedTaskStatus.Backlog => TaskDisplayStatus.Backlog,
             _ when overview.Task.Current.ConfirmationItems is { Count: > 0, } => TaskDisplayStatus.NeedsConfirmation,
-            _ when overview.Task.Current.Prerequisites.Count > 0 => TaskDisplayStatus.Blocked,
             _ => ResolveQueued(overview.Task),
         };
     }

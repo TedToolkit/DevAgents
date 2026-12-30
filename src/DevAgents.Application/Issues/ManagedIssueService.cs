@@ -466,7 +466,7 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
                 || !discussions.TryGetValue(definition.Source.IssueId, out var discussion)
                 || !SameDiscussion(definition.Provenance.Discussion, discussion))
             {
-                throw new InvalidOperationException("An Issue Definition changed during Task planning. Prepare again.");
+                throw new TaskSourceChangedException("An Issue Definition changed during Task planning. Prepare again.");
             }
         }
     }

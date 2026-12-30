@@ -8,6 +8,8 @@ Use **Backlog** when a Task is worth keeping and you have yet to decide when to 
 | Backlog | Validate succeeded or Prepare only created a complete Task without queuing it. | Edit its definition, select **Start** to request queue admission, **Validate**, or **Cancel**. |
 | Queued | Prepare & queue or **Start** records queue admission. | Wait for execution, **Pause**, or **Cancel**. |
 | Blocked | Queued work has an unresolved or cancelled prerequisite. The Task shows its blocker and remains editable while waiting. | Resolve or update prerequisites (and re-**Validate** if a prerequisite was cancelled) to enter Queued, or **Cancel**. |
+| Running | The coordinator is validating or executing the current Task. | Continue to delivery, request a decision, **Pause**, **Cancel**, or report failure. |
+| Delivering | A candidate is in integration, checks or review. | Wait for a verified outcome, respond to an approval request or return to execution for rework. |
 | Waiting for human input | The latest applicable Workflow attempt needs an owner decision or information. | Supply the requested input before work continues. You can also **Pause** or **Cancel**. |
 | Paused | The owner pauses a Task that has entered the queue (or an active downstream Task is paused when a prerequisite is cancelled). | Edit its definition, select **Start** to resume to Queued, **Validate**, or **Cancel**. |
 | Failed | The latest applicable Workflow attempt failed or was interrupted. | Select **Start** to retry directly, **Pause** to edit its definition first, **Validate**, or **Cancel**. |
@@ -16,7 +18,20 @@ Use **Backlog** when a Task is worth keeping and you have yet to decide when to 
 
 When a Workspace reopens, DevAgents checks pending starts in each Project's saved queue order. A Task needs a Start for its current definition, no attempt since that Start, and satisfied prerequisites. Pause, cancellation, pending decisions and delivery state prevent automatic execution. A queue position alone does not authorize a run.
 
-If the target changed or startup validation fails, open **Workflow** to read the failure reason. Resolve it before selecting **Start** again. For a changed planning revision, use **Revise Task** in Task Chat and review the proposed definition against the current target.
+## How Start is resolved
+
+The eleven statuses above describe one lifecycle. A queue order preserves position. The latest control for this definition records owner intent. Current prerequisites, live execution, the latest applicable Workflow attempt and delivery evidence determine what the user sees. A historical failure before the latest Start cannot override a new retry.
+
+| Event | Status and action |
+| --- | --- |
+| Start from Backlog, resume from Paused or retry from Failed | Save Start and delivery policy locally. Reuse any existing queue position. |
+| Issue synchronization in progress, a provider retry deadline or no free execution slot | Stay Queued. Wait automatically and keep Pause and Cancel available. |
+| Pending prerequisite | Show Blocked. Recheck saved starts when delivery finishes, on delivery refresh and on reopening. Completed prerequisites no longer block the Task. |
+| The same target branch advanced before execution | Fetch the exact commit if absent, verify authority and sources, and validate against the new base. If it moves during the check, repeat the check. The original definition and Prepare receipt remain intact. Existing delivery work keeps its recorded base. |
+| A source closed or its content, discussion or definition changed | Stop before planning and show **Waiting for human input** in Workflow. Review the changed scope before continuing. |
+| A non-retryable provider or execution error | Show **Failed** with the original reason in Workflow. Select Start to retry. |
+| Pause, Cancel or a different definition wins a race | Discard the obsolete dispatch. A paused Task requires another Start. |
+| The local command itself cannot be saved | Retain the prior state and report the command error in Diagnostics. Only editing uses the definition editor message. |
 
 ```mermaid
 stateDiagram-v2
@@ -36,12 +51,21 @@ stateDiagram-v2
     Blocked --> Cancelled : Cancel
 
     Queued --> Running : Dispatch agent
-    Queued --> Failed : Startup validation failed
+    Queued --> Queued : Synchronization or provider backoff
+    Queued --> Blocked : Prerequisite outstanding
+    Queued --> NeedsInput : Source changed
+    Queued --> Failed : Non-retryable startup error
     Queued --> Paused : Pause
     Queued --> Cancelled : Cancel
 
     Running --> NeedsInput : Needs owner decision
-    Running --> Done : Delivery / outcome verified
+    Running --> Delivering : Candidate ready
+    Delivering --> Running : Rework
+    Delivering --> NeedsInput : Approval or decision
+    Delivering --> Done : Verified delivery
+    Delivering --> Paused : Pause
+    Delivering --> Cancelled : Cancel
+    Running --> Done : Verified outcome
     Running --> Failed : Attempt failed / interrupted
     Running --> Paused : Pause
     Running --> Cancelled : Cancel
@@ -55,12 +79,13 @@ stateDiagram-v2
     Failed --> Cancelled : Cancel
 
     Paused --> Queued : Start (resume)
+    Paused --> Blocked : Start (prerequisite)
     Paused --> Cancelled : Cancel
 
     Done --> [*] : Archived
     Cancelled --> [*] : Archived (blocks dependents)
 ```
 
-The Task control applies to the selected Task. Simply leaving its page or closing the app preserves its current status. For admitted Tasks, **Start** validates the current target and source context both when it queues a Task and when it resumes one. A failed readiness check leaves the request unqueued or paused and shows the reason. Queue admission alone does not establish live agent activity, and a historical attempt cannot establish that a Task is currently running.
+The Task control applies to the selected Task. Simply leaving its page or closing the app preserves its current status. **Start** authorizes a queued request. The coordinator verifies readiness before execution. Only live execution can establish Running.
 
 The **Tasks** count at the bottom left opens concise Active and Archived status totals (zero-count items are disabled with explanatory tooltips; non-zero items jump directly to the filtered Tasks list), while the interactive status flow diagram is available from the Tasks toolbar status-flow icon and the Task detail top-right status icon.

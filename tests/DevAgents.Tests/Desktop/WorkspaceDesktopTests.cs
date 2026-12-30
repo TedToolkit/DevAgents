@@ -739,6 +739,37 @@ internal sealed class WorkspaceDesktopTests
     }
 
     [Test]
+    public async Task StartCommandFailureDoesNotWriteToTheDefinitionEditorAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var definition = new TaskDefinition(1, "Development", "Draft", "Choose behavior", "Context", ["src/A.cs",], [],
+            [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "main", "commit", [], [], "Delivery", IsManual: true);
+        var tasks = new DesktopTasks(new([
+            new(new(20, [definition,]), PreparedTaskStatus.Backlog, null, CanQueue: true),
+        ], [], [], []));
+        const string reason = "Cannot save the queue entry.";
+        tasks.StartHook = (_, _) => throw new IOException(reason);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            using var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance, tasks);
+            var browser = model.Browser;
+            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            var row = browser.ProjectTasks.Single();
+            browser.OpenTaskDetail(row);
+            await browser.ApplyPrimaryTaskActionCommand.ExecuteAsync(row).ConfigureAwait(true);
+            await Assert.That(browser.DefinitionEditMessage).IsEmpty();
+            await Assert.That(browser.TaskActionError).IsEqualTo(reason);
+            await Assert.That(TaskStatusPresentation.Resolve(browser.SelectedTask!)).IsEqualTo(TaskDisplayStatus.Backlog);
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task QueuedTaskCanBeCancelledWhileStartIsStillPendingAsync()
     {
         using var fixture = new WorkspaceFixture();
