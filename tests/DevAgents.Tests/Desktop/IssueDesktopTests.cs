@@ -412,6 +412,7 @@ internal sealed class IssueDesktopTests
                 await Assert.That(badge.CommandParameter).IsEqualTo(label);
                 await Assert.That(pinnedTitle.DataContext is ObservedIssue { Issue.Number: 79, }).IsTrue();
                 await Assert.That(pinnedCheck.IsChecked).IsTrue();
+
                 // Reserve enough room for two compact parents and one full child at the current font metrics.
                 window.Height += Math.Max(0, parentHeight + (3 * compactHeight) - scroll.Bounds.Height);
                 window.UpdateLayout();
