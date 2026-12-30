@@ -22,7 +22,9 @@ internal sealed class App : Avalonia.Application
 
     public override void Initialize()
     {
+#pragma warning disable CA2000 // FontManager owns registered collections and disposes them on replacement or shutdown.
         FontManager.Current.AddFontCollection(new DesktopFontCollection());
+#pragma warning restore CA2000
         AvaloniaXamlLoader.Load(this);
         Resources["DefaultFontFamily"] = DesktopFont;
         Resources["MarkdownCodeFontFamily"] = DesktopFont;
@@ -42,7 +44,8 @@ internal sealed class App : Avalonia.Application
             [NotNullWhen(true)] out GlyphTypeface? glyphTypeface)
         {
             // "Normal" is part of the embedded family name. Avalonia's name normalization strips it as a style.
-            return TryGetGlyphTypeface(familyName, new FontCollectionKey(style, weight, stretch), allowNearestMatch: true, out glyphTypeface);
+            return TryGetGlyphTypeface(familyName, new FontCollectionKey(style, weight, stretch),
+                allowNearestMatch: true, out glyphTypeface);
         }
     }
 }
