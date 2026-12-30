@@ -28,12 +28,12 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
             <Setter Property="CornerRadius" Value="10" />
             <Setter Property="MinWidth" Value="20" />
-            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="Padding" Value="6,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style Selector="Border.tabCount TextBlock">
             <Setter Property="FontSize" Value="11" />
-            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="TextAlignment" Value="Center" />
         </Style>
     </UserControl.Styles>
@@ -312,10 +312,10 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="0,6">
                                             <Grid ColumnDefinitions="*,Auto,Auto">
-                                            <Button x:Name="IssueTitleButton" Classes="issueTitle" Click="OpenIssueTitle" HorizontalAlignment="Stretch" FontWeight="Bold"
+                                            <Button x:Name="IssueTitleButton" Classes="issueTitle" Click="OpenIssueTitle" HorizontalAlignment="Stretch"
                                                     ToolTip.Tip="{Binding Issue.Title}" services:TrimmedTextTooltip.Enabled="True"
                                                     AutomationProperties.Name="{Binding Issue.Title}">
-                                                <views:MarkdownTitle x:Name="IssueListTitle" Markdown="{Binding Issue.Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="Bold"
+                                                <views:MarkdownTitle x:Name="IssueListTitle" Markdown="{Binding Issue.Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                                      services:TrimmedTextTooltip.AutoText="False" />
                                             </Button>
                                             <StackPanel Grid.Column="1" x:Name="IssueAnnotationIndicator" Margin="8,0,0,0" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
@@ -364,7 +364,7 @@
                                                             <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IssuePresentationRevision" />
                                                         </MultiBinding>
                                                     </ToolTip.Tip>
-                                                    <TextBlock x:Name="IssueScopeProjectPath" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}">
+                                                    <TextBlock x:Name="IssueScopeProjectPath" Foreground="{DynamicResource LinkBrush}">
                                                         <TextBlock.Text>
                                                             <MultiBinding Converter="{StaticResource IssueProject}" ConverterParameter="Name">
                                                                 <Binding Path="." />
@@ -374,7 +374,7 @@
                                                         </TextBlock.Text>
                                                     </TextBlock>
                                                 </Button>
-                                                <TextBlock x:Name="LocalIssueReference" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                <TextBlock x:Name="LocalIssueReference" FontWeight="Normal" VerticalAlignment="Center"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" ToolTip.Tip="DevAgents"
                                                            IsVisible="{Binding #LocalIssueReference.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                                     <TextBlock.Text>
@@ -524,19 +524,16 @@
                                                                 <Border x:Name="IssueFieldBadge" Classes="issueBadge" CornerRadius="4" BorderThickness="1"
                                                                         Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}" Padding="0">
                                                                     <StackPanel Orientation="Horizontal">
-                                                                        <Border Background="{DynamicResource SurfaceInsetBrush}" Padding="5,1" CornerRadius="3,0,0,3"
+                                                                        <Border Background="{DynamicResource SurfaceInsetBrush}" Padding="5,0" CornerRadius="3,0,0,3"
                                                                                 BorderThickness="0,0,1,0" BorderBrush="{DynamicResource BorderOutlineBrush}">
                                                                             <TextBlock Text="{Binding Name}" FontWeight="Normal" MaxWidth="100" TextTrimming="CharacterEllipsis"
                                                                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                                                                         </Border>
-                                                                        <StackPanel Orientation="Horizontal" Spacing="5" Margin="5,1,6,1">
-                                                                            <Ellipse x:Name="FieldColorDot" Width="8" Height="8" VerticalAlignment="Center"
-                                                                                     IsVisible="{Binding Color, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                                                                     Fill="{Binding Color, Converter={StaticResource IssueLabelBrush}}"
-                                                                                     Stroke="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}" />
+                                                                        <Border x:Name="IssueFieldValue" Padding="6,0" CornerRadius="0,3,3,0"
+                                                                                Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}">
                                                                             <TextBlock Text="{Binding Value}" MaxWidth="145" TextTrimming="CharacterEllipsis"
-                                                                                       Foreground="{DynamicResource TextHeadingBrush}" />
-                                                                        </StackPanel>
+                                                                                       Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
+                                                                        </Border>
                                                                     </StackPanel>
                                                                 </Border>
                                                             </Button>

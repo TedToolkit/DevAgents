@@ -763,8 +763,14 @@ internal sealed class IssueDesktopTests
                 var typeBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueTypeBadge");
                 var labelBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueLabelBadge");
                 var fieldBadge = list.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueFieldBadge");
-                var dot = fieldBadge.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single();
-                var fieldColor = ((ISolidColorBrush)dot.Fill!).Color;
+                var valueBorder = fieldBadge.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "IssueFieldValue");
+                var fieldColor = ((ISolidColorBrush)valueBorder.Background!).Color;
+                await Assert.That(fieldBadge.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Any()).IsFalse();
+                await Assert.That(((ISolidColorBrush)((TextBlock)valueBorder.Child!).Foreground!).Color).IsEqualTo(Colors.Black);
+                await Assert.That(valueBorder.Bounds.Height).IsEqualTo(fieldBadge.Bounds.Height - 2);
+                var labelText = (TextBlock)labelBadge.Child!;
+                var labelCenter = labelText.TranslatePoint(new Point(0, labelText.Bounds.Height / 2), labelBadge)!.Value.Y;
+                await Assert.That(Math.Abs(labelCenter - (labelBadge.Bounds.Height / 2))).IsLessThan(1);
                 await Assert.That(fieldColor.G > Color.Parse("#FFDA70").G).IsTrue();
                 await Assert.That(fieldBadge.CornerRadius.TopLeft < labelBadge.CornerRadius.TopLeft).IsTrue();
                 await Assert.That(fieldBadge.GetVisualDescendants().OfType<TextBlock>()
@@ -868,8 +874,8 @@ internal sealed class IssueDesktopTests
                 var title = list.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
                 window.UpdateLayout();
                 var listTitle = (MarkdownTitle)title.Content!;
-                await Assert.That(listTitle.FontWeight).IsEqualTo(FontWeight.Bold);
-                await Assert.That(listTitle.Inlines!.OfType<Run>().All(run => run.FontWeight == FontWeight.Bold)).IsTrue();
+                await Assert.That(listTitle.FontWeight).IsEqualTo(FontWeight.Normal);
+                await Assert.That(listTitle.Inlines!.OfType<Run>().All(run => run.FontWeight == FontWeight.Normal)).IsTrue();
                 await Assert.That(listTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
                 await Assert.That(listTitle.TextLayout.TextLines.Count).IsEqualTo(1);
                 await Assert.That(listTitle.TextLayout.TextLines[0].HasCollapsed).IsTrue();

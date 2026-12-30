@@ -70,10 +70,16 @@
                                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AccountLabel}" />
                                                 </Grid>
                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                                                    <ComboBox x:Name="ProviderModel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                    <ComboBox x:Name="ProviderModel" Classes="projectField"
                                                               ItemsSource="{Binding ModelOptions}" SelectedItem="{Binding SelectedModel, Mode=TwoWay}"
                                                               PlaceholderText="{DynamicResource Loc.ProjectSettings.AgentModelLabel}"
                                                               IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.AgentModelLabel}">
+                                                        <ComboBox.SelectionBoxItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                                                           VerticalAlignment="Center" ToolTip.Tip="{Binding Label}" />
+                                                            </DataTemplate>
+                                                        </ComboBox.SelectionBoxItemTemplate>
                                                         <ComboBox.ItemTemplate>
                                                             <DataTemplate>
                                                                 <StackPanel MaxWidth="215">
@@ -95,7 +101,7 @@
                                                 <Grid ColumnDefinitions="*,116" ColumnSpacing="6" IsVisible="{Binding HasEffortOptions}">
                                                     <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentEffortLabel}" Classes="muted"
                                                                FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                                    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding EffortOptions}"
+                                                    <ComboBox Grid.Column="1" Classes="projectField" ItemsSource="{Binding EffortOptions}"
                                                               SelectedItem="{Binding SelectedEffort, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" />
                                                 </Grid>
                                                 <TextBlock Text="{Binding StatusWarningText}" IsVisible="{Binding HasStatusWarning}"

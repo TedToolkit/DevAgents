@@ -59,10 +59,10 @@
                                     </ToolTip.Tip>
                                 </icons:MaterialIcon>
                                 <StackPanel Grid.Column="1" Spacing="2">
-                                <Button x:Name="ReviewTitleButton" Classes="issueTitle" Click="OpenReviewTitle" HorizontalAlignment="Stretch" FontWeight="Bold"
+                                <Button x:Name="ReviewTitleButton" Classes="issueTitle" Click="OpenReviewTitle" HorizontalAlignment="Stretch"
                                         ToolTip.Tip="{Binding PullRequest.Title}" services:TrimmedTextTooltip.Enabled="True"
                                         AutomationProperties.Name="{Binding PullRequest.Title}">
-                                    <views:MarkdownTitle x:Name="ReviewListTitle" Markdown="{Binding PullRequest.Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontWeight="Bold"
+                                    <views:MarkdownTitle x:Name="ReviewListTitle" Markdown="{Binding PullRequest.Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                          services:TrimmedTextTooltip.AutoText="False" />
                                 </Button>
                                 <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="3">
@@ -82,7 +82,7 @@
                                                 <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
                                             </MultiBinding>
                                         </ToolTip.Tip>
-                                        <TextBlock x:Name="ReviewScopeProjectPath" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}">
+                                        <TextBlock x:Name="ReviewScopeProjectPath" Foreground="{DynamicResource LinkBrush}">
                                             <TextBlock.Text>
                                                 <MultiBinding Converter="{StaticResource ReviewProject}" ConverterParameter="Name">
                                                     <Binding Path="." />
@@ -92,7 +92,7 @@
                                             </TextBlock.Text>
                                         </TextBlock>
                                     </Button>
-                                    <TextBlock x:Name="LocalReviewReference" FontWeight="SemiBold" VerticalAlignment="Center"
+                                    <TextBlock x:Name="LocalReviewReference" FontWeight="Normal" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextPrimaryBrush}" ToolTip.Tip="DevAgents"
                                                IsVisible="{Binding #LocalReviewReference.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                         <TextBlock.Text>

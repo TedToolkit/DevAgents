@@ -595,7 +595,7 @@
                                                         <StackPanel Grid.Column="0" Spacing="2">
                                                             <Border Classes="chatOwnerBubble conversation">
                                                                 <Panel>
-                                                                    <SelectableTextBlock Text="{Binding Text}"
+                                                                    <SelectableTextBlock Text="{Binding Text}" FontWeight="Normal"
                                                                                          TextWrapping="Wrap"
                                                                                          Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                          IsVisible="{Binding !HasStructuredAnswers}" />
@@ -701,7 +701,7 @@
                                                                     Padding="0"
                                                                     ClipToBounds="True">
                                                                 <StackPanel>
-                                                                    <Border Padding="11,8"
+                                                                    <Border Padding="11,5"
                                                                             MaxHeight="{Binding BodyMaxHeight}"
                                                                             ClipToBounds="True">
                                                                         <StackPanel>

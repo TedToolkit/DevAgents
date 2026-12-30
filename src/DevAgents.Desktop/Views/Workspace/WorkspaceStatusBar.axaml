@@ -357,7 +357,7 @@
                                     <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding VisibleActivityMessages}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <VirtualizingStackPanel />
+                                                <StackPanel />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>

@@ -115,7 +115,7 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="Padding" Value="10,3" />
         </Style>
         <Style Selector="Button.questionChoice">
             <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
@@ -164,7 +164,7 @@
             <Setter Property="Background" Value="{DynamicResource ActionPrimaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="12,12,3,12" />
-            <Setter Property="Padding" Value="11,8" />
+            <Setter Property="Padding" Value="11,5" />
         </Style>
         <Style Selector="Border.chatOwnerBubble.conversation">
             <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />

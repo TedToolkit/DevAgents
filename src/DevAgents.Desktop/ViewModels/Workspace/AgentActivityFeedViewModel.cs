@@ -20,6 +20,8 @@ namespace DevAgents.Desktop.ViewModels;
 
 internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDisposable
 {
+    private const int ACTIVITY_PAGE_SIZE = 12;
+
     private static readonly TimeSpan _activityTickerDwell = TimeSpan.FromSeconds(3);
 
     private readonly IAgentActivityService? _activity;
@@ -55,10 +57,6 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
     private bool _isActivityTickerHovered;
 
     private bool _isActivityPopupOpen;
-
-    private bool _activityPopupLoadedAll;
-
-    private long _activityPopupLoadVersion;
 
     public AgentActivityFeedViewModel(
         IAgentActivityService? activity,
@@ -195,18 +193,26 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
     internal void OpenPopup()
     {
         _isActivityPopupOpen = true;
-        _activityPopupLoadedAll = false;
-        var version = ++_activityPopupLoadVersion;
-        VisibleActivityMessages.Clear();
-        ScheduleActivityPopupBatch(version, 0);
+        ShowLatestPage();
     }
 
     internal void ClosePopup()
     {
         _isActivityPopupOpen = false;
-        _activityPopupLoadedAll = false;
-        _activityPopupLoadVersion++;
         VisibleActivityMessages.Clear();
+    }
+
+    internal bool LoadEarlierMessages()
+    {
+        var end = FilteredActivityMessages.Count - VisibleActivityMessages.Count;
+        if (!_isActivityPopupOpen || end <= 0)
+        {
+            return false;
+        }
+
+        var start = Math.Max(0, end - ACTIVITY_PAGE_SIZE);
+        VisibleActivityMessages.InsertRange(0, FilteredActivityMessages.Skip(start).Take(end - start).ToArray());
+        return true;
     }
 
     internal void RefreshLocalization()
@@ -296,7 +302,7 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
 
     partial void OnActivitySearchQueryChanged(string value)
     {
-        RefreshFilteredActivityMessages();
+        RefreshFilteredActivityMessages(resetPage: true);
     }
 
     private void OnBrowserPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
@@ -450,7 +456,7 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
         TryAdvanceActivityTicker();
     }
 
-    private void RefreshFilteredActivityMessages()
+    private void RefreshFilteredActivityMessages(bool resetPage = false)
     {
         var query = ActivitySearchQuery.Trim();
         var items = new List<AgentActivityItem>(_allActivityMessages.Count);
@@ -472,68 +478,26 @@ internal sealed partial class AgentActivityFeedViewModel : ObservableObject, IDi
             return;
         }
 
-        if (VisibleActivityMessages.Count == 0)
+        if (resetPage || VisibleActivityMessages.Count == 0)
         {
-            if (FilteredActivityMessages.Count == 0)
-            {
-                _activityPopupLoadedAll = true;
-                return;
-            }
-
-            _activityPopupLoadedAll = false;
-            ScheduleActivityPopupBatch(_activityPopupLoadVersion, 0);
+            ShowLatestPage();
             return;
         }
 
-        var version = ++_activityPopupLoadVersion;
-        var visibleCount = _activityPopupLoadedAll
-            ? FilteredActivityMessages.Count
-            : Math.Min(FilteredActivityMessages.Count, Math.Max(VisibleActivityMessages.Count + 1, 8));
-        var start = FilteredActivityMessages.Count - visibleCount;
-        IReadOnlyList<AgentActivityItem> desiredVisible = start == 0
-            ? FilteredActivityMessages
-            : FilteredActivityMessages.Skip(start).ToArray();
-        AgentActivityPresentation.Reconcile(VisibleActivityMessages, desiredVisible);
-        if (VisibleActivityMessages.Count >= FilteredActivityMessages.Count)
+        // Keep the loaded history when live messages arrive or existing entries are updated.
+        var first = VisibleActivityMessages[0].Message.Id;
+        var start = items.FindIndex(item => item.Message.Id == first);
+        if (start < 0)
         {
-            _activityPopupLoadedAll = true;
-            return;
+            start = Math.Max(0, items.Count - Math.Max(ACTIVITY_PAGE_SIZE, VisibleActivityMessages.Count));
         }
 
-        _activityPopupLoadedAll = false;
-        ScheduleActivityPopupBatch(version, VisibleActivityMessages.Count);
+        AgentActivityPresentation.Reconcile(VisibleActivityMessages, items.GetRange(start, items.Count - start));
     }
 
-    private void ScheduleActivityPopupBatch(long version, int loadedFromEnd)
+    private void ShowLatestPage()
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (!_isActivityPopupOpen || version != _activityPopupLoadVersion
-                || loadedFromEnd >= FilteredActivityMessages.Count)
-            {
-                return;
-            }
-
-            var batchSize = loadedFromEnd == 0 ? 8 : 12;
-            var remaining = FilteredActivityMessages.Count - loadedFromEnd;
-            var count = Math.Min(batchSize, remaining);
-            var startIndex = remaining - count;
-            var batch = new AgentActivityItem[count];
-            for (var index = 0; index < count; index++)
-            {
-                batch[index] = FilteredActivityMessages[startIndex + index];
-            }
-
-            VisibleActivityMessages.InsertRange(0, batch);
-            var nextLoaded = loadedFromEnd + count;
-            if (nextLoaded >= FilteredActivityMessages.Count)
-            {
-                _activityPopupLoadedAll = true;
-                return;
-            }
-
-            ScheduleActivityPopupBatch(version, nextLoaded);
-        }, DispatcherPriority.Background);
+        AgentActivityPresentation.Reconcile(VisibleActivityMessages, FilteredActivityMessages.TakeLast(ACTIVITY_PAGE_SIZE).ToArray());
     }
 
     private AgentActivityItem CreateActivityItem(AgentActivityMessage message)
