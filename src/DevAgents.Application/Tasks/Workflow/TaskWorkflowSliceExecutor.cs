@@ -235,13 +235,13 @@ internal sealed class TaskWorkflowSliceExecutor(
         if (refactor is not null && checks.Length == 2 && (rerun || !HasCurrentCheck(refactor, checks[1])
             || refactor.Attempts[^1].StartedAt < checks[0].Attempts[^1].FinishedAt))
         {
+            var checkPending = !rerun && TaskWorkflowStateStore.IsStagePassed(refactor) && !HasCurrentCheck(refactor, checks[1]);
             for (var round = 1; round <= 2; round++)
             {
                 var prompt = CodeSlicePromptBuilder.BuildRefactor(
                     task.Current, slice, targetFiles, contextMap, outputLanguage, round, summary);
-                var result = await RunRoundAsync(refactor, checks[1], prompt,
-                    resumeCheck: !rerun && round == 1 && TaskWorkflowStateStore.IsStagePassed(refactor)
-                        && !HasCurrentCheck(refactor, checks[1])).ConfigureAwait(false);
+                var result = await RunRoundAsync(refactor, checks[1], prompt, checkPending).ConfigureAwait(false);
+                checkPending = false;
                 if (!result.Passed)
                 {
                     return (workflow, false, result.Summary);

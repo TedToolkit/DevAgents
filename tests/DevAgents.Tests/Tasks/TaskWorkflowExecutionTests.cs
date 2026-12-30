@@ -884,6 +884,29 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    public async Task APreviousCheckCannotStandInForAnotherRefactorOnTheSameCommitAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var writer = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Agent, now, now,
+            "unchanged", "No edits", [], AttemptId: Guid.NewGuid());
+        var verification = writer with
+        {
+            Actor = TaskWorkflowActor.Harness,
+            AttemptId = Guid.NewGuid(),
+            Evidence = [new(TaskWorkflowEvidenceKind.Verified, "Passed", null, "unchanged", VerifiedAttemptId: writer.AttemptId),],
+        };
+        var stage = new TaskWorkflowStage(1, "Refactor", TaskWorkflowStageKind.Refactoring, [writer,]);
+        var check = new TaskWorkflowStage(2, "Check", TaskWorkflowStageKind.Verification, [verification,]);
+        await Assert.That(TaskWorkflowSliceExecutor.HasCurrentCheck(stage, check)).IsTrue();
+        var repeat = stage with { Attempts = [writer, writer with { Number = 2, AttemptId = Guid.NewGuid(), },], };
+        await Assert.That(TaskWorkflowSliceExecutor.HasCurrentCheck(repeat, check)).IsFalse();
+        var missingScript = await new DeterministicTaskVerificationRunner().VerifyAsync(
+            new TaskVerificationRequest(Guid.NewGuid(), Environment.CurrentDirectory, "a", "b", TaskWorkflowProfile.CodeTdd,
+                [], null, null, RunScript: false, IsSliceCheck: true), CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(missingScript.Passed).IsFalse();
+    }
+
+    [Test]
     [Arguments(2, "Windows sandbox initialization failure", false)]
     [Arguments(2, "Failed: 1", false)]
     [Arguments(1, "Build FAILED error CS1002: AssertionException", false)]
