@@ -540,18 +540,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         };
         using var observation = BeginValidation(key);
         RefreshTaskControlAvailability();
+        TaskActionError = "";
         DefinitionEditMessage = "";
         try
         {
             await _taskService.EditDefinitionAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId,
                 editor.ExpectedRevision, edit, cancellationToken).ConfigureAwait(true);
             _definitionDrafts.Remove(key);
-            var validation = await _taskService.ValidateTaskAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId,
+            _ = await _taskService.ValidateTaskAsync(key.Root, key.ProjectStateId, key.Project, key.TaskId,
                 cancellationToken).ConfigureAwait(true);
-            if (DefinitionEditor?.Key == key)
-            {
-                DefinitionEditMessage = validation.Summary;
-            }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
@@ -609,19 +606,19 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         using var observation = BeginValidation(key);
         RefreshTaskControlAvailability();
+        TaskActionError = "";
         DefinitionEditMessage = "";
         try
         {
-            var validation = await _taskService.ValidateTaskAsync(
+            _ = await _taskService.ValidateTaskAsync(
                 root, project.Registration.ProjectStateId, project.Registration.Identity, task.Id, cancellationToken)
                 .ConfigureAwait(true);
             await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
-            DefinitionEditMessage = validation.Summary;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
-            DefinitionEditMessage = exception.Message;
+            TaskActionError = exception.Message;
         }
         finally
         {

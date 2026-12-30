@@ -765,6 +765,11 @@ internal sealed class WorkspaceDesktopTests
             await Assert.That(browser.DefinitionEditMessage).IsEmpty();
             await Assert.That(browser.TaskActionError).IsEqualTo(reason);
             await Assert.That(TaskStatusPresentation.Resolve(browser.SelectedTask!)).IsEqualTo(TaskDisplayStatus.Backlog);
+
+            await browser.ValidateTaskRowCommand.ExecuteAsync(browser.SelectedTask).ConfigureAwait(true);
+            await Assert.That(tasks.ValidatedTaskId).IsEqualTo(row.Task.Id);
+            await Assert.That(browser.TaskActionError).IsEmpty();
+            await Assert.That(browser.DefinitionEditMessage).IsEmpty();
             return true;
         }, CancellationToken.None).ConfigureAwait(false);
     }

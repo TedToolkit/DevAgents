@@ -193,10 +193,11 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         using var observation = BeginValidation(key);
         RefreshTaskControlAvailability();
+        TaskActionError = "";
         DefinitionEditMessage = "";
         try
         {
-            var validation = await Task.Run(() => _taskService.ValidateTaskAsync(
+            _ = await Task.Run(() => _taskService.ValidateTaskAsync(
                 key.Root, key.ProjectStateId, key.Project, key.TaskId, cancellationToken), cancellationToken)
                 .ConfigureAwait(true);
             if (IsAggregateScope)
@@ -207,13 +208,11 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
             }
-
-            DefinitionEditMessage = validation.Summary;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
-            DefinitionEditMessage = exception.Message;
+            TaskActionError = exception.Message;
         }
         finally
         {
