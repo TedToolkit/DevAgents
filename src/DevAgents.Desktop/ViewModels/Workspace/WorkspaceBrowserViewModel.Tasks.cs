@@ -1122,10 +1122,11 @@ internal sealed partial class WorkspaceBrowserViewModel
         OnPropertyChanged(nameof(TaskDetailSources));
         OnPropertyChanged(nameof(TaskDetailAcceptance));
         var tasks = data.Tasks;
-        if (_optimisticStartingTasks.Count > 0 && ProjectTasks.Count > 0)
+        if (_pendingStarts.Count > 0 && ProjectTasks.Count > 0)
         {
             tasks = tasks.Select(item =>
-                SelectionKey(item) is { } key && _optimisticStartingTasks.Contains(key)
+                SelectionKey(item) is { } key && _pendingStarts.ContainsKey(key)
+                && !item.Task.IsArchived && !item.IsRunning
                 && ProjectTasks.FirstOrDefault(existing => SelectionKey(existing) == key) is { } optimistic
                     ? optimistic
                     : item).ToArray();

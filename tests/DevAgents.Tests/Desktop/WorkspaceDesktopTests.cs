@@ -739,6 +739,63 @@ internal sealed class WorkspaceDesktopTests
     }
 
     [Test]
+    public async Task QueuedTaskCanBeCancelledWhileStartIsStillPendingAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var definition = new TaskDefinition(1, "Development", "Draft", "Choose behavior", "Context", ["src/A.cs",], [],
+            [new("AC-1", "Outcome", "Proof", TaskCriterionKind.Outcome),], "main", "commit", [], [], "Delivery", IsManual: true);
+        var tasks = new DesktopTasks(new([
+            new(new(20, [definition,]), PreparedTaskStatus.Backlog, null, CanQueue: true),
+        ], [], [], []));
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            using var runtime = new RuntimeFixture().CreateService();
+            using var appearance = new AppearanceFixture().CreateService();
+            using var model = new WorkspaceViewModel(new DesktopChatFixture(), runtime, fixture.Service, appearance, tasks);
+            var browser = model.Browser;
+            await browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
+            browser.SelectProjectCommand.Execute(fixture.Service.State.Projects[0]);
+            await browser.RefreshTaskDataAsync().ConfigureAwait(true);
+            var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            tasks.StartHook = async (_, token) =>
+            {
+                entered.TrySetResult(token);
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
+            };
+
+            var row = browser.ProjectTasks.Single();
+            browser.OpenTaskDetail(row);
+            var start = browser.ApplyPrimaryTaskActionCommand.ExecuteAsync(row);
+            try
+            {
+                var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                var queued = browser.SelectedTask!;
+                await Assert.That(TaskStatusPresentation.Resolve(queued)).IsEqualTo(TaskDisplayStatus.Queued);
+                await Assert.That(browser.CanOpenTaskActionsMenu(queued)).IsTrue();
+                await Assert.That(browser.CanValidateRow(queued)).IsFalse();
+                await Assert.That(browser.CancelTaskCommand.CanExecute(queued)).IsTrue();
+                await browser.CancelTaskCommand.ExecuteAsync(queued).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await Assert.That(token.IsCancellationRequested).IsTrue();
+            }
+            finally
+            {
+                release.TrySetResult();
+                await start.ConfigureAwait(true);
+            }
+
+            var cancelled = browser.ProjectTasks.Single();
+            await Assert.That(TaskStatusPresentation.Resolve(cancelled)).IsEqualTo(TaskDisplayStatus.Cancelled);
+            await Assert.That(browser.CancelTaskCommand.CanExecute(cancelled)).IsFalse();
+            await Assert.That(browser.ApplyPrimaryTaskActionCommand.CanExecute(cancelled)).IsFalse();
+            await Assert.That(browser.TaskActionError).IsEmpty();
+            await Assert.That(browser.DefinitionEditMessage).IsEmpty();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    [Test]
     public async Task StartingAnotherTaskDoesNotCancelAnEarlierPendingStartAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -1222,6 +1279,22 @@ internal sealed class WorkspaceDesktopTests
         public async Task ControlInWorkspaceAsync(string root, Guid projectStateId, RepositoryIdentity project, int id,
             TaskControlAction action, CancellationToken cancellationToken)
         {
+            if (action == TaskControlAction.Cancel)
+            {
+                view = view with
+                {
+                    Tasks = view.Tasks.Select(row => row.Task.Id != id ? row : row with
+                    {
+                        Task = row.Task with { ControlHistory = [new(action, DateTimeOffset.UtcNow, row.Task.Current.Revision),], },
+                        Status = PreparedTaskStatus.Cancelled,
+                        CanQueue = false,
+                        CanPause = false,
+                        CanCancel = false,
+                    }).ToArray(),
+                };
+                return;
+            }
+
             if (action != TaskControlAction.Start || StartHook is null)
             {
                 throw new NotSupportedException();
