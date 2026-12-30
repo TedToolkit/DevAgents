@@ -185,10 +185,7 @@ internal sealed partial class WorkspaceStatusBar : Grid
         }
 
         var distance = scroll.ScrollBarMaximum.Y - scroll.Offset.Y;
-        if (model.ActivityFeed.LoadEarlierMessages())
-        {
-            _activityDistanceFromEnd = distance;
-        }
+        _activityDistanceFromEnd = model.ActivityFeed.LoadEarlierMessages() ? distance : null;
     }
 
     private void ActivityScrollRangeChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
