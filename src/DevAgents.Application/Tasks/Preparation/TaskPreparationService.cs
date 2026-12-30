@@ -701,11 +701,11 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var result = stored with
             {
                 Sources = preparation.Sources,
-                Status = (questions.Length, eligible.Length) switch
+                Status = questions.Length switch
                 {
-                    ( > 0, _) => PreparationStatus.NeedsInput,
-                    (_, 0) => PreparationStatus.NoAction,
-                    _ => PreparationStatus.Prepared,
+                    0 when eligible.Length == 0 => PreparationStatus.NoAction,
+                    0 => PreparationStatus.Prepared,
+                    _ => PreparationStatus.NeedsInput,
                 },
                 Questions = questions,
             };
