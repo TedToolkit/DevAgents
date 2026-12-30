@@ -40,7 +40,9 @@ internal sealed partial class WorkspaceStatusBar : Grid
         flyout.UseInlineHost(RuntimeUsageButton, host);
         RuntimeUsageButton.Loaded += (_, _) => Dispatcher.UIThread.Post(() =>
         {
-            if (host.IsVisible || !RuntimeUsageButton.IsEffectivelyVisible)
+            // The window can close before this idle measurement runs.
+            if (host.IsVisible || !RuntimeUsageButton.IsLoaded || !RuntimeUsageButton.IsEffectivelyVisible
+                || TopLevel.GetTopLevel(RuntimeUsageButton) is not { IsVisible: true, })
             {
                 return;
             }
