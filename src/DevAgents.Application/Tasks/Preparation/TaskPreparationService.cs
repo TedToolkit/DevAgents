@@ -873,7 +873,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         return TaskAdmission.Apply(claim.Data, preparation, proposal, Revisions(targets), definitions);
     }
 
-    private async Task<AgentRunResult> RunPlannerAsync(TaskWorkspaceContext context, TaskProjectData data, TaskPreparation preparation,
+    private async Task<(AgentRunResult Run, PlannerProposal? Payload)> RunPlannerAsync(
+        TaskWorkspaceContext context, TaskProjectData data, TaskPreparation preparation,
         Dictionary<string, TaskBranchContext> targets, List<string> unavailable, IReadOnlyList<IssueDefinition>? definitions,
         CancellationToken cancellationToken)
     {
@@ -939,9 +940,19 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         await workspace.CheckChatTextAsync(scope, prompt, cancellationToken).ConfigureAwait(false);
         var checkout = await workspace.OpenPlanningCheckoutAsync(context, cancellationToken).ConfigureAwait(false);
         await using var lifetime = checkout.ConfigureAwait(false);
-        var result = await agents.AnalyzeAsync(checkout.Directory, prompt, null, schema, null, cancellationToken,
-                usesInteractiveSlot: false)
-            .ConfigureAwait(false);
+        return await ReadOnlyAgentReply.RequestAsync(prompt, schema, PlannerJsonContext.Default.PlannerProposal,
+            request => AnalyzePreparationAsync(scope, checkout.Directory, request, schema, null, cancellationToken),
+            static plan => plan.Tasks?.Any(item => item is null || string.IsNullOrWhiteSpace(item.TargetBranch)) != false
+                || plan.ReuseTasks?.Any(item => item is null) != false || plan.Inventories is null || plan.UnresolvedRequirements is null
+                ? "Supply inventories, tasks with targetBranch, reuseTasks and unresolvedRequirements as arrays." : null,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<AgentRunResult> AnalyzePreparationAsync(ChatContext scope, string directory, string prompt,
+        JsonElement schema, AgentRoleAssignment? role, CancellationToken cancellationToken)
+    {
+        var result = await agents.AnalyzeAsync(directory, prompt, null, schema, null, cancellationToken, usesInteractiveSlot: false,
+            roleAssignment: role).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(result.FinalResponse))
         {
             await workspace.CheckChatTextAsync(scope, result.FinalResponse, cancellationToken).ConfigureAwait(false);
@@ -950,27 +961,13 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         return result;
     }
 
-    private static PlannerProposal Parse(AgentRunResult result)
-    {
-        var response = RequireStructuredResponse(result);
-        var proposal = JsonSerializer.Deserialize(response, PlannerJsonContext.Default.PlannerProposal)
-            ?? throw new InvalidDataException("The Planner returned no preparation proposal.");
-        if (proposal.Tasks?.Any(item => item is null || string.IsNullOrWhiteSpace(item.TargetBranch)) != false
-            || proposal.ReuseTasks?.Any(item => item is null) != false)
-        {
-            throw new InvalidDataException("The Planner returned malformed Task or reuse records.");
-        }
-
-        return proposal;
-    }
-
     private async Task<(TaskPreparation Preparation, PlannerProposal Proposal)> RequestProposalAsync(TaskWorkspaceContext context,
         ITaskUnitOfWork claim, TaskPreparation preparation, Dictionary<string, TaskBranchContext> targets,
         List<string> unavailable, IReadOnlyList<IssueDefinition>? definitions, CancellationToken cancellationToken)
     {
         var started = time.GetUtcNow();
-        var result = await RunPlannerAsync(context, claim.Data, preparation, targets, unavailable, definitions, cancellationToken)
-            .ConfigureAwait(false);
+        var (result, proposal) = await RunPlannerAsync(context, claim.Data, preparation, targets, unavailable, definitions,
+            cancellationToken).ConfigureAwait(false);
         var attempt = new PreparationAttempt(started, result.Runtime, result.ModelId, result.SessionId, result.RunId,
             result.Status == AgentRunStatus.Completed ? null : result.Status.ToString(), result.ReasoningEffort,
             result.ToolCalls, targets.Values.Select(target => new PreparationTarget(target.Branch, target.Revision)).ToArray(),
@@ -979,7 +976,12 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             IssueDefinitions: definitions?.Select(IssueDefinitionPlanning.Reference).ToArray());
         await PersistAttemptAsync(claim, preparation with { Attempts = [.. preparation.Attempts, attempt,], }, cancellationToken)
             .ConfigureAwait(false);
-        var proposal = Parse(result);
+        if (proposal is null)
+        {
+            _ = RequireStructuredResponse(result);
+            throw new InvalidDataException("The Planner returned no preparation proposal.");
+        }
+
         var accepted = attempt with
         {
             StructuredProposal = JsonSerializer.Serialize(proposal, PlannerJsonContext.Default.PlannerProposal),

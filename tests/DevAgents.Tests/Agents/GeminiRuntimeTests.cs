@@ -340,6 +340,7 @@ internal sealed class GeminiRuntimeTests
         await Assert.That(readOnlyArgs[readOnlyArgs.IndexOf("-p") + 1]).StartsWith("[DevAgents] Analysis");
         var gemini = runtime.BuildRunArguments(false, readOnlyRequest, false, ref schemaPath);
         await Assert.That(gemini[gemini.IndexOf("-p") + 1]).StartsWith("[DevAgents] Analysis");
+        await Assert.That(gemini[gemini.IndexOf("-p") + 1]).Contains(schemaDoc.RootElement.GetRawText());
         var readOnlySettings = readOnlyArgs[readOnlyArgs.IndexOf("--settings") + 1];
         await Assert.That(readOnlySettings).Contains("\"deny\":[\"command(*)\"]");
 

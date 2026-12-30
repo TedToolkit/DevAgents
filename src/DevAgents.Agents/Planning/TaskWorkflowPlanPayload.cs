@@ -13,4 +13,5 @@ public sealed record TaskWorkflowPlanPayload(
     IReadOnlyList<string>? TargetFiles,
     IReadOnlyList<TaskWorkflowSlicePlanPayload> Slices,
     bool NeedsAcceptanceTest = false,
-    string? BranchName = null);
+    string? BranchName = null,
+    string? OwnerQuestion = null);

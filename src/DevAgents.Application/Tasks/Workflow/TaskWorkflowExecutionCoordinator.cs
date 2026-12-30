@@ -592,10 +592,16 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     var planningStage = workflow.Stages.FirstOrDefault(stage => stage.Kind == TaskWorkflowStageKind.Planning);
                     if (planningStage is not null && !TaskWorkflowStateStore.IsStagePassed(planningStage))
                     {
-                        (task, workflow) = await ExecutePlanningStageAsync(
+                        var planned = await ExecutePlanningStageAsync(
                             location.Value.WorkspaceId, projectStateId, project, checkout, checkout,
                             baseCommitSha, task, workflow, planningStage, contextMap, outputLanguage,
                             replanReviewFindings, replanDiffStat, token).ConfigureAwait(false);
+                        if (planned is null)
+                        {
+                            return;
+                        }
+
+                        (task, workflow) = planned.Value;
                         replanReviewFindings = null;
                         replanDiffStat = null;
                     }

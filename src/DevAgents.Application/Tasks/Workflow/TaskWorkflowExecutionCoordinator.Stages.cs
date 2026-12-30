@@ -208,7 +208,24 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         }
     }
 
-    private async Task<(PreparedTask Task, TaskWorkflowRevision Workflow)> ExecutePlanningStageAsync(
+    private static string? ValidatePlan(TaskWorkflowPlanPayload plan)
+    {
+        if (!string.IsNullOrWhiteSpace(plan.OwnerQuestion))
+        {
+            return null;
+        }
+
+        if (!TaskWorkflowProfileClassifier.TryParseProfile(plan.Profile, out var profile) || !Enum.IsDefined(profile))
+        {
+            return "Set $.profile to CodeTdd, Documentation or Investigation.";
+        }
+
+        return plan.Slices?.Any(slice => slice?.CriterionIds is null
+            || string.IsNullOrWhiteSpace(slice.Title) || string.IsNullOrWhiteSpace(slice.Objective)) != false
+            ? "Provide $.slices as an array with a title, objective and criterionIds array for each slice." : null;
+    }
+
+    private async Task<(PreparedTask Task, TaskWorkflowRevision Workflow)?> ExecutePlanningStageAsync(
         Guid workspaceId,
         Guid projectStateId,
         RepositoryIdentity project,
@@ -248,34 +265,34 @@ public sealed partial class TaskWorkflowExecutionCoordinator
 
         var progress = CreateThrottledProgress(projectStateId, project, task.Id, planningStage.Title);
 
-        var result = await _agents.ExecuteStageAsync(
-            permit, prompt, progress, schema, null, roleAssignment, cancellationToken,
-            diagnosticContext: new AgentDiagnosticContext(
-                Source: "TaskWorkflow",
-                ProjectStateId: projectStateId,
-                ObjectKind: "Task",
-                ObjectId: task.Id,
-                Stage: planningStage.Title,
-                Role: nameof(AgentRole.Planning))).ConfigureAwait(false);
+        var diagnostic = new AgentDiagnosticContext(Source: "TaskWorkflow", ProjectStateId: projectStateId,
+            ObjectKind: "Task", ObjectId: task.Id, Stage: planningStage.Title, Role: nameof(AgentRole.Planning));
+        var (result, plan) = await ReadOnlyAgentReply.RequestAsync(
+            prompt, schema, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload,
+            async request =>
+            {
+                await _stateStore.RequireRunningAsync(planningStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
+                return await _agents.ExecuteStageAsync(permit, request, progress, schema, null, roleAssignment, cancellationToken,
+                    diagnosticContext: diagnostic).ConfigureAwait(false);
+            }, ValidatePlan, cancellationToken).ConfigureAwait(false);
 
-        if (result.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
+        if (result.Status == AgentRunStatus.Canceled)
         {
             throw new OperationCanceledException(cancellationToken);
         }
 
-        if (result.Status != AgentRunStatus.Completed || string.IsNullOrWhiteSpace(result.FinalResponse))
+        if (plan is null || !string.IsNullOrWhiteSpace(plan.OwnerQuestion))
         {
-            var reason = result.Diagnostic ?? $"Planning failed with status {result.Status}.";
-            _ = await _stateStore.CompleteAndAdvanceAsync(
-                planningStageAttempt, checkout,
-                TaskWorkflowAttemptState.Failed, reason,
+            var reason = plan?.OwnerQuestion?.Trim() ?? result.Diagnostic ?? $"Planning returned no complete plan ({result.Status}).";
+            var state = plan is null ? TaskWorkflowAttemptState.Failed : TaskWorkflowAttemptState.NeedsInput;
+            _ = await _stateStore.CompleteAndAdvanceAsync(planningStageAttempt, checkout, state, reason,
                 [new(TaskWorkflowEvidenceKind.Assessed, reason, result.RunId ?? result.SessionId, baseCommitSha),],
                 result, baseCommitSha, cancellationToken).ConfigureAwait(false);
-            throw new InvalidOperationException(reason);
+            await PublishActivityAsync(projectStateId, project, task, AgentActivityRole.Planner,
+                AgentActivityEventKind.TaskRecoveryNeedsAttention, AgentActivityAttention.ActionRequired,
+                reason, cancellationToken).ConfigureAwait(false);
+            return null;
         }
-
-        var plan = JsonSerializer.Deserialize(result.FinalResponse, AgentPlanningJsonContext.Default.TaskWorkflowPlanPayload)
-            ?? throw new InvalidDataException("Planner returned an empty plan payload.");
 
         var resolvedProfile = TaskWorkflowProfileClassifier.TryParseProfile(plan.Profile, out var parsedProfile)
             ? parsedProfile

@@ -90,7 +90,9 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
-    public async Task DocumentationWorkflowExecutesInIsolatedWorktreeAndValidatesBeforePlanningAsync()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task DocumentationWorkflowExecutesInIsolatedWorktreeAndValidatesBeforePlanningAsync(bool repair)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
@@ -159,6 +161,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         await tasks.EditDefinitionAsync(fixture.Root, projectStateId, project, created.Id, pending.Current.Revision,
             edit with { ConfirmationAnswers = ["Users",], }, CancellationToken.None).ConfigureAwait(false);
         var validationCalls = 0;
+        var planningPrompts = new List<string>();
         runtimeFixture.RunHook = (req, _) =>
         {
             if (req.Prompt.Contains("Task Completeness Validation agent", StringComparison.OrdinalIgnoreCase))
@@ -170,6 +173,17 @@ internal sealed partial class TaskWorkflowExecutionTests
             if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
             {
                 return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
+            }
+
+            planningPrompts.Add(req.Prompt);
+            if (repair && planningPrompts.Count == 1)
+            {
+                return Task.FromResult(CompletedResult("I have a question before I can plan."));
+            }
+
+            if (repair && planningPrompts.Count == 2)
+            {
+                return Task.FromResult(CompletedResult("""{"ownerQuestion":"Which edition should the guide cover?"}"""));
             }
 
             planCalls++;
@@ -193,6 +207,21 @@ internal sealed partial class TaskWorkflowExecutionTests
         await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
+        if (repair)
+        {
+            await Assert.That(writeCalls).IsEqualTo(0);
+            await Assert.That(planningPrompts.Count).IsEqualTo(2);
+            await Assert.That(planningPrompts[1]).Contains("Cannot parse JSON at $, line 0, byte 0");
+            await Assert.That(planningPrompts[1]).Contains("ownerQuestion");
+            var waiting = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+            var stage = waiting.Tasks.Single().WorkflowRevisions![^1].Stages.Single(item => item.Kind == TaskWorkflowStageKind.Planning);
+            await Assert.That(stage.Attempts.Single().State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
+            await Assert.That(stage.Attempts.Single().Summary).Contains("Which edition");
+            await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Community edition",
+                CancellationToken.None).ConfigureAwait(false);
+            await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(planningPrompts[^1]).Contains("Community edition");
+        }
 
         var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var finalTask = loaded.Tasks.Single(t => t.Id == created.Id);

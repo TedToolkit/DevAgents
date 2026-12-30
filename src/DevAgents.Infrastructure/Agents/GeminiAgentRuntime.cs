@@ -589,6 +589,11 @@ public sealed partial class GeminiAgentRuntime(
             return args;
         }
 
+        if (request.OutputSchema is { } schema)
+        {
+            prompt = AcpSchemaValidator.BuildPromptWithSchema(prompt, schema);
+        }
+
         var approvalMode = writable ? "auto_edit" : "plan";
         args.AddRange(["--output-format", "json", "--approval-mode", approvalMode, "-p", prompt,]);
         if (!string.IsNullOrWhiteSpace(request.Preference.ModelId))

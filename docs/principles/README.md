@@ -42,6 +42,14 @@ The maintainer expresses intent, offers feedback, chooses settings and approves 
 
 - **Mediate human intent through a front-desk AI (`Chat` Agent) rather than talking directly to execution Agents**: Users should generally avoid conversing directly with downstream execution Agents (`Planner`, `Validation`, `Developer`, `Reviewer`) using informal or raw natural-language prompts. Instead, human requests should flow through an interactive front-desk AI (typically the `Chat` Agent), which clarifies ambiguity, refines raw intent into precise engineering and domain terminology with unambiguous meaning, explicit scope, constraints, and verifiable acceptance criteria, and then hands the structured specification to downstream Agents. This improves downstream execution quality and keeps worker context clean and focused.
 
+## Recover before asking for help
+
+Prepare turns actionable Issues into Tasks. Planning chooses the implementation. Keep routine Prepare results out of the Task list and leave the current chat in place. Tracking records and completed work need no placeholder Task and no owner decision.
+
+Recover locally when a response has an unambiguous wrapper. When a read-only response cannot be parsed, tell the agent which field or position failed, supply the expected structure and request a complete corrected answer within a bounded retry budget. Validate the corrected answer against the original scope and constraints. Never repeat writes or remote actions to repair a response.
+
+When progress requires a product choice or authorization, ask the owner one concrete question, retain completed work and resume from the answer. Keep format repair and implementation choices with the agent. Reserve failure for an unrecoverable error or exhausted recovery. Report the cause and the next action. Preserve cancellation, authorization, verification and history throughout.
+
 ## Govern AI through a harness
 
 Every AI execution has an explicit task, project, review, setup or conversation scope and role, explicit inputs, controlled workspace and tool access, bounded time and concurrency, structured expected outputs, and an observable result. The application harness evaluates outputs against the relevant contract, actual Git state and independent tool evidence. A run may request an action. The coordinator determines whether the action is authorized and advances the workflow only when its deterministic conditions are satisfied. Keep evidence and recovery information for failed, interrupted and repeated work.
