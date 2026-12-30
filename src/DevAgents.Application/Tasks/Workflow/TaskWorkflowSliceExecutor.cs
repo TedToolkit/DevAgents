@@ -36,6 +36,14 @@ internal sealed class TaskWorkflowSliceExecutor(
                 || diagnostic.Contains("failed to initialize the sandbox", StringComparison.OrdinalIgnoreCase));
     }
 
+    internal static bool HasCurrentCheck(TaskWorkflowStage writing, TaskWorkflowStage check)
+    {
+        return TaskWorkflowStateStore.IsStagePassed(writing) && TaskWorkflowStateStore.IsStagePassed(check)
+            && writing.Attempts[^1].AttemptId is { } id
+            && writing.Attempts[^1].CandidateRevision == check.Attempts[^1].CandidateRevision
+            && check.Attempts[^1].Evidence.Any(item => item.VerifiedAttemptId == id);
+    }
+
     public async Task<(TaskWorkflowRevision Workflow, bool Succeeded, string Summary)> ExecuteCodeTddSliceAsync(
         Guid workspaceId,
         Guid projectStateId,
@@ -208,12 +216,13 @@ internal sealed class TaskWorkflowSliceExecutor(
         var refactor = slice.Stages.FirstOrDefault(item => item.Kind == TaskWorkflowStageKind.Refactoring);
         var summary = (greenStage.Attempts.Count > 0 ? greenStage.Attempts[^1].Summary : null) ?? redSummary ?? "";
         var rerun = !TaskWorkflowStateStore.IsStagePassed(greenStage)
-            || (checks.Length > 0 && !TaskWorkflowStateStore.IsStagePassed(checks[0]));
+            || (checks.Length > 0 && !HasCurrentCheck(greenStage, checks[0]));
         if (rerun)
         {
             var prompt = CodeSlicePromptBuilder.BuildGreen(
                 task.Current, slice, targetFiles, contextMap, outputLanguage, redSummary, failureDigest);
-            var green = await RunRoundAsync(greenStage, checks.Length == 0 ? null : checks[0], prompt).ConfigureAwait(false);
+            var green = await RunRoundAsync(greenStage, checks.Length == 0 ? null : checks[0], prompt,
+                resumeCheck: TaskWorkflowStateStore.IsStagePassed(greenStage)).ConfigureAwait(false);
             if (!green.Passed)
             {
                 return (workflow, false, green.Summary);
@@ -223,14 +232,16 @@ internal sealed class TaskWorkflowSliceExecutor(
         }
 
         // A stored two-stage slice retains the inline Green verification used when it was planned.
-        if (refactor is not null && checks.Length == 2
-            && (rerun || !TaskWorkflowStateStore.IsStagePassed(refactor) || !TaskWorkflowStateStore.IsStagePassed(checks[1])))
+        if (refactor is not null && checks.Length == 2 && (rerun || !HasCurrentCheck(refactor, checks[1])
+            || refactor.Attempts[^1].StartedAt < checks[0].Attempts[^1].FinishedAt))
         {
             for (var round = 1; round <= 2; round++)
             {
                 var prompt = CodeSlicePromptBuilder.BuildRefactor(
                     task.Current, slice, targetFiles, contextMap, outputLanguage, round, summary);
-                var result = await RunRoundAsync(refactor, checks[1], prompt).ConfigureAwait(false);
+                var result = await RunRoundAsync(refactor, checks[1], prompt,
+                    resumeCheck: !rerun && round == 1 && TaskWorkflowStateStore.IsStagePassed(refactor)
+                        && !HasCurrentCheck(refactor, checks[1])).ConfigureAwait(false);
                 if (!result.Passed)
                 {
                     return (workflow, false, result.Summary);
@@ -247,8 +258,15 @@ internal sealed class TaskWorkflowSliceExecutor(
         return (workflow, true, summary);
 
         async Task<(bool Passed, bool Changed, string Summary)> RunRoundAsync(
-            TaskWorkflowStage stage, TaskWorkflowStage? check, string prompt)
+            TaskWorkflowStage stage, TaskWorkflowStage? check, string prompt, bool resumeCheck)
         {
+            if (resumeCheck && check is not null && stage.Attempts[^1] is { CandidateRevision: { } sha, } prior
+                && (check.Attempts.Count == 0 || check.Attempts[^1].Actor != TaskWorkflowActor.Human))
+            {
+                var resumed = await CheckAsync(check, prior.AttemptId, sha).ConfigureAwait(false);
+                return (resumed.Passed, false, resumed.Summary);
+            }
+
             var refactoring = stage.Kind == TaskWorkflowStageKind.Refactoring;
             var label = refactoring ? "Refactoring" : "Implementing";
             var permit = new DispatchPermit(
@@ -312,24 +330,38 @@ internal sealed class TaskWorkflowSliceExecutor(
                 workflow = await stateStore.CompleteAndAdvanceAsync(handle, checkout, TaskWorkflowAttemptState.Passed,
                     checkpoint, [new(TaskWorkflowEvidenceKind.Assessed, checkpoint, commit.CommitSha, commit.CommitSha),],
                     run, commit.CommitSha, cancellationToken).ConfigureAwait(false);
-                handle = await stateStore.BeginAttemptAsync(projectStateId, project, checkout, task.Id, workflow, check,
-                    TaskWorkflowActor.Harness, commit.CommitSha, check.Title, null, cancellationToken).ConfigureAwait(false);
-                raiseStateChanged(projectStateId, project, task.Id, check.Title, "Running slice tests...");
+                var verified = await CheckAsync(check, handle.Started.AttemptId, commit.CommitSha).ConfigureAwait(false);
+                return (verified.Passed, commit.HasChanges, $"{checkpoint}\n{verified.Summary}");
             }
 
+            var legacy = await VerifyAsync(handle, commit.CommitSha, run, null).ConfigureAwait(false);
+            return (legacy.Passed, commit.HasChanges, $"{checkpoint}\n{legacy.Summary}");
+        }
+
+        async Task<(bool Passed, string Summary)> CheckAsync(TaskWorkflowStage check, Guid? attemptId, string sha)
+        {
+            var handle = await stateStore.BeginAttemptAsync(projectStateId, project, checkout, task.Id, workflow, check,
+                TaskWorkflowActor.Harness, sha, check.Title, null, cancellationToken).ConfigureAwait(false);
+            raiseStateChanged(projectStateId, project, task.Id, check.Title, "Running slice tests...");
+            return await VerifyAsync(handle, sha, null, attemptId).ConfigureAwait(false);
+        }
+
+        async Task<(bool Passed, string Summary)> VerifyAsync(
+            WorkflowAttemptHandle handle, string sha, AgentRunResult? run, Guid? attemptId)
+        {
             await stateStore.RequireRunningAsync(handle, checkout, cancellationToken).ConfigureAwait(false);
             var verification = await verifier.VerifyAsync(
-                new TaskVerificationRequest(projectStateId, worktreePath, baseCommitSha, commit.CommitSha, TaskWorkflowProfile.CodeTdd,
+                new TaskVerificationRequest(projectStateId, worktreePath, baseCommitSha, sha, TaskWorkflowProfile.CodeTdd,
                     targetFiles, setup?.Configuration.VerificationScript, setup?.VerificationScriptBlobSha,
-                    RunScript: !string.IsNullOrWhiteSpace(setup?.Configuration.VerificationScript)),
+                    RunScript: !string.IsNullOrWhiteSpace(setup?.Configuration.VerificationScript), IsSliceCheck: true),
                 cancellationToken).ConfigureAwait(false);
             var outcome = verification.Passed ? verification.Summary : verification.FailureDigest ?? verification.Summary;
             workflow = await stateStore.CompleteAndAdvanceAsync(handle, checkout,
                 verification.Passed ? TaskWorkflowAttemptState.Passed : TaskWorkflowAttemptState.NeedsInput,
-                outcome, [new(TaskWorkflowEvidenceKind.Verified, outcome, verification.ArtifactReference, commit.CommitSha,
-                    RequiresExplicitRetry: !verification.Passed),],
-                check is null ? run : null, commit.CommitSha, cancellationToken).ConfigureAwait(false);
-            return (verification.Passed, commit.HasChanges, $"{checkpoint}\n{outcome}");
+                outcome, [new(TaskWorkflowEvidenceKind.Verified, outcome, verification.ArtifactReference, sha,
+                    RequiresExplicitRetry: !verification.Passed, VerifiedAttemptId: attemptId),],
+                run, sha, cancellationToken).ConfigureAwait(false);
+            return (verification.Passed, outcome);
         }
 
         async Task<(TaskWorkflowRevision Workflow, bool Succeeded, string Summary)> AwaitRetryAsync(

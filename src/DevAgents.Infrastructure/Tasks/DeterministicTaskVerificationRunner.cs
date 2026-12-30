@@ -44,6 +44,11 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        if (request.IsSliceCheck && (!request.RunScript || string.IsNullOrWhiteSpace(request.VerificationScriptPath)))
+        {
+            return new(false, "Configure a verification script before retrying this slice.", "slice-no-script");
+        }
+
         if (request.ExpectBehavioralFailure)
         {
             if (!request.RunScript || string.IsNullOrWhiteSpace(request.VerificationScriptPath))
@@ -238,7 +243,7 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
                 $"Verification script not found: {scriptRelative}");
         }
 
-        if (testPaths is not null && !string.IsNullOrWhiteSpace(request.VerificationScriptBlobSha))
+        if ((testPaths is not null || request.IsSliceCheck) && !string.IsNullOrWhiteSpace(request.VerificationScriptBlobSha))
         {
             var hash = await GitWorktreeUtilities.RunGitAsync(request.WorktreePath,
                 ["hash-object", "--", scriptRelative,], cancellationToken).ConfigureAwait(false);
@@ -405,8 +410,8 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
 
     private static bool IsTestPath(string path)
     {
-        if (Path.GetExtension(path).ToLowerInvariant() is not (".cs" or ".fs" or ".vb" or ".ts" or ".js" or ".tsx" or ".jsx"
-            or ".py" or ".ps1" or ".sh" or ".kt" or ".java" or ".cpp" or ".cc" or ".c" or ".rs" or ".go" or ".rb" or ".swift"))
+        if (Path.GetExtension(path).ToUpperInvariant() is not (".CS" or ".FS" or ".VB" or ".TS" or ".JS" or ".TSX" or ".JSX"
+            or ".PY" or ".ps1" or ".SH" or ".KT" or ".JAVA" or ".CPP" or ".CC" or ".C" or ".RS" or ".GO" or ".RB" or ".SWIFT"))
         {
             return false;
         }

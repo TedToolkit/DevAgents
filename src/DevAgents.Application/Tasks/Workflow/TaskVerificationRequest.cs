@@ -21,4 +21,5 @@ public sealed record TaskVerificationRequest(
     bool RunScript,
     bool IsBaselineCheck = false,
     bool ExpectBehavioralFailure = false,
-    string? DeliveryArtifactsDirectory = null);
+    string? DeliveryArtifactsDirectory = null,
+    bool IsSliceCheck = false);
