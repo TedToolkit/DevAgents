@@ -256,7 +256,8 @@ internal sealed class DesktopBuildTests
                 var taskDetail = workflow.FindAncestorOfType<TaskDetailView>()!;
                 var composer = taskDetail.FindControl<Border>("WorkflowNeedsInputComposer")!;
                 await Assert.That(composer.IsEffectivelyVisible).IsTrue();
-                await Assert.That(model.Browser.WorkflowNeedsInputReason).IsEqualTo(model.Browser.SelectedWorkflowStage!.Latest!.Summary!.Trim());
+                await Assert.That(model.Browser.WorkflowNeedsInputReason)
+                    .IsEqualTo(model.Browser.SelectedWorkflowStage!.Latest!.Summary!.Trim());
                 await Assert.That(taskDetail.FindControl<Expander>("TaskAttention")!.IsExpanded).IsTrue();
                 await Assert.That(taskDetail.FindControl<Button>("WorkflowNeedsInputSendButton")!.IsEffectivelyVisible).IsTrue();
                 var conversation = workflow.FindControl<Border>("WorkflowConversation")!;
