@@ -148,7 +148,7 @@ internal sealed class PreparationControlsTests
                 await Assert.That(task.QueueOrder).IsNull();
 
                 Dispatcher.UIThread.RunJobs();
-                await Assert.That(checks.All(check => !check.IsEffectivelyEnabled)).IsTrue();
+                await Assert.That(checks.All(check => check.IsEffectivelyEnabled)).IsTrue();
                 await Assert.That(prepareButton.IsEnabled).IsFalse();
                 await Assert.That(model.ProjectTasks.Single().Task.QueueOrder).IsNull();
 
@@ -176,7 +176,11 @@ internal sealed class PreparationControlsTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(taskList.ItemCount).IsEqualTo(1);
                 window.UpdateLayout();
-                await Assert.That(taskList.GetVisualDescendants().OfType<CheckBox>().Any()).IsFalse();
+                var taskCheck = taskList.GetVisualDescendants().OfType<CheckBox>().Single();
+                await Assert.That(taskCheck.IsEffectivelyEnabled).IsTrue();
+                await Assert.That(taskCheck.IsChecked).IsFalse();
+                await Assert.That(taskCheck.Command).IsSameReferenceAs(model.ToggleRowCommand);
+                await Assert.That(taskCheck.CommandParameter).IsSameReferenceAs(taskList.Items[0]);
                 var rowAction = taskList.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "PrimaryTaskActionButton");
                 await Assert.That(rowAction.IsEnabled).IsTrue();
                 await Assert.That(model.IsTaskDetailOpen).IsFalse();

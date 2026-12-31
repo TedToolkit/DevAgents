@@ -14,7 +14,7 @@
         <services:TaskDisplayStatusConverter x:Key="TaskDisplayStatus" />
         <services:IssueReferenceConverter x:Key="IssueReference" />
         <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
-        <services:IssueCheckedConverter x:Key="IssueChecked" />
+        <services:RowCheckedConverter x:Key="RowChecked" />
         <services:IssuePreparingConverter x:Key="IssuePreparing" />
         <services:IssueIndentConverter x:Key="IssueIndent" />
         <services:IssueDividerConverter x:Key="IssueDivider" />
@@ -243,7 +243,10 @@
                         </StackPanel>
                     </TabItem.Header>
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
-                        <views:IssueQueryEditor />
+                        <StackPanel>
+                            <views:IssueQueryEditor />
+                            <views:SelectionBar />
+                        </StackPanel>
                         <Grid Grid.Row="1" x:Name="IssueViewport">
                         <ScrollViewer x:Name="IssuesScrollViewer"
                                       AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -286,15 +289,7 @@
                                     <Grid ColumnDefinitions="28,*" ColumnSpacing="8">
                                         <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <CheckBox x:Name="IssueSelectionCheckBox" Classes="issueCheck" HorizontalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0"
-                                                      Click="ToggleIssueSelection" ToolTip.ShowOnDisabled="True"
-                                                      AutomationProperties.Name="{DynamicResource Loc.Issues.SelectForPreparation}">
-                                                <CheckBox.IsEnabled>
-                                                    <MultiBinding Converter="{StaticResource IssuePreparing}" ConverterParameter="NotPreparing">
-                                                        <Binding Path="." />
-                                                        <Binding Path="$parent[ItemsControl].DataContext" />
-                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparationDisplayVersion" />
-                                                    </MultiBinding>
-                                                </CheckBox.IsEnabled>
+                                                      Click="ToggleIssueSelection" AutomationProperties.Name="{DynamicResource Loc.Selection.SelectRow}">
                                                 <ToolTip.Tip>
                                                     <MultiBinding Converter="{StaticResource IssuePreparing}" ConverterParameter="Tooltip">
                                                         <Binding Path="." />
@@ -303,9 +298,10 @@
                                                     </MultiBinding>
                                                 </ToolTip.Tip>
                                                 <CheckBox.IsChecked>
-                                                    <MultiBinding Converter="{StaticResource IssueChecked}" Mode="OneWay">
+                                                    <MultiBinding Converter="{StaticResource RowChecked}" Mode="OneWay">
                                                         <Binding Path="." />
-                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparationSelection" />
+                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).SelectionRevision" />
                                                     </MultiBinding>
                                                 </CheckBox.IsChecked>
                                             </CheckBox>
@@ -582,6 +578,7 @@
                         </StackPanel>
                     </TabItem.Header>
                     <Grid RowDefinitions="Auto,*" RowSpacing="9" Margin="0,9,0,0">
+                        <StackPanel>
                         <controls:SearchFilterComposer ClearButtonName="ClearTaskSearchButton"
                                                        HasClearableQuery="{Binding HasTaskSearch}"
                                                        ClearCommand="{Binding ClearTaskSearchCommand}"
@@ -728,6 +725,8 @@
                                 </StackPanel>
                             </controls:SearchFilterComposer.TrailingActions>
                         </controls:SearchFilterComposer>
+                        <views:SelectionBar IsVisible="{Binding !ShowTaskCanvas}" />
+                        </StackPanel>
                         <Grid Grid.Row="1" IsVisible="{Binding !ShowTaskCanvas}">
                         <ScrollViewer x:Name="AggregateTasksScrollViewer" IsVisible="{Binding IsAggregateScope}"
                                       AllowAutoHide="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -742,12 +741,23 @@
                                                     <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).VisibleAggregateTasks" />
                                                 </MultiBinding>
                                             </Border.BorderThickness>
-                                            <Grid ColumnDefinitions="28,*" ColumnSpacing="8">
-                                                <icons:MaterialIcon Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
+                                            <Grid ColumnDefinitions="28,28,*" ColumnSpacing="8">
+                                                <CheckBox Classes="issueCheck" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Padding="0" MinWidth="0" MinHeight="0" AutomationProperties.Name="{DynamicResource Loc.Selection.SelectRow}"
+                                                          Command="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ToggleRowCommand}" CommandParameter="{Binding .}">
+                                                    <CheckBox.IsChecked>
+                                                        <MultiBinding Converter="{StaticResource RowChecked}" Mode="OneWay">
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[ItemsControl].DataContext" />
+                                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).SelectionRevision" />
+                                                        </MultiBinding>
+                                                    </CheckBox.IsChecked>
+                                                </CheckBox>
+                                                <icons:MaterialIcon Grid.Column="1" Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
                                                                     Foreground="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
                                                                     ToolTip.Tip="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Tooltip}"
                                                                     Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                <views:TaskListRow Grid.Column="1" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}"
+                                                <views:TaskListRow Grid.Column="2" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}"
                                                     Task="{Binding Task}" Project="{Binding .}" OpenCommand="{Binding Open}" />
                                             </Grid>
                                         </Border>
@@ -768,12 +778,23 @@
                                                 <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).VisibleProjectTasks" />
                                             </MultiBinding>
                                         </Border.BorderThickness>
-                                        <Grid ColumnDefinitions="28,*" ColumnSpacing="8">
-                                            <icons:MaterialIcon x:Name="TaskRowStatusIcon" Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
+                                        <Grid ColumnDefinitions="28,28,*" ColumnSpacing="8">
+                                            <CheckBox Classes="issueCheck" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Padding="0" MinWidth="0" MinHeight="0" AutomationProperties.Name="{DynamicResource Loc.Selection.SelectRow}"
+                                                      Command="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ToggleRowCommand}" CommandParameter="{Binding .}">
+                                                <CheckBox.IsChecked>
+                                                    <MultiBinding Converter="{StaticResource RowChecked}" Mode="OneWay">
+                                                        <Binding Path="." />
+                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).SelectionRevision" />
+                                                    </MultiBinding>
+                                                </CheckBox.IsChecked>
+                                            </CheckBox>
+                                            <icons:MaterialIcon Grid.Column="1" x:Name="TaskRowStatusIcon" Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
                                                                 Foreground="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
                                                                 ToolTip.Tip="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Tooltip}"
                                                                 Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            <views:TaskListRow Grid.Column="1" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}" Task="{Binding Task}"
+                                            <views:TaskListRow Grid.Column="2" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}" Task="{Binding Task}"
                                                 OpenCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskDetailCommand}" />
                                         </Grid>
                                     </Border>

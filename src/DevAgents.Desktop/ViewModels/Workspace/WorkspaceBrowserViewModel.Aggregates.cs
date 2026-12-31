@@ -187,7 +187,16 @@ internal sealed partial class WorkspaceBrowserViewModel
                 || TaskStatusPresentation.Text(TaskStatusPresentation.Resolve(
                     item.Task, projectGroups?.GetValueOrDefault(item.Selection.ProjectStateId)))
                     .Contains(query, StringComparison.OrdinalIgnoreCase),
-            () => generation == _aggregateTaskFilterGeneration, rows => VisibleAggregateTasks = rows);
+            () => generation == _aggregateTaskFilterGeneration, rows =>
+            {
+                VisibleAggregateTasks = rows;
+                if (!IsAggregateScope)
+                {
+                    return;
+                }
+
+                ReconcileSelection(ProjectTabIndex.TASKS);
+            });
     }
 
     public bool HasVisibleAggregateTasks
@@ -814,6 +823,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ResetAggregateQuery()
     {
+        ClearSelection();
         _aggregateGeneration++;
         _issueFilterGeneration++;
         _reviewFilterGeneration++;
@@ -829,7 +839,6 @@ internal sealed partial class WorkspaceBrowserViewModel
             SetReviewQuery(AggregateReviewQuery(), true);
             ResetTaskFilters(ArchiveFilter.Active);
 
-            PreparationSelection = [];
             SelectedIssue = null;
             SelectedObservedReview = null;
             IssueStatus = "";
@@ -842,6 +851,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             Reviews = [];
             AggregateTasks = [];
             AggregateReviews = [];
+            ReconcileCachedSelection(SelectedProjectTab);
         }
         finally
         {

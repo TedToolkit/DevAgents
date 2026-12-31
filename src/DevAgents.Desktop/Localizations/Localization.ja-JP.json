@@ -1,4 +1,9 @@
 {
+  "Selection": {
+    "SelectAll": "すべて選択",
+    "ClearAll": "すべて解除",
+    "SelectRow": "行を選択"
+  },
   "Diagnostics": {
     "Title": "メッセージ",
     "Error": "エラー",

@@ -1,4 +1,9 @@
 {
+  "Selection": {
+    "SelectAll": "Select all",
+    "ClearAll": "Clear all",
+    "SelectRow": "Select row"
+  },
   "Diagnostics": {
     "Title": "Messages",
     "Error": "Error",

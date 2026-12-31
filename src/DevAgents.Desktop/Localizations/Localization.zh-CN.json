@@ -1,4 +1,9 @@
 {
+  "Selection": {
+    "SelectAll": "全选",
+    "ClearAll": "清空选择",
+    "SelectRow": "选择行"
+  },
   "Diagnostics": {
     "Title": "消息",
     "Error": "错误",

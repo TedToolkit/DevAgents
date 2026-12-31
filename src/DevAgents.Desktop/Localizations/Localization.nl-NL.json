@@ -1,4 +1,9 @@
 {
+  "Selection": {
+    "SelectAll": "Alles selecteren",
+    "ClearAll": "Selectie wissen",
+    "SelectRow": "Rij selecteren"
+  },
   "Diagnostics": {
     "Title": "Berichten",
     "Error": "Fout",

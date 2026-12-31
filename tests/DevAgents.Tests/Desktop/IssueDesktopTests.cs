@@ -1136,7 +1136,7 @@ internal sealed class IssueDesktopTests
                 PopupCoordinator.CloseActive();
 
                 var check = list.GetVisualDescendants().OfType<CheckBox>().Single();
-                await Assert.That(check.IsEffectivelyEnabled).IsFalse();
+                await Assert.That(check.IsEffectivelyEnabled).IsTrue();
                 var prepared = list.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Name == "IssuePreparationLabel");
                 await Assert.That(prepared.IsVisible).IsFalse();
                 await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
@@ -1145,7 +1145,7 @@ internal sealed class IssueDesktopTests
                 Dispatcher.UIThread.RunJobs();
                 await Assert.That(prepared.Text).IsEmpty();
                 await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
-                await Assert.That(check.IsEffectivelyEnabled).IsFalse();
+                await Assert.That(check.IsEffectivelyEnabled).IsTrue();
                 model.Browser.PreparationQueue = PreparationQueueSnapshot.Empty;
                 var batch = new TaskPreparation(Guid.NewGuid(), [observation.Reference, new(902, "r1"),], "main", false,
                     PreparationStatus.NeedsInput, [], [], [new(observation.Issue.Id, "", "Choose an output"),], null, null);

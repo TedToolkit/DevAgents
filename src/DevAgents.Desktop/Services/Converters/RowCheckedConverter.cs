@@ -1,5 +1,5 @@
 // -----------------------------------------------------------------------
-// <copyright file="IssueCheckedConverter.cs" company="TedToolkit">
+// <copyright file="RowCheckedConverter.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
@@ -9,15 +9,14 @@ using System.Globalization;
 
 using Avalonia.Data.Converters;
 
-using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Desktop.ViewModels;
 
 namespace DevAgents.Desktop.Services;
 
-internal sealed class IssueCheckedConverter : IMultiValueConverter
+internal sealed class RowCheckedConverter : IMultiValueConverter
 {
     public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
-        return values is [ObservedIssue issue, IReadOnlyList<ObservedIssue> selected]
-            && selected.Any(item => item.Issue.Id == issue.Issue.Id && item.Issue.Url == issue.Issue.Url);
+        return values is [object row, WorkspaceBrowserViewModel browser, int] && browser.IsRowSelected(row);
     }
 }

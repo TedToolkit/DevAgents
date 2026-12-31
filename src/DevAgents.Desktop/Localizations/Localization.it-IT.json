@@ -1,4 +1,9 @@
 {
+  "Selection": {
+    "SelectAll": "Seleziona tutto",
+    "ClearAll": "Deseleziona tutto",
+    "SelectRow": "Seleziona riga"
+  },
   "Diagnostics": {
     "Title": "Messaggi",
     "Error": "Errore",

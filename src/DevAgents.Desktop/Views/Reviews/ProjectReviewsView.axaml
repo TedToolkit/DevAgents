@@ -8,6 +8,7 @@
              xmlns:icons="using:Material.Icons.Avalonia"
              x:Class="DevAgents.Desktop.Views.ProjectReviewsView" x:DataType="vm:WorkspaceBrowserViewModel">
     <UserControl.Resources>
+        <services:RowCheckedConverter x:Key="RowChecked" />
         <services:ListDividerConverter x:Key="ListDivider" />
         <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
         <services:ReviewReferenceConverter x:Key="ReviewReference" />
@@ -16,7 +17,10 @@
         <services:ReviewExecutionStatusConverter x:Key="ReviewExecutionStatus" />
     </UserControl.Resources>
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
-        <views:ReviewQueryEditor />
+        <StackPanel>
+            <views:ReviewQueryEditor />
+            <views:SelectionBar />
+        </StackPanel>
         <ScrollViewer Grid.Row="1" x:Name="ReviewsScrollViewer"
                       AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <controls:ProjectRowList x:Name="ReviewList" ItemsSource="{Binding VisibleObservedReviews}"
@@ -33,8 +37,19 @@
                                     <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).VisibleObservedReviews" />
                                 </MultiBinding>
                             </Border.BorderThickness>
-                            <Grid ColumnDefinitions="28,*,Auto" ColumnSpacing="10">
-                                <icons:MaterialIcon x:Name="ReviewRowStatusIcon" Width="18" Height="18"
+                            <Grid ColumnDefinitions="28,28,*,Auto" ColumnSpacing="10">
+                                <CheckBox Classes="issueCheck" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Padding="0" MinWidth="0" MinHeight="0" AutomationProperties.Name="{DynamicResource Loc.Selection.SelectRow}"
+                                          Command="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ToggleRowCommand}" CommandParameter="{Binding .}">
+                                    <CheckBox.IsChecked>
+                                        <MultiBinding Converter="{StaticResource RowChecked}" Mode="OneWay">
+                                            <Binding Path="." />
+                                            <Binding Path="$parent[ItemsControl].DataContext" />
+                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).SelectionRevision" />
+                                        </MultiBinding>
+                                    </CheckBox.IsChecked>
+                                </CheckBox>
+                                <icons:MaterialIcon Grid.Column="1" x:Name="ReviewRowStatusIcon" Width="18" Height="18"
                                                     HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <icons:MaterialIcon.Kind>
                                         <MultiBinding Converter="{StaticResource ReviewExecutionStatus}" ConverterParameter="Icon">
@@ -58,7 +73,7 @@
                                         </MultiBinding>
                                     </ToolTip.Tip>
                                 </icons:MaterialIcon>
-                                <StackPanel Grid.Column="1" Spacing="2">
+                                <StackPanel Grid.Column="2" Spacing="2">
                                 <Button x:Name="ReviewTitleButton" Classes="issueTitle" Click="OpenReviewTitle" HorizontalAlignment="Stretch"
                                         ToolTip.Tip="{Binding PullRequest.Title}" services:TrimmedTextTooltip.Enabled="True"
                                         AutomationProperties.Name="{Binding PullRequest.Title}">
@@ -288,7 +303,7 @@
                                     </controls:RowMetadata>
                                 </WrapPanel>
                                 </StackPanel>
-                                <views:ReviewActionButton Grid.Column="2"
+                                <views:ReviewActionButton Grid.Column="3"
                                                           Browser="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext)}"
                                                           Review="{Binding .}"
                                                           VerticalAlignment="Center" HorizontalAlignment="Right" />

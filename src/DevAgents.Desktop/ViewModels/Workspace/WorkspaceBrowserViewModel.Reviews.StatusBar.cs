@@ -39,6 +39,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void ReviewFilterChanged()
     {
+        ResetSelection(ProjectTabIndex.REVIEWS);
         OnPropertyChanged(nameof(HasReviewSearch));
         if (_resettingReviewScope)
         {

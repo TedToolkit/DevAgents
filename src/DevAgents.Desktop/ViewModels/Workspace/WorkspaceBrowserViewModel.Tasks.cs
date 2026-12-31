@@ -330,6 +330,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnTaskProjectFilterChanged(string? value)
     {
+        ResetSelection(ProjectTabIndex.TASKS);
         RefreshAggregateTaskFilter();
     }
 
@@ -376,12 +377,14 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnTaskBranchFilterChanged(string? value)
     {
+        ResetSelection(ProjectTabIndex.TASKS);
         RefreshProjectTaskRows();
         RefreshAggregateTaskFilter();
     }
 
     private void TaskFilterChanged()
     {
+        ResetSelection(ProjectTabIndex.TASKS);
         OnPropertyChanged(nameof(HasTaskSearch));
         RefreshProjectTaskRows();
         RefreshAggregateTaskFilter();
@@ -497,6 +500,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnTaskSearchChanged(string value)
     {
+        ResetSelection(ProjectTabIndex.TASKS);
         RefreshProjectTaskRows();
         RefreshAggregateTaskFilter();
     }
@@ -527,6 +531,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         WorkspaceNavigationBuilder.Reconcile(page.VisiblePreparations, string.IsNullOrWhiteSpace(query) ? requests
             : requests.Where(item => item.SourceLabel.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || TaskStatusPresentation.Text(item.Request.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
+        ReconcileSelection(ProjectTabIndex.TASKS);
         OnPropertyChanged(nameof(HasVisibleProjectTasks));
         if (ShowTaskCanvas)
         {
@@ -809,7 +814,7 @@ internal sealed partial class WorkspaceBrowserViewModel
                 waiter.TrySetResult();
             }
 
-            PreparationSelection = [];
+            ResetSelection(ProjectTabIndex.ISSUES, invalidateMatches: false);
             _backgroundScope.Run(_ => ObserveSinglePreparationAsync(
                 waiter.Task, page, authority, root, project.Registration));
             return;
@@ -922,7 +927,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         if (waiters.Count > 0)
         {
-            PreparationSelection = [];
+            ResetSelection(ProjectTabIndex.ISSUES, invalidateMatches: false);
             _backgroundScope.Run(_ => ObserveAggregatePreparationsAsync(
                 waiters, batches.Select(batch => batch.Root).Distinct().ToArray()));
             return;

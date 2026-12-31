@@ -1,4 +1,9 @@
 {
+  "Selection": {
+    "SelectAll": "Выбрать все",
+    "ClearAll": "Снять выделение",
+    "SelectRow": "Выбрать строку"
+  },
   "Diagnostics": {
     "Title": "Сообщения",
     "Error": "Ошибка",
