@@ -273,6 +273,7 @@ internal sealed class TaskWorkflowStateStore(
         var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var current = claim.Data.Tasks.Single(item => item.Id == taskId);
+        DeliveryLifecycle.Check(current.Delivery?.DeliveryPhase, record.DeliveryPhase);
         var updated = current with { Delivery = record, WorktreeBranch = record.BranchName, };
         await CommitTaskAsync(claim, updated, cancellationToken).ConfigureAwait(false);
         return updated;
@@ -299,7 +300,10 @@ internal sealed class TaskWorkflowStateStore(
             return;
         }
 
-        var state = exception is TaskSourceChangedException ? TaskWorkflowAttemptState.NeedsInput : TaskWorkflowAttemptState.Failed;
+        var machine = Lifecycle.Create(TaskDisplayStatus.Queued, TaskTransitions.Edges);
+        await machine.FireAsync(exception is TaskSourceChangedException ? LifecycleTrigger.RequestInput : LifecycleTrigger.Fail)
+            .ConfigureAwait(false);
+        var state = machine.State == TaskDisplayStatus.NeedsInput ? TaskWorkflowAttemptState.NeedsInput : TaskWorkflowAttemptState.Failed;
         var failure = new TaskWorkflowAttempt(1, state, TaskWorkflowActor.Harness,
             now, now, current.Current.PlanningRevision, exception.Message, [], AttemptId: Guid.NewGuid());
         var stage = new TaskWorkflowStage(1, "Task Completeness Validation", TaskWorkflowStageKind.Validation, [failure,]);
@@ -407,7 +411,7 @@ internal sealed class TaskWorkflowStateStore(
     {
         return last with
         {
-            State = state,
+            State = Lifecycle.Finish(last.State, state),
             FinishedAt = finishedAt < last.StartedAt ? last.StartedAt : finishedAt,
             CandidateRevision = candidateRevision ?? last.CandidateRevision,
             Summary = summary,

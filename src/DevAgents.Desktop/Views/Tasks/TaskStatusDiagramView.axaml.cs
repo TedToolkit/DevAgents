@@ -8,6 +8,7 @@
 using Avalonia;
 using Avalonia.Controls;
 
+using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Controls;
 using DevAgents.Desktop.Models;
 using DevAgents.Desktop.Services;

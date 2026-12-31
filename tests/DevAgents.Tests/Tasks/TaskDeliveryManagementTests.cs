@@ -1128,6 +1128,11 @@ internal sealed class TaskDeliveryManagementTests
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
+
+        // Use the branch and exact SHA of this bare remote for dispatch-time source verification.
+        fixture.Repository = fixture.Repository with { DefaultBranch = "development", };
+        fixture.TargetRevisionOverride = (await RunGitAsync(repo.BarePath, ["rev-parse", "development",])
+            .ConfigureAwait(false)).Trim();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
 
@@ -1208,6 +1213,11 @@ internal sealed class TaskDeliveryManagementTests
 
         await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+
+        if (scenario == "normal")
+        {
+            await Assert.That(coordinator.LastError).IsNull();
+        }
 
         if (scenario != "normal")
         {

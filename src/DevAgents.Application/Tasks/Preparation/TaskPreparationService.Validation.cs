@@ -90,7 +90,8 @@ public sealed partial class TaskPreparationService
                 var definitions = await CurrentTaskDefinitionsAsync(project, queued.Current, data, true, cancellationToken)
                     .ConfigureAwait(false);
                 var lease = managedIssues is null || definitions is null ? Stream.Null
-                    : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken).ConfigureAwait(false);
+                    : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken, dispatch: true)
+                        .ConfigureAwait(false);
                 await using var lifetime = lease.ConfigureAwait(false);
                 await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
                     static _ => Task.CompletedTask, cancellationToken, Discussions(definitions), dispatch: true).ConfigureAwait(false);
@@ -270,7 +271,10 @@ public sealed partial class TaskPreparationService
 
     private static bool CanDispatch(PreparedTask task, IReadOnlyList<PreparedTask> tasks)
     {
-        return !task.IsArchived && task.LastControlAction == TaskControlAction.Start
+        var status = TaskStatusSnapshot.Resolve(task, tasks);
+        return (Lifecycle.Create(status, TaskTransitions.Edges).CanFire(LifecycleTrigger.Dispatch)
+                || status == TaskDisplayStatus.Delivering)
+            && !task.IsArchived && task.LastControlAction == TaskControlAction.Start
             && task.ControlHistory![^1].DefinitionRevision == task.Current.Revision
             && task.Current.ConfirmationItems is not { Count: > 0, }
             && !TaskPrerequisiteState.Evaluate(task, tasks).HasBlockingPrerequisites;

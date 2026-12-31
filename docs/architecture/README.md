@@ -6,6 +6,8 @@ The [project and task orchestration proposal](project-task-orchestration.md) is 
 
 The existing foundation provides authenticated read-only Codex, Claude Code, and Antigravity/Gemini runtime discovery, typed GitHub and GitLab repository adapters, repository issue synchronization and annotations, Task preparation and editing, single-instance tray-resident desktop lifecycle, and automatic updates. The proposed coordinator, durable task execution, and isolated worktree dispatch are architectural requirements for subsequent delivery design.
 
+The [lifecycle reference](lifecycle.md) describes Task, Review, execution attempt, delivery, preparation and Issue analysis transitions.
+
 ## Dependency boundaries
 
 The maintainer approved the intended dependency layout in [ADR-001](../adr/ADR-001-application-contracts-and-composition.md). The runtime-boundary delivery implements this layout; its real model-turn acceptance remains subject to verified included-only account authority. Behavioral constraints, effect attenuation, proof-carrying permits/evidence, and Trusted Computing Base boundaries are governed by [ADR-002](../adr/ADR-002-agent-behavior-constraints.md), and the subscription-first, open-engine runtime strategy (including the ACP external runtime adapter behind `IAgentRuntime`) is governed by [ADR-005](../adr/ADR-005-open-runtime-architecture.md).

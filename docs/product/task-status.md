@@ -11,12 +11,14 @@ Use **Backlog** when a Task is worth keeping and you have yet to decide when to 
 | Running | The coordinator is validating or executing the current Task. | Continue to delivery, request a decision, **Pause**, **Cancel**, or report failure. |
 | Delivering | A candidate is in integration, checks or review. | Wait for a verified outcome, respond to an approval request or return to execution for rework. |
 | Waiting for human input | The latest applicable Workflow attempt needs an owner decision or information. | Supply the requested input before work continues. You can also **Pause** or **Cancel**. |
-| Paused | The owner pauses a Task that has entered the queue (or an active downstream Task is paused when a prerequisite is cancelled). | Edit its definition, select **Start** to resume to Queued, **Validate**, or **Cancel**. |
-| Failed | The latest applicable Workflow attempt failed or was interrupted. | Select **Start** to retry directly, **Pause** to edit its definition first, **Validate**, or **Cancel**. |
+| Paused | The owner paused the Task or a running attempt was interrupted. Workflow retains its checkpoint. | Edit its definition, select **Start** to resume to Queued, **Validate**, or **Cancel**. |
+| Failed | The latest applicable Workflow attempt failed. Workflow shows the original reason. | Select **Start** to retry directly, **Pause** to edit its definition first, **Validate**, or **Cancel**. |
 | Done | The Task finished execution and its verified delivery/outcome completed. | Viewed in **Archived** / **Done** history. |
 | Cancelled | The owner cancels a Task. Dependent active Tasks automatically become **Blocked** (and paused) until dependencies are updated and re-validated. | View the retained record through the **Archived** / **Cancelled** filter. This Task cannot be restarted. |
 
-When a Workspace reopens, DevAgents checks pending starts in each Project's saved queue order. A Task needs a Start for its current definition, no attempt since that Start, and satisfied prerequisites. Pause, cancellation, pending decisions and delivery state prevent automatic execution. A queue position alone does not authorize a run.
+When a Workspace reopens, DevAgents checks pending starts in each Project's saved queue order. A Task needs a Start for its current definition, no execution since that Start beyond successful validation, and satisfied prerequisites. Pause, cancellation, pending decisions and delivery state prevent automatic execution. A queue position alone does not authorize a run.
+
+See the [six lifecycle tables and restart rules](../architecture/lifecycle.md) for the relationships between Task, execution and delivery.
 
 ## How Start is resolved
 
@@ -65,9 +67,9 @@ stateDiagram-v2
     Delivering --> Done : Verified delivery
     Delivering --> Paused : Pause
     Delivering --> Cancelled : Cancel
-    Running --> Done : Verified outcome
-    Running --> Failed : Attempt failed / interrupted
-    Running --> Paused : Pause
+    Running --> NeedsConfirmation : Clarify definition
+    Running --> Failed : Attempt failed
+    Running --> Paused : Pause or interrupted execution
     Running --> Cancelled : Cancel
 
     NeedsInput --> Queued : Owner supplies input
@@ -86,6 +88,6 @@ stateDiagram-v2
     Cancelled --> [*] : Archived (blocks dependents)
 ```
 
-The Task control applies to the selected Task. Simply leaving its page or closing the app preserves its current status. **Start** authorizes a queued request. The coordinator verifies readiness before execution. Only live execution can establish Running.
+The Task control applies to the selected Task. Leaving its page preserves its status. Reopening restores pending starts and pauses interrupted work. **Start** authorizes a queued request. The coordinator verifies readiness before execution. Only live execution can establish Running.
 
 The **Tasks** count at the bottom left opens concise Active and Archived status totals (zero-count items are disabled with explanatory tooltips; non-zero items jump directly to the filtered Tasks list), while the interactive status flow diagram is available from the Tasks toolbar status-flow icon and the Task detail top-right status icon.

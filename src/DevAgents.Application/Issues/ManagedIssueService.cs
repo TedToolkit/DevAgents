@@ -474,13 +474,13 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The returned lease is disposed by the Task admission caller.")]
     internal async Task<IAsyncDisposable> ClaimCurrentAsync(TaskWorkspaceContext context, IReadOnlyList<IssueDefinition> definitions,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool dispatch = false)
     {
         var claim = await store.BeginUnitOfWorkAsync(context.Registration.ProjectStateId, context.Registration.Identity,
             context.WorkingDirectory, cancellationToken).ConfigureAwait(false);
         try
         {
-            var discussions = await workspace.ReadTaskDiscussionsAsync(context, cancellationToken).ConfigureAwait(false);
+            var discussions = await workspace.ReadTaskDiscussionsAsync(context, cancellationToken, dispatch).ConfigureAwait(false);
             ValidateCurrent(context, definitions, claim.Data.Issues, discussions);
             return claim;
         }

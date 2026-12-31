@@ -1063,7 +1063,7 @@
     "StatusFlowRunning": "Exécution active des étapes. Peut passer à Waiting for human input, Failed, Paused ou Cancelled.",
     "StatusFlowNeedsInput": "L'exécution attend une décision. Fournissez la réponse pour revenir à Queued, ou utilisez Pause / Cancel.",
     "StatusFlowPaused": "Suspendu en conservant la position dans la file ; modifiable. Démarrer reprend directement en file ; Annuler met fin à la Task.",
-    "StatusFlowFailed": "La dernière tentative a échoué ou a été interrompue. Start pour réessayer, Pause pour modifier ou Cancel.",
+    "StatusFlowFailed": "La dernière tentative a échoué. Start pour réessayer, Pause pour modifier ou Cancel.",
     "StatusFlowCancelled": "Arrêtée définitivement. Conservée dans l'historique et la couverture source ; impossible à redémarrer.",
     "NeedsConfirmation": "Needs confirmation",
     "GranularityAuto": "Auto",

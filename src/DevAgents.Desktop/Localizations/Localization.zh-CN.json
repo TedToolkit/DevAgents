@@ -1063,7 +1063,7 @@
     "StatusFlowRunning": "正在执行工作流阶段。可转为等待人工输入、失败、暂停或取消。",
     "StatusFlowNeedsInput": "执行需要人工确认或补充信息。提供输入后回到排队，也可 Pause 或 Cancel。",
     "StatusFlowPaused": "已暂停并保留队列顺序（可编辑）。点击开始直接恢复为排队中，点击取消则结束任务。",
-    "StatusFlowFailed": "最近一次尝试失败或中断。可直接点击 Start 重试，也可先 Pause 编辑后再试，或 Cancel 取消。",
+    "StatusFlowFailed": "最近一次尝试失败。可直接点击 Start 重试，也可先 Pause 编辑后再试，或 Cancel 取消。",
     "StatusFlowCancelled": "已永久停止，保留历史并释放关联 Issue 的需求，无法重启。",
     "NeedsConfirmation": "待确认",
     "GranularityAuto": "自动",

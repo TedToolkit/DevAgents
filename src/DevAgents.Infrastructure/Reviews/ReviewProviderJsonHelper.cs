@@ -8,6 +8,7 @@
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Projects;
 
 namespace DevAgents.Infrastructure.Reviews;
 
@@ -66,8 +67,14 @@ internal static class ReviewProviderJsonHelper
         var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
-            throw new InvalidOperationException(
-                $"{providerName} request failed ({(int)response.StatusCode}): {TruncateError(content)}");
+            var reason = $"{providerName} request failed ({(int)response.StatusCode}): {TruncateError(content)}";
+            if (request.Method == HttpMethod.Get && (int)response.StatusCode is 408 or 429 or >= 500 and <= 599)
+            {
+                var retry = response.Headers.RetryAfter;
+                throw new ProviderReadException(reason, false, true, retry?.Date ?? DateTimeOffset.UtcNow + retry?.Delta);
+            }
+
+            throw new InvalidOperationException(reason);
         }
 
         return JsonDocument.Parse(content);

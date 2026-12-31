@@ -1063,7 +1063,7 @@
     "StatusFlowRunning": "Actively executing workflow stages. Moves to Waiting for human input, Failed, Paused, or Cancelled.",
     "StatusFlowNeedsInput": "Execution needs an owner decision. Supply input to return to Queued, or Pause / Cancel.",
     "StatusFlowPaused": "Suspended with queue order retained; editable. Start resumes directly to Queued; Cancel ends it.",
-    "StatusFlowFailed": "Latest attempt failed or was interrupted. Select Start to retry directly, Pause to edit first, or Cancel.",
+    "StatusFlowFailed": "Latest attempt failed. Select Start to retry directly, Pause to edit first, or Cancel.",
     "StatusFlowCancelled": "Permanently stopped. History is retained and its Issue coverage is released.",
     "NeedsConfirmation": "Needs confirmation",
     "GranularityAuto": "Auto",

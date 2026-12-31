@@ -1349,7 +1349,7 @@ internal sealed partial class TaskWorkflowExecutionTests
 
         var runningOverview = new TaskOverview(baseTask with { QueueOrder = 1, }, PreparedTaskStatus.Ready, null, IsRunning: true);
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(runningOverview))
-            .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Running);
+            .IsEqualTo(TaskDisplayStatus.Running);
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(runningOverview)).IsEqualTo(4);
 
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
@@ -1545,7 +1545,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(rev.Stages[0].Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Failed);
         await Assert.That(overview.CanQueue).IsTrue();
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(overview))
-            .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Failed);
+            .IsEqualTo(TaskDisplayStatus.Failed);
     }
 
     [Test]
@@ -1573,7 +1573,7 @@ internal sealed partial class TaskWorkflowExecutionTests
             IsRunning: true);
 
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(agg))
-            .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Running);
+            .IsEqualTo(TaskDisplayStatus.Running);
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.PrimaryAction(agg))
             .IsEqualTo(TaskControlAction.Pause);
 
@@ -1692,7 +1692,7 @@ internal sealed partial class TaskWorkflowExecutionTests
 
                 // While backend ControlInWorkspaceAsync is still running, UI must ALREADY show Queued and switch to Workflow tab.
                 await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(browser.SelectedTask!))
-                    .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Queued);
+                    .IsEqualTo(TaskDisplayStatus.Queued);
                 await Assert.That(browser.TaskDetailTab).IsEqualTo(4);
 
                 gate.TrySetResult();
@@ -1700,7 +1700,7 @@ internal sealed partial class TaskWorkflowExecutionTests
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
                 await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(browser.SelectedTask!))
-                    .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Running);
+                    .IsEqualTo(TaskDisplayStatus.Running);
                 return true;
             }
             finally

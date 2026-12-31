@@ -97,6 +97,7 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
 
     public ManagedProjectData WithIssue(ManagedIssue issue)
     {
+        ArgumentNullException.ThrowIfNull(issue);
         if (Issues.All(item => item.Id != issue.Id || item.Source.Issue.Id != issue.Source.Issue.Id))
         {
             throw new InvalidOperationException("The managed Issue identity changed.");
@@ -121,8 +122,13 @@ public sealed record ManagedProjectData(int SchemaVersion, Guid ProjectStateId, 
 
     private bool PreservesIssue(ManagedIssue previous)
     {
-        return Issues.SingleOrDefault(item => item.Id == previous.Id) is { } current
-            && current.Source.Issue.Id == previous.Source.Issue.Id
+        if (Issues.SingleOrDefault(item => item.Id == previous.Id) is not { } current)
+        {
+            return false;
+        }
+
+        Lifecycle.Analyze(previous, current);
+        return current.Source.Issue.Id == previous.Source.Issue.Id
             && previous.Observations.Select(item => item.Reference).SequenceEqual(
                 current.Observations.Take(previous.Observations.Count).Select(item => item.Reference))
             && previous.Definitions.Select(IssueDefinitionAnalysis.Digest).SequenceEqual(

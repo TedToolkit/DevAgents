@@ -32,27 +32,8 @@ internal sealed class ReviewStatusDiagramEdges : StatusDiagramEdges<ReviewExecut
         [ReviewExecutionStatus.Publishing] = new(424, 228),
     };
 
-    private static readonly Transition[] _transitions =
-    [
-        new(ReviewExecutionStatus.Idle, ReviewExecutionStatus.Queued, true),
-        new(ReviewExecutionStatus.Queued, ReviewExecutionStatus.Running, true),
-        new(ReviewExecutionStatus.Running, ReviewExecutionStatus.ReadyForTriage, true),
-        new(ReviewExecutionStatus.ReadyForTriage, ReviewExecutionStatus.Publishing, true),
-        new(ReviewExecutionStatus.Publishing, ReviewExecutionStatus.Published, true),
-        new(ReviewExecutionStatus.Running, ReviewExecutionStatus.Failed, true),
-        new(ReviewExecutionStatus.Failed, ReviewExecutionStatus.Queued, true),
-        new(ReviewExecutionStatus.Queued, ReviewExecutionStatus.Paused, true),
-        new(ReviewExecutionStatus.Paused, ReviewExecutionStatus.Queued, true),
-        new(ReviewExecutionStatus.Paused, ReviewExecutionStatus.Cancelled, true),
-        new(ReviewExecutionStatus.Queued, ReviewExecutionStatus.Cancelled, false),
-        new(ReviewExecutionStatus.Running, ReviewExecutionStatus.Paused, false),
-        new(ReviewExecutionStatus.Running, ReviewExecutionStatus.Cancelled, false),
-        new(ReviewExecutionStatus.ReadyForTriage, ReviewExecutionStatus.Queued, false),
-        new(ReviewExecutionStatus.ReadyForTriage, ReviewExecutionStatus.Cancelled, false),
-        new(ReviewExecutionStatus.Failed, ReviewExecutionStatus.Cancelled, false),
-        new(ReviewExecutionStatus.Published, ReviewExecutionStatus.Queued, false),
-        new(ReviewExecutionStatus.Cancelled, ReviewExecutionStatus.Queued, false),
-    ];
+    private static readonly Transition[] _transitions = ReviewTransitions.Edges
+        .Select(edge => new Transition(edge.From, edge.To, edge.Core)).ToArray();
 
     internal static IReadOnlyList<(ReviewExecutionStatus From, ReviewExecutionStatus To)> AllTransitions { get; } =
         _transitions.Select(edge => (edge.From, edge.To)).ToArray();
@@ -88,6 +69,12 @@ internal sealed class ReviewStatusDiagramEdges : StatusDiagramEdges<ReviewExecut
                 [new(506, 64), new(506, 124),],
             (ReviewExecutionStatus.ReadyForTriage, ReviewExecutionStatus.Publishing) =>
                 [new(506, 168), new(506, 228),],
+            (ReviewExecutionStatus.Publishing, ReviewExecutionStatus.Failed) =>
+                [new(454, 228), new(454, 210), new(330, 210), new(330, 168),],
+            (ReviewExecutionStatus.Queued, ReviewExecutionStatus.Failed) =>
+                [new(338, 64), new(338, 124),],
+            (ReviewExecutionStatus.Running, ReviewExecutionStatus.Queued) =>
+                [new(424, 52), new(384, 52),],
             (ReviewExecutionStatus.Publishing, ReviewExecutionStatus.Published) =>
                 [new(424, 250), new(384, 250),],
             (ReviewExecutionStatus.Running, ReviewExecutionStatus.Failed) =>

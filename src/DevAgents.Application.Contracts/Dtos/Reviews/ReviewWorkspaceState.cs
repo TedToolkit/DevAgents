@@ -43,19 +43,7 @@ public sealed record ReviewWorkspaceState(
     {
         get
         {
-            return LatestRound?.Stage switch
-            {
-                null => ReviewExecutionStatus.Idle,
-                ReviewRoundStage.Queued => ReviewExecutionStatus.Queued,
-                ReviewRoundStage.Synced or ReviewRoundStage.RunningAiReview => ReviewExecutionStatus.Running,
-                ReviewRoundStage.Paused => ReviewExecutionStatus.Paused,
-                ReviewRoundStage.Triage => ReviewExecutionStatus.ReadyForTriage,
-                ReviewRoundStage.Publishing => ReviewExecutionStatus.Publishing,
-                ReviewRoundStage.Published => ReviewExecutionStatus.Published,
-                ReviewRoundStage.Failed => ReviewExecutionStatus.Failed,
-                ReviewRoundStage.Cancelled => ReviewExecutionStatus.Cancelled,
-                _ => ReviewExecutionStatus.Idle,
-            };
+            return ReviewTransitions.Status(LatestRound?.Stage);
         }
     }
 }

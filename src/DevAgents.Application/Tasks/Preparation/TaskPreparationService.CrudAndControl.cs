@@ -121,56 +121,41 @@ public sealed partial class TaskPreparationService
     private TaskOverview LocalOverview((Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, PreparedTask task,
         TaskProjectData data)
     {
-        if (task.LastControlAction == TaskControlAction.Cancel)
+        var status = TaskStatusSnapshot.Resolve(task, data.Tasks);
+        var running = workflowCoordinator?.IsExecuting(location.ProjectStateId, task.Id) == true;
+        var prepared = status switch
         {
-            return new(task, PreparedTaskStatus.Cancelled, null);
+            TaskDisplayStatus.Cancelled => PreparedTaskStatus.Cancelled,
+            TaskDisplayStatus.Done => PreparedTaskStatus.Done,
+            TaskDisplayStatus.NeedsConfirmation => PreparedTaskStatus.NeedsConfirmation,
+            TaskDisplayStatus.Backlog => PreparedTaskStatus.Backlog,
+            TaskDisplayStatus.Paused => PreparedTaskStatus.Paused,
+            TaskDisplayStatus.Blocked => PreparedTaskStatus.Blocked,
+            TaskDisplayStatus.Delivering => PreparedTaskStatus.Delivering,
+            _ => PreparedTaskStatus.Ready,
+        };
+        string? reason = null;
+        if (status == TaskDisplayStatus.Blocked)
+        {
+            var prerequisites = TaskPrerequisiteState.Evaluate(task, data.Tasks);
+            reason = prerequisites.HasCancelledPrerequisites
+                ? prerequisites.FormatCancelledBlocker()
+                : "Prerequisite outcomes are outstanding.";
+        }
+        else if (status == TaskDisplayStatus.NeedsConfirmation && task.Current.ConfirmationItems is { Count: > 0, } items)
+        {
+            reason = items.Count == 1 ? items[0].Question : $"{items[0].Question} (+{items.Count - 1})";
+        }
+        else if (status == TaskDisplayStatus.Delivering)
+        {
+            reason = task.Delivery?.StatusMessage;
         }
 
-        if (task.IsDone)
-        {
-            return new(task, PreparedTaskStatus.Done, null);
-        }
-
-        var prereqState = TaskPrerequisiteState.Evaluate(task, data.Tasks);
-        if (prereqState.HasCancelledPrerequisites)
-        {
-            return new(task, PreparedTaskStatus.Blocked, prereqState.FormatCancelledBlocker(),
-                CanQueue: false, CanPause: false, CanCancel: true);
-        }
-
-        if (task.Current.ConfirmationItems is { Count: > 0, } confirmationItems)
-        {
-            var confirmationSummary = confirmationItems.Count == 1
-                ? confirmationItems[0].Question
-                : $"{confirmationItems[0].Question} (+{confirmationItems.Count - 1})";
-            return new(task, PreparedTaskStatus.NeedsConfirmation, confirmationSummary, CanQueue: false, CanPause: false, CanCancel: true);
-        }
-
-        var isRunning = workflowCoordinator?.IsExecuting(location.ProjectStateId, task.Id) == true;
-        if (task.QueueOrder is null || task.HasUnstartedQueueEntry)
-        {
-            return new(task, PreparedTaskStatus.Backlog, null, CanQueue: true, CanCancel: true, IsRunning: isRunning);
-        }
-
-        if (task.LastControlAction == TaskControlAction.Pause)
-        {
-            return new(task, PreparedTaskStatus.Paused, null, CanQueue: true, CanCancel: true, IsRunning: isRunning);
-        }
-
-        if (prereqState.HasPendingPrerequisites)
-        {
-            return new(task, PreparedTaskStatus.Blocked, "Prerequisite outcomes are outstanding.",
-                CanQueue: false, CanPause: false, CanCancel: true, IsRunning: isRunning);
-        }
-
-        if (task.IsDelivering)
-        {
-            return new(task, PreparedTaskStatus.Delivering, task.Delivery?.StatusMessage,
-                CanQueue: false, CanPause: isRunning, CanCancel: true, IsRunning: isRunning);
-        }
-
-        return new(task, PreparedTaskStatus.Ready, null,
-            CanQueue: TaskWorkflowValidation.HasFailedAttempt(task), CanPause: true, CanCancel: true, IsRunning: isRunning);
+        return new(task, prepared, reason,
+            CanQueue: TaskTransitions.CanControl(status, TaskControlAction.Start),
+            CanPause: TaskTransitions.CanControl(status, TaskControlAction.Pause),
+            CanCancel: TaskTransitions.CanControl(status, TaskControlAction.Cancel),
+            IsRunning: running && status == TaskDisplayStatus.Queued);
     }
 
     public async Task QueueAsync(RepositoryIdentity project, int id, CancellationToken cancellationToken)
@@ -217,9 +202,14 @@ public sealed partial class TaskPreparationService
                     $"Task {task.Reference} is incomplete and cannot enter the workflow: {completeness.Summary}");
             }
 
-            if (task.QueueOrder is not null && !task.HasUnstartedQueueEntry && task.LastControlAction != TaskControlAction.Pause
-                && !TaskWorkflowValidation.HasFailedAttempt(task))
+            var status = TaskStatusSnapshot.Resolve(task, data.Tasks);
+            if (!TaskTransitions.CanControl(status, TaskControlAction.Start))
             {
+                if (status != TaskDisplayStatus.Queued || !IsPendingStart(task, data.Tasks))
+                {
+                    return;
+                }
+
                 started = task;
                 updatedTasks = data.Tasks;
                 alreadyQueued = true;
@@ -232,6 +222,7 @@ public sealed partial class TaskPreparationService
                     throw new InvalidOperationException("The selected Workspace changed.");
                 }
 
+                _ = Lifecycle.Control(status, TaskControlAction.Start);
                 var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
                 started = StartTask(task, project) with { QueueOrder = order, };
                 updatedTasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray();
@@ -408,12 +399,7 @@ public sealed partial class TaskPreparationService
                 return;
             }
 
-            if (task.LastControlAction == TaskControlAction.Cancel || task.IsDone
-                || (action == TaskControlAction.Pause
-                    && (task.QueueOrder is null || TaskPrerequisiteState.Evaluate(task, claim.Data.Tasks).HasBlockingPrerequisites)))
-            {
-                throw new InvalidOperationException("The selected Task cannot perform this action in its current state.");
-            }
+            _ = Lifecycle.Control(TaskStatusSnapshot.Resolve(task, claim.Data.Tasks), action);
 
             if (requireActiveWorkspace && ProjectLocation(workspace.State, project) != location)
             {
@@ -577,15 +563,21 @@ public sealed partial class TaskPreparationService
                     $"Task {task.Reference} is incomplete and cannot enter the workflow: {completeness.Summary}");
             }
 
-            if (task.QueueOrder is not null && !task.HasUnstartedQueueEntry && task.LastControlAction != TaskControlAction.Pause
-                && !TaskWorkflowValidation.HasFailedAttempt(task))
+            var status = TaskStatusSnapshot.Resolve(task, data.Tasks);
+            if (!TaskTransitions.CanControl(status, TaskControlAction.Start))
             {
+                if (status != TaskDisplayStatus.Queued || !IsPendingStart(task, data.Tasks))
+                {
+                    return;
+                }
+
                 started = task;
                 updatedTasks = data.Tasks;
                 alreadyQueued = true;
             }
             else
             {
+                _ = Lifecycle.Control(status, TaskControlAction.Start);
                 var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
                 started = StartTask(task, project) with { QueueOrder = order, };
                 updatedTasks = data.Tasks.Select(item => item.Id == id ? started : item).ToArray();
@@ -645,67 +637,18 @@ public sealed partial class TaskPreparationService
         RepositoryIdentity project, PreparedTask task, TaskProjectData data, TaskProjectReadSnapshot? snapshot,
         string? snapshotError, IReadOnlyList<ManagedIssue>? cachedIssues, CancellationToken cancellationToken)
     {
-        if (task.LastControlAction == TaskControlAction.Cancel)
+        var overview = LocalOverview(location, task, data);
+        if (overview.Status is not (PreparedTaskStatus.Ready or PreparedTaskStatus.Delivering)
+            || (task.Current.IsManual && task.Current.Sources.Count == 0))
         {
-            return new(task, PreparedTaskStatus.Cancelled, null);
+            return overview;
         }
 
-        if (task.IsDone)
-        {
-            return new(task, PreparedTaskStatus.Done, null);
-        }
-
-        var prereqState = TaskPrerequisiteState.Evaluate(task, data.Tasks);
-        if (prereqState.HasCancelledPrerequisites)
-        {
-            return new(task, PreparedTaskStatus.Blocked, prereqState.FormatCancelledBlocker(),
-                CanQueue: false, CanPause: false, CanCancel: true);
-        }
-
-        if (task.Current.ConfirmationItems is { Count: > 0, } confirmationItems)
-        {
-            var confirmationSummary = confirmationItems.Count == 1
-                ? confirmationItems[0].Question
-                : $"{confirmationItems[0].Question} (+{confirmationItems.Count - 1})";
-            return new(task, PreparedTaskStatus.NeedsConfirmation, confirmationSummary, CanQueue: false, CanPause: false, CanCancel: true);
-        }
-
-        var isRunning = workflowCoordinator?.IsExecuting(location.ProjectStateId, task.Id) == true;
-        string? blocker = null;
         try
         {
             if (snapshotError is not null)
             {
                 throw new InvalidOperationException(snapshotError);
-            }
-
-            if (task.Current.IsManual && task.Current.Sources.Count == 0)
-            {
-                if (task.QueueOrder is null || task.HasUnstartedQueueEntry)
-                {
-                    return new(task, PreparedTaskStatus.Backlog, null, true, CanCancel: true, IsRunning: isRunning);
-                }
-
-                if (task.LastControlAction == TaskControlAction.Pause)
-                {
-                    return new(task, PreparedTaskStatus.Paused, null, true, CanCancel: true, IsRunning: isRunning);
-                }
-
-                if (task.IsDelivering)
-                {
-                    return prereqState.HasPendingPrerequisites
-                        ? new(task, PreparedTaskStatus.Blocked, "Prerequisite outcomes are outstanding.",
-                            CanQueue: false, CanPause: false, CanCancel: true, IsRunning: isRunning)
-                        : new(task, PreparedTaskStatus.Delivering, task.Delivery?.StatusMessage,
-                            CanQueue: false, CanPause: true, CanCancel: true, IsRunning: isRunning);
-                }
-
-                return prereqState.HasPendingPrerequisites
-                    ? new(task, PreparedTaskStatus.Blocked, "Prerequisite outcomes are outstanding.",
-                        CanQueue: false, CanPause: false, CanCancel: true, IsRunning: isRunning)
-                    : new(task, PreparedTaskStatus.Ready, null,
-                        CanQueue: TaskWorkflowValidation.HasFailedAttempt(task), CanPause: true, CanCancel: true,
-                        IsRunning: isRunning);
             }
 
             TaskWorkspaceContext context;
@@ -746,36 +689,10 @@ public sealed partial class TaskPreparationService
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or IOException
             or UnauthorizedAccessException or ArgumentException)
         {
-            blocker = exception.Message;
+            return overview with { Status = PreparedTaskStatus.Blocked, Blocker = exception.Message, };
         }
 
-        if (task.QueueOrder is null || task.HasUnstartedQueueEntry)
-        {
-            return new(task, PreparedTaskStatus.Backlog, null, true, CanCancel: true, IsRunning: isRunning);
-        }
-
-        if (task.LastControlAction == TaskControlAction.Pause)
-        {
-            return new(task, PreparedTaskStatus.Paused, null, true, CanCancel: true, IsRunning: isRunning);
-        }
-
-        var isPrerequisiteBlocked = prereqState.HasBlockingPrerequisites;
-        if (blocker is null && isPrerequisiteBlocked)
-        {
-            blocker = "Prerequisite outcomes are outstanding.";
-        }
-
-        if (blocker is null && task.IsDelivering)
-        {
-            return new(task, PreparedTaskStatus.Delivering, task.Delivery?.StatusMessage,
-                CanQueue: false, CanPause: true, CanCancel: true, IsRunning: isRunning);
-        }
-
-        var canRetryFailed = !isPrerequisiteBlocked && TaskWorkflowValidation.HasFailedAttempt(task);
-        return blocker is null
-            ? new(task, PreparedTaskStatus.Ready, null, CanQueue: canRetryFailed, CanPause: true, CanCancel: true, IsRunning: isRunning)
-            : new(task, PreparedTaskStatus.Blocked, blocker, CanQueue: canRetryFailed, CanPause: !isPrerequisiteBlocked,
-                CanCancel: true, IsRunning: isRunning);
+        return overview;
     }
 
     private async Task<IReadOnlyList<IssueDefinition>?> CurrentTaskDefinitionsAsync(RepositoryIdentity project, TaskDefinition task,
@@ -890,9 +807,11 @@ public sealed partial class TaskPreparationService
                 task = TaskWorkflowStateStore.ReplaceWorkflowRevision(task, updated);
             }
 
+            var phase = requestedChanges is null ? TaskDeliveryPhases.APPROVED : TaskDeliveryPhases.IN_PROGRESS;
+            DeliveryLifecycle.Check(delivery.DeliveryPhase, phase);
             var next = delivery with
             {
-                DeliveryPhase = requestedChanges is null ? TaskDeliveryPhases.APPROVED : TaskDeliveryPhases.IN_PROGRESS,
+                DeliveryPhase = phase,
                 ApprovalRequestId = requestedChanges is null ? requestId : null,
                 PendingFeedback = null,
                 FeedbackIds = null,
@@ -1042,6 +961,7 @@ public sealed partial class TaskPreparationService
             }
 
             var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
+            DeliveryLifecycle.Check(task.Delivery?.DeliveryPhase, updatedDelivery?.DeliveryPhase);
             var baseTask = task.LastControlAction == TaskControlAction.Start
                 ? task
                 : StartTask(task, project);
@@ -1094,7 +1014,7 @@ public sealed partial class TaskPreparationService
 
         var now = time.GetUtcNow();
         var activeRecoveryKeys = new HashSet<string>(StringComparer.Ordinal);
-        var notifications = new List<(PreparedTask Task, string Stage, bool NeedsAttention)>();
+        var notifications = new List<(PreparedTask Task, string Stage)>();
         var recovery = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
         await using (recovery.ConfigureAwait(false))
@@ -1116,6 +1036,7 @@ public sealed partial class TaskPreparationService
                     && orphanedDelivery.DeliveryPhase is
                         TaskDeliveryPhases.QUEUED_FOR_INTEGRATION or TaskDeliveryPhases.INTEGRATING)
                 {
+                    DeliveryLifecycle.Check(orphanedDelivery.DeliveryPhase, TaskDeliveryPhases.MERGE_BLOCKED);
                     var interruptedDeliveryTask = task with
                     {
                         Delivery = orphanedDelivery with
@@ -1140,13 +1061,9 @@ public sealed partial class TaskPreparationService
                     continue;
                 }
 
-                var interruptedCount = runningStage.Attempts.Count(attempt =>
-                    attempt.State is TaskWorkflowAttemptState.Interrupted or TaskWorkflowAttemptState.Failed);
-                var needsAttention = task.LastControlAction == TaskControlAction.Pause || interruptedCount >= 2;
-                updatedTasks.Add(MarkRunningAttemptInterrupted(task, runningStage.Id, now, needsAttention
-                    ? "Interrupted by application restart after exceeding automatic recovery retries."
-                    : "Interrupted by application restart; stage checkpoint ready to resume."));
-                notifications.Add((task, runningStage.Title, needsAttention));
+                updatedTasks.Add(MarkRunningAttemptInterrupted(task, runningStage.Id, now,
+                    "Interrupted by application restart. Start to resume from the saved checkpoint."));
+                notifications.Add((task, runningStage.Title));
                 changed = true;
             }
 
@@ -1156,21 +1073,18 @@ public sealed partial class TaskPreparationService
             }
         }
 
-        foreach (var (task, stage, needsAttention) in notifications)
+        foreach (var (task, stage) in notifications)
         {
             var key = $"restart-recovery:{location.ProjectStateId}:{task.Id}";
-            if (needsAttention)
-            {
-                activeRecoveryKeys.Add(key);
-            }
+            activeRecoveryKeys.Add(key);
 
             var target = AgentActivityPublisher.CreateTarget(state, project, location.ProjectStateId,
-                ProjectObjectKind.Task, task.Id, openChat: needsAttention);
+                ProjectObjectKind.Task, task.Id, openChat: true);
             await AgentActivityPublisher.TryPublishAsync(
                 activity,
                 AgentActivityRole.Coordinator,
-                needsAttention ? AgentActivityEventKind.TaskRecoveryNeedsAttention : AgentActivityEventKind.TaskResumedAfterRestart,
-                needsAttention ? AgentActivityAttention.ActionRequired : AgentActivityAttention.Informational,
+                AgentActivityEventKind.TaskRecoveryNeedsAttention,
+                AgentActivityAttention.ActionRequired,
                 target,
                 time,
                 replacementKey: key,
@@ -1257,10 +1171,11 @@ public sealed partial class TaskPreparationService
             return false;
         }
 
-        // Only recover a start that never reached an attempt. Interrupted work and retries require explicit control.
+        // Validated but not yet dispatched is still queued. Never replay an in-flight or completed writer.
         return task.WorkflowRevisions?.Where(item => item.DefinitionRevision == start.DefinitionRevision)
-            .SelectMany(AllStages).SelectMany(stage => stage.Attempts)
-            .Any(attempt => attempt.FinishedAt is null || attempt.FinishedAt >= start.At) != true;
+            .SelectMany(AllStages).Any(stage => stage.Attempts.Any(attempt =>
+                attempt.FinishedAt is null || (attempt.FinishedAt >= start.At
+                    && (stage.Kind != TaskWorkflowStageKind.Validation || attempt.State != TaskWorkflowAttemptState.Passed)))) != true;
     }
 
     private static IEnumerable<TaskWorkflowStage> AllStages(TaskWorkflowRevision revision)
@@ -1292,7 +1207,7 @@ public sealed partial class TaskPreparationService
 
             var updatedAttempt = last with
             {
-                State = TaskWorkflowAttemptState.Interrupted,
+                State = Lifecycle.Finish(last.State, TaskWorkflowAttemptState.Interrupted),
                 FinishedAt = now,
                 Summary = string.IsNullOrWhiteSpace(last.Summary) ? summary : last.Summary,
             };

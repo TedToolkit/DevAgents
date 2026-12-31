@@ -240,6 +240,134 @@ internal sealed class ReviewWorkflowServiceTests
         await Assert.That(worktreeManager.RemovedPullRequests).Contains(51);
     }
 
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task PublicationIsNeverReplayedAfterTimeoutAsync(bool published)
+    {
+        using var fixture = new WorkspaceFixture();
+        var pr = new NativePullRequest(
+            301, 42, "Improve review flow", "PR body", new("https://github.com/owner/repo/pull/42"), "open",
+            "feat/review", "development", "head-1", false,
+            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+        fixture.PullRequests = [pr,];
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single().Registration.Identity;
+
+        var issueRepo = new FileManagedIssueRepository();
+        var taskRepo = new FileTaskRepository();
+        var roundRepo = new FileReviewRoundRepository();
+        var agentGateway = new FakeReviewAgentGateway();
+        var managedIssues = new DevAgents.Application.Issues.ManagedIssueService(
+            fixture.Service, issueRepo, taskRepo, agentGateway, TimeProvider.System);
+        var providerClient = new FakeReviewProviderClient();
+        using var service = new ReviewWorkflowService(
+            fixture.Service, roundRepo, [providerClient,], agentGateway, managedIssues, TimeProvider.System);
+
+        providerClient.TransientReads = 1;
+        await service.SyncSnapshotRoundAsync(project, pr, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(providerClient.ReadCount).IsEqualTo(2);
+        var request = new ReviewPublishRequest(1, "head-1", "Summary", ReviewVerdict.Comment, [], ["thread-own",], false);
+        providerClient.PublishTimeout = !published;
+        providerClient.ResolveTimeout = published;
+        providerClient.PublicationGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publishing = service.PublishAndResolveAsync(project, pr, request, CancellationToken.None);
+        await providerClient.PublishStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        try
+        {
+            var pending = await service.ReadStateAsync(project, pr, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(pending.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.Publishing);
+            await Assert.That(() => service.PublishAndResolveAsync(project, pr, request, CancellationToken.None))
+                .Throws<InvalidOperationException>();
+        }
+        finally
+        {
+            providerClient.PublicationGate.SetResult();
+        }
+
+        if (published)
+        {
+            var result = await publishing.ConfigureAwait(false);
+            await Assert.That(result.Round.Stage).IsEqualTo(ReviewRoundStage.Published);
+            await Assert.That(result.Round.Receipt!.FailedThreadResolutions.Single()).Contains("thread timeout");
+        }
+        else
+        {
+            await Assert.That(() => publishing).Throws<TimeoutException>();
+        }
+
+        using var reopened = new ReviewWorkflowService(
+            fixture.Service, roundRepo, [providerClient,], agentGateway, managedIssues, TimeProvider.System);
+        var summaries = await reopened.LoadProjectSummariesAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(summaries.Count).IsEqualTo(1);
+        var saved = await reopened.ReadStateAsync(project, pr, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(saved.ExecutionStatus).IsEqualTo(published ? ReviewExecutionStatus.Published : ReviewExecutionStatus.Failed);
+        if (!published)
+        {
+            await Assert.That(saved.LatestRound!.Diagnostic).Contains("publish timeout");
+        }
+
+        await Assert.That(() => reopened.PublishAndResolveAsync(project, pr, request, CancellationToken.None))
+            .Throws<InvalidOperationException>();
+        await Assert.That(providerClient.PublishCount).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(ReviewRoundStage.Queued, ReviewExecutionStatus.ReadyForTriage)]
+    [Arguments(ReviewRoundStage.RunningAiReview, ReviewExecutionStatus.Paused)]
+    [Arguments(ReviewRoundStage.Publishing, ReviewExecutionStatus.Failed)]
+    [Arguments(ReviewRoundStage.Cancelled, ReviewExecutionStatus.Cancelled)]
+    public async Task OnlyPendingReviewResumesAfterRestartAsync(ReviewRoundStage stage, ReviewExecutionStatus expected)
+    {
+        using var fixture = new WorkspaceFixture();
+        var pr = new NativePullRequest(
+            301, 42, "Improve review flow", "PR body", new("https://github.com/owner/repo/pull/42"), "open",
+            "feat/review", "development", "head-1", false,
+            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+        fixture.PullRequests = [pr,];
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single().Registration.Identity;
+
+        var issueRepo = new FileManagedIssueRepository();
+        var taskRepo = new FileTaskRepository();
+        var roundRepo = new FileReviewRoundRepository();
+        var agentGateway = new FakeReviewAgentGateway();
+        var managedIssues = new DevAgents.Application.Issues.ManagedIssueService(
+            fixture.Service, issueRepo, taskRepo, agentGateway, TimeProvider.System);
+        var providerClient = new FakeReviewProviderClient();
+        using var service = new ReviewWorkflowService(
+            fixture.Service, roundRepo, [providerClient,], agentGateway, managedIssues, TimeProvider.System);
+
+        var (state, _, round) = await service.SyncSnapshotRoundAsync(project, pr, CancellationToken.None).ConfigureAwait(false);
+        var projectId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        await roundRepo.SaveAsync(projectId, project, fixture.Checkout,
+            state with { Rounds = [round with { Stage = stage, },], }, CancellationToken.None).ConfigureAwait(false);
+        using var reopened = new ReviewWorkflowService(
+            fixture.Service, roundRepo, [providerClient,], agentGateway, managedIssues, TimeProvider.System);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        reopened.WorkflowChanged += (_, change) =>
+        {
+            if (change.Status != ReviewExecutionStatus.ReadyForTriage)
+            {
+                return;
+            }
+
+            ready.TrySetResult();
+        };
+        await reopened.LoadProjectSummariesAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await reopened.LoadProjectSummariesAsync(project, CancellationToken.None).ConfigureAwait(false);
+        if (stage == ReviewRoundStage.Queued)
+        {
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        }
+
+        var saved = await reopened.ReadStateAsync(project, pr, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(saved.ExecutionStatus).IsEqualTo(expected);
+        await Assert.That(saved.Rounds.Count).IsEqualTo(1);
+        await Assert.That(agentGateway.StartedCount).IsEqualTo(stage == ReviewRoundStage.Queued ? 1 : 0);
+        await Assert.That(providerClient.PublishCount).IsEqualTo(0);
+    }
+
     private sealed class FakeReviewProviderClient : IReviewProviderClient
     {
         public RepositoryPlatform Platform
@@ -254,6 +382,18 @@ internal sealed class ReviewWorkflowServiceTests
 
         public string SnapshotHeadSha { get; set; } = "head-1";
 
+        public int TransientReads { get; set; }
+
+        public int ReadCount { get; private set; }
+
+        public bool PublishTimeout { get; set; }
+
+        public bool ResolveTimeout { get; set; }
+
+        public TaskCompletionSource? PublicationGate { get; set; }
+
+        public TaskCompletionSource PublishStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public int PublishCount { get; private set; }
 
         public ReviewProviderPublishPayload? LastPublishedPayload { get; private set; }
@@ -265,6 +405,11 @@ internal sealed class ReviewWorkflowServiceTests
             NativeAccount? currentUser,
             CancellationToken cancellationToken)
         {
+            if (++ReadCount <= TransientReads)
+            {
+                throw new TimeoutException("temporary snapshot timeout");
+            }
+
             const string patch = """
                 @@ -10,2 +10,3 @@
                  line10
@@ -294,7 +439,7 @@ internal sealed class ReviewWorkflowServiceTests
             return Task.FromResult<string?>(CurrentHeadSha);
         }
 
-        public Task<ReviewProviderPublishResult> PublishReviewAsync(
+        public async Task<ReviewProviderPublishResult> PublishReviewAsync(
             RepositoryIdentity project,
             int pullRequestNumber,
             ReviewProviderPublishPayload payload,
@@ -303,8 +448,18 @@ internal sealed class ReviewWorkflowServiceTests
         {
             PublishCount++;
             LastPublishedPayload = payload;
-            return Task.FromResult(new ReviewProviderPublishResult(
-                "rev-100", new Dictionary<string, string?>(StringComparer.Ordinal), []));
+            PublishStarted.TrySetResult();
+            if (PublicationGate is not null)
+            {
+                await PublicationGate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (PublishTimeout)
+            {
+                throw new TimeoutException("publish timeout");
+            }
+
+            return new("rev-100", new Dictionary<string, string?>(StringComparer.Ordinal), []);
         }
 
         public Task<IReadOnlyDictionary<string, string?>> ResolveThreadsAsync(
@@ -314,6 +469,11 @@ internal sealed class ReviewWorkflowServiceTests
             string token,
             CancellationToken cancellationToken)
         {
+            if (ResolveTimeout)
+            {
+                throw new TimeoutException("thread timeout");
+            }
+
             IReadOnlyDictionary<string, string?> dict = threadIds.ToDictionary(id => id, _ => (string?)null, StringComparer.Ordinal);
             return Task.FromResult(dict);
         }

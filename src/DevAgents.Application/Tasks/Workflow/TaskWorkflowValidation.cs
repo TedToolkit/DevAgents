@@ -14,13 +14,10 @@ internal static class TaskWorkflowValidation
     internal static bool HasFailedAttempt(PreparedTask task, int? definitionRevision = null, DateTimeOffset? before = null)
     {
         var revision = definitionRevision ?? task.Current.Revision;
-        var workflow = task.WorkflowRevisions?.LastOrDefault(item => item.DefinitionRevision == revision);
-        if (workflow is null)
-        {
-            return false;
-        }
 
-        var attempt = workflow.Stages.Concat(workflow.Slices.SelectMany(slice => slice.Stages))
+        // Each historical retry must be justified by evidence available at that Start, even after later revisions.
+        var attempt = task.WorkflowRevisions?.Where(item => item.DefinitionRevision == revision)
+            .SelectMany(workflow => workflow.Stages.Concat(workflow.Slices.SelectMany(slice => slice.Stages)))
             .SelectMany(stage => stage.Attempts)
             .Where(item => before is not { } cutoff || (item.FinishedAt ?? item.StartedAt) <= cutoff)
             .OrderBy(item => item.StartedAt)

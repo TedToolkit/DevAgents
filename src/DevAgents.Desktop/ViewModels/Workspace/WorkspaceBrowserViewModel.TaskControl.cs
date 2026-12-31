@@ -244,22 +244,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             var status = TaskStatusPresentation.Resolve(task, projectTasks);
-            var hasCancelledPrerequisite = task.Current.Prerequisites.Any(prereq => prereq.TaskId is { } depId
-                && projectTasks.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);
-            var hasPendingPrerequisite = task.Current.Prerequisites.Any(prereq =>
-                prereq.TaskId is not { } depId
-                || projectTasks.FirstOrDefault(item => item.Id == depId) is not { } dep
-                || !dep.IsDone);
-            return action switch
-            {
-                TaskControlAction.Start => !hasCancelledPrerequisite && status != TaskDisplayStatus.NeedsConfirmation
-                    && (task.QueueOrder is null || task.HasUnstartedQueueEntry || task.LastControlAction == TaskControlAction.Pause
-                        || status == TaskDisplayStatus.Failed),
-                TaskControlAction.Pause => task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
-                    && !hasPendingPrerequisite,
-                TaskControlAction.Cancel => true,
-                _ => false,
-            };
+            return TaskTransitions.CanControl(status, action);
         }
 
         var projectTask = ProjectTasks.FirstOrDefault(item => SelectionKey(item) == selection)

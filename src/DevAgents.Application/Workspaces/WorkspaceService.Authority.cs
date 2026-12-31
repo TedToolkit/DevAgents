@@ -640,7 +640,7 @@ public sealed partial class WorkspaceService
             {
                 var source = sources.SingleOrDefault(item => item.Reference == discussion.Source)
                     ?? throw new InvalidOperationException("An Issue discussion source was superseded.");
-                var verified = await ReadDiscussionAsync(context.Registration.Identity, source.Issue, token, cancellation)
+                var verified = await ReadDiscussionAsync(context.Registration.Identity, source.Issue, token, cancellation, dispatch)
                     .ConfigureAwait(false);
                 if (!verified.IsAvailable || !discussion.IsAvailable || verified.Digest != discussion.Digest)
                 {
@@ -654,7 +654,7 @@ public sealed partial class WorkspaceService
     }
 
     internal Task<IReadOnlyDictionary<long, NativeIssueDiscussion>> ReadTaskDiscussionsAsync(TaskWorkspaceContext context,
-        in CancellationToken cancellationToken)
+        in CancellationToken cancellationToken, bool dispatch = false)
     {
         return WithTaskAuthorityAsync<IReadOnlyDictionary<long, NativeIssueDiscussion>>(context, async (token, sources, cancellation) =>
         {
@@ -662,7 +662,7 @@ public sealed partial class WorkspaceService
             foreach (var source in sources)
             {
                 discussions.Add(source.Issue.Id, await ReadDiscussionAsync(context.Registration.Identity, source.Issue,
-                    token, cancellation).ConfigureAwait(false));
+                    token, cancellation, dispatch).ConfigureAwait(false));
             }
 
             return discussions;
@@ -670,16 +670,20 @@ public sealed partial class WorkspaceService
     }
 
     private async Task<NativeIssueDiscussion> ReadDiscussionAsync(RepositoryIdentity project, NativeIssue issue,
-        string token, CancellationToken cancellationToken)
+        string token, CancellationToken cancellationToken, bool dispatch = false)
     {
         var source = new TaskIssueSelection(issue.Id, IssueIntake.Revision(issue, project.RepositoryId));
         try
         {
-            var comments = await Provider(project.Provider).ListIssueCommentsAsync(project.ApiBaseUri, project.RepositoryId,
-                issue.Number, token, cancellationToken).ConfigureAwait(false);
+            var provider = Provider(project.Provider);
+            var comments = dispatch
+                ? await provider.ListIssueCommentsAsync(project.ApiBaseUri, project.RepositoryId, issue.Number, token, cancellationToken)
+                    .ConfigureAwait(false)
+                : await ReadRetry.ExecuteAsync(() => provider.ListIssueCommentsAsync(project.ApiBaseUri, project.RepositoryId,
+                    issue.Number, token, cancellationToken), cancellationToken).ConfigureAwait(false);
             return IssueDiscussionEvidence.Create(source, issue.Author, comments);
         }
-        catch (ProviderReadException exception) when (!exception.AuthorityInvalid)
+        catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !(dispatch && exception.Transient))
         {
             return IssueDiscussionEvidence.Unavailable(source, issue.Author, exception.Message);
         }

@@ -44,6 +44,11 @@ public sealed class VerifiedTaskAdmission
             throw new InvalidDataException("The admission does not belong to its verified preparation context.");
         }
 
+        if (previous.Preparations.FirstOrDefault(item => item.Id == preparation.Id) is { } prior)
+        {
+            Lifecycle.Prepare(prior.Status, preparation.Status);
+        }
+
         var definitionReferences = definitions?.ToDictionary(item => item.Source, IssueDefinitionPlanning.Reference);
         ValidateNewRevisions(previous, candidate, preparation, targets, definitionReferences);
         if (!PreservesPrefix(previous.Inventories, candidate.Inventories, InventoryDigest)
@@ -235,6 +240,14 @@ public sealed class VerifiedTaskAdmission
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(updated);
+        foreach (var request in current.Preparations)
+        {
+            if (updated.Preparations.FirstOrDefault(item => item.Id == request.Id) is { } next)
+            {
+                Lifecycle.Prepare(request.Status, next.Status);
+            }
+        }
+
         if (current.TaskHighWater == updated.TaskHighWater && current.Tasks.Count == updated.Tasks.Count && current.Tasks.All(task =>
                 updated.Tasks.Any(next => SameRevisions(task, next)))
             && current.Inventories.Count == updated.Inventories.Count

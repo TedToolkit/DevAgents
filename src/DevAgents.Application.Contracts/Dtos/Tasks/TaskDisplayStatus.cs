@@ -5,9 +5,9 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-namespace DevAgents.Desktop.Models;
+namespace DevAgents.Application.Contracts.Dtos;
 
-internal enum TaskDisplayStatus
+public enum TaskDisplayStatus
 {
     Backlog = 0,
 

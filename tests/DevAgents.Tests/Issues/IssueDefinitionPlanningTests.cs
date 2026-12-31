@@ -43,7 +43,7 @@ internal sealed class IssueDefinitionPlanningTests
         var (_, reopened) = Services(fixture, agent, runtime, executor);
         await reopened.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
         var row = (await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
-        await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(row)).IsEqualTo(Desktop.Models.TaskDisplayStatus.Failed);
+        await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(row)).IsEqualTo(TaskDisplayStatus.Failed);
         var stage = row.Task.WorkflowRevisions!.Single().Stages.Single();
         await Assert.That(stage.Attempts.Single().Summary).IsEqualTo(reason);
         var displayed = await DesktopHeadlessAppBuilder.DispatchAsync(
@@ -54,6 +54,14 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(executor.Started).IsEmpty();
         await reopened.QueueAsync(project, id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(executor.Started.Single()).IsEqualTo(id);
+        await coordinator.StartOrResumeAsync(fixture.Root, stateId, project, id,
+            (_, _, _, _, _, _) => throw new InvalidOperationException("Second failure."), CancellationToken.None)
+            .ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(stateId, id, CancellationToken.None).ConfigureAwait(false);
+        var second = (await reopened.ReadAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single().Task;
+        await Assert.That(second.ControlHistory!.Count).IsEqualTo(2);
+        await Assert.That(second.WorkflowRevisions!.Count).IsEqualTo(2);
+        await Assert.That(second.WorkflowRevisions[^1].Stages.Single().Attempts.Single().Summary).IsEqualTo("Second failure.");
     }
 
     [Test]
@@ -82,6 +90,20 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(row.Task.ControlHistory!.Count).IsEqualTo(1);
         await Assert.That(row.Task.WorkflowRevisions ?? []).IsEmpty();
         await Assert.That(executor.Started.Single()).IsEqualTo(id);
+        var now = row.Task.ControlHistory![^1].At.AddSeconds(1);
+        var proof = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Harness, now, now,
+            "verified", "Validation complete", []);
+        var validation = new TaskWorkflowStage(1, "Validation", TaskWorkflowStageKind.Validation, [proof,]);
+        var revision = new TaskWorkflowRevision(1, row.Task.Current.Revision, [validation,], []);
+        var validated = row.Task with { WorkflowRevisions = [revision,], };
+        await Assert.That(TaskPreparationService.IsPendingStart(validated, [validated,])).IsTrue();
+        var writer = validation with { Kind = TaskWorkflowStageKind.Implementation, };
+        var written = validated with { WorkflowRevisions = [revision with { Stages = [writer,], },], };
+        await Assert.That(TaskPreparationService.IsPendingStart(written, [written,])).IsFalse();
+        var stopped = writer with { Attempts = [proof with { State = TaskWorkflowAttemptState.Interrupted, },], };
+        var interrupted = validated with { WorkflowRevisions = [revision with { Stages = [stopped,], },], };
+        await Assert.That(TaskStatusSnapshot.Resolve(interrupted)).IsEqualTo(TaskDisplayStatus.Paused);
+        await Assert.That(TaskPreparationService.IsPendingStart(interrupted, [interrupted,])).IsFalse();
         await tasks.ControlAsync(project, id, TaskControlAction.Pause, CancellationToken.None).ConfigureAwait(false);
         var nextExecutor = new RecordingExecutor();
         var (_, paused) = Services(fixture, agent, runtime, nextExecutor);
@@ -134,7 +156,7 @@ internal sealed class IssueDefinitionPlanningTests
             await fixture.IssueStarted.Task.WaitAsync(token).ConfigureAwait(false);
             var waiting = (await reopened.ReadLocalAsync(project, token).ConfigureAwait(false)).Tasks.Single();
             await Assert.That(waiting.Task.WorkflowRevisions ?? []).IsEmpty();
-            await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(waiting)).IsEqualTo(Desktop.Models.TaskDisplayStatus.Queued);
+            await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(waiting)).IsEqualTo(TaskDisplayStatus.Queued);
             if (pause)
             {
                 await reopened.ControlAsync(project, id, TaskControlAction.Pause, token).ConfigureAwait(false);
@@ -190,7 +212,7 @@ internal sealed class IssueDefinitionPlanningTests
         var view = await reopened.ReadLocalAsync(project, CancellationToken.None).ConfigureAwait(false);
         var row = view.Tasks.Single();
         await Assert.That(row.Task.WorkflowRevisions!.Single().Stages.Single().Attempts.Single().Summary).IsEqualTo(reason);
-        await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(row)).IsEqualTo(Desktop.Models.TaskDisplayStatus.Failed);
+        await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(row)).IsEqualTo(TaskDisplayStatus.Failed);
     }
 
     [Test]
@@ -602,7 +624,7 @@ internal sealed class IssueDefinitionPlanningTests
         await Assert.That(retained.Task.Id).IsEqualTo(task.Task.Id);
         await Assert.That(retained.Task.Current.Sources.Single().Definition).IsEqualTo(IssueDefinitionPlanning.Reference(definition));
         await Assert.That(retained.Task.QueueOrder).IsNotNull();
-        await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(retained)).IsEqualTo(Desktop.Models.TaskDisplayStatus.NeedsInput);
+        await Assert.That(Desktop.Services.TaskStatusPresentation.Resolve(retained)).IsEqualTo(TaskDisplayStatus.NeedsInput);
     }
 
     /// <summary>Verifies Task controls preserve identity, queue order and historical source coverage after cancellation.</summary>

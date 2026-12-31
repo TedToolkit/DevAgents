@@ -850,11 +850,11 @@ internal sealed class DesktopAppearanceTests
     {
         await Assert.That(ReviewStatusDiagramEdges.OutgoingTargets(ReviewExecutionStatus.Running))
             .IsEquivalentTo([ReviewExecutionStatus.ReadyForTriage, ReviewExecutionStatus.Paused,
-                ReviewExecutionStatus.Failed, ReviewExecutionStatus.Cancelled,]);
+                ReviewExecutionStatus.Failed, ReviewExecutionStatus.Cancelled, ReviewExecutionStatus.Queued,]);
         await Assert.That(ReviewStatusDiagramEdges.OutgoingTargets(ReviewExecutionStatus.ReadyForTriage))
             .IsEquivalentTo([ReviewExecutionStatus.Publishing, ReviewExecutionStatus.Queued, ReviewExecutionStatus.Cancelled,]);
         await Assert.That(ReviewStatusDiagramEdges.OutgoingTargets(ReviewExecutionStatus.Publishing))
-            .IsEquivalentTo([ReviewExecutionStatus.Published,]);
+            .IsEquivalentTo([ReviewExecutionStatus.Published, ReviewExecutionStatus.Failed,]);
         AssertNoOverlappingSegments(ReviewStatusDiagramEdges.CoreTransitions
             .Select(edge => ReviewStatusDiagramEdges.Route(edge.From, edge.To)).ToArray());
         foreach (var status in Enum.GetValues<ReviewExecutionStatus>())

@@ -1063,7 +1063,7 @@
     "StatusFlowRunning": "Führt Workflow-Phasen aktiv aus. Wechselt zu Waiting for human input, Failed, Paused oder Cancelled.",
     "StatusFlowNeedsInput": "Ausführung benötigt eine Entscheidung. Eingabe liefern, um zu Queued zurückzukehren, oder Pause / Cancel.",
     "StatusFlowPaused": "Mit beibehaltener Warteschlangenposition pausiert; bearbeitbar. Start setzt direkt nach Eingereiht fort; Abbrechen beendet den Task.",
-    "StatusFlowFailed": "Letzter Versuch fehlgeschlagen oder unterbrochen. Start für direkten Neustart, Pause zum Bearbeiten oder Cancel.",
+    "StatusFlowFailed": "Letzter Versuch fehlgeschlagen. Start für direkten Neustart, Pause zum Bearbeiten oder Cancel.",
     "StatusFlowCancelled": "Dauerhaft gestoppt. Bleibt in Verlauf und Quellenabdeckung erhalten; kein Neustart möglich.",
     "NeedsConfirmation": "Needs confirmation",
     "GranularityAuto": "Auto",

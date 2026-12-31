@@ -33,7 +33,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private readonly Dictionary<(Guid ProjectStateId, int PrNumber), ReviewExecutionStatus> _reviewExecutionStatuses = [];
 
-    private readonly HashSet<Guid> _hydratedReviewSummaryProjects = [];
+    private readonly Dictionary<Guid, ReviewObservation?> _hydratedReviewSummaryProjects = [];
 
     public StatusFilterViewModel<ReviewExecutionStatus> ReviewFilter { get; }
 
@@ -107,10 +107,15 @@ internal sealed partial class WorkspaceBrowserViewModel
         var status = ResolveObservedReviewStatus(project.Registration.ProjectStateId, review.PullRequest.Number);
         try
         {
-            if (status is ReviewExecutionStatus.Queued or ReviewExecutionStatus.Running)
+            if (ReviewTransitions.Allows(status, LifecycleTrigger.Pause))
             {
                 await _reviewWorkflow.PauseReviewAsync(project.Registration.Identity, review.PullRequest, CancellationToken.None)
                     .ConfigureAwait(true);
+                return;
+            }
+
+            if (ReviewTransitions.StartTrigger(status) is null)
+            {
                 return;
             }
 
@@ -191,8 +196,10 @@ internal sealed partial class WorkspaceBrowserViewModel
         foreach (var project in projects)
         {
             var projectStateId = project.Registration.ProjectStateId;
-            if (_reviewWorkflow is not null && _hydratedReviewSummaryProjects.Add(projectStateId))
+            if (_reviewWorkflow is not null && (!_hydratedReviewSummaryProjects.TryGetValue(projectStateId, out var loaded)
+                || !ReferenceEquals(loaded, project.Reviews)))
             {
+                _hydratedReviewSummaryProjects[projectStateId] = project.Reviews;
                 _ = LoadProjectReviewSummariesAsync(project.Registration.Identity);
             }
 

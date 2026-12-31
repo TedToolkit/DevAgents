@@ -500,10 +500,20 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     return await validateTask(root, projectStateId, project, task, EnterExecutionAsync, cancellationToken)
                         .ConfigureAwait(false);
                 }
-                catch (ProviderReadException exception) when (exception.Transient && !exception.AuthorityInvalid)
+                catch (Exception exception) when (ReadRetry.IsTransient(exception) && !cancellationToken.IsCancellationRequested)
                 {
                     ReleaseSlot();
-                    var delay = exception.RetryAt - _time.GetUtcNow();
+                    var current = await _store.FindTaskAsync(projectStateId, project, checkout, task.Id, cancellationToken)
+                        .ConfigureAwait(false);
+
+                    // Validation may already have run an agent and committed its attempt. Never replay it as a read.
+                    if (current is null || current.WorkflowRevisions?.Count != task.WorkflowRevisions?.Count
+                        || current.ControlHistory?[^1] != task.ControlHistory?[^1])
+                    {
+                        throw;
+                    }
+
+                    var delay = (exception as ProviderReadException)?.RetryAt - _time.GetUtcNow();
                     await Task.Delay(delay is { TotalSeconds: > 0, } retry ? retry : TimeSpan.FromSeconds(30),
                         _time, cancellationToken).ConfigureAwait(false);
                 }

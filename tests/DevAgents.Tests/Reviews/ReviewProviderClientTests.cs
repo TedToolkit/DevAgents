@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 
 using DevAgents.Application.Contracts.Dtos;
+using DevAgents.Application.Projects;
 using DevAgents.Application.Reviews;
 using DevAgents.Infrastructure.Reviews;
 
@@ -293,6 +294,24 @@ internal sealed class ReviewProviderClientTests
         await Assert.That(last.IsTruncated).IsTrue();
         await Assert.That(last.UnifiedDiff.Length).IsEqualTo(120_000);
         await Assert.That(last.Notice).Contains("display limit");
+    }
+
+    [Test]
+    [Arguments(HttpStatusCode.ServiceUnavailable)]
+    [Arguments(HttpStatusCode.TooManyRequests)]
+    public async Task TransientHeadReadRetriesWithFreshRequestAsync(HttpStatusCode failure)
+    {
+        var calls = 0;
+        using var handler = new StubHttpMessageHandler(_ => ++calls == 1
+            ? new HttpResponseMessage(failure)
+            : JsonResponse("""{"head":{"sha":"verified"}}"""));
+        using var http = new HttpClient(handler);
+        using var client = new GitHubReviewProviderClient(http);
+        var project = new RepositoryIdentity(RepositoryPlatform.GitHub, new("https://api.github.com/"), 42);
+        var head = await ReadRetry.ExecuteAsync(() => client.GetCurrentHeadShaAsync(project, 42, "token", CancellationToken.None),
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(head).IsEqualTo("verified");
+        await Assert.That(calls).IsEqualTo(2);
     }
 
     private static HttpResponseMessage JsonResponse(string json)

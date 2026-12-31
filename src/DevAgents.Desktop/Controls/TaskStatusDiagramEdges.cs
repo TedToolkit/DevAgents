@@ -8,7 +8,7 @@
 using Avalonia;
 using Avalonia.Media;
 
-using DevAgents.Desktop.Models;
+using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Desktop.Controls;
 
@@ -38,43 +38,8 @@ internal sealed class TaskStatusDiagramEdges : StatusDiagramEdges<TaskDisplaySta
         [TaskDisplayStatus.Cancelled] = new(610, 214),
     };
 
-    private static readonly Transition[] _transitions =
-    [
-        new(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Backlog, true),
-        new(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Queued, true),
-        new(TaskDisplayStatus.Backlog, TaskDisplayStatus.Queued, true),
-        new(TaskDisplayStatus.Backlog, TaskDisplayStatus.Blocked, true),
-        new(TaskDisplayStatus.Paused, TaskDisplayStatus.Queued, true),
-        new(TaskDisplayStatus.Blocked, TaskDisplayStatus.Queued, true),
-        new(TaskDisplayStatus.Queued, TaskDisplayStatus.Running, true),
-        new(TaskDisplayStatus.Running, TaskDisplayStatus.NeedsInput, true),
-        new(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Queued, true),
-        new(TaskDisplayStatus.Running, TaskDisplayStatus.Delivering, true),
-        new(TaskDisplayStatus.Delivering, TaskDisplayStatus.Done, true),
-        new(TaskDisplayStatus.Delivering, TaskDisplayStatus.Running, true),
-        new(TaskDisplayStatus.Delivering, TaskDisplayStatus.NeedsInput, true),
-        new(TaskDisplayStatus.Running, TaskDisplayStatus.Failed, true),
-        new(TaskDisplayStatus.Failed, TaskDisplayStatus.Queued, true),
-        new(TaskDisplayStatus.Queued, TaskDisplayStatus.Blocked, false),
-        new(TaskDisplayStatus.Queued, TaskDisplayStatus.NeedsInput, false),
-        new(TaskDisplayStatus.Queued, TaskDisplayStatus.Failed, false),
-        new(TaskDisplayStatus.Paused, TaskDisplayStatus.Blocked, false),
-        new(TaskDisplayStatus.Queued, TaskDisplayStatus.Paused, false),
-        new(TaskDisplayStatus.Running, TaskDisplayStatus.Paused, false),
-        new(TaskDisplayStatus.Delivering, TaskDisplayStatus.Paused, false),
-        new(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Paused, false),
-        new(TaskDisplayStatus.Failed, TaskDisplayStatus.Paused, false),
-        new(TaskDisplayStatus.Backlog, TaskDisplayStatus.Cancelled, false),
-        new(TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled, false),
-        new(TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled, false),
-        new(TaskDisplayStatus.Blocked, TaskDisplayStatus.Cancelled, false),
-        new(TaskDisplayStatus.Running, TaskDisplayStatus.Cancelled, false),
-        new(TaskDisplayStatus.Delivering, TaskDisplayStatus.Cancelled, false),
-        new(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Cancelled, false),
-        new(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Cancelled, false),
-        new(TaskDisplayStatus.Running, TaskDisplayStatus.NeedsConfirmation, false),
-        new(TaskDisplayStatus.Failed, TaskDisplayStatus.Cancelled, false),
-    ];
+    private static readonly Transition[] _transitions = TaskTransitions.Edges
+        .Select(edge => new Transition(edge.From, edge.To, edge.Core)).ToArray();
 
     internal static IReadOnlyList<(TaskDisplayStatus From, TaskDisplayStatus To)> AllTransitions { get; } =
         _transitions.Select(edge => (edge.From, edge.To)).ToArray();

@@ -188,7 +188,7 @@ internal sealed class AgentActivityServiceTests
     }
 
     [Test]
-    public async Task RestartReconciliationResumesInterruptedStageAndPublishesBroadcastAsync()
+    public async Task RestartReconciliationPreservesInterruptedStageForExplicitResumeAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"devagents-restart-rec-{Guid.NewGuid():N}");
         var activityPath = Path.Combine(root, "activity.json");
@@ -245,8 +245,8 @@ internal sealed class AgentActivityServiceTests
             await Assert.That(reconciledAttempt.FinishedAt).IsNotNull();
 
             await Assert.That(activity.State.Messages.Any(item =>
-                item.EventKind == AgentActivityEventKind.TaskResumedAfterRestart
-                && item.Attention == AgentActivityAttention.Informational)).IsTrue();
+                item.EventKind == AgentActivityEventKind.TaskRecoveryNeedsAttention
+                && item.Attention == AgentActivityAttention.ActionRequired)).IsTrue();
         }
         finally
         {
