@@ -35,6 +35,9 @@ internal sealed class CodexProtocolFixture : IDisposable
         }
         Log @{
             method='fixture/environment'
+            originator=$env:CODEX_INTERNAL_ORIGINATOR_OVERRIDE
+            inheritsDesktop=(@($env:CODEX_WINDOWS_REGISTERED_CORE,$env:CODEX_APP_RUNTIME_CLI_PATH,$env:CODEX_APP_TOOLS_PIPE_PATH,
+                $env:CODEX_MCP_PARENT_BINDING,$env:CODEX_MCP_PARENT_PID) -join '' -ne '')
             credentialPresent=(-not [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($secretName)))
             temp=$env:TEMP
             tmp=$env:TMP

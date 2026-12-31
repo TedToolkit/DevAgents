@@ -420,15 +420,26 @@ internal sealed class CodexProtocolTests
 
     /// <summary>The caller credential is scrubbed on the actual native preflight subprocess as well as execution.</summary>
     [Test]
+    [NotInParallel]
     public async Task CredentialIsAbsentFromNativeInspectionAsync()
     {
         using var fixture = new CodexProtocolFixture("paid");
+        string[] keys = ["CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "CODEX_WINDOWS_REGISTERED_CORE", "CODEX_APP_RUNTIME_CLI_PATH",
+            "CODEX_APP_TOOLS_PIPE_PATH", "CODEX_MCP_PARENT_BINDING", "CODEX_MCP_PARENT_PID",];
+        var inherited = keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
         Environment.SetEnvironmentVariable(fixture.SecretName, "controlled-test-secret");
         try
         {
+            foreach (var key in keys)
+            {
+                Environment.SetEnvironmentVariable(key, "parent-session");
+            }
+
             await fixture.Runtime.InspectAsync(fixture.Workspace, fixture.SecretName, CancellationToken.None).ConfigureAwait(false);
             var environment = fixture.ReadRequests().Single(item => item.GetProperty("method").GetString() == "fixture/environment");
             await Assert.That(environment.GetProperty("credentialPresent").GetBoolean()).IsFalse();
+            await Assert.That(environment.GetProperty("originator").GetString()).IsEqualTo("devagents");
+            await Assert.That(environment.GetProperty("inheritsDesktop").GetBoolean()).IsFalse();
             await Assert.That(environment.GetProperty("excludeSystemTemp").GetBoolean()).IsEqualTo(OperatingSystem.IsWindows());
             if (OperatingSystem.IsWindows())
             {
@@ -442,6 +453,10 @@ internal sealed class CodexProtocolTests
         finally
         {
             Environment.SetEnvironmentVariable(fixture.SecretName, null);
+            foreach (var (key, value) in inherited)
+            {
+                Environment.SetEnvironmentVariable(key, value);
+            }
         }
     }
 

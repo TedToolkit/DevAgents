@@ -1010,6 +1010,14 @@ public sealed class CodexAgentRuntime(
         var launch = CodexLaunch.FromFileName(CodexInstallation.Resolve(options.Executable))
             .WithArgs([.. options.PrefixArguments, "-c", "model_provider=\"openai\"", .. tempPolicy, "app-server",])
             .WithWorkingDirectory(workingDirectory)
+
+            // The standalone server is a new client. It cannot reuse a parent's registered desktop session.
+            .WithEnvironment("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "devagents")
+            .WithEnvironment("CODEX_WINDOWS_REGISTERED_CORE", "")
+            .WithEnvironment("CODEX_APP_RUNTIME_CLI_PATH", "")
+            .WithEnvironment("CODEX_APP_TOOLS_PIPE_PATH", "")
+            .WithEnvironment("CODEX_MCP_PARENT_BINDING", "")
+            .WithEnvironment("CODEX_MCP_PARENT_PID", "")
             .WithEnvironment("OPENAI_API_KEY", "")
             .WithEnvironment("CODEX_API_KEY", "")
             .WithEnvironment("GITHUB_TOKEN", "")
