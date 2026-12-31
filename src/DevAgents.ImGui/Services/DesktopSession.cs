@@ -109,6 +109,12 @@ internal sealed class DesktopSession(DesktopWindow window, Widgets widgets, Work
             throw new InvalidOperationException(error);
         }
 
+        if (frame == 0 && workspace.Root is null && workspace.Recent.Count == 0)
+        {
+            window.Close();
+            return Path.Combine(directory, "Empty-workspace.png");
+        }
+
         if (frame == 2)
         {
             // Exercise the sleeping event loop and overflow the per-frame continuation budget.

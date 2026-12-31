@@ -354,9 +354,9 @@ internal sealed class WorkspaceShell(Widgets ui, UiJobs jobs, DesktopWindow wind
             browser.Browse();
         }
 
-        Gui.SetCursorPosY(Gui.GetCursorPosY() + (6 * ui.Scale));
         if (model.Root is not null)
         {
+            Gui.SetCursorPosY(Gui.GetCursorPosY() + (6 * ui.Scale));
             if (ui.IconButton(_workspaceCollapsed ? Glyph.Chevron : Glyph.Down, "Toggle workspace", tint: ui.Muted))
             {
                 _workspaceCollapsed = !_workspaceCollapsed;
