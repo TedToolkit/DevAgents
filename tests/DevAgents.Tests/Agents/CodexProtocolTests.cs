@@ -429,6 +429,15 @@ internal sealed class CodexProtocolTests
             await fixture.Runtime.InspectAsync(fixture.Workspace, fixture.SecretName, CancellationToken.None).ConfigureAwait(false);
             var environment = fixture.ReadRequests().Single(item => item.GetProperty("method").GetString() == "fixture/environment");
             await Assert.That(environment.GetProperty("credentialPresent").GetBoolean()).IsFalse();
+            await Assert.That(environment.GetProperty("excludeSystemTemp").GetBoolean()).IsEqualTo(OperatingSystem.IsWindows());
+            if (OperatingSystem.IsWindows())
+            {
+                var temp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents", "Temp");
+                foreach (var key in new[] { "temp", "tmp", "tmpdir", })
+                {
+                    await Assert.That(environment.GetProperty(key).GetString()).IsEqualTo(temp);
+                }
+            }
         }
         finally
         {

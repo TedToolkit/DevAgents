@@ -47,6 +47,17 @@ internal sealed class TaskDeliveryManagementTests
     [Arguments(TaskDeliveryMode.DirectCommit, false, true)]
     public async Task OwnerApprovalHoldsDeliveryBeforePublishingAsync(TaskDeliveryMode mode, bool archived, bool cancel)
     {
+        await RunOwnerApprovalAsync(mode, archived, cancel, edit: false).ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task StartingEditedTaskReplacesExpiredApprovalAsync()
+    {
+        await RunOwnerApprovalAsync(TaskDeliveryMode.DirectCommit, archived: false, cancel: false, edit: true).ConfigureAwait(false);
+    }
+
+    private static async Task RunOwnerApprovalAsync(TaskDeliveryMode mode, bool archived, bool cancel, bool edit)
+    {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
@@ -97,7 +108,7 @@ internal sealed class TaskDeliveryManagementTests
         runtimeFixture.WriteRunHook = async (req, ct) =>
         {
             writes++;
-            if (writes == 2)
+            if (writes == 2 && !edit)
             {
                 await Assert.That(req.ResumeSessionId).IsEqualTo(archived ? null : "author");
                 await Assert.That(req.Prompt).Contains("Fix focus.");
@@ -149,6 +160,27 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(pending.Delivery?.DeliveryPhase).IsEqualTo("AwaitingApproval");
         await Assert.That(runtimeFixture.ArchivedSessions).DoesNotContain("author");
         await Assert.That(runtimeFixture.ArchivedSessions).Contains("reviewer");
+        if (edit)
+        {
+            await tasks.ControlAsync(project, t1.Id, TaskControlAction.Pause, CancellationToken.None).ConfigureAwait(false);
+            var definition = pending.Current;
+            await tasks.EditDefinitionAsync(fixture.Root, projectStateId, project, t1.Id, definition.Revision,
+                new TaskDefinitionEdit(definition.Title, "Write alpha with examples", definition.Context, definition.Scope,
+                    definition.Constraints, definition.AcceptanceCriteria, definition.Deliverable), CancellationToken.None)
+                .ConfigureAwait(false);
+            await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+            await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(coordinator.LastError).IsNull();
+            data = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+            var edited = data.Tasks.Single();
+            await Assert.That(edited.Current.Revision).IsEqualTo(definition.Revision + 1);
+            await Assert.That(edited.Delivery!.ApprovalDefinitionRevision).IsEqualTo(edited.Current.Revision);
+            await Assert.That(edited.Delivery.ApprovalRequestId).IsNotEqualTo(pending.Delivery!.ApprovalRequestId);
+            await Assert.That(edited.Delivery.DeliveryPhase).IsEqualTo(TaskDeliveryPhases.AWAITING_APPROVAL);
+            await Assert.That(edited.IsDone).IsFalse();
+            return;
+        }
+
         if (cancel)
         {
             await tasks.ControlAsync(project, t1.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);

@@ -382,7 +382,7 @@ internal sealed class TaskWorkflowStateStore(
                 return task;
             }
 
-            var settled = SettleOrphanedTask(task, now,
+            var settled = InterruptOnRestart(task, now,
                 "Previous execution was interrupted when DevAgents stopped. Click Start to resume.");
             reconciledTaskIds.Add(task.Id);
             return settled;
@@ -529,6 +529,14 @@ internal sealed class TaskWorkflowStateStore(
         return task.WorkflowRevisions is { Count: > 0, } revisions
             && revisions[^1].Stages.Concat(revisions[^1].Slices.SelectMany(slice => slice.Stages))
                 .Any(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running);
+    }
+
+    internal static PreparedTask InterruptOnRestart(PreparedTask task, in DateTimeOffset now, string summary)
+    {
+        var settled = SettleOrphanedTask(task, now, summary);
+        return task.LastControlAction == TaskControlAction.Start
+            ? settled with { ControlHistory = [.. task.ControlHistory!, new(TaskControlAction.Pause, now, task.Current.Revision),], }
+            : settled;
     }
 
     private static PreparedTask SettleOrphanedTask(PreparedTask task, DateTimeOffset now, string summary)

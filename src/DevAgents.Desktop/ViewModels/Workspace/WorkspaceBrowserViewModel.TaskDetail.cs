@@ -894,6 +894,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
+            if (SelectedTask?.Task.HasSupersededApproval == true)
+            {
+                return "";
+            }
+
             return SelectedTask?.Task.Delivery?.DeliveryPhase switch
             {
                 TaskDeliveryPhases.AWAITING_APPROVAL => Localization.ProjectSettings.AwaitingApproval,
@@ -950,7 +955,7 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return SelectedTask?.Task is { IsArchived: false, Delivery.DeliveryPhase: TaskDeliveryPhases.AWAITING_APPROVAL, };
+            return SelectedTask?.Task is { NeedsDeliveryInput: true, Delivery.DeliveryPhase: TaskDeliveryPhases.AWAITING_APPROVAL, };
         }
     }
 
@@ -1034,7 +1039,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return _taskService is not null
                 && IsTaskScopeOperational()
                 && SelectedTask is { IsSample: false, } sel
-                && sel.Task.Delivery?.DeliveryPhase != TaskDeliveryPhases.AWAITING_APPROVAL
+                && !AwaitingDeliveryApproval
                 && !sel.Task.IsArchived
                 && TaskStatusPresentation.Resolve(sel) == TaskDisplayStatus.NeedsInput;
         }

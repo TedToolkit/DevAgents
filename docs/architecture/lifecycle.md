@@ -67,6 +67,11 @@ Missing means there is no definition. A valid definition yields NeedsInput for o
 
 ## Retry limits and verification
 
+Dispatch resolves verification settings for the owning checkout, target branch and base commit. Red checks for a verification script before starting a Developer. A missing script requests input without spending a Developer turn. After Retry, the timeline shows pending work until the next attempt appears. A sandbox startup failure retains its diagnostic. Only a clean worktree and a turn with no tool calls permit a single fresh session at the same permissions.
+
+An interrupted attempt is settled in the latest workflow and the Task is paused. A later Start can survive another restart while waiting for capacity. A definition edit invalidates the previous approval request. The delivery record stays available for cleanup, and the new candidate needs its own approval.
+
+
 [ReadRetry](../../src/DevAgents.Application/Projects/ReadRetry.cs) limits standalone reads to three attempts. It handles timeouts, transport errors, HTTP 408, 429 and 5xx responses, and transient provider errors. Backoff starts at 250 ms and then 500 ms. A later provider deadline takes precedence. A deadline beyond 30 seconds is returned to the caller. The Task queue owns its longer wait separately. Revoked authority, cancellation, writes, agent execution and publication never enter this standalone retry loop.
 
 [LifecycleTests](../../tests/DevAgents.Tests/Tasks/LifecycleTests.cs) exercise every Task and Review state/trigger pair. IssueDefinitionPlanningTests, ReviewWorkflowServiceTests, ReviewProviderClientTests and TaskDeliveryManagementTests cover persistence, HTTP failures, duplicate publication, partial success, branch authority and renewed approval.

@@ -728,12 +728,12 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
                 nextCandidateSha,
                 profile,
                 scopePaths,
-                setup?.Configuration.VerificationScript,
+                setup?.VerificationScriptPath,
                 setup?.VerificationScriptBlobSha,
                 RunScript: profile == TaskWorkflowProfile.CodeTdd
                     || (profile == TaskWorkflowProfile.Documentation
                         && setup?.VerificationScriptPresent == true
-                        && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)),
+                        && !string.IsNullOrWhiteSpace(setup.VerificationScriptPath)),
                 DeliveryArtifactsDirectory: artifactStore?.PrepareVerificationDirectory(checkout, task.Id)),
             cancellationToken).ConfigureAwait(false);
 

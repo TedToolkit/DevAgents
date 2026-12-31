@@ -1005,8 +1005,10 @@ public sealed class CodexAgentRuntime(
             throw new InvalidOperationException("An external OpenAI endpoint override is configured.");
         }
 
+        // Windows sandbox setup cannot grant write access to the system temp directory for a standard user.
+        string[] tempPolicy = OperatingSystem.IsWindows() ? ["-c", "sandbox_workspace_write.exclude_slash_tmp=true",] : [];
         var launch = CodexLaunch.FromFileName(CodexInstallation.Resolve(options.Executable))
-            .WithArgs([.. options.PrefixArguments, "-c", "model_provider=\"openai\"", "app-server",])
+            .WithArgs([.. options.PrefixArguments, "-c", "model_provider=\"openai\"", .. tempPolicy, "app-server",])
             .WithWorkingDirectory(workingDirectory)
             .WithEnvironment("OPENAI_API_KEY", "")
             .WithEnvironment("CODEX_API_KEY", "")
@@ -1015,6 +1017,13 @@ public sealed class CodexAgentRuntime(
             .WithEnvironment("GITLAB_TOKEN", "")
             .WithEnvironment("DEVAGENTS_GITHUB_TOKEN", "")
             .WithEnvironment("DEVAGENTS_GITLAB_TOKEN", "");
+        if (OperatingSystem.IsWindows())
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var temp = Directory.CreateDirectory(Path.Combine(local, "DevAgents", "Temp")).FullName;
+            launch = launch.WithEnvironment("TEMP", temp).WithEnvironment("TMP", temp).WithEnvironment("TMPDIR", temp);
+        }
+
         if (!string.IsNullOrWhiteSpace(credentialVariable))
         {
             launch = launch.WithEnvironment(credentialVariable, "");

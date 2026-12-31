@@ -191,8 +191,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             return Task.CompletedTask;
         }
 
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var entry = new ActiveExecution(completion.Task);
+        var entry = new ActiveExecution();
         if (!_active.TryAdd(key, entry))
         {
             entry.Dispose();
@@ -212,7 +211,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         }
 
         if (!_dispatchChannel.Writer.TryWrite(
-            new WorkflowDispatchItem(key, root, projectStateId, project, taskId, validateTask, entry, completion)))
+            new WorkflowDispatchItem(key, root, projectStateId, project, taskId, validateTask, entry)))
         {
             _active.TryRemove(key, out _);
             entry.Dispose();
@@ -270,8 +269,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             LogTaskControlRequested(_logger, "Pause", taskId);
         }
 
-        await entry.Cancellation.CancelAsync().ConfigureAwait(false);
-        await entry.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await StopExecutionAsync(key, entry, cancellationToken).ConfigureAwait(false);
         if (entry.InterruptionError is null)
         {
             return;
@@ -294,8 +292,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         var key = (projectStateId, taskId);
         if (_active.TryGetValue(key, out var entry))
         {
-            await entry.Cancellation.CancelAsync().ConfigureAwait(false);
-            await entry.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await StopExecutionAsync(key, entry, cancellationToken).ConfigureAwait(false);
         }
 
         await _deliveryExecutor.CleanupCancelledTaskDeliveryAsync(
@@ -375,7 +372,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             return;
         }
 
-        await entry.Completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await entry.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public void Dispose()
@@ -430,13 +427,43 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         _dispatcherTask = dispatcher;
     }
 
+    private async Task StopExecutionAsync((Guid ProjectStateId, int TaskId) key, ActiveExecution entry, CancellationToken cancellationToken)
+    {
+        // A queued command can finish immediately. The reader skips its stale channel item even after a new Start.
+        if (entry.TryClaim())
+        {
+            CompleteExecution(key, entry);
+            return;
+        }
+
+        await entry.Cancellation.CancelAsync().ConfigureAwait(false);
+        await entry.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private void CompleteExecution((Guid ProjectStateId, int TaskId) key, ActiveExecution entry)
+    {
+        _active.TryRemove(new KeyValuePair<(Guid, int), ActiveExecution>(key, entry));
+        entry.Completion.TrySetResult();
+        entry.Dispose();
+    }
+
     private async Task ProcessDispatchQueueAsync()
     {
         await foreach (var item in _dispatchChannel.Reader.ReadAllAsync().ConfigureAwait(false))
         {
             if (!await _taskGate.AcquireAsync().ConfigureAwait(false))
             {
-                item.Completion.TrySetResult();
+                if (item.Entry.TryClaim())
+                {
+                    CompleteExecution(item.Key, item.Entry);
+                }
+
+                continue;
+            }
+
+            if (!item.Entry.TryClaim())
+            {
+                _taskGate.Release();
                 continue;
             }
 
@@ -457,8 +484,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                         item.Project,
                         item.TaskId,
                         item.ValidateTask,
-                        item.Entry,
-                        item.Completion).ConfigureAwait(false);
+                        item.Entry).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -565,8 +591,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         RepositoryIdentity project,
         int taskId,
         TaskValidationHandler validateTask,
-        ActiveExecution entry,
-        TaskCompletionSource completion)
+        ActiveExecution entry)
     {
         TaskWorktreeHandle? activeWorktree = null;
         string? checkout = null;
@@ -576,13 +601,16 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         {
             var token = cts.Token;
             token.ThrowIfCancellationRequested();
-            var location = await ResolveProjectLocationAsync(root, projectStateId, project, token).ConfigureAwait(false);
-            if (location is null || location.Value.ProjectStateId != projectStateId)
+            var owner = await _workspace.ReadCatalogStateAsync(root, token).ConfigureAwait(false);
+            var registration = owner.Projects.Select(item => item.Registration)
+                .FirstOrDefault(item => item.Identity == project && item.ProjectStateId == projectStateId);
+            if (registration is null)
             {
                 return;
             }
 
-            checkout = location.Value.Checkout;
+            var workspaceId = owner.Manifest?.WorkspaceId ?? projectStateId;
+            checkout = WorkspacePaths.Resolve(root, registration.CheckoutPath);
 
             var task = await _stateStore.LoadForDispatchAsync(projectStateId, project, checkout, taskId, token).ConfigureAwait(false);
             if (task?.IsArchived != false || task.LastControlAction is TaskControlAction.Pause or TaskControlAction.Cancel)
@@ -629,9 +657,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                 .ConfigureAwait(false);
 
             var inferredProfile = TaskWorkflowProfileClassifier.InferDefault(task.Current);
-            var contextMap = BuildContextMap(project, task.Current.TargetBranch, baseCommitSha);
+
+            // An active project preview may still be loading or refer to a different branch or workspace.
+            var setup = await _workspace.InspectTaskSetupAsync(checkout, registration, task.Current.TargetBranch, baseCommitSha, token)
+                .ConfigureAwait(false);
+            var contextMap = ProjectContextMapBuilder.BuildPromptContext(setup, ProjectContextRole.Planner, hasReadTools: true);
             var outputLanguage = _workspace.ResolveEffectiveOutputLanguage(project, _appearance?.State.ResolvedCulture);
-            var setup = ResolveSetupObservation(project);
 
             var replanRound = 0;
             var reviewRound = 0;
@@ -682,7 +713,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             : await _workspace.OpenPlanningCheckoutAsync(checkout, baseCommitSha, token).ConfigureAwait(false);
                         await using var checkoutLifetime = ((IAsyncDisposable?)planningCheckout ?? Stream.Null).ConfigureAwait(false);
                         var planned = await ExecutePlanningStageAsync(
-                            location.Value.WorkspaceId, projectStateId, project, checkout, planningCheckout?.Directory ?? checkout,
+                            workspaceId, projectStateId, project, checkout, planningCheckout?.Directory ?? checkout,
                             baseCommitSha, task, workflow, planningStage, contextMap, outputLanguage,
                             replanReviewFindings, replanDiffStat, token).ConfigureAwait(false);
                         if (planned is null)
@@ -747,7 +778,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                     // 6. Execute Slices + Deterministic Verification (with bounded slice rework on verify failure).
                     var (afterVerifyTask, afterVerifyWorkflow, verifiedOk, verificationSummary) =
                         await ExecuteSlicesAndVerificationAsync(
-                            location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
+                            workspaceId, projectStateId, project, checkout, worktree,
                             task, workflow, profile, setup, sliceContext, outputLanguage,
                             pendingReviewFindings, sessionScope, token)
                             .ConfigureAwait(false);
@@ -781,7 +812,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             worktree.WorktreePath, worktree.BaseCommitSha, MAX_REVIEW_DIFF_CHARS, token).ConfigureAwait(false);
 
                         var (afterReviewWorkflow, reviewOutcome, nextReviewSessionId) = await ExecuteReviewStageAsync(
-                            location.Value.WorkspaceId, projectStateId, project, checkout, worktree.WorktreePath,
+                            workspaceId, projectStateId, project, checkout, worktree.WorktreePath,
                             candidateSha, task, workflow, reviewStage, profile, verificationSummary, diffStat, diffContent,
                             outputLanguage, reviewSessionId, sessionScope, token).ConfigureAwait(false);
                         workflow = afterReviewWorkflow;
@@ -884,7 +915,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
                             }
 
                             var resolved = await HandleIntegrationConflictBounceBackAsync(
-                                location.Value.WorkspaceId, projectStateId, project, checkout, worktree,
+                                workspaceId, projectStateId, project, checkout, worktree,
                                 task, workflow, profile, setup, contextMap, outputLanguage,
                                 integration, integrationReworkRound, sessionScope, ownerGuidance, token)
                                 .ConfigureAwait(false);
@@ -939,9 +970,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         }
         finally
         {
-            _active.TryRemove(key, out _);
-            entry.Dispose();
-            completion.TrySetResult();
+            CompleteExecution(key, entry);
             RaiseWorkflowChanged(projectStateId, project, taskId);
         }
     }
@@ -1062,28 +1091,6 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         return $"## Repository Context Map\n\nBranch: `{branch}` (`{shortSha}`) · Verification script: not configured";
     }
 
-    private async Task<(Guid WorkspaceId, Guid ProjectStateId, string Checkout)?> ResolveProjectLocationAsync(
-        string root, Guid projectStateId, RepositoryIdentity project, CancellationToken cancellationToken)
-    {
-        var active = ResolveProjectLocation(project);
-        if (active is not null && active.Value.ProjectStateId == projectStateId
-            && WorkspacePaths.SamePath(root, _workspace.State.Root))
-        {
-            return active;
-        }
-
-        var preview = await _workspace.ReadCatalogPreviewAsync(root, cancellationToken).ConfigureAwait(false);
-        var registration = preview.Projects
-            .Select(item => item.Project.Registration)
-            .FirstOrDefault(item => item.Identity == project && item.ProjectStateId == projectStateId);
-        if (registration is null)
-        {
-            return null;
-        }
-
-        return (registration.ProjectStateId, registration.ProjectStateId, WorkspacePaths.Resolve(root, registration.CheckoutPath));
-    }
-
     private (Guid WorkspaceId, Guid ProjectStateId, string Checkout)? ResolveProjectLocation(RepositoryIdentity project)
     {
         var state = _workspace.State;
@@ -1169,14 +1176,20 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
         RepositoryIdentity Project,
         int TaskId,
         TaskValidationHandler ValidateTask,
-        ActiveExecution Entry,
-        TaskCompletionSource Completion);
+        ActiveExecution Entry);
 
-    private sealed class ActiveExecution(Task completion) : IDisposable
+    private sealed class ActiveExecution : IDisposable
     {
+        private int _claimed;
+
         public CancellationTokenSource Cancellation { get; } = new();
 
-        public Task Completion { get; } = completion;
+        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool TryClaim()
+        {
+            return Interlocked.Exchange(ref _claimed, 1) == 0;
+        }
 
         public bool HoldsSlot { get; set; } = true;
 

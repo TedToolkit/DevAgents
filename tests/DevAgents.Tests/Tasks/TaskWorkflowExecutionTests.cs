@@ -920,9 +920,10 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(bool ownerRework)
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(bool ownerRework, bool missingScript)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
@@ -982,7 +983,7 @@ internal sealed partial class TaskWorkflowExecutionTests
             if (simulateStartupFailure)
             {
                 simulateStartupFailure = false;
-                return CompletedResult("Blocked by a Windows sandbox initialization failure. No files were changed.");
+                return CompletedResult("Blocked by the workspace sandbox. PowerShell repeatedly failed during initialization.");
             }
 
             if (!ownerRework && writeStep == 0)
@@ -1019,7 +1020,14 @@ internal sealed partial class TaskWorkflowExecutionTests
             return CompletedResult($"Green implementation {writeStep}") with { SessionId = $"developer-{writeStep}", };
         };
 
-        var verifier = new FakeTaskVerificationRunner();
+        if (!missingScript)
+        {
+            // The initial project preview did not yet include the script discovered at dispatch.
+            fixture.SetupTreePaths = ["README.md", "build/verify.ps1",];
+        }
+
+        var scripted = new FakeTaskVerificationRunner();
+        ITaskVerificationRunner verifier = missingScript ? new DeterministicTaskVerificationRunner() : scripted;
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
         var store = new FileTaskRepository();
@@ -1054,6 +1062,19 @@ internal sealed partial class TaskWorkflowExecutionTests
             .Single(s => s.Kind == TaskWorkflowStageKind.Test);
         await Assert.That(firstRed.Attempts.Count).IsEqualTo(1);
         await Assert.That(firstRed.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
+
+        if (missingScript)
+        {
+            var check = firstRed.Attempts.Single();
+            await Assert.That(check.Actor).IsEqualTo(TaskWorkflowActor.Harness);
+            await Assert.That(check.Evidence.Single().ArtifactReference).IsEqualTo("red-no-script");
+            await Assert.That(check.Evidence.Single().RequiresExplicitRetry).IsTrue();
+            await Assert.That(writeStep).IsEqualTo(0);
+            await Assert.That(simulateStartupFailure).IsTrue();
+            return;
+        }
+
+        await Assert.That(scripted.RedScript).IsEqualTo("build/verify.ps1");
 
         // Only retry after explicit input. The second test fails on behavior and permits Green.
         await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Retry", CancellationToken.None)
@@ -1971,11 +1992,14 @@ internal sealed partial class TaskWorkflowExecutionTests
     {
         private int _redCalls;
 
+        public string? RedScript { get; private set; }
+
         public Task<TaskVerificationOutcome> VerifyAsync(
             TaskVerificationRequest request, CancellationToken cancellationToken)
         {
             if (request.ExpectBehavioralFailure)
             {
+                RedScript = request.RunScript ? request.VerificationScriptPath : null;
                 _redCalls++;
                 return _redCalls == 1
                     ? Task.FromResult(new TaskVerificationOutcome(

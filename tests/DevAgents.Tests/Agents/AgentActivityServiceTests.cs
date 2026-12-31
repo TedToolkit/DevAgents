@@ -243,10 +243,19 @@ internal sealed class AgentActivityServiceTests
             var reconciledAttempt = reloaded.Tasks[0].WorkflowRevisions![^1].Stages[0].Attempts[0];
             await Assert.That(reconciledAttempt.State).IsEqualTo(TaskWorkflowAttemptState.Interrupted);
             await Assert.That(reconciledAttempt.FinishedAt).IsNotNull();
+            await Assert.That(reloaded.Tasks[0].LastControlAction).IsEqualTo(TaskControlAction.Pause);
+            await Assert.That(TaskPreparationService.IsPendingStart(reloaded.Tasks[0], reloaded.Tasks)).IsFalse();
 
             await Assert.That(activity.State.Messages.Any(item =>
                 item.EventKind == AgentActivityEventKind.TaskRecoveryNeedsAttention
                 && item.Attention == AgentActivityAttention.ActionRequired)).IsTrue();
+
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await service.QueueAsync(project, reloaded.Tasks[0].Id, CancellationToken.None).ConfigureAwait(false);
+            await service.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
+            var resumed = await taskStore.ReadAsync(
+                observation.Registration.ProjectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(TaskPreparationService.IsPendingStart(resumed.Tasks[0], resumed.Tasks)).IsTrue();
         }
         finally
         {

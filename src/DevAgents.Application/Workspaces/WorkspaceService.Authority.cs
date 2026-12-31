@@ -813,6 +813,14 @@ public sealed partial class WorkspaceService
         return git.ReadProjectContextFilesAsync(checkoutDirectory, revision, paths, maxTotalBytes, cancellationToken);
     }
 
+    internal async Task<ProjectSetupObservation> InspectTaskSetupAsync(string directory, ProjectRegistration registration,
+        string branch, string revision, CancellationToken cancellationToken)
+    {
+        var saved = setupStore is null ? null : await setupStore.ReadAsync(directory, cancellationToken).ConfigureAwait(false);
+        return await git.InspectProjectSetupAsync(directory, branch, revision, saved, cancellationToken,
+            registration.LastKnownDefaultBranch, registration.RemoteName, registration.Identity.Provider).ConfigureAwait(false);
+    }
+
     private async Task<TaskBranchContext> ReadBranchAsync(string directory, ProjectRegistration registration, string branch,
         string token, CancellationToken cancellationToken, string? repositoryFullName = null)
     {
@@ -839,12 +847,7 @@ public sealed partial class WorkspaceService
                 revision = localRevision;
             }
 
-            var defaultBranch = registration.LastKnownDefaultBranch;
-            var savedSetup = setupStore is null
-                ? null
-                : await setupStore.ReadAsync(directory, cancellationToken).ConfigureAwait(false);
-            var setup = await git.InspectProjectSetupAsync(directory, branch, revision, savedSetup, cancellationToken,
-                defaultBranch, registration.RemoteName, identity.Provider).ConfigureAwait(false);
+            var setup = await InspectTaskSetupAsync(directory, registration, branch, revision, cancellationToken).ConfigureAwait(false);
             if (repositoryFullName is not null && !setup.RevisionAvailable)
             {
                 var fetchUri = ProviderEndpoints.RepositoryFetchUri(identity, repositoryFullName);
@@ -854,8 +857,7 @@ public sealed partial class WorkspaceService
                     return new(branch, revision, new Dictionary<string, string>(), "The target revision could not be fetched.");
                 }
 
-                setup = await git.InspectProjectSetupAsync(directory, branch, revision, savedSetup, cancellationToken,
-                    defaultBranch, registration.RemoteName, identity.Provider).ConfigureAwait(false);
+                setup = await InspectTaskSetupAsync(directory, registration, branch, revision, cancellationToken).ConfigureAwait(false);
             }
 
             if (!setup.RevisionAvailable)

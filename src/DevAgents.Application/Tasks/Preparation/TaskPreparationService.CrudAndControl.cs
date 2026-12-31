@@ -753,7 +753,7 @@ public sealed partial class TaskPreparationService
                 throw new InvalidOperationException("An archived Task cannot accept workflow input.");
             }
 
-            if (task.Delivery?.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL)
+            if (task.NeedsDeliveryInput && task.Delivery?.DeliveryPhase == TaskDeliveryPhases.AWAITING_APPROVAL)
             {
                 throw new InvalidOperationException("Use the current Delivery decision to request changes.");
             }
@@ -944,7 +944,7 @@ public sealed partial class TaskPreparationService
                     continue;
                 }
 
-                updatedTasks.Add(MarkRunningAttemptInterrupted(task, runningStage.Id, now,
+                updatedTasks.Add(TaskWorkflowStateStore.InterruptOnRestart(task, now,
                     "Interrupted by application restart. Start to resume from the saved checkpoint."));
                 notifications.Add((task, runningStage.Title));
                 changed = true;
@@ -1054,7 +1054,7 @@ public sealed partial class TaskPreparationService
 
     internal static bool IsPendingStart(PreparedTask task, IReadOnlyList<PreparedTask> tasks)
     {
-        if (task.IsArchived || task.QueueOrder is null || task.Delivery is not null
+        if (task.IsArchived || task.QueueOrder is null || (task.Delivery is not null && !task.HasSupersededApproval)
             || task.Current.ConfirmationItems is { Count: > 0, }
             || task.ControlHistory is not [.., { Action: TaskControlAction.Start, } start,]
             || start.DefinitionRevision != task.Current.Revision
@@ -1073,46 +1073,6 @@ public sealed partial class TaskPreparationService
     private static IEnumerable<TaskWorkflowStage> AllStages(TaskWorkflowRevision revision)
     {
         return revision.Stages.Concat(revision.Slices.SelectMany(slice => slice.Stages));
-    }
-
-    private static PreparedTask MarkRunningAttemptInterrupted(PreparedTask task, int stageId, DateTimeOffset now, string summary)
-    {
-        var revisions = task.WorkflowRevisions;
-        if (revisions is not { Count: > 0, })
-        {
-            return task;
-        }
-
-        var latest = revisions[^1];
-        TaskWorkflowStage UpdateStage(TaskWorkflowStage stage)
-        {
-            if (stage.Id != stageId || stage.Attempts.Count == 0)
-            {
-                return stage;
-            }
-
-            var last = stage.Attempts[^1];
-            if (last.State != TaskWorkflowAttemptState.Running)
-            {
-                return stage;
-            }
-
-            var updatedAttempt = last with
-            {
-                State = Lifecycle.Finish(last.State, TaskWorkflowAttemptState.Interrupted),
-                FinishedAt = now,
-                Summary = string.IsNullOrWhiteSpace(last.Summary) ? summary : last.Summary,
-            };
-            return stage with { Attempts = [.. stage.Attempts.Take(stage.Attempts.Count - 1), updatedAttempt,], };
-        }
-
-        var nextRevision = latest with
-        {
-            Revision = checked(latest.Revision + 1),
-            Stages = latest.Stages.Select(UpdateStage).ToArray(),
-            Slices = latest.Slices.Select(slice => slice with { Stages = slice.Stages.Select(UpdateStage).ToArray(), }).ToArray(),
-        };
-        return task with { WorkflowRevisions = [.. revisions, nextRevision,], };
     }
 
     public async Task<PreparedTask> CreateManualTaskAsync(

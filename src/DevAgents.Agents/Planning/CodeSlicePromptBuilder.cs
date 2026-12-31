@@ -35,6 +35,7 @@ public static class CodeSlicePromptBuilder
 
         var sb = new StringBuilder();
         sb.AppendLine("You are the Developer (Test Engineer) agent executing a TDD RED stage in an isolated worktree.")
+            .AppendLine("If the sandbox cannot initialize, stop and report the exact error. Do not try another interpreter.")
             .AppendLine("Write failing unit/integration tests that express the slice's behavioral requirements.")
             .AppendLine("Frame rule: ONLY modify test files (`tests/`). Do NOT modify production source code.")
             .AppendLine("The tests MUST compile cleanly and fail on behavioral assertions (not build/fixture errors).")

@@ -39,6 +39,20 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
     private readonly ConcurrentDictionary<(Guid ProjectStateId, string CommitSha, string ScriptDigest), TaskVerificationOutcome>
         _baselineCache = [];
 
+    public TaskVerificationOutcome? CheckRedSetup(TaskVerificationRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!request.RunScript || string.IsNullOrWhiteSpace(request.VerificationScriptPath))
+        {
+            return new(false, "Set the verification script in Project Setup, then retry. Red needs a behavioral test failure.",
+                "red-no-script");
+        }
+
+        return File.Exists(Path.Combine(request.WorktreePath, request.VerificationScriptPath)) ? null
+            : new(false, $"Verification script `{request.VerificationScriptPath}` was not found in the Task worktree.",
+                "red-script-missing");
+    }
+
     public async Task<TaskVerificationOutcome> VerifyAsync(
         TaskVerificationRequest request, CancellationToken cancellationToken)
     {
@@ -51,9 +65,9 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
 
         if (request.ExpectBehavioralFailure)
         {
-            if (!request.RunScript || string.IsNullOrWhiteSpace(request.VerificationScriptPath))
+            if (CheckRedSetup(request) is { } problem)
             {
-                return new(false, "Configure a verification script before running the Red test.", "red-no-script");
+                return problem;
             }
 
             var changes = await GitTaskWorktreeManager.ListWorkingTreeChangesAsync(request.WorktreePath, cancellationToken)

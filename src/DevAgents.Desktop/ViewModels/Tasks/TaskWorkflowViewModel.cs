@@ -77,7 +77,26 @@ internal sealed partial class TaskWorkflowViewModel : ObservableObject, IDisposa
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWaitingForReply))]
     public partial TaskWorkflowStageItem? SelectedWorkflowStage { get; set; }
+
+    public bool IsWaitingForReply
+    {
+        get
+        {
+            var task = _getSelectedTask()?.Task;
+            if (task is not { LastControlAction: TaskControlAction.Start, IsArchived: false, NeedsDeliveryInput: false, }
+                || SelectedWorkflowStage?.Latest is not
+                    { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, }
+                || task.WorkflowRevisions is not { Count: > 0, } revisions || ViewedWorkflow != revisions[^1]
+                || ViewedWorkflow.DefinitionRevision != task.Current.Revision)
+            {
+                return false;
+            }
+
+            return TaskStatusSnapshot.ResolveQueued(task) == TaskDisplayStatus.Queued;
+        }
+    }
 
     [ObservableProperty]
     public partial TaskWorkflowGroup? SelectedWorkflowGroup { get; set; }
