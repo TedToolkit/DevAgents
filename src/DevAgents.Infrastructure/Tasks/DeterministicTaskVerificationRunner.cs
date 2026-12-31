@@ -341,7 +341,7 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             var redReason = process.ExitCode == 0
                 ? "Red tests passed unexpectedly. They must fail on a behavioral assertion before Green."
                 : $"Verification exited with code {process.ExitCode} without reliable evidence of a failed assertion.";
-            var testErrors = TestBuildErrors(request.WorktreePath, stdout, stderr, testPaths ?? []);
+            var testErrors = ChangedFileBuildErrors(request.WorktreePath, stdout, stderr, testPaths ?? []);
             return new(false, redReason, artifactRef, testErrors ?? FailureDigestExtractor.Extract(stdout, stderr),
                 CanRepairTestBuild: process.ExitCode != 0 && testErrors is not null);
         }
@@ -349,6 +349,13 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
         if (process.ExitCode == 0)
         {
             return new(true, $"Verification script `{scriptRelative}` passed.", artifactRef);
+        }
+
+        if (request.IsSliceCheck && request.Profile == TaskWorkflowProfile.CodeTdd
+            && request.CodeRepairPaths is { Count: > 0, } changed
+            && ChangedFileBuildErrors(request.WorktreePath, stdout, stderr, changed) is { } errors)
+        {
+            return new(false, "The implementation did not compile.", artifactRef, errors, CanRepairCodeBuild: true);
         }
 
         var digest = BuildDiagnostics(stdout, stderr) ?? FailureDigestExtractor.Extract(stdout, stderr);
@@ -448,14 +455,14 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             || name.EndsWith(".spec", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static string? TestBuildErrors(string worktree, string stdout, string stderr, IReadOnlyList<string> testPaths)
+    internal static string? ChangedFileBuildErrors(string worktree, string stdout, string stderr, IReadOnlyList<string> changed)
     {
         var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
             ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var paths = testPaths.Select(path => Path.GetFullPath(path, worktree)).ToHashSet(comparer);
-        return BuildDiagnostics(stdout, stderr, IsChangedTest);
+        var paths = changed.Select(path => Path.GetFullPath(path, worktree)).ToHashSet(comparer);
+        return BuildDiagnostics(stdout, stderr, IsChangedFile);
 
-        bool IsChangedTest(string path)
+        bool IsChangedFile(string path)
         {
             try
             {

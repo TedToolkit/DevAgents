@@ -23,4 +23,5 @@ public sealed record TaskVerificationRequest(
     bool ExpectBehavioralFailure = false,
     string? DeliveryArtifactsDirectory = null,
     bool IsSliceCheck = false,
-    IReadOnlyList<string>? RedRepairPaths = null);
+    IReadOnlyList<string>? RedRepairPaths = null,
+    IReadOnlyList<string>? CodeRepairPaths = null);
