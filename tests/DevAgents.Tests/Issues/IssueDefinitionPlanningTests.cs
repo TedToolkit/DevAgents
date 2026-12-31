@@ -548,6 +548,75 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     [Test]
+    public async Task DispatchWithoutDiscussionProofRejectsTimestampChangeAtCommitAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var context = await fixture.Service.CaptureTaskContextAsync(project, [source.Reference,], CancellationToken.None)
+            .ConfigureAwait(false);
+        fixture.Issues = [source.Issue with { UpdatedAt = source.Issue.UpdatedAt.AddHours(1), },];
+        fixture.IssueComments = [new(12, new(56, "reviewer"), "Change scope", DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch),];
+        await Assert.That(() => fixture.Service.CommitTaskContextAsync(context, new Dictionary<string, string>(),
+            static _ => Task.CompletedTask, CancellationToken.None, dispatch: true)).Throws<TaskSourceChangedException>();
+    }
+
+    [Test]
+    [Arguments("timestamp")]
+    [Arguments("discussion")]
+    [Arguments("body")]
+    [Arguments("author")]
+    [Arguments("annotation")]
+    public async Task DispatchRechecksContentAndDiscussionAfterTimestampChangeAsync(string change)
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var source = observation.Issues.Issues.Single();
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (issues, tasks) = Services(fixture, agent, runtime);
+        var prepared = await tasks.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
+        var id = prepared.TaskIds.Single();
+        var original = await tasks.ReadLocalAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var reference = original.Tasks.Single().Task.Current.Sources.Single().Definition!;
+        if (change == "annotation")
+        {
+            await issues.SaveAnnotationAsync(project, reference.IssueId, 0, "Require another test.", CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        fixture.Issues = [source.Issue with
+        {
+            UpdatedAt = source.Issue.UpdatedAt.AddHours(1),
+            Body = change == "body" ? "Changed requirements" : source.Issue.Body,
+            Author = change == "author" ? new(856, "different") : source.Issue.Author,
+        },];
+        if (change == "discussion")
+        {
+            fixture.IssueComments = [new(12, new(56, "reviewer"), "Change scope", DateTimeOffset.UnixEpoch,
+                DateTimeOffset.UnixEpoch),];
+        }
+
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        using var executor = new TaskWorkflowExecutionCoordinator(fixture.Service,
+            new FileTaskRepository(Path.Combine(fixture.Root, "task-state")), agent.CreateWorkflow(runtime),
+            new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
+        var (_, reopened) = Services(fixture, agent, runtime, executor);
+        await reopened.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await executor.WaitForIdleAsync(observation.Registration.ProjectStateId, id, CancellationToken.None).ConfigureAwait(false);
+        var result = await reopened.ReadLocalAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.IssueSnapshots.Single().Issue.UpdatedAt).IsEqualTo(source.Issue.UpdatedAt);
+        var row = result.Tasks.Single();
+        await Assert.That(row.Task.Current.Sources.Single().Definition!.Digest).IsEqualTo(reference.Digest);
+        await Assert.That(row.Task.Current.Sources.Single().Source).IsEqualTo(source.Reference);
+        var validation = row.Task.WorkflowRevisions![0].Stages.First(stage => stage.Kind == TaskWorkflowStageKind.Validation);
+        await Assert.That(validation.Attempts[^1].State).IsEqualTo(change == "timestamp"
+            ? TaskWorkflowAttemptState.Passed : TaskWorkflowAttemptState.NeedsInput);
+    }
+
+    [Test]
     public async Task QueuedTaskBecomesBlockedWhenOnlySourceDiscussionChangesAsync()
     {
         using var fixture = new WorkspaceFixture();

@@ -75,7 +75,8 @@ public sealed partial class TaskPreparationService
             if (queued.Current.Sources.Count > 0)
             {
                 var context = await workspace.CaptureTaskContextAsync(project, queued.Current.Sources.Select(item => item.Source)
-                    .ToArray(), cancellationToken, dispatchTarget: queued.Current.TargetBranch).ConfigureAwait(false);
+                    .ToArray(), cancellationToken, dispatchTarget: queued.Current.TargetBranch,
+                    dispatchSnapshots: managedIssues is null ? null : data.IssueSnapshots).ConfigureAwait(false);
                 if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
                 {
                     throw new InvalidOperationException("The selected Workspace changed.");
@@ -87,7 +88,7 @@ public sealed partial class TaskPreparationService
                     throw new InvalidOperationException(diagnostic);
                 }
 
-                var definitions = await CurrentTaskDefinitionsAsync(project, queued.Current, data, true, cancellationToken)
+                var definitions = await CurrentTaskDefinitionsAsync(project, queued.Current, data, true, cancellationToken, dispatch: true)
                     .ConfigureAwait(false);
                 var lease = managedIssues is null || definitions is null ? Stream.Null
                     : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken, dispatch: true)

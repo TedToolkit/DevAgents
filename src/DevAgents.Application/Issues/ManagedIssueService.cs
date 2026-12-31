@@ -451,16 +451,31 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
         return string.IsNullOrWhiteSpace(guidance) ? null : guidance;
     }
 
+    internal static bool IsCurrentForTask(ManagedIssue issue, bool dispatch)
+    {
+        if (!issue.IsStale)
+        {
+            return true;
+        }
+
+        // Dispatch also reads the live discussion under the claim and verifies it again before commit.
+        return dispatch && !issue.ObservationStale && issue.Current is { } definition
+            && definition.Provenance.Discussion is { IsAvailable: true, }
+            && definition.Provenance.Annotation == issue.CurrentAnnotation
+            && issue.Observations.SingleOrDefault(item => item.Reference == definition.Source) is { } previous
+            && IssueIntake.OnlyTimestampAdvanced(previous, issue.Source);
+    }
+
     internal static void ValidateCurrent(
         TaskWorkspaceContext context,
         IReadOnlyList<IssueDefinition> definitions,
         IReadOnlyList<ManagedIssue> issues,
-        IReadOnlyDictionary<long, NativeIssueDiscussion> discussions)
+        IReadOnlyDictionary<long, NativeIssueDiscussion> discussions, bool dispatch = false)
     {
         foreach (var definition in definitions)
         {
             var issue = issues.SingleOrDefault(item => item.Id == definition.IssueId);
-            if (issue?.Current is null || issue.IsStale || issue.Diagnostic is not null
+            if (issue?.Current is null || !IsCurrentForTask(issue, dispatch) || issue.Diagnostic is not null
                 || context.Sources.All(source => source.Reference != definition.Source)
                 || IssueDefinitionAnalysis.Digest(issue.Current) != IssueDefinitionAnalysis.Digest(definition)
                 || !discussions.TryGetValue(definition.Source.IssueId, out var discussion)
@@ -481,7 +496,7 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
         try
         {
             var discussions = await workspace.ReadTaskDiscussionsAsync(context, cancellationToken, dispatch).ConfigureAwait(false);
-            ValidateCurrent(context, definitions, claim.Data.Issues, discussions);
+            ValidateCurrent(context, definitions, claim.Data.Issues, discussions, dispatch);
             return claim;
         }
         catch

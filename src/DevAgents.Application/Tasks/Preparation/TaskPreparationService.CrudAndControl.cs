@@ -581,7 +581,7 @@ public sealed partial class TaskPreparationService
 
     private async Task<IReadOnlyList<IssueDefinition>?> CurrentTaskDefinitionsAsync(RepositoryIdentity project, TaskDefinition task,
         TaskProjectData data, bool requireExactVersion, CancellationToken cancellationToken,
-        IReadOnlyList<ManagedIssue>? cachedIssues = null)
+        IReadOnlyList<ManagedIssue>? cachedIssues = null, bool dispatch = false)
     {
         if (managedIssues is null)
         {
@@ -598,7 +598,8 @@ public sealed partial class TaskPreparationService
                 issue = await managedIssues.ReadDetailAsync(project, issue.Id, cancellationToken).ConfigureAwait(false);
             }
 
-            if (issue?.Current is not { } definition || issue.IsStale || definition.Source != source.Source)
+            if (issue?.Current is not { } definition || definition.Source != source.Source
+                || !ManagedIssueService.IsCurrentForTask(issue, dispatch))
             {
                 throw new TaskSourceChangedException("A source Issue Definition is missing, stale, or requires clarification.");
             }

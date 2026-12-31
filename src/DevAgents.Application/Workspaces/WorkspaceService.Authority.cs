@@ -159,10 +159,10 @@ public sealed partial class WorkspaceService
 
     internal async Task<TaskWorkspaceContext> CaptureTaskContextAsync(RepositoryIdentity identity,
         IReadOnlyList<TaskIssueSelection> selection, CancellationToken cancellationToken, string? expectedTarget = null,
-        string? dispatchTarget = null)
+        string? dispatchTarget = null, IReadOnlyList<ObservedIssue>? dispatchSnapshots = null)
     {
         var contexts = await CaptureTaskContextsAsync(identity, selection, cancellationToken, expectedTarget is not null,
-            dispatchTarget)
+            dispatchTarget, dispatchSnapshots)
             .ConfigureAwait(false);
         if (contexts.Count != 1 || (expectedTarget is not null && contexts[0].Target.Branch != expectedTarget))
         {
@@ -387,7 +387,7 @@ public sealed partial class WorkspaceService
 
     internal Task<IReadOnlyList<TaskWorkspaceContext>> CaptureTaskContextsAsync(RepositoryIdentity identity,
         IReadOnlyList<TaskIssueSelection> selection, in CancellationToken cancellationToken, bool groupByIssueBranch = true,
-        string? dispatchTarget = null)
+        string? dispatchTarget = null, IReadOnlyList<ObservedIssue>? dispatchSnapshots = null)
     {
         ArgumentNullException.ThrowIfNull(selection);
         if (selection.Count == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Count)
@@ -401,7 +401,7 @@ public sealed partial class WorkspaceService
             var issues = await Provider(identity.Provider)
                 .ListIssuesAsync(identity.ApiBaseUri, identity.RepositoryId, authority.Token, ct).ConfigureAwait(false);
             var fresh = IssueIntake.Observe(issues, snapshot.Registration);
-            var sources = SelectSources(fresh, selection);
+            var sources = SelectSources(fresh, selection, dispatchSnapshots);
             var groups = sources.GroupBy(source => groupByIssueBranch
                 ? IssueTargetBranch.Resolve(source.Issue, authority.Repository.DefaultBranch)
                 : (dispatchTarget ?? authority.Repository.DefaultBranch, null));
@@ -428,7 +428,7 @@ public sealed partial class WorkspaceService
                 throw new ProviderReadException("Issue synchronization resumed.", false, true, DateTimeOffset.UtcNow.AddSeconds(1));
             }
 
-            SelectedSources(snapshot.CachedIssues, selection);
+            SelectedSources(snapshot.CachedIssues, selection, dispatchSnapshots);
         });
     }
 
@@ -685,7 +685,8 @@ public sealed partial class WorkspaceService
 
             await commit(cancellation).ConfigureAwait(false);
             return true;
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken, dispatch && context.Sources.All(source =>
+            discussions?.Any(item => item.IsAvailable && item.Source == source.Reference) == true)).ConfigureAwait(false);
     }
 
     internal Task<IReadOnlyDictionary<long, NativeIssueDiscussion>> ReadTaskDiscussionsAsync(TaskWorkspaceContext context,
@@ -701,7 +702,7 @@ public sealed partial class WorkspaceService
             }
 
             return discussions;
-        }, cancellationToken);
+        }, cancellationToken, dispatch);
     }
 
     private async Task<NativeIssueDiscussion> ReadDiscussionAsync(RepositoryIdentity project, NativeIssue issue,
@@ -730,7 +731,7 @@ public sealed partial class WorkspaceService
 
     private async Task<T> WithTaskAuthorityAsync<T>(TaskWorkspaceContext context,
         Func<string, IReadOnlyList<ObservedIssue>, CancellationToken, Task<T>> action,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool allowTimestampAdvance = false)
     {
         var (registration, connection) = await CaptureTaskAuthoritySnapshotAsync(context, cancellationToken).ConfigureAwait(false);
         var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
@@ -763,7 +764,8 @@ public sealed partial class WorkspaceService
             .ListIssuesAsync(registration.Identity.ApiBaseUri, registration.Identity.RepositoryId, token, cancellationToken)
             .ConfigureAwait(false);
         var fresh = IssueIntake.Observe(issues, registration);
-        var sources = SelectSources(fresh, context.Sources.Select(item => item.Reference).ToArray());
+        var sources = SelectSources(fresh, context.Sources.Select(item => item.Reference).ToArray(),
+            allowTimestampAdvance ? context.Sources : null);
         if (context.RepositoryDefaultBranch is not null && sources.Any(source =>
                 IssueTargetBranch.Resolve(source.Issue, repository.DefaultBranch) != (context.Target.Branch, null)))
         {
@@ -917,17 +919,19 @@ public sealed partial class WorkspaceService
         }
     }
 
-    private static void SelectedSources(IssueObservation observation, IReadOnlyList<TaskIssueSelection> selection)
+    private static void SelectedSources(IssueObservation observation, IReadOnlyList<TaskIssueSelection> selection,
+        IReadOnlyList<ObservedIssue>? dispatchSnapshots = null)
     {
         if (observation.State != IssueSyncState.Fresh)
         {
             throw new InvalidOperationException("Refresh the native Issues before preparing Tasks.");
         }
 
-        SelectSources(observation.Issues, selection);
+        SelectSources(observation.Issues, selection, dispatchSnapshots);
     }
 
-    private static ObservedIssue[] SelectSources(IReadOnlyList<ObservedIssue> issues, IReadOnlyList<TaskIssueSelection> selection)
+    private static ObservedIssue[] SelectSources(IReadOnlyList<ObservedIssue> issues, IReadOnlyList<TaskIssueSelection> selection,
+        IReadOnlyList<ObservedIssue>? dispatchSnapshots = null)
     {
         return selection.OrderBy(item => item.IssueId).Select(item =>
         {
@@ -938,8 +942,19 @@ public sealed partial class WorkspaceService
                 throw new TaskSourceChangedException($"Issue #{source.Issue.Number} is closed. Select an open Issue.");
             }
 
-            return source.Revision == item.Revision ? source
-                : throw new TaskSourceChangedException($"Issue #{source.Issue.Number} changed. Refresh and select the updated Issue.");
+            if (source.Revision == item.Revision)
+            {
+                return source;
+            }
+
+            // Keep the prepared identity for discussion verification. Never update persisted evidence here.
+            if (dispatchSnapshots?.SingleOrDefault(snapshot => snapshot.Reference == item) is { } previous
+                && IssueIntake.OnlyTimestampAdvanced(previous, source))
+            {
+                return previous;
+            }
+
+            throw new TaskSourceChangedException($"Issue #{source.Issue.Number} changed. Refresh and select the updated Issue.");
         }).ToArray();
     }
 
