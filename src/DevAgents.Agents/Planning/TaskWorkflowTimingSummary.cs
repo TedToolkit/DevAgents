@@ -38,7 +38,7 @@ public static class TaskWorkflowTimingSummary
     }
 
     public static string BuildDeliveryBody(PreparedTask task, TaskWorkflowRevision revision, string? diffStat = null,
-        IReadOnlyDictionary<long, int>? issueNumbers = null)
+        IReadOnlyDictionary<long, int>? issueNumbers = null, IReadOnlySet<long>? closingIssues = null)
     {
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(revision);
@@ -56,7 +56,7 @@ public static class TaskWorkflowTimingSummary
                 .AppendLine("### Source Issues");
             foreach (var source in task.Current.Sources)
             {
-                var keyword = source.Coverage.Count > 0 ? "Closes" : "Refs";
+                var keyword = closingIssues?.Contains(source.Source.IssueId) == true ? "Closes" : "Refs";
                 var id = source.Source.IssueId;
                 var reference = issueNumbers is not null && issueNumbers.TryGetValue(id, out var number) && number > 0
                     ? FormattableString.Invariant($"{keyword} #{number}")

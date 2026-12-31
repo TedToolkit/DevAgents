@@ -23,19 +23,6 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
     TimeProvider time,
     ILogger? logger)
 {
-    internal static Dictionary<long, int> SourceNumbers(WorkspaceService workspace, Guid projectStateId,
-        RepositoryIdentity project, PreparedTask task)
-    {
-        // Task ownership uses provider IDs. Provider URLs and closing keywords require repository-local numbers.
-        var ids = task.Current.Sources.Select(source => source.Source.IssueId).ToHashSet();
-        var issues = workspace.State.Projects.FirstOrDefault(item => item.Registration.ProjectStateId == projectStateId
-            && item.Registration.Identity == project)?.Issues.Issues ?? [];
-        return issues.Select(item => item.Issue)
-            .Where(issue => ids.Contains(issue.Id) && issue.Number > 0)
-            .DistinctBy(issue => issue.Id)
-            .ToDictionary(issue => issue.Id, issue => issue.Number);
-    }
-
     public async Task<PreparedTask> EnsureInitialDraftPullRequestAsync(
         Guid projectStateId,
         RepositoryIdentity project,
@@ -124,7 +111,9 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
 
             // This persisted list contains the exact repository numbers acknowledged by the publisher.
             var assignedNumbers = task.Delivery?.AssignedSourceIssueIds;
-            var numbers = SourceNumbers(workspace, projectStateId, project, task);
+            var sources = await stateStore.DeliverySourcesAsync(projectStateId, project, checkout, task, cancellationToken)
+                .ConfigureAwait(false);
+            var numbers = sources.Numbers;
             if (numbers.Count > 0 && assignedNumbers is not { Count: > 0, })
             {
                 assignedNumbers = await deliveryPublisher.AssignSourceIssuesToSelfAsync(
@@ -139,7 +128,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 .ConfigureAwait(false);
             var workflow = task.WorkflowRevisions?.LastOrDefault(rev => rev.DefinitionRevision == task.Current.Revision);
             var body = workflow is not null
-                ? TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, issueNumbers: numbers)
+                ? TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, issueNumbers: numbers, closingIssues: sources.Closing)
                 : FormattableString.Invariant($"## Summary\n\nTask `&{task.Id}`\n\n{task.Current.Objective}");
             var pr = await deliveryPublisher.EnsureDraftPullRequestAsync(
                 new TaskDraftPullRequestRequest(
@@ -352,7 +341,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 {
                     var shared = data.Tasks.Where(other => other.Id != taskId && !other.IsArchived)
                         .SelectMany(other => other.Current.Sources.Select(source => source.Source.IssueId)).ToHashSet();
-                    var numbers = SourceNumbers(workspace, projectStateId, project, task);
+                    var numbers = data.SourceNumbers(task);
                     var unshared = numbers.Where(pair => !shared.Contains(pair.Key))
                         .Select(pair => (long)pair.Value).Intersect(assigned).ToArray();
                     if (unshared.Length > 0)
