@@ -10,7 +10,6 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
-using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -85,8 +84,8 @@ internal sealed class PreparationControlsTests
                 await Assert.That(rows[1].BorderThickness.Bottom).IsEqualTo(0);
                 foreach (var check in checks)
                 {
-                    check.IsChecked = true;
-                    check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    check.Command!.Execute(check.CommandParameter);
+                    await Assert.That(check.IsChecked).IsTrue();
                 }
 
                 Dispatcher.UIThread.RunJobs();

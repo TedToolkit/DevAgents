@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------
 
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -58,8 +57,8 @@ internal sealed class SamplePreparationTests
                 Dispatcher.UIThread.RunJobs();
                 var issueList = browser.FindControl<ItemsControl>("IssueList")!;
                 var check = issueList.GetVisualDescendants().OfType<CheckBox>().Single();
-                check.IsChecked = true;
-                check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                check.Command!.Execute(check.CommandParameter);
+                await Assert.That(check.IsChecked).IsTrue();
                 var prepare = browser.FindControl<ChoiceSplitButton>("PrepareMenuButton")!;
                 await ((IAsyncRelayCommand)prepare.Command!).ExecuteAsync(null).ConfigureAwait(true);
 
