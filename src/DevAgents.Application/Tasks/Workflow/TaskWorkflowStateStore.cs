@@ -296,7 +296,7 @@ internal sealed class TaskWorkflowStateStore(
             if (inventory is { Requirements.Count: > 0, }
                 && source.Coverage.Select(item => item.RequirementId).ToHashSet(StringComparer.Ordinal)
                     .SetEquals(inventory.Requirements.Select(item => item.Id))
-                && !data.Tasks.Any(other => other.Id != task.Id && !other.IsArchived && !other.IsDone
+                && !data.Tasks.Any(other => other.Id != task.Id && !other.IsArchived
                     && other.Current.Sources.Any(item => item.Source.IssueId == id)))
             {
                 closing.Add(id);

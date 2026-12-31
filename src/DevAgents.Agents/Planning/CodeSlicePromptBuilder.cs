@@ -122,8 +122,8 @@ public static class CodeSlicePromptBuilder
         ArgumentNullException.ThrowIfNull(outputLanguage);
 
         var sb = new StringBuilder();
-        sb.AppendLine("You are the Developer continuing the same slice in its TDD REFACTOR stage.")
-            .AppendLine(CultureInfo.InvariantCulture, $"Round {round} of 2. The previous check passed: {verification}")
+        sb.AppendLine("You are the Developer for this slice in its TDD REFACTOR stage.")
+            .AppendLine(CultureInfo.InvariantCulture, $"Round {round} of 2. Prior slice context: {verification}")
             .AppendLine("Review the implementation for needless complexity, duplication and unclear naming.")
             .AppendLine("Make only worthwhile, behavior-preserving improvements within this slice.")
             .AppendLine("Do not change tests, verification scripts, public behavior or unrelated files.")

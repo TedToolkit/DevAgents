@@ -49,11 +49,16 @@ internal sealed class TaskWorkflowSliceExecutor(
             && check.Attempts[^1].Evidence.Any(item => item.VerifiedAttemptId == id);
     }
 
+    private static TaskWorkflowAttempt? LastCheckpointOrRework(TaskWorkflowStage stage)
+    {
+        // Interruptions and explicit retries neither replace a checkpoint nor resolve outstanding feedback.
+        return stage.Attempts.LastOrDefault(attempt => attempt.State == TaskWorkflowAttemptState.Passed
+            || (attempt.Actor == TaskWorkflowActor.Harness && attempt.State == TaskWorkflowAttemptState.Failed));
+    }
+
     internal static string? PendingRework(TaskWorkflowStage implementation)
     {
-        // Interruptions and explicit retries do not resolve findings. Only a new checkpoint consumes them.
-        var last = implementation.Attempts.LastOrDefault(attempt => attempt.State == TaskWorkflowAttemptState.Passed
-            || (attempt.Actor == TaskWorkflowActor.Harness && attempt.State == TaskWorkflowAttemptState.Failed));
+        var last = LastCheckpointOrRework(implementation);
         return last?.State == TaskWorkflowAttemptState.Failed ? last.Summary : null;
     }
 
@@ -61,7 +66,8 @@ internal sealed class TaskWorkflowSliceExecutor(
     {
         if (check?.Attempts is not [.., { State: TaskWorkflowAttemptState.NeedsInput, } failure,
             { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, }]
-            || writing.Attempts is not [.., { AttemptId: { } id, CandidateRevision: { } sha, }]
+            || LastCheckpointOrRework(writing) is not
+            { State: TaskWorkflowAttemptState.Passed, AttemptId: { } id, CandidateRevision: { } sha, }
             || failure.CandidateRevision != sha)
         {
             return null;
@@ -283,7 +289,7 @@ internal sealed class TaskWorkflowSliceExecutor(
                 task.Current, slice, targetFiles, contextMap, outputLanguage, redSummary,
                 failureDigest ?? PendingRework(greenStage));
             var green = await RunRoundAsync(greenStage, checks.Length == 0 ? null : checks[0], prompt,
-                resumeCheck: TaskWorkflowStateStore.IsStagePassed(greenStage)).ConfigureAwait(false);
+                resumeCheck: true).ConfigureAwait(false);
             if (!green.Passed)
             {
                 return (workflow, false, green.Summary);
@@ -296,7 +302,7 @@ internal sealed class TaskWorkflowSliceExecutor(
         if (refactor is not null && checks.Length == 2 && (rerun || !HasCurrentCheck(refactor, checks[1])
             || refactor.Attempts[^1].StartedAt < checks[0].Attempts[^1].FinishedAt))
         {
-            var checkPending = !rerun && TaskWorkflowStateStore.IsStagePassed(refactor) && !HasCurrentCheck(refactor, checks[1]);
+            var checkPending = !rerun && !HasCurrentCheck(refactor, checks[1]);
             for (var round = 1; round <= 2; round++)
             {
                 var prompt = CodeSlicePromptBuilder.BuildRefactor(
@@ -321,7 +327,8 @@ internal sealed class TaskWorkflowSliceExecutor(
         async Task<(bool Passed, bool Changed, string Summary)> RunRoundAsync(
             TaskWorkflowStage stage, TaskWorkflowStage? check, string prompt, bool resumeCheck)
         {
-            if (resumeCheck && check is not null && stage.Attempts[^1] is { CandidateRevision: { } sha, } prior
+            if (resumeCheck && check is not null && TaskWorkflowStateStore.IsStagePassed(stage)
+                && stage.Attempts[^1] is { CandidateRevision: { } sha, } prior
                 && (check.Attempts.Count == 0 || check.Attempts[^1].Actor != TaskWorkflowActor.Human))
             {
                 var resumed = await CheckAsync(check, prior.AttemptId, sha).ConfigureAwait(false);

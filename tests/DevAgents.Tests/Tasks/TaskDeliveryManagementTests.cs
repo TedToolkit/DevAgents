@@ -1155,6 +1155,7 @@ internal sealed class TaskDeliveryManagementTests
     [Test]
     [Arguments("normal")]
     [Arguments("split")]
+    [Arguments("draft")]
     [Arguments("initial")]
     [Arguments("ready")]
     public async Task PullRequestLifecycleChecksOwnershipBeforeEveryPushAsync(string scenario)
@@ -1249,6 +1250,15 @@ internal sealed class TaskDeliveryManagementTests
 
         await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
+
+        if (scenario == "draft")
+        {
+            await Assert.That(fakePublisher.DraftCalls).IsGreaterThan(0);
+            await Assert.That(fakePublisher.AssignedIssues.Single()).IsEqualTo(170L);
+            await tasks.ControlAsync(project, t1.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(fakePublisher.AssignedIssues).IsEmpty();
+            return;
+        }
 
         if (scenario == "normal" || split)
         {
@@ -1732,6 +1742,11 @@ internal sealed class TaskDeliveryManagementTests
             TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
         {
             DraftCalls++;
+            if (RejectAt == "draft")
+            {
+                throw new InvalidOperationException("Draft unavailable after assignment.");
+            }
+
             var number = request.ExistingPullRequestNumber ?? Interlocked.Increment(ref _nextPrNumber);
             _prs[number] = (request.Identity.BranchName, true, "open", false);
             return Task.FromResult(new TaskDraftPullRequestResult(

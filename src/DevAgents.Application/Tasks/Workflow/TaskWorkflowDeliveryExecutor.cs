@@ -86,22 +86,12 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             return task;
         }
 
+        // Only repository numbers acknowledged by the publisher can be released on cancellation.
+        var assignedNumbers = task.Delivery?.AssignedSourceIssueIds;
         var token = await workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
-            var offlineRecord = new TaskDeliveryRecord(
-                branchName,
-                worktreePath,
-                effectiveMode,
-                IsDraft: true,
-                State: "LocalBranch",
-                LastCommitSha: baseCommitSha,
-                TotalDurationSeconds: totalSeconds,
-                UpdatedAt: time.GetUtcNow(),
-                BaseCommitSha: baseCommitSha,
-                DeliveryPhase: TaskDeliveryPhases.LOCAL_BRANCH);
-            return await stateStore.SaveDeliveryRecordAsync(
-                projectStateId, project, checkout, task.Id, offlineRecord, cancellationToken).ConfigureAwait(false);
+            return await SaveLocalAsync(null).ConfigureAwait(false);
         }
 
         try
@@ -109,8 +99,6 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             var identity = new TaskPullRequestIdentity(project, task.Id, branchName, task.Current.TargetBranch, null);
             await deliveryPublisher.VerifyBranchAccessAsync(identity, null, token, cancellationToken).ConfigureAwait(false);
 
-            // This persisted list contains the exact repository numbers acknowledged by the publisher.
-            var assignedNumbers = task.Delivery?.AssignedSourceIssueIds;
             var sources = await stateStore.DeliverySourcesAsync(projectStateId, project, checkout, task, cancellationToken)
                 .ConfigureAwait(false);
             var numbers = sources.Numbers;
@@ -170,6 +158,11 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 LogDraftPrSkipped(logger, ex, task.Id, ex.Message);
             }
 
+            return await SaveLocalAsync($"Draft PR skipped (local branch fallback): {ex.Message}").ConfigureAwait(false);
+        }
+
+        Task<PreparedTask> SaveLocalAsync(string? message)
+        {
             var fallbackRecord = new TaskDeliveryRecord(
                 branchName,
                 worktreePath,
@@ -181,9 +174,9 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 UpdatedAt: time.GetUtcNow(),
                 BaseCommitSha: baseCommitSha,
                 DeliveryPhase: TaskDeliveryPhases.LOCAL_BRANCH,
-                StatusMessage: $"Draft PR skipped (local branch fallback): {ex.Message}");
-            return await stateStore.SaveDeliveryRecordAsync(
-                projectStateId, project, checkout, task.Id, fallbackRecord, cancellationToken).ConfigureAwait(false);
+                AssignedSourceIssueIds: assignedNumbers,
+                StatusMessage: message);
+            return stateStore.SaveDeliveryRecordAsync(projectStateId, project, checkout, task.Id, fallbackRecord, cancellationToken);
         }
     }
 

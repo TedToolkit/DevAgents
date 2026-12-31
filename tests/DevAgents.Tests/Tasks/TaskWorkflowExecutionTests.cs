@@ -962,6 +962,12 @@ internal sealed partial class TaskWorkflowExecutionTests
         var implementation = new TaskWorkflowStage(1, "Green", TaskWorkflowStageKind.Implementation, [writer,]);
         var check = new TaskWorkflowStage(2, "Check", TaskWorkflowStageKind.Verification, [failure, retry,]);
         await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(implementation, check)).IsEqualTo("Earlier behavior");
+        var blocked = failure with { Actor = TaskWorkflowActor.Agent, Number = 2, };
+        var interrupted = implementation with { Attempts = [writer, blocked, retry with { Number = 3, },], };
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(interrupted, check)).IsEqualTo("Earlier behavior");
+        var rework = failure with { State = TaskWorkflowAttemptState.Failed, Number = 2, };
+        var reopened = implementation with { Attempts = [writer, rework,], };
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(reopened, check)).IsNull();
         await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(implementation, check with { Attempts = [failure,], })).IsNull();
         var repeated = implementation with { Attempts = [writer with { AttemptId = Guid.NewGuid(), },], };
         await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(repeated, check)).IsNull();
@@ -1076,6 +1082,7 @@ internal sealed partial class TaskWorkflowExecutionTests
                 {
                     await Assert.That(request.ResumeSessionId).IsNull();
                     await Assert.That(request.Prompt).Contains("Refactor regression");
+                    await Assert.That(request.Prompt).DoesNotContain("The previous check passed");
                     var file = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
                     await File.AppendAllTextAsync(file, "// corrected\n", ct).ConfigureAwait(false);
                     return CompletedResult("Corrected.") with { SessionId = "repair", };
