@@ -172,8 +172,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, workflow.Revision);
 
         task = await stateStore.ReloadTaskAsync(projectStateId, project, checkout, task.Id, cancellationToken).ConfigureAwait(false);
-        var report = TaskDeliveryReport.FromDiff(totalSeconds, TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diffStat),
-            diffStat);
+        var body = await DeliveryBodyAsync(projectStateId, project, checkout, task, workflow, cancellationToken, diffStat)
+            .ConfigureAwait(false);
+        var report = TaskDeliveryReport.FromDiff(totalSeconds, body, diffStat);
 
         if (effectiveMode == TaskDeliveryMode.DirectCommit)
         {
@@ -861,6 +862,14 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         }
     }
 
+    private async Task<string> DeliveryBodyAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        PreparedTask task, TaskWorkflowRevision workflow, CancellationToken cancellationToken, string? diff = null)
+    {
+        var sources = await stateStore.DeliverySourcesAsync(projectStateId, project, checkout, task, cancellationToken)
+            .ConfigureAwait(false);
+        return TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diff, sources.Numbers, sources.Closing);
+    }
+
     private async Task<TaskIntegrationOutcome> CompleteInvestigationAsync(
         Guid projectStateId,
         RepositoryIdentity project,
@@ -874,7 +883,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         var sha = await worktrees.ResolveHeadShaAsync(worktree.WorktreePath, worktree.BaseCommitSha, cancellationToken)
             .ConfigureAwait(false);
         var totalSeconds = TaskWorkflowTimingSummary.CalculateTotalSeconds(task, workflow.Revision);
-        var report = new TaskDeliveryReport(totalSeconds, TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow));
+        var body = await DeliveryBodyAsync(projectStateId, project, checkout, task, workflow, cancellationToken)
+            .ConfigureAwait(false);
+        var report = new TaskDeliveryReport(totalSeconds, body);
         var artifacts = await StageArtifactsBestEffortAsync(
             project, checkout, task.Id, null, worktree.WorktreePath, worktree.BaseCommitSha, sha, cancellationToken)
             .ConfigureAwait(false);
@@ -1007,8 +1018,9 @@ internal sealed partial class TargetBranchDeliveryCoordinator(
         var artifacts = await StageArtifactsBestEffortAsync(
             project, checkout, task.Id, setup, worktree.WorktreePath, baseSha, head, cancellationToken).ConfigureAwait(false);
         task = TaskWorkflowStateStore.ReplaceWorkflowRevision(task, workflow);
-        var report = TaskDeliveryReport.FromDiff(TaskWorkflowTimingSummary.CalculateTotalSeconds(task),
-            TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, diff), diff);
+        var body = await DeliveryBodyAsync(projectStateId, project, checkout, task, workflow, cancellationToken, diff)
+            .ConfigureAwait(false);
+        var report = TaskDeliveryReport.FromDiff(TaskWorkflowTimingSummary.CalculateTotalSeconds(task), body, diff);
         const string message = "Awaiting your approval";
         var pending = task.Delivery! with
         {

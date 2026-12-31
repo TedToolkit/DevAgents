@@ -78,6 +78,11 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
                 return new(false, "Red requires test source changes only. Green has not started.", "red-no-tests");
             }
 
+            if (request.RedRepairPaths is { } original && !original.ToHashSet(StringComparer.Ordinal).SetEquals(changes))
+            {
+                return new(false, "Red repair changed the test file set. Review the worktree before retrying.", "red-repair-scope");
+            }
+
             var result = await RunScriptAsync(request, cancellationToken, changes).ConfigureAwait(false);
             return result with { VerifiedTestPaths = changes, };
         }
@@ -336,7 +341,9 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             var redReason = process.ExitCode == 0
                 ? "Red tests passed unexpectedly. They must fail on a behavioral assertion before Green."
                 : $"Verification exited with code {process.ExitCode} without reliable evidence of a failed assertion.";
-            return new(false, redReason, artifactRef, FailureDigestExtractor.Extract(stdout, stderr));
+            var testErrors = TestBuildErrors(request.WorktreePath, stdout, stderr, testPaths ?? []);
+            return new(false, redReason, artifactRef, testErrors ?? FailureDigestExtractor.Extract(stdout, stderr),
+                CanRepairTestBuild: process.ExitCode != 0 && testErrors is not null);
         }
 
         if (process.ExitCode == 0)
@@ -441,6 +448,42 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             || name.EndsWith(".spec", StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static string? TestBuildErrors(string worktree, string stdout, string stderr, IReadOnlyList<string> testPaths)
+    {
+        var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var paths = testPaths.Select(path => Path.GetFullPath(path, worktree)).ToHashSet(comparer);
+        var errors = (stderr + "\n" + stdout).Split('\n')
+            .Where(line => BuildError().IsMatch(line) && TestLocation().Match(line) is { Success: true, } location
+                && IsChangedTest(location.Groups[1].Value))
+            .Distinct(StringComparer.Ordinal).Take(10).ToArray();
+        if (errors.Length == 0)
+        {
+            return null;
+        }
+
+        var digest = string.Join('\n', errors);
+        return digest[..Math.Min(digest.Length, 4000)];
+
+        bool IsChangedTest(string path)
+        {
+            try
+            {
+                return paths.Contains(Path.GetFullPath(path, worktree));
+            }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return false;
+            }
+        }
+    }
+
+    [GeneratedRegex(@"\berror [a-z]+\d+:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BuildError();
+
+    [GeneratedRegex(@"^\s*(.+)\(\d+,\d+\):\s+error ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TestLocation();
+
     internal static bool ConfirmsBehavioralFailure(int exitCode, string stdout, string stderr, IReadOnlyList<string> testPaths)
     {
         if (exitCode == 0)
@@ -449,7 +492,8 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
         }
 
         var output = $"{stderr}\n{stdout}";
-        return !InfrastructureFailure().IsMatch(output) && AssertionFailure().IsMatch(output)
+        return !BuildError().IsMatch(output) && !InfrastructureFailure().IsMatch(output)
+            && AssertionFailure().IsMatch(output)
             && testPaths.Any(path => output.Contains(Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase));
     }
 

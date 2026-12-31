@@ -1041,6 +1041,11 @@ internal sealed class IssueDesktopTests
                 window.MouseDown(blank, MouseButton.Left);
                 window.MouseUp(blank, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
+
+                // Dictation and the later edits may straddle the autosave delay on a busy machine.
+                await Assert.That(await model.Browser.FlushIssueAnnotationsAsync().ConfigureAwait(true)).IsTrue();
+                await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Revision).IsEqualTo(1);
+                await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Comments?.Single().Markdown).IsEqualTo("this button");
                 commentEditor.Focus();
                 await Assert.That(commentItem.IsSelected).IsTrue();
                 commentEditor.Text = "Clarify the selected requirement.";
@@ -1082,7 +1087,10 @@ internal sealed class IssueDesktopTests
                     await Task.Delay(20).ConfigureAwait(true);
                 }
 
-                await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Revision).IsEqualTo(1);
+                await Assert.That(model.Browser.DetailIssue?.AnnotationHistory?.Count).IsEqualTo(2);
+                await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Revision).IsEqualTo(2);
+                await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Comments?[1].Markdown)
+                    .IsEqualTo("Keep the original behavior.");
                 await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Comments?[0].Markdown)
                     .IsEqualTo("Clarify the selected requirement.");
                 await Assert.That(model.Browser.DetailIssue?.IsStale).IsTrue();

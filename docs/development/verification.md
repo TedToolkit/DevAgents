@@ -23,6 +23,24 @@ The script resolves the repository root from its own location, including when ca
 | `-MaximumParallelTests` | Limits concurrent TUnit tests. Defaults to clamping host CPU cores between four and eight to scale throughput while avoiding child-process oversubscription. |
 | `-OutputDirectory` | A new or empty directory, either absolute or relative to the repository root. By default, each invocation allocates a unique ignored directory under `artifacts/verification/`. One invocation exclusively claims each directory. Use a fresh directory for retries. |
 
+## Offline evaluations and live Codex tests
+
+The default verification builds the live test project but runs only `DevAgents.Tests`. Run the deterministic prompt and evaluator checks separately. They need no model or credentials.
+
+```powershell
+dotnet run -c Release --project tests/DevAgents.Evals
+```
+
+Run the following command only when ready to use the signed-in Codex account. Use an ordinary terminal with access to the local Codex installation and an active subscription. The runner honors `DEVAGENTS_CODEX_EXECUTABLE` and disables credit overage. A nested agent terminal can lack its parent application's runtime provisioning service.
+
+```powershell
+pwsh -NoProfile -NonInteractive -File ./build/verify-live.ps1
+```
+
+The runner requests two sequential model turns with a three-minute timeout per test. The read-only turn must return a random value stored only in a temporary file. The Red turn uses the Task test-writing permit and must create the expected test file without changing the input or adding extra files. Both require a complete Codex result, a model, a session ID and positive token usage. These checks cover live dispatch and filesystem behavior. They do not publish a PR or establish the quality of arbitrary generated code.
+
+Each run creates `artifacts/live-tests/<run>/live.trx`. A missing, failed or skipped case fails the script. The runner enables `DEVAGENTS_RUN_LIVE_CODEX=1` only for the test process. Direct runs of `DevAgents.LiveTests` skip the model tests unless explicitly enabled. The separate runtime catalog check requires `DEVAGENTS_RUN_LIVE_EVALS=1` and a connected Gemini catalog. It does not count towards the two model turns.
+
 ## Native desktop UI checks
 
 **Optional, by explicit user request only.** Use headless Avalonia tests for routine UI changes, including layout and responsiveness fixes. The native probes open real windows, can take focus and may interrupt other work. Keep them out of routine local checks, CI and automatic retries. The standard Full run skips these TUnit `[Explicit]` tests.

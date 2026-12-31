@@ -815,6 +815,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     {
         private readonly CancellationTokenSource _cancellation;
 
+        private int _disposed;
+
         public RefreshSlot(ProjectRegistration project, in CancellationToken workspaceCancellation)
         {
             WorkspaceToken = workspaceCancellation;
@@ -855,8 +857,20 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
 
         public void Dispose()
         {
-            _cancellation.Cancel();
-            _cancellation.Dispose();
+            // A refresh rebuild and workspace shutdown may retire the same slot.
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                _cancellation.Cancel();
+            }
+            finally
+            {
+                _cancellation.Dispose();
+            }
         }
     }
 }

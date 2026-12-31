@@ -13,6 +13,7 @@ public static class FailureDigestExtractor
 {
     private static readonly string[] _highSignalTokens =
     [
+        ": error ",
         "error CS",
         "error MSB",
         "error NU",
@@ -58,7 +59,9 @@ public static class FailureDigestExtractor
                 break;
             }
 
-            if (_highSignalTokens.Any(token => line.Contains(token, StringComparison.OrdinalIgnoreCase))
+            if ((line.StartsWith("error ", StringComparison.OrdinalIgnoreCase)
+                || (selected.Count > 0 && line.Contains(".cs:line ", StringComparison.Ordinal))
+                || _highSignalTokens.Any(token => line.Contains(token, StringComparison.OrdinalIgnoreCase)))
                 && seen.Add(line))
             {
                 selected.Add(line);

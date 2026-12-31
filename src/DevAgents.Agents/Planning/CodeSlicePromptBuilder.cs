@@ -14,6 +14,11 @@ namespace DevAgents.Agents.Planning;
 
 public static class CodeSlicePromptBuilder
 {
+    public const string VERIFICATION_INSTRUCTIONS =
+        "DevAgents runs restore, build and tests after your edits. Leave verification to the harness. "
+        + "Do not run build or test commands, access user package settings, or create alternate SDK configurations. "
+        + "Inspect the existing worktree and preserve pending changes. Report any checks still pending.";
+
     public static string BuildRed(
         TaskDefinition definition,
         TaskImplementationSlice slice,
@@ -39,6 +44,7 @@ public static class CodeSlicePromptBuilder
             .AppendLine("Write failing unit/integration tests that express the slice's behavioral requirements.")
             .AppendLine("Frame rule: ONLY modify test files (`tests/`). Do NOT modify production source code.")
             .AppendLine("The tests MUST compile cleanly and fail on behavioral assertions (not build/fixture errors).")
+            .AppendLine(VERIFICATION_INSTRUCTIONS)
             .AppendLine("End your response with one line: `COMMIT_MESSAGE: test(<scope>): <concise subject>` summarizing the test change.")
             .AppendLine()
             .AppendLine(CultureInfo.InvariantCulture,
@@ -74,6 +80,9 @@ public static class CodeSlicePromptBuilder
         sb.AppendLine("You are the Developer agent executing a TDD GREEN stage in an isolated worktree.")
             .AppendLine("Implement clean, minimal production code so the failing Red tests and regression checks pass.")
             .AppendLine("Frame rule: Do NOT weaken or delete existing test assertions to make tests pass.")
+            .AppendLine("Only if an approved criterion explicitly replaces a legacy behavior, update that obsolete expectation "
+                + "with an equally strong check of the new behavior. Preserve all unrelated checks and explain the change.")
+            .AppendLine(VERIFICATION_INSTRUCTIONS)
             .AppendLine("End your response with one line: `COMMIT_MESSAGE: feat(<scope>): <concise subject>` summarizing the change.")
             .AppendLine()
             .AppendLine(CultureInfo.InvariantCulture,
@@ -113,12 +122,13 @@ public static class CodeSlicePromptBuilder
         ArgumentNullException.ThrowIfNull(outputLanguage);
 
         var sb = new StringBuilder();
-        sb.AppendLine("You are the Developer continuing the same slice in its TDD REFACTOR stage.")
-            .AppendLine(CultureInfo.InvariantCulture, $"Round {round} of 2. The previous check passed: {verification}")
+        sb.AppendLine("You are the Developer for this slice in its TDD REFACTOR stage.")
+            .AppendLine(CultureInfo.InvariantCulture, $"Round {round} of 2. Prior slice context: {verification}")
             .AppendLine("Review the implementation for needless complexity, duplication and unclear naming.")
             .AppendLine("Make only worthwhile, behavior-preserving improvements within this slice.")
             .AppendLine("Do not change tests, verification scripts, public behavior or unrelated files.")
-            .AppendLine("If the code is already clear, leave it unchanged and explain why. The harness runs the tests.")
+            .AppendLine("If the code is already clear, leave it unchanged and explain why.")
+            .AppendLine(VERIFICATION_INSTRUCTIONS)
             .AppendLine("If changed, end with COMMIT_MESSAGE: refactor(<scope>): <concise subject>.")
             .AppendLine(CultureInfo.InvariantCulture, $"Write the summary in {outputLanguage.InstructionName}.")
             .AppendLine(contextMap.Trim())

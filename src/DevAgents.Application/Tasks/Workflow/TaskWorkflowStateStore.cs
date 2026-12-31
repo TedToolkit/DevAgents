@@ -279,6 +279,33 @@ internal sealed class TaskWorkflowStateStore(
         return updated;
     }
 
+    public async Task<(Dictionary<long, int> Numbers, HashSet<long> Closing)> DeliverySourcesAsync(
+        Guid projectStateId, RepositoryIdentity project, string checkout, PreparedTask task, CancellationToken cancellationToken)
+    {
+        if (task.Current.Sources.Count == 0)
+        {
+            return ([], []);
+        }
+
+        var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        var closing = new HashSet<long>();
+        foreach (var source in task.Current.Sources)
+        {
+            var id = source.Source.IssueId;
+            var inventory = data.Inventories.FirstOrDefault(item => item.Source == source.Source);
+            if (inventory is { Requirements.Count: > 0, }
+                && source.Coverage.Select(item => item.RequirementId).ToHashSet(StringComparer.Ordinal)
+                    .SetEquals(inventory.Requirements.Select(item => item.Id))
+                && !data.Tasks.Any(other => other.Id != task.Id && !other.IsArchived
+                    && other.Current.Sources.Any(item => item.Source.IssueId == id)))
+            {
+                closing.Add(id);
+            }
+        }
+
+        return (data.SourceNumbers(task), closing);
+    }
+
     public async Task<PreparedTask> ReloadTaskAsync(
         Guid projectStateId, RepositoryIdentity project, string checkout, int taskId, CancellationToken cancellationToken)
     {
