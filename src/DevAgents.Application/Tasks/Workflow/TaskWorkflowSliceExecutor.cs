@@ -52,7 +52,7 @@ internal sealed class TaskWorkflowSliceExecutor(
     internal static string? RetryDiagnostic(TaskWorkflowStage writing, TaskWorkflowStage? check)
     {
         if (check?.Attempts is not [.., { State: TaskWorkflowAttemptState.NeedsInput, } failure,
-                { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, }]
+            { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, }]
             || writing.Attempts is not [.., { AttemptId: { } id, CandidateRevision: { } sha, }]
             || failure.CandidateRevision != sha)
         {
