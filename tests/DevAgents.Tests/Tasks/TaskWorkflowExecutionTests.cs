@@ -993,6 +993,19 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    public async Task ImplementationDiagnosticsPreserveDistinctAnalyzersAcrossFilesAsync()
+    {
+        var errors = string.Join('\n', Enumerable.Range(1, 30).Select(line =>
+            $"src/Decision.cs({line},3): error RCS1016: Use block body (https://example.com/{new string('x', 250)})"));
+        const string last = "src/Preview.cs(19,28): error CS1002: ; expected";
+        var digest = DeterministicTaskVerificationRunner.BuildDiagnostics(errors + "\n" + last, errors);
+        await Assert.That(digest).Contains("Decision.cs(1,3): error RCS1016");
+        await Assert.That(digest).Contains("Preview.cs(19,28): error CS1002");
+        await Assert.That(digest!.Length).IsLessThanOrEqualTo(4000);
+        await Assert.That(DeterministicTaskVerificationRunner.BuildDiagnostics("Test failed", "")).IsNull();
+    }
+
+    [Test]
     public async Task RedRepairCannotReplaceTheOriginalTestFilesAsync()
     {
         using var fixture = new WorkspaceFixture();
