@@ -752,6 +752,9 @@ internal sealed class IssueDesktopTests
                 await Assert.That(granularityTop).IsNotNull();
                 await Assert.That(granularityBottom).IsNotNull();
                 await Assert.That(chatBottom).IsNotNull();
+                await Assert.That(prepare.Bounds.Height).IsEqualTo(34d);
+                var preparePrimary = prepare.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "PART_PrimaryButton");
+                await Assert.That(preparePrimary.FontWeight).IsEqualTo(FontWeight.Normal);
                 await Assert.That(Math.Abs(granularityBorder.Bounds.Height - prepare.Bounds.Height) <= 1).IsTrue();
                 await Assert.That(Math.Abs(granularityTop!.Value.Y - prepareTop!.Value.Y) <= 1).IsTrue();
                 await Assert.That(Math.Abs(granularityBottom!.Value.Y - prepareBottom!.Value.Y) <= 1).IsTrue();

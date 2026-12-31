@@ -95,6 +95,12 @@ internal sealed class ReviewDesktopTests
                 var titles = view.GetVisualDescendants().OfType<MarkdownTitle>().ToArray();
                 await Assert.That(titles.Length).IsEqualTo(2);
                 await Assert.That(titles.All(title => title.FontWeight == FontWeight.Bold)).IsTrue();
+                var action = view.GetVisualDescendants().OfType<Border>()
+                    .First(item => item.Classes.Contains("taskActionGroup") && item.IsEffectivelyVisible);
+                await Assert.That(action.Bounds.Height).IsEqualTo(34d);
+                var buttons = action.GetVisualDescendants().OfType<Button>().ToArray();
+                await Assert.That(buttons.Length).IsEqualTo(2);
+                await Assert.That(buttons.All(button => button.Bounds.Height == 32 && button.FontWeight == FontWeight.Normal)).IsTrue();
                 return true;
             }
             finally
@@ -130,7 +136,7 @@ internal sealed class ReviewDesktopTests
                 RefreshRows();
                 await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(2);
                 var label = ProjectLabel();
-                await Assert.That(label.FontWeight).IsEqualTo(FontWeight.SemiBold);
+                await Assert.That(label.FontWeight).IsEqualTo(FontWeight.Normal);
                 var button = label.FindAncestorOfType<Button>()!;
                 await Assert.That(button.CommandParameter).IsEqualTo(path);
                 await Assert.That(ToolTip.GetTip(button)).IsEqualTo("owner/repo");

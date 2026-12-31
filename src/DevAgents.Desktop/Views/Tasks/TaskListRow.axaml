@@ -24,11 +24,11 @@
                     Command="{Binding #Row.OpenCommand}" CommandParameter="{Binding #Row.DataContext}">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <icons:MaterialIcon Kind="AccountAlertOutline" Width="15" Height="15" Foreground="{DynamicResource StatusWarningBrush}" />
-                    <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource StatusWarningBrush}"
+                    <TextBlock Foreground="{DynamicResource StatusWarningBrush}"
                                Text="{Binding #Row.DataContext, Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Text}" />
                 </StackPanel>
             </Button>
-            <TextBlock x:Name="SourceWarning" FontWeight="SemiBold" Foreground="{DynamicResource StatusWarningBrush}"
+            <TextBlock x:Name="SourceWarning" Foreground="{DynamicResource StatusWarningBrush}"
                        IsVisible="{Binding #SourceWarning.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                 <TextBlock.Text>
                     <MultiBinding Converter="{StaticResource SourceChange}" ConverterParameter="SourceChange">
@@ -41,7 +41,7 @@
             <Button Classes="breadcrumb issueMetadata link" Padding="3,1" ToolTip.Tip="{Binding #Row.Project.FullName}"
                     Command="{Binding #Row.Browser.FilterTaskProjectCommand}" CommandParameter="{Binding #Row.Project.ProjectPath}"
                     IsVisible="{Binding #Row.Project, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <TextBlock x:Name="TaskProjectLabel" Text="{Binding #Row.Project.ProjectName}" FontWeight="SemiBold" />
+                <TextBlock x:Name="TaskProjectLabel" Text="{Binding #Row.Project.ProjectName}" />
             </Button>
             <TextBlock Text="{Binding #Row.Task.DisplayReference}" FontWeight="Normal" Foreground="{DynamicResource TextPrimaryBrush}"
                        VerticalAlignment="Center" />

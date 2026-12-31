@@ -95,6 +95,12 @@ internal sealed class SamplePreparationTests
                     .IsEqualTo(model.ProjectTasks.Count);
                 var rowTitle = list.GetVisualDescendants().OfType<MarkdownTitle>().First(item => item.Name == "TaskListTitle");
                 await Assert.That(rowTitle.FontWeight).IsEqualTo(FontWeight.Bold);
+                var action = list.GetVisualDescendants().OfType<Border>()
+                    .First(item => item.Classes.Contains("taskActionGroup") && item.IsEffectivelyVisible);
+                await Assert.That(action.Bounds.Height).IsEqualTo(34d);
+                var buttons = action.GetVisualDescendants().OfType<Button>().ToArray();
+                await Assert.That(buttons.Length).IsEqualTo(2);
+                await Assert.That(buttons.All(button => button.Bounds.Height == 32 && button.FontWeight == FontWeight.Normal)).IsTrue();
                 var counts = list.GetVisualDescendants().OfType<TextBlock>().Where(item => item.Name == "TaskDownstreamNumber");
                 await Assert.That(counts.Single(item => ReferenceEquals(item.DataContext, first)).Text).IsEqualTo("1");
                 await Assert.That(counts.Single(item => ReferenceEquals(item.DataContext, model.ProjectTasks[1])).Text).IsEqualTo("0");
@@ -317,6 +323,7 @@ internal sealed class SamplePreparationTests
                 window.UpdateLayout();
                 var projectLabel = browser.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Name == "TaskProjectLabel"
                     && item.IsEffectivelyVisible);
+                await Assert.That(projectLabel.FontWeight).IsEqualTo(FontWeight.Normal);
                 await Assert.That(projectLabel.Text).IsEqualTo("repo");
                 var projectButton = projectLabel.GetVisualAncestors().OfType<Button>().First();
                 await Assert.That(ToolTip.GetTip(projectButton)).IsEqualTo("owner/repo");

@@ -85,7 +85,7 @@
                                             </MultiBinding>
                                         </ToolTip.Tip>
                                         <TextBlock x:Name="ReviewScopeProjectPath" Foreground="{DynamicResource LinkBrush}"
-                                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                             <TextBlock.Text>
                                                 <MultiBinding Converter="{StaticResource ReviewProject}" ConverterParameter="Name">
                                                     <Binding Path="." />
