@@ -559,6 +559,55 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     [Test]
+    public async Task OwnerAnswersSurviveSourceActivityAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var stateId = observation.Registration.ProjectStateId;
+        var source = observation.Issues.Issues.Single();
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, tasks) = Services(fixture, agent, runtime);
+        var prepared = await tasks.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
+        var id = prepared.TaskIds.Single();
+        fixture.Issues = [source.Issue with { UpdatedAt = source.Issue.UpdatedAt.AddHours(1), },];
+        fixture.TargetRevisionOverride = new('c', 40);
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        agent.RunHook = (request, _) => Task.FromResult(agent.Result with
+        {
+            FinalResponse = request.Prompt.Contains("Owner answer: Both", StringComparison.Ordinal)
+                ? """{"isComplete":true,"summary":"Confirmed","issues":[]}"""
+                : """{"isComplete":false,"summary":"Scope","issues":[{"question":"Which editions?","affectedArea":"Scope"}]}""",
+        });
+        using var executor = new TaskWorkflowExecutionCoordinator(fixture.Service,
+            new FileTaskRepository(Path.Combine(fixture.Root, "task-state")), agent.CreateWorkflow(runtime),
+            new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
+        var (_, reopened) = Services(fixture, agent, runtime, executor);
+        await reopened.ReconcileAfterRestartAsync(project, CancellationToken.None).ConfigureAwait(false);
+        await executor.WaitForIdleAsync(stateId, id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(executor.LastError).IsNull();
+        var row = (await tasks.ReadLocalAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        var current = row.Task.Current;
+        await Assert.That(current.ConfirmationItems!.Single().Question).IsEqualTo("Which editions?");
+        await Assert.That(row.CanQueue).IsFalse();
+        var edit = new TaskDefinitionEdit(current.Title, current.Objective, current.Context, current.Scope, current.Constraints,
+            current.AcceptanceCriteria, current.Deliverable, current.DeliveryMode, ConfirmationItems: current.ConfirmationItems,
+            ConfirmationAnswers: ["Both",]);
+        await tasks.EditDefinitionAsync(fixture.Root, stateId, project, id, current.Revision, edit, CancellationToken.None)
+            .ConfigureAwait(false);
+        var result = await tasks.ValidateTaskAsync(fixture.Root, stateId, project, id, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.IsComplete).IsTrue();
+        var after = (await tasks.ReadLocalAsync(project, CancellationToken.None).ConfigureAwait(false)).Tasks.Single();
+        await Assert.That(after.Task.Current.Sources.Single().Source).IsEqualTo(source.Reference);
+        await Assert.That(after.Task.Current.ConfirmationItems ?? []).IsEmpty();
+        await Assert.That(after.Task.LastControlAction).IsEqualTo(TaskControlAction.Pause);
+        var proof = TaskWorkflowStateStore.LatestValidation(after.Task)!;
+        await Assert.That(proof.CandidateRevision).IsEqualTo(fixture.TargetRevisionOverride);
+        await Assert.That(proof.Evidence.Single().CandidateRevision).IsEqualTo(fixture.TargetRevisionOverride);
+    }
+
+    [Test]
     public async Task DispatchAcceptsOnlyTheAcknowledgedAssignmentToTheConnectedAccountAsync()
     {
         using var fixture = new WorkspaceFixture();

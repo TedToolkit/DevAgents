@@ -260,7 +260,7 @@ public sealed partial class TaskPreparationService
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(edit);
-        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+        var (location, registration) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
 
         if (edit.ConfirmationAnswers is { } answers)
@@ -356,6 +356,16 @@ public sealed partial class TaskPreparationService
             {
                 throw new InvalidOperationException("The selected Project changed. Reopen the Task before editing.");
             }
+        }
+
+        if (managedIssues is not null && edit.ConfirmationAnswers is { Count: > 0, } && edit.Context == task.Current.Context
+            && !TaskDefinitionEditing.HasChanges(task.Current, definition with { Context = task.Current.Context, }))
+        {
+            await VerifyPreparedSourcesAsync(location, registration, task, claim.Data, cancellationToken,
+                (verified, token) => claim.AdmitAsync(VerifiedTaskAdmission.CreateHumanRevision(claim.Data, task, definition, scope,
+                    TaskRevisionProof.ContextDigest(verified, task, verified.Target), time.GetUtcNow(), inPlaceDraft: coalesce), token))
+                .ConfigureAwait(false);
+            return;
         }
 
         var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);

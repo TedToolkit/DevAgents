@@ -75,37 +75,9 @@ public sealed partial class TaskPreparationService
 
             if (queued.Current.Sources.Count > 0)
             {
-                var bindings = data.Preparations.Where(item => item.TaskIds.Contains(id))
-                    .Select(item => item.ConnectionId).Distinct().ToArray();
-                var dispatch = managedIssues is null ? null : new TaskDispatchSources(data.IssueSnapshots,
-                    current.Delivery?.AssignedSourceIssueIds, bindings is [var binding,] ? binding : null, registration);
-                var context = await workspace.CaptureTaskContextAsync(project, queued.Current.Sources.Select(item => item.Source)
-                    .ToArray(), cancellationToken, dispatchTarget: queued.Current.TargetBranch,
-                    dispatchSources: dispatch).ConfigureAwait(false);
-                if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location
-                    || registration.ConnectionId != context.Registration.ConnectionId
-                    || registration.ConnectionAccountId != context.Registration.ConnectionAccountId)
-                {
-                    throw new InvalidOperationException("The selected Workspace changed.");
-                }
-
-                var branch = context.Target;
-                if (branch.Diagnostic is { } diagnostic)
-                {
-                    throw new InvalidOperationException(diagnostic);
-                }
-
-                var definitions = await CurrentTaskDefinitionsAsync(project, queued.Current, data, true, cancellationToken,
-                    dispatch: dispatch)
+                verifiedContext = await VerifyPreparedSourcesAsync(location, registration, current, data, cancellationToken)
                     .ConfigureAwait(false);
-                var lease = managedIssues is null || definitions is null ? Stream.Null
-                    : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken, dispatch: true)
-                        .ConfigureAwait(false);
-                await using var lifetime = lease.ConfigureAwait(false);
-                await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
-                    static _ => Task.CompletedTask, cancellationToken, Discussions(definitions), dispatch: true).ConfigureAwait(false);
-                target = branch;
-                verifiedContext = context;
+                target = verifiedContext.Target;
             }
         }
 
@@ -156,6 +128,15 @@ public sealed partial class TaskPreparationService
                 await PublishTaskValidationActivityAsync(location.ProjectStateId, project, task, layer1Result, cancellationToken)
                     .ConfigureAwait(false);
                 return layer1Result;
+            }
+
+            if (queued is null && !task.Current.IsManual && task.Current.Sources.Count > 0
+                && task.Current.ConfirmationItems is { Count: > 0, }
+                && managedIssues is not null && WorkspacePaths.SamePath(root, workspace.State.Root))
+            {
+                verifiedContext = await VerifyPreparedSourcesAsync(location, registration, task, startClaim.Data, cancellationToken)
+                    .ConfigureAwait(false);
+                target = verifiedContext.Target;
             }
 
             workingDirectory = location.Checkout;
@@ -281,6 +262,41 @@ public sealed partial class TaskPreparationService
         return validation;
     }
 
+    private async Task<TaskWorkspaceContext> VerifyPreparedSourcesAsync(
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, ProjectRegistration registration,
+        PreparedTask task, TaskProjectData data, CancellationToken cancellationToken,
+        Func<TaskWorkspaceContext, CancellationToken, Task>? commit = null)
+    {
+        var bindings = data.Preparations.Where(item => item.TaskIds.Contains(task.Id))
+            .Select(item => item.ConnectionId).Distinct().ToArray();
+        var dispatch = managedIssues is null ? null : new TaskDispatchSources(data.IssueSnapshots,
+            task.Delivery?.AssignedSourceIssueIds, bindings is [var binding,] ? binding : null, registration);
+        var context = await workspace.CaptureTaskContextAsync(data.Project, task.Current.Sources.Select(item => item.Source)
+            .ToArray(), cancellationToken, dispatchTarget: task.Current.TargetBranch, dispatchSources: dispatch).ConfigureAwait(false);
+        if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location
+            || registration.ConnectionId != context.Registration.ConnectionId
+            || registration.ConnectionAccountId != context.Registration.ConnectionAccountId)
+        {
+            throw new InvalidOperationException("The selected Workspace changed.");
+        }
+
+        var branch = context.Target;
+        if (branch.Diagnostic is { } diagnostic)
+        {
+            throw new InvalidOperationException(diagnostic);
+        }
+
+        var definitions = await CurrentTaskDefinitionsAsync(data.Project, task.Current, data, true, cancellationToken,
+            dispatch: dispatch).ConfigureAwait(false);
+        var lease = managedIssues is null || definitions is null ? Stream.Null
+            : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken, dispatch: true).ConfigureAwait(false);
+        await using var lifetime = lease.ConfigureAwait(false);
+        await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
+            token => commit?.Invoke(context, token) ?? Task.CompletedTask, cancellationToken, Discussions(definitions), dispatch: true)
+            .ConfigureAwait(false);
+        return context;
+    }
+
     private static bool CanDispatch(PreparedTask task, IReadOnlyList<PreparedTask> tasks)
     {
         var status = TaskStatusSnapshot.Resolve(task, tasks);
@@ -349,14 +365,15 @@ public sealed partial class TaskPreparationService
         TaskValidationResult validation,
         DateTimeOffset startedAt,
         AgentRunResult? runResult,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? candidateRevision = null)
     {
         var finishedAt = time.GetUtcNow();
         var state = validation.IsComplete ? TaskWorkflowAttemptState.Passed : TaskWorkflowAttemptState.NeedsInput;
         var summary = validation.Summary;
         var evidenceKind = validation.UsedAiReview ? TaskWorkflowEvidenceKind.Assessed : TaskWorkflowEvidenceKind.Verified;
         var artifactRef = runResult?.RunId ?? runResult?.SessionId ?? $"validation-r{task.Current.Revision}";
-        var item = new TaskWorkflowEvidence(evidenceKind, summary, artifactRef, task.Current.PlanningRevision);
+        candidateRevision ??= task.Current.PlanningRevision;
+        var item = new TaskWorkflowEvidence(evidenceKind, summary, artifactRef, candidateRevision);
         var evidence = new List<TaskWorkflowEvidence>() { item, };
 
         var revisions = task.WorkflowRevisions?.ToList() ?? [];
@@ -368,7 +385,7 @@ public sealed partial class TaskPreparationService
             validation.UsedAiReview ? TaskWorkflowActor.Agent : TaskWorkflowActor.Harness,
             startedAt,
             finishedAt,
-            task.Current.PlanningRevision,
+            candidateRevision,
             summary,
             evidence,
             runResult?.Runtime,
@@ -495,8 +512,8 @@ public sealed partial class TaskPreparationService
         var cleaned = claim.Data.Tasks.Single(item => item.Id == taskId);
         var proof = new TaskValidationResult(true, $"Reused validation of revision {refreshedTask.Current.Revision}.",
             [], UsedAiReview: false, ReusedCachedProof: true);
-        await RecordValidationAttemptAsync(claim, location, cleaned, proof, time.GetUtcNow(), null, cancellationToken)
-            .ConfigureAwait(false);
+        await RecordValidationAttemptAsync(claim, location, cleaned, proof, time.GetUtcNow(), null, cancellationToken,
+            verifiedContext?.Target.Revision).ConfigureAwait(false);
     }
 
     private async Task<string> CaptureContextDigestAsync(
