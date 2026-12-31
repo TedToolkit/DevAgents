@@ -186,7 +186,6 @@ public sealed partial class WorkspaceService
                 snapshot.Document.Manifest.WorkspaceId,
                 snapshot.Root,
                 snapshot.Registration,
-                snapshot.Document.Revision,
                 snapshot.Slot,
                 AuthorityFingerprint(authority.Connection, authority.Credential),
                 authority.Connection.CredentialId,
@@ -280,12 +279,7 @@ public sealed partial class WorkspaceService
         try
         {
             await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
-            if (_root != context.Root || _document?.Revision != context.ManifestRevision
-                || _document.Manifest.WorkspaceId != context.WorkspaceId
-                || !_slots.TryGetValue(context.Registration.Identity, out var current) || !ReferenceEquals(current, context.Slot))
-            {
-                throw new InvalidOperationException("The selected Workspace or Project changed.");
-            }
+            RequireCurrentTaskRegistration(context);
 
             var registration = Project(context.Registration.Identity);
             var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
@@ -297,17 +291,24 @@ public sealed partial class WorkspaceService
         }
     }
 
+    private void RequireCurrentTaskRegistration(TaskWorkspaceContext context)
+    {
+        if (_root == context.Root && _document?.Manifest.WorkspaceId == context.WorkspaceId
+            && _slots.TryGetValue(context.Registration.Identity, out var current) && ReferenceEquals(current, context.Slot)
+            && Project(context.Registration.Identity) == context.Registration)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The selected Workspace or Project changed.");
+    }
+
     private async Task VerifyAuthorityStillMatchesAsync(TaskWorkspaceContext context, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_root != context.Root || _document?.Revision != context.ManifestRevision
-                || _document.Manifest.WorkspaceId != context.WorkspaceId
-                || !_slots.TryGetValue(context.Registration.Identity, out var current) || !ReferenceEquals(current, context.Slot))
-            {
-                throw new InvalidOperationException("The selected Workspace or Project changed.");
-            }
+            RequireCurrentTaskRegistration(context);
         }
         finally
         {
@@ -349,7 +350,6 @@ public sealed partial class WorkspaceService
             }
 
             var fingerprint = AuthorityFingerprint(authority.Connection, authority.Credential);
-            var manifestRevision = snapshot.Document.Revision;
             var workspaceId = snapshot.Document.Manifest.WorkspaceId;
             var credentialId = authority.Connection.CredentialId;
             var defaultBranch = authority.Repository.DefaultBranch;
@@ -378,7 +378,7 @@ public sealed partial class WorkspaceService
                     throw new InvalidOperationException(diagnostic);
                 }
 
-                var context = new TaskWorkspaceContext(workspaceId, root, registration, manifestRevision, slot,
+                var context = new TaskWorkspaceContext(workspaceId, root, registration, slot,
                     fingerprint, credentialId, directory, sources, branch, defaultBranch);
                 return (context, branch, discussions);
             });
@@ -414,7 +414,7 @@ public sealed partial class WorkspaceService
                         groupByIssueBranch || dispatchTarget is not null ? authority.Repository.FullName : null).ConfigureAwait(false)
                     : new TaskBranchContext(branch, "", new Dictionary<string, string>(), diagnostic);
                 contexts.Add(new(snapshot.Document.Manifest.WorkspaceId, snapshot.Root, snapshot.Registration,
-                    snapshot.Document.Revision, snapshot.Slot,
+                    snapshot.Slot,
                     AuthorityFingerprint(authority.Connection, authority.Credential),
                     authority.Connection.CredentialId, authority.Directory, group.ToArray(), target,
                     groupByIssueBranch || dispatchTarget is not null ? authority.Repository.DefaultBranch : null));

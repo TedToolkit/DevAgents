@@ -9,6 +9,6 @@ using DevAgents.Application.Contracts.Dtos;
 
 namespace DevAgents.Application.Tasks;
 
-internal sealed record TaskWorkspaceContext(Guid WorkspaceId, string Root, ProjectRegistration Registration, string ManifestRevision,
+internal sealed record TaskWorkspaceContext(Guid WorkspaceId, string Root, ProjectRegistration Registration,
     object Slot, string CredentialFingerprint, Guid CredentialId, string WorkingDirectory, IReadOnlyList<ObservedIssue> Sources,
     TaskBranchContext Target, string? RepositoryDefaultBranch = null);
