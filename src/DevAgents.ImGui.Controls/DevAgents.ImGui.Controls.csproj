@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IconFile Condition="'$(Configuration)' == 'Debug'">icon-debug</IconFile>
+    <IconFile Condition="'$(IconFile)' == ''">icon</IconFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Hexa.NET.ImGui.ImGui" Alias="Gui" />
+    <PackageReference Include="ktsu.ImGui.Markdown" />
+    <PackageReference Include="ktsu.ImGui.Styler" />
+    <PackageReference Include="TedToolkit.Hexa.Raii.ImGui" />
+    <PackageReference Include="ktsu.ImGui.SyntaxHighlighting" />
+    <PackageReference Include="Hexa.NET.ImGui.Backends.SDL3" />
+    <PackageReference Include="Hexa.NET.SDL3" />
+    <PackageReference Include="Markdig" />
+    <Content Include="icons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="icons.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../assets/$(IconFile).png" Link="logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../DevAgents.Desktop/Assets/Fonts/IBMPlexSansSC/*"
+             Link="Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../DevAgents.Desktop/Assets/Fonts/MapleMonoCN/MapleMonoNormalNL-CN-Regular.ttf"
+             Link="Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../DevAgents.Desktop/Assets/Fonts/MapleMonoCN/LICENSE.txt"
+             Link="Fonts/MapleMono-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

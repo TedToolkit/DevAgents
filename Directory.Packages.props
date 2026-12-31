@@ -7,6 +7,12 @@
     <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageVersion Include="Avalonia.Headless" Version="12.2.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageVersion Include="Hexa.NET.ImGui.Backends.SDL3" Version="1.0.18" />
+    <PackageVersion Include="Hexa.NET.SDL3" Version="1.2.17" />
+    <PackageVersion Include="TedToolkit.Hexa.Raii.ImGui" Version="2026.11.11" />
+    <PackageVersion Include="ktsu.ImGui.Markdown" Version="4.1.2" />
+    <PackageVersion Include="ktsu.ImGui.Styler" Version="4.1.2" />
+    <PackageVersion Include="ktsu.ImGui.SyntaxHighlighting" Version="4.1.2" />
     <PackageVersion Include="JKToolKit.CodexSDK" Version="0.160.0" />
     <PackageVersion Include="Markdig" Version="1.6.0" />
     <PackageVersion Include="MarkView.Avalonia" Version="12.5.0" />
