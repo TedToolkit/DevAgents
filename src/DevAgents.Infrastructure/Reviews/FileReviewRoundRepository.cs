@@ -35,13 +35,19 @@ public sealed class FileReviewRoundRepository : IReviewRoundRepository
             return null;
         }
 
+        return await ReadRoundAsync(file, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<ReviewWorkspaceState?> ReadRoundAsync(string file, CancellationToken cancellationToken)
+    {
         ProjectStoragePaths.RequireOrdinaryFile(file);
-        var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
-        await using (stream.ConfigureAwait(false))
-        {
-            return await JsonSerializer.DeserializeAsync(
-                stream, ReviewStorageJsonContext.Default.ReviewWorkspaceState, cancellationToken).ConfigureAwait(false);
-        }
+
+        // SaveAsync atomically replaces the snapshot. Allow rename while reading the original file on Windows.
+        var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096,
+            FileOptions.Asynchronous);
+        await using var lifetime = stream.ConfigureAwait(false);
+        return await JsonSerializer.DeserializeAsync(
+            stream, ReviewStorageJsonContext.Default.ReviewWorkspaceState, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SaveAsync(
@@ -97,16 +103,10 @@ public sealed class FileReviewRoundRepository : IReviewRoundRepository
         foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ProjectStoragePaths.RequireOrdinaryFile(file);
-            var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
-            await using (stream.ConfigureAwait(false))
+            var state = await ReadRoundAsync(file, cancellationToken).ConfigureAwait(false);
+            if (state is not null)
             {
-                var state = await JsonSerializer.DeserializeAsync(
-                    stream, ReviewStorageJsonContext.Default.ReviewWorkspaceState, cancellationToken).ConfigureAwait(false);
-                if (state is not null)
-                {
-                    states.Add(state);
-                }
+                states.Add(state);
             }
         }
 
