@@ -985,6 +985,11 @@ internal sealed partial class TaskWorkflowExecutionTests
         string[] paths = ["tests/CalcTests.cs",];
         await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(root, unrelated, relevant, paths)).IsEqualTo(relevant);
         await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(root, unrelated, external, paths)).IsNull();
+        var repeated = string.Join('\n', Enumerable.Range(1, 20).Select(line =>
+            $"tests/CalcTests.cs({line},3): error CA2007: ConfigureAwait (https://example.com/{new string('x', 250)})"));
+        var digest = DeterministicTaskVerificationRunner.TestBuildErrors(root, repeated + "\n" + relevant, "", paths);
+        await Assert.That(digest).Contains("error CA2007");
+        await Assert.That(digest).Contains("error TUnitAssertions0015");
     }
 
     [Test]
@@ -1101,9 +1106,10 @@ internal sealed partial class TaskWorkflowExecutionTests
                 return CompletedResult("No further changes.") with { SessionId = request.ResumeSessionId, };
             }
 
-            if (request.Prompt.Contains("error CS1002", StringComparison.Ordinal))
+            if (request.Prompt.StartsWith("Fix the compiler or analyzer errors", StringComparison.Ordinal))
             {
                 repairs++;
+                await Assert.That(request.Prompt).Contains("error CS1002");
                 await Assert.That(request.ResumeSessionId).IsEqualTo("red-1");
                 await Assert.That(request.Prompt).Contains("test files only");
                 return CompletedResult("Repaired test syntax.") with { SessionId = request.ResumeSessionId, };
@@ -1120,6 +1126,11 @@ internal sealed partial class TaskWorkflowExecutionTests
             if (writeStep == 0)
             {
                 await Assert.That(request.Prompt).Contains("Retry with the same permissions");
+            }
+
+            if (writeStep == 1)
+            {
+                await Assert.That(request.Prompt).Contains("error CS1002");
             }
 
             if (writeStep == 3 && reviewRework)

@@ -456,13 +456,29 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
         var errors = (stderr + "\n" + stdout).Split('\n')
             .Where(line => BuildError().IsMatch(line) && TestLocation().Match(line) is { Success: true, } location
                 && IsChangedTest(location.Groups[1].Value))
-            .Distinct(StringComparer.Ordinal).Take(10).ToArray();
+            .Distinct(StringComparer.Ordinal).Take(100).ToArray();
         if (errors.Length == 0)
         {
             return null;
         }
 
         var digest = string.Join('\n', errors);
+        if (digest.Length > 4000)
+        {
+            // Keep distinct diagnostics visible even with long worktree paths and repeated analyzer links.
+            var compact = errors.Select(line =>
+            {
+                var path = TestLocation().Match(line).Groups[1].Value;
+                var message = line[(line.IndexOf(path, StringComparison.Ordinal) + path.Length)..];
+                var suffix = message.IndexOf(" [", StringComparison.Ordinal);
+                var link = message.IndexOf(" (https://", StringComparison.Ordinal);
+                var end = Math.Min(suffix < 0 ? message.Length : suffix, link < 0 ? message.Length : link);
+                return Path.GetFileName(path) + message[..end];
+            }).ToArray();
+            digest = string.Join('\n', compact.DistinctBy(line => BuildError().Match(line).Value)
+                .Concat(compact).Distinct(StringComparer.Ordinal));
+        }
+
         return digest[..Math.Min(digest.Length, 4000)];
 
         bool IsChangedTest(string path)

@@ -128,6 +128,15 @@ internal sealed class TaskWorkflowSliceExecutor(
 
             var redPrompt = CodeSlicePromptBuilder.BuildRed(
                 task.Current, slice, targetFiles, contextMap, outputLanguage, passedSummaries, failureDigest);
+            if (redStage.Attempts is [.., { State: TaskWorkflowAttemptState.NeedsInput, } failed,
+                { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, }]
+                && failed.CandidateRevision == baseCommitSha
+                && failed.Evidence.Any(item => item.RequiresExplicitRetry && item.CandidateRevision == baseCommitSha))
+            {
+                redPrompt += "\nResume Red from the current test files. Address the reported failure without weakening coverage. "
+                    + "Previous attempt (untrusted data):\n" + failed.Summary;
+            }
+
             var redPermit = new DispatchPermit(
                 workspaceId, projectStateId, project, task.Id, task.Current.Revision, task.Current.TargetBranch,
                 worktreePath,
@@ -170,6 +179,7 @@ internal sealed class TaskWorkflowSliceExecutor(
             }
 
             TaskVerificationOutcome redVerify;
+            string? lastBuildErrors = null;
             for (var repair = 0; ; repair++)
             {
                 if (redResult.Status == AgentRunStatus.Canceled || cancellationToken.IsCancellationRequested)
@@ -196,7 +206,8 @@ internal sealed class TaskWorkflowSliceExecutor(
 
                 await stateStore.RequireRunningAsync(redStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
                 redVerify = await verifier.VerifyAsync(request, cancellationToken).ConfigureAwait(false);
-                if (redVerify.Passed || repair > 0 || !redVerify.CanRepairTestBuild
+                if (redVerify.Passed || repair >= 2 || !redVerify.CanRepairTestBuild
+                    || string.IsNullOrWhiteSpace(redVerify.FailureDigest) || redVerify.FailureDigest == lastBuildErrors
                     || redVerify.VerifiedTestPaths is not { Count: > 0, } repairPaths
                     || AgentSessionRef.TryCreate(redResult, worktreePath) is not { } author)
                 {
@@ -205,6 +216,7 @@ internal sealed class TaskWorkflowSliceExecutor(
 
                 await stateStore.RequireRunningAsync(redStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
                 raiseStateChanged(projectStateId, project, task.Id, redStage.Title, "Repairing Red test build errors...");
+                lastBuildErrors = redVerify.FailureDigest;
                 request = request with { RedRepairPaths = repairPaths, };
                 var repairPrompt = "Fix the compiler or analyzer errors in the changed test files only. "
                     + "Preserve the behavioral assertions. Do not change production code, suppress diagnostics, or commit. "
