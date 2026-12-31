@@ -16,6 +16,7 @@ using DevAgents.Application.Reviews;
 using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Reviews;
 using DevAgents.Infrastructure.Tasks;
+using DevAgents.Infrastructure.Workspaces;
 
 namespace DevAgents.Tests;
 
@@ -165,6 +166,29 @@ internal sealed class ReviewWorkflowServiceTests
     }
 
     [Test]
+    public async Task ReviewReadersShareDeleteAccessWithAtomicReplacementAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var registration = fixture.Service.State.Projects.Single().Registration;
+        var id = registration.ProjectStateId;
+        var project = registration.Identity;
+        var repository = new FileReviewRoundRepository();
+        var state = new ReviewWorkspaceState(project, 301, 52, new("https://github.com/owner/repo/pull/52"), null, "head", []);
+        await repository.SaveAsync(id, project, fixture.Checkout, state, CancellationToken.None).ConfigureAwait(false);
+
+        // Hold DELETE access on the fixture file to reproduce the Windows rename window deterministically.
+        var path = ProjectStoragePaths.ReviewRoundFile(fixture.Checkout, 52);
+        var pending = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096,
+            FileOptions.DeleteOnClose);
+        await using var lifetime = pending.ConfigureAwait(false);
+        var item = await repository.ReadAsync(id, project, fixture.Checkout, 52, CancellationToken.None).ConfigureAwait(false);
+        var list = await repository.ListProjectStatesAsync(id, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(item?.LatestObservedHeadSha).IsEqualTo("head");
+        await Assert.That(list.Single().LatestObservedHeadSha).IsEqualTo("head");
+    }
+
+    [Test]
     public async Task StartPauseCancelEnforcesMaxConcurrentReviewsAndWorktreeLifecycleAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -216,21 +240,22 @@ internal sealed class ReviewWorkflowServiceTests
         await Assert.That(worktreeManager.EnsuredPullRequests.Count).IsEqualTo(1);
         await Assert.That(agentGateway.LastPermit!.WorkingDirectory).IsEqualTo(worktreeManager.LastWorktreePath);
 
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.WorkflowChanged += (_, change) =>
+        {
+            if (change.PullRequestNumber != pr2.Number || change.Status != ReviewExecutionStatus.ReadyForTriage)
+            {
+                return;
+            }
+
+            ready.TrySetResult();
+        };
+
         // Pause PR 51 -> releases concurrency slot so PR 52 runs and completes
         var paused1 = await service.PauseReviewAsync(project, pr1, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(paused1.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.Paused);
 
-        for (var i = 0; i < 60; i++)
-        {
-            var s2 = await service.ReadStateAsync(project, pr2, CancellationToken.None).ConfigureAwait(false);
-            if (s2.ExecutionStatus == ReviewExecutionStatus.ReadyForTriage)
-            {
-                break;
-            }
-
-            await Task.Delay(25).ConfigureAwait(false);
-        }
-
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
         var final2 = await service.ReadStateAsync(project, pr2, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(final2.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.ReadyForTriage);
 

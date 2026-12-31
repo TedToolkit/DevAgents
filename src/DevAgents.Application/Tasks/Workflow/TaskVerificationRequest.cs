@@ -22,4 +22,5 @@ public sealed record TaskVerificationRequest(
     bool IsBaselineCheck = false,
     bool ExpectBehavioralFailure = false,
     string? DeliveryArtifactsDirectory = null,
-    bool IsSliceCheck = false);
+    bool IsSliceCheck = false,
+    IReadOnlyList<string>? RedRepairPaths = null);

@@ -1154,11 +1154,14 @@ internal sealed class TaskDeliveryManagementTests
 
     [Test]
     [Arguments("normal")]
+    [Arguments("split")]
+    [Arguments("draft")]
     [Arguments("initial")]
     [Arguments("ready")]
     public async Task PullRequestLifecycleChecksOwnershipBeforeEveryPushAsync(string scenario)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        fixture.Issues = [fixture.Issues.Single() with { Id = 7_375_006_606, Number = 170, },];
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
 
         // Use the branch and exact SHA of this bare remote for dispatch-time source verification.
@@ -1168,7 +1171,8 @@ internal sealed class TaskDeliveryManagementTests
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
 
-        var fakePublisher = new FakeTaskDeliveryPublisher() { RejectAt = scenario, };
+        var split = scenario == "split";
+        var fakePublisher = new FakeTaskDeliveryPublisher() { RejectAt = split ? "normal" : scenario, };
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.RunHook = (req, _) =>
         {
@@ -1217,14 +1221,15 @@ internal sealed class TaskDeliveryManagementTests
             .ConfigureAwait(false);
         var observed = fixture.Service.State.Projects.Single().Issues.Issues.Single();
         var selection = new TaskIssueSelection(observed.Issue.Id, observed.Revision);
+        var requirements = new List<SourceRequirement>() { new("R1", "Doc requirement", "development", TaskCriterionKind.Outcome), };
+        if (split)
+        {
+            requirements.Add(new("R2", "Separate deliverable", "development", TaskCriterionKind.Outcome));
+        }
+
         store.Seed(data => data with
         {
-            Inventories =
-            [
-                new RequirementInventory(
-                    selection,
-                    [new SourceRequirement("R1", "Doc requirement", "development", TaskCriterionKind.Outcome),]),
-            ],
+            Inventories = [new RequirementInventory(selection, requirements),],
             IssueSnapshots = [observed,],
             Tasks = data.Tasks.Select(item => item.Id == t1.Id
                 ? item with
@@ -1246,12 +1251,21 @@ internal sealed class TaskDeliveryManagementTests
         await tasks.ControlAsync(project, t1.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, t1.Id, CancellationToken.None).ConfigureAwait(false);
 
-        if (scenario == "normal")
+        if (scenario == "draft")
+        {
+            await Assert.That(fakePublisher.DraftCalls).IsGreaterThan(0);
+            await Assert.That(fakePublisher.AssignedIssues.Single()).IsEqualTo(170L);
+            await tasks.ControlAsync(project, t1.Id, TaskControlAction.Cancel, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(fakePublisher.AssignedIssues).IsEmpty();
+            return;
+        }
+
+        if (scenario == "normal" || split)
         {
             await Assert.That(coordinator.LastError).IsNull();
         }
 
-        if (scenario != "normal")
+        if (scenario != "normal" && !split)
         {
             var branches = await RunGitAsync(repo.BarePath, ["branch", "--format=%(refname:short)",]).ConfigureAwait(false);
             if (scenario == "initial")
@@ -1271,20 +1285,28 @@ internal sealed class TaskDeliveryManagementTests
             return;
         }
 
-        await Assert.That(fakePublisher.AssignedIssues.Contains(observed.Issue.Id)).IsTrue();
+        await Assert.That(fakePublisher.AssignedIssues.Contains(observed.Issue.Number)).IsTrue();
         await Assert.That(fakePublisher.DraftCalls).IsEqualTo(1);
         await Assert.That(fakePublisher.ReadyCalls).IsEqualTo(1);
 
         var readyData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var readyTask = readyData.Tasks.Single(t => t.Id == t1.Id);
+        await Assert.That(readyTask.Delivery?.AssignedSourceIssueIds?.Single()).IsEqualTo((long)observed.Issue.Number);
+        await Assert.That(readyTask.Delivery?.SummaryMarkdown).DoesNotContain("#7375006606");
+        var unresolved = TaskWorkflowTimingSummary.BuildDeliveryBody(readyTask, readyTask.WorkflowRevisions![^1]);
+        await Assert.That(unresolved).Contains("Source ID `7375006606`");
+        await Assert.That(unresolved).DoesNotContain("Closes #");
         await Assert.That(readyTask.IsDone).IsFalse();
         await Assert.That(readyTask.IsDelivering).IsTrue();
         await Assert.That(readyTask.Delivery?.IsDraft).IsFalse();
         await Assert.That(readyTask.Delivery?.DeliveryPhase).IsEqualTo("ReadyForReview");
         await Assert.That(readyTask.WorkflowRevisions is { Count: > 0, } revisions
             && revisions[^1].Stages.Any(s => s.Kind == TaskWorkflowStageKind.Delivery)).IsFalse();
-        await Assert.That(readyTask.Delivery?.SummaryMarkdown?.Contains($"Closes #{observed.Issue.Id}", StringComparison.Ordinal))
-            .IsTrue();
+        await Assert.That(readyTask.Delivery?.SummaryMarkdown).Contains(split ? "Refs #170" : "Closes #170");
+        if (split)
+        {
+            await Assert.That(readyTask.Delivery?.SummaryMarkdown).DoesNotContain("Closes #170");
+        }
 
         await Assert.That(activity.State.Messages.Any(message => message.EventKind == AgentActivityEventKind.TaskCompleted)).IsFalse();
         await Assert.That(readyTask.Delivery!.DiffFilesChanged).IsEqualTo(1);
@@ -1408,13 +1430,15 @@ internal sealed class TaskDeliveryManagementTests
     public async Task CancelClosesOnlyOwnedPrAndUnassignsOnlyUnsharedSourceIssuesAsync(bool verified, bool open)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        var issue = fixture.Issues.Single();
+        fixture.Issues = [issue with { Id = 10, Number = 110, }, issue with { Id = 20, Number = 120, },];
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
 
         var fakePublisher = new FakeTaskDeliveryPublisher() { RejectAt = verified ? "normal" : "ready", };
-        fakePublisher.AssignedIssues.Add(10);
-        fakePublisher.AssignedIssues.Add(20);
+        fakePublisher.AssignedIssues.Add(110);
+        fakePublisher.AssignedIssues.Add(120);
 
         var store = new InMemoryTaskRepository(projectStateId, project);
         var worktrees = new GitTaskWorktreeManager();
@@ -1442,13 +1466,16 @@ internal sealed class TaskDeliveryManagementTests
             .ConfigureAwait(false);
         await using (claim.ConfigureAwait(false))
         {
+            var snapshots = fixture.Service.State.Projects.Single().Issues.Issues;
+            var exclusive = snapshots.Single(item => item.Issue.Id == 10).Reference;
+            var shared = snapshots.Single(item => item.Issue.Id == 20).Reference;
             var updated = claim.Data.Tasks.Select(item =>
             {
                 if (item.Id == t2.Id)
                 {
                     var sharedDef = item.Current with
                     {
-                        Sources = [new(new TaskIssueSelection(20, "rev-1"), [new TaskCoverage("R20", ["c1",]),]),],
+                        Sources = [new(shared, [new TaskCoverage("R20", ["c1",]),]),],
                     };
                     return item with { Revisions = [sharedDef,], };
                 }
@@ -1462,8 +1489,8 @@ internal sealed class TaskDeliveryManagementTests
                 {
                     Sources =
                     [
-                        new(new TaskIssueSelection(10, "rev-1"), [new TaskCoverage("R10", ["c1",]),]),
-                        new(new TaskIssueSelection(20, "rev-1"), [new TaskCoverage("R20", ["c1",]),]),
+                        new(exclusive, [new TaskCoverage("R10", ["c1",]),]),
+                        new(shared, [new TaskCoverage("R20", ["c1",]),]),
                     ],
                 };
                 return item with
@@ -1477,10 +1504,11 @@ internal sealed class TaskDeliveryManagementTests
                         PullRequestUrl: new("https://github.com/o/r/pull/99"),
                         IsDraft: true,
                         State: "open",
-                        AssignedSourceIssueIds: [10, 20,]),
+                        AssignedSourceIssueIds: [110, 120,]),
                 };
             }).ToArray();
-            await claim.CommitAsync(claim.Data with { Tasks = updated, }, CancellationToken.None).ConfigureAwait(false);
+            await claim.CommitAsync(claim.Data with { Tasks = updated, IssueSnapshots = snapshots, }, CancellationToken.None)
+                .ConfigureAwait(false);
         }
 
         if (open)
@@ -1493,8 +1521,8 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(fakePublisher.ClosedPullRequests.Contains(99)).IsEqualTo(verified);
         await Assert.That(fakePublisher.DeletedBranches.Contains("docs/task-1-cancel")).IsEqualTo(verified && open);
 
-        await Assert.That(fakePublisher.AssignedIssues.Contains(10)).IsFalse();
-        await Assert.That(fakePublisher.AssignedIssues.Contains(20)).IsTrue();
+        await Assert.That(fakePublisher.AssignedIssues.Contains(110)).IsFalse();
+        await Assert.That(fakePublisher.AssignedIssues.Contains(120)).IsTrue();
         await Assert.That(t2.Id).IsGreaterThan(0);
     }
 
@@ -1714,6 +1742,11 @@ internal sealed class TaskDeliveryManagementTests
             TaskDraftPullRequestRequest request, string token, CancellationToken cancellationToken)
         {
             DraftCalls++;
+            if (RejectAt == "draft")
+            {
+                throw new InvalidOperationException("Draft unavailable after assignment.");
+            }
+
             var number = request.ExistingPullRequestNumber ?? Interlocked.Increment(ref _nextPrNumber);
             _prs[number] = (request.Identity.BranchName, true, "open", false);
             return Task.FromResult(new TaskDraftPullRequestResult(

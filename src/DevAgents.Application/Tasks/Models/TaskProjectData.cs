@@ -21,6 +21,16 @@ public sealed record TaskProjectData(int SchemaVersion, Guid WorkspaceId, Reposi
 {
     public const int CURRENT_SCHEMA_VERSION = 3;
 
+    internal Dictionary<long, int> SourceNumbers(PreparedTask task)
+    {
+        // Link by immutable ID, but address provider APIs and PR references by repository-local number.
+        var sources = task.Current.Sources.Select(source => source.Source).ToHashSet();
+        return IssueSnapshots.Where(item => sources.Contains(item.Reference)).Select(item => item.Issue)
+            .Where(issue => issue.Number > 0)
+            .DistinctBy(issue => issue.Id)
+            .ToDictionary(issue => issue.Id, issue => issue.Number);
+    }
+
     public static TaskProjectData Empty(in Guid workspaceId, RepositoryIdentity project)
     {
         return new(CURRENT_SCHEMA_VERSION, workspaceId, project, 0, [], [], [], []);

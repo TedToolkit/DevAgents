@@ -13,4 +13,5 @@ public sealed record TaskVerificationOutcome(
     string ArtifactReference,
     string? FailureDigest = null,
     bool FromBaselineCache = false,
-    IReadOnlyList<string>? VerifiedTestPaths = null);
+    IReadOnlyList<string>? VerifiedTestPaths = null,
+    bool CanRepairTestBuild = false);

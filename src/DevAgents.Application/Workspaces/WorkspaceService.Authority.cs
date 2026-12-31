@@ -186,7 +186,6 @@ public sealed partial class WorkspaceService
                 snapshot.Document.Manifest.WorkspaceId,
                 snapshot.Root,
                 snapshot.Registration,
-                snapshot.Document.Revision,
                 snapshot.Slot,
                 AuthorityFingerprint(authority.Connection, authority.Credential),
                 authority.Connection.CredentialId,
@@ -224,7 +223,7 @@ public sealed partial class WorkspaceService
         await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
         var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
         await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
-        await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
+        await VerifyRegistrationAsync(root, document.Manifest.WorkspaceId, registration, cancellationToken).ConfigureAwait(false);
         if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
         {
             throw new InvalidOperationException("The repository Connection changed.");
@@ -280,12 +279,7 @@ public sealed partial class WorkspaceService
         try
         {
             await ReloadCatalogAsync(cancellationToken).ConfigureAwait(false);
-            if (_root != context.Root || _document?.Revision != context.ManifestRevision
-                || _document.Manifest.WorkspaceId != context.WorkspaceId
-                || !_slots.TryGetValue(context.Registration.Identity, out var current) || !ReferenceEquals(current, context.Slot))
-            {
-                throw new InvalidOperationException("The selected Workspace or Project changed.");
-            }
+            RequireCurrentTaskRegistration(context);
 
             var registration = Project(context.Registration.Identity);
             var connection = BoundConnection(registration) ?? throw new InvalidOperationException("Reconnect the repository Connection.");
@@ -297,17 +291,24 @@ public sealed partial class WorkspaceService
         }
     }
 
+    private void RequireCurrentTaskRegistration(TaskWorkspaceContext context)
+    {
+        if (_root == context.Root && _document?.Manifest.WorkspaceId == context.WorkspaceId
+            && _slots.TryGetValue(context.Registration.Identity, out var current) && ReferenceEquals(current, context.Slot)
+            && Project(context.Registration.Identity) == context.Registration)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The selected Workspace or Project changed.");
+    }
+
     private async Task VerifyAuthorityStillMatchesAsync(TaskWorkspaceContext context, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_root != context.Root || _document?.Revision != context.ManifestRevision
-                || _document.Manifest.WorkspaceId != context.WorkspaceId
-                || !_slots.TryGetValue(context.Registration.Identity, out var current) || !ReferenceEquals(current, context.Slot))
-            {
-                throw new InvalidOperationException("The selected Workspace or Project changed.");
-            }
+            RequireCurrentTaskRegistration(context);
         }
         finally
         {
@@ -349,7 +350,6 @@ public sealed partial class WorkspaceService
             }
 
             var fingerprint = AuthorityFingerprint(authority.Connection, authority.Credential);
-            var manifestRevision = snapshot.Document.Revision;
             var workspaceId = snapshot.Document.Manifest.WorkspaceId;
             var credentialId = authority.Connection.CredentialId;
             var defaultBranch = authority.Repository.DefaultBranch;
@@ -378,7 +378,7 @@ public sealed partial class WorkspaceService
                     throw new InvalidOperationException(diagnostic);
                 }
 
-                var context = new TaskWorkspaceContext(workspaceId, root, registration, manifestRevision, slot,
+                var context = new TaskWorkspaceContext(workspaceId, root, registration, slot,
                     fingerprint, credentialId, directory, sources, branch, defaultBranch);
                 return (context, branch, discussions);
             });
@@ -414,7 +414,7 @@ public sealed partial class WorkspaceService
                         groupByIssueBranch || dispatchTarget is not null ? authority.Repository.FullName : null).ConfigureAwait(false)
                     : new TaskBranchContext(branch, "", new Dictionary<string, string>(), diagnostic);
                 contexts.Add(new(snapshot.Document.Manifest.WorkspaceId, snapshot.Root, snapshot.Registration,
-                    snapshot.Document.Revision, snapshot.Slot,
+                    snapshot.Slot,
                     AuthorityFingerprint(authority.Connection, authority.Credential),
                     authority.Connection.CredentialId, authority.Directory, group.ToArray(), target,
                     groupByIssueBranch || dispatchTarget is not null ? authority.Repository.DefaultBranch : null));
@@ -737,7 +737,7 @@ public sealed partial class WorkspaceService
         await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
         var manifestClaim = await manifests.ClaimAsync(context.Root, cancellationToken).ConfigureAwait(false);
         await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
-        await VerifyManifestAsync(context.Root, context.ManifestRevision, cancellationToken).ConfigureAwait(false);
+        await VerifyRegistrationAsync(context.Root, context.WorkspaceId, registration, cancellationToken).ConfigureAwait(false);
         if (connection.CredentialId != context.CredentialId
             || !ConnectionService.Matches(catalogClaim.Catalog, connection))
         {
@@ -792,15 +792,18 @@ public sealed partial class WorkspaceService
         return credential.RefreshToken is not null ? Fingerprint(connection.CredentialId.ToString("N")) : Fingerprint(credential.Token);
     }
 
-    private async Task VerifyManifestAsync(string root, string revision, CancellationToken cancellationToken)
+    private async Task VerifyRegistrationAsync(string root, Guid workspaceId, ProjectRegistration registration,
+        CancellationToken cancellationToken)
     {
+        // The projection revision covers every checkout. Only this project's registration grants authority here.
         var current = await manifests.ReadAsync(root, cancellationToken).ConfigureAwait(false);
-        if (current?.Revision == revision)
+        if (current?.Manifest.WorkspaceId == workspaceId
+            && current.Manifest.Projects.SingleOrDefault(item => item.Identity == registration.Identity) == registration)
         {
             return;
         }
 
-        throw new InvalidOperationException("The Workspace registration changed. Reopen the Workspace.");
+        throw new InvalidOperationException("The selected Project registration changed. Reopen the Workspace.");
     }
 
     private async Task<NativeRepository> VerifyRepositoryAsync(string root, ProjectRegistration registration, string token,

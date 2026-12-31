@@ -86,38 +86,27 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
             return task;
         }
 
+        // Only repository numbers acknowledged by the publisher can be released on cancellation.
+        var assignedNumbers = task.Delivery?.AssignedSourceIssueIds;
         var token = await workspace.TryReadProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token))
         {
-            var offlineRecord = new TaskDeliveryRecord(
-                branchName,
-                worktreePath,
-                effectiveMode,
-                IsDraft: true,
-                State: "LocalBranch",
-                LastCommitSha: baseCommitSha,
-                TotalDurationSeconds: totalSeconds,
-                UpdatedAt: time.GetUtcNow(),
-                BaseCommitSha: baseCommitSha,
-                DeliveryPhase: TaskDeliveryPhases.LOCAL_BRANCH);
-            return await stateStore.SaveDeliveryRecordAsync(
-                projectStateId, project, checkout, task.Id, offlineRecord, cancellationToken).ConfigureAwait(false);
+            return await SaveLocalAsync(null).ConfigureAwait(false);
         }
 
         try
         {
             var identity = new TaskPullRequestIdentity(project, task.Id, branchName, task.Current.TargetBranch, null);
             await deliveryPublisher.VerifyBranchAccessAsync(identity, null, token, cancellationToken).ConfigureAwait(false);
-            var assignedIssueIds = task.Delivery?.AssignedSourceIssueIds;
-            var sourceIssueIds = task.Current.Sources
-                .Select(source => source.Source.IssueId)
-                .Where(id => id > 0)
-                .Distinct()
-                .ToArray();
-            if (sourceIssueIds.Length > 0 && (assignedIssueIds is null || assignedIssueIds.Count == 0))
+
+            var sources = await stateStore.DeliverySourcesAsync(projectStateId, project, checkout, task, cancellationToken)
+                .ConfigureAwait(false);
+            var numbers = sources.Numbers;
+            if (numbers.Count > 0 && assignedNumbers is not { Count: > 0, })
             {
-                assignedIssueIds = await deliveryPublisher.AssignSourceIssuesToSelfAsync(
-                    project, sourceIssueIds, token, cancellationToken).ConfigureAwait(false);
+                assignedNumbers = await deliveryPublisher.AssignSourceIssuesToSelfAsync(
+                    project, numbers.Values.Select(number => (long)number).Distinct().ToArray(), token, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             var draftCommitSha = await worktrees.CreateInitialCommitIfNeededAsync(
@@ -127,7 +116,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 .ConfigureAwait(false);
             var workflow = task.WorkflowRevisions?.LastOrDefault(rev => rev.DefinitionRevision == task.Current.Revision);
             var body = workflow is not null
-                ? TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow)
+                ? TaskWorkflowTimingSummary.BuildDeliveryBody(task, workflow, issueNumbers: numbers, closingIssues: sources.Closing)
                 : FormattableString.Invariant($"## Summary\n\nTask `&{task.Id}`\n\n{task.Current.Objective}");
             var pr = await deliveryPublisher.EnsureDraftPullRequestAsync(
                 new TaskDraftPullRequestRequest(
@@ -153,7 +142,7 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 time.GetUtcNow(),
                 BaseCommitSha: baseCommitSha,
                 DeliveryPhase: TaskDeliveryPhases.DRAFT_CREATED,
-                AssignedSourceIssueIds: assignedIssueIds);
+                AssignedSourceIssueIds: assignedNumbers);
             if (logger is not null)
             {
                 LogDraftPrEnsured(logger, task.Id, pr.Number, branchName);
@@ -169,6 +158,11 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 LogDraftPrSkipped(logger, ex, task.Id, ex.Message);
             }
 
+            return await SaveLocalAsync($"Draft PR skipped (local branch fallback): {ex.Message}").ConfigureAwait(false);
+        }
+
+        Task<PreparedTask> SaveLocalAsync(string? message)
+        {
             var fallbackRecord = new TaskDeliveryRecord(
                 branchName,
                 worktreePath,
@@ -180,9 +174,9 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                 UpdatedAt: time.GetUtcNow(),
                 BaseCommitSha: baseCommitSha,
                 DeliveryPhase: TaskDeliveryPhases.LOCAL_BRANCH,
-                StatusMessage: $"Draft PR skipped (local branch fallback): {ex.Message}");
-            return await stateStore.SaveDeliveryRecordAsync(
-                projectStateId, project, checkout, task.Id, fallbackRecord, cancellationToken).ConfigureAwait(false);
+                AssignedSourceIssueIds: assignedNumbers,
+                StatusMessage: message);
+            return stateStore.SaveDeliveryRecordAsync(projectStateId, project, checkout, task.Id, fallbackRecord, cancellationToken);
         }
     }
 
@@ -336,19 +330,18 @@ internal sealed partial class TaskWorkflowDeliveryExecutor(
                     }
                 }
 
-                var assignedIssues = task.Delivery?.AssignedSourceIssueIds;
-                var toUnassign = assignedIssues is { Count: > 0, } && data is not null
-                    ? assignedIssues
-                        .Where(id => !data.Tasks
-                            .Where(other => other.Id != taskId && !other.IsArchived)
-                            .SelectMany(other => other.Current.Sources.Select(s => s.Source.IssueId))
-                            .Contains(id))
-                        .ToArray()
-                    : Array.Empty<long>();
-                if (toUnassign.Length > 0)
+                if (task.Delivery?.AssignedSourceIssueIds is { Count: > 0, } assigned && data is not null)
                 {
-                    await TryUnassignSourceIssuesAsync(project, taskId, toUnassign, token, cancellationToken)
-                        .ConfigureAwait(false);
+                    var shared = data.Tasks.Where(other => other.Id != taskId && !other.IsArchived)
+                        .SelectMany(other => other.Current.Sources.Select(source => source.Source.IssueId)).ToHashSet();
+                    var numbers = data.SourceNumbers(task);
+                    var unshared = numbers.Where(pair => !shared.Contains(pair.Key))
+                        .Select(pair => (long)pair.Value).Intersect(assigned).ToArray();
+                    if (unshared.Length > 0)
+                    {
+                        await TryUnassignSourceIssuesAsync(project, taskId, unshared, token, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
                 }
             }
         }

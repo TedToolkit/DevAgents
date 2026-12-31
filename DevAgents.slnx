@@ -24,6 +24,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DevAgents.Evals/DevAgents.Evals.csproj" />
+    <Project Path="tests/DevAgents.LiveTests/DevAgents.LiveTests.csproj" />
     <Project Path="tests/DevAgents.Tests/DevAgents.Tests.csproj" />
   </Folder>
 </Solution>

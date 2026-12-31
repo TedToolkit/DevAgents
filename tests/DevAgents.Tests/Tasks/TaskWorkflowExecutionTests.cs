@@ -59,6 +59,28 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    public async Task TestFailureRetainsTheSourceFrameForTheWriterAsync()
+    {
+        const string frame = "at WorkspaceService.RefreshSlot.Dispose() in WorkspaceService.cs:line 858";
+        var digest = FailureDigestExtractor.Extract(
+            $"ObjectDisposedException: disposed\n   at System.Threading.Cancel()\n   {frame}", null);
+        await Assert.That(digest).Contains(frame);
+        await Assert.That(digest).DoesNotContain("System.Threading.Cancel");
+        var fallback = FailureDigestExtractor.Extract($"Expected: 1\nActual: 2\n{frame}", null);
+        await Assert.That(fallback).Contains("Expected: 1");
+        await Assert.That(fallback).Contains("Actual: 2");
+    }
+
+    [Test]
+    public async Task BuildFailurePreservesAnalyzerLocationsAndDeduplicatesTheSummaryAsync()
+    {
+        const string guard = "Selection.cs(152,9): error RCS1208: Reduce 'if' nesting";
+        const string parameter = "Selection.cs(158,48): error RCS1231: Make parameter ref read-only";
+        var digest = FailureDigestExtractor.Extract($"{guard}\n{parameter}\nBuild FAILED.\n{guard}\n{parameter}", null);
+        await Assert.That(digest.Split(Environment.NewLine)).IsEquivalentTo(new[] { guard, parameter, "Build FAILED.", });
+    }
+
+    [Test]
     public async Task AgentEffectPolicyEnforcesMonotonicAttenuationAndFrameAsync()
     {
         const AgentEffect full = AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode
@@ -907,9 +929,83 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    public async Task ReviewFindingsSurviveInterruptedReworkUntilTheNextCheckpointAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var findings = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Failed, TaskWorkflowActor.Harness, now, now,
+            null, "Allow deselection", []);
+        var failed = new TaskWorkflowAttempt(2, TaskWorkflowAttemptState.Failed, TaskWorkflowActor.Agent, now, now,
+            null, "Thread already has an active writer", []);
+        var stage = new TaskWorkflowStage(1, "Green", TaskWorkflowStageKind.Implementation, [findings, failed,]);
+        await Assert.That(TaskWorkflowSliceExecutor.PendingRework(stage)).IsEqualTo("Allow deselection");
+        var interrupted = failed with { Number = 3, State = TaskWorkflowAttemptState.Interrupted, };
+        await Assert.That(TaskWorkflowSliceExecutor.PendingRework(stage with { Attempts = [findings, failed, interrupted,], }))
+            .IsEqualTo("Allow deselection");
+        var repaired = failed with { Number = 3, State = TaskWorkflowAttemptState.Passed, };
+        await Assert.That(TaskWorkflowSliceExecutor.PendingRework(stage with { Attempts = [findings, failed, repaired,], }))
+            .IsNull();
+        await Assert.That(TaskWorkflowSliceExecutor.PendingRework(stage with { Attempts = [failed,], })).IsNull();
+    }
+
+    [Test]
+    public async Task VerificationRetryOnlyHandsOffTheMatchingWriterFailureAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var id = Guid.NewGuid();
+        var writer = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Agent, now, now,
+            "sha", "Implementation ready", [], AttemptId: id);
+        var failure = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.NeedsInput, TaskWorkflowActor.Harness, now, now,
+            "sha", "Check failed", [new(TaskWorkflowEvidenceKind.Verified, "Earlier behavior", null, "sha",
+                RequiresExplicitRetry: true, VerifiedAttemptId: id),]);
+        var retry = new TaskWorkflowAttempt(2, TaskWorkflowAttemptState.ChangesRequested, TaskWorkflowActor.Human, now, now,
+            "sha", "Retry", []);
+        var implementation = new TaskWorkflowStage(1, "Green", TaskWorkflowStageKind.Implementation, [writer,]);
+        var check = new TaskWorkflowStage(2, "Check", TaskWorkflowStageKind.Verification, [failure, retry,]);
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(implementation, check)).IsEqualTo("Earlier behavior");
+        var blocked = failure with { Actor = TaskWorkflowActor.Agent, Number = 2, };
+        var interrupted = implementation with { Attempts = [writer, blocked, retry with { Number = 3, },], };
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(interrupted, check)).IsEqualTo("Earlier behavior");
+        var rework = failure with { State = TaskWorkflowAttemptState.Failed, Number = 2, };
+        var reopened = implementation with { Attempts = [writer, rework,], };
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(reopened, check)).IsNull();
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(implementation, check with { Attempts = [failure,], })).IsNull();
+        var repeated = implementation with { Attempts = [writer with { AttemptId = Guid.NewGuid(), },], };
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(repeated, check)).IsNull();
+        var changed = implementation with { Attempts = [writer with { CandidateRevision = "next", },], };
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(changed, check)).IsNull();
+    }
+
+    [Test]
+    public async Task RedRepairOnlyReceivesCompilerErrorsFromChangedTestFilesAsync()
+    {
+        var root = Path.Combine(Environment.CurrentDirectory, "repo");
+        var relevant = Path.Combine(root, "tests", "CalcTests.cs") + "(100,23): error TUnitAssertions0015: Use .IsFalse()";
+        const string unrelated = "vendor/tests/CalcTests.cs(1,2): error CS1002: ; expected";
+        const string external = "../other/tests/CalcTests.cs(1,2): error CS1002: ; expected";
+        string[] paths = ["tests/CalcTests.cs",];
+        await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(root, unrelated, relevant, paths)).IsEqualTo(relevant);
+        await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(root, unrelated, external, paths)).IsNull();
+    }
+
+    [Test]
+    public async Task RedRepairCannotReplaceTheOriginalTestFilesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var folder = Directory.CreateDirectory(Path.Combine(fixture.Checkout, "tests"));
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "OtherTests.cs"), "// replacement").ConfigureAwait(false);
+        var request = new TaskVerificationRequest(Guid.NewGuid(), fixture.Checkout, "a", "a", TaskWorkflowProfile.CodeTdd,
+            [], "README.md", null, RunScript: true, ExpectBehavioralFailure: true, RedRepairPaths: ["tests/CalcTests.cs",]);
+        var result = await new DeterministicTaskVerificationRunner().VerifyAsync(request, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.ArtifactReference).IsEqualTo("red-repair-scope");
+    }
+
+    [Test]
     [Arguments(2, "Windows sandbox initialization failure", false)]
     [Arguments(2, "Failed: 1", false)]
     [Arguments(1, "Build FAILED error CS1002: AssertionException", false)]
+    [Arguments(1, "CalcTests.cs(5,3): error TUnitAssertions0015: AssertionException", false)]
     [Arguments(0, "AssertionException: Expected to be false", false)]
     [Arguments(2, "OtherTests.cs: AssertionException: Expected to be false", false)]
     [Arguments(2, "CalcTests.cs: TUnit.Engine.Exceptions.TestFailedException: [Test Failure] AssertionException", true)]
@@ -920,10 +1016,12 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
-    [Arguments(false, false)]
-    [Arguments(true, false)]
-    [Arguments(false, true)]
-    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(bool ownerRework, bool missingScript)
+    [Arguments(false, false, false)]
+    [Arguments(true, false, false)]
+    [Arguments(false, true, false)]
+    [Arguments(false, false, true)]
+    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(
+        bool ownerRework, bool missingScript, bool retryRefactor)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
@@ -936,6 +1034,8 @@ internal sealed partial class TaskWorkflowExecutionTests
                 new WorkspaceScopeOverrides(RequireDeliveryApproval: true), CancellationToken.None).ConfigureAwait(false);
         }
 
+        var reviewRework = !ownerRework && !retryRefactor && !missingScript;
+        var reviewCalls = 0;
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.RunHook = (req, _) =>
         {
@@ -946,6 +1046,12 @@ internal sealed partial class TaskWorkflowExecutionTests
 
             if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
             {
+                if (reviewRework && ++reviewCalls == 1)
+                {
+                    return Task.FromResult(CompletedResult(
+                        """{"verdict":"SliceRework","summary":"Allow deselection","findings":[]}"""));
+                }
+
                 return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
             }
 
@@ -962,14 +1068,29 @@ internal sealed partial class TaskWorkflowExecutionTests
         };
 
         var writeStep = 0;
-        var simulateStartupFailure = !ownerRework;
+        var repairs = 0;
+        var simulateStartupFailure = true;
+        var interruptRework = reviewRework;
         var refactorRounds = 0;
         runtimeFixture.WriteRunHook = async (request, ct) =>
         {
+            await Assert.That(request.Prompt).Contains("Leave verification to the harness");
             if (request.Prompt.Contains("TDD REFACTOR", StringComparison.Ordinal))
             {
                 refactorRounds++;
-                await Assert.That(request.ResumeSessionId).IsEqualTo($"developer-{writeStep}");
+                if (retryRefactor && refactorRounds == 2)
+                {
+                    await Assert.That(request.ResumeSessionId).IsNull();
+                    await Assert.That(request.Prompt).Contains("Refactor regression");
+                    await Assert.That(request.Prompt).DoesNotContain("The previous check passed");
+                    var file = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
+                    await File.AppendAllTextAsync(file, "// corrected\n", ct).ConfigureAwait(false);
+                    return CompletedResult("Corrected.") with { SessionId = "repair", };
+                }
+
+                await Assert.That(request.Prompt).DoesNotContain("Refactor regression");
+                await Assert.That(request.ResumeSessionId).IsEqualTo(
+                    retryRefactor && refactorRounds == 3 ? "repair" : $"developer-{writeStep}");
                 if (!ownerRework && refactorRounds == 1)
                 {
                     var implementation = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
@@ -980,19 +1101,40 @@ internal sealed partial class TaskWorkflowExecutionTests
                 return CompletedResult("No further changes.") with { SessionId = request.ResumeSessionId, };
             }
 
+            if (request.Prompt.Contains("error CS1002", StringComparison.Ordinal))
+            {
+                repairs++;
+                await Assert.That(request.ResumeSessionId).IsEqualTo("red-1");
+                await Assert.That(request.Prompt).Contains("test files only");
+                return CompletedResult("Repaired test syntax.") with { SessionId = request.ResumeSessionId, };
+            }
+
             if (simulateStartupFailure)
             {
                 simulateStartupFailure = false;
-                return CompletedResult("Blocked by the workspace sandbox. PowerShell repeatedly failed during initialization.");
+                return CompletedResult(ownerRework
+                    ? "CreateProcess: app runtime provisioning service is unavailable; refusing helper fallback"
+                    : "Blocked by the workspace sandbox. PowerShell repeatedly failed during initialization.");
             }
 
-            if (!ownerRework && writeStep == 0)
+            if (writeStep == 0)
             {
                 await Assert.That(request.Prompt).Contains("Retry with the same permissions");
             }
 
+            if (writeStep == 3 && reviewRework)
+            {
+                await Assert.That(request.ResumeSessionId).IsNull();
+                await Assert.That(request.Prompt).Contains("Allow deselection");
+                if (interruptRework)
+                {
+                    interruptRework = false;
+                    return CompletedResult("Blocked by the workspace sandbox. PowerShell repeatedly failed during initialization.");
+                }
+            }
+
             writeStep++;
-            if (writeStep is 1 or 2 or 4)
+            if (writeStep is 1 or 2 || (writeStep == 4 && ownerRework))
             {
                 var testPath = Path.Combine(request.WorkingDirectory, "tests", "CalcTests.cs");
                 Directory.CreateDirectory(Path.GetDirectoryName(testPath)!);
@@ -1026,7 +1168,7 @@ internal sealed partial class TaskWorkflowExecutionTests
             fixture.SetupTreePaths = ["README.md", "build/verify.ps1",];
         }
 
-        var scripted = new FakeTaskVerificationRunner();
+        var scripted = new FakeTaskVerificationRunner(retryRefactor);
         ITaskVerificationRunner verifier = missingScript ? new DeterministicTaskVerificationRunner() : scripted;
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
@@ -1095,6 +1237,8 @@ internal sealed partial class TaskWorkflowExecutionTests
             return;
         }
 
+        await Assert.That(repairs).IsEqualTo(1);
+        await Assert.That(firstRed.Attempts[0].Summary).Contains("error CS1002");
         await Assert.That(scripted.RedScript).IsEqualTo("build/verify.ps1");
 
         var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1122,6 +1266,14 @@ internal sealed partial class TaskWorkflowExecutionTests
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
 
+        if (retryRefactor || reviewRework)
+        {
+            await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Retry", CancellationToken.None)
+                .ConfigureAwait(false);
+            await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(coordinator.LastError).IsNull();
+        }
+
         var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var finalTask = loaded.Tasks.Single(t => t.Id == created.Id);
         var slice = finalTask.WorkflowRevisions![^1].Slices[0];
@@ -1134,12 +1286,16 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(greenStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
         var verificationStages = slice.Stages.Where(stage => stage.Kind == TaskWorkflowStageKind.Verification).ToArray();
         await Assert.That(verificationStages.Length).IsEqualTo(2);
-        await Assert.That(verificationStages[0].Attempts.Single().State).IsEqualTo(TaskWorkflowAttemptState.Passed);
+        var greenChecks = verificationStages[0].Attempts;
+        await Assert.That(greenChecks.Count).IsEqualTo(reviewRework ? 2 : 1);
+        await Assert.That(greenChecks.All(check => check.State == TaskWorkflowAttemptState.Passed)).IsTrue();
         var refactor = slice.Stages.Single(stage => stage.Kind == TaskWorkflowStageKind.Refactoring);
-        await Assert.That(refactor.Attempts.Count).IsEqualTo(ownerRework ? 1 : 2);
-        await Assert.That(verificationStages[1].Attempts.Count).IsEqualTo(refactor.Attempts.Count);
-        await Assert.That(verificationStages[1].Attempts.All(item => item.State == TaskWorkflowAttemptState.Passed)).IsTrue();
-        await Assert.That(refactorRounds).IsEqualTo(2);
+        var expectedRounds = retryRefactor || reviewRework ? 3 : 2;
+        await Assert.That(refactor.Attempts.Count).IsEqualTo(ownerRework ? 1 : expectedRounds);
+        var checks = verificationStages[1].Attempts;
+        await Assert.That(checks.Count).IsEqualTo(refactor.Attempts.Count + (retryRefactor ? 1 : 0));
+        await Assert.That(checks.Skip(retryRefactor ? 2 : 0).All(item => item.State == TaskWorkflowAttemptState.Passed)).IsTrue();
+        await Assert.That(refactorRounds).IsEqualTo(expectedRounds);
         if (!ownerRework)
         {
             await Assert.That(finalTask.IsDone).IsTrue();
@@ -2028,9 +2184,11 @@ internal sealed partial class TaskWorkflowExecutionTests
         }
     }
 
-    private sealed class FakeTaskVerificationRunner : ITaskVerificationRunner
+    private sealed class FakeTaskVerificationRunner(bool retryRefactor) : ITaskVerificationRunner
     {
         private int _redCalls;
+
+        private int _sliceChecks;
 
         public string? RedScript { get; private set; }
 
@@ -2041,11 +2199,17 @@ internal sealed partial class TaskWorkflowExecutionTests
             {
                 RedScript = request.RunScript ? request.VerificationScriptPath : null;
                 _redCalls++;
-                return _redCalls == 1
+                return _redCalls <= 2
                     ? Task.FromResult(new TaskVerificationOutcome(
-                        false, "Compilation failed (not behavioral).", "verify-red-1", "error CS1002: ; expected"))
+                        false, "Compilation failed (not behavioral).", "verify-red-1", "error CS1002: ; expected",
+                        VerifiedTestPaths: ["tests/CalcTests.cs",], CanRepairTestBuild: true))
                     : Task.FromResult(new TaskVerificationOutcome(
                         true, "Behavioral test failed as expected.", "verify-red-2"));
+            }
+
+            if (retryRefactor && request.IsSliceCheck && ++_sliceChecks == 2)
+            {
+                return Task.FromResult(new TaskVerificationOutcome(false, "Refactor regression", "verify-failed"));
             }
 
             return Task.FromResult(new TaskVerificationOutcome(true, "All checks passed.", "verify-pass"));
