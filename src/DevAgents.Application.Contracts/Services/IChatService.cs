@@ -47,6 +47,23 @@ public interface IChatService
     Task<AggregateChatSnapshot> SendAggregateModeAsync(AggregateChatScope scope, ChatModeId mode, string? text,
         CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null);
 
+#pragma warning disable RCS1231 // Implementations may await the turn.
+    /// <summary>Reports transient, cumulative reply text. Only the returned snapshot is authoritative.</summary>
+    Task<AggregateChatSnapshot> StreamAggregateAsync(AggregateChatScope scope, ChatModeId mode, string? text,
+        IProgress<string>? preview, CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
+    {
+        return SendAggregateModeAsync(scope, mode, text, cancellationToken, images);
+    }
+
+    /// <summary>Reports transient, cumulative reply text for runtimes with incremental output.</summary>
+    Task<ChatSnapshot> StreamAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId, int? expectedRevision,
+        IProgress<string>? preview, CancellationToken cancellationToken, string? targetBranch = null,
+        IReadOnlyList<ChatImage>? images = null)
+    {
+        return SendModeAsync(context, mode, text, proposalId, expectedRevision, cancellationToken, targetBranch, images);
+    }
+#pragma warning restore RCS1231
+
     Task<AggregateChatSnapshot> ClearAggregateAsync(AggregateChatScope scope, CancellationToken cancellationToken);
 
     Task<ChatSnapshot> ReadAsync(ChatContext context, CancellationToken cancellationToken);

@@ -66,9 +66,10 @@ public static class AgentExecutionGatewayExtensions
         (string? SessionId, RuntimeKind? Runtime, string? ProfileDirectory) session,
         CancellationToken cancellationToken,
         AgentDiagnosticContext? diagnosticContext = null,
-        IReadOnlyList<ChatImage>? images = null)
+        IReadOnlyList<ChatImage>? images = null,
+        IProgress<AgentRunEvent>? progress = null)
     {
-        return gateway.AnalyzeAsync(workingDirectory, prompt, null, outputSchema, null, cancellationToken,
+        return gateway.AnalyzeAsync(workingDirectory, prompt, progress, outputSchema, null, cancellationToken,
             roleAssignment: roleAssignment, resumeSessionId: session.SessionId, resumeSessionRuntime: session.Runtime,
             resumeSessionProfileDirectory: session.ProfileDirectory, diagnosticContext: diagnosticContext,
             images: images, keepSessionForChat: true);
