@@ -8,3 +8,4 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("DevAgents.Tests")]
+[assembly: InternalsVisibleTo("DevAgents.LiveTests")]

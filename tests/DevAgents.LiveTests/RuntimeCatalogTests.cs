@@ -1,11 +1,10 @@
 // -----------------------------------------------------------------------
-// <copyright file="TaskWorkflowLiveEvalTests.cs" company="TedToolkit">
+// <copyright file="RuntimeCatalogTests.cs" company="TedToolkit">
 // Copyright (c) TedToolkit. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 // </copyright>
 // -----------------------------------------------------------------------
 
-using DevAgents.Agents.Evaluators;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Runtimes;
@@ -13,17 +12,15 @@ using DevAgents.Infrastructure.Agents;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace DevAgents.Evals;
+namespace DevAgents.LiveTests;
 
-internal sealed class TaskWorkflowLiveEvalTests
+internal sealed class RuntimeCatalogTests
 {
     [Test]
     public async Task LiveRuntimeRefreshAndLegacyModelNormalizationSmokeAsync()
     {
-        if (!string.Equals(Environment.GetEnvironmentVariable("DEVAGENTS_RUN_LIVE_EVALS"), "1", StringComparison.Ordinal))
-        {
-            return;
-        }
+        Skip.Unless(Environment.GetEnvironmentVariable("DEVAGENTS_RUN_LIVE_EVALS") == "1",
+            "Set DEVAGENTS_RUN_LIVE_EVALS=1 to inspect runtime catalogs.");
 
         var localAppData = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevAgents");
@@ -44,31 +41,11 @@ internal sealed class TaskWorkflowLiveEvalTests
 
         var state = await runtimeService.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         var gemini = state.AllRuntimes.FirstOrDefault(r => r.Runtime == RuntimeKind.Gemini);
-        var checks = new List<AgentEvalCheck>()
-        {
-            new(
-                "AnyRuntimeObserved",
-                state.AllRuntimes.Count > 0,
-                state.AllRuntimes.Count > 0 ? 1.0 : 0.0,
-                $"Observed {state.AllRuntimes.Count} runtime(s)."),
-        };
-
-        if (gemini is { Connection: RuntimeConnection.Connected, Models.Count: > 0, })
-        {
-            var diag = RuntimeDispatchPolicy.Evaluate(
-                gemini, new RuntimePreference(RuntimeKind.Gemini, "gemini-4-neon-low"), isInteractive: true);
-            checks.Add(new(
-                "GeminiLegacyModelDispatch",
-                diag is null,
-                diag is null ? 1.0 : 0.0,
-                diag ?? "gemini-4-neon-low normalized cleanly against live Gemini catalog."));
-        }
-
-        var report = new AgentEvalReport(
-            "task-workflow-live-smoke",
-            checks.All(item => item.Passed),
-            checks.Average(item => item.Score),
-            checks);
-        await Assert.That(report.Passed).IsTrue();
+        await Assert.That(state.AllRuntimes.Count).IsGreaterThan(0);
+        Skip.Unless(gemini is { Connection: RuntimeConnection.Connected, Models.Count: > 0, },
+            "Gemini normalization requires an authenticated runtime with a model catalog.");
+        var diagnostic = RuntimeDispatchPolicy.Evaluate(
+            gemini!, new RuntimePreference(RuntimeKind.Gemini, "gemini-4-neon-low"), isInteractive: true);
+        await Assert.That(diagnostic).IsNull();
     }
 }
