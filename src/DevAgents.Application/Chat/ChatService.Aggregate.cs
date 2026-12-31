@@ -121,6 +121,12 @@ internal sealed partial class ChatService
         return SendAggregateCoreAsync(scope, mode, text, null, cancellationToken, images);
     }
 
+    public Task<AggregateChatSnapshot> StreamAggregateAsync(AggregateChatScope scope, ChatModeId mode, string? text,
+        IProgress<string>? preview, CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
+    {
+        return SendAggregateCoreAsync(scope, mode, text, null, cancellationToken, images, preview);
+    }
+
     public Task<AggregateChatSnapshot> PlanProjectAsync(AggregateChatScope scope, ProjectDestination destination, string text,
         CancellationToken cancellationToken)
     {
@@ -129,7 +135,8 @@ internal sealed partial class ChatService
     }
 
     private async Task<AggregateChatSnapshot> SendAggregateCoreAsync(AggregateChatScope scope, ChatModeId mode, string? text,
-        ProjectDestination? destination, CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
+        ProjectDestination? destination, CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null,
+        IProgress<string>? preview = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         if (!Enum.IsDefined(mode) || !_modes.IsAllowed(scope, mode))
@@ -201,7 +208,8 @@ internal sealed partial class ChatService
                 }
                 else
                 {
-                    await RunAggregateAiTurnAsync(claim, scope, mode, null, cancellationToken, destination, images).ConfigureAwait(false);
+                    await RunAggregateAiTurnAsync(claim, scope, mode, null, cancellationToken, destination, images, preview)
+                        .ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -226,7 +234,7 @@ internal sealed partial class ChatService
 
     private async Task RunAggregateAiTurnAsync(IAggregateChatClaim claim, AggregateChatScope scope, ChatModeId mode,
         string? extraDirective, CancellationToken cancellationToken, ProjectDestination? destination = null,
-        IReadOnlyList<ChatImage>? images = null)
+        IReadOnlyList<ChatImage>? images = null, IProgress<string>? preview = null)
     {
         var context = destination is not null
             ? "The owner has selected all local and remote settings in the composer. Only plan the project contents."
@@ -247,9 +255,13 @@ internal sealed partial class ChatService
         await workspace.CheckAggregateChatTextAsync(prompt, cancellationToken).ConfigureAwait(false);
         var roleAssignment = workspace.ResolveEffectiveAgentAssignment(settingsScope, AgentRole.Chat);
         var workingDirectory = store.GetAggregateWorkingDirectory();
+        var stream = new ChatReplyPreview(preview,
+            text => workspace.ReadSafePreviewAsync(null, text, cancellationToken));
+        await using var previewLifetime = stream.ConfigureAwait(false);
         var result = await agents.AnalyzeChatAsync(workingDirectory, prompt,
             destination is null ? ChatReplySchema.CreateSchema() : ChatReplySchema.CreateProjectSchema(),
-            roleAssignment, ResolveResumeSession(claim.Data.VisibleMessages), cancellationToken, images: images)
+            roleAssignment, ResolveResumeSession(claim.Data.VisibleMessages), cancellationToken, images: images,
+            progress: preview is null ? null : stream)
             .ConfigureAwait(false);
         try
         {
@@ -274,9 +286,9 @@ internal sealed partial class ChatService
                 plan = plan with { RepositoryId = previous?.RepositoryId, OperationId = previous?.OperationId ?? message.Id, };
                 var choices = await workspace.ProjectDestinationsAsync(scope, cancellationToken).ConfigureAwait(false);
                 choices.Validate(plan, scope);
-                var preview = ProjectDestinations.Preview(plan);
-                await workspace.CheckAggregateChatTextAsync(preview, cancellationToken).ConfigureAwait(false);
-                message = message with { Text = replyText + "\n\n" + preview, LaunchPlan = plan, Questions = null, };
+                var planText = ProjectDestinations.Preview(plan);
+                await workspace.CheckAggregateChatTextAsync(planText, cancellationToken).ConfigureAwait(false);
+                message = message with { Text = replyText + "\n\n" + planText, LaunchPlan = plan, Questions = null, };
             }
 
             await AppendAggregateAsync(claim, message, cancellationToken).ConfigureAwait(false);

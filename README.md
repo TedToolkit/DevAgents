@@ -12,6 +12,8 @@ An autonomous software development and repository management application for ind
 
 ## Getting started
 
+The [experimental ImGui desktop](docs/development/imgui-desktop.md) has its own executable. The commands below start the standard Avalonia desktop.
+
 Prerequisites: .NET 11 SDK, Git, the official Codex CLI, and a ChatGPT subscription account.
 
 ```shell

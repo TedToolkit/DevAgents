@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>DevAgents.ImGuiChat</AssemblyName>
+    <RootNamespace>DevAgents.ImGuiChat</RootNamespace>
+    <ApplicationIcon>../../assets/icon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ChatLab/ChatLab.csproj" />
+    <PackageReference Include="ktsu.ImGui.Markdown" VersionOverride="4.1.2" />
+    <PackageReference Include="ktsu.ImGui.Styler" VersionOverride="4.1.2" />
+    <PackageReference Include="TedToolkit.Hexa.Raii.ImGui" VersionOverride="2026.11.11" />
+    <PackageReference Include="ktsu.ImGui.SyntaxHighlighting" VersionOverride="4.1.2" />
+    <PackageReference Include="Hexa.NET.ImGui.Backends.SDL3" VersionOverride="1.0.18" />
+    <PackageReference Include="Hexa.NET.SDL3" VersionOverride="1.2.17" />
+    <PackageReference Include="Markdig" />
+    <Content Include="../../src/DevAgents.Desktop/Assets/Fonts/IBMPlexSansSC/*"
+             Link="Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/DevAgents.Desktop/Assets/Fonts/MapleMonoCN/MapleMonoNormalNL-CN-Regular.ttf"
+             Link="Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/DevAgents.Desktop/Assets/Fonts/MapleMonoCN/LICENSE.txt"
+             Link="Fonts/MapleMono-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

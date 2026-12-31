@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DevAgents</RootNamespace>
+    <DefineConstants>$(DefineConstants);IMGUI_HOST</DefineConstants>
+    <OutputType>Exe</OutputType>
+    <OutputType Condition="'$(Configuration)' == 'Release'">WinExe</OutputType>
+    <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(Configuration)' == 'Debug'">..\..\assets\icon-debug.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../DevAgents/DevAgentsComposition.cs;../DevAgents/FileLoggerProvider.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <Compile Include="../DevAgents/Samples/*.cs" Link="%(Filename)%(Extension)" />
+    <Content Include="../../samples/desktop/*.json" Link="samples/desktop/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../samples/workspace/**/*" Link="samples/workspace/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+    <PackageReference Include="TedToolkit.DependencyInjection" />
+    <ProjectReference Include="../DevAgents.Application/DevAgents.Application.csproj" />
+    <ProjectReference Include="../DevAgents.Infrastructure/DevAgents.Infrastructure.csproj" />
+    <ProjectReference Include="../DevAgents.ImGui/DevAgents.ImGui.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../DevAgents/appsettings.json" Link="appsettings.json" />
+    <None Include="../DevAgents/appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

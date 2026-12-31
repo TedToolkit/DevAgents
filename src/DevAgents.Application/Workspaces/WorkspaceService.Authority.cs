@@ -540,14 +540,20 @@ public sealed partial class WorkspaceService
     /// <returns><placeholder>A <see cref="Task"/> representing the asynchronous operation.</placeholder></returns>
     internal async Task CheckChatTextWhileAuthorityHeldAsync(ChatContext context, string text, CancellationToken cancellationToken)
     {
+        CheckChatScope(context);
+        await CheckHostChatCredentialsAsync(text, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void CheckChatScope(ChatContext context)
+    {
         var manifest = State.Manifest ?? throw new InvalidOperationException("Open a workspace first.");
-        if (manifest.Projects.FirstOrDefault(item => item.Identity == context.Project) is not { } registration
-            || (manifest.WorkspaceId != context.WorkspaceId && registration.ProjectStateId != context.WorkspaceId))
+        if (manifest.Projects.FirstOrDefault(item => item.Identity == context.Project) is { } registration
+            && (manifest.WorkspaceId == context.WorkspaceId || registration.ProjectStateId == context.WorkspaceId))
         {
-            throw new InvalidOperationException("The selected Workspace or Project changed.");
+            return;
         }
 
-        await CheckHostChatCredentialsAsync(text, cancellationToken).ConfigureAwait(false);
+        throw new InvalidOperationException("The selected Workspace or Project changed.");
     }
 
     internal async Task CheckAggregateChatTextAsync(string text, CancellationToken cancellationToken)
@@ -557,7 +563,20 @@ public sealed partial class WorkspaceService
         await CheckHostChatCredentialsAsync(text, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task CheckHostChatCredentialsAsync(string text, CancellationToken cancellationToken)
+    internal async Task<string> ReadSafePreviewAsync(ChatContext? context, string text, CancellationToken cancellationToken)
+    {
+        var claim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
+        await using var lifetime = claim.ConfigureAwait(false);
+        if (context is not null)
+        {
+            CheckChatScope(context);
+        }
+
+        var length = await CheckHostChatCredentialsAsync(text, cancellationToken, true).ConfigureAwait(false);
+        return text[..length];
+    }
+
+    private async Task<int> CheckHostChatCredentialsAsync(string text, CancellationToken cancellationToken, bool preview = false)
     {
         var catalog = await _connections.ReadAsync(cancellationToken).ConfigureAwait(false);
         var cached = _cachedCredentialSecrets;
@@ -587,13 +606,29 @@ public sealed partial class WorkspaceService
             _cachedCredentialSecrets = (catalog.Revision, secrets);
         }
 
+        var length = text.Length;
         foreach (var secret in secrets)
         {
             if (text.Contains(secret, StringComparison.Ordinal))
             {
                 throw new InvalidDataException("Chat content contains a host credential.");
             }
+
+            // Withhold any trailing credential prefix, including a token split across runtime events.
+            if (preview)
+            {
+                for (var size = Math.Min(secret.Length - 1, text.Length); size > text.Length - length; size--)
+                {
+                    if (text.AsSpan().EndsWith(secret.AsSpan(0, size), StringComparison.Ordinal))
+                    {
+                        length = text.Length - size;
+                        break;
+                    }
+                }
+            }
         }
+
+        return length;
     }
 
     internal Task<TaskBranchContext> ReadTaskBranchAsync(TaskWorkspaceContext context, string branch,

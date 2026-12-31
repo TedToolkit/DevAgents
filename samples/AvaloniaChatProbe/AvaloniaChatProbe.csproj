@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>DevAgents.AvaloniaChatProbe</RootNamespace>
+    <ApplicationIcon>../../assets/icon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ChatLab/ChatLab.csproj" />
+    <Compile Include="../../src/DevAgents.Desktop/Views/Workspace/MarkdownDocumentView.cs" Link="MarkdownDocumentView.cs" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Themes.Fluent" VersionOverride="12.2.2" />
+    <PackageReference Include="MarkView.Avalonia" />
+    <PackageReference Include="Markdig" />
+    <AvaloniaResource Include="../../src/DevAgents.Desktop/Assets/Fonts/IBMPlexSansSC/*.ttf" Link="Fonts/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../../src/DevAgents.Desktop/Assets/Fonts/MapleMonoCN/MapleMonoNormalNL-CN-Regular.ttf"
+                      Link="Fonts/%(Filename)%(Extension)" />
+    <Content Include="../../src/DevAgents.Desktop/Assets/Fonts/IBMPlexSansSC/LICENSE.txt"
+             Link="Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/DevAgents.Desktop/Assets/Fonts/MapleMonoCN/LICENSE.txt"
+             Link="Fonts/MapleMono-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
