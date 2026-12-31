@@ -907,9 +907,20 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    public async Task RedRepairOnlyReceivesCompilerErrorsFromChangedTestFilesAsync()
+    {
+        const string relevant = @"C:\repo\tests\CalcTests.cs(100,23): error TUnitAssertions0015: Use .IsFalse()";
+        const string unrelated = "src/CalcTests.cs(1,2): error CS1002: ; expected";
+        string[] paths = ["tests/CalcTests.cs",];
+        await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(unrelated, relevant, paths)).IsEqualTo(relevant);
+        await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(unrelated, "Access denied", paths)).IsNull();
+    }
+
+    [Test]
     [Arguments(2, "Windows sandbox initialization failure", false)]
     [Arguments(2, "Failed: 1", false)]
     [Arguments(1, "Build FAILED error CS1002: AssertionException", false)]
+    [Arguments(1, "CalcTests.cs(5,3): error TUnitAssertions0015: AssertionException", false)]
     [Arguments(0, "AssertionException: Expected to be false", false)]
     [Arguments(2, "OtherTests.cs: AssertionException: Expected to be false", false)]
     [Arguments(2, "CalcTests.cs: TUnit.Engine.Exceptions.TestFailedException: [Test Failure] AssertionException", true)]
@@ -962,6 +973,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         };
 
         var writeStep = 0;
+        var repairs = 0;
         var simulateStartupFailure = !ownerRework;
         var refactorRounds = 0;
         runtimeFixture.WriteRunHook = async (request, ct) =>
@@ -978,6 +990,14 @@ internal sealed partial class TaskWorkflowExecutionTests
                 }
 
                 return CompletedResult("No further changes.") with { SessionId = request.ResumeSessionId, };
+            }
+
+            if (request.Prompt.Contains("error CS1002", StringComparison.Ordinal))
+            {
+                repairs++;
+                await Assert.That(request.ResumeSessionId).IsEqualTo("red-1");
+                await Assert.That(request.Prompt).Contains("test files only");
+                return CompletedResult("Repaired test syntax.") with { SessionId = request.ResumeSessionId, };
             }
 
             if (simulateStartupFailure)
@@ -1095,6 +1115,8 @@ internal sealed partial class TaskWorkflowExecutionTests
             return;
         }
 
+        await Assert.That(repairs).IsEqualTo(1);
+        await Assert.That(firstRed.Attempts[0].Summary).Contains("error CS1002");
         await Assert.That(scripted.RedScript).IsEqualTo("build/verify.ps1");
 
         var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2041,9 +2063,10 @@ internal sealed partial class TaskWorkflowExecutionTests
             {
                 RedScript = request.RunScript ? request.VerificationScriptPath : null;
                 _redCalls++;
-                return _redCalls == 1
+                return _redCalls <= 2
                     ? Task.FromResult(new TaskVerificationOutcome(
-                        false, "Compilation failed (not behavioral).", "verify-red-1", "error CS1002: ; expected"))
+                        false, "Compilation failed (not behavioral).", "verify-red-1", "error CS1002: ; expected",
+                        CanRepairTestBuild: true))
                     : Task.FromResult(new TaskVerificationOutcome(
                         true, "Behavioral test failed as expected.", "verify-red-2"));
             }

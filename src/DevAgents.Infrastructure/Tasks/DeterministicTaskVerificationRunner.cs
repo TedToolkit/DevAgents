@@ -336,7 +336,9 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             var redReason = process.ExitCode == 0
                 ? "Red tests passed unexpectedly. They must fail on a behavioral assertion before Green."
                 : $"Verification exited with code {process.ExitCode} without reliable evidence of a failed assertion.";
-            return new(false, redReason, artifactRef, FailureDigestExtractor.Extract(stdout, stderr));
+            var testErrors = TestBuildErrors(stdout, stderr, testPaths ?? []);
+            return new(false, redReason, artifactRef, testErrors ?? FailureDigestExtractor.Extract(stdout, stderr),
+                CanRepairTestBuild: process.ExitCode != 0 && testErrors is not null);
         }
 
         if (process.ExitCode == 0)
@@ -441,6 +443,28 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             || name.EndsWith(".spec", StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static string? TestBuildErrors(string stdout, string stderr, IReadOnlyList<string> testPaths)
+    {
+        var errors = (stderr + "\n" + stdout).Split('\n')
+            .Where(line => BuildError().IsMatch(line) && TestLocation().Match(line) is { Success: true, } location
+                && testPaths.Any(path => ("/" + location.Groups[1].Value.Replace('\\', '/'))
+                    .EndsWith("/" + path.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.Ordinal).Take(10).ToArray();
+        if (errors.Length == 0)
+        {
+            return null;
+        }
+
+        var digest = string.Join('\n', errors);
+        return digest[..Math.Min(digest.Length, 4000)];
+    }
+
+    [GeneratedRegex(@"\berror [a-z]+\d+:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BuildError();
+
+    [GeneratedRegex(@"^\s*(.+)\(\d+,\d+\):\s+error ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TestLocation();
+
     internal static bool ConfirmsBehavioralFailure(int exitCode, string stdout, string stderr, IReadOnlyList<string> testPaths)
     {
         if (exitCode == 0)
@@ -449,7 +473,8 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
         }
 
         var output = $"{stderr}\n{stdout}";
-        return !InfrastructureFailure().IsMatch(output) && AssertionFailure().IsMatch(output)
+        return !BuildError().IsMatch(output) && !InfrastructureFailure().IsMatch(output)
+            && AssertionFailure().IsMatch(output)
             && testPaths.Any(path => output.Contains(Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase));
     }
 
