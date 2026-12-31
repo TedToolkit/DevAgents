@@ -15,21 +15,6 @@ namespace DevAgents.Application.Issues;
 
 public static class IssueIntake
 {
-    /// <summary>Provider activity such as linking a PR can advance UpdatedAt without editing the Issue.
-    /// Compare the complete snapshot, including fields outside the revision hash.</summary>
-    internal static bool OnlyTimestampAdvanced(ObservedIssue previous, ObservedIssue current)
-    {
-        if (current.Issue.UpdatedAt <= previous.Issue.UpdatedAt)
-        {
-            return false;
-        }
-
-        var normalized = current.Issue with { UpdatedAt = previous.Issue.UpdatedAt, };
-        var metadata = IssueDefinitionJsonContext.Default.NativeIssue;
-        return JsonSerializer.SerializeToUtf8Bytes(normalized, metadata).AsSpan()
-            .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(previous.Issue, metadata));
-    }
-
     public static string Revision(NativeIssue issue, long repositoryId = 0)
     {
         ArgumentNullException.ThrowIfNull(issue);

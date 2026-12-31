@@ -54,7 +54,7 @@ public sealed partial class TaskPreparationService
         string root, Guid projectStateId, RepositoryIdentity project, int id, PreparedTask? queued,
         Func<Task>? enterExecution, CancellationToken cancellationToken)
     {
-        var location = await ResolveValidationLocationAsync(root, projectStateId, project, cancellationToken)
+        var (location, registration) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
         TaskBranchContext? target = null;
         if (queued is not null)
@@ -74,10 +74,16 @@ public sealed partial class TaskPreparationService
 
             if (queued.Current.Sources.Count > 0)
             {
+                var bindings = data.Preparations.Where(item => item.TaskIds.Contains(id))
+                    .Select(item => item.ConnectionId).Distinct().ToArray();
+                var dispatch = managedIssues is null ? null : new TaskDispatchSources(data.IssueSnapshots,
+                    current.Delivery?.AssignedSourceIssueIds, bindings is [var binding,] ? binding : null, registration);
                 var context = await workspace.CaptureTaskContextAsync(project, queued.Current.Sources.Select(item => item.Source)
                     .ToArray(), cancellationToken, dispatchTarget: queued.Current.TargetBranch,
-                    dispatchSnapshots: managedIssues is null ? null : data.IssueSnapshots).ConfigureAwait(false);
-                if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
+                    dispatchSources: dispatch).ConfigureAwait(false);
+                if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location
+                    || registration.ConnectionId != context.Registration.ConnectionId
+                    || registration.ConnectionAccountId != context.Registration.ConnectionAccountId)
                 {
                     throw new InvalidOperationException("The selected Workspace changed.");
                 }
@@ -88,7 +94,8 @@ public sealed partial class TaskPreparationService
                     throw new InvalidOperationException(diagnostic);
                 }
 
-                var definitions = await CurrentTaskDefinitionsAsync(project, queued.Current, data, true, cancellationToken, dispatch: true)
+                var definitions = await CurrentTaskDefinitionsAsync(project, queued.Current, data, true, cancellationToken,
+                    dispatch: dispatch)
                     .ConfigureAwait(false);
                 var lease = managedIssues is null || definitions is null ? Stream.Null
                     : await managedIssues.ClaimCurrentAsync(context, definitions, cancellationToken, dispatch: true)
@@ -279,14 +286,6 @@ public sealed partial class TaskPreparationService
             && task.ControlHistory![^1].DefinitionRevision == task.Current.Revision
             && task.Current.ConfirmationItems is not { Count: > 0, }
             && !TaskPrerequisiteState.Evaluate(task, tasks).HasBlockingPrerequisites;
-    }
-
-    private async Task<(Guid WorkspaceId, Guid ProjectStateId, string Checkout)> ResolveValidationLocationAsync(
-        string root, Guid projectStateId, RepositoryIdentity project, CancellationToken cancellationToken)
-    {
-        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
-            .ConfigureAwait(false);
-        return location;
     }
 
     private ResolvedOutputLanguage ResolveProjectOutputLanguage(RepositoryIdentity project)

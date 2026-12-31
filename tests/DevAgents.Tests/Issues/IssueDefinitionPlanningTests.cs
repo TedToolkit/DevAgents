@@ -548,12 +548,40 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     [Test]
+    public async Task DispatchAcceptsOnlyTheAcknowledgedAssignmentToTheConnectedAccountAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.Issues = [fixture.Issues.Single() with { Assignees = [], },];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var source = observation.Issues.Issues.Single();
+        var account = observation.Registration.ConnectionAccountId!.Value;
+        var evidence = new TaskDispatchSources([source,], [source.Issue.Number,], observation.Registration.ConnectionId,
+            observation.Registration);
+        var assigned = source.Issue with { Assignees = [new(account, "owner"),], UpdatedAt = source.Issue.UpdatedAt.AddHours(1), };
+        fixture.Issues = [assigned,];
+        await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var current = fixture.Service.State.Projects.Single().Issues.Issues.Single();
+        var context = await fixture.Service.CaptureTaskContextAsync(project, [source.Reference,], CancellationToken.None,
+            dispatchTarget: observation.Registration.LastKnownDefaultBranch, dispatchSources: evidence).ConfigureAwait(false);
+        await Assert.That(context.Sources.Single().Reference).IsEqualTo(source.Reference);
+        await Assert.That((evidence with { AssignedNumbers = [], }).Match(source.Reference, current)).IsNull();
+        await Assert.That((evidence with { PreparedConnectionId = Guid.NewGuid(), }).Match(source.Reference, current)).IsNull();
+        var other = observation.Registration with { ConnectionAccountId = account + 1, };
+        await Assert.That((evidence with { Registration = other, }).Match(source.Reference, current)).IsNull();
+        var extra = assigned with { Assignees = [.. assigned.Assignees, new(account + 1, "other"),], };
+        await Assert.That(evidence.Match(source.Reference, current with { Issue = extra, })).IsNull();
+        await Assert.That(evidence.Match(source.Reference, current with { Issue = assigned with { Body = "New scope", }, })).IsNull();
+    }
+
+    [Test]
     public async Task DispatchWithoutDiscussionProofRejectsTimestampChangeAtCommitAsync()
     {
         using var fixture = new WorkspaceFixture();
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var source = fixture.Service.State.Projects.Single().Issues.Issues.Single();
-        var context = await fixture.Service.CaptureTaskContextAsync(project, [source.Reference,], CancellationToken.None)
+        var context = await fixture.Service.CaptureTaskContextAsync(project, [source.Reference,], CancellationToken.None,
+            dispatchSources: new([source,], null, null, fixture.Service.State.Projects.Single().Registration))
             .ConfigureAwait(false);
         fixture.Issues = [source.Issue with { UpdatedAt = source.Issue.UpdatedAt.AddHours(1), },];
         fixture.IssueComments = [new(12, new(56, "reviewer"), "Change scope", DateTimeOffset.UnixEpoch,

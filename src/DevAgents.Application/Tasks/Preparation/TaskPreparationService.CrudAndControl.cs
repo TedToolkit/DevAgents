@@ -581,7 +581,7 @@ public sealed partial class TaskPreparationService
 
     private async Task<IReadOnlyList<IssueDefinition>?> CurrentTaskDefinitionsAsync(RepositoryIdentity project, TaskDefinition task,
         TaskProjectData data, bool requireExactVersion, CancellationToken cancellationToken,
-        IReadOnlyList<ManagedIssue>? cachedIssues = null, bool dispatch = false)
+        IReadOnlyList<ManagedIssue>? cachedIssues = null, TaskDispatchSources? dispatch = null)
     {
         if (managedIssues is null)
         {

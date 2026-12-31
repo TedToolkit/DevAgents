@@ -451,7 +451,7 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
         return string.IsNullOrWhiteSpace(guidance) ? null : guidance;
     }
 
-    internal static bool IsCurrentForTask(ManagedIssue issue, bool dispatch)
+    internal static bool IsCurrentForTask(ManagedIssue issue, TaskDispatchSources? dispatch)
     {
         if (!issue.IsStale)
         {
@@ -459,11 +459,11 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
         }
 
         // Dispatch also reads the live discussion under the claim and verifies it again before commit.
-        return dispatch && !issue.ObservationStale && issue.Current is { } definition
+        return !issue.ObservationStale && issue.Current is { } definition
             && definition.Provenance.Discussion is { IsAvailable: true, }
             && definition.Provenance.Annotation == issue.CurrentAnnotation
-            && issue.Observations.SingleOrDefault(item => item.Reference == definition.Source) is { } previous
-            && IssueIntake.OnlyTimestampAdvanced(previous, issue.Source);
+            && definition.Source != issue.Source.Reference
+            && dispatch?.Match(definition.Source, issue.Source) is not null;
     }
 
     internal static void ValidateCurrent(
@@ -475,7 +475,8 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
         foreach (var definition in definitions)
         {
             var issue = issues.SingleOrDefault(item => item.Id == definition.IssueId);
-            if (issue?.Current is null || !IsCurrentForTask(issue, dispatch) || issue.Diagnostic is not null
+            if (issue?.Current is null || !IsCurrentForTask(issue, dispatch ? context.DispatchSources : null)
+                || issue.Diagnostic is not null
                 || context.Sources.All(source => source.Reference != definition.Source)
                 || IssueDefinitionAnalysis.Digest(issue.Current) != IssueDefinitionAnalysis.Digest(definition)
                 || !discussions.TryGetValue(definition.Source.IssueId, out var discussion)
