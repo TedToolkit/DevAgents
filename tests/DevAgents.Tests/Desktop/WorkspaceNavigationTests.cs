@@ -268,14 +268,16 @@ internal sealed class WorkspaceNavigationTests
                 var progress = issueList.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "IssuePreparationLabel");
                 await Assert.That(progress.IsEffectivelyVisible).IsTrue();
                 await Assert.That(progress.Text).IsEqualTo(model.PreparationFor(source).Text);
-                await Assert.That(selection.IsEffectivelyEnabled).IsFalse();
+                await Assert.That(selection.IsEffectivelyEnabled).IsTrue();
                 window.UpdateLayout();
                 var locked = selection.GetVisualDescendants().OfType<MaterialIcon>()
                     .Any(icon => icon.Kind == MaterialIconKind.LockOutline && icon.IsEffectivelyVisible);
-                await Assert.That(locked).IsTrue();
-                await Assert.That(selection.Opacity is > 0 and < 1).IsTrue();
+                await Assert.That(locked).IsFalse();
+                await Assert.That(selection.Opacity).IsEqualTo(1d);
                 await Assert.That(ToolTip.GetTip(selection)).IsEqualTo(model.PreparationFor(source).Detail);
-                model.SetIssueChecked(source, true);
+                model.ToggleRowCommand.Execute(source);
+                await Assert.That(model.IsRowSelected(source)).IsTrue();
+                await Assert.That(model.PreparationSelection).IsEmpty();
                 await Assert.That(model.CanPrepareIssues).IsFalse();
                 model.PreparationQueue = new(0, 0, [], [new(requestId, "repo", PreparationStatus.Failed, 0,
                     "Agent returned invalid JSON", DateTimeOffset.UtcNow, identity, [source.Reference,]),]);
@@ -299,7 +301,7 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(selection.GetVisualDescendants().OfType<MaterialIcon>()
                     .Any(icon => icon.Kind == MaterialIconKind.LockOutline && icon.IsEffectivelyVisible)).IsFalse();
                 model.PreparationQueue = PreparationQueueSnapshot.Empty;
-                model.SetIssueChecked(source, true);
+                await Assert.That(model.IsRowSelected(source)).IsTrue();
                 await Assert.That(model.CanPrepareIssues).IsTrue();
                 await model.PrepareAndQueueCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(tasks.PreparedProject).IsEqualTo(identity);

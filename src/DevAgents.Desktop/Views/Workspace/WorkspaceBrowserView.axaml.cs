@@ -129,17 +129,6 @@ internal sealed partial class WorkspaceBrowserView : UserControl
         await NavigationLinks.OpenFolderAsync(this, (DataContext as WorkspaceBrowserViewModel)?.ActiveDirectory).ConfigureAwait(true);
     }
 
-    private void ToggleIssueSelection(object? sender, RoutedEventArgs args)
-    {
-        if (DataContext is not WorkspaceBrowserViewModel model
-            || sender is not CheckBox { DataContext: ObservedIssue issue, IsChecked: bool isChecked, })
-        {
-            return;
-        }
-
-        model.SetIssueChecked(issue, isChecked);
-    }
-
     private void FilterIssueMetadata(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not WorkspaceBrowserViewModel model

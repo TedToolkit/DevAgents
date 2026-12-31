@@ -1,4 +1,9 @@
 {
+  "Selection": {
+    "SelectAll": "すべて選択",
+    "ClearAll": "すべて解除",
+    "SelectRow": "行を選択"
+  },
   "Diagnostics": {
     "Title": "メッセージ",
     "Error": "エラー",
@@ -685,7 +690,7 @@
     "NoneValue": "未設定",
     "RemoveFilter": "フィルターを削除",
     "ClearSearch": "検索をクリア",
-    "SelectionCount": "{{count}} 件選択中",
+    "SelectionCount": "準備可能な項目 {{count}} 件",
     "SyncStale": "キャッシュ済み Issue · 更新待ち",
     "SearchAction": "検索",
     "SyncPending": "未解決の Issue を同期中…",

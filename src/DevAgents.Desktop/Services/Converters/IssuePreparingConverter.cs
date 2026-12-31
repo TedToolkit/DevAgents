@@ -25,15 +25,10 @@ internal sealed class IssuePreparingConverter : IMultiValueConverter
 
         if (values is not [ObservedIssue issue, WorkspaceBrowserViewModel browser, int,])
         {
-            return parameter is "NotPreparing" ? false : null;
+            return null;
         }
 
         var state = browser.PreparationFor(issue);
-        return parameter switch
-        {
-            "NotPreparing" => !state.Disabled,
-            "Tooltip" => state.Detail,
-            _ => state.Text,
-        };
+        return parameter is "Tooltip" ? state.Detail : state.Text;
     }
 }

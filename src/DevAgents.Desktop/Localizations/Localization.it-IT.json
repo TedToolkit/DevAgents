@@ -1,4 +1,9 @@
 {
+  "Selection": {
+    "SelectAll": "Seleziona tutto",
+    "ClearAll": "Deseleziona tutto",
+    "SelectRow": "Seleziona riga"
+  },
   "Diagnostics": {
     "Title": "Messaggi",
     "Error": "Errore",
@@ -685,7 +690,7 @@
     "NoneValue": "Non impostato",
     "RemoveFilter": "Rimuovi filtro",
     "ClearSearch": "Cancella ricerca",
-    "SelectionCount": "{{count}} selezionati",
+    "SelectionCount": "{{count}} da preparare",
     "SyncStale": "Issue in cache · aggiornamento in attesa",
     "SearchAction": "Cerca",
     "SyncPending": "Sincronizzazione delle issue aperte…",

@@ -1,4 +1,9 @@
 {
+  "Selection": {
+    "SelectAll": "全选",
+    "ClearAll": "清空选择",
+    "SelectRow": "选择行"
+  },
   "Diagnostics": {
     "Title": "消息",
     "Error": "错误",
@@ -685,7 +690,7 @@
     "NoneValue": "未设置",
     "RemoveFilter": "移除筛选条件",
     "ClearSearch": "清空搜索",
-    "SelectionCount": "已选择 {{count}} 项",
+    "SelectionCount": "可准备 {{count}} 项",
     "SyncStale": "缓存的 Issues · 等待刷新",
     "SearchAction": "搜索",
     "SyncPending": "正在同步开放的 Issues…",

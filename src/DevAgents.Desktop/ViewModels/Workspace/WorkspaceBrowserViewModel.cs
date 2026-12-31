@@ -1507,12 +1507,14 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
         if (scopeChanged)
         {
+            ClearSelection();
             _restoringScopeDiagnostics = true;
             try
             {
                 Status = "";
                 ObjectReferenceDiagnostic = "";
                 _issueFilterGeneration++;
+                _reviewFilterGeneration++;
                 ProjectConnectionSearch = "";
                 SelectedIssue = null;
                 _resettingIssueScope = true;
@@ -1538,7 +1540,6 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 }
 
                 SelectedObservedReview = null;
-                PreparationSelection = [];
                 if (!_openingDirectTask && _activeProjectPage?.Tasks.Value is null && (projectIdentityChanged || !IsTaskDetailOpen))
                 {
                     ClearTaskData();
@@ -1559,6 +1560,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 OpenIssueCount = _activeProjectPage?.OpenIssueCount ?? 0;
                 OpenReviewCount = _activeProjectPage?.OpenReviewCount ?? 0;
                 PublishCachedProjectContent();
+                ReconcileCachedSelection(SelectedProjectTab);
                 OnPropertyChanged(nameof(IssueBranches));
                 OnPropertyChanged(nameof(VisibleIssues));
                 OnPropertyChanged(nameof(VisibleObservedReviews));
@@ -1678,6 +1680,8 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
 
     partial void OnSelectedProjectTabChanged(int value)
     {
+        ClearSelection();
+        ReconcileCachedSelection(value);
         if (value != 1 && IsTaskDetailOpen)
         {
             ResetTaskDetail();

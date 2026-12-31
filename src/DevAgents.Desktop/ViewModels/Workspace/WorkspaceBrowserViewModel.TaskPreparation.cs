@@ -104,6 +104,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private void RefreshPreparationDisplay()
     {
+        RefreshPreparationSelection();
         PreparationDisplayVersion++;
         OnPropertyChanged(nameof(PreparationDisplayVersion));
         OnPropertyChanged(nameof(SelectedSourceChangeText));
@@ -190,15 +191,6 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             var previousCount = PreparationQueue.TotalCount;
             PreparationQueue = args.Snapshot;
-            if (PreparationSelection.Count > 0)
-            {
-                var pruned = PreparationSelection.Where(item => !PreparationFor(item).Disabled).ToArray();
-                if (pruned.Length != PreparationSelection.Count)
-                {
-                    PreparationSelection = pruned;
-                }
-            }
-
             if (args.Snapshot.TotalCount >= previousCount)
             {
                 return;
@@ -220,14 +212,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 #pragma warning restore RCS1231
     {
         _taskService?.CancelQueuedPreparation(requestId);
-    }
-
-    public void SetIssueChecked(ObservedIssue issue, bool isChecked)
-    {
-        var remaining = PreparationSelection.Where(item => ProjectRows.IssueIdentity(item) != ProjectRows.IssueIdentity(issue));
-        PreparationSelection = isChecked && !PreparationFor(issue).Disabled
-            && VisibleIssues.Any(item => ProjectRows.IssueIdentity(item) == ProjectRows.IssueIdentity(issue))
-            ? remaining.Append(issue).ToArray() : remaining.ToArray();
     }
 
     [ObservableProperty]

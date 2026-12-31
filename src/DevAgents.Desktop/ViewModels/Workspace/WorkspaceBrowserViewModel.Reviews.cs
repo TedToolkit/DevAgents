@@ -28,7 +28,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private long _reviewFilterGeneration;
 
-    private Task _reviewFilterWork = Task.CompletedTask;
+    internal Task AggregateReviewFilterWork { get; private set; } = Task.CompletedTask;
 
     [ObservableProperty]
     public partial int OpenReviewCount { get; private set; }
@@ -168,13 +168,14 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         set
         {
-            if (string.Equals(ReviewsModel.ReviewSearch, value, StringComparison.Ordinal))
+            var previous = ReviewsModel.ReviewSearch;
+            if (string.Equals(previous, value, StringComparison.Ordinal))
             {
                 return;
             }
 
             ReviewsModel.ReviewSearch = value;
-            OnReviewSearchChanged(value);
+            OnReviewSearchChanged(previous, value);
         }
     }
 
@@ -266,8 +267,13 @@ internal sealed partial class WorkspaceBrowserViewModel
         ReviewQueryChips = updated;
     }
 
-    private void OnReviewSearchChanged(string value)
+    private void OnReviewSearchChanged(string previous, string value)
     {
+        if (!ReviewQuery.Search.HasSameCriteria(previous, value))
+        {
+            ResetSelection(ProjectTabIndex.REVIEWS);
+        }
+
         if (!_updatingReviewQuery)
         {
             SetReviewQuery(value, true);
@@ -433,7 +439,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (page is null)
             {
-                _reviewFilterWork = ProjectPageViewModel.ProjectLatestAsync(_reviewFilterWork,
+                AggregateReviewFilterWork = ProjectPageViewModel.ProjectLatestAsync(AggregateReviewFilterWork,
                     () => generation == _reviewFilterGeneration,
                     Compute, Publish, _windowCancellation);
             }
@@ -455,6 +461,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var selectedIdentity = SelectedObservedReview is { } selected
             ? ProjectRows.ReviewIdentity(selected) : ((Uri Url, long NativeId)?)null;
         ProjectPageViewModel.ReconcileReviewRows(VisibleObservedReviews, reviews);
+        ReconcileSelection(ProjectTabIndex.REVIEWS);
         SelectedObservedReview = VisibleObservedReviews.FirstOrDefault(item => ProjectRows.ReviewIdentity(item) == selectedIdentity);
         RefreshReviewStatusSummary();
         if (SelectedProject is not { } project)

@@ -101,11 +101,17 @@ internal sealed partial class WorkspaceBrowserViewModel
         }
     }
 
-    partial void OnSearchChanged(string value)
+    // The generated callback for the initialized Search property takes two non-nullable strings.
+    partial void OnSearchChanged(string oldValue, string newValue)
     {
+        if (!IssueQuery.Search.HasSameCriteria(oldValue, newValue))
+        {
+            ResetSelection(ProjectTabIndex.ISSUES);
+        }
+
         if (!_updatingIssueQuery)
         {
-            SetIssueQuery(value, true);
+            SetIssueQuery(newValue, true);
         }
 
         if (!_resettingIssueScope)
@@ -267,16 +273,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void ApplyFilteredIssues(int openCount, IReadOnlyList<ObservedIssue> issues)
     {
         var selectedIdentity = SelectedIssue is { } selected ? ProjectRows.IssueIdentity(selected) : ((Uri Url, long NativeId)?)null;
-        if (ProjectPageViewModel.ReconcileIssueRows(VisibleIssues, issues))
-        {
-            var selectedReferences = PreparationSelection.Select(item => (item.Issue.Url, item.Reference)).ToHashSet();
-            var selection = issues.Where(item => selectedReferences.Contains((item.Issue.Url, item.Reference))).ToArray();
-            if (!selection.SequenceEqual(PreparationSelection))
-            {
-                PreparationSelection = selection;
-            }
-        }
-
+        ProjectPageViewModel.ReconcileIssueRows(VisibleIssues, issues);
+        ReconcileSelection(ProjectTabIndex.ISSUES);
         SelectedIssue = VisibleIssues.FirstOrDefault(item => ProjectRows.IssueIdentity(item) == selectedIdentity);
         if (SelectedProject is not { } project)
         {

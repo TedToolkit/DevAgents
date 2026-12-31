@@ -13,6 +13,33 @@ internal sealed class StructuredSearch<TRow, TManaged>(
     Func<TRow, SearchFields> metadata,
     Func<TManaged, (Uri Url, long Id, string Reference)> identify)
 {
+    public bool HasSameCriteria(string previous, string current)
+    {
+        IEnumerable<string> Criteria(string query)
+        {
+            return EffectiveTokens(query).Where(token => !TryReadSort(token, out _)).Select(token => token.Raw);
+        }
+
+        return Criteria(previous).SequenceEqual(Criteria(current));
+    }
+
+    private IEnumerable<QueryToken> EffectiveTokens(string query)
+    {
+        foreach (var token in StructuredQueryEngine.Tokenize(query))
+        {
+            var qualifier = token.Qualifier;
+            var value = token.Value;
+            if (engine.IsObsoleteQualifier(qualifier)
+                || (engine.IsQualifier(qualifier) && value.Length == 0)
+                || (StructuredQueryEngine.IsTimeQualifier(qualifier) && !QueryDateFilter.TryParse(value, out _)))
+            {
+                continue;
+            }
+
+            yield return token;
+        }
+    }
+
     public IReadOnlyList<TRow> Apply(IReadOnlyList<TRow> observed, IReadOnlyList<TManaged> managed,
         string query, string? currentLogin, Func<TRow, string?>? projectPath = null, Func<TRow, string?>? projectLogin = null)
     {
@@ -30,18 +57,9 @@ internal sealed class StructuredSearch<TRow, TManaged>(
         var projects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var sort = SortOrder.Unspecified;
         var needsReference = false;
-        foreach (var token in StructuredQueryEngine.Tokenize(query))
+        foreach (var token in EffectiveTokens(query))
         {
-            var qualifier = token.Qualifier;
-            var value = token.Value;
-            if (engine.IsObsoleteQualifier(qualifier)
-                || (engine.IsQualifier(qualifier) && value.Length == 0)
-                || (StructuredQueryEngine.IsTimeQualifier(qualifier) && !QueryDateFilter.TryParse(value, out _)))
-            {
-                continue;
-            }
-
-            if (qualifier.Equals("sort", StringComparison.OrdinalIgnoreCase) && TryReadSort(value, out var order))
+            if (TryReadSort(token, out var order))
             {
                 sort = order;
                 continue;
@@ -104,9 +122,15 @@ internal sealed class StructuredSearch<TRow, TManaged>(
         };
     }
 
-    private static bool TryReadSort(string value, out SortOrder sort)
+    private static bool TryReadSort(QueryToken token, out SortOrder sort)
     {
-        sort = value.ToUpperInvariant() switch
+        if (!token.Qualifier.Equals("sort", StringComparison.OrdinalIgnoreCase))
+        {
+            sort = SortOrder.Unspecified;
+            return false;
+        }
+
+        sort = token.Value.ToUpperInvariant() switch
         {
             "CREATED-ASC" => SortOrder.Oldest,
             "CREATED-DESC" => SortOrder.Newest,
