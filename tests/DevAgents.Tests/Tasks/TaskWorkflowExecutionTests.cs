@@ -969,10 +969,12 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
-    [Arguments(false, false)]
-    [Arguments(true, false)]
-    [Arguments(false, true)]
-    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(bool ownerRework, bool missingScript)
+    [Arguments(false, false, false)]
+    [Arguments(true, false, false)]
+    [Arguments(false, true, false)]
+    [Arguments(false, false, true)]
+    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(
+        bool ownerRework, bool missingScript, bool retryRefactor)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
@@ -1020,7 +1022,18 @@ internal sealed partial class TaskWorkflowExecutionTests
             if (request.Prompt.Contains("TDD REFACTOR", StringComparison.Ordinal))
             {
                 refactorRounds++;
-                await Assert.That(request.ResumeSessionId).IsEqualTo($"developer-{writeStep}");
+                if (retryRefactor && refactorRounds == 2)
+                {
+                    await Assert.That(request.ResumeSessionId).IsNull();
+                    await Assert.That(request.Prompt).Contains("Refactor regression");
+                    var file = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
+                    await File.AppendAllTextAsync(file, "// corrected\n", ct).ConfigureAwait(false);
+                    return CompletedResult("Corrected.") with { SessionId = "repair", };
+                }
+
+                await Assert.That(request.Prompt).DoesNotContain("Refactor regression");
+                await Assert.That(request.ResumeSessionId).IsEqualTo(
+                    retryRefactor && refactorRounds == 3 ? "repair" : $"developer-{writeStep}");
                 if (!ownerRework && refactorRounds == 1)
                 {
                     var implementation = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
@@ -1087,7 +1100,7 @@ internal sealed partial class TaskWorkflowExecutionTests
             fixture.SetupTreePaths = ["README.md", "build/verify.ps1",];
         }
 
-        var scripted = new FakeTaskVerificationRunner();
+        var scripted = new FakeTaskVerificationRunner(retryRefactor);
         ITaskVerificationRunner verifier = missingScript ? new DeterministicTaskVerificationRunner() : scripted;
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
@@ -1185,6 +1198,14 @@ internal sealed partial class TaskWorkflowExecutionTests
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
 
+        if (retryRefactor)
+        {
+            await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Retry", CancellationToken.None)
+                .ConfigureAwait(false);
+            await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+            await Assert.That(coordinator.LastError).IsNull();
+        }
+
         var loaded = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var finalTask = loaded.Tasks.Single(t => t.Id == created.Id);
         var slice = finalTask.WorkflowRevisions![^1].Slices[0];
@@ -1199,10 +1220,12 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(verificationStages.Length).IsEqualTo(2);
         await Assert.That(verificationStages[0].Attempts.Single().State).IsEqualTo(TaskWorkflowAttemptState.Passed);
         var refactor = slice.Stages.Single(stage => stage.Kind == TaskWorkflowStageKind.Refactoring);
-        await Assert.That(refactor.Attempts.Count).IsEqualTo(ownerRework ? 1 : 2);
-        await Assert.That(verificationStages[1].Attempts.Count).IsEqualTo(refactor.Attempts.Count);
-        await Assert.That(verificationStages[1].Attempts.All(item => item.State == TaskWorkflowAttemptState.Passed)).IsTrue();
-        await Assert.That(refactorRounds).IsEqualTo(2);
+        var expectedRounds = retryRefactor ? 3 : 2;
+        await Assert.That(refactor.Attempts.Count).IsEqualTo(ownerRework ? 1 : expectedRounds);
+        var checks = verificationStages[1].Attempts;
+        await Assert.That(checks.Count).IsEqualTo(refactor.Attempts.Count + (retryRefactor ? 1 : 0));
+        await Assert.That(checks.Skip(retryRefactor ? 2 : 0).All(item => item.State == TaskWorkflowAttemptState.Passed)).IsTrue();
+        await Assert.That(refactorRounds).IsEqualTo(expectedRounds);
         if (!ownerRework)
         {
             await Assert.That(finalTask.IsDone).IsTrue();
@@ -2091,9 +2114,11 @@ internal sealed partial class TaskWorkflowExecutionTests
         }
     }
 
-    private sealed class FakeTaskVerificationRunner : ITaskVerificationRunner
+    private sealed class FakeTaskVerificationRunner(bool retryRefactor) : ITaskVerificationRunner
     {
         private int _redCalls;
+
+        private int _sliceChecks;
 
         public string? RedScript { get; private set; }
 
@@ -2110,6 +2135,11 @@ internal sealed partial class TaskWorkflowExecutionTests
                         VerifiedTestPaths: ["tests/CalcTests.cs",], CanRepairTestBuild: true))
                     : Task.FromResult(new TaskVerificationOutcome(
                         true, "Behavioral test failed as expected.", "verify-red-2"));
+            }
+
+            if (retryRefactor && request.IsSliceCheck && ++_sliceChecks == 2)
+            {
+                return Task.FromResult(new TaskVerificationOutcome(false, "Refactor regression", "verify-failed"));
             }
 
             return Task.FromResult(new TaskVerificationOutcome(true, "All checks passed.", "verify-pass"));

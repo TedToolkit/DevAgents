@@ -320,7 +320,7 @@ internal sealed class TaskWorkflowSliceExecutor(
                 return (resumed.Passed, false, resumed.Summary);
             }
 
-            if (RetryDiagnostic(stage, check) is { Length: > 0, } diagnostic)
+            if (resumeCheck && RetryDiagnostic(stage, check) is { Length: > 0, } diagnostic)
             {
                 // The previous writer may have been archived when the failed check released the slice.
                 session = null;
