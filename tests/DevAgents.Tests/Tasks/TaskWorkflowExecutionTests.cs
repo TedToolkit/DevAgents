@@ -66,6 +66,9 @@ internal sealed partial class TaskWorkflowExecutionTests
             $"ObjectDisposedException: disposed\n   at System.Threading.Cancel()\n   {frame}", null);
         await Assert.That(digest).Contains(frame);
         await Assert.That(digest).DoesNotContain("System.Threading.Cancel");
+        var fallback = FailureDigestExtractor.Extract($"Expected: 1\nActual: 2\n{frame}", null);
+        await Assert.That(fallback).Contains("Expected: 1");
+        await Assert.That(fallback).Contains("Actual: 2");
     }
 
     [Test]

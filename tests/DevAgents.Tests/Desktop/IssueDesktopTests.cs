@@ -1087,6 +1087,7 @@ internal sealed class IssueDesktopTests
                     await Task.Delay(20).ConfigureAwait(true);
                 }
 
+                await Assert.That(model.Browser.DetailIssue?.AnnotationHistory?.Count).IsEqualTo(2);
                 await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Revision).IsEqualTo(2);
                 await Assert.That(model.Browser.DetailIssue?.CurrentAnnotation?.Comments?[1].Markdown)
                     .IsEqualTo("Keep the original behavior.");

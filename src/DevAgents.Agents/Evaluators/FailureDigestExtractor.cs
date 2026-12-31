@@ -20,7 +20,6 @@ public static class FailureDigestExtractor
         "Failed!",
         "FAIL",
         "Exception:",
-        ".cs:line ",
         "Assertion",
         "broken link",
         "frame violation",
@@ -61,6 +60,7 @@ public static class FailureDigestExtractor
             }
 
             if ((line.StartsWith("error ", StringComparison.OrdinalIgnoreCase)
+                || (selected.Count > 0 && line.Contains(".cs:line ", StringComparison.Ordinal))
                 || _highSignalTokens.Any(token => line.Contains(token, StringComparison.OrdinalIgnoreCase)))
                 && seen.Add(line))
             {
