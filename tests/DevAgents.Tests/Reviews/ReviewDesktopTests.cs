@@ -5,7 +5,11 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -43,6 +47,104 @@ internal sealed class ReviewDesktopTests
         await Assert.That(reordered[0]).IsSameReferenceAs(revised);
         await Assert.That(reordered[1]).IsSameReferenceAs(first);
         await Assert.That(ProjectRows.Same(previous, reordered, ProjectRows.SameReview)).IsFalse();
+    }
+
+    [Test]
+    public async Task ReviewProjectLabelTogglesScopedFilterAfterNavigationAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        fixture.PullRequests =
+        [
+            new(201, 11, "Review a change", null, new("https://github.com/owner/repo/pull/11"), "open",
+                "feat/mine", "development", "sha11", false, [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow),
+        ];
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var first = fixture.Repository;
+        fixture.RepositoryById = id => id == first.Id ? first : fixture.Repository;
+        fixture.RemoteFullName = "owner/other";
+        fixture.Repository = first with { Id = 43, FullName = fixture.RemoteFullName, };
+        fixture.PullRequests =
+        [
+            fixture.PullRequests.Single() with
+            {
+                Id = 202, Number = 12, Title = "Other change", Url = new("https://github.com/owner/other/pull/12"),
+            },
+        ];
+        var checkout = Directory.CreateDirectory(Path.Combine(fixture.Root, "other")).FullName;
+        await fixture.Service.RegisterAsync(checkout, "origin", fixture.Service.State.Connections.Single().Connection.Id,
+            false, CancellationToken.None).ConfigureAwait(false);
+        await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
+        {
+            var browser = new WorkspaceBrowserViewModel(fixture.Service);
+            using var cancellation = new CancellationTokenSource();
+            var monitor = browser.MonitorAsync(cancellation.Token);
+            var view = new ProjectReviewsView() { DataContext = browser, };
+            var window = new Window() { Content = view, Width = 840, Height = 540, };
+            window.Show();
+            try
+            {
+                var group = browser.Groups.Single();
+                browser.ManageWorkspaceCommand.Execute(null);
+                await CheckProjectAsync("owner/repo").ConfigureAwait(true);
+                browser.SelectEntryCommand.Execute(group.AllProjects.First());
+                RefreshRows();
+                await Assert.That(view.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(text => text.Name == "ReviewScopeProjectPath" && text.IsEffectivelyVisible)).IsFalse();
+                browser.SelectGroupCommand.Execute(group);
+                await CheckProjectAsync("repo").ConfigureAwait(true);
+                var titles = view.GetVisualDescendants().OfType<MarkdownTitle>().ToArray();
+                await Assert.That(titles.Length).IsEqualTo(2);
+                await Assert.That(titles.All(title => title.FontWeight == FontWeight.Bold)).IsTrue();
+                return true;
+            }
+            finally
+            {
+                await cancellation.CancelAsync().ConfigureAwait(true);
+                await monitor.ConfigureAwait(true);
+                window.Close();
+            }
+
+            void RefreshRows()
+            {
+                browser.SelectedProjectTab = DevAgents.Desktop.Models.ProjectTabIndex.REVIEWS;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+            }
+
+            TextBlock ProjectLabel()
+            {
+                return view.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(text => text.Name == "ReviewScopeProjectPath" && text.IsEffectivelyVisible && text.Text == "repo");
+            }
+
+            void ClickLabel(TextBlock label)
+            {
+                var point = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                RefreshRows();
+            }
+
+            async Task CheckProjectAsync(string path)
+            {
+                RefreshRows();
+                await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(2);
+                var label = ProjectLabel();
+                await Assert.That(label.FontWeight).IsEqualTo(FontWeight.SemiBold);
+                var button = label.FindAncestorOfType<Button>()!;
+                await Assert.That(button.CommandParameter).IsEqualTo(path);
+                await Assert.That(ToolTip.GetTip(button)).IsEqualTo("owner/repo");
+                var original = browser.ReviewSearch;
+                ClickLabel(label);
+                var chip = browser.ReviewQueryChips.Single(item => item.Token.Qualifier == "project");
+                await Assert.That(chip.Value).IsEqualTo(path);
+                await Assert.That(chip.DisplayValue).IsEqualTo("repo");
+                await Assert.That(browser.VisibleObservedReviews.Single().PullRequest.Number).IsEqualTo(11);
+                ClickLabel(ProjectLabel());
+                await Assert.That(browser.ReviewSearch.Trim()).IsEqualTo(original.Trim());
+                await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(2);
+            }
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     [Test]
@@ -120,6 +222,7 @@ internal sealed class ReviewDesktopTests
                     .IsEqualTo(new Uri("https://github.com/owner/repo/tree/development"));
 
                 var detailView = view.GetVisualDescendants().OfType<ReviewDetailView>().Single();
+                await Assert.That(detailView.FindControl<MarkdownTitle>("ReviewDetailTitle")!.FontWeight).IsEqualTo(FontWeight.Bold);
                 var detailSourceBranch = detailView.FindControl<Button>("ReviewDetailSourceBranchButton")!;
                 var detailTargetBranch = detailView.FindControl<Button>("ReviewDetailTargetBranchButton")!;
                 await Assert.That(detailSourceBranch.IsVisible).IsTrue();

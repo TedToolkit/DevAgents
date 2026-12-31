@@ -94,7 +94,7 @@ internal sealed class SamplePreparationTests
                 await Assert.That(model.TaskSummary.All.Single(item => item.Status == TaskDisplayStatus.Backlog).Count)
                     .IsEqualTo(model.ProjectTasks.Count);
                 var rowTitle = list.GetVisualDescendants().OfType<MarkdownTitle>().First(item => item.Name == "TaskListTitle");
-                await Assert.That(rowTitle.FontWeight).IsEqualTo(FontWeight.Normal);
+                await Assert.That(rowTitle.FontWeight).IsEqualTo(FontWeight.Bold);
                 var counts = list.GetVisualDescendants().OfType<TextBlock>().Where(item => item.Name == "TaskDownstreamNumber");
                 await Assert.That(counts.Single(item => ReferenceEquals(item.DataContext, first)).Text).IsEqualTo("1");
                 await Assert.That(counts.Single(item => ReferenceEquals(item.DataContext, model.ProjectTasks[1])).Text).IsEqualTo("0");
@@ -147,6 +147,7 @@ internal sealed class SamplePreparationTests
                 var detailView = browser.FindControl<TaskDetailView>("TaskDetailPage")!;
                 await Assert.That(detailView.FindControl<SettingRow>("TaskTargetBranchRow")).IsNull();
                 await Assert.That(detailView.FindControl<Button>("TaskTargetBranchLink")).IsNull();
+                await Assert.That(detailView.FindControl<MarkdownTitle>("TaskDetailTitle")!.FontWeight).IsEqualTo(FontWeight.Bold);
                 var detailStatusButton = detailView.FindControl<Button>("TaskDetailStatusButton")!;
                 await Assert.That(detailStatusButton.Content is Material.Icons.Avalonia.MaterialIcon).IsTrue();
                 await Assert.That(ToolTip.GetTip(detailStatusButton)?.ToString())

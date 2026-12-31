@@ -29,6 +29,18 @@ internal sealed partial class ProjectReviewsView : UserControl
             return;
         }
 
+        if (qualifier == "project")
+        {
+            // A recycled row can change scope between pointer down and click.
+            if (sender is not Button { DataContext: ObservedReview review, }
+                || string.IsNullOrWhiteSpace(value) || model.ReviewProjectPath(review) != value)
+            {
+                return;
+            }
+
+            args.Handled = true;
+        }
+
         model.ReviewSearch = ReviewQuery.Engine.Toggle(model.ReviewSearch, new(qualifier, value));
     }
 

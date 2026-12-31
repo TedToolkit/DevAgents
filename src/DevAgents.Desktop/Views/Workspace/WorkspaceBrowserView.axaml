@@ -1048,7 +1048,7 @@
     <Grid x:Name="IssueDetailPage" IsVisible="{Binding IsIssueDetailOpen}" RowDefinitions="Auto,*" Margin="20,20,20,15" RowSpacing="12">
         <Grid x:Name="IssueDetailHeader" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <views:MarkdownTitle x:Name="IssueDetailTitle" Markdown="{Binding IssueDetailSource.Issue.Title}"
-                                 FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                 FontSize="26" FontWeight="Bold" TextWrapping="Wrap" />
             <Button Grid.Column="1" x:Name="OpenIssueRepositoryButton" Classes="breadcrumb" Click="OpenIssue"
                     VerticalAlignment="Top" Padding="5" ToolTip.Tip="{Binding IssueDetailSource.Issue.Url}"
                     AutomationProperties.Name="{DynamicResource Loc.Issues.OpenNative}">

@@ -66,7 +66,9 @@
                                                          services:TrimmedTextTooltip.AutoText="False" />
                                 </Button>
                                 <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="3">
-                                    <Button Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="project" Click="FilterReviewMetadata"
+                                    <Button x:Name="ReviewProjectFilterButton" Classes="breadcrumb issueMetadata link" Padding="3,1"
+                                            Tag="project" Click="FilterReviewMetadata" Cursor="Hand" VerticalAlignment="Center"
+                                            AutomationProperties.Name="{Binding #ReviewScopeProjectPath.Text}"
                                             IsVisible="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IsAggregateScope}">
                                         <Button.CommandParameter>
                                             <MultiBinding Converter="{StaticResource ReviewProject}">
@@ -82,7 +84,8 @@
                                                 <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ReviewPresentationRevision" />
                                             </MultiBinding>
                                         </ToolTip.Tip>
-                                        <TextBlock x:Name="ReviewScopeProjectPath" Foreground="{DynamicResource LinkBrush}">
+                                        <TextBlock x:Name="ReviewScopeProjectPath" Foreground="{DynamicResource LinkBrush}"
+                                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                             <TextBlock.Text>
                                                 <MultiBinding Converter="{StaticResource ReviewProject}" ConverterParameter="Name">
                                                     <Binding Path="." />

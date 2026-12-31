@@ -874,8 +874,8 @@ internal sealed class IssueDesktopTests
                 var title = list.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "IssueTitleButton");
                 window.UpdateLayout();
                 var listTitle = (MarkdownTitle)title.Content!;
-                await Assert.That(listTitle.FontWeight).IsEqualTo(FontWeight.Normal);
-                await Assert.That(listTitle.Inlines!.OfType<Run>().All(run => run.FontWeight == FontWeight.Normal)).IsTrue();
+                await Assert.That(listTitle.FontWeight).IsEqualTo(FontWeight.Bold);
+                await Assert.That(listTitle.Inlines!.OfType<Run>().All(run => run.FontWeight == FontWeight.Bold)).IsTrue();
                 await Assert.That(listTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
                 await Assert.That(listTitle.TextLayout.TextLines.Count).IsEqualTo(1);
                 await Assert.That(listTitle.TextLayout.TextLines[0].HasCollapsed).IsTrue();
@@ -930,6 +930,7 @@ internal sealed class IssueDesktopTests
                 await Assert.That(window.FindControl<TextBox>("ChatPromptBox")!.VerticalContentAlignment)
                     .IsEqualTo(Avalonia.Layout.VerticalAlignment.Top);
                 var detailTitle = view.FindControl<MarkdownTitle>("IssueDetailTitle")!;
+                await Assert.That(detailTitle.FontWeight).IsEqualTo(FontWeight.Bold);
                 await Assert.That(detailTitle.Inlines!.OfType<Span>().Any(span => span.FontWeight == FontWeight.Bold)).IsTrue();
                 var body = view.FindControl<MarkdownDocumentView>("IssueBodyMarkdown")!;
                 await Assert.That(body.IsEffectivelyVisible).IsTrue();

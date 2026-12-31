@@ -33,7 +33,7 @@
     <Grid Margin="20,20,20,15" RowDefinitions="Auto,Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Spacing="8">
-                <views:MarkdownTitle Markdown="{Binding SelectedTask.Task.Current.Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <views:MarkdownTitle x:Name="TaskDetailTitle" Markdown="{Binding SelectedTask.Task.Current.Title}" FontSize="26" FontWeight="Bold" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding SelectedSourceChangeText}" Foreground="{DynamicResource StatusWarningBrush}"
                            FontWeight="SemiBold" TextWrapping="Wrap"
                            IsVisible="{Binding SelectedSourceChangeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
