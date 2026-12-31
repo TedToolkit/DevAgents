@@ -105,8 +105,15 @@ internal sealed partial class ChatService
         };
     }
 
-    public async Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
+    public Task<ChatSnapshot> SendModeAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
         int? expectedRevision, CancellationToken cancellationToken, string? targetBranch = null, IReadOnlyList<ChatImage>? images = null)
+    {
+        return StreamAsync(context, mode, text, proposalId, expectedRevision, null, cancellationToken, targetBranch, images);
+    }
+
+    public async Task<ChatSnapshot> StreamAsync(ChatContext context, ChatModeId mode, string? text, Guid? proposalId,
+        int? expectedRevision, IProgress<string>? preview, CancellationToken cancellationToken,
+        string? targetBranch = null, IReadOnlyList<ChatImage>? images = null)
     {
         context = await CanonicalScopeAsync(context, cancellationToken).ConfigureAwait(false);
         if (!Enum.IsDefined(mode) || !_modes.IsAllowed(context, mode))
@@ -148,7 +155,7 @@ internal sealed partial class ChatService
             await AppendAsync(claim, context, owner, cancellationToken).ConfigureAwait(false);
             try
             {
-                await ProcessModeAsync(claim, context, owner, mode, trimmed, prior, targetBranch, images, cancellationToken)
+                await ProcessModeAsync(claim, context, owner, mode, trimmed, prior, targetBranch, images, cancellationToken, preview)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -174,7 +181,7 @@ internal sealed partial class ChatService
 
     private async Task ProcessModeAsync(IChatProjectClaim claim, ChatContext context, ChatMessage owner, ChatModeId mode,
         string? customText, ChatProposal? prior, string? targetBranch, IReadOnlyList<ChatImage>? images,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IProgress<string>? preview)
     {
         if (prior?.Decision.Kind == ChatDecisionKind.PublishIssue)
         {
@@ -249,7 +256,7 @@ internal sealed partial class ChatService
                 break;
 
             default:
-                await DiscussWithModeAsync(claim, context, owner.Text, mode, extraDirective: null, cancellationToken, images)
+                await DiscussWithModeAsync(claim, context, owner.Text, mode, extraDirective: null, cancellationToken, images, preview)
                     .ConfigureAwait(false);
                 break;
         }
@@ -283,7 +290,8 @@ internal sealed partial class ChatService
     }
 
     private async Task DiscussWithModeAsync(IChatProjectClaim claim, ChatContext context, string ownerText, ChatModeId mode,
-        string? extraDirective, CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null)
+        string? extraDirective, CancellationToken cancellationToken, IReadOnlyList<ChatImage>? images = null,
+        IProgress<string>? preview = null)
     {
         var scope = await ReadScopeAsync(context, cancellationToken).ConfigureAwait(false);
         var evidence = scope.Sources.Count == 0 && scope.Discussion is null
@@ -312,6 +320,9 @@ internal sealed partial class ChatService
             objectKind = "Issue";
         }
 
+        var stream = new ChatReplyPreview(preview,
+            text => workspace.ReadSafePreviewAsync(context, text, cancellationToken));
+        await using var previewLifetime = stream.ConfigureAwait(false);
         var result = await agents.AnalyzeChatAsync(evidence.Project.Directory, prompt, ChatReplySchema.CreateSchema(),
             roleAssignment, ResolveResumeSession(visibleMessages), cancellationToken,
             diagnosticContext: new Diagnostics.AgentDiagnosticContext(
@@ -321,7 +332,7 @@ internal sealed partial class ChatService
                 ObjectId: context.TaskId ?? context.IssueId,
                 Stage: "Chat",
                 Role: nameof(AgentRole.Chat)),
-            images: images).ConfigureAwait(false);
+            images: images, progress: preview is null ? null : stream).ConfigureAwait(false);
         try
         {
             if (result.GetCompleteResponse() is not { } response)

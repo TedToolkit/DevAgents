@@ -17,6 +17,9 @@
     <Project Path="src/DevAgents.Application.Contracts/DevAgents.Application.Contracts.csproj" />
     <Project Path="src/DevAgents.Application/DevAgents.Application.csproj" />
     <Project Path="src/DevAgents.Desktop/DevAgents.Desktop.csproj" />
+    <Project Path="src/DevAgents.ImGui/DevAgents.ImGui.csproj" />
+    <Project Path="src/DevAgents.ImGui.Controls/DevAgents.ImGui.Controls.csproj" />
+    <Project Path="src/DevAgents.ImGuiHost/DevAgents.ImGuiHost.csproj" />
     <Project Path="src/DevAgents.Infrastructure/DevAgents.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
