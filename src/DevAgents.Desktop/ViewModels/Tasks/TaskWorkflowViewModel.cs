@@ -87,7 +87,7 @@ internal sealed partial class TaskWorkflowViewModel : ObservableObject, IDisposa
             var task = _getSelectedTask()?.Task;
             if (task is not { LastControlAction: TaskControlAction.Start, IsArchived: false, NeedsDeliveryInput: false, }
                 || SelectedWorkflowStage?.Latest is not
-                    { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, }
+                { Actor: TaskWorkflowActor.Human, State: TaskWorkflowAttemptState.ChangesRequested, }
                 || task.WorkflowRevisions is not { Count: > 0, } revisions || ViewedWorkflow != revisions[^1]
                 || ViewedWorkflow.DefinitionRevision != task.Current.Revision)
             {

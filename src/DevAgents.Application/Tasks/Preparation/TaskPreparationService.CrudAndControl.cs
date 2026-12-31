@@ -863,18 +863,11 @@ public sealed partial class TaskPreparationService
             return;
         }
 
-        workflowCoordinator.NotifyWorkflowChanged(
-            location.ProjectStateId,
-            project,
-            id,
-            message: trimmedGuidance);
+        // NeedsInput is visible before the previous session finishes archiving. Do not lose the reply to deduplication.
+        workflowCoordinator.NotifyWorkflowChanged(location.ProjectStateId, project, id, message: trimmedGuidance);
+        await workflowCoordinator.WaitForIdleAsync(location.ProjectStateId, id, cancellationToken).ConfigureAwait(false);
         await workflowCoordinator.StartOrResumeAsync(
-            root,
-            location.ProjectStateId,
-            project,
-            id,
-            ValidateQueuedTaskAsync,
-            cancellationToken).ConfigureAwait(false);
+            root, location.ProjectStateId, project, id, ValidateQueuedTaskAsync, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ReconcileAfterRestartAsync(RepositoryIdentity project, CancellationToken cancellationToken)

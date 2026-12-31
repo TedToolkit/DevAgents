@@ -1052,11 +1052,32 @@ internal sealed partial class TaskWorkflowExecutionTests
             CancellationToken.None).ConfigureAwait(false);
         await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None).ConfigureAwait(false);
 
+        var archiving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtimeFixture.ArchiveHook = session =>
+        {
+            if (session != "red-1")
+            {
+                return Task.CompletedTask;
+            }
+
+            archiving.TrySetResult();
+            return release.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        };
+
         await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
-        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        if (missingScript)
+        {
+            await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        }
+        else
+        {
+            await archiving.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        }
+
         await Assert.That(coordinator.LastError).IsNull();
 
-        // First Red attempt must be rejected because compilation failed (CS1002), not behavioral test failure.
+        // NeedsInput is visible before the previous Developer session finishes archiving.
         var afterFirstRun = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var firstRed = afterFirstRun.Tasks.Single(t => t.Id == created.Id).WorkflowRevisions![^1].Slices[0].Stages
             .Single(s => s.Kind == TaskWorkflowStageKind.Test);
@@ -1076,9 +1097,28 @@ internal sealed partial class TaskWorkflowExecutionTests
 
         await Assert.That(scripted.RedScript).IsEqualTo("build/verify.ps1");
 
-        // Only retry after explicit input. The second test fails on behavior and permits Green.
-        await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Retry", CancellationToken.None)
-            .ConfigureAwait(false);
+        var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        coordinator.WorkflowChanged += (_, args) =>
+        {
+            if (args.ProgressMessage != "Retry")
+            {
+                return;
+            }
+
+            saved.TrySetResult();
+        };
+        var retry = tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Retry", CancellationToken.None);
+        try
+        {
+            await saved.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Assert.That(retry.IsCompleted).IsFalse();
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await retry.ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
 
