@@ -990,10 +990,11 @@ internal sealed partial class TaskWorkflowExecutionTests
 
         var writeStep = 0;
         var repairs = 0;
-        var simulateStartupFailure = !ownerRework;
+        var simulateStartupFailure = true;
         var refactorRounds = 0;
         runtimeFixture.WriteRunHook = async (request, ct) =>
         {
+            await Assert.That(request.Prompt).Contains("Leave verification to the harness");
             if (request.Prompt.Contains("TDD REFACTOR", StringComparison.Ordinal))
             {
                 refactorRounds++;
@@ -1019,10 +1020,12 @@ internal sealed partial class TaskWorkflowExecutionTests
             if (simulateStartupFailure)
             {
                 simulateStartupFailure = false;
-                return CompletedResult("Blocked by the workspace sandbox. PowerShell repeatedly failed during initialization.");
+                return CompletedResult(ownerRework
+                    ? "CreateProcess: app runtime provisioning service is unavailable; refusing helper fallback"
+                    : "Blocked by the workspace sandbox. PowerShell repeatedly failed during initialization.");
             }
 
-            if (!ownerRework && writeStep == 0)
+            if (writeStep == 0)
             {
                 await Assert.That(request.Prompt).Contains("Retry with the same permissions");
             }
