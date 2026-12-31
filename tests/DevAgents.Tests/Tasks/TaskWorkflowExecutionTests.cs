@@ -916,6 +916,22 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    public async Task ReviewFindingsSurviveInterruptedReworkUntilTheNextCheckpointAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var findings = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Failed, TaskWorkflowActor.Harness, now, now,
+            null, "Allow deselection", []);
+        var failed = new TaskWorkflowAttempt(2, TaskWorkflowAttemptState.Failed, TaskWorkflowActor.Agent, now, now,
+            null, "Thread already has an active writer", []);
+        var stage = new TaskWorkflowStage(1, "Green", TaskWorkflowStageKind.Implementation, [findings, failed,]);
+        await Assert.That(TaskWorkflowSliceExecutor.PendingRework(stage)).IsEqualTo("Allow deselection");
+        var repaired = failed with { Number = 3, State = TaskWorkflowAttemptState.Passed, };
+        await Assert.That(TaskWorkflowSliceExecutor.PendingRework(stage with { Attempts = [findings, failed, repaired,], }))
+            .IsNull();
+        await Assert.That(TaskWorkflowSliceExecutor.PendingRework(stage with { Attempts = [failed,], })).IsNull();
+    }
+
+    [Test]
     public async Task VerificationRetryOnlyHandsOffTheMatchingWriterFailureAsync()
     {
         var now = DateTimeOffset.UtcNow;
@@ -996,6 +1012,8 @@ internal sealed partial class TaskWorkflowExecutionTests
                 new WorkspaceScopeOverrides(RequireDeliveryApproval: true), CancellationToken.None).ConfigureAwait(false);
         }
 
+        var reviewRework = !ownerRework && !retryRefactor && !missingScript;
+        var reviewCalls = 0;
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.RunHook = (req, _) =>
         {
@@ -1006,6 +1024,12 @@ internal sealed partial class TaskWorkflowExecutionTests
 
             if (req.Prompt.Contains("independent Reviewer agent", StringComparison.OrdinalIgnoreCase))
             {
+                if (reviewRework && ++reviewCalls == 1)
+                {
+                    return Task.FromResult(CompletedResult(
+                        """{"verdict":"SliceRework","summary":"Allow deselection","findings":[]}"""));
+                }
+
                 return Task.FromResult(CompletedResult("{\"verdict\":\"Approved\",\"summary\":\"LGTM\",\"findings\":[]}"));
             }
 
@@ -1075,7 +1099,12 @@ internal sealed partial class TaskWorkflowExecutionTests
             }
 
             writeStep++;
-            if (writeStep is 1 or 2 or 4)
+            if (writeStep == 4 && reviewRework)
+            {
+                await Assert.That(request.ResumeSessionId).IsNull();
+                await Assert.That(request.Prompt).Contains("Allow deselection");
+            }
+            else if (writeStep is 1 or 2 or 4)
             {
                 var testPath = Path.Combine(request.WorkingDirectory, "tests", "CalcTests.cs");
                 Directory.CreateDirectory(Path.GetDirectoryName(testPath)!);
@@ -1227,9 +1256,11 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(greenStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
         var verificationStages = slice.Stages.Where(stage => stage.Kind == TaskWorkflowStageKind.Verification).ToArray();
         await Assert.That(verificationStages.Length).IsEqualTo(2);
-        await Assert.That(verificationStages[0].Attempts.Single().State).IsEqualTo(TaskWorkflowAttemptState.Passed);
+        var greenChecks = verificationStages[0].Attempts;
+        await Assert.That(greenChecks.Count).IsEqualTo(reviewRework ? 2 : 1);
+        await Assert.That(greenChecks.All(check => check.State == TaskWorkflowAttemptState.Passed)).IsTrue();
         var refactor = slice.Stages.Single(stage => stage.Kind == TaskWorkflowStageKind.Refactoring);
-        var expectedRounds = retryRefactor ? 3 : 2;
+        var expectedRounds = retryRefactor || reviewRework ? 3 : 2;
         await Assert.That(refactor.Attempts.Count).IsEqualTo(ownerRework ? 1 : expectedRounds);
         var checks = verificationStages[1].Attempts;
         await Assert.That(checks.Count).IsEqualTo(refactor.Attempts.Count + (retryRefactor ? 1 : 0));

@@ -49,6 +49,14 @@ internal sealed class TaskWorkflowSliceExecutor(
             && check.Attempts[^1].Evidence.Any(item => item.VerifiedAttemptId == id);
     }
 
+    internal static string? PendingRework(TaskWorkflowStage implementation)
+    {
+        // A dispatch failure can interrupt rework before the writer addresses the harness findings.
+        var last = implementation.Attempts.LastOrDefault(attempt => attempt is not
+        { Actor: TaskWorkflowActor.Agent, State: TaskWorkflowAttemptState.Failed, });
+        return last is { Actor: TaskWorkflowActor.Harness, State: TaskWorkflowAttemptState.Failed, } ? last.Summary : null;
+    }
+
     internal static string? RetryDiagnostic(TaskWorkflowStage writing, TaskWorkflowStage? check)
     {
         if (check?.Attempts is not [.., { State: TaskWorkflowAttemptState.NeedsInput, } failure,
@@ -253,8 +261,7 @@ internal sealed class TaskWorkflowSliceExecutor(
         }
         else if (redStage is { Attempts.Count: > 0, })
         {
-            var prior = redStage.Attempts[^1];
-            redSession = AgentSessionRef.TryCreate(prior.Runtime, prior.SessionId, worktreePath, prior.SessionProfileDirectory);
+            // A persisted Red result outlives its writer. Only the current slice scope owns a live Red session.
             redSummary = redStage.Attempts[^1].Summary;
         }
 
@@ -273,7 +280,8 @@ internal sealed class TaskWorkflowSliceExecutor(
         if (rerun)
         {
             var prompt = CodeSlicePromptBuilder.BuildGreen(
-                task.Current, slice, targetFiles, contextMap, outputLanguage, redSummary, failureDigest);
+                task.Current, slice, targetFiles, contextMap, outputLanguage, redSummary,
+                failureDigest ?? PendingRework(greenStage));
             var green = await RunRoundAsync(greenStage, checks.Length == 0 ? null : checks[0], prompt,
                 resumeCheck: TaskWorkflowStateStore.IsStagePassed(greenStage)).ConfigureAwait(false);
             if (!green.Passed)
