@@ -1063,7 +1063,7 @@
     "StatusFlowRunning": "ワークフローを実行中。Waiting for human input、Failed、Paused、Cancelled へ遷移します。",
     "StatusFlowNeedsInput": "実行に判断が必要です。入力を送信すると Queued に戻り、Pause / Cancel も可能です。",
     "StatusFlowPaused": "キュー順を保持したまま一時停止中です（編集可能）。開始で直接キュー待ちに戻り、キャンセルで終了します。",
-    "StatusFlowFailed": "直近の試行が失敗または中断しました。Start で直接再試行、Pause で編集後に再開、または Cancel できます。",
+    "StatusFlowFailed": "直近の試行が失敗しました。Start で直接再試行、Pause で編集後に再開、または Cancel できます。",
     "StatusFlowCancelled": "恒久的に停止しました。履歴とソースカバレッジは保持され、再開できません。",
     "NeedsConfirmation": "Needs confirmation",
     "GranularityAuto": "Auto",

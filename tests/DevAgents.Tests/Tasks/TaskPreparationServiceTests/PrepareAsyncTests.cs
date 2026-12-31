@@ -351,12 +351,20 @@ internal sealed class PrepareAsyncTests
             .ConfigureAwait(false);
         await Assert.That(retry.Status).IsEqualTo(PreparationStatus.Prepared);
         await Assert.That(retry.TaskIds.Single()).IsNotEqualTo(prepared.TaskIds.Single());
-        await Assert.That(() => service.QueueAsync(project, prepared.TaskIds.Single(), CancellationToken.None))
-            .Throws<InvalidOperationException>();
+        using var coordinator = new TaskWorkflowExecutionCoordinator(fixture.Service,
+            new FileTaskRepository(Path.Combine(fixture.Root, "task-state")), runtimeFixture.CreateWorkflow(runtime),
+            new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
+        var dispatch = new TaskPreparationService(fixture.Service, new FileTaskRepository(Path.Combine(fixture.Root, "task-state")),
+            runtimeFixture.CreateWorkflow(runtime), TimeProvider.System, null, workflowCoordinator: coordinator);
+        await dispatch.QueueAsync(project, prepared.TaskIds.Single(), CancellationToken.None).ConfigureAwait(false);
+        await coordinator.WaitForIdleAsync(fixture.Service.State.Projects.Single().Registration.ProjectStateId, prepared.TaskIds.Single(),
+            CancellationToken.None).ConfigureAwait(false);
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(view.Tasks.Count).IsEqualTo(2);
         var original = view.Tasks.Single(item => item.Task.Id == prepared.TaskIds.Single());
-        await Assert.That(original.Task.QueueOrder).IsNull();
+        await Assert.That(original.Task.QueueOrder).IsNotNull();
+        await Assert.That(original.Task.WorkflowRevisions!.Single().Stages.Single().Attempts.Single().State)
+            .IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
         await Assert.That(original.Task.Current.Sources.Single().Source).IsEqualTo(source.Reference);
         await Assert.That(view.IssueSnapshots.Count).IsEqualTo(2);
         var current = view.Tasks.Single(item => item.Task.Id == retry.TaskIds.Single());
@@ -465,7 +473,7 @@ internal sealed class PrepareAsyncTests
             .Throws<InvalidOperationException>();
         var view = await service.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(view.Tasks.Single().Task.QueueOrder).IsNull();
-        await Assert.That(view.Tasks.Single().CanQueue).IsFalse();
+        await Assert.That(view.Tasks.Single().CanQueue).IsTrue();
         await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
     }
 

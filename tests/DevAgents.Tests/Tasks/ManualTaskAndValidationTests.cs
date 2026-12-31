@@ -21,6 +21,37 @@ namespace DevAgents.Tests;
 internal sealed class ManualTaskAndValidationTests
 {
     [Test]
+    public async Task CrossWorkspaceStartUsesOwningApprovalAndOnlyQueuesOnceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var stateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
+        var store = new FileTaskRepository(Path.Combine(fixture.Root, "task-state"));
+        var agents = new RuntimeFixture();
+        using var runtime = agents.CreateService();
+        var service = new TaskPreparationService(fixture.Service, store, agents.CreateWorkflow(runtime), TimeProvider.System);
+        var task = await service.CreateManualTaskAsync(fixture.Root, stateId, project,
+            new TaskCreateRequest("Update guide", "Documentation", "Update guide", "New feature", ["guide.md",], [],
+                [new("AC-1", "Guide updated", "Read guide.md", TaskCriterionKind.Outcome),], "main", "Updated guide"),
+            CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.UpdateScopeSettingsAsync(new WorkspaceSettingsScope(fixture.Root),
+            new WorkspaceScopeOverrides(RequireDeliveryApproval: true), CancellationToken.None).ConfigureAwait(false);
+        await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+
+        for (var i = 0; i < 2; i++)
+        {
+            await service.ControlInWorkspaceAsync(fixture.Root, stateId, project, task.Id, TaskControlAction.Start, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        var data = await store.ReadAsync(stateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
+        var queued = data.Tasks.Single();
+        await Assert.That(queued.DeliveryApprovalRequired).IsTrue();
+        await Assert.That(queued.ControlHistory!.Single().Action).IsEqualTo(TaskControlAction.Start);
+        await Assert.That(queued.QueueOrder).IsNotNull();
+    }
+
+    [Test]
     public async Task ManualDraftTaskPersistsShardedRejectsQueueUntilCompleteAndQueuesAfterValidationAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -781,6 +812,7 @@ internal sealed class ManualTaskAndValidationTests
             .Tasks.Single(item => item.Task.Id == unblockedTask.Id);
         await Assert.That(unblockedView.Status).IsEqualTo(PreparedTaskStatus.Ready);
         await Assert.That(unblockedView.CanPause).IsTrue();
+        await Assert.That(TaskStatusPresentation.Resolve(unblockedView)).IsEqualTo(TaskDisplayStatus.Queued);
     }
 
     private static async Task WaitForProjectTasksAsync(WorkspaceBrowserViewModel browser, int expectedCount)

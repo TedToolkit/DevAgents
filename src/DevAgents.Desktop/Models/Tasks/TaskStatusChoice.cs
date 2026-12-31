@@ -7,6 +7,7 @@
 
 using Avalonia.Media;
 
+using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Desktop.Services;
 
 using Material.Icons;

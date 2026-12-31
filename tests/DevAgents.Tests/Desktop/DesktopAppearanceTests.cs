@@ -796,9 +796,10 @@ internal sealed class DesktopAppearanceTests
         await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Blocked))
             .IsEquivalentTo([TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled,]);
         await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Paused))
-            .IsEquivalentTo([TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled,]);
+            .IsEquivalentTo([TaskDisplayStatus.Queued, TaskDisplayStatus.Blocked, TaskDisplayStatus.Cancelled,]);
         await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Queued))
-            .IsEquivalentTo([TaskDisplayStatus.Running, TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled,]);
+            .IsEquivalentTo([TaskDisplayStatus.Running, TaskDisplayStatus.Blocked, TaskDisplayStatus.NeedsInput,
+                TaskDisplayStatus.Failed, TaskDisplayStatus.Paused, TaskDisplayStatus.Cancelled,]);
         await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.NeedsConfirmation))
             .IsEquivalentTo([TaskDisplayStatus.Backlog, TaskDisplayStatus.Queued, TaskDisplayStatus.Cancelled,]);
         await Assert.That(TaskStatusDiagramEdges.OutgoingTargets(TaskDisplayStatus.Running))
@@ -849,11 +850,11 @@ internal sealed class DesktopAppearanceTests
     {
         await Assert.That(ReviewStatusDiagramEdges.OutgoingTargets(ReviewExecutionStatus.Running))
             .IsEquivalentTo([ReviewExecutionStatus.ReadyForTriage, ReviewExecutionStatus.Paused,
-                ReviewExecutionStatus.Failed, ReviewExecutionStatus.Cancelled,]);
+                ReviewExecutionStatus.Failed, ReviewExecutionStatus.Cancelled, ReviewExecutionStatus.Queued,]);
         await Assert.That(ReviewStatusDiagramEdges.OutgoingTargets(ReviewExecutionStatus.ReadyForTriage))
             .IsEquivalentTo([ReviewExecutionStatus.Publishing, ReviewExecutionStatus.Queued, ReviewExecutionStatus.Cancelled,]);
         await Assert.That(ReviewStatusDiagramEdges.OutgoingTargets(ReviewExecutionStatus.Publishing))
-            .IsEquivalentTo([ReviewExecutionStatus.Published,]);
+            .IsEquivalentTo([ReviewExecutionStatus.Published, ReviewExecutionStatus.Failed,]);
         AssertNoOverlappingSegments(ReviewStatusDiagramEdges.CoreTransitions
             .Select(edge => ReviewStatusDiagramEdges.Route(edge.From, edge.To)).ToArray());
         foreach (var status in Enum.GetValues<ReviewExecutionStatus>())

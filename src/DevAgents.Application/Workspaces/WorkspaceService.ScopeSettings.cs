@@ -53,9 +53,9 @@ public sealed partial class WorkspaceService
         return _scopeSettings.ResolveEffectiveOutputLanguage(State, project, uiCulture);
     }
 
-    internal bool RequiresDeliveryApproval(RepositoryIdentity project)
+    internal bool RequiresDeliveryApproval(RepositoryIdentity project, WorkspaceState? owner = null)
     {
-        return _scopeSettings.ResolveProjectSettings(State, project).RequireDeliveryApproval == true;
+        return _scopeSettings.ResolveProjectSettings(owner ?? State, project).RequireDeliveryApproval == true;
     }
 
     internal TaskDeliveryMode ResolveEffectiveDefaultDeliveryMode(RepositoryIdentity project)

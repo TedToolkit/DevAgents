@@ -127,10 +127,42 @@ public sealed partial class WorkspaceService
         return string.IsNullOrWhiteSpace(credential?.Token) ? null : credential.Token;
     }
 
-    internal async Task<TaskWorkspaceContext> CaptureTaskContextAsync(RepositoryIdentity identity,
-        IReadOnlyList<TaskIssueSelection> selection, CancellationToken cancellationToken, string? expectedTarget = null)
+    internal async Task EnsureTaskIssuesFreshAsync(Guid projectStateId, RepositoryIdentity project, CancellationToken cancellationToken)
     {
-        var contexts = await CaptureTaskContextsAsync(identity, selection, cancellationToken, expectedTarget is not null)
+        IssueObservation CurrentIssues()
+        {
+            return State.Projects.SingleOrDefault(item => item.Registration.ProjectStateId == projectStateId
+                    && item.Registration.Identity == project)?.Issues
+                ?? throw new InvalidOperationException("The selected Project changed. Reopen the Task to retry.");
+        }
+
+        // A provider backoff belongs to the queue. Do not hold a project writer while waiting.
+        while (CurrentIssues() is { State: not IssueSyncState.Fresh, } current)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var delay = current.RetryAt - DateTimeOffset.UtcNow;
+            if (delay is { TotalSeconds: > 0, } backoff)
+            {
+                await Task.Delay(backoff, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            await RefreshAsync(project, cancellationToken).ConfigureAwait(false);
+            var issues = CurrentIssues();
+            if (issues.State != IssueSyncState.Fresh && issues.RetryAt is null)
+            {
+                throw new InvalidOperationException(string.IsNullOrWhiteSpace(issues.Diagnostic)
+                    ? "Issue synchronization finished without a verified observation." : issues.Diagnostic);
+            }
+        }
+    }
+
+    internal async Task<TaskWorkspaceContext> CaptureTaskContextAsync(RepositoryIdentity identity,
+        IReadOnlyList<TaskIssueSelection> selection, CancellationToken cancellationToken, string? expectedTarget = null,
+        string? dispatchTarget = null)
+    {
+        var contexts = await CaptureTaskContextsAsync(identity, selection, cancellationToken, expectedTarget is not null,
+            dispatchTarget)
             .ConfigureAwait(false);
         if (contexts.Count != 1 || (expectedTarget is not null && contexts[0].Target.Branch != expectedTarget))
         {
@@ -354,7 +386,8 @@ public sealed partial class WorkspaceService
     }
 
     internal Task<IReadOnlyList<TaskWorkspaceContext>> CaptureTaskContextsAsync(RepositoryIdentity identity,
-        IReadOnlyList<TaskIssueSelection> selection, in CancellationToken cancellationToken, bool groupByIssueBranch = true)
+        IReadOnlyList<TaskIssueSelection> selection, in CancellationToken cancellationToken, bool groupByIssueBranch = true,
+        string? dispatchTarget = null)
     {
         ArgumentNullException.ThrowIfNull(selection);
         if (selection.Count == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Count)
@@ -371,24 +404,32 @@ public sealed partial class WorkspaceService
             var sources = SelectSources(fresh, selection);
             var groups = sources.GroupBy(source => groupByIssueBranch
                 ? IssueTargetBranch.Resolve(source.Issue, authority.Repository.DefaultBranch)
-                : (authority.Repository.DefaultBranch, null));
+                : (dispatchTarget ?? authority.Repository.DefaultBranch, null));
             var contexts = new List<TaskWorkspaceContext>();
             foreach (var group in groups)
             {
                 var (branch, diagnostic) = group.Key;
                 var target = diagnostic is null
                     ? await ReadBranchAsync(authority.Directory, snapshot.Registration, branch, authority.Token, ct,
-                        groupByIssueBranch ? authority.Repository.FullName : null).ConfigureAwait(false)
+                        groupByIssueBranch || dispatchTarget is not null ? authority.Repository.FullName : null).ConfigureAwait(false)
                     : new TaskBranchContext(branch, "", new Dictionary<string, string>(), diagnostic);
                 contexts.Add(new(snapshot.Document.Manifest.WorkspaceId, snapshot.Root, snapshot.Registration,
                     snapshot.Document.Revision, snapshot.Slot,
                     AuthorityFingerprint(authority.Connection, authority.Credential),
                     authority.Connection.CredentialId, authority.Directory, group.ToArray(), target,
-                    groupByIssueBranch ? authority.Repository.DefaultBranch : null));
+                    groupByIssueBranch || dispatchTarget is not null ? authority.Repository.DefaultBranch : null));
             }
 
             return contexts;
-        }, cancellationToken, snapshot => SelectedSources(snapshot.CachedIssues, selection));
+        }, cancellationToken, snapshot =>
+        {
+            if (dispatchTarget is not null && snapshot.CachedIssues.State != IssueSyncState.Fresh)
+            {
+                throw new ProviderReadException("Issue synchronization resumed.", false, true, DateTimeOffset.UtcNow.AddSeconds(1));
+            }
+
+            SelectedSources(snapshot.CachedIssues, selection);
+        });
     }
 
     internal async Task<T> WithLocalChatProjectAsync<T>(ChatContext context, string? targetBranch,
@@ -562,6 +603,11 @@ public sealed partial class WorkspaceService
             ReadBranchAsync(context.WorkingDirectory, context.Registration, branch, token, cancellation), cancellationToken);
     }
 
+    internal Task<PlanningCheckout> OpenPlanningCheckoutAsync(string checkout, string revision, in CancellationToken cancellationToken)
+    {
+        return git.OpenPlanningCheckoutAsync(checkout, revision, cancellationToken);
+    }
+
     internal Task<PlanningCheckout> OpenPlanningCheckoutAsync(TaskWorkspaceContext context, in CancellationToken cancellationToken)
     {
         return git.OpenPlanningCheckoutAsync(context.WorkingDirectory, context.Target.Revision, cancellationToken);
@@ -569,7 +615,7 @@ public sealed partial class WorkspaceService
 
     internal async Task CommitTaskContextAsync(TaskWorkspaceContext context, IReadOnlyDictionary<string, string> targets,
         Func<CancellationToken, Task> commit, CancellationToken cancellationToken,
-        IReadOnlyList<NativeIssueDiscussion>? discussions = null)
+        IReadOnlyList<NativeIssueDiscussion>? discussions = null, bool dispatch = false)
     {
         await WithTaskAuthorityAsync(context, async (token, sources, cancellation) =>
         {
@@ -580,6 +626,12 @@ public sealed partial class WorkspaceService
                     context.Registration.Identity.RepositoryId, target.Key, token, cancellation).ConfigureAwait(false);
                 if (revision != target.Value)
                 {
+                    if (dispatch)
+                    {
+                        throw new ProviderReadException("The target branch advanced during validation.", false, true,
+                            DateTimeOffset.UtcNow.AddSeconds(1));
+                    }
+
                     throw new InvalidOperationException("A Task target changed during preparation. Refresh and retry.");
                 }
             }
@@ -588,11 +640,11 @@ public sealed partial class WorkspaceService
             {
                 var source = sources.SingleOrDefault(item => item.Reference == discussion.Source)
                     ?? throw new InvalidOperationException("An Issue discussion source was superseded.");
-                var verified = await ReadDiscussionAsync(context.Registration.Identity, source.Issue, token, cancellation)
+                var verified = await ReadDiscussionAsync(context.Registration.Identity, source.Issue, token, cancellation, dispatch)
                     .ConfigureAwait(false);
                 if (!verified.IsAvailable || !discussion.IsAvailable || verified.Digest != discussion.Digest)
                 {
-                    throw new InvalidOperationException("Native Issue discussion changed during Task preparation. Analyze again.");
+                    throw new TaskSourceChangedException("Native Issue discussion changed during Task preparation. Analyze again.");
                 }
             }
 
@@ -602,7 +654,7 @@ public sealed partial class WorkspaceService
     }
 
     internal Task<IReadOnlyDictionary<long, NativeIssueDiscussion>> ReadTaskDiscussionsAsync(TaskWorkspaceContext context,
-        in CancellationToken cancellationToken)
+        in CancellationToken cancellationToken, bool dispatch = false)
     {
         return WithTaskAuthorityAsync<IReadOnlyDictionary<long, NativeIssueDiscussion>>(context, async (token, sources, cancellation) =>
         {
@@ -610,7 +662,7 @@ public sealed partial class WorkspaceService
             foreach (var source in sources)
             {
                 discussions.Add(source.Issue.Id, await ReadDiscussionAsync(context.Registration.Identity, source.Issue,
-                    token, cancellation).ConfigureAwait(false));
+                    token, cancellation, dispatch).ConfigureAwait(false));
             }
 
             return discussions;
@@ -618,16 +670,20 @@ public sealed partial class WorkspaceService
     }
 
     private async Task<NativeIssueDiscussion> ReadDiscussionAsync(RepositoryIdentity project, NativeIssue issue,
-        string token, CancellationToken cancellationToken)
+        string token, CancellationToken cancellationToken, bool dispatch = false)
     {
         var source = new TaskIssueSelection(issue.Id, IssueIntake.Revision(issue, project.RepositoryId));
         try
         {
-            var comments = await Provider(project.Provider).ListIssueCommentsAsync(project.ApiBaseUri, project.RepositoryId,
-                issue.Number, token, cancellationToken).ConfigureAwait(false);
+            var provider = Provider(project.Provider);
+            var comments = dispatch
+                ? await provider.ListIssueCommentsAsync(project.ApiBaseUri, project.RepositoryId, issue.Number, token, cancellationToken)
+                    .ConfigureAwait(false)
+                : await ReadRetry.ExecuteAsync(() => provider.ListIssueCommentsAsync(project.ApiBaseUri, project.RepositoryId,
+                    issue.Number, token, cancellationToken), cancellationToken).ConfigureAwait(false);
             return IssueDiscussionEvidence.Create(source, issue.Author, comments);
         }
-        catch (ProviderReadException exception) when (!exception.AuthorityInvalid)
+        catch (ProviderReadException exception) when (!exception.AuthorityInvalid && !(dispatch && exception.Transient))
         {
             return IssueDiscussionEvidence.Unavailable(source, issue.Author, exception.Message);
         }
@@ -676,7 +732,7 @@ public sealed partial class WorkspaceService
         if (context.RepositoryDefaultBranch is not null && sources.Any(source =>
                 IssueTargetBranch.Resolve(source.Issue, repository.DefaultBranch) != (context.Target.Branch, null)))
         {
-            throw new InvalidOperationException("An Issue target branch changed during preparation.");
+            throw new TaskSourceChangedException("An Issue target branch changed during preparation.");
         }
 
         await VerifyAuthorityStillMatchesAsync(context, cancellationToken).ConfigureAwait(false);
@@ -757,6 +813,14 @@ public sealed partial class WorkspaceService
         return git.ReadProjectContextFilesAsync(checkoutDirectory, revision, paths, maxTotalBytes, cancellationToken);
     }
 
+    internal async Task<ProjectSetupObservation> InspectTaskSetupAsync(string directory, ProjectRegistration registration,
+        string branch, string revision, CancellationToken cancellationToken)
+    {
+        var saved = setupStore is null ? null : await setupStore.ReadAsync(directory, cancellationToken).ConfigureAwait(false);
+        return await git.InspectProjectSetupAsync(directory, branch, revision, saved, cancellationToken,
+            registration.LastKnownDefaultBranch, registration.RemoteName, registration.Identity.Provider).ConfigureAwait(false);
+    }
+
     private async Task<TaskBranchContext> ReadBranchAsync(string directory, ProjectRegistration registration, string branch,
         string token, CancellationToken cancellationToken, string? repositoryFullName = null)
     {
@@ -783,12 +847,7 @@ public sealed partial class WorkspaceService
                 revision = localRevision;
             }
 
-            var defaultBranch = registration.LastKnownDefaultBranch;
-            var savedSetup = setupStore is null
-                ? null
-                : await setupStore.ReadAsync(directory, cancellationToken).ConfigureAwait(false);
-            var setup = await git.InspectProjectSetupAsync(directory, branch, revision, savedSetup, cancellationToken,
-                defaultBranch, registration.RemoteName, identity.Provider).ConfigureAwait(false);
+            var setup = await InspectTaskSetupAsync(directory, registration, branch, revision, cancellationToken).ConfigureAwait(false);
             if (repositoryFullName is not null && !setup.RevisionAvailable)
             {
                 var fetchUri = ProviderEndpoints.RepositoryFetchUri(identity, repositoryFullName);
@@ -798,8 +857,7 @@ public sealed partial class WorkspaceService
                     return new(branch, revision, new Dictionary<string, string>(), "The target revision could not be fetched.");
                 }
 
-                setup = await git.InspectProjectSetupAsync(directory, branch, revision, savedSetup, cancellationToken,
-                    defaultBranch, registration.RemoteName, identity.Provider).ConfigureAwait(false);
+                setup = await InspectTaskSetupAsync(directory, registration, branch, revision, cancellationToken).ConfigureAwait(false);
             }
 
             if (!setup.RevisionAvailable)
@@ -839,11 +897,11 @@ public sealed partial class WorkspaceService
                 ?? throw new InvalidOperationException($"Issue ID {item.IssueId} is unavailable. Refresh Issues and check access.");
             if (!source.Issue.IsOpen)
             {
-                throw new InvalidOperationException($"Issue #{source.Issue.Number} is closed. Select an open Issue.");
+                throw new TaskSourceChangedException($"Issue #{source.Issue.Number} is closed. Select an open Issue.");
             }
 
             return source.Revision == item.Revision ? source
-                : throw new InvalidOperationException($"Issue #{source.Issue.Number} changed. Refresh and select the updated Issue.");
+                : throw new TaskSourceChangedException($"Issue #{source.Issue.Number} changed. Refresh and select the updated Issue.");
         }).ToArray();
     }
 

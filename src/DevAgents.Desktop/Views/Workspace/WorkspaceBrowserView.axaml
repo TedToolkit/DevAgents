@@ -563,12 +563,12 @@
                                       ItemsSource="{Binding PreparationGranularityOptions}"
                                       SelectedIndex="{Binding PreparationGranularityIndex, Mode=TwoWay}"
                                       ToolTip.Tip="{DynamicResource Loc.Tasks.GranularityTooltip}"
-                                      VerticalAlignment="Bottom" Height="32" MinHeight="32" MinWidth="128" />
-                            <controls:ChoiceSplitButton Grid.Column="3" x:Name="PrepareMenuButton" Classes="primary" IsEnabled="{Binding CanPrepareIssues}"
+                                      VerticalAlignment="Bottom" MinWidth="128" />
+                            <controls:ChoiceSplitButton Grid.Column="3" x:Name="PrepareMenuButton" Classes="primary actionBar" IsEnabled="{Binding CanPrepareIssues}"
                                                         Choices="{Binding PreparationChoices}" SelectedValue="{Binding QueuePreparedTasks, Mode=TwoWay}"
                                                         Command="{Binding PrepareCurrentActionCommand}"
                                                         ToolTip.Tip="{Binding PrepareButtonTooltip}" ToolTip.ShowOnDisabled="True"
-                                                        VerticalAlignment="Bottom" Height="32" MinHeight="32" />
+                                                        VerticalAlignment="Bottom" />
                         </Grid>
                     </Grid>
                 </TabItem>
@@ -639,35 +639,35 @@
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="ViewListOutline" Width="16" Height="16" /></MenuItem.Icon>
                                                 </MenuItem>
                                                 <Separator />
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.WaitingForHuman}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.NeedsInput}">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.WaitingForHuman}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.NeedsInput}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="AccountAlertOutline" Width="16" Height="16" Foreground="{DynamicResource StatusWarningBrush}" /></MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.NeedsConfirmation}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.NeedsConfirmation}">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.NeedsConfirmation}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.NeedsConfirmation}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="ClipboardAlertOutline" Width="16" Height="16" Foreground="{DynamicResource StatusWarningBrush}" /></MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Failed}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Failed}">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Failed}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Failed}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="AlertCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusDangerBrush}" /></MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Blocked}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Blocked}">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Blocked}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Blocked}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="LockOutline" Width="16" Height="16" Foreground="{DynamicResource StatusDangerBrush}" /></MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Header="{DynamicResource Loc.Common.Running}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Running}">
+                                                <MenuItem Header="{DynamicResource Loc.Common.Running}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Running}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="PlayCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusSuccessBrush}" /></MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.QueuedStatus}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Queued}">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.QueuedStatus}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Queued}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="ClockOutline" Width="16" Height="16" Foreground="{DynamicResource StatusInfoBrush}" /></MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Backlog}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Backlog}">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Backlog}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Backlog}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="CircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusNeutralBrush}" /></MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Paused}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Paused}">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Paused}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Paused}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="PauseCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusNeutralBrush}" /></MenuItem.Icon>
                                                 </MenuItem>
                                                 <Separator />
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Done}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Done}">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Done}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Done}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusSuccessBrush}" /></MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Header="{DynamicResource Loc.Tasks.Cancelled}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static models:TaskDisplayStatus.Cancelled}">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Cancelled}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Cancelled}">
                                                     <MenuItem.Icon><icons:MaterialIcon Kind="CloseCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusNeutralBrush}" /></MenuItem.Icon>
                                                 </MenuItem>
                                             </MenuFlyout>
@@ -1048,7 +1048,7 @@
     <Grid x:Name="IssueDetailPage" IsVisible="{Binding IsIssueDetailOpen}" RowDefinitions="Auto,*" Margin="20,20,20,15" RowSpacing="12">
         <Grid x:Name="IssueDetailHeader" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <views:MarkdownTitle x:Name="IssueDetailTitle" Markdown="{Binding IssueDetailSource.Issue.Title}"
-                                 FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                 FontSize="26" FontWeight="Bold" TextWrapping="Wrap" />
             <Button Grid.Column="1" x:Name="OpenIssueRepositoryButton" Classes="breadcrumb" Click="OpenIssue"
                     VerticalAlignment="Top" Padding="5" ToolTip.Tip="{Binding IssueDetailSource.Issue.Url}"
                     AutomationProperties.Name="{DynamicResource Loc.Issues.OpenNative}">

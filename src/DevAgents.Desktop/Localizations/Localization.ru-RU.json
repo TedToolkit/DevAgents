@@ -1063,7 +1063,7 @@
     "StatusFlowRunning": "Выполняет этапы рабочего процесса. Может перейти в Waiting for human input, Failed, Paused или Cancelled.",
     "StatusFlowNeedsInput": "Требуется решение владельца. Отправьте ответ для возврата в Queued, либо выберите Pause / Cancel.",
     "StatusFlowPaused": "Приостановлена с сохранением места в очереди; доступна для редактирования. Старт возвращает в очередь, Отмена завершает задачу.",
-    "StatusFlowFailed": "Последняя попытка завершилась ошибкой или была прервана. Нажмите Start для повтора, Pause для правки или Cancel.",
+    "StatusFlowFailed": "Последняя попытка завершилась ошибкой. Нажмите Start для повтора, Pause для правки или Cancel.",
     "StatusFlowCancelled": "Окончательно остановлена. Сохраняется в истории и покрытии источников; повторный запуск невозможен.",
     "NeedsConfirmation": "Needs confirmation",
     "GranularityAuto": "Auto",

@@ -44,7 +44,7 @@
         <!-- Header -->
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <views:MarkdownTitle x:Name="ReviewDetailTitle" Markdown="{Binding ReviewDetailSource.PullRequest.Title}"
-                                 FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                 FontSize="24" FontWeight="Bold" TextWrapping="Wrap" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
                 <ItemsControl ItemsSource="{Binding ReviewDetail.Rounds}" IsVisible="{Binding ReviewDetail.HasRounds}"
                               VerticalAlignment="Center">

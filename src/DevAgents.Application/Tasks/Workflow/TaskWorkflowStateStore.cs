@@ -273,6 +273,7 @@ internal sealed class TaskWorkflowStateStore(
         var claim = await store.BeginUnitOfWorkAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var current = claim.Data.Tasks.Single(item => item.Id == taskId);
+        DeliveryLifecycle.Check(current.Delivery?.DeliveryPhase, record.DeliveryPhase);
         var updated = current with { Delivery = record, WorktreeBranch = record.BranchName, };
         await CommitTaskAsync(claim, updated, cancellationToken).ConfigureAwait(false);
         return updated;
@@ -283,6 +284,33 @@ internal sealed class TaskWorkflowStateStore(
     {
         var data = await store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
         return data.Tasks.Single(item => item.Id == taskId);
+    }
+
+    internal static async Task RecordStartupStopAsync(ITaskUnitOfWork claim, PreparedTask snapshot,
+        DateTimeOffset now, Exception exception)
+    {
+        var current = claim.Data.Tasks.SingleOrDefault(item => item.Id == snapshot.Id);
+
+        // Validation can already have saved its own failed attempt, or the owner may have stopped this start.
+        if (current?.IsArchived != false || current.LastControlAction != TaskControlAction.Start
+            || current.ControlHistory![^1] != snapshot.ControlHistory?[^1]
+            || current.Current.Revision != snapshot.Current.Revision
+            || current.WorkflowRevisions?.Count != snapshot.WorkflowRevisions?.Count || HasRunningAttempt(current))
+        {
+            return;
+        }
+
+        var machine = Lifecycle.Create(TaskDisplayStatus.Queued, TaskTransitions.Edges);
+        await machine.FireAsync(exception is TaskSourceChangedException ? LifecycleTrigger.RequestInput : LifecycleTrigger.Fail)
+            .ConfigureAwait(false);
+        var state = machine.State == TaskDisplayStatus.NeedsInput ? TaskWorkflowAttemptState.NeedsInput : TaskWorkflowAttemptState.Failed;
+        var failure = new TaskWorkflowAttempt(1, state, TaskWorkflowActor.Harness,
+            now, now, current.Current.PlanningRevision, exception.Message, [], AttemptId: Guid.NewGuid());
+        var stage = new TaskWorkflowStage(1, "Task Completeness Validation", TaskWorkflowStageKind.Validation, [failure,]);
+        var revisions = current.WorkflowRevisions ?? [];
+        var workflow = new TaskWorkflowRevision(revisions.Count + 1, current.Current.Revision, [stage,], []);
+        await CommitTaskAsync(claim, current with { WorkflowRevisions = [.. revisions, workflow,], }, CancellationToken.None)
+            .ConfigureAwait(false);
     }
 
     public async Task RecordExecutionFailureAsync(
@@ -354,7 +382,7 @@ internal sealed class TaskWorkflowStateStore(
                 return task;
             }
 
-            var settled = SettleOrphanedTask(task, now,
+            var settled = InterruptOnRestart(task, now,
                 "Previous execution was interrupted when DevAgents stopped. Click Start to resume.");
             reconciledTaskIds.Add(task.Id);
             return settled;
@@ -383,7 +411,7 @@ internal sealed class TaskWorkflowStateStore(
     {
         return last with
         {
-            State = state,
+            State = Lifecycle.Finish(last.State, state),
             FinishedAt = finishedAt < last.StartedAt ? last.StartedAt : finishedAt,
             CandidateRevision = candidateRevision ?? last.CandidateRevision,
             Summary = summary,
@@ -434,11 +462,14 @@ internal sealed class TaskWorkflowStateStore(
 
     public static bool HasPassedValidationForCurrentDefinition(PreparedTask task)
     {
-        return task.WorkflowRevisions?.Any(rev =>
-            rev.DefinitionRevision == task.Current.Revision
-            && rev.Stages.Any(stage =>
-                stage.Kind == TaskWorkflowStageKind.Validation
-                && stage.Attempts.Any(attempt => attempt.State == TaskWorkflowAttemptState.Passed))) == true;
+        return LatestValidation(task)?.State == TaskWorkflowAttemptState.Passed;
+    }
+
+    internal static TaskWorkflowAttempt? LatestValidation(PreparedTask task)
+    {
+        return task.WorkflowRevisions?.Where(revision => revision.DefinitionRevision == task.Current.Revision)
+            .SelectMany(revision => revision.Stages).Where(stage => stage.Kind == TaskWorkflowStageKind.Validation)
+            .SelectMany(stage => stage.Attempts).LastOrDefault();
     }
 
     public static bool IsStagePassed(TaskWorkflowStage stage)
@@ -498,6 +529,14 @@ internal sealed class TaskWorkflowStateStore(
         return task.WorkflowRevisions is { Count: > 0, } revisions
             && revisions[^1].Stages.Concat(revisions[^1].Slices.SelectMany(slice => slice.Stages))
                 .Any(stage => stage.Attempts.Count > 0 && stage.Attempts[^1].State == TaskWorkflowAttemptState.Running);
+    }
+
+    internal static PreparedTask InterruptOnRestart(PreparedTask task, in DateTimeOffset now, string summary)
+    {
+        var settled = SettleOrphanedTask(task, now, summary);
+        return task.LastControlAction == TaskControlAction.Start
+            ? settled with { ControlHistory = [.. task.ControlHistory!, new(TaskControlAction.Pause, now, task.Current.Revision),], }
+            : settled;
     }
 
     private static PreparedTask SettleOrphanedTask(PreparedTask task, DateTimeOffset now, string summary)

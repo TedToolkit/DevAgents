@@ -198,7 +198,7 @@ internal sealed partial class ReviewDetailViewModel
         {
             return !IsBusy
                 && SelectedRound is { } round
-                && round.Stage != ReviewRoundStage.Published
+                && ReviewTransitions.CanTriage(round.Stage)
                 && !IsViewingHistoricalRound;
         }
     }
@@ -209,7 +209,7 @@ internal sealed partial class ReviewDetailViewModel
         {
             return !IsBusy
                 && SelectedRound is { } round
-                && round.Stage is ReviewRoundStage.Triage or ReviewRoundStage.Synced
+                && ReviewTransitions.CanTriage(round.Stage)
                 && !IsViewingHistoricalRound;
         }
     }
@@ -397,7 +397,8 @@ internal sealed partial class ReviewDetailViewModel
         {
             // Ignore cancellation.
         }
-        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or NotSupportedException)
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or NotSupportedException
+            or TimeoutException or IOException or System.Text.Json.JsonException)
         {
             WorkflowError = ex.Message;
         }
@@ -504,13 +505,16 @@ internal sealed partial class ReviewDetailViewModel
             ApplyWorkspaceState(updatedState, selectRoundNumber: round.RoundNumber);
             _setStatus(result.Message);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (_loadCts?.IsCancellationRequested != false)
         {
-            // Ignore cancellation.
+            // The detail view changed.
         }
-        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or NotSupportedException)
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or NotSupportedException
+            or TimeoutException or IOException or System.Text.Json.JsonException
+            or OperationCanceledException or UnauthorizedAccessException)
         {
-            WorkflowError = ex.Message;
+            await LoadStateAsync().ConfigureAwait(true);
+            WorkflowError = SelectedRound?.Stage == ReviewRoundStage.Failed ? SelectedRound.Diagnostic ?? ex.Message : ex.Message;
         }
         finally
         {

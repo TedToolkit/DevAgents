@@ -66,6 +66,8 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
 
     public int WriteRunCalls { get; private set; }
 
+    public Func<string, Task>? ArchiveHook { get; set; }
+
     public List<string> ArchivedSessions { get; } = [];
 
     public List<(string SessionId, string? ProfileDirectory)> ArchivedSessionDetails { get; } = [];
@@ -152,7 +154,7 @@ internal sealed class RuntimeFixture : IAgentRuntime, IRuntimePreferenceStore
     {
         ArchivedSessions.Add(sessionId);
         ArchivedSessionDetails.Add((sessionId, profileDirectory));
-        return Task.CompletedTask;
+        return ArchiveHook?.Invoke(sessionId) ?? Task.CompletedTask;
     }
 
     public Task<bool> IsSessionArchivedAsync(

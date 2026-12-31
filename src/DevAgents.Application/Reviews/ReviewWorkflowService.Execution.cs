@@ -46,12 +46,65 @@ public sealed partial class ReviewWorkflowService : IDisposable
         var persisted = await _repository.ListProjectStatesAsync(
             location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
 
-        foreach (var state in persisted)
+        var observed = _workspace.State.Projects.FirstOrDefault(item => item.Registration.ProjectStateId == location.ProjectStateId)
+            ?.Reviews?.Reviews;
+        foreach (var saved in persisted)
         {
+            var state = saved;
             var key = (location.ProjectStateId, state.NativePullRequestNumber);
-            if (_activeRuns.ContainsKey(key))
+            if (_activeRuns.ContainsKey(key) || _commands.ContainsKey(key))
             {
                 continue;
+            }
+
+            if (state.LatestRound is { Stage: ReviewRoundStage.Queued, }
+                && observed?.FirstOrDefault(item => item.PullRequest.Number == state.NativePullRequestNumber
+                    && item.PullRequest.Id == state.NativePullRequestId && item.PullRequest.IsOpen)?.PullRequest is { } pr)
+            {
+                if (_commands.TryAdd(key, 0))
+                {
+                    using var command = new Command(this, key);
+                    var current = await _repository.ReadAsync(location.ProjectStateId, project, location.Checkout,
+                        pr.Number, cancellationToken).ConfigureAwait(false);
+                    if (!_activeRuns.ContainsKey(key) && current?.NativePullRequestId == pr.Id
+                        && current.LatestRound is { Stage: ReviewRoundStage.Queued, } queued
+                        && queued.RoundNumber == state.LatestRound.RoundNumber
+                        && TaskPreparationService.ProjectLocation(_workspace.State, project) == location)
+                    {
+                        Launch(location, project, pr, queued);
+                    }
+                }
+
+                continue;
+            }
+
+            if (state.LatestRound is { Stage: ReviewRoundStage.Publishing or ReviewRoundStage.RunningAiReview, } interrupted
+                && _commands.TryAdd(key, 0))
+            {
+                using var command = new Command(this, key);
+                var current = await _repository.ReadAsync(location.ProjectStateId, project, location.Checkout,
+                    state.NativePullRequestNumber, cancellationToken).ConfigureAwait(false);
+                if (_activeRuns.ContainsKey(key) || current?.LatestRound is not { } latestRound
+                    || latestRound.RoundNumber != interrupted.RoundNumber || latestRound.Stage != interrupted.Stage)
+                {
+                    continue;
+                }
+
+                if (latestRound.Stage == ReviewRoundStage.Publishing)
+                {
+                    await PublicationFailedAsync(location.ProjectStateId, location.Checkout, project, current, latestRound,
+                        "DevAgents restarted during publication.").ConfigureAwait(false);
+                    continue;
+                }
+
+                state = ReplaceRound(current, latestRound with
+                {
+                    Stage = Advance(latestRound.Stage, LifecycleTrigger.Pause),
+                    Diagnostic = "AI Review interrupted by restart. Resume to run the Reviewer again.",
+                    UpdatedAt = _time.GetUtcNow(),
+                });
+                await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             var latest = state.LatestRound;
@@ -79,6 +132,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
         var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
         var key = (location.ProjectStateId, pullRequest.Number);
+        using var command = Claim(location.ProjectStateId, pullRequest.Number, allowActive: true);
         if (_activeRuns.ContainsKey(key))
         {
             return await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
@@ -87,7 +141,8 @@ public sealed partial class ReviewWorkflowService : IDisposable
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
         var now = _time.GetUtcNow();
         var latest = state.LatestRound;
-        var canResumeLatest = latest is { Stage: ReviewRoundStage.Paused or ReviewRoundStage.Failed, }
+        var queuedStage = QueueStage(latest?.Stage);
+        var canResumeLatest = latest is { Stage: ReviewRoundStage.Paused or ReviewRoundStage.Failed or ReviewRoundStage.Queued, }
             && (string.IsNullOrWhiteSpace(pullRequest.HeadSha)
                 || string.Equals(latest.HeadSha, pullRequest.HeadSha, StringComparison.OrdinalIgnoreCase));
 
@@ -96,7 +151,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
         {
             targetRound = latest with
             {
-                Stage = ReviewRoundStage.Queued,
+                Stage = queuedStage,
                 UpdatedAt = now,
                 Diagnostic = null,
             };
@@ -109,7 +164,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
                 roundNumber,
                 latest?.BaseSha ?? "",
                 pullRequest.HeadSha ?? "",
-                ReviewRoundStage.Queued,
+                queuedStage,
                 now,
                 now,
                 "",
@@ -131,6 +186,14 @@ public sealed partial class ReviewWorkflowService : IDisposable
         await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, state, cancellationToken)
             .ConfigureAwait(false);
 
+        Launch(location, project, pullRequest, targetRound);
+        return state;
+    }
+
+    private void Launch((Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, RepositoryIdentity project,
+        NativePullRequest pullRequest, ReviewRound targetRound)
+    {
+        var key = (location.ProjectStateId, pullRequest.Number);
         PublishSummary(
             location.ProjectStateId,
             project,
@@ -146,7 +209,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
             var active = new ActiveReviewRun(cts);
             if (!_activeRuns.TryAdd(key, active))
             {
-                return state;
+                return;
             }
 
             cts = null;
@@ -165,8 +228,6 @@ public sealed partial class ReviewWorkflowService : IDisposable
         {
             cts?.Dispose();
         }
-
-        return state;
     }
 
     public async Task<ReviewWorkspaceState> PauseReviewAsync(
@@ -179,6 +240,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
         var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
         var key = (location.ProjectStateId, pullRequest.Number);
+        using var command = Claim(location.ProjectStateId, pullRequest.Number, allowActive: true);
 
         if (_activeRuns.TryGetValue(key, out var active))
         {
@@ -190,7 +252,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
         {
             var pausedRound = round with
             {
-                Stage = ReviewRoundStage.Paused,
+                Stage = Advance(round.Stage, LifecycleTrigger.Pause),
                 UpdatedAt = _time.GetUtcNow(),
             };
             state = ReplaceRound(state, pausedRound);
@@ -219,6 +281,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
         var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
         var key = (location.ProjectStateId, pullRequest.Number);
+        using var command = Claim(location.ProjectStateId, pullRequest.Number, allowActive: true);
 
         if (_activeRuns.TryGetValue(key, out var active))
         {
@@ -232,11 +295,11 @@ public sealed partial class ReviewWorkflowService : IDisposable
         }
 
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
-        if (state.LatestRound is { } round && round.Stage != ReviewRoundStage.Published)
+        if (state.LatestRound is { } round && ReviewTransitions.Allows(state.ExecutionStatus, LifecycleTrigger.Cancel))
         {
             var cancelledRound = round with
             {
-                Stage = ReviewRoundStage.Cancelled,
+                Stage = Advance(round.Stage, LifecycleTrigger.Cancel),
                 UpdatedAt = _time.GetUtcNow(),
                 WorktreePath = null,
             };
@@ -288,29 +351,33 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
         try
         {
-            acquired = await _reviewGate.AcquireAsync(token).ConfigureAwait(false);
-            if (!acquired || token.IsCancellationRequested)
-            {
-                throw new OperationCanceledException(token);
-            }
-
             var state = await ReadStateAsync(project, pullRequest, token).ConfigureAwait(false);
             var round = RequireRound(state, roundNumber);
-
-            PublishSummary(
-                projectStateId,
-                project,
-                pullRequest.Number,
-                ReviewExecutionStatus.Running,
-                roundNumber,
-                "Syncing PR/MR snapshot...",
-                !string.IsNullOrWhiteSpace(round.WorktreePath));
-
             var providerToken = await RequireProjectTokenAsync(project, token).ConfigureAwait(false);
             var client = ResolveClient(project.Provider);
             var currentUser = ResolveCurrentAccount(project);
-            var snapshot = await client.FetchSnapshotAsync(project, pullRequest.Number, providerToken, currentUser, token)
-                .ConfigureAwait(false);
+            var progress = Lifecycle.Create(state.ExecutionStatus, ReviewTransitions.Edges);
+            var snapshot = await ReadRetry.ExecuteAsync(async () =>
+            {
+                acquired = await _reviewGate.AcquireAsync(token).ConfigureAwait(false);
+                if (!acquired || token.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(token);
+                }
+
+                await progress.FireAsync(LifecycleTrigger.Dispatch).ConfigureAwait(false);
+                PublishSummary(projectStateId, project, pullRequest.Number, progress.State, roundNumber,
+                    "Syncing PR/MR snapshot...", !string.IsNullOrWhiteSpace(round.WorktreePath));
+                return await client.FetchSnapshotAsync(project, pullRequest.Number, providerToken, currentUser, token)
+                    .ConfigureAwait(false);
+            }, token, () =>
+            {
+                _reviewGate.Release();
+                acquired = false;
+                progress.Fire(LifecycleTrigger.Defer);
+                PublishSummary(projectStateId, project, pullRequest.Number, progress.State, roundNumber,
+                    "Waiting to retry snapshot sync.", !string.IsNullOrWhiteSpace(round.WorktreePath));
+            }).ConfigureAwait(false);
             if (!snapshot.IsAvailable)
             {
                 throw new InvalidOperationException(snapshot.UnavailableReason ?? "Unable to fetch PR/MR snapshot from provider.");
@@ -326,7 +393,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
                 BaseSha = snapshot.BaseSha,
                 HeadSha = snapshot.HeadSha,
                 StartSha = snapshot.StartSha,
-                Stage = ReviewRoundStage.RunningAiReview,
+                Stage = Advance(round.Stage, LifecycleTrigger.Dispatch),
                 UpdatedAt = _time.GetUtcNow(),
                 ThreadsSnapshot = snapshot.Threads,
                 FilesSummary = snapshot.Files.Select(f => f.ToEntry()).ToArray(),
@@ -372,10 +439,14 @@ public sealed partial class ReviewWorkflowService : IDisposable
                     : finalRound?.Diagnostic,
                 !string.IsNullOrWhiteSpace(finalRound?.WorktreePath));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested && active.StopReason is null)
+        {
+            // Shutdown preserves a queued request. Startup pauses an interrupted AI run without replaying it.
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             var isCancel = active.StopReason == ReviewControlAction.Cancel;
-            var targetStage = isCancel ? ReviewRoundStage.Cancelled : ReviewRoundStage.Paused;
+            var trigger = isCancel ? LifecycleTrigger.Cancel : LifecycleTrigger.Pause;
             var targetStatus = isCancel ? ReviewExecutionStatus.Cancelled : ReviewExecutionStatus.Paused;
 
             if (isCancel && _worktrees is not null)
@@ -386,17 +457,21 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
             var state = await ReadStateAsync(project, pullRequest, CancellationToken.None).ConfigureAwait(false);
             if (state.Rounds.FirstOrDefault(r => r.RoundNumber == roundNumber) is { } current
-                && current.Stage != ReviewRoundStage.Published)
+                && ReviewTransitions.Allows(ReviewTransitions.Status(current.Stage), trigger))
             {
                 var stopped = current with
                 {
-                    Stage = targetStage,
+                    Stage = Advance(current.Stage, trigger),
                     UpdatedAt = _time.GetUtcNow(),
                     WorktreePath = isCancel ? null : current.WorktreePath,
                 };
                 state = ReplaceRound(state, stopped);
                 await _repository.SaveAsync(projectStateId, project, checkout, state, CancellationToken.None)
                     .ConfigureAwait(false);
+            }
+            else
+            {
+                return;
             }
 
             PublishSummary(
@@ -409,7 +484,8 @@ public sealed partial class ReviewWorkflowService : IDisposable
                 hasIsolatedWorktree: !isCancel);
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or JsonException
-            or IOException or HttpRequestException or NotSupportedException or UnauthorizedAccessException)
+            or IOException or HttpRequestException or NotSupportedException or UnauthorizedAccessException
+            or TimeoutException or OperationCanceledException)
         {
             if (_logger is not null)
             {
@@ -418,17 +494,21 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
             var state = await ReadStateAsync(project, pullRequest, CancellationToken.None).ConfigureAwait(false);
             if (state.Rounds.FirstOrDefault(r => r.RoundNumber == roundNumber) is { } current
-                && current.Stage != ReviewRoundStage.Published)
+                && ReviewTransitions.Allows(ReviewTransitions.Status(current.Stage), LifecycleTrigger.Fail))
             {
                 var failed = current with
                 {
-                    Stage = ReviewRoundStage.Failed,
+                    Stage = Advance(current.Stage, LifecycleTrigger.Fail),
                     UpdatedAt = _time.GetUtcNow(),
                     Diagnostic = ex.Message,
                 };
                 state = ReplaceRound(state, failed);
                 await _repository.SaveAsync(projectStateId, project, checkout, state, CancellationToken.None)
                     .ConfigureAwait(false);
+            }
+            else
+            {
+                return;
             }
 
             PublishSummary(
@@ -586,7 +666,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
             var reason = result.Diagnostic ?? $"AI Review ended with status {result.Status}.";
             var failedRound = runningRound with
             {
-                Stage = ReviewRoundStage.Failed,
+                Stage = Advance(runningRound.Stage, LifecycleTrigger.Fail),
                 UpdatedAt = _time.GetUtcNow(),
                 Diagnostic = reason,
                 AgentRunId = result.RunId,
@@ -609,7 +689,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
         var triageRound = runningRound with
         {
-            Stage = ReviewRoundStage.Triage,
+            Stage = Advance(runningRound.Stage, LifecycleTrigger.FinishReview),
             UpdatedAt = _time.GetUtcNow(),
             AiSummary = summary,
             TriageSummary = summary,

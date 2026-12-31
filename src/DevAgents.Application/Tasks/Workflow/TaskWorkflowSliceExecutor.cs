@@ -32,8 +32,12 @@ internal sealed class TaskWorkflowSliceExecutor(
         var diagnostic = $"{result.Diagnostic}\n{result.FinalResponse}";
         return result.Runtime == RuntimeKind.Codex
             && (diagnostic.Contains("sandbox initialization fail", StringComparison.OrdinalIgnoreCase)
+                || diagnostic.Contains("sandbox initialization error", StringComparison.OrdinalIgnoreCase)
+                || diagnostic.Contains("helper_unknown_error: setup refresh had errors", StringComparison.OrdinalIgnoreCase)
                 || diagnostic.Contains("sandbox setup failed", StringComparison.OrdinalIgnoreCase)
-                || diagnostic.Contains("failed to initialize the sandbox", StringComparison.OrdinalIgnoreCase));
+                || diagnostic.Contains("failed to initialize the sandbox", StringComparison.OrdinalIgnoreCase)
+                || (diagnostic.Contains("blocked by the workspace sandbox", StringComparison.OrdinalIgnoreCase)
+                    && diagnostic.Contains("failed during initialization", StringComparison.OrdinalIgnoreCase)));
     }
 
     internal static bool HasCurrentCheck(TaskWorkflowStage writing, TaskWorkflowStage check)
@@ -77,6 +81,22 @@ internal sealed class TaskWorkflowSliceExecutor(
 
         if (redStage is not null && !TaskWorkflowStateStore.IsStagePassed(redStage))
         {
+            var request = new TaskVerificationRequest(
+                projectStateId, worktreePath, baseCommitSha, baseCommitSha, TaskWorkflowProfile.CodeTdd,
+                targetFiles, setup?.VerificationScriptPath, setup?.VerificationScriptBlobSha,
+                RunScript: setup?.VerificationScriptPresent == true, ExpectBehavioralFailure: true);
+            if (verifier.CheckRedSetup(request) is { } problem)
+            {
+                var check = await stateStore.BeginAttemptAsync(
+                    projectStateId, project, checkout, task.Id, workflow, redStage, TaskWorkflowActor.Harness, baseCommitSha,
+                    "Checking Red verification setup.", null, cancellationToken).ConfigureAwait(false);
+                workflow = await stateStore.CompleteAndAdvanceAsync(
+                    check, checkout, TaskWorkflowAttemptState.NeedsInput, problem.Summary,
+                    [new(TaskWorkflowEvidenceKind.Assessed, problem.Summary, problem.ArtifactReference, baseCommitSha,
+                        RequiresExplicitRetry: true),], null, baseCommitSha, cancellationToken).ConfigureAwait(false);
+                return (workflow, false, problem.Summary);
+            }
+
             var redPrompt = CodeSlicePromptBuilder.BuildRed(
                 task.Current, slice, targetFiles, contextMap, outputLanguage, passedSummaries, failureDigest);
             var redPermit = new DispatchPermit(
@@ -128,7 +148,8 @@ internal sealed class TaskWorkflowSliceExecutor(
             if (SandboxStartupBlocked(redResult))
             {
                 return await AwaitRetryAsync(redStageAttempt, redResult,
-                    "The sandbox could not start. Check the Windows sandbox and retry. Green has not started.").ConfigureAwait(false);
+                    redResult.Diagnostic ?? redResult.FinalResponse ?? "The sandbox could not start. Green has not started.")
+                    .ConfigureAwait(false);
             }
 
             if (redResult.Status != AgentRunStatus.Completed || redResult.IsPartial)
@@ -142,13 +163,7 @@ internal sealed class TaskWorkflowSliceExecutor(
             }
 
             await stateStore.RequireRunningAsync(redStageAttempt, checkout, cancellationToken).ConfigureAwait(false);
-            var redVerify = await verifier.VerifyAsync(
-                new TaskVerificationRequest(
-                    projectStateId, worktreePath, baseCommitSha, baseCommitSha, TaskWorkflowProfile.CodeTdd,
-                    targetFiles, setup?.Configuration.VerificationScript, setup?.VerificationScriptBlobSha,
-                    RunScript: !string.IsNullOrWhiteSpace(setup?.Configuration.VerificationScript),
-                    ExpectBehavioralFailure: true),
-                cancellationToken).ConfigureAwait(false);
+            var redVerify = await verifier.VerifyAsync(request, cancellationToken).ConfigureAwait(false);
             if (!redVerify.Passed)
             {
                 var message = string.IsNullOrWhiteSpace(redResult.FinalResponse)
@@ -352,8 +367,8 @@ internal sealed class TaskWorkflowSliceExecutor(
             await stateStore.RequireRunningAsync(handle, checkout, cancellationToken).ConfigureAwait(false);
             var verification = await verifier.VerifyAsync(
                 new TaskVerificationRequest(projectStateId, worktreePath, baseCommitSha, sha, TaskWorkflowProfile.CodeTdd,
-                    targetFiles, setup?.Configuration.VerificationScript, setup?.VerificationScriptBlobSha,
-                    RunScript: !string.IsNullOrWhiteSpace(setup?.Configuration.VerificationScript), IsSliceCheck: true),
+                    targetFiles, setup?.VerificationScriptPath, setup?.VerificationScriptBlobSha,
+                    RunScript: setup?.VerificationScriptPresent == true, IsSliceCheck: true),
                 cancellationToken).ConfigureAwait(false);
             var outcome = verification.Passed ? verification.Summary : verification.FailureDigest ?? verification.Summary;
             workflow = await stateStore.CompleteAndAdvanceAsync(handle, checkout,

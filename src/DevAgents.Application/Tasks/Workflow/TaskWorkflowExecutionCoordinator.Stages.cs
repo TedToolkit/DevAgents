@@ -178,12 +178,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 candidateSha,
                 profile,
                 WorkflowPaths(task, workflow),
-                setup?.Configuration.VerificationScript,
+                setup?.VerificationScriptPath,
                 setup?.VerificationScriptBlobSha,
                 RunScript: profile == TaskWorkflowProfile.CodeTdd
                     || (profile == TaskWorkflowProfile.Documentation
                         && setup?.VerificationScriptPresent == true
-                        && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)),
+                        && !string.IsNullOrWhiteSpace(setup.VerificationScriptPath)),
                 DeliveryArtifactsDirectory: tempArtifactsDir);
 
             var (afterVerifyWorkflow, verifyOutcome) = await _verification.ExecuteAsync(
@@ -258,7 +258,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         RaiseWorkflowChanged(projectStateId, project, task.Id, planningStage.Title, "Planning slices...");
 
         var prompt = TaskWorkflowPlanningPromptBuilder.Build(
-            task.Current,
+            task.Current.Sources.Count == 0 ? task.Current : task.Current with { PlanningRevision = baseCommitSha, },
             contextMap,
             outputLanguage,
             workflow.Profile ?? TaskWorkflowProfileClassifier.InferDefault(task.Current),
@@ -746,12 +746,12 @@ public sealed partial class TaskWorkflowExecutionCoordinator
                 resolvedSha,
                 profile,
                 scopePaths,
-                setup?.Configuration.VerificationScript,
+                setup?.VerificationScriptPath,
                 setup?.VerificationScriptBlobSha,
                 RunScript: profile == TaskWorkflowProfile.CodeTdd
                     || (profile == TaskWorkflowProfile.Documentation
                         && setup?.VerificationScriptPresent == true
-                        && !string.IsNullOrWhiteSpace(setup.Configuration.VerificationScript)),
+                        && !string.IsNullOrWhiteSpace(setup.VerificationScriptPath)),
                 DeliveryArtifactsDirectory: tempArtifactsDir);
 
             (workflow, var verifyOutcome) = await _verification.ExecuteAsync(

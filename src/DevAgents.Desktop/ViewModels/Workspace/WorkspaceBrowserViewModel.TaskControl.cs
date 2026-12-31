@@ -193,10 +193,11 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         using var observation = BeginValidation(key);
         RefreshTaskControlAvailability();
+        TaskActionError = "";
         DefinitionEditMessage = "";
         try
         {
-            var validation = await Task.Run(() => _taskService.ValidateTaskAsync(
+            _ = await Task.Run(() => _taskService.ValidateTaskAsync(
                 key.Root, key.ProjectStateId, key.Project, key.TaskId, cancellationToken), cancellationToken)
                 .ConfigureAwait(true);
             if (IsAggregateScope)
@@ -207,13 +208,11 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 await RefreshOwningTaskContentAsync(page, authority).ConfigureAwait(true);
             }
-
-            DefinitionEditMessage = validation.Summary;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or OperationCanceledException or NotSupportedException or JsonException)
         {
-            DefinitionEditMessage = exception.Message;
+            TaskActionError = exception.Message;
         }
         finally
         {
@@ -235,12 +234,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private bool CanControlTask(TaskSelectionKey selection, TaskControlAction action)
     {
-        if (action == TaskControlAction.Start && FindTask(selection) is { } current
-            && SourceChangeText(current, selection.ProjectStateId).Length > 0)
-        {
-            return false;
-        }
-
         if (IsAggregateScope)
         {
             var projectTasks = ProjectTasksForSelection(selection);
@@ -251,22 +244,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             }
 
             var status = TaskStatusPresentation.Resolve(task, projectTasks);
-            var hasCancelledPrerequisite = task.Current.Prerequisites.Any(prereq => prereq.TaskId is { } depId
-                && projectTasks.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);
-            var hasPendingPrerequisite = task.Current.Prerequisites.Any(prereq =>
-                prereq.TaskId is not { } depId
-                || projectTasks.FirstOrDefault(item => item.Id == depId) is not { } dep
-                || !dep.IsDone);
-            return action switch
-            {
-                TaskControlAction.Start => !hasCancelledPrerequisite && status != TaskDisplayStatus.NeedsConfirmation
-                    && (task.QueueOrder is null || task.HasUnstartedQueueEntry || task.LastControlAction == TaskControlAction.Pause
-                        || status == TaskDisplayStatus.Failed),
-                TaskControlAction.Pause => task.QueueOrder is not null && task.LastControlAction != TaskControlAction.Pause
-                    && !hasPendingPrerequisite,
-                TaskControlAction.Cancel => true,
-                _ => false,
-            };
+            return TaskTransitions.CanControl(status, action);
         }
 
         var projectTask = ProjectTasks.FirstOrDefault(item => SelectionKey(item) == selection)
@@ -341,14 +319,8 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (start?.IsCancellationRequested != true && CurrentSettingsScope() == scope)
             {
-                if (IsTaskDetailOpen && SelectedTask is { } current && SelectionKey(current) == key)
-                {
-                    DefinitionEditMessage = exception.Message;
-                }
-                else
-                {
-                    TaskActionError = exception.Message;
-                }
+                // Only definition editing owns the inline editor message. Uncommitted command errors go to Diagnostics.
+                TaskActionError = exception.Message;
             }
         }
         finally
@@ -599,11 +571,6 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private string ResolveStartDisabledReason(TaskSelectionKey key, PreparedTask task)
     {
-        if (SourceChangeText(task, key.ProjectStateId) is { Length: > 0, } changed)
-        {
-            return changed;
-        }
-
         var projectTasks = ProjectTasksForSelection(key);
         var hasCancelledPrerequisite = task.Current.Prerequisites.Any(prereq => prereq.TaskId is { } depId
             && projectTasks.FirstOrDefault(item => item.Id == depId)?.LastControlAction == TaskControlAction.Cancel);

@@ -103,11 +103,21 @@ public sealed record PreparedTask(int Id, IReadOnlyList<TaskDefinition> Revision
     }
 
     [JsonIgnore]
+    public bool HasSupersededApproval
+    {
+        get
+        {
+            return Delivery is { DeliveryPhase: TaskDeliveryPhases.AWAITING_APPROVAL, ApprovalDefinitionRevision: { } revision, }
+                && revision != Current.Revision;
+        }
+    }
+
+    [JsonIgnore]
     public bool NeedsDeliveryInput
     {
         get
         {
-            return !IsArchived && Delivery?.DeliveryPhase is
+            return !IsArchived && !HasSupersededApproval && Delivery?.DeliveryPhase is
                 TaskDeliveryPhases.FUNCTIONAL_CONFLICT_ESCALATED
                 or TaskDeliveryPhases.CLOSED_UNMERGED
                 or TaskDeliveryPhases.MERGE_BLOCKED

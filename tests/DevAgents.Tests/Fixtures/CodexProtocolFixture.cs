@@ -33,7 +33,14 @@ internal sealed class CodexProtocolFixture : IDisposable
         function Notify($method, $params) {
             Write-Message @{method=$method; params=$params}
         }
-        Log @{method='fixture/environment'; credentialPresent=(-not [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($secretName)))}
+        Log @{
+            method='fixture/environment'
+            credentialPresent=(-not [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($secretName)))
+            temp=$env:TEMP
+            tmp=$env:TMP
+            tmpdir=$env:TMPDIR
+            excludeSystemTemp=($args -contains 'sandbox_workspace_write.exclude_slash_tmp=true')
+        }
         while ($null -ne ($line = [Console]::ReadLine())) {
             $message = $line | ConvertFrom-Json -AsHashtable
             $method = $message.method

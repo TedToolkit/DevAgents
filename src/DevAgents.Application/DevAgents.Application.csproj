@@ -5,6 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="../DevAgents.Agents/DevAgents.Agents.csproj" />
     <ProjectReference Include="../DevAgents.Application.Contracts/DevAgents.Application.Contracts.csproj" />
+    <PackageReference Include="Stateless" />
     <PackageReference Include="TedToolkit.DependencyInjection" />
   </ItemGroup>
 </Project>

@@ -20,6 +20,7 @@
     <PackageVersion Include="NGitLab" Version="13.0.2" />
     <PackageVersion Include="Octokit" Version="14.0.0" />
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+    <PackageVersion Include="Stateless" Version="5.20.1" />
     <PackageVersion Include="System.Speech" Version="11.0.1" />
     <PackageVersion Include="SukiUI" Version="7.0.1" />
     <PackageVersion Include="TedToolkit.DependencyInjection" Version="2026.10.22" />

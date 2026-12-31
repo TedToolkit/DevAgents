@@ -42,8 +42,10 @@ internal sealed partial class TaskWorkflowView : UserControl
 
     private void OnBrowserPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName != nameof(WorkspaceBrowserViewModel.SelectedWorkflowStage)
-            || _attachedBrowser?.SelectedWorkflowStage is null)
+        if (_attachedBrowser?.SelectedWorkflowStage is null
+            || (args.PropertyName != nameof(WorkspaceBrowserViewModel.SelectedWorkflowStage)
+                && !(args.PropertyName == nameof(WorkspaceBrowserViewModel.IsSubmittingWorkflowNeedsInput)
+                    && _attachedBrowser.IsSubmittingWorkflowNeedsInput)))
         {
             return;
         }

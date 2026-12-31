@@ -6,7 +6,7 @@
     <Border Classes="taskActionGroup" VerticalAlignment="Center">
         <Grid ColumnDefinitions="Auto,Auto">
             <Button x:Name="PrimaryActionButton" Classes="taskAction"
-                    Padding="8,4" MinWidth="{Binding #Root.PrimaryMinWidth}"
+                    Padding="8,2" MinWidth="{Binding #Root.PrimaryMinWidth}"
                     Command="{Binding #Root.PrimaryCommand}"
                     CommandParameter="{Binding #Root.PrimaryCommandParameter}"
                     IsEnabled="{Binding #Root.IsPrimaryEnabled}"
@@ -19,7 +19,7 @@
                 </StackPanel>
             </Button>
             <Border Grid.Column="1" BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1,0,0,0">
-                <Button x:Name="MenuActionButton" Classes="taskAction" Padding="3,4"
+                <Button x:Name="MenuActionButton" Classes="taskAction"
                         IsEnabled="{Binding #Root.IsMenuEnabled}"
                         ToolTip.Tip="{Binding #Root.MenuToolTip}"
                         services:DisabledTooltip.Reason="{Binding #Root.MenuDisabledReason}">

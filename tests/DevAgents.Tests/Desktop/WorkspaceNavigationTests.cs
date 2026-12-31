@@ -239,6 +239,7 @@ internal sealed class WorkspaceNavigationTests
                 var groupQueryTop = editor.TranslatePoint(default, tabs)!.Value.Y;
                 var projectPath = issueList.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "IssueScopeProjectPath");
                 await Assert.That(projectPath.IsEffectivelyVisible).IsTrue();
+                await Assert.That(projectPath.FontWeight).IsEqualTo(FontWeight.Normal);
                 await Assert.That(projectPath.Text).IsEqualTo("repo");
                 var projectFilter = projectPath.FindAncestorOfType<Button>()!;
                 await Assert.That(projectFilter.CommandParameter).IsEqualTo("repo");

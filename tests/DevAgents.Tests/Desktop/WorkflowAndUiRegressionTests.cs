@@ -791,6 +791,18 @@ internal sealed class WorkflowAndUiRegressionTests
             ControlHistory: [new TaskControlEvent(TaskControlAction.Start, now, 1),],
             WorkflowRevisions: [new TaskWorkflowRevision(1, 1, [stage,], [], TaskWorkflowProfile.Documentation),]);
         await Assert.That(TaskStatusPresentation.Resolve(task)).IsEqualTo(TaskDisplayStatus.Queued);
+
+        var reply = attempt with { Actor = TaskWorkflowActor.Human, Summary = "Retry", };
+        var waiting = stage with { Attempts = [reply,], };
+        task = task with { WorkflowRevisions = [new TaskWorkflowRevision(1, 1, [waiting,], [], TaskWorkflowProfile.Documentation),], };
+        using var workflow = new TaskWorkflowViewModel(() => new(task, PreparedTaskStatus.Ready, null), () => task.Current, () => true);
+        workflow.RefreshPresentation();
+        await Assert.That(workflow.IsWaitingForReply).IsTrue();
+        workflow.SelectedWorkflowStage = stageVm;
+        await Assert.That(workflow.IsWaitingForReply).IsFalse();
+        task = task with { ControlHistory = [.. task.ControlHistory!, new(TaskControlAction.Pause, now, 1),], };
+        workflow.RefreshPresentation();
+        await Assert.That(workflow.IsWaitingForReply).IsFalse();
     }
 
     [Test]
@@ -880,6 +892,12 @@ internal sealed class WorkflowAndUiRegressionTests
         await Assert.That(tasks.IsTaskRunning(projectStateId, t1.Id)).IsTrue();
         await Assert.That(tasks.IsTaskRunning(projectStateId, t2.Id)).IsFalse();
         await Assert.That(maxObservedConcurrent).IsEqualTo(1);
+
+        await tasks.ControlAsync(project, t2.Id, TaskControlAction.Pause, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Assert.That(coordinator.IsRunning(projectStateId, t2.Id)).IsFalse();
+        await tasks.ControlAsync(project, t2.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(secondEntered.Task.IsCompleted).IsFalse();
 
         await runtime.SetPreferenceAsync(
             new RuntimePreference(RuntimeKind.Codex, MaxConcurrentTasks: 2), CancellationToken.None)

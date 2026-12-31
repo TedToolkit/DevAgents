@@ -78,7 +78,7 @@ internal static class ReviewStatusPresentation
                 + $"  ·  {Localization.Reviews.CancelReview} → {Localization.Reviews.StatusCancelled}",
             ReviewExecutionStatus.ReadyForTriage =>
                 $"{Localization.Reviews.ReReview} → {Localization.Reviews.StatusQueued}"
-                + $"  ·  {Localization.Reviews.PublishReview} → {Localization.Reviews.StatusPublished}"
+                + $"  ·  {Localization.Reviews.PublishReview} → {Localization.Reviews.StatusPublishing}"
                 + $"  ·  {Localization.Reviews.CancelReview} → {Localization.Reviews.StatusCancelled}",
             ReviewExecutionStatus.Failed =>
                 $"{Localization.Reviews.Retry} → {Localization.Reviews.StatusQueued}"
@@ -155,15 +155,11 @@ internal static class ReviewStatusPresentation
 
     public static bool CanCancel(ReviewExecutionStatus status)
     {
-        return status is ReviewExecutionStatus.Queued
-            or ReviewExecutionStatus.Running
-            or ReviewExecutionStatus.Paused
-            or ReviewExecutionStatus.ReadyForTriage
-            or ReviewExecutionStatus.Failed;
+        return ReviewTransitions.Allows(status, LifecycleTrigger.Cancel);
     }
 
     public static bool CanRunPrimary(ReviewExecutionStatus status)
     {
-        return status != ReviewExecutionStatus.Publishing;
+        return ReviewTransitions.StartTrigger(status) is not null || ReviewTransitions.Allows(status, LifecycleTrigger.Pause);
     }
 }

@@ -379,6 +379,25 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <Grid x:Name="WorkflowPendingReply" ColumnDefinitions="Auto,*" ColumnSpacing="7" Margin="0,6,6,0">
+                        <Grid.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                <Binding Path="IsSubmittingWorkflowNeedsInput" />
+                                <Binding Path="Workflow.IsWaitingForReply" />
+                            </MultiBinding>
+                        </Grid.IsVisible>
+                        <Border Classes="chatAvatar agent" VerticalAlignment="Top">
+                            <icons:MaterialIcon Kind="RobotOutline" Width="14" Height="14"
+                                                Foreground="{DynamicResource AccentTextBrush}" />
+                        </Border>
+                        <Border Grid.Column="1" Classes="chatAgentCard" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2" IsIndeterminate="True" />
+                                <TextBlock Text="{DynamicResource Loc.Chat.Thinking}" Classes="muted" FontSize="12.5"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

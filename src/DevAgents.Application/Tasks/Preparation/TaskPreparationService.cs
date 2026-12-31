@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Schema;
 
@@ -32,6 +33,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     ITaskDeliveryDiffReader? deliveryDiffs = null) : ITaskService
 {
     private readonly TaskActivityPublisher _activityPublisher = new(workspace, activity, time);
+
+    private readonly ConcurrentDictionary<Guid, DynamicConcurrencyGate> _recoveryGates = [];
 
     private TaskPreparationQueueCoordinator? _queue;
 
@@ -485,7 +488,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         {
             if (!TaskPrerequisiteState.Evaluate(task, tasks).HasBlockingPrerequisites)
             {
-                await workflowCoordinator.StartOrResumeAsync(root, projectStateId, project, task.Id, ValidateTaskAsync,
+                await workflowCoordinator.StartOrResumeAsync(root, projectStateId, project, task.Id, ValidateQueuedTaskAsync,
                     CancellationToken.None).ConfigureAwait(false);
             }
         }
@@ -743,7 +746,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             throw;
         }
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or JsonException
-            or ArgumentException or IOException or UnauthorizedAccessException)
+            or ArgumentException or IOException or UnauthorizedAccessException or HttpRequestException or TimeoutException
+            or TaskCanceledException)
         {
             if (logger is not null)
             {
@@ -753,7 +757,10 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var reason = exception is JsonException json
                 ? $"Invalid JSON at {json.Path ?? "$"} (line {json.LineNumber}, byte {json.BytePositionInLine}). {json.Message}"
                 : exception.Message;
-            return await RecordFailureAsync(claim, preparation, context.Sources, PreparationStatus.Failed,
+            var outcome = exception is TaskSourceChangedException || Projects.ReadRetry.IsTransient(exception)
+                ? PreparationStatus.Interrupted
+                : PreparationStatus.Failed;
+            return await RecordFailureAsync(claim, preparation, context.Sources, outcome,
                 reason, CancellationToken.None)
                 .ConfigureAwait(false);
         }

@@ -1916,6 +1916,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
             RefreshAggregateScope();
             if (!state.IsDiscovering && IsOpen)
             {
+                if (navigationChanged)
+                {
+                    OnPropertyChanged(nameof(OpenProjectRegistrations));
+                }
+
                 ScheduleWorkspaceTaskPreload();
                 if (ActiveWorkspaceNode is { } activeNode
                     && (activeNode.Preview is null || activeNode.Preview.Projects.Count != state.Projects.Count))

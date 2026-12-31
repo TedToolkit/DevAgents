@@ -10,4 +10,5 @@ using DevAgents.Application.Contracts.Dtos;
 namespace DevAgents.Application.Tasks;
 
 public delegate Task<TaskValidationResult> TaskValidationHandler(
-    string root, Guid projectStateId, RepositoryIdentity project, int taskId, CancellationToken cancellationToken);
+    string root, Guid projectStateId, RepositoryIdentity project, PreparedTask task, Func<Task> enterExecution,
+    CancellationToken cancellationToken);

@@ -1063,7 +1063,7 @@
     "StatusFlowRunning": "Voert workflowstappen actief uit. Kan overgaan naar Waiting for human input, Failed, Paused of Cancelled.",
     "StatusFlowNeedsInput": "Uitvoering vereist een beslissing. Geef invoer om terug te keren naar Queued, of gebruik Pause / Cancel.",
     "StatusFlowPaused": "Onderbroken met behoud van wachtrijpositie; bewerkbaar. Start hervat direct naar In wachtrij; Annuleren beëindigt de Task.",
-    "StatusFlowFailed": "Laatste poging is mislukt of onderbroken. Kies Start om direct opnieuw te proberen, Pause om te bewerken of Cancel.",
+    "StatusFlowFailed": "Laatste poging is mislukt. Kies Start om direct opnieuw te proberen, Pause om te bewerken of Cancel.",
     "StatusFlowCancelled": "Definitief gestopt. Blijft bewaard in geschiedenis en brondekking; kan niet worden herstart.",
     "NeedsConfirmation": "Needs confirmation",
     "GranularityAuto": "Auto",

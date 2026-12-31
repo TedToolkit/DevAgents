@@ -920,9 +920,10 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(bool ownerRework)
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(bool ownerRework, bool missingScript)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
@@ -982,7 +983,7 @@ internal sealed partial class TaskWorkflowExecutionTests
             if (simulateStartupFailure)
             {
                 simulateStartupFailure = false;
-                return CompletedResult("Blocked by a Windows sandbox initialization failure. No files were changed.");
+                return CompletedResult("Blocked by the workspace sandbox. PowerShell repeatedly failed during initialization.");
             }
 
             if (!ownerRework && writeStep == 0)
@@ -1019,7 +1020,14 @@ internal sealed partial class TaskWorkflowExecutionTests
             return CompletedResult($"Green implementation {writeStep}") with { SessionId = $"developer-{writeStep}", };
         };
 
-        var verifier = new FakeTaskVerificationRunner();
+        if (!missingScript)
+        {
+            // The initial project preview did not yet include the script discovered at dispatch.
+            fixture.SetupTreePaths = ["README.md", "build/verify.ps1",];
+        }
+
+        var scripted = new FakeTaskVerificationRunner();
+        ITaskVerificationRunner verifier = missingScript ? new DeterministicTaskVerificationRunner() : scripted;
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
         var store = new FileTaskRepository();
@@ -1044,20 +1052,73 @@ internal sealed partial class TaskWorkflowExecutionTests
             CancellationToken.None).ConfigureAwait(false);
         await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None).ConfigureAwait(false);
 
+        var archiving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtimeFixture.ArchiveHook = session =>
+        {
+            if (session != "red-1")
+            {
+                return Task.CompletedTask;
+            }
+
+            archiving.TrySetResult();
+            return release.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        };
+
         await tasks.ControlAsync(project, created.Id, TaskControlAction.Start, CancellationToken.None).ConfigureAwait(false);
-        await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        if (missingScript)
+        {
+            await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
+        }
+        else
+        {
+            await archiving.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        }
+
         await Assert.That(coordinator.LastError).IsNull();
 
-        // First Red attempt must be rejected because compilation failed (CS1002), not behavioral test failure.
+        // NeedsInput is visible before the previous Developer session finishes archiving.
         var afterFirstRun = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var firstRed = afterFirstRun.Tasks.Single(t => t.Id == created.Id).WorkflowRevisions![^1].Slices[0].Stages
             .Single(s => s.Kind == TaskWorkflowStageKind.Test);
         await Assert.That(firstRed.Attempts.Count).IsEqualTo(1);
         await Assert.That(firstRed.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
 
-        // Only retry after explicit input. The second test fails on behavior and permits Green.
-        await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Retry", CancellationToken.None)
-            .ConfigureAwait(false);
+        if (missingScript)
+        {
+            var check = firstRed.Attempts.Single();
+            await Assert.That(check.Actor).IsEqualTo(TaskWorkflowActor.Harness);
+            await Assert.That(check.Evidence.Single().ArtifactReference).IsEqualTo("red-no-script");
+            await Assert.That(check.Evidence.Single().RequiresExplicitRetry).IsTrue();
+            await Assert.That(writeStep).IsEqualTo(0);
+            await Assert.That(simulateStartupFailure).IsTrue();
+            return;
+        }
+
+        await Assert.That(scripted.RedScript).IsEqualTo("build/verify.ps1");
+
+        var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        coordinator.WorkflowChanged += (_, args) =>
+        {
+            if (args.ProgressMessage != "Retry")
+            {
+                return;
+            }
+
+            saved.TrySetResult();
+        };
+        var retry = tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Retry", CancellationToken.None);
+        try
+        {
+            await saved.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Assert.That(retry.IsCompleted).IsFalse();
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await retry.ConfigureAwait(false);
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
 
@@ -1349,7 +1410,7 @@ internal sealed partial class TaskWorkflowExecutionTests
 
         var runningOverview = new TaskOverview(baseTask with { QueueOrder = 1, }, PreparedTaskStatus.Ready, null, IsRunning: true);
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(runningOverview))
-            .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Running);
+            .IsEqualTo(TaskDisplayStatus.Running);
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(runningOverview)).IsEqualTo(4);
 
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.DefaultDetailTab(
@@ -1545,7 +1606,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(rev.Stages[0].Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Failed);
         await Assert.That(overview.CanQueue).IsTrue();
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(overview))
-            .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Failed);
+            .IsEqualTo(TaskDisplayStatus.Failed);
     }
 
     [Test]
@@ -1573,7 +1634,7 @@ internal sealed partial class TaskWorkflowExecutionTests
             IsRunning: true);
 
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(agg))
-            .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Running);
+            .IsEqualTo(TaskDisplayStatus.Running);
         await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.PrimaryAction(agg))
             .IsEqualTo(TaskControlAction.Pause);
 
@@ -1692,7 +1753,7 @@ internal sealed partial class TaskWorkflowExecutionTests
 
                 // While backend ControlInWorkspaceAsync is still running, UI must ALREADY show Queued and switch to Workflow tab.
                 await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(browser.SelectedTask!))
-                    .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Queued);
+                    .IsEqualTo(TaskDisplayStatus.Queued);
                 await Assert.That(browser.TaskDetailTab).IsEqualTo(4);
 
                 gate.TrySetResult();
@@ -1700,7 +1761,7 @@ internal sealed partial class TaskWorkflowExecutionTests
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
                 await Assert.That(DevAgents.Desktop.Services.TaskStatusPresentation.Resolve(browser.SelectedTask!))
-                    .IsEqualTo(DevAgents.Desktop.Models.TaskDisplayStatus.Running);
+                    .IsEqualTo(TaskDisplayStatus.Running);
                 return true;
             }
             finally
@@ -1971,11 +2032,14 @@ internal sealed partial class TaskWorkflowExecutionTests
     {
         private int _redCalls;
 
+        public string? RedScript { get; private set; }
+
         public Task<TaskVerificationOutcome> VerifyAsync(
             TaskVerificationRequest request, CancellationToken cancellationToken)
         {
             if (request.ExpectBehavioralFailure)
             {
+                RedScript = request.RunScript ? request.VerificationScriptPath : null;
                 _redCalls++;
                 return _redCalls == 1
                     ? Task.FromResult(new TaskVerificationOutcome(
