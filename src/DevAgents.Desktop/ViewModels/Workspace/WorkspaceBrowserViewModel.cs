@@ -1514,6 +1514,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
                 Status = "";
                 ObjectReferenceDiagnostic = "";
                 _issueFilterGeneration++;
+                _reviewFilterGeneration++;
                 ProjectConnectionSearch = "";
                 SelectedIssue = null;
                 _resettingIssueScope = true;

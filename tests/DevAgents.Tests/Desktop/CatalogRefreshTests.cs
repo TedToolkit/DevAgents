@@ -240,7 +240,7 @@ internal sealed class CatalogRefreshTests
                 await Assert.That(labels.Length).IsEqualTo(2 * boxes.Length);
                 foreach (var box in boxes)
                 {
-                    browser.SetIssueChecked((ObservedIssue)box.DataContext!, true);
+                    browser.ToggleRowCommand.Execute(box.DataContext);
                 }
 
                 await Assert.That(boxes.Length).IsGreaterThan(0);

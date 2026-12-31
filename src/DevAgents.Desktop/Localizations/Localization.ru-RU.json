@@ -690,7 +690,7 @@
     "NoneValue": "Не задано",
     "RemoveFilter": "Удалить фильтр",
     "ClearSearch": "Очистить поиск",
-    "SelectionCount": "Выбрано {{count}}",
+    "SelectionCount": "Доступно для подготовки: {{count}}",
     "SyncStale": "Задачи из кеша · ожидается обновление",
     "SearchAction": "Поиск",
     "SyncPending": "Синхронизация открытых задач…",

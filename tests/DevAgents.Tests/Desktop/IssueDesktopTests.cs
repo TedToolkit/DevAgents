@@ -384,8 +384,7 @@ internal sealed class IssueDesktopTests
                 await Assert.That(sticky.GetVisualDescendants().OfType<Border>().Count(border => border.Name == "IssueFieldBadge"))
                     .IsEqualTo(2);
                 await Assert.That(sticky.GetVisualDescendants().OfType<Border>().Any(border => border.Name == "IssueLabelBadge")).IsTrue();
-                pinnedCheck.SetCurrentValue(CheckBox.IsCheckedProperty, true);
-                pinnedCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                pinnedCheck.Command!.Execute(pinnedCheck.CommandParameter);
                 await Assert.That(model.PreparationSelection.Single().Issue.Number).IsEqualTo(79);
                 var pinnedHost = sticky.ContainerFromIndex(0)!;
                 var badge = sticky.GetVisualDescendants().OfType<Button>().First(button => button.Tag is "label");
@@ -1160,7 +1159,8 @@ internal sealed class IssueDesktopTests
                 await Assert.That(prepared.IsVisible).IsFalse();
                 await Assert.That(ToolTip.GetTip(check)).IsEqualTo(task.DisplayReference);
                 model.Browser.PreparationRequests = [];
-                model.Browser.SetIssueChecked(observation, true);
+                model.Browser.ToggleRowCommand.Execute(observation);
+                await Assert.That(model.Browser.IsRowSelected(observation)).IsTrue();
                 await Assert.That(model.Browser.PreparationSelection.Count).IsEqualTo(0);
                 var outdated = task with
                 {

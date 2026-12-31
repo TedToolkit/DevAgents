@@ -85,7 +85,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         var work = tab switch
         {
             ProjectTabIndex.ISSUES => _activeProjectPage?.FilterWork ?? _issueFilterWork,
-            ProjectTabIndex.REVIEWS => _activeProjectPage?.ReviewFilterWork ?? _reviewFilterWork,
+            ProjectTabIndex.REVIEWS => _activeProjectPage?.ReviewFilterWork ?? AggregateReviewFilterWork,
             ProjectTabIndex.TASKS when IsAggregateScope => _aggregateTaskFilterWork,
             _ => Task.CompletedTask,
         };
@@ -195,48 +195,24 @@ internal sealed partial class WorkspaceBrowserViewModel
         PreparationSelection = eligible;
     }
 
-    public void SetIssueChecked(ObservedIssue issue, bool isChecked)
+    [RelayCommand]
+    private void ToggleRow(object row)
     {
-        if (SelectedProjectTab != ProjectTabIndex.ISSUES || IdentityFor(issue) is not { } key)
+        if (IdentityFor(row) is not { } key)
         {
             return;
+        }
+
+        if (!_matchingRows.Contains(key) && CanUseCachedRows(SelectedProjectTab))
+        {
+            ReconcileSelection(SelectedProjectTab);
         }
 
         if (!_matchingRows.Contains(key))
         {
-            if (!CanUseCachedRows(ProjectTabIndex.ISSUES))
-            {
-                return;
-            }
-
-            ReconcileSelection(ProjectTabIndex.ISSUES);
-            if (!_matchingRows.Contains(key))
-            {
-                return;
-            }
-        }
-
-        if (_selectedRows.Contains(key) == isChecked)
-        {
             return;
         }
 
-        ToggleMatchingRow(key);
-    }
-
-    [RelayCommand]
-    private void ToggleRow(object row)
-    {
-        if (IdentityFor(row) is not { } key || !_matchingRows.Contains(key))
-        {
-            return;
-        }
-
-        ToggleMatchingRow(key);
-    }
-
-    private void ToggleMatchingRow(in RowIdentity key)
-    {
         if (!_selectedRows.Add(key))
         {
             _selectedRows.Remove(key);

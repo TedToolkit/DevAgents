@@ -690,7 +690,7 @@
     "NoneValue": "None",
     "RemoveFilter": "Remove filter",
     "ClearSearch": "Clear search",
-    "SelectionCount": "{{count}} selected",
+    "SelectionCount": "{{count}} eligible for preparation",
     "SyncStale": "Cached issues · waiting for refresh",
     "SearchAction": "Search",
     "SyncPending": "Synchronizing open Issues…",

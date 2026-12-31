@@ -289,7 +289,8 @@
                                     <Grid ColumnDefinitions="28,*" ColumnSpacing="8">
                                         <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <CheckBox x:Name="IssueSelectionCheckBox" Classes="issueCheck" HorizontalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0"
-                                                      Click="ToggleIssueSelection" AutomationProperties.Name="{DynamicResource Loc.Selection.SelectRow}">
+                                                      AutomationProperties.Name="{DynamicResource Loc.Selection.SelectRow}"
+                                                      Command="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ToggleRowCommand}" CommandParameter="{Binding .}">
                                                 <ToolTip.Tip>
                                                     <MultiBinding Converter="{StaticResource IssuePreparing}" ConverterParameter="Tooltip">
                                                         <Binding Path="." />

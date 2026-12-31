@@ -275,7 +275,7 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(locked).IsFalse();
                 await Assert.That(selection.Opacity).IsEqualTo(1d);
                 await Assert.That(ToolTip.GetTip(selection)).IsEqualTo(model.PreparationFor(source).Detail);
-                model.SetIssueChecked(source, true);
+                model.ToggleRowCommand.Execute(source);
                 await Assert.That(model.IsRowSelected(source)).IsTrue();
                 await Assert.That(model.PreparationSelection).IsEmpty();
                 await Assert.That(model.CanPrepareIssues).IsFalse();
@@ -301,7 +301,7 @@ internal sealed class WorkspaceNavigationTests
                 await Assert.That(selection.GetVisualDescendants().OfType<MaterialIcon>()
                     .Any(icon => icon.Kind == MaterialIconKind.LockOutline && icon.IsEffectivelyVisible)).IsFalse();
                 model.PreparationQueue = PreparationQueueSnapshot.Empty;
-                model.SetIssueChecked(source, true);
+                await Assert.That(model.IsRowSelected(source)).IsTrue();
                 await Assert.That(model.CanPrepareIssues).IsTrue();
                 await model.PrepareAndQueueCommand.ExecuteAsync(null).ConfigureAwait(true);
                 await Assert.That(tasks.PreparedProject).IsEqualTo(identity);

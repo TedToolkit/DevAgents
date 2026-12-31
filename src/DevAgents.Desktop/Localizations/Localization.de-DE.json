@@ -690,7 +690,7 @@
     "NoneValue": "Nicht gesetzt",
     "RemoveFilter": "Filter entfernen",
     "ClearSearch": "Suche leeren",
-    "SelectionCount": "{{count}} ausgewählt",
+    "SelectionCount": "{{count}} vorbereitbar",
     "SyncStale": "Zwischengespeicherte Issues · Aktualisierung ausstehend",
     "SearchAction": "Suchen",
     "SyncPending": "Offene Issues werden synchronisiert…",

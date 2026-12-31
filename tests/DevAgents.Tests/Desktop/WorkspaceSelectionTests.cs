@@ -73,8 +73,6 @@ internal sealed class WorkspaceSelectionTests
                 await Assert.That(browser.SelectedCount).IsEqualTo(0);
                 browser.ToggleRowCommand.Execute(survivor);
                 await Assert.That(browser.SelectedCount).IsEqualTo(0);
-                browser.SetIssueChecked(survivor, true);
-                await Assert.That(browser.SelectedCount).IsEqualTo(0);
 
                 gate.SetResult();
                 await entry.Content.FilterWork.ConfigureAwait(true);
@@ -403,8 +401,16 @@ internal sealed class WorkspaceSelectionTests
     public async Task SwitchingProjectsClearsSelectionEvenWhenIssueNumbersMatchAsync()
     {
         using var fixture = new WorkspaceFixture();
+        fixture.PullRequests = Enumerable.Range(1, 64).Select(id => new NativePullRequest(id, id, "Review", "Body",
+            new($"https://github.com/owner/repo/pull/{id}"), "open", "feature", "development", $"sha{id}",
+            false, [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow)).ToArray();
         await fixture.RegisterAsync().ConfigureAwait(false);
         var original = fixture.Repository;
+        fixture.PullRequests = fixture.PullRequests.Select(pr => pr with
+        {
+            Id = pr.Id + 64,
+            Url = new($"https://github.com/owner/other/pull/{pr.Number}"),
+        }).ToArray();
         fixture.RepositoryById = id => id == original.Id ? original : fixture.Repository;
         fixture.RemoteFullName = "owner/other";
         fixture.Repository = original with { Id = 43, FullName = fixture.RemoteFullName, };
@@ -424,6 +430,23 @@ internal sealed class WorkspaceSelectionTests
             {
                 var projects = browser.Groups.SelectMany(group => group.AllProjects).ToArray();
                 await Assert.That(projects.Length).IsEqualTo(2);
+                browser.ShowApplicationHomeCommand.Execute(null);
+                browser.SelectedProjectTab = ProjectTabIndex.REVIEWS;
+                await browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
+                await browser.AggregateReviewFilterWork.ConfigureAwait(true);
+                await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(128);
+                browser.ReviewSearch = "Review";
+                var pending = browser.AggregateReviewFilterWork;
+                browser.SelectEntryCommand.Execute(projects[0]);
+                browser.SelectedProjectTab = ProjectTabIndex.REVIEWS;
+                browser.ReviewSearch = "Review";
+                await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(64);
+                await pending.ConfigureAwait(true);
+                await browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
+                await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(64);
+                browser.ToggleAllCommand.Execute(null);
+                await Assert.That(browser.SelectedCount).IsEqualTo(64);
+
                 for (var visit = 0; visit < 3; visit++)
                 {
                     browser.SelectEntryCommand.Execute(projects[visit % 2]);

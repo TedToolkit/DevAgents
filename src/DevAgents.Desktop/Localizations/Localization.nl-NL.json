@@ -690,7 +690,7 @@
     "NoneValue": "Niet ingesteld",
     "RemoveFilter": "Filter verwijderen",
     "ClearSearch": "Zoekopdracht wissen",
-    "SelectionCount": "{{count}} geselecteerd",
+    "SelectionCount": "{{count}} voor te bereiden",
     "SyncStale": "Gecachte issues · wacht op vernieuwing",
     "SearchAction": "Zoeken",
     "SyncPending": "Open issues synchroniseren…",

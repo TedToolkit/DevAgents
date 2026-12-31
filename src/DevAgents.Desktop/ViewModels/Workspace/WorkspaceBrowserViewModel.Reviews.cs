@@ -28,7 +28,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     private long _reviewFilterGeneration;
 
-    private Task _reviewFilterWork = Task.CompletedTask;
+    internal Task AggregateReviewFilterWork { get; private set; } = Task.CompletedTask;
 
     [ObservableProperty]
     public partial int OpenReviewCount { get; private set; }
@@ -439,7 +439,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             if (page is null)
             {
-                _reviewFilterWork = ProjectPageViewModel.ProjectLatestAsync(_reviewFilterWork,
+                AggregateReviewFilterWork = ProjectPageViewModel.ProjectLatestAsync(AggregateReviewFilterWork,
                     () => generation == _reviewFilterGeneration,
                     Compute, Publish, _windowCancellation);
             }
