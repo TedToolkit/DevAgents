@@ -925,6 +925,9 @@ internal sealed partial class TaskWorkflowExecutionTests
             null, "Thread already has an active writer", []);
         var stage = new TaskWorkflowStage(1, "Green", TaskWorkflowStageKind.Implementation, [findings, failed,]);
         await Assert.That(TaskWorkflowSliceExecutor.PendingRework(stage)).IsEqualTo("Allow deselection");
+        var interrupted = failed with { Number = 3, State = TaskWorkflowAttemptState.Interrupted, };
+        await Assert.That(TaskWorkflowSliceExecutor.PendingRework(stage with { Attempts = [findings, failed, interrupted,], }))
+            .IsEqualTo("Allow deselection");
         var repaired = failed with { Number = 3, State = TaskWorkflowAttemptState.Passed, };
         await Assert.That(TaskWorkflowSliceExecutor.PendingRework(stage with { Attempts = [findings, failed, repaired,], }))
             .IsNull();
@@ -1048,6 +1051,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         var writeStep = 0;
         var repairs = 0;
         var simulateStartupFailure = true;
+        var interruptRework = reviewRework;
         var refactorRounds = 0;
         runtimeFixture.WriteRunHook = async (request, ct) =>
         {
@@ -1098,13 +1102,19 @@ internal sealed partial class TaskWorkflowExecutionTests
                 await Assert.That(request.Prompt).Contains("Retry with the same permissions");
             }
 
-            writeStep++;
-            if (writeStep == 4 && reviewRework)
+            if (writeStep == 3 && reviewRework)
             {
                 await Assert.That(request.ResumeSessionId).IsNull();
                 await Assert.That(request.Prompt).Contains("Allow deselection");
+                if (interruptRework)
+                {
+                    interruptRework = false;
+                    return CompletedResult("Blocked by the workspace sandbox. PowerShell repeatedly failed during initialization.");
+                }
             }
-            else if (writeStep is 1 or 2 or 4)
+
+            writeStep++;
+            if (writeStep is 1 or 2 || (writeStep == 4 && ownerRework))
             {
                 var testPath = Path.Combine(request.WorkingDirectory, "tests", "CalcTests.cs");
                 Directory.CreateDirectory(Path.GetDirectoryName(testPath)!);
@@ -1236,7 +1246,7 @@ internal sealed partial class TaskWorkflowExecutionTests
         await coordinator.WaitForIdleAsync(projectStateId, created.Id, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(coordinator.LastError).IsNull();
 
-        if (retryRefactor)
+        if (retryRefactor || reviewRework)
         {
             await tasks.RespondToNeedsInputAsync(fixture.Root, projectStateId, project, created.Id, "Retry", CancellationToken.None)
                 .ConfigureAwait(false);

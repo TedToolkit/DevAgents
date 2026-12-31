@@ -51,10 +51,10 @@ internal sealed class TaskWorkflowSliceExecutor(
 
     internal static string? PendingRework(TaskWorkflowStage implementation)
     {
-        // A dispatch failure can interrupt rework before the writer addresses the harness findings.
-        var last = implementation.Attempts.LastOrDefault(attempt => attempt is not
-        { Actor: TaskWorkflowActor.Agent, State: TaskWorkflowAttemptState.Failed, });
-        return last is { Actor: TaskWorkflowActor.Harness, State: TaskWorkflowAttemptState.Failed, } ? last.Summary : null;
+        // Interruptions and explicit retries do not resolve findings. Only a new checkpoint consumes them.
+        var last = implementation.Attempts.LastOrDefault(attempt => attempt.State == TaskWorkflowAttemptState.Passed
+            || (attempt.Actor == TaskWorkflowActor.Harness && attempt.State == TaskWorkflowAttemptState.Failed));
+        return last?.State == TaskWorkflowAttemptState.Failed ? last.Summary : null;
     }
 
     internal static string? RetryDiagnostic(TaskWorkflowStage writing, TaskWorkflowStage? check)
