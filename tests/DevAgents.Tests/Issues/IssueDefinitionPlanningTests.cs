@@ -117,6 +117,7 @@ internal sealed class IssueDefinitionPlanningTests
     public async Task StartupWaitSurvivesRestartAndFollowsTheSameBranchAsync(bool pause)
     {
         using var fixture = new WorkspaceFixture();
+        fixture.Issues = [fixture.Issues.Single() with { Body = "Frozen operation list: A, B, C", },];
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var observation = fixture.Service.State.Projects.Single();
         var stateId = observation.Registration.ProjectStateId;
@@ -128,12 +129,17 @@ internal sealed class IssueDefinitionPlanningTests
         var id = prepared.TaskIds.Single();
         await tasks.ControlAsync(project, id, TaskControlAction.Pause, CancellationToken.None).ConfigureAwait(false);
         fixture.TargetRevisionOverride = new('c', 40);
-        agent.RunHook = (request, _) => Task.FromResult(agent.Result with
+        var prompts = new List<string>();
+        agent.RunHook = (request, _) =>
         {
-            FinalResponse = request.Prompt.Contains("Task Completeness Validation", StringComparison.Ordinal)
-                ? """{"isComplete":true,"summary":"Validated cleanly","issues":[]}"""
-                : """{"ownerQuestion":"Which edition should the guide cover?"}""",
-        });
+            prompts.Add(request.Prompt);
+            return Task.FromResult(agent.Result with
+            {
+                FinalResponse = request.Prompt.Contains("Task Completeness Validation", StringComparison.Ordinal)
+                    ? """{"isComplete":true,"summary":"Validated cleanly","issues":[]}"""
+                    : """{"ownerQuestion":"Which edition should the guide cover?"}""",
+            });
+        };
         fixture.Failure = new("Retry shortly", false, true, DateTimeOffset.UtcNow.AddMilliseconds(300));
         await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
         fixture.Failure = null;
@@ -181,6 +187,11 @@ internal sealed class IssueDefinitionPlanningTests
             await Assert.That(stages.Select(item => item.Attempts.Single().CandidateRevision!))
                 .IsEquivalentTo([fixture.TargetRevisionOverride, fixture.TargetRevisionOverride,]);
             await Assert.That(stages[^1].Attempts.Single().State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
+            await Assert.That(prompts.Count).IsGreaterThanOrEqualTo(2);
+            foreach (var prompt in prompts)
+            {
+                await Assert.That(prompt).Contains("Frozen operation list: A, B, C");
+            }
         }
         finally
         {

@@ -57,6 +57,7 @@ public sealed partial class TaskPreparationService
         var (location, registration) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
         TaskBranchContext? target = null;
+        TaskWorkspaceContext? verifiedContext = null;
         if (queued is not null)
         {
             if (queued.Current.Sources.Count > 0)
@@ -104,11 +105,13 @@ public sealed partial class TaskPreparationService
                 await workspace.CommitTaskContextAsync(context, new Dictionary<string, string>() { [branch.Branch] = branch.Revision, },
                     static _ => Task.CompletedTask, cancellationToken, Discussions(definitions), dispatch: true).ConfigureAwait(false);
                 target = branch;
+                verifiedContext = context;
             }
         }
 
         var started = time.GetUtcNow();
         PreparedTask taskSnapshot;
+        string sourceContext;
         WorkflowAttemptHandle attempt;
         string workingDirectory;
 
@@ -193,6 +196,7 @@ public sealed partial class TaskPreparationService
                 startClaim, task, target?.Revision ?? task.Current.PlanningRevision, started, expectedRuntime, expectedModel,
                 expectedEffort, cancellationToken).ConfigureAwait(false);
             taskSnapshot = startClaim.Data.Tasks.Single(item => item.Id == id);
+            sourceContext = startClaim.Data.SourceContext(taskSnapshot);
         }
 
         AgentRunResult? result = null;
@@ -207,7 +211,7 @@ public sealed partial class TaskPreparationService
             await using var checkoutLifetime = ((IAsyncDisposable?)validationCheckout ?? Stream.Null).ConfigureAwait(false);
             var outputLanguage = ResolveProjectOutputLanguage(project);
             var prompt = TaskValidationPromptBuilder.Build(
-                taskSnapshot.Current with { PlanningRevision = attempt.Started.CandidateRevision!, }, outputLanguage);
+                taskSnapshot.Current with { PlanningRevision = attempt.Started.CandidateRevision!, }, outputLanguage) + sourceContext;
             var schema = StrictJsonSchemaBuilder.Build(AgentValidationJsonContext.Default.TaskValidationResponse);
             var roleAssignment = workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Validation)
                 ?? workspace.ResolveEffectiveAgentAssignment(project, AgentRole.Prepare);
@@ -239,7 +243,7 @@ public sealed partial class TaskPreparationService
                     validation.IsComplete ? TaskWorkflowAttemptState.Passed : TaskWorkflowAttemptState.NeedsInput,
                     result, cancellationToken).ConfigureAwait(false);
                 committed = true;
-                await ApplyValidationConfirmationsAsync(finishClaim, location, id, validation, cancellationToken)
+                await ApplyValidationConfirmationsAsync(finishClaim, location, id, validation, cancellationToken, verifiedContext)
                     .ConfigureAwait(false);
                 if (validation.IsComplete)
                 {
@@ -429,7 +433,7 @@ public sealed partial class TaskPreparationService
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
         int taskId,
         TaskValidationResult validation,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, TaskWorkspaceContext? verifiedContext = null)
     {
         var refreshedTask = claim.Data.Tasks.Single(existing => existing.Id == taskId);
         IReadOnlyList<TaskConfirmationItem>? targetConfirmations;
@@ -470,7 +474,8 @@ public sealed partial class TaskPreparationService
             ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                 System.Text.Encoding.UTF8.GetBytes(
                     $"{claim.Data.Project.RepositoryId}|{nextDef.TargetBranch}|{nextDef.PlanningRevision}")))
-            : await CaptureContextDigestAsync(location, claim.Data.Project, refreshedTask, cancellationToken).ConfigureAwait(false);
+            : await CaptureContextDigestAsync(location, claim.Data.Project, refreshedTask, verifiedContext, cancellationToken)
+                .ConfigureAwait(false);
         var scope = new ChatContext(location.ProjectStateId, claim.Data.Project, TaskId: refreshedTask.Id);
         await claim.AdmitAsync(VerifiedTaskAdmission.CreateHumanRevision(
             claim.Data,
@@ -498,8 +503,14 @@ public sealed partial class TaskPreparationService
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
         RepositoryIdentity project,
         PreparedTask task,
+        TaskWorkspaceContext? verifiedContext,
         CancellationToken cancellationToken)
     {
+        if (verifiedContext is not null)
+        {
+            return TaskRevisionProof.ContextDigest(verifiedContext, task, verifiedContext.Target);
+        }
+
         var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
         return TaskRevisionProof.ContextDigest(context, task, branch);
     }

@@ -662,6 +662,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
             var setup = await _workspace.InspectTaskSetupAsync(checkout, registration, task.Current.TargetBranch, baseCommitSha, token)
                 .ConfigureAwait(false);
             var contextMap = ProjectContextMapBuilder.BuildPromptContext(setup, ProjectContextRole.Planner, hasReadTools: true);
+            contextMap += await SourceContextAsync(projectStateId, project, checkout, task, token).ConfigureAwait(false);
             var outputLanguage = _workspace.ResolveEffectiveOutputLanguage(project, _appearance?.State.ResolvedCulture);
 
             var replanRound = 0;
@@ -1076,6 +1077,18 @@ public sealed partial class TaskWorkflowExecutionCoordinator : ITaskWorkflowExec
     {
         return _workspace.State.Projects
             .FirstOrDefault(item => item.Registration.Identity == project)?.Setup;
+    }
+
+    private async Task<string> SourceContextAsync(Guid projectStateId, RepositoryIdentity project, string checkout,
+        PreparedTask task, CancellationToken cancellationToken)
+    {
+        if (task.Current.Sources.Count == 0)
+        {
+            return "";
+        }
+
+        var data = await _store.ReadAsync(projectStateId, project, checkout, cancellationToken).ConfigureAwait(false);
+        return data.SourceContext(task);
     }
 
     private string BuildContextMap(
