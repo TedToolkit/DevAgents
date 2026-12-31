@@ -909,11 +909,27 @@ internal sealed partial class TaskWorkflowExecutionTests
     [Test]
     public async Task RedRepairOnlyReceivesCompilerErrorsFromChangedTestFilesAsync()
     {
-        const string relevant = @"C:\repo\tests\CalcTests.cs(100,23): error TUnitAssertions0015: Use .IsFalse()";
-        const string unrelated = "src/CalcTests.cs(1,2): error CS1002: ; expected";
+        var root = Path.Combine(Environment.CurrentDirectory, "repo");
+        var relevant = Path.Combine(root, "tests", "CalcTests.cs") + "(100,23): error TUnitAssertions0015: Use .IsFalse()";
+        const string unrelated = "vendor/tests/CalcTests.cs(1,2): error CS1002: ; expected";
+        const string external = "../other/tests/CalcTests.cs(1,2): error CS1002: ; expected";
         string[] paths = ["tests/CalcTests.cs",];
-        await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(unrelated, relevant, paths)).IsEqualTo(relevant);
-        await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(unrelated, "Access denied", paths)).IsNull();
+        await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(root, unrelated, relevant, paths)).IsEqualTo(relevant);
+        await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(root, unrelated, external, paths)).IsNull();
+    }
+
+    [Test]
+    public async Task RedRepairCannotReplaceTheOriginalTestFilesAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        var folder = Directory.CreateDirectory(Path.Combine(fixture.Checkout, "tests"));
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "OtherTests.cs"), "// replacement").ConfigureAwait(false);
+        var request = new TaskVerificationRequest(Guid.NewGuid(), fixture.Checkout, "a", "a", TaskWorkflowProfile.CodeTdd,
+            [], "README.md", null, RunScript: true, ExpectBehavioralFailure: true, RedRepairPaths: ["tests/CalcTests.cs",]);
+        var result = await new DeterministicTaskVerificationRunner().VerifyAsync(request, CancellationToken.None)
+            .ConfigureAwait(false);
+        await Assert.That(result.ArtifactReference).IsEqualTo("red-repair-scope");
     }
 
     [Test]
@@ -2066,7 +2082,7 @@ internal sealed partial class TaskWorkflowExecutionTests
                 return _redCalls <= 2
                     ? Task.FromResult(new TaskVerificationOutcome(
                         false, "Compilation failed (not behavioral).", "verify-red-1", "error CS1002: ; expected",
-                        CanRepairTestBuild: true))
+                        VerifiedTestPaths: ["tests/CalcTests.cs",], CanRepairTestBuild: true))
                     : Task.FromResult(new TaskVerificationOutcome(
                         true, "Behavioral test failed as expected.", "verify-red-2"));
             }
