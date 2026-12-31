@@ -20,6 +20,7 @@ public static class FailureDigestExtractor
         "Failed!",
         "FAIL",
         "Exception:",
+        ".cs:line ",
         "Assertion",
         "broken link",
         "frame violation",

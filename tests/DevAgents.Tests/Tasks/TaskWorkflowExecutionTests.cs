@@ -59,6 +59,16 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    public async Task TestFailureRetainsTheSourceFrameForTheWriterAsync()
+    {
+        const string frame = "at WorkspaceService.RefreshSlot.Dispose() in WorkspaceService.cs:line 858";
+        var digest = FailureDigestExtractor.Extract(
+            $"ObjectDisposedException: disposed\n   at System.Threading.Cancel()\n   {frame}", null);
+        await Assert.That(digest).Contains(frame);
+        await Assert.That(digest).DoesNotContain("System.Threading.Cancel");
+    }
+
+    [Test]
     public async Task BuildFailurePreservesAnalyzerLocationsAndDeduplicatesTheSummaryAsync()
     {
         const string guard = "Selection.cs(152,9): error RCS1208: Reduce 'if' nesting";
