@@ -976,6 +976,23 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    [Arguments("renamed.md", "README.md")]
+    [Arguments("renamed.md", "renamed.md")]
+    [Arguments(".README.md", "README.md")]
+    public async Task CheckpointRequiresBothPathsOfAStagedRenameAsync(string destination, string allowed)
+    {
+        using var fixture = new WorkspaceFixture();
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["mv", "README.md", destination,]).ConfigureAwait(false);
+        var manager = new GitTaskWorktreeManager();
+        var result = await manager.CommitCheckpointAsync(fixture.Checkout, "test: change path", [allowed,], false,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.FrameViolation).Contains("outside the planned target files");
+        await Assert.That(result.ChangedFiles).Contains("README.md");
+        await Assert.That(result.ChangedFiles).Contains(destination);
+    }
+
+    [Test]
     public async Task RedRepairOnlyReceivesCompilerErrorsFromChangedTestFilesAsync()
     {
         var root = Path.Combine(Environment.CurrentDirectory, "repo");
