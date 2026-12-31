@@ -37,7 +37,8 @@ public static class TaskWorkflowTimingSummary
         return Math.Round(total.TotalSeconds, 2);
     }
 
-    public static string BuildDeliveryBody(PreparedTask task, TaskWorkflowRevision revision, string? diffStat = null)
+    public static string BuildDeliveryBody(PreparedTask task, TaskWorkflowRevision revision, string? diffStat = null,
+        IReadOnlyDictionary<long, int>? issueNumbers = null)
     {
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(revision);
@@ -56,8 +57,11 @@ public static class TaskWorkflowTimingSummary
             foreach (var source in task.Current.Sources)
             {
                 var keyword = source.Coverage.Count > 0 ? "Closes" : "Refs";
-                sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"- {keyword} #{source.Source.IssueId} (`{source.Source.Revision}`)");
+                var id = source.Source.IssueId;
+                var reference = issueNumbers is not null && issueNumbers.TryGetValue(id, out var number) && number > 0
+                    ? FormattableString.Invariant($"{keyword} #{number}")
+                    : FormattableString.Invariant($"Source ID `{id}`");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"- {reference} (`{source.Source.Revision}`)");
             }
         }
 

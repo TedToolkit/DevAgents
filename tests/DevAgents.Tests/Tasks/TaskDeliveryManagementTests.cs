@@ -1159,6 +1159,7 @@ internal sealed class TaskDeliveryManagementTests
     public async Task PullRequestLifecycleChecksOwnershipBeforeEveryPushAsync(string scenario)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        fixture.Issues = [fixture.Issues.Single() with { Id = 7_375_006_606, Number = 170, },];
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
 
         // Use the branch and exact SHA of this bare remote for dispatch-time source verification.
@@ -1271,19 +1272,24 @@ internal sealed class TaskDeliveryManagementTests
             return;
         }
 
-        await Assert.That(fakePublisher.AssignedIssues.Contains(observed.Issue.Id)).IsTrue();
+        await Assert.That(fakePublisher.AssignedIssues.Contains(observed.Issue.Number)).IsTrue();
         await Assert.That(fakePublisher.DraftCalls).IsEqualTo(1);
         await Assert.That(fakePublisher.ReadyCalls).IsEqualTo(1);
 
         var readyData = await store.ReadAsync(projectStateId, project, fixture.Checkout, CancellationToken.None).ConfigureAwait(false);
         var readyTask = readyData.Tasks.Single(t => t.Id == t1.Id);
+        await Assert.That(readyTask.Delivery?.AssignedSourceIssueIds?.Single()).IsEqualTo((long)observed.Issue.Number);
+        await Assert.That(readyTask.Delivery?.SummaryMarkdown).DoesNotContain("#7375006606");
+        var unresolved = TaskWorkflowTimingSummary.BuildDeliveryBody(readyTask, readyTask.WorkflowRevisions![^1]);
+        await Assert.That(unresolved).Contains("Source ID `7375006606`");
+        await Assert.That(unresolved).DoesNotContain("Closes #");
         await Assert.That(readyTask.IsDone).IsFalse();
         await Assert.That(readyTask.IsDelivering).IsTrue();
         await Assert.That(readyTask.Delivery?.IsDraft).IsFalse();
         await Assert.That(readyTask.Delivery?.DeliveryPhase).IsEqualTo("ReadyForReview");
         await Assert.That(readyTask.WorkflowRevisions is { Count: > 0, } revisions
             && revisions[^1].Stages.Any(s => s.Kind == TaskWorkflowStageKind.Delivery)).IsFalse();
-        await Assert.That(readyTask.Delivery?.SummaryMarkdown?.Contains($"Closes #{observed.Issue.Id}", StringComparison.Ordinal))
+        await Assert.That(readyTask.Delivery?.SummaryMarkdown?.Contains($"Closes #{observed.Issue.Number}", StringComparison.Ordinal))
             .IsTrue();
 
         await Assert.That(activity.State.Messages.Any(message => message.EventKind == AgentActivityEventKind.TaskCompleted)).IsFalse();
@@ -1408,13 +1414,15 @@ internal sealed class TaskDeliveryManagementTests
     public async Task CancelClosesOnlyOwnedPrAndUnassignsOnlyUnsharedSourceIssuesAsync(bool verified, bool open)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
+        var issue = fixture.Issues.Single();
+        fixture.Issues = [issue with { Id = 10, Number = 110, }, issue with { Id = 20, Number = 120, },];
         using var repo = await BareRemoteRepoFixture.AttachToCheckoutAsync(fixture.Checkout, "development").ConfigureAwait(false);
         var project = await fixture.RegisterAsync().ConfigureAwait(false);
         var projectStateId = fixture.Service.State.Projects.Single().Registration.ProjectStateId;
 
         var fakePublisher = new FakeTaskDeliveryPublisher() { RejectAt = verified ? "normal" : "ready", };
-        fakePublisher.AssignedIssues.Add(10);
-        fakePublisher.AssignedIssues.Add(20);
+        fakePublisher.AssignedIssues.Add(110);
+        fakePublisher.AssignedIssues.Add(120);
 
         var store = new InMemoryTaskRepository(projectStateId, project);
         var worktrees = new GitTaskWorktreeManager();
@@ -1477,7 +1485,7 @@ internal sealed class TaskDeliveryManagementTests
                         PullRequestUrl: new("https://github.com/o/r/pull/99"),
                         IsDraft: true,
                         State: "open",
-                        AssignedSourceIssueIds: [10, 20,]),
+                        AssignedSourceIssueIds: [110, 120,]),
                 };
             }).ToArray();
             await claim.CommitAsync(claim.Data with { Tasks = updated, }, CancellationToken.None).ConfigureAwait(false);
@@ -1493,8 +1501,8 @@ internal sealed class TaskDeliveryManagementTests
         await Assert.That(fakePublisher.ClosedPullRequests.Contains(99)).IsEqualTo(verified);
         await Assert.That(fakePublisher.DeletedBranches.Contains("docs/task-1-cancel")).IsEqualTo(verified && open);
 
-        await Assert.That(fakePublisher.AssignedIssues.Contains(10)).IsFalse();
-        await Assert.That(fakePublisher.AssignedIssues.Contains(20)).IsTrue();
+        await Assert.That(fakePublisher.AssignedIssues.Contains(110)).IsFalse();
+        await Assert.That(fakePublisher.AssignedIssues.Contains(120)).IsTrue();
         await Assert.That(t2.Id).IsGreaterThan(0);
     }
 
