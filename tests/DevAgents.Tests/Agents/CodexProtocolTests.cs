@@ -94,6 +94,34 @@ internal sealed class CodexProtocolTests
     }
 
     [Test]
+    [Arguments("writer-released", 2, AgentRunStatus.Completed)]
+    [Arguments("writer-busy", 4, AgentRunStatus.Failed)]
+    public async Task BusyTaskWriterOnlyRetriesResumeAsync(string scenario, int attempts, AgentRunStatus expected)
+    {
+        using var fixture = new CodexProtocolFixture(scenario);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var state = await fixture.Runtime.InspectAsync(fixture.Workspace, null, timeout.Token).ConfigureAwait(false);
+        var request = new AgentRunRequest(fixture.Workspace, "Refactor", new RuntimePreference(), state.AccountKey!, false,
+            AllowedEffects: AgentEffect.WriteWorktreeCode, ResumeSessionId: "thread-fixture", ArchiveSessionAfterCompletion: false);
+        var result = await fixture.Runtime.RunWritableAsync(request, null, timeout.Token).ConfigureAwait(false);
+        await Assert.That(result.Status).IsEqualTo(expected);
+        var requests = fixture.ReadRequests();
+        var resumes = requests.Where(item => item.GetProperty("method").GetString() == "thread/resume").ToArray();
+        await Assert.That(resumes.Length).IsEqualTo(attempts);
+        await Assert.That(resumes.All(item => item.GetProperty("params").GetProperty("threadId").GetString() == "thread-fixture"))
+            .IsTrue();
+        await Assert.That(requests.Any(item => item.GetProperty("method").GetString() is "thread/start" or "thread/archive")).IsFalse();
+        await Assert.That(requests.Count(item => item.GetProperty("method").GetString() == "turn/start"))
+            .IsEqualTo(expected == AgentRunStatus.Completed ? 1 : 0);
+        if (expected != AgentRunStatus.Failed)
+        {
+            return;
+        }
+
+        await Assert.That(result.Diagnostic).Contains("already has an active writer");
+    }
+
+    [Test]
     [Arguments("resume-error-archived", true, true)]
     [Arguments("resume-error-archived", false, false)]
     [Arguments("resume-error-mismatch", false, true)]

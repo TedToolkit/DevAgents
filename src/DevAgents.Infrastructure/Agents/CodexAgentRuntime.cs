@@ -475,7 +475,7 @@ public sealed class CodexAgentRuntime(
         {
             try
             {
-                resumedThread = await codex.ResumeThreadAsync(new ThreadResumeOptions()
+                var options = new ThreadResumeOptions()
                 {
                     ThreadId = activeThreadId,
                     Model = threadModel,
@@ -484,7 +484,28 @@ public sealed class CodexAgentRuntime(
                     ApprovalPolicy = CodexApprovalPolicy.Never,
                     Sandbox = sandbox,
                     DeveloperInstructions = developerInstructions,
-                }, cancellationToken).ConfigureAwait(false);
+                };
+                for (var attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        resumedThread = await codex.ResumeThreadAsync(options, cancellationToken).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (Exception exception) when (writable && !request.IsInteractive
+                        && IsBusyThreadError(exception, activeThreadId))
+                    {
+                        // Resume only. Starting a different writer could race a still-running turn in the same worktree.
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (attempt >= 3)
+                        {
+                            return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort,
+                                null, null, AgentRunStatus.Failed, true, null, [], exception.Message);
+                        }
+
+                        await Task.Delay(TimeSpan.FromMilliseconds(250 << attempt), time, cancellationToken).ConfigureAwait(false);
+                    }
+                }
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested
                 && (exception is CodexAppServerRequestFailedException
@@ -934,6 +955,12 @@ public sealed class CodexAgentRuntime(
         {
             // Best-effort archival should never fail a completed stage or crash UI cleanup.
         }
+    }
+
+    private static bool IsBusyThreadError(Exception exception, string sessionId)
+    {
+        return exception.GetType().FullName == "JKToolKit.CodexSDK.Infrastructure.JsonRpc.JsonRpcRemoteException"
+            && exception.Message == $"-32600: thread {sessionId} already has an active writer";
     }
 
     private static bool IsArchivedThreadError(Exception exception, string sessionId)
