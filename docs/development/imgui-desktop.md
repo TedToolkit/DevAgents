@@ -56,15 +56,19 @@ The desktop host registers a single `RenderScheduler` per SDL loop. UI continuat
 
 The loop waits for input between updates. The one-second safety timeout checks for a missed wakeup without redrawing. An active text field receives a 400 ms caret tick. Keyboard holds, mouse drags and queued input can request follow-up frames. A minimized window continues to dispatch jobs without submitting rendering commands. The chat reader requests one additional layout pass when its content height changes while following the conversation.
 
-When adding a view, reuse the controls in `DevAgents.ImGui.Controls`. The `Widgets` partials group navigation, fields, icons and list rows. Each icon uses a 16-unit grid scaled at draw time. Buttons keep native ImGui interaction and focus behavior. Views supply domain data, command enablement and confirmation logic. Use `UiJobs` for asynchronous work. If a background service updates a snapshot independently, subscribe to its change notification during the desktop session and detach on shutdown.
+When adding a view, reuse the controls in `DevAgents.ImGui.Controls`. The `Widgets` partials group navigation, fields, icons and list rows. The icon renderer selects a pre-rendered atlas cell for the current scale. Buttons keep native ImGui interaction and focus behavior. Views supply domain data, command enablement and confirmation logic. Use `UiJobs` for asynchronous work. If a background service updates a snapshot independently, subscribe to its change notification during the desktop session and detach on shutdown.
 
 ## Workspace status bar
 
 The 35-unit footer shares task and review filters with the corresponding lists. Open either summary and choose an active or archived state to filter the current project, group or workspace. The sessions button shows running work and active conversations. Selecting a conversation restores its project and chat context. The activity button pauses on hover and opens a searchable feed. A one-shot timer wakes the renderer for queued messages and relative timestamps.
 
-The right edge shows remaining quota per connected account and bucket. A neutral ring indicates missing data. A red marker indicates exhausted quota. The usage popup supports refresh, provider preference, reconnect and settings. Update notices open release information. Right-click a notice for settings.
+The right edge shows remaining quota per connected account and bucket. A provider icon without a ring indicates that no quota percentage is available. A red marker indicates exhausted quota. The usage popup supports refresh, provider preference, reconnect and settings. Update notices open release information. Right-click a notice for settings.
 
 ## Verification
+
+Track the evaluation in [#180](https://github.com/TedToolkit/DevAgents/issues/180). Compare both hosts with the same sample data, window size and display scale. Use the [Chat Lab](../../samples/ChatLab/README.md) only for isolated rendering comparisons. Its measurements exclude most of the desktop.
+
+For a quick visual review, start with `workspace-06.png` for the initial workspace, `workspace-65.png` for a simulated incremental reply, `Plan-project.png` for the destination editor and `Usage-preview.png` for the fictional quota data. These files are generated locally by the following check.
 
 ```sh
 dotnet run --project src/DevAgents.ImGuiHost -c Debug -- --check artifacts/desktop-check
